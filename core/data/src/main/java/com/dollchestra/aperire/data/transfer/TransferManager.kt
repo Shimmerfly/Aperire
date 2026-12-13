@@ -1,7 +1,11 @@
 package com.dollchestra.aperire.data.transfer
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
 import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
@@ -89,6 +93,10 @@ class TransferManager(
         private const val MAX_CONCURRENT_TRANSFERS = 2
         private const val LOCAL_IMPORT_MICRO_BATCH_SIZE = 32
         private const val PROGRESS_PERSIST_INTERVAL_MS = 800L
+        private const val SPEED_SAMPLE_WINDOW_MS = 400L
+        private const val SPEED_STALE_TIMEOUT_MS = 3_000L
+        private const val SPEED_EMA_ALPHA = 0.35
+        private const val MAX_ETA_SECONDS = 86_400L
     }
 
     private enum class PersistMode {
@@ -106,6 +114,10 @@ class TransferManager(
     private val activeJobs = HashMap<String, Job>()
     private var localImportDrainJob: Job? = null
     private val activeBatchTaskIds = LinkedHashSet<String>()
+    private val wifiPausedTaskIds = LinkedHashSet<String>()
+    private val speedTracker = TransferSpeedTracker()
+    private var wifiOnly = false
+    private var isUnmeteredNetwork = true
     private var batchCompletionToken = 0L
     private var acknowledgedCompletionToken = 0L
     private var hasUnacknowledgedErrors = false
@@ -122,6 +134,8 @@ class TransferManager(
     val pendingGoogleAuthScopes: StateFlow<List<String>?> = _pendingGoogleAuthScopes.asStateFlow()
 
     init {
+        isUnmeteredNetwork = queryIsUnmeteredNetwork()
+        registerNetworkMonitor()
         scope.launch(persistDispatcher) {
             restorePersistedState()
         }
@@ -129,6 +143,25 @@ class TransferManager(
 
     fun consumePendingGoogleAuthScopes() {
         _pendingGoogleAuthScopes.value = null
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        val jobsToCancel = mutableListOf<Job>()
+        val toLaunch = mutableListOf<String>()
+        val now = System.currentTimeMillis()
+        synchronized(stateLock) {
+            if (wifiOnly == enabled) return
+            wifiOnly = enabled
+            isUnmeteredNetwork = queryIsUnmeteredNetwork()
+            if (enabled && !isUnmeteredNetwork) {
+                deferRunningNetworkTasksForWifiLocked(now, jobsToCancel)
+            } else if (!enabled || isUnmeteredNetwork) {
+                resumeWifiDeferredTasksLocked(now, toLaunch)
+            }
+            publishLocked()
+        }
+        jobsToCancel.forEach { it.cancel() }
+        toLaunch.forEach(::launchTaskWorker)
     }
 
     // region 1. Queue Ingestion
@@ -149,8 +182,9 @@ class TransferManager(
             if (existingUnfinished != null) {
                 resultTaskId = existingUnfinished.taskId
                 if (existingUnfinished.status == TransferStatus.Paused) {
+                    val deferred = shouldDeferForWifiLocked(TransferDirection.Download)
                     tasksById[existingUnfinished.taskId] = existingUnfinished.copy(
-                        status = TransferStatus.Queued,
+                        status = if (deferred) TransferStatus.Paused else TransferStatus.Queued,
                         extensionDownload = request.spec,
                         targetCategoryIds = request.targetCategoryIds.distinct(),
                         bookId = request.existingBookId ?: existingUnfinished.bookId,
@@ -158,13 +192,20 @@ class TransferManager(
                         updatedAtMillis = now,
                     )
                     activeBatchTaskIds.add(existingUnfinished.taskId)
-                    toLaunch = existingUnfinished.taskId
+                    if (deferred) {
+                        wifiPausedTaskIds.add(existingUnfinished.taskId)
+                        toLaunch = null
+                    } else {
+                        wifiPausedTaskIds.remove(existingUnfinished.taskId)
+                        toLaunch = existingUnfinished.taskId
+                    }
                 } else {
                     toLaunch = null
                 }
             } else {
                 val taskId = UUID.randomUUID().toString()
                 val safeTitle = request.displayTitle.trim().ifBlank { request.spec.remoteWorkId }
+                val deferred = shouldDeferForWifiLocked(TransferDirection.Download)
                 tasksById[taskId] = TransferTask(
                     taskId = taskId,
                     direction = TransferDirection.Download,
@@ -173,13 +214,18 @@ class TransferManager(
                     extensionDownload = request.spec,
                     bookId = request.existingBookId,
                     targetCategoryIds = request.targetCategoryIds.distinct(),
-                    status = TransferStatus.Queued,
+                    status = if (deferred) TransferStatus.Paused else TransferStatus.Queued,
                     createdAtMillis = now,
                     updatedAtMillis = now,
                 )
                 activeBatchTaskIds.add(taskId)
                 resultTaskId = taskId
-                toLaunch = taskId
+                if (deferred) {
+                    wifiPausedTaskIds.add(taskId)
+                    toLaunch = null
+                } else {
+                    toLaunch = taskId
+                }
             }
             clearErrorFlagIfNoFailedLocked()
             publishLocked()
@@ -198,19 +244,25 @@ class TransferManager(
             resetCompletedBatchIfIdleLocked()
             val lookup = buildTaskKeyLookupLocked(TransferDirection.Download) { it.source?.canonicalUri }
 
+            val deferred = shouldDeferForWifiLocked(TransferDirection.Download)
+            val targetStatus = if (deferred) TransferStatus.Paused else TransferStatus.Queued
+
             for (request in requests) {
                 val key = request.source.canonicalUri
                 val existingUnfinished = lookup.unfinished[key]
                 if (existingUnfinished != null) {
                     if (existingUnfinished.status == TransferStatus.Paused) {
                         val resumed = existingUnfinished.copy(
-                            status = TransferStatus.Queued,
+                            status = targetStatus,
                             targetCategoryIds = request.targetCategoryIds.distinct(),
                             errorMessage = null,
                             updatedAtMillis = now
                         )
                         registerQueuedTaskLocked(resumed, key, lookup)
-                        toLaunch.add(resumed.taskId)
+                        if (deferred) wifiPausedTaskIds.add(resumed.taskId) else {
+                            wifiPausedTaskIds.remove(resumed.taskId)
+                            toLaunch.add(resumed.taskId)
+                        }
                     }
                     continue
                 }
@@ -222,13 +274,16 @@ class TransferManager(
                     val retried = existingRetryable.copy(
                         totalBytes = request.fileSize.takeIf { it > 0L } ?: existingRetryable.totalBytes,
                         transferredBytes = diskBytes,
-                        status = TransferStatus.Queued,
+                        status = targetStatus,
                         targetCategoryIds = request.targetCategoryIds.distinct(),
                         errorMessage = null,
                         updatedAtMillis = now
                     )
                     registerQueuedTaskLocked(retried, key, lookup)
-                    toLaunch.add(retried.taskId)
+                    if (deferred) wifiPausedTaskIds.add(retried.taskId) else {
+                        wifiPausedTaskIds.remove(retried.taskId)
+                        toLaunch.add(retried.taskId)
+                    }
                     clearErrorFlagIfNoFailedLocked()
                     continue
                 }
@@ -245,13 +300,13 @@ class TransferManager(
                     source = request.source,
                     totalBytes = request.fileSize.takeIf { it > 0L } ?: -1L,
                     transferredBytes = 0L,
-                    status = TransferStatus.Queued,
+                    status = targetStatus,
                     targetCategoryIds = request.targetCategoryIds.distinct(),
                     createdAtMillis = now,
                     updatedAtMillis = now,
                 )
                 registerQueuedTaskLocked(task, key, lookup)
-                toLaunch.add(taskId)
+                if (deferred) wifiPausedTaskIds.add(taskId) else toLaunch.add(taskId)
             }
             publishLocked()
         }
@@ -268,6 +323,9 @@ class TransferManager(
         synchronized(stateLock) {
             resetCompletedBatchIfIdleLocked()
             val lookup = buildTaskKeyLookupLocked(TransferDirection.Upload) { it.bookId }
+
+            val deferred = shouldDeferForWifiLocked(TransferDirection.Upload)
+            val targetStatus = if (deferred) TransferStatus.Paused else TransferStatus.Queued
 
             for (request in requests) {
                 val safeFileName = sanitizeUploadFileName(request.fileName, request.displayTitle)
@@ -288,12 +346,15 @@ class TransferManager(
                         localFileUri = request.localFileUri,
                         totalBytes = request.fileSize.takeIf { it > 0L } ?: reusable.totalBytes,
                         transferredBytes = 0L,
-                        status = TransferStatus.Queued,
+                        status = targetStatus,
                         errorMessage = null,
                         updatedAtMillis = now
                     )
                     registerQueuedTaskLocked(updated, key, lookup)
-                    toLaunch.add(updated.taskId)
+                    if (deferred) wifiPausedTaskIds.add(updated.taskId) else {
+                        wifiPausedTaskIds.remove(updated.taskId)
+                        toLaunch.add(updated.taskId)
+                    }
                     if (wasRetryable) clearErrorFlagIfNoFailedLocked()
                     acceptedCount += 1
                     continue
@@ -313,12 +374,12 @@ class TransferManager(
                     localFileUri = request.localFileUri,
                     totalBytes = request.fileSize.takeIf { it > 0L } ?: -1L,
                     transferredBytes = 0L,
-                    status = TransferStatus.Queued,
+                    status = targetStatus,
                     createdAtMillis = now,
                     updatedAtMillis = now,
                 )
                 registerQueuedTaskLocked(task, key, lookup)
-                toLaunch.add(taskId)
+                if (deferred) wifiPausedTaskIds.add(taskId) else toLaunch.add(taskId)
                 acceptedCount += 1
             }
             publishLocked()
@@ -404,6 +465,7 @@ class TransferManager(
         val jobToCancel = synchronized(stateLock) {
             val current = tasksById[taskId] ?: return
             if (!isPausable(current.status)) return
+            wifiPausedTaskIds.remove(taskId)
             val job = pauseTaskLocked(current, System.currentTimeMillis())
             publishLocked()
             job
@@ -415,6 +477,7 @@ class TransferManager(
         val jobsToCancel = mutableListOf<Job>()
         val now = System.currentTimeMillis()
         synchronized(stateLock) {
+            wifiPausedTaskIds.clear()
             for (task in tasksById.values) {
                 if (isPausable(task.status)) {
                     pauseTaskLocked(task, now)?.let(jobsToCancel::add)
@@ -429,6 +492,12 @@ class TransferManager(
         val shouldLaunch = synchronized(stateLock) {
             val current = tasksById[taskId] ?: return
             if (current.status != TransferStatus.Paused) return
+            if (shouldDeferForWifiLocked(current.direction)) {
+                wifiPausedTaskIds.add(taskId)
+                publishLocked(PersistMode.None)
+                return
+            }
+            wifiPausedTaskIds.remove(taskId)
             requeueTaskLocked(current, System.currentTimeMillis())
             publishLocked()
             true
@@ -441,7 +510,11 @@ class TransferManager(
         val now = System.currentTimeMillis()
         synchronized(stateLock) {
             for (task in tasksById.values) {
-                if (task.status == TransferStatus.Paused) {
+                if (task.status != TransferStatus.Paused) continue
+                if (shouldDeferForWifiLocked(task.direction)) {
+                    wifiPausedTaskIds.add(task.taskId)
+                } else {
+                    wifiPausedTaskIds.remove(task.taskId)
                     requeueTaskLocked(task, now)
                     toLaunch.add(task.taskId)
                 }
@@ -457,6 +530,8 @@ class TransferManager(
         synchronized(stateLock) {
             val current = tasksById[taskId] ?: return
             if (!current.status.isUnfinished) return
+            wifiPausedTaskIds.remove(taskId)
+            speedTracker.onTaskInactive(taskId)
             shouldDeletePart = current.direction == TransferDirection.Download
             tasksById[taskId] = current.copy(
                 status = TransferStatus.Cancelled,
@@ -476,6 +551,8 @@ class TransferManager(
         val cancelledDownloadIds = mutableListOf<String>()
         val now = System.currentTimeMillis()
         synchronized(stateLock) {
+            wifiPausedTaskIds.clear()
+            speedTracker.reset()
             for ((taskId, task) in tasksById) {
                 if (task.status.isUnfinished) {
                     tasksById[taskId] = task.copy(
@@ -507,10 +584,11 @@ class TransferManager(
                 return
             }
             resetCompletedBatchIfIdleLocked()
-            requeueTaskLocked(current, System.currentTimeMillis())
+            val deferred = shouldDeferForWifiLocked(current.direction)
+            requeueTaskLocked(current, System.currentTimeMillis(), deferred)
             clearErrorFlagIfNoFailedLocked()
             publishLocked()
-            true
+            !deferred
         }
         if (shouldLaunch) launchTaskWorker(taskId)
     }
@@ -521,10 +599,10 @@ class TransferManager(
         synchronized(stateLock) {
             resetCompletedBatchIfIdleLocked()
             for (task in tasksById.values) {
-                if (task.status == TransferStatus.Failed) {
-                    requeueTaskLocked(task, now)
-                    toLaunch.add(task.taskId)
-                }
+                if (task.status != TransferStatus.Failed) continue
+                val deferred = shouldDeferForWifiLocked(task.direction)
+                requeueTaskLocked(task, now, deferred)
+                if (!deferred) toLaunch.add(task.taskId)
             }
             hasUnacknowledgedErrors = false
             publishLocked()
@@ -540,6 +618,8 @@ class TransferManager(
             shouldDeletePart = current.direction == TransferDirection.Download
             tasksById.remove(taskId)
             activeBatchTaskIds.remove(taskId)
+            wifiPausedTaskIds.remove(taskId)
+            speedTracker.onTaskInactive(taskId)
             clearErrorFlagIfNoFailedLocked()
             if (activeBatchTaskIds.none { tasksById[it]?.status == TransferStatus.Completed }) {
                 acknowledgedCompletionToken = batchCompletionToken
@@ -1311,10 +1391,11 @@ class TransferManager(
     private fun restorePersistedState() {
         val loaded = queueStore.load()
         val reconciled = queueStore.reconcileForColdStart(loaded)
-        if (reconciled.tasks.isEmpty()) return
+        if (reconciled.tasks.isEmpty() && !reconciled.wifiOnly) return
 
         val shouldResave = reconciled != loaded
         synchronized(stateLock) {
+            wifiOnly = reconciled.wifiOnly
             val preExisting = LinkedHashMap(tasksById)
             tasksById.clear()
             for (task in reconciled.tasks) {
@@ -1341,6 +1422,7 @@ class TransferManager(
             status == TransferStatus.Uploading
 
     private fun pauseTaskLocked(task: TransferTask, now: Long): Job? {
+        speedTracker.onTaskInactive(task.taskId)
         tasksById[task.taskId] = task.copy(
             status = TransferStatus.Paused,
             transferredBytes = if (task.direction == TransferDirection.Download) task.transferredBytes else 0L,
@@ -1349,14 +1431,99 @@ class TransferManager(
         return activeJobs.remove(task.taskId)
     }
 
-    private fun requeueTaskLocked(task: TransferTask, now: Long) {
+    private fun requeueTaskLocked(
+        task: TransferTask,
+        now: Long,
+        deferForWifi: Boolean = false,
+    ) {
         tasksById[task.taskId] = task.copy(
-            status = TransferStatus.Queued,
+            status = if (deferForWifi) TransferStatus.Paused else TransferStatus.Queued,
             transferredBytes = if (task.direction == TransferDirection.Download) task.transferredBytes else 0L,
             errorMessage = null,
             updatedAtMillis = now
         )
         activeBatchTaskIds.add(task.taskId)
+        if (deferForWifi) {
+            wifiPausedTaskIds.add(task.taskId)
+        } else {
+            wifiPausedTaskIds.remove(task.taskId)
+        }
+    }
+
+    private fun shouldDeferForWifiLocked(direction: TransferDirection): Boolean =
+        direction != TransferDirection.LocalImport && wifiOnly && !isUnmeteredNetwork
+
+    private fun deferRunningNetworkTasksForWifiLocked(now: Long, jobsToCancel: MutableList<Job>) {
+        for (task in tasksById.values) {
+            if (task.direction != TransferDirection.LocalImport && isPausable(task.status)) {
+                wifiPausedTaskIds.add(task.taskId)
+                pauseTaskLocked(task, now)?.let(jobsToCancel::add)
+            }
+        }
+    }
+
+    private fun resumeWifiDeferredTasksLocked(now: Long, toLaunch: MutableList<String>) {
+        if (wifiPausedTaskIds.isEmpty()) return
+        val deferredIds = wifiPausedTaskIds.toList()
+        wifiPausedTaskIds.clear()
+        for (taskId in deferredIds) {
+            val task = tasksById[taskId] ?: continue
+            if (task.status == TransferStatus.Paused) {
+                requeueTaskLocked(task, now)
+                toLaunch.add(taskId)
+            }
+        }
+    }
+
+    private fun registerNetworkMonitor() {
+        val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        try {
+            manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    onNetworkUnmeteredChanged(capabilities.isUnmeteredInternet())
+                }
+
+                override fun onLost(network: Network) {
+                    onNetworkUnmeteredChanged(queryIsUnmeteredNetwork())
+                }
+            })
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Unable to observe network capabilities for Wi-Fi only transfers", e)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Unable to register default network callback", e)
+        }
+    }
+
+    private fun onNetworkUnmeteredChanged(unmetered: Boolean) {
+        val jobsToCancel = mutableListOf<Job>()
+        val toLaunch = mutableListOf<String>()
+        val now = System.currentTimeMillis()
+        synchronized(stateLock) {
+            if (isUnmeteredNetwork == unmetered) return
+            isUnmeteredNetwork = unmetered
+            if (wifiOnly) {
+                if (!unmetered) {
+                    deferRunningNetworkTasksForWifiLocked(now, jobsToCancel)
+                } else {
+                    resumeWifiDeferredTasksLocked(now, toLaunch)
+                }
+                publishLocked(if (jobsToCancel.isNotEmpty() || toLaunch.isNotEmpty()) PersistMode.Immediate else PersistMode.None)
+            }
+        }
+        jobsToCancel.forEach { it.cancel() }
+        toLaunch.forEach(::launchTaskWorker)
+    }
+
+    private fun queryIsUnmeteredNetwork(): Boolean {
+        val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        return try {
+            val network = manager.activeNetwork ?: return false
+            val capabilities = manager.getNetworkCapabilities(network) ?: return false
+            capabilities.isUnmeteredInternet()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Unable to query active network capabilities", e)
+            true
+        }
     }
 
     private fun claimQueuedTask(
@@ -1379,6 +1546,8 @@ class TransferManager(
     private inline fun completeTask(taskId: String, transform: (TransferTask) -> TransferTask) {
         synchronized(stateLock) {
             val current = tasksById[taskId] ?: return
+            speedTracker.onTaskInactive(taskId)
+            wifiPausedTaskIds.remove(taskId)
             tasksById[taskId] = transform(current)
             activeJobs.remove(taskId)
             reconcileBatchCompletionLocked()
@@ -1419,9 +1588,11 @@ class TransferManager(
             if (callerJob == null || activeJob === callerJob) {
                 activeJobs.remove(taskId)
             }
+            speedTracker.onTaskInactive(taskId)
             val current = tasksById[taskId]
             val isPaused = current?.status == TransferStatus.Paused
             if (!isPaused) {
+                wifiPausedTaskIds.remove(taskId)
                 if (current != null && current.status.isRunning) {
                     tasksById[taskId] = current.copy(
                         status = TransferStatus.Cancelled,
@@ -1449,6 +1620,7 @@ class TransferManager(
             if (current.status != expectedStatus) return
             val resolvedTotal = if (totalBytes > 0L) totalBytes else current.totalBytes
             if (current.transferredBytes == transferredBytes && current.totalBytes == resolvedTotal) return
+            speedTracker.onTaskProgress(taskId, transferredBytes, SystemClock.elapsedRealtime())
             tasksById[taskId] = current.copy(
                 transferredBytes = transferredBytes,
                 totalBytes = resolvedTotal,
@@ -1461,6 +1633,8 @@ class TransferManager(
     private fun markTaskFailed(taskId: String, message: String) {
         synchronized(stateLock) {
             val current = tasksById[taskId] ?: return
+            speedTracker.onTaskInactive(taskId)
+            wifiPausedTaskIds.remove(taskId)
             activeJobs.remove(taskId)
             tasksById[taskId] = current.copy(
                 status = TransferStatus.Failed,
@@ -1502,12 +1676,23 @@ class TransferManager(
 
     private fun publishLocked(persistMode: PersistMode = PersistMode.Immediate) {
         val orderedTasks = tasksById.values.toList().asReversed()
+        val (bytesPerSecond, etaSeconds) = speedTracker.resolveSpeedAndEta(
+            tasks = tasksById.values,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
+        val waitingForWifi = wifiOnly &&
+            !isUnmeteredNetwork &&
+            wifiPausedTaskIds.any { tasksById[it]?.status == TransferStatus.Paused }
         val nextSnapshot = TransferSnapshot(
             tasks = orderedTasks,
             activeBatchTaskIds = activeBatchTaskIds.toSet(),
             batchCompletionToken = batchCompletionToken,
             acknowledgedCompletionToken = acknowledgedCompletionToken,
             hasUnacknowledgedErrors = hasUnacknowledgedErrors,
+            bytesPerSecond = bytesPerSecond,
+            estimatedRemainingSeconds = etaSeconds,
+            wifiOnly = wifiOnly,
+            isWaitingForWifi = waitingForWifi,
         )
         _snapshot.value = nextSnapshot
 
@@ -1533,6 +1718,7 @@ class TransferManager(
                     tasks = tasksById.values.toList(),
                     activeBatchTaskIds = activeBatchTaskIds.toList(),
                     hasUnacknowledgedErrors = hasUnacknowledgedErrors,
+                    wifiOnly = wifiOnly,
                 )
             )
         }
@@ -1574,7 +1760,83 @@ class TransferManager(
 
     private fun partFileFor(taskId: String): File = queueStore.partFileFor(taskId)
 
+    private class TransferSpeedTracker {
+        private val lastBytesByTask = HashMap<String, Long>()
+        private var windowStartMs = 0L
+        private var windowBytes = 0L
+        private var lastProgressAtMs = 0L
+        private var smoothedBytesPerSecond = 0.0
+
+        fun onTaskProgress(taskId: String, transferredBytes: Long, nowMs: Long) {
+            val previous = lastBytesByTask.put(taskId, transferredBytes)
+            val delta = if (previous == null) 0L else (transferredBytes - previous).coerceAtLeast(0L)
+            lastProgressAtMs = nowMs
+            if (windowStartMs == 0L) {
+                windowStartMs = nowMs
+                windowBytes = delta
+                return
+            }
+            windowBytes += delta
+            val elapsedMs = nowMs - windowStartMs
+            if (elapsedMs >= SPEED_SAMPLE_WINDOW_MS) {
+                val instantRate = windowBytes.toDouble() * 1000.0 / elapsedMs.toDouble()
+                smoothedBytesPerSecond = if (smoothedBytesPerSecond <= 0.0) {
+                    instantRate
+                } else {
+                    SPEED_EMA_ALPHA * instantRate + (1.0 - SPEED_EMA_ALPHA) * smoothedBytesPerSecond
+                }
+                windowStartMs = nowMs
+                windowBytes = 0L
+            }
+        }
+
+        fun onTaskInactive(taskId: String) {
+            lastBytesByTask.remove(taskId)
+        }
+
+        fun reset() {
+            lastBytesByTask.clear()
+            windowStartMs = 0L
+            windowBytes = 0L
+            lastProgressAtMs = 0L
+            smoothedBytesPerSecond = 0.0
+        }
+
+        fun resolveSpeedAndEta(tasks: Collection<TransferTask>, nowMs: Long): Pair<Long, Long?> {
+            var hasActiveByteNetworkTask = false
+            var remainingBytes = 0L
+            for (task in tasks) {
+                if (task.direction == TransferDirection.LocalImport || task.isUnitProgress) continue
+                if (task.status == TransferStatus.Downloading || task.status == TransferStatus.Uploading) {
+                    hasActiveByteNetworkTask = true
+                }
+                if (task.status.isRunning && task.totalBytes > 0L) {
+                    remainingBytes += (task.totalBytes - task.transferredBytes).coerceAtLeast(0L)
+                }
+            }
+            if (!hasActiveByteNetworkTask) {
+                reset()
+                return 0L to null
+            }
+            if (lastProgressAtMs > 0L && nowMs - lastProgressAtMs > SPEED_STALE_TIMEOUT_MS) {
+                smoothedBytesPerSecond = 0.0
+                return 0L to null
+            }
+            val speed = smoothedBytesPerSecond.toLong().coerceAtLeast(0L)
+            if (speed <= 0L || remainingBytes <= 0L) return speed to null
+            val etaSeconds = ((remainingBytes + speed - 1L) / speed).coerceIn(1L, MAX_ETA_SECONDS)
+            return speed to etaSeconds
+        }
+    }
+
     // endregion
+}
+
+private fun NetworkCapabilities.isUnmeteredInternet(): Boolean {
+    if (!hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+    return hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+        hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+        hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 }
 
 private fun buildRemoteUploadPath(destination: CloudUploadDestination, fileName: String): String {

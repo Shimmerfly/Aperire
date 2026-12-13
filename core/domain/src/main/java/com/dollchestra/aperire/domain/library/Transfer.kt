@@ -190,6 +190,7 @@ private class TransferSnapshotMetrics(
     val runningCount: Int,
     val pausedCount: Int,
     val failedCount: Int,
+    val completedCount: Int,
     val finishedCount: Int,
     val hasRunningDownloads: Boolean,
     val hasRunningUploads: Boolean,
@@ -201,6 +202,11 @@ private class TransferSnapshotMetrics(
     val activeBatchTotalCount: Int,
     val batchTotalBytes: Long,
     val batchTransferredBytes: Long,
+    val determinateBatchTotalBytes: Long,
+    val determinateBatchTransferredBytes: Long,
+    val batchTotalUnits: Int,
+    val batchCompletedUnits: Int,
+    val completedTotalBytes: Long,
     val overallProgress: Float?,
 ) {
     companion object {
@@ -208,6 +214,7 @@ private class TransferSnapshotMetrics(
             runningCount = 0,
             pausedCount = 0,
             failedCount = 0,
+            completedCount = 0,
             finishedCount = 0,
             hasRunningDownloads = false,
             hasRunningUploads = false,
@@ -219,6 +226,11 @@ private class TransferSnapshotMetrics(
             activeBatchTotalCount = 0,
             batchTotalBytes = -1L,
             batchTransferredBytes = 0L,
+            determinateBatchTotalBytes = 0L,
+            determinateBatchTransferredBytes = 0L,
+            batchTotalUnits = 0,
+            batchCompletedUnits = 0,
+            completedTotalBytes = 0L,
             overallProgress = null,
         )
     }
@@ -230,6 +242,10 @@ data class TransferSnapshot(
     val batchCompletionToken: Long = 0L,
     val acknowledgedCompletionToken: Long = 0L,
     val hasUnacknowledgedErrors: Boolean = false,
+    val bytesPerSecond: Long = 0L,
+    val estimatedRemainingSeconds: Long? = null,
+    val wifiOnly: Boolean = false,
+    val isWaitingForWifi: Boolean = false,
 ) {
     private val metrics: TransferSnapshotMetrics = computeMetrics()
 
@@ -264,7 +280,11 @@ data class TransferSnapshot(
     val isAnyRunning: Boolean get() = metrics.runningCount > 0
     val isAnyPaused: Boolean get() = metrics.pausedCount > 0
     val hasAnyFinished: Boolean get() = metrics.finishedCount > 0
+    val runningCount: Int get() = metrics.runningCount
     val pausedCount: Int get() = metrics.pausedCount
+    val failedCount: Int get() = metrics.failedCount
+    val completedCount: Int get() = metrics.completedCount
+    val unfinishedCount: Int get() = metrics.runningCount + metrics.pausedCount
     val isForegroundServiceActive: Boolean get() = metrics.runningCount > 0
 
     val hasRunningDownloads: Boolean get() = metrics.hasRunningDownloads
@@ -273,6 +293,7 @@ data class TransferSnapshot(
     val hasDownloads: Boolean get() = metrics.hasDownloads
     val hasUploads: Boolean get() = metrics.hasUploads
     val hasLocalImports: Boolean get() = metrics.hasLocalImports
+    val hasNetworkTasks: Boolean get() = metrics.hasDownloads || metrics.hasUploads
 
     val activeDirectionCount: Int
         get() = (if (metrics.hasRunningDownloads) 1 else 0) +
@@ -283,6 +304,11 @@ data class TransferSnapshot(
     val activeBatchTotalCount: Int get() = metrics.activeBatchTotalCount
     val batchTotalBytes: Long get() = metrics.batchTotalBytes
     val batchTransferredBytes: Long get() = metrics.batchTransferredBytes
+    val determinateBatchTotalBytes: Long get() = metrics.determinateBatchTotalBytes
+    val determinateBatchTransferredBytes: Long get() = metrics.determinateBatchTransferredBytes
+    val batchTotalUnits: Int get() = metrics.batchTotalUnits
+    val batchCompletedUnits: Int get() = metrics.batchCompletedUnits
+    val completedTotalBytes: Long get() = metrics.completedTotalBytes
 
     /**
      * 当前批次整体进度（`0f..1f`），与 [batchTransferredBytes] / [batchTotalBytes] 对齐；
@@ -340,6 +366,7 @@ private class TransferMetricsAccumulator(
     private var runningCount = 0
     private var pausedCount = 0
     private var failedCount = 0
+    private var completedCount = 0
     private var finishedCount = 0
     private var hasRunningDownloads = false
     private var hasRunningUploads = false
@@ -347,7 +374,6 @@ private class TransferMetricsAccumulator(
     private var hasDownloads = false
     private var hasUploads = false
     private var hasLocalImports = false
-
     private var activeBatchDoneCount = 0
     private var nonCancelledBatchCount = 0
     private var allPositiveBytes = true
@@ -356,6 +382,11 @@ private class TransferMetricsAccumulator(
     private var rawTotalBytes = 0L
     private var rawTransferredBytes = 0L
     private var clampedDoneBytes = 0L
+    private var determinateTotalBytes = 0L
+    private var determinateTransferredBytes = 0L
+    private var batchTotalUnits = 0
+    private var batchCompletedUnits = 0
+    private var completedTotalBytes = 0L
     private var hasDeterminateSignal = false
     private var unitProgressSum = 0.0
 
@@ -374,6 +405,7 @@ private class TransferMetricsAccumulator(
             runningCount = runningCount,
             pausedCount = pausedCount,
             failedCount = failedCount,
+            completedCount = completedCount,
             finishedCount = finishedCount,
             hasRunningDownloads = hasRunningDownloads,
             hasRunningUploads = hasRunningUploads,
@@ -385,6 +417,11 @@ private class TransferMetricsAccumulator(
             activeBatchTotalCount = nonCancelledBatchCount.coerceAtLeast(runningCount + pausedCount),
             batchTotalBytes = batchTotalBytes,
             batchTransferredBytes = batchTransferredBytes,
+            determinateBatchTotalBytes = determinateTotalBytes,
+            determinateBatchTransferredBytes = determinateTransferredBytes,
+            batchTotalUnits = batchTotalUnits,
+            batchCompletedUnits = batchCompletedUnits,
+            completedTotalBytes = completedTotalBytes,
             overallProgress = resolveOverallProgress(),
         )
     }
@@ -410,7 +447,14 @@ private class TransferMetricsAccumulator(
         when (task.status) {
             TransferStatus.Paused -> pausedCount += 1
             TransferStatus.Failed -> failedCount += 1
-            TransferStatus.Completed, TransferStatus.Cancelled -> finishedCount += 1
+            TransferStatus.Completed -> {
+                completedCount += 1
+                finishedCount += 1
+                if (task.totalBytes > 0L) {
+                    completedTotalBytes += task.totalBytes
+                }
+            }
+            TransferStatus.Cancelled -> finishedCount += 1
             else -> Unit
         }
     }
@@ -433,7 +477,19 @@ private class TransferMetricsAccumulator(
         rawTotalBytes += task.totalBytes
         rawTransferredBytes += task.countedTransferredBytes()
         if (positiveBytes) {
-            clampedDoneBytes += task.clampedDoneBytes()
+            val doneBytes = task.clampedDoneBytes()
+            clampedDoneBytes += doneBytes
+            determinateTotalBytes += task.totalBytes
+            determinateTransferredBytes += doneBytes
+        }
+        if (task.isUnitProgress) {
+            batchTotalUnits += task.totalUnits
+            val doneUnits = if (task.status == TransferStatus.Completed) {
+                task.totalUnits
+            } else {
+                task.completedUnits.coerceIn(0, task.totalUnits)
+            }
+            batchCompletedUnits += doneUnits
         }
         val taskProgress = task.progress
         if (!hasDeterminateSignal && task.hasDeterminateBatchSignal(taskProgress)) {

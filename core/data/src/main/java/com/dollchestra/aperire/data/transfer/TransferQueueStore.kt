@@ -16,6 +16,7 @@ internal data class PersistedTransferQueueState(
     val tasks: List<TransferTask> = emptyList(),
     val activeBatchTaskIds: List<String> = emptyList(),
     val hasUnacknowledgedErrors: Boolean = false,
+    val wifiOnly: Boolean = false,
 )
 
 /**
@@ -120,7 +121,7 @@ class TransferQueueStore internal constructor(
     internal fun reconcileForColdStart(raw: PersistedTransferQueueState): PersistedTransferQueueState {
         if (raw.tasks.isEmpty()) {
             cleanupOrphanPartFiles(emptySet())
-            return PersistedTransferQueueState()
+            return PersistedTransferQueueState(wifiOnly = raw.wifiOnly)
         }
 
         val reconciledTasks = raw.tasks.map { task ->
@@ -175,7 +176,8 @@ class TransferQueueStore internal constructor(
         return PersistedTransferQueueState(
             tasks = reconciledTasks,
             activeBatchTaskIds = restoredBatchIds,
-            hasUnacknowledgedErrors = raw.hasUnacknowledgedErrors && hasFailed
+            hasUnacknowledgedErrors = raw.hasUnacknowledgedErrors && hasFailed,
+            wifiOnly = raw.wifiOnly,
         )
     }
 
