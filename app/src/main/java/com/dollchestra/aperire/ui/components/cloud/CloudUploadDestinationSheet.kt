@@ -100,7 +100,7 @@ fun CloudUploadDestinationSheet(
     val oneDriveStore = remember(appContext) { AppDataRegistry.oneDriveAccountStore(appContext) }
     val bookMgmtStore = remember(appContext) { AppDataRegistry.bookManagementSettingsStore(appContext) }
     val googleAuthManager = remember(appContext) { AppDataRegistry.googleAuthManager(appContext) }
-    val transferManager = remember(appContext) { AppDataRegistry.cloudTransferManager(appContext) }
+    val transferManager = remember(appContext) { AppDataRegistry.transferManager(appContext) }
 
     val webDavConfig by webDavStore.configFlow.collectAsStateWithLifecycle(initialValue = WebDavConfig.DEFAULT)
     val s3Config by s3Store.configFlow.collectAsStateWithLifecycle(initialValue = S3Config.DEFAULT)
@@ -646,14 +646,14 @@ fun CloudUploadDestinationSheet(
                                                     isAuthorizing = false
                                                     if (authErr !is GoogleAuthCancelledException) {
                                                         errorMessage = authErr.message
-                                                            ?: currentResources.getString(R.string.cloud_transfers_status_upload_failed)
+                                                            ?: currentResources.getString(R.string.transfers_status_upload_failed)
                                                     }
                                                 }
                                         }
                                     } else {
                                         isAuthorizing = false
                                         errorMessage = err?.message
-                                            ?: currentResources.getString(R.string.cloud_transfers_status_upload_failed)
+                                            ?: currentResources.getString(R.string.transfers_status_upload_failed)
                                     }
                                 }
                             }

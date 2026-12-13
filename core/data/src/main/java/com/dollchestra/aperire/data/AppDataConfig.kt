@@ -17,7 +17,7 @@ data class AppDataConfig(
     val updateGithubRepo: String = "sayakaho/Aperire",
     val updateGithubToken: String = "",
     val onClearImageDiskCache: (Context) -> File? = { null },
-    val onCloudTransferForegroundChanged: (Context, Boolean) -> Unit = { _, _ -> },
+    val onTransferForegroundChanged: (Context, Boolean) -> Unit = { _, _ -> },
     val onTtsServiceStateChanged: (Context, Boolean) -> Unit = { _, _ -> },
     val permissionExpiredMessage: (Context) -> String = {
         "File access permission expired. Select the file again."

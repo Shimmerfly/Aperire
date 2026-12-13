@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -37,17 +38,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dollchestra.aperire.AppWarmupCoordinator
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.domain.book.formatFileSize
-import com.dollchestra.aperire.domain.library.CloudTransferDirection
-import com.dollchestra.aperire.domain.library.CloudTransferSnapshot
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
-import com.dollchestra.aperire.domain.library.CloudTransferTask
+import com.dollchestra.aperire.domain.library.TransferDirection
+import com.dollchestra.aperire.domain.library.TransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferStatus
+import com.dollchestra.aperire.domain.library.TransferTask
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
@@ -58,7 +59,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -72,7 +72,7 @@ private val LINEAR_INDETERMINATE_WAVELENGTH = 24.dp
 private val LINEAR_INDETERMINATE_WAVE_SPEED = 12.dp
 private const val LINEAR_WAVE_AMPLITUDE = 0.8f
 
-private enum class CloudTransferFilter {
+private enum class TransferFilter {
     All,
     LocalImports,
     Downloads,
@@ -80,14 +80,14 @@ private enum class CloudTransferFilter {
 }
 
 @Composable
-fun CloudTransfersScreen(
+fun TransfersScreen(
     onBack: () -> Unit,
     onOpenBook: (Long) -> Unit = {},
     onOpenBookDetail: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val transferManager = remember(context) {
-        AppDataRegistry.cloudTransferManager(context.applicationContext)
+        AppDataRegistry.transferManager(context.applicationContext)
     }
     val googleAuthManager = remember(context) {
         AppDataRegistry.googleAuthManager(context.applicationContext)
@@ -109,7 +109,7 @@ fun CloudTransfersScreen(
         }
     }
 
-    CloudTransfersContent(
+    TransfersContent(
         snapshot = snapshot,
         onBack = onBack,
         onPauseTask = transferManager::pauseTask,
@@ -130,8 +130,8 @@ fun CloudTransfersScreen(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CloudTransfersContent(
-    snapshot: CloudTransferSnapshot,
+fun TransfersContent(
+    snapshot: TransferSnapshot,
     onBack: () -> Unit,
     onPauseTask: (String) -> Unit,
     onResumeTask: (String) -> Unit,
@@ -148,41 +148,24 @@ fun CloudTransfersContent(
     onOpenBookDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedFilter by remember { mutableStateOf(CloudTransferFilter.All) }
+    var selectedFilter by remember { mutableStateOf(TransferFilter.All) }
 
-    val availableFilters = remember(snapshot.tasks) {
+    val availableFilters = remember(snapshot.hasLocalImports, snapshot.hasDownloads, snapshot.hasUploads) {
         buildList {
-            add(CloudTransferFilter.All)
-            if (snapshot.localImportTasks.isNotEmpty()) add(CloudTransferFilter.LocalImports)
-            if (snapshot.downloadTasks.isNotEmpty()) add(CloudTransferFilter.Downloads)
-            if (snapshot.uploadTasks.isNotEmpty()) add(CloudTransferFilter.Uploads)
+            add(TransferFilter.All)
+            if (snapshot.hasLocalImports) add(TransferFilter.LocalImports)
+            if (snapshot.hasDownloads) add(TransferFilter.Downloads)
+            if (snapshot.hasUploads) add(TransferFilter.Uploads)
         }
     }
-    val effectiveFilter = if (selectedFilter in availableFilters) selectedFilter else CloudTransferFilter.All
+    val effectiveFilter = if (selectedFilter in availableFilters) selectedFilter else TransferFilter.All
 
-    val filteredTasks = remember(snapshot.tasks, effectiveFilter) {
-        when (effectiveFilter) {
-            CloudTransferFilter.All -> snapshot.tasks
-            CloudTransferFilter.LocalImports ->
-                snapshot.tasks.filter { it.direction == CloudTransferDirection.LocalImport }
-            CloudTransferFilter.Downloads ->
-                snapshot.tasks.filter { it.direction == CloudTransferDirection.Download }
-            CloudTransferFilter.Uploads ->
-                snapshot.tasks.filter { it.direction == CloudTransferDirection.Upload }
-        }
+    val grouped = remember(snapshot.tasks, effectiveFilter) {
+        partitionTransferTasks(snapshot.tasks, effectiveFilter)
     }
-    val runningTasks = remember(filteredTasks) { filteredTasks.filter { it.status.isRunning } }
-    val pausedTasks = remember(filteredTasks) { filteredTasks.filter { it.status == CloudTransferStatus.Paused } }
-    val failedTasks = remember(filteredTasks) { filteredTasks.filter { it.status == CloudTransferStatus.Failed } }
-    val finishedTasks = remember(filteredTasks) {
-        filteredTasks.filter {
-            it.status == CloudTransferStatus.Completed || it.status == CloudTransferStatus.Cancelled
-        }
-    }
-    val anyFinishedGlobal = snapshot.completedTasks.isNotEmpty() || snapshot.cancelledTasks.isNotEmpty()
 
     AperireScaffold(
-        title = stringResource(R.string.cloud_transfers_title),
+        title = stringResource(R.string.transfers_title),
         collapsingTitle = true,
         onBack = onBack,
         actions = {
@@ -190,7 +173,7 @@ fun CloudTransfersContent(
                 IconButton(onClick = onPauseAll) {
                     Icon(
                         imageVector = AperireIcons.Pause,
-                        contentDescription = stringResource(R.string.cloud_transfers_action_pause_all),
+                        contentDescription = stringResource(R.string.transfers_action_pause_all),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -198,16 +181,16 @@ fun CloudTransfersContent(
                 IconButton(onClick = onResumeAll) {
                     Icon(
                         imageVector = AperireIcons.PlayArrow,
-                        contentDescription = stringResource(R.string.cloud_transfers_action_resume_all),
+                        contentDescription = stringResource(R.string.transfers_action_resume_all),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }
-            if (anyFinishedGlobal) {
+            if (snapshot.hasAnyFinished) {
                 IconButton(onClick = onClearCompleted) {
                     Icon(
                         imageVector = AperireIcons.DeleteSweep,
-                        contentDescription = stringResource(R.string.cloud_transfers_action_clear_finished),
+                        contentDescription = stringResource(R.string.transfers_action_clear_finished),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -223,8 +206,8 @@ fun CloudTransfersContent(
                     .padding(contentPadding)
             ) {
                 AperireEmptyState(
-                    title = stringResource(R.string.cloud_transfers_empty_title),
-                    description = stringResource(R.string.cloud_transfers_empty_subtitle),
+                    title = stringResource(R.string.transfers_empty_title),
+                    description = stringResource(R.string.transfers_empty_subtitle),
                     icon = AperireIcons.CloudDone,
                     decoration = AperireEmptyStateDecoration.Sparkles,
                 )
@@ -261,10 +244,10 @@ fun CloudTransfersContent(
                         customIcon = { filter ->
                             Icon(
                                 imageVector = when (filter) {
-                                    CloudTransferFilter.All -> AperireIcons.SwapVert
-                                    CloudTransferFilter.LocalImports -> AperireIcons.MenuBook
-                                    CloudTransferFilter.Downloads -> AperireIcons.Download
-                                    CloudTransferFilter.Uploads -> AperireIcons.Upload
+                                    TransferFilter.All -> AperireIcons.SwapVert
+                                    TransferFilter.LocalImports -> AperireIcons.MenuBook
+                                    TransferFilter.Downloads -> AperireIcons.Download
+                                    TransferFilter.Uploads -> AperireIcons.Upload
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
@@ -272,10 +255,10 @@ fun CloudTransfersContent(
                         },
                         itemLabel = { filter ->
                             when (filter) {
-                                CloudTransferFilter.All -> stringResource(R.string.cloud_transfers_filter_all)
-                                CloudTransferFilter.LocalImports -> stringResource(R.string.cloud_transfers_filter_imports)
-                                CloudTransferFilter.Downloads -> stringResource(R.string.cloud_transfers_filter_downloads)
-                                CloudTransferFilter.Uploads -> stringResource(R.string.cloud_transfers_filter_uploads)
+                                TransferFilter.All -> stringResource(R.string.transfers_filter_all)
+                                TransferFilter.LocalImports -> stringResource(R.string.transfers_filter_imports)
+                                TransferFilter.Downloads -> stringResource(R.string.transfers_filter_downloads)
+                                TransferFilter.Uploads -> stringResource(R.string.transfers_filter_uploads)
                             }
                         },
                         modifier = Modifier
@@ -285,86 +268,70 @@ fun CloudTransfersContent(
                 }
             }
 
-            if (filteredTasks.isEmpty()) {
+            if (grouped.isEmpty) {
                 item(key = "_filtered_empty") {
                     AperireEmptySectionCard(
                         title = when (effectiveFilter) {
-                            CloudTransferFilter.LocalImports -> stringResource(R.string.cloud_transfers_empty_imports)
-                            CloudTransferFilter.Downloads -> stringResource(R.string.cloud_transfers_empty_downloads)
-                            CloudTransferFilter.Uploads -> stringResource(R.string.cloud_transfers_empty_uploads)
-                            CloudTransferFilter.All -> stringResource(R.string.cloud_transfers_empty_title)
+                            TransferFilter.LocalImports -> stringResource(R.string.transfers_empty_imports)
+                            TransferFilter.Downloads -> stringResource(R.string.transfers_empty_downloads)
+                            TransferFilter.Uploads -> stringResource(R.string.transfers_empty_uploads)
+                            TransferFilter.All -> stringResource(R.string.transfers_empty_title)
                         },
-                        description = stringResource(R.string.cloud_transfers_empty_subtitle),
+                        description = stringResource(R.string.transfers_empty_subtitle),
                         icon = when (effectiveFilter) {
-                            CloudTransferFilter.LocalImports -> AperireIcons.MenuBook
-                            CloudTransferFilter.Downloads -> AperireIcons.CloudDownload
-                            CloudTransferFilter.Uploads -> AperireIcons.CloudUpload
-                            CloudTransferFilter.All -> AperireIcons.CloudDone
+                            TransferFilter.LocalImports -> AperireIcons.MenuBook
+                            TransferFilter.Downloads -> AperireIcons.CloudDownload
+                            TransferFilter.Uploads -> AperireIcons.CloudUpload
+                            TransferFilter.All -> AperireIcons.CloudDone
                         },
                     )
                 }
             }
 
-            if (runningTasks.isNotEmpty()) {
+            if (grouped.running.isNotEmpty()) {
                 item(key = "_header_running") {
                     SectionHeader(
-                        title = stringResource(R.string.cloud_transfers_section_active, runningTasks.size),
+                        title = stringResource(R.string.transfers_section_active, grouped.running.size),
                         animateNumbers = true,
                     )
                 }
-                segmentedGroup(
+                transferTaskGroup(
                     keyPrefix = "active_tasks",
-                    bottomSpacing = 14.dp
-                ) {
-                    items(
-                        items = runningTasks,
-                        key = { it.taskId }
-                    ) { task ->
-                        CloudTransferTaskRow(
-                            task = task,
-                            onPause = { onPauseTask(task.taskId) },
-                            onResume = { onResumeTask(task.taskId) },
-                            onCancel = { onCancelTask(task.taskId) },
-                            onRetry = { onRetryTask(task.taskId) },
-                            onRemove = { onRemoveTask(task.taskId) },
-                            onOpenBook = onOpenBook,
-                            onOpenBookDetail = onOpenBookDetail,
-                        )
-                    }
-                }
+                    tasks = grouped.running,
+                    bottomSpacing = 14.dp,
+                    onPauseTask = onPauseTask,
+                    onResumeTask = onResumeTask,
+                    onCancelTask = onCancelTask,
+                    onRetryTask = onRetryTask,
+                    onRemoveTask = onRemoveTask,
+                    onOpenBook = onOpenBook,
+                    onOpenBookDetail = onOpenBookDetail,
+                )
             }
 
-            if (pausedTasks.isNotEmpty()) {
+            if (grouped.paused.isNotEmpty()) {
                 item(key = "_header_paused") {
                     SectionHeaderRow(
-                        title = stringResource(R.string.cloud_transfers_section_paused, pausedTasks.size),
-                        actionLabel = stringResource(R.string.cloud_transfers_action_resume_all),
+                        title = stringResource(R.string.transfers_section_paused, grouped.paused.size),
+                        actionLabel = stringResource(R.string.transfers_action_resume_all),
                         onActionClick = onResumeAll,
                     )
                 }
-                segmentedGroup(
+                transferTaskGroup(
                     keyPrefix = "paused_tasks",
-                    bottomSpacing = 14.dp
-                ) {
-                    items(
-                        items = pausedTasks,
-                        key = { it.taskId }
-                    ) { task ->
-                        CloudTransferTaskRow(
-                            task = task,
-                            onPause = { onPauseTask(task.taskId) },
-                            onResume = { onResumeTask(task.taskId) },
-                            onCancel = { onCancelTask(task.taskId) },
-                            onRetry = { onRetryTask(task.taskId) },
-                            onRemove = { onRemoveTask(task.taskId) },
-                            onOpenBook = onOpenBook,
-                            onOpenBookDetail = onOpenBookDetail,
-                        )
-                    }
-                }
+                    tasks = grouped.paused,
+                    bottomSpacing = 14.dp,
+                    onPauseTask = onPauseTask,
+                    onResumeTask = onResumeTask,
+                    onCancelTask = onCancelTask,
+                    onRetryTask = onRetryTask,
+                    onRemoveTask = onRemoveTask,
+                    onOpenBook = onOpenBook,
+                    onOpenBookDetail = onOpenBookDetail,
+                )
             }
 
-            if (failedTasks.isNotEmpty()) {
+            if (grouped.failed.isNotEmpty()) {
                 item(key = "_header_failed") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -372,71 +339,89 @@ fun CloudTransfersContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SectionHeader(
-                            title = stringResource(R.string.cloud_transfers_section_failed, failedTasks.size),
+                            title = stringResource(R.string.transfers_section_failed, grouped.failed.size),
                             animateNumbers = true,
                             modifier = Modifier.weight(1f)
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = onRetryAllFailed) {
-                                Text(stringResource(R.string.cloud_transfers_action_retry_all))
+                                Text(stringResource(R.string.transfers_action_retry_all))
                             }
                             TextButton(onClick = onClearFailed) {
-                                Text(stringResource(R.string.cloud_transfers_action_clear))
+                                Text(stringResource(R.string.transfers_action_clear))
                             }
                         }
                     }
                 }
-                segmentedGroup(
+                transferTaskGroup(
                     keyPrefix = "failed_tasks",
-                    bottomSpacing = 14.dp
-                ) {
-                    items(
-                        items = failedTasks,
-                        key = { it.taskId }
-                    ) { task ->
-                        CloudTransferTaskRow(
-                            task = task,
-                            onPause = { onPauseTask(task.taskId) },
-                            onResume = { onResumeTask(task.taskId) },
-                            onCancel = { onCancelTask(task.taskId) },
-                            onRetry = { onRetryTask(task.taskId) },
-                            onRemove = { onRemoveTask(task.taskId) },
-                            onOpenBook = onOpenBook,
-                            onOpenBookDetail = onOpenBookDetail,
-                        )
-                    }
-                }
+                    tasks = grouped.failed,
+                    bottomSpacing = 14.dp,
+                    onPauseTask = onPauseTask,
+                    onResumeTask = onResumeTask,
+                    onCancelTask = onCancelTask,
+                    onRetryTask = onRetryTask,
+                    onRemoveTask = onRemoveTask,
+                    onOpenBook = onOpenBook,
+                    onOpenBookDetail = onOpenBookDetail,
+                )
             }
 
-            if (finishedTasks.isNotEmpty()) {
+            if (grouped.finished.isNotEmpty()) {
                 item(key = "_header_finished") {
                     SectionHeaderRow(
-                        title = stringResource(R.string.cloud_transfers_section_completed, finishedTasks.size),
-                        actionLabel = stringResource(R.string.cloud_transfers_action_clear),
+                        title = stringResource(R.string.transfers_section_completed, grouped.finished.size),
+                        actionLabel = stringResource(R.string.transfers_action_clear),
                         onActionClick = onClearCompleted,
                     )
                 }
-                segmentedGroup(
+                transferTaskGroup(
                     keyPrefix = "finished_tasks",
-                    bottomSpacing = 24.dp
-                ) {
-                    items(
-                        items = finishedTasks,
-                        key = { it.taskId }
-                    ) { task ->
-                        CloudTransferTaskRow(
-                            task = task,
-                            onPause = { onPauseTask(task.taskId) },
-                            onResume = { onResumeTask(task.taskId) },
-                            onCancel = { onCancelTask(task.taskId) },
-                            onRetry = { onRetryTask(task.taskId) },
-                            onRemove = { onRemoveTask(task.taskId) },
-                            onOpenBook = onOpenBook,
-                            onOpenBookDetail = onOpenBookDetail,
-                        )
-                    }
-                }
+                    tasks = grouped.finished,
+                    bottomSpacing = 24.dp,
+                    onPauseTask = onPauseTask,
+                    onResumeTask = onResumeTask,
+                    onCancelTask = onCancelTask,
+                    onRetryTask = onRetryTask,
+                    onRemoveTask = onRemoveTask,
+                    onOpenBook = onOpenBook,
+                    onOpenBookDetail = onOpenBookDetail,
+                )
             }
+        }
+    }
+}
+
+private fun LazyListScope.transferTaskGroup(
+    keyPrefix: String,
+    tasks: List<TransferTask>,
+    bottomSpacing: Dp,
+    onPauseTask: (String) -> Unit,
+    onResumeTask: (String) -> Unit,
+    onCancelTask: (String) -> Unit,
+    onRetryTask: (String) -> Unit,
+    onRemoveTask: (String) -> Unit,
+    onOpenBook: (Long) -> Unit,
+    onOpenBookDetail: (Long) -> Unit,
+) {
+    segmentedGroup(
+        keyPrefix = keyPrefix,
+        bottomSpacing = bottomSpacing,
+    ) {
+        items(
+            items = tasks,
+            key = { it.taskId }
+        ) { task ->
+            TransferTaskRow(
+                task = task,
+                onPause = { onPauseTask(task.taskId) },
+                onResume = { onResumeTask(task.taskId) },
+                onCancel = { onCancelTask(task.taskId) },
+                onRetry = { onRetryTask(task.taskId) },
+                onRemove = { onRemoveTask(task.taskId) },
+                onOpenBook = onOpenBook,
+                onOpenBookDetail = onOpenBookDetail,
+            )
         }
     }
 }
@@ -466,38 +451,37 @@ private fun SectionHeaderRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TransferSummaryCard(
-    snapshot: CloudTransferSnapshot,
+    snapshot: TransferSnapshot,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
     onCancelAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isRunning = snapshot.isAnyRunning
-    val batch = snapshot.activeBatchTasks.filter { it.status != CloudTransferStatus.Cancelled }
-    val doneCount = batch.count { it.status == CloudTransferStatus.Completed }
-    val totalCount = batch.size.coerceAtLeast(snapshot.runningTasks.size + snapshot.pausedTasks.size)
+    val doneCount = snapshot.activeBatchDoneCount
+    val totalCount = snapshot.activeBatchTotalCount
     val rawProgress = snapshot.overallProgress
-    val animatedProgress by animateFloatAsState(
+    val animatedProgressState = animateFloatAsState(
         targetValue = (rawProgress ?: 0f).coerceIn(0f, 1f),
         animationSpec = MotionTokens.SmoothPlacementFloat,
         label = "summary_progress"
     )
+    val summaryWaveAmplitudeState = animateFloatAsState(
+        targetValue = if (isRunning) LINEAR_WAVE_AMPLITUDE else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "summary_wave_amplitude"
+    )
 
-    val activeTypeCount = listOf(
-        snapshot.hasRunningDownloads,
-        snapshot.hasRunningUploads,
-        snapshot.hasRunningLocalImports,
-    ).count { it }
     val summaryTitle = when {
-        !isRunning -> stringResource(R.string.cloud_transfers_summary_paused, snapshot.pausedTasks.size)
-        activeTypeCount > 1 ->
-            stringResource(R.string.cloud_transfers_summary_transferring, doneCount, totalCount)
+        !isRunning -> stringResource(R.string.transfers_summary_paused, snapshot.pausedCount)
+        snapshot.activeDirectionCount > 1 ->
+            stringResource(R.string.transfers_summary_transferring, doneCount, totalCount)
         snapshot.hasRunningUploads ->
-            stringResource(R.string.cloud_transfers_summary_uploading, doneCount, totalCount)
+            stringResource(R.string.transfers_summary_uploading, doneCount, totalCount)
         snapshot.hasRunningLocalImports ->
-            stringResource(R.string.cloud_transfers_summary_importing, doneCount, totalCount)
+            stringResource(R.string.transfers_summary_importing, doneCount, totalCount)
         else ->
-            stringResource(R.string.cloud_transfers_summary_downloading, doneCount, totalCount)
+            stringResource(R.string.transfers_summary_downloading, doneCount, totalCount)
     }
 
     Surface(
@@ -522,7 +506,7 @@ private fun TransferSummaryCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        label = "cloud_transfers_summary_title_ticker",
+                        label = "transfers_summary_title_ticker",
                     )
                     if (snapshot.batchTotalBytes > 0L) {
                         Spacer(modifier = Modifier.height(2.dp))
@@ -539,16 +523,11 @@ private fun TransferSummaryCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                        label = "cloud_transfers_summary_percent_ticker",
+                        label = "transfers_summary_percent_ticker",
                     )
                 }
             }
 
-            val summaryWaveAmplitude by animateFloatAsState(
-                targetValue = if (isRunning) LINEAR_WAVE_AMPLITUDE else 0f,
-                animationSpec = MotionTokens.SmoothPlacementFloat,
-                label = "summary_wave_amplitude"
-            )
             if (isRunning && rawProgress == null) {
                 LinearWavyProgressIndicator(
                     wavelength = LINEAR_INDETERMINATE_WAVELENGTH,
@@ -558,12 +537,12 @@ private fun TransferSummaryCard(
                 )
             } else {
                 LinearWavyProgressIndicator(
-                    progress = { animatedProgress },
+                    progress = { animatedProgressState.value },
                     color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     wavelength = LINEAR_DETERMINATE_WAVELENGTH,
                     waveSpeed = LINEAR_DETERMINATE_WAVE_SPEED,
-                    amplitude = { summaryWaveAmplitude },
+                    amplitude = { summaryWaveAmplitudeState.value },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -572,34 +551,23 @@ private fun TransferSummaryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (isRunning) {
-                    FilledTonalButton(
-                        onClick = onPauseAll,
-                        shape = PillShape,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Pause,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                FilledTonalButton(
+                    onClick = if (isRunning) onPauseAll else onResumeAll,
+                    shape = PillShape,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (isRunning) AperireIcons.Pause else AperireIcons.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (isRunning) R.string.transfers_action_pause_all
+                            else R.string.transfers_action_resume_all
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.cloud_transfers_action_pause_all))
-                    }
-                } else {
-                    FilledTonalButton(
-                        onClick = onResumeAll,
-                        shape = PillShape,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.cloud_transfers_action_resume_all))
-                    }
+                    )
                 }
 
                 OutlinedButton(
@@ -613,7 +581,7 @@ private fun TransferSummaryCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.cloud_transfers_action_cancel_all))
+                    Text(text = stringResource(R.string.transfers_action_cancel_all))
                 }
             }
         }
@@ -622,8 +590,8 @@ private fun TransferSummaryCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CloudTransferTaskRow(
-    task: CloudTransferTask,
+private fun TransferTaskRow(
+    task: TransferTask,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -632,26 +600,26 @@ private fun CloudTransferTaskRow(
     onOpenBook: (Long) -> Unit,
     onOpenBookDetail: (Long) -> Unit,
 ) {
-    val isUpload = task.direction == CloudTransferDirection.Upload
-    val isLocalImport = task.direction == CloudTransferDirection.LocalImport
+    val isUpload = task.direction == TransferDirection.Upload
+    val isLocalImport = task.direction == TransferDirection.LocalImport
     val serviceLabel = task.extensionDownload?.extensionName ?: when (task.serviceType) {
         CloudServiceType.WebDAV -> stringResource(R.string.cloud_import_source_webdav)
         CloudServiceType.S3 -> stringResource(R.string.cloud_import_source_s3)
         CloudServiceType.GoogleDrive -> stringResource(R.string.cloud_import_source_google_drive)
         CloudServiceType.OneDrive -> stringResource(R.string.cloud_import_source_onedrive)
-        null -> stringResource(R.string.cloud_transfers_source_local)
+        null -> stringResource(R.string.transfers_source_local)
     }
 
     val statusSubtitle = when (task.status) {
-        CloudTransferStatus.Queued -> {
+        TransferStatus.Queued -> {
             val queuedText = when (task.direction) {
-                CloudTransferDirection.Upload -> stringResource(R.string.cloud_transfers_status_queued_upload)
-                CloudTransferDirection.LocalImport -> stringResource(R.string.cloud_transfers_status_queued_import)
-                CloudTransferDirection.Download -> stringResource(R.string.cloud_transfers_status_queued_download)
+                TransferDirection.Upload -> stringResource(R.string.transfers_status_queued_upload)
+                TransferDirection.LocalImport -> stringResource(R.string.transfers_status_queued_import)
+                TransferDirection.Download -> stringResource(R.string.transfers_status_queued_download)
             }
             "$serviceLabel · $queuedText"
         }
-        CloudTransferStatus.Downloading -> {
+        TransferStatus.Downloading -> {
             val progressText = if (task.isUnitProgress) {
                 stringResource(
                     R.string.discover_transfer_units_progress,
@@ -662,29 +630,29 @@ private fun CloudTransferTaskRow(
                 formatTransferBytesText(
                     transferred = task.transferredBytes,
                     total = task.totalBytes,
-                    fallback = stringResource(R.string.cloud_transfers_status_downloading)
+                    fallback = stringResource(R.string.transfers_status_downloading)
                 )
             }
             "$serviceLabel · $progressText"
         }
-        CloudTransferStatus.Uploading -> {
+        TransferStatus.Uploading -> {
             val bytesText = formatTransferBytesText(
                 transferred = task.transferredBytes,
                 total = task.totalBytes,
-                fallback = stringResource(R.string.cloud_transfers_status_uploading)
+                fallback = stringResource(R.string.transfers_status_uploading)
             )
             "$serviceLabel · $bytesText"
         }
-        CloudTransferStatus.Importing -> {
+        TransferStatus.Importing -> {
             val importingLabel = if (task.extensionDownload != null) {
                 stringResource(R.string.discover_transfer_building_epub)
             } else {
-                stringResource(R.string.cloud_transfers_status_importing)
+                stringResource(R.string.transfers_status_importing)
             }
             "$serviceLabel · $importingLabel"
         }
-        CloudTransferStatus.Paused -> {
-            val pausedLabel = stringResource(R.string.cloud_transfers_status_paused)
+        TransferStatus.Paused -> {
+            val pausedLabel = stringResource(R.string.transfers_status_paused)
             when {
                 task.isUnitProgress && task.completedUnits > 0 -> {
                     val unitsText = stringResource(
@@ -699,61 +667,61 @@ private fun CloudTransferTaskRow(
                 else -> "$serviceLabel · $pausedLabel"
             }
         }
-        CloudTransferStatus.Completed -> {
+        TransferStatus.Completed -> {
             val completedLabel = if (isUpload) {
-                stringResource(R.string.cloud_transfers_status_uploaded)
+                stringResource(R.string.transfers_status_uploaded)
             } else {
-                stringResource(R.string.cloud_transfers_status_imported)
+                stringResource(R.string.transfers_status_imported)
             }
             val sizePart = if (task.totalBytes > 0L) " · ${task.totalBytes.formatFileSize()}" else ""
             "$serviceLabel · $completedLabel$sizePart"
         }
-        CloudTransferStatus.Failed -> {
+        TransferStatus.Failed -> {
             val reason = task.errorMessage?.takeIf { it.isNotBlank() }
                 ?: when (task.direction) {
-                    CloudTransferDirection.Upload -> stringResource(R.string.cloud_transfers_status_upload_failed)
-                    CloudTransferDirection.LocalImport -> stringResource(R.string.cloud_transfers_status_import_failed)
-                    CloudTransferDirection.Download -> stringResource(R.string.cloud_transfers_status_download_failed)
+                    TransferDirection.Upload -> stringResource(R.string.transfers_status_upload_failed)
+                    TransferDirection.LocalImport -> stringResource(R.string.transfers_status_import_failed)
+                    TransferDirection.Download -> stringResource(R.string.transfers_status_download_failed)
                 }
             "$serviceLabel · $reason"
         }
-        CloudTransferStatus.Cancelled -> "$serviceLabel · ${stringResource(R.string.cloud_transfers_status_cancelled)}"
+        TransferStatus.Cancelled -> "$serviceLabel · ${stringResource(R.string.transfers_status_cancelled)}"
     }
 
     val leadingContainerColor = when (task.status) {
-        CloudTransferStatus.Completed -> MaterialTheme.colorScheme.primaryContainer
-        CloudTransferStatus.Failed -> MaterialTheme.colorScheme.errorContainer
-        CloudTransferStatus.Paused -> MaterialTheme.colorScheme.secondaryContainer
+        TransferStatus.Completed -> MaterialTheme.colorScheme.primaryContainer
+        TransferStatus.Failed -> MaterialTheme.colorScheme.errorContainer
+        TransferStatus.Paused -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
     val leadingIconTint = when (task.status) {
-        CloudTransferStatus.Completed -> MaterialTheme.colorScheme.onPrimaryContainer
-        CloudTransferStatus.Failed -> MaterialTheme.colorScheme.onErrorContainer
-        CloudTransferStatus.Paused -> MaterialTheme.colorScheme.onSecondaryContainer
-        CloudTransferStatus.Downloading,
-        CloudTransferStatus.Uploading,
-        CloudTransferStatus.Importing -> MaterialTheme.colorScheme.primary
+        TransferStatus.Completed -> MaterialTheme.colorScheme.onPrimaryContainer
+        TransferStatus.Failed -> MaterialTheme.colorScheme.onErrorContainer
+        TransferStatus.Paused -> MaterialTheme.colorScheme.onSecondaryContainer
+        TransferStatus.Downloading,
+        TransferStatus.Uploading,
+        TransferStatus.Importing -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val leadingIcon = when (task.status) {
-        CloudTransferStatus.Completed -> AperireIcons.Check
-        CloudTransferStatus.Failed -> AperireIcons.ErrorOutline
-        CloudTransferStatus.Paused -> AperireIcons.Pause
-        CloudTransferStatus.Queued -> AperireIcons.Schedule
-        CloudTransferStatus.Importing -> AperireIcons.MenuBook
-        CloudTransferStatus.Downloading -> AperireIcons.CloudDownload
-        CloudTransferStatus.Uploading -> AperireIcons.CloudUpload
-        CloudTransferStatus.Cancelled -> when (task.direction) {
-            CloudTransferDirection.Upload -> AperireIcons.CloudUpload
-            CloudTransferDirection.LocalImport -> AperireIcons.Folder
-            CloudTransferDirection.Download -> AperireIcons.CloudDownload
+        TransferStatus.Completed -> AperireIcons.Check
+        TransferStatus.Failed -> AperireIcons.ErrorOutline
+        TransferStatus.Paused -> AperireIcons.Pause
+        TransferStatus.Queued -> AperireIcons.Schedule
+        TransferStatus.Importing -> AperireIcons.MenuBook
+        TransferStatus.Downloading -> AperireIcons.CloudDownload
+        TransferStatus.Uploading -> AperireIcons.CloudUpload
+        TransferStatus.Cancelled -> when (task.direction) {
+            TransferDirection.Upload -> AperireIcons.CloudUpload
+            TransferDirection.LocalImport -> AperireIcons.Folder
+            TransferDirection.Download -> AperireIcons.CloudDownload
         }
     }
 
     ExpressiveSegmentedListItem(
         onClick = {
             val bookId = task.bookId
-            if (task.status == CloudTransferStatus.Completed && bookId != null) {
+            if (task.status == TransferStatus.Completed && bookId != null) {
                 onOpenBookDetail(bookId)
             }
         },
@@ -787,7 +755,7 @@ private fun CloudTransferTaskRow(
                 Text(
                     text = statusSubtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (task.status == CloudTransferStatus.Failed) {
+                    color = if (task.status == TransferStatus.Failed) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -797,17 +765,17 @@ private fun CloudTransferTaskRow(
                 )
 
                 when (task.status) {
-                    CloudTransferStatus.Downloading,
-                    CloudTransferStatus.Uploading -> {
+                    TransferStatus.Downloading,
+                    TransferStatus.Uploading -> {
                         val p = task.progress
                         if (p != null) {
-                            val animP by animateFloatAsState(
+                            val animProgressState = animateFloatAsState(
                                 targetValue = p,
                                 animationSpec = MotionTokens.SmoothPlacementFloat,
                                 label = "task_progress_${task.taskId}"
                             )
                             LinearWavyProgressIndicator(
-                                progress = { animP },
+                                progress = { animProgressState.value },
                                 wavelength = LINEAR_DETERMINATE_WAVELENGTH,
                                 waveSpeed = LINEAR_DETERMINATE_WAVE_SPEED,
                                 amplitude = { LINEAR_WAVE_AMPLITUDE },
@@ -822,7 +790,7 @@ private fun CloudTransferTaskRow(
                             )
                         }
                     }
-                    CloudTransferStatus.Importing -> {
+                    TransferStatus.Importing -> {
                         LinearWavyProgressIndicator(
                             wavelength = LINEAR_INDETERMINATE_WAVELENGTH,
                             waveSpeed = LINEAR_INDETERMINATE_WAVE_SPEED,
@@ -830,7 +798,7 @@ private fun CloudTransferTaskRow(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    CloudTransferStatus.Paused -> if (!isLocalImport) {
+                    TransferStatus.Paused -> if (!isLocalImport) {
                         val p = task.progress ?: 0f
                         LinearWavyProgressIndicator(
                             progress = { p },
@@ -849,64 +817,64 @@ private fun CloudTransferTaskRow(
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (task.status) {
-                    CloudTransferStatus.Queued,
-                    CloudTransferStatus.Downloading,
-                    CloudTransferStatus.Uploading -> {
+                    TransferStatus.Queued,
+                    TransferStatus.Downloading,
+                    TransferStatus.Uploading -> {
                         IconButton(onClick = onPause) {
                             Icon(
                                 imageVector = AperireIcons.Pause,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_pause),
+                                contentDescription = stringResource(R.string.transfers_action_pause),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = onCancel) {
                             Icon(
                                 imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_cancel),
+                                contentDescription = stringResource(R.string.transfers_action_cancel),
                                 tint = MaterialTheme.colorScheme.outline
                             )
                         }
                     }
-                    CloudTransferStatus.Importing -> Unit
-                    CloudTransferStatus.Paused -> {
+                    TransferStatus.Importing -> Unit
+                    TransferStatus.Paused -> {
                         IconButton(onClick = onResume) {
                             Icon(
                                 imageVector = AperireIcons.PlayArrow,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_resume),
+                                contentDescription = stringResource(R.string.transfers_action_resume),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         IconButton(onClick = onCancel) {
                             Icon(
                                 imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_cancel),
+                                contentDescription = stringResource(R.string.transfers_action_cancel),
                                 tint = MaterialTheme.colorScheme.outline
                             )
                         }
                     }
-                    CloudTransferStatus.Failed,
-                    CloudTransferStatus.Cancelled -> {
+                    TransferStatus.Failed,
+                    TransferStatus.Cancelled -> {
                         IconButton(onClick = onRetry) {
                             Icon(
                                 imageVector = AperireIcons.Refresh,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_retry),
+                                contentDescription = stringResource(R.string.transfers_action_retry),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         IconButton(onClick = onRemove) {
                             Icon(
                                 imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_remove),
+                                contentDescription = stringResource(R.string.transfers_action_remove),
                                 tint = MaterialTheme.colorScheme.outline
                             )
                         }
                     }
-                    CloudTransferStatus.Completed -> {
+                    TransferStatus.Completed -> {
                         task.bookId?.let { bookId ->
                             IconButton(onClick = { onOpenBook(bookId) }) {
                                 Icon(
                                     imageVector = AperireIcons.MenuBook,
-                                    contentDescription = stringResource(R.string.cloud_transfers_action_open_book),
+                                    contentDescription = stringResource(R.string.transfers_action_open_book),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -914,7 +882,7 @@ private fun CloudTransferTaskRow(
                         IconButton(onClick = onRemove) {
                             Icon(
                                 imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.cloud_transfers_action_remove),
+                                contentDescription = stringResource(R.string.transfers_action_remove),
                                 tint = MaterialTheme.colorScheme.outline
                             )
                         }
@@ -922,27 +890,50 @@ private fun CloudTransferTaskRow(
                 }
             }
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .let { base ->
-                val bookId = task.bookId
-                if (task.status == CloudTransferStatus.Completed && bookId != null) {
-                    val context = LocalContext.current
-                    base.onPressDownPrewarm(
-                        onPressDown = { AppWarmupCoordinator.prewarmBookDetail(context, bookId) },
-                        guardScroll = true
-                    )
-                } else {
-                    base
-                }
-            }
+        modifier = Modifier.fillMaxWidth()
     )
+}
+
+private class PartitionedTransferTasks(
+    val running: List<TransferTask>,
+    val paused: List<TransferTask>,
+    val failed: List<TransferTask>,
+    val finished: List<TransferTask>,
+) {
+    val isEmpty: Boolean
+        get() = running.isEmpty() && paused.isEmpty() && failed.isEmpty() && finished.isEmpty()
+}
+
+private fun partitionTransferTasks(
+    tasks: List<TransferTask>,
+    filter: TransferFilter,
+): PartitionedTransferTasks {
+    val running = ArrayList<TransferTask>()
+    val paused = ArrayList<TransferTask>()
+    val failed = ArrayList<TransferTask>()
+    val finished = ArrayList<TransferTask>()
+    for (task in tasks) {
+        val matches = when (filter) {
+            TransferFilter.All -> true
+            TransferFilter.LocalImports -> task.direction == TransferDirection.LocalImport
+            TransferFilter.Downloads -> task.direction == TransferDirection.Download
+            TransferFilter.Uploads -> task.direction == TransferDirection.Upload
+        }
+        if (!matches) continue
+        when {
+            task.status.isRunning -> running.add(task)
+            task.status == TransferStatus.Paused -> paused.add(task)
+            task.status == TransferStatus.Failed -> failed.add(task)
+            task.status == TransferStatus.Completed || task.status == TransferStatus.Cancelled -> finished.add(task)
+        }
+    }
+    return PartitionedTransferTasks(running, paused, failed, finished)
 }
 
 private fun formatTransferBytesText(
     transferred: Long,
     total: Long,
-    fallback: String
+    fallback: String,
 ): String = when {
     total > 0L -> "${transferred.formatFileSize()} / ${total.formatFileSize()}"
     transferred > 0L -> transferred.formatFileSize()

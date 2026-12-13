@@ -29,8 +29,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
-import com.dollchestra.aperire.data.remote.transfer.CloudTransferForegroundService
-import com.dollchestra.aperire.data.remote.transfer.CloudTransferManager
+import com.dollchestra.aperire.data.transfer.TransferForegroundService
+import com.dollchestra.aperire.data.transfer.TransferManager
 import com.dollchestra.aperire.data.tts.TtsPlaybackController
 import com.dollchestra.aperire.data.tts.TtsPlaybackService
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -46,7 +46,7 @@ internal enum class NotificationPermissionReason(
         rationaleMessageRes = R.string.notification_permission_rationale_tts,
         settingsMessageRes = R.string.notification_permission_settings_tts,
     ),
-    CloudTransfer(
+    Transfer(
         rationaleMessageRes = R.string.notification_permission_rationale_cloud_transfer,
         settingsMessageRes = R.string.notification_permission_settings_cloud_transfer,
     ),
@@ -99,12 +99,12 @@ fun NotificationPermissionHost() {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val ttsController = remember(appContext) { AppDataRegistry.ttsPlaybackController(appContext) }
-    val cloudTransferManager = remember(appContext) { AppDataRegistry.cloudTransferManager(appContext) }
-    val controller = remember(appContext, ttsController, cloudTransferManager) {
+    val transferManager = remember(appContext) { AppDataRegistry.transferManager(appContext) }
+    val controller = remember(appContext, ttsController, transferManager) {
         NotificationPermissionController(
             appContext = appContext,
             ttsController = ttsController,
-            cloudTransferManager = cloudTransferManager,
+            transferManager = transferManager,
         )
     }
 
@@ -130,8 +130,8 @@ fun NotificationPermissionHost() {
             }
     }
 
-    LaunchedEffect(cloudTransferManager, activity) {
-        cloudTransferManager.snapshot
+    LaunchedEffect(transferManager, activity) {
+        transferManager.snapshot
             .map { it.isForegroundServiceActive }
             .distinctUntilChanged()
             .collect { isActive ->
@@ -139,7 +139,7 @@ fun NotificationPermissionHost() {
                     controller.requestForReason(
                         context = context,
                         activity = activity,
-                        reason = NotificationPermissionReason.CloudTransfer,
+                        reason = NotificationPermissionReason.Transfer,
                         launchSystemPrompt = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     )
                 }
@@ -176,7 +176,7 @@ fun NotificationPermissionHost() {
 private class NotificationPermissionController(
     private val appContext: Context,
     private val ttsController: TtsPlaybackController,
-    private val cloudTransferManager: CloudTransferManager,
+    private val transferManager: TransferManager,
 ) {
     private val promptedReasons = mutableSetOf<NotificationPermissionReason>()
     private var activeRequestReason: NotificationPermissionReason? = null
@@ -271,8 +271,8 @@ private class NotificationPermissionController(
         if (ttsController.state.value.isActive) {
             TtsPlaybackService.startOrUpdate(appContext)
         }
-        if (cloudTransferManager.snapshot.value.isForegroundServiceActive) {
-            CloudTransferForegroundService.start(appContext)
+        if (transferManager.snapshot.value.isForegroundServiceActive) {
+            TransferForegroundService.start(appContext)
         }
     }
 }

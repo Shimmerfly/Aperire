@@ -151,7 +151,7 @@ fun BookDetailScreen(
     onBack: () -> Unit,
     onOpenReader: (bookId: Long, chapterIndex: Int) -> Unit,
     onSearchByEntity: (BookshelfSearchEntityFilter) -> Unit = {},
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     onOpenDiscoverWorkDetail: ((extensionId: String, workId: String, title: String) -> Unit)? = null,
     isEnteringTransitionProvider: () -> Boolean = { false }
@@ -179,7 +179,7 @@ fun BookDetailScreen(
         allReadingProgressFlow = viewModel.allReadingProgressMap,
         allBookCategoriesMap = allBookCategoriesMap,
         isEnteringTransitionProvider = isEnteringTransitionProvider,
-        onOpenCloudTransfers = onOpenCloudTransfers,
+        onOpenTransfers = onOpenTransfers,
         onOpenAccounts = onOpenAccounts,
         onOpenDiscoverWorkDetail = onOpenDiscoverWorkDetail,
         onCheckRemoteUpdates = viewModel::checkRemoteUpdates,
@@ -283,7 +283,7 @@ fun BookDetailContent(
     allReadingProgressFlow: StateFlow<Map<Long, ReadingProgress>>? = null,
     allBookCategoriesMap: Map<Long, List<Category>> = emptyMap(),
     isEnteringTransitionProvider: () -> Boolean = { false },
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     onOpenDiscoverWorkDetail: ((extensionId: String, workId: String, title: String) -> Unit)? = null,
     onCheckRemoteUpdates: (suspend () -> Result<RemoteUpdateCheckResult>)? = null,
@@ -421,7 +421,7 @@ fun BookDetailContent(
                             duration = SnackbarDuration.Short
                         )
                         if (res == SnackbarResult.ActionPerformed) {
-                            onOpenCloudTransfers()
+                            onOpenTransfers()
                         }
                     }
                 }
@@ -968,7 +968,7 @@ fun BookDetailContent(
                             onBack = { onAction(BookDetailAction.Back) },
                             onCopyTitle = { onAction(BookDetailAction.CopyText(displayBook.title, displayBook.title)) },
                             onCopyRemotePath = { path -> onAction(BookDetailAction.CopyText(remotePathLabel, path)) },
-                            onOpenCloudTransfers = onOpenCloudTransfers,
+                            onOpenTransfers = onOpenTransfers,
                             onMarkComplete = if (isSameAsCommitted) {
                                 {
                                     onAction(BookDetailAction.MarkAsFinished)
@@ -1169,7 +1169,7 @@ fun BookDetailContent(
                                                 duration = SnackbarDuration.Short
                                             )
                                             if (snackbarResult == SnackbarResult.ActionPerformed) {
-                                                onOpenCloudTransfers()
+                                                onOpenTransfers()
                                             }
                                         }
                                     }

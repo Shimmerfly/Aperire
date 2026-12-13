@@ -15,7 +15,7 @@ import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
 import com.dollchestra.aperire.data.extension.repo.ExtensionRepositoryManager
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
-import com.dollchestra.aperire.data.remote.transfer.CloudTransferManager
+import com.dollchestra.aperire.data.transfer.TransferManager
 import com.dollchestra.aperire.data.remote.CoverSearchService
 import com.dollchestra.aperire.data.repository.AnnotationRepository
 import com.dollchestra.aperire.data.repository.BookLibraryService
@@ -229,7 +229,7 @@ class BookDetailViewModel(
     private val categoryRepository: CategoryRepository = AppDataRegistry.categoryRepository(application),
     private val bookshelfSettingsStore: BookshelfSettingsStore = AppDataRegistry.bookshelfSettingsStore(application),
     private val coverSearchService: CoverSearchService? = AppDataRegistry.coverSearchService(application),
-    private val cloudTransferManager: CloudTransferManager = AppDataRegistry.cloudTransferManager(application),
+    private val transferManager: TransferManager = AppDataRegistry.transferManager(application),
     private val extensionDownloadExecutor: ExtensionDownloadExecutor = AppDataRegistry.extensionDownloadExecutor(application),
     private val extensionRepositoryManager: ExtensionRepositoryManager = AppDataRegistry.extensionRepositoryManager(application),
     private val ensureMetadata: suspend (Long) -> Book? = bookLibraryService::ensureBookMetadata,
@@ -282,7 +282,7 @@ class BookDetailViewModel(
         val cachedChapters = bookRepository.peekChapters(targetBookId).orEmpty()
         val progress = progressOverride ?: bookRepository.peekProgress(targetBookId)
         val toc = buildTocSnapshot(book.tocTree, cachedChapters, book.totalChapters)
-        val activeUploads = cloudTransferManager.snapshot.value.activeUploadProgressByBookId()
+        val activeUploads = transferManager.snapshot.value.activeUploadProgressByBookId()
         return BookDetailLoadState.Ready(
             book = book,
             metadataItems = buildMetadataItems(book),
@@ -507,7 +507,7 @@ class BookDetailViewModel(
     private fun observeUploadState() {
         viewModelScope.launch {
             _activeBookId.flatMapLatest { targetId ->
-                cloudTransferManager.snapshot
+                transferManager.snapshot
                     .map { snapshot ->
                         val uploads = snapshot.activeUploadProgressByBookId()
                         Triple(targetId, uploads.containsKey(targetId), uploads[targetId])
@@ -631,7 +631,7 @@ class BookDetailViewModel(
     fun enqueueRemoteUpdate(): Boolean {
         val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return false
         val binding = currentReady.remoteBinding ?: return false
-        cloudTransferManager.enqueueExtensionDownload(
+        transferManager.enqueueExtensionDownload(
             ExtensionDownloadRequest(
                 spec = ExtensionDownloadSpec(
                     extensionId = binding.extensionId,
@@ -734,7 +734,7 @@ class BookDetailViewModel(
                     ?.takeIf { it.bookId == targetBookId }
                     ?.snapshot
                     ?: loaded.snapshot
-                val activeUploads = cloudTransferManager.snapshot.value.activeUploadProgressByBookId()
+                val activeUploads = transferManager.snapshot.value.activeUploadProgressByBookId()
                 val existingReady = (_uiState.value.loadState as? BookDetailLoadState.Ready)
                     ?.takeIf { it.book.id == targetBookId }
                 val remoteBinding = loaded.remoteBinding ?: existingReady?.remoteBinding

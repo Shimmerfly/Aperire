@@ -105,7 +105,7 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookManagementSettings
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.CategoryAutoRule
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
+import com.dollchestra.aperire.domain.library.TransferStatus
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
 import com.dollchestra.aperire.domain.library.ImportSortBy
 import com.dollchestra.aperire.domain.library.ImportSortOrder
@@ -245,7 +245,7 @@ fun BookImportScreen(
     viewModel: BookImportViewModel,
     onBack: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
-    onOpenCloudTransfers: () -> Unit = {}
+    onOpenTransfers: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -338,7 +338,7 @@ fun BookImportScreen(
         onRequestAddExcludedDirectory = { excludedDirLauncher.launch(null) },
         onRemoveExcludedDirectory = viewModel::removeExcludedDirectory,
         onNavigateToAccounts = onNavigateToAccounts,
-        onOpenCloudTransfers = onOpenCloudTransfers,
+        onOpenTransfers = onOpenTransfers,
         onLaunchDriveAuth = {
             context.findActivity()?.let(viewModel::authorizeGoogleDrive)
         }
@@ -379,7 +379,7 @@ fun BookImportContent(
     onRequestAddExcludedDirectory: () -> Unit = {},
     onRemoveExcludedDirectory: (String) -> Unit = {},
     onNavigateToAccounts: () -> Unit = {},
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
     onLaunchDriveAuth: () -> Unit = {}
 ) {
     val allCategories = state.allCategories
@@ -524,7 +524,7 @@ fun BookImportContent(
                         },
                         onToggleBook = onToggleBook,
                         onToggleGroup = onToggleGroup,
-                        onOpenCloudTransfers = onOpenCloudTransfers
+                        onOpenTransfers = onOpenTransfers
                     )
                 }
             }
@@ -937,7 +937,7 @@ private fun ImportCandidateList(
     onToggleExpandGroup: (String, Boolean) -> Unit,
     onToggleBook: (String, Boolean) -> Unit,
     onToggleGroup: (Set<String>, Boolean) -> Unit,
-    onOpenCloudTransfers: () -> Unit = {}
+    onOpenTransfers: () -> Unit = {}
 ) {
     val manualGroupLabel = stringResource(R.string.book_import_files_group)
     val driveRootLabel = stringResource(R.string.cloud_import_drive_root)
@@ -953,8 +953,8 @@ private fun ImportCandidateList(
             CloudServiceType.OneDrive to oneDriveLabel,
         )
     }
-    val downloadFailedLabel = stringResource(R.string.cloud_transfers_status_download_failed)
-    val importFailedLabel = stringResource(R.string.cloud_transfers_status_import_failed)
+    val downloadFailedLabel = stringResource(R.string.transfers_status_download_failed)
+    val importFailedLabel = stringResource(R.string.transfers_status_import_failed)
     val containerColor = defaultSegmentedContainerColor()
     val listState = rememberLazyListState()
 
@@ -1056,7 +1056,7 @@ private fun ImportCandidateList(
                                 importFailedLabel
                             },
                             onToggle = { checked -> onToggleBook(row.book.uriString, checked) },
-                            onOpenCloudTransfers = onOpenCloudTransfers,
+                            onOpenTransfers = onOpenTransfers,
                             modifier = if (row.addBottomGap) {
                                 Modifier.padding(bottom = SECTION_GROUP_GAP)
                             } else {
@@ -1485,16 +1485,16 @@ private fun BookCandidateListItem(
     failedTransferLabel: String,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
 ) {
     val isAlreadyExists = book.isAlreadyInBookshelf
     val isInActiveTransfer = book.isInActiveTransfer
-    val isFailedTransfer = !isAlreadyExists && book.transferStatus == CloudTransferStatus.Failed
+    val isFailedTransfer = !isAlreadyExists && book.transferStatus == TransferStatus.Failed
     val isLocalCandidate = book.cloudSource == null
     val colors = MaterialTheme.colorScheme
 
     val clickModifier = when {
-        isInActiveTransfer -> Modifier.clickable(onClick = onOpenCloudTransfers)
+        isInActiveTransfer -> Modifier.clickable(onClick = onOpenTransfers)
         book.isSelectable -> Modifier.clickable(role = Role.Checkbox) { onToggle(!isChecked) }
         else -> Modifier
     }
@@ -1556,7 +1556,7 @@ private fun BookCandidateListItem(
         if (isInActiveTransfer) {
             Icon(
                 imageVector = AperireIcons.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.cloud_transfers_title),
+                contentDescription = stringResource(R.string.transfers_title),
                 tint = colors.outline,
                 modifier = Modifier.size(18.dp)
             )
@@ -1715,7 +1715,7 @@ private fun CandidatePill(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CandidateTransferLeadingIndicator(
-    status: CloudTransferStatus?,
+    status: TransferStatus?,
     progress: Float?,
     isLocal: Boolean
 ) {
@@ -1725,7 +1725,7 @@ private fun CandidateTransferLeadingIndicator(
         Stroke(width = strokePx, cap = StrokeCap.Round)
     }
     when (status) {
-        CloudTransferStatus.Downloading -> {
+        TransferStatus.Downloading -> {
             if (progress != null) {
                 val animProgressState = animateFloatAsState(
                     targetValue = progress.coerceIn(0f, 1f),
@@ -1752,7 +1752,7 @@ private fun CandidateTransferLeadingIndicator(
                 )
             }
         }
-        CloudTransferStatus.Importing -> {
+        TransferStatus.Importing -> {
             CircularWavyProgressIndicator(
                 stroke = ringStroke,
                 trackStroke = ringStroke,
@@ -1762,7 +1762,7 @@ private fun CandidateTransferLeadingIndicator(
                 modifier = Modifier.size(CANDIDATE_PROGRESS_RING_SIZE)
             )
         }
-        CloudTransferStatus.Paused -> {
+        TransferStatus.Paused -> {
             val pausedProgress = (progress ?: 0f).coerceIn(0f, 1f)
             Box(
                 contentAlignment = Alignment.Center,
@@ -1781,7 +1781,7 @@ private fun CandidateTransferLeadingIndicator(
                 )
                 Icon(
                     imageVector = AperireIcons.Pause,
-                    contentDescription = stringResource(R.string.cloud_transfers_status_paused),
+                    contentDescription = stringResource(R.string.transfers_status_paused),
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(11.dp)
                 )
@@ -1792,9 +1792,9 @@ private fun CandidateTransferLeadingIndicator(
                 imageVector = AperireIcons.Schedule,
                 contentDescription = stringResource(
                     if (isLocal) {
-                        R.string.cloud_transfers_status_queued_import
+                        R.string.transfers_status_queued_import
                     } else {
-                        R.string.cloud_transfers_status_queued_download
+                        R.string.transfers_status_queued_download
                     }
                 ),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1806,32 +1806,32 @@ private fun CandidateTransferLeadingIndicator(
 
 @Composable
 private fun CandidateTransferBadge(
-    status: CloudTransferStatus?,
+    status: TransferStatus?,
     progress: Float?,
     isLocal: Boolean
 ) {
     val pct = progress?.let { (it * 100f).roundToInt().coerceIn(0, 100) }
     val label = when (status) {
-        CloudTransferStatus.Downloading -> if (pct != null) {
+        TransferStatus.Downloading -> if (pct != null) {
             stringResource(R.string.cloud_import_badge_downloading_pct, pct)
         } else {
-            stringResource(R.string.cloud_transfers_status_downloading)
+            stringResource(R.string.transfers_status_downloading)
         }
-        CloudTransferStatus.Importing -> stringResource(R.string.cloud_transfers_status_importing)
-        CloudTransferStatus.Paused -> if (!isLocal && pct != null) {
+        TransferStatus.Importing -> stringResource(R.string.transfers_status_importing)
+        TransferStatus.Paused -> if (!isLocal && pct != null) {
             stringResource(R.string.cloud_import_badge_paused_pct, pct)
         } else {
-            stringResource(R.string.cloud_transfers_status_paused)
+            stringResource(R.string.transfers_status_paused)
         }
         else -> stringResource(
             if (isLocal) {
-                R.string.cloud_transfers_status_queued_import
+                R.string.transfers_status_queued_import
             } else {
-                R.string.cloud_transfers_status_queued_download
+                R.string.transfers_status_queued_download
             }
         )
     }
-    val isActivePrimary = status == CloudTransferStatus.Downloading || status == CloudTransferStatus.Importing
+    val isActivePrimary = status == TransferStatus.Downloading || status == TransferStatus.Importing
     CandidatePill(
         text = label,
         containerColor = if (isActivePrimary) {

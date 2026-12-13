@@ -31,7 +31,7 @@ import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
-import com.dollchestra.aperire.data.remote.transfer.CloudTransferForegroundService
+import com.dollchestra.aperire.data.transfer.TransferForegroundService
 import com.dollchestra.aperire.ui.navigation.AperireNavigation
 import com.dollchestra.aperire.ui.navigation.ExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.ExternalUrlRequest
@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
 
     private val volumeKeyManager = VolumeKeyManager()
     private var isSplashCleared by mutableStateOf(false)
-    private var openCloudTransfersTrigger by mutableIntStateOf(0)
+    private var openTransfersTrigger by mutableIntStateOf(0)
     private var pendingExternalBookRequest by mutableStateOf<ExternalBookRequest?>(null)
     private var nextExternalBookRequestId = 0L
     private var pendingExternalUrlRequest by mutableStateOf<ExternalUrlRequest?>(null)
@@ -75,9 +75,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLaunchIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(CloudTransferForegroundService.EXTRA_OPEN_CLOUD_TRANSFERS, false) == true) {
-            intent.removeExtra(CloudTransferForegroundService.EXTRA_OPEN_CLOUD_TRANSFERS)
-            openCloudTransfersTrigger += 1
+        if (intent?.getBooleanExtra(TransferForegroundService.EXTRA_OPEN_TRANSFERS, false) == true) {
+            intent.removeExtra(TransferForegroundService.EXTRA_OPEN_TRANSFERS)
+            openTransfersTrigger += 1
         }
         val externalRequest = extractExternalBookRequest(
             intent = intent,
@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
 
         handleLaunchIntent(intent)
 
-        val hasLaunchOverride = openCloudTransfersTrigger != 0 ||
+        val hasLaunchOverride = openTransfersTrigger != 0 ||
             pendingExternalBookRequest != null ||
             pendingExternalUrlRequest != null
         val startupResumeBookId = if (savedInstanceState == null && !hasLaunchOverride) {
@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             AperireNavigation(
                                 appearanceSettings = appearanceSettings,
-                                openCloudTransfersTrigger = openCloudTransfersTrigger,
+                                openTransfersTrigger = openTransfersTrigger,
                                 pendingExternalBookRequest = pendingExternalBookRequest,
                                 onConsumeExternalBookRequest = { consumedId ->
                                     if (pendingExternalBookRequest?.id == consumedId) {

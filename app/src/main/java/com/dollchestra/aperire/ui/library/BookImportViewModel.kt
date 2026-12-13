@@ -29,10 +29,10 @@ import com.dollchestra.aperire.domain.library.CategoryAutoRule
 import com.dollchestra.aperire.domain.library.CloudDownloadRequest
 import com.dollchestra.aperire.domain.library.CloudImportSource
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
-import com.dollchestra.aperire.domain.library.CloudTransferDirection
-import com.dollchestra.aperire.domain.library.CloudTransferSnapshot
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
-import com.dollchestra.aperire.domain.library.CloudTransferTask
+import com.dollchestra.aperire.domain.library.TransferDirection
+import com.dollchestra.aperire.domain.library.TransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferStatus
+import com.dollchestra.aperire.domain.library.TransferTask
 import com.dollchestra.aperire.domain.library.ImportSortBy
 import com.dollchestra.aperire.domain.library.ImportSortOrder
 import com.dollchestra.aperire.domain.library.ImportSourceFilter
@@ -91,7 +91,7 @@ data class ImportCandidateBook(
     val lastModified: Long = 0L,
     val sourceType: ImportSourceFilter = ImportSourceFilter.Local,
     val cloudSource: CloudImportSource? = null,
-    val transferStatus: CloudTransferStatus? = null,
+    val transferStatus: TransferStatus? = null,
     val transferProgress: Float? = null,
     val displayTitle: String = name.substringBeforeLast('.', name),
     val extension: String = name.substringAfterLast('.', "").uppercase(Locale.US),
@@ -443,20 +443,20 @@ private fun extractDirBooks(dirStage: DirectoryScanInternalStage): List<ImportCa
     }.orEmpty()
 }
 
-internal data class CloudTransferOverlay(
-    val status: CloudTransferStatus,
+internal data class TransferOverlay(
+    val status: TransferStatus,
     val progress: Float?,
 )
 
-internal fun buildCloudTransferOverlayMap(snapshot: CloudTransferSnapshot): Map<String, CloudTransferOverlay> {
+internal fun buildTransferOverlayMap(snapshot: TransferSnapshot): Map<String, TransferOverlay> {
     if (snapshot.tasks.isEmpty()) return emptyMap()
     // 仅暴露活跃传输与最新 Failed 态；Completed / Cancelled 不覆写在架状态，避免删书后被历史传输记录锁死。
-    val bestByUri = HashMap<String, CloudTransferTask>(snapshot.tasks.size)
+    val bestByUri = HashMap<String, TransferTask>(snapshot.tasks.size)
     for (task in snapshot.tasks) {
         val uri = when (task.direction) {
-            CloudTransferDirection.Download -> task.source?.canonicalUri
-            CloudTransferDirection.LocalImport -> task.localFileUri
-            CloudTransferDirection.Upload -> null
+            TransferDirection.Download -> task.source?.canonicalUri
+            TransferDirection.LocalImport -> task.localFileUri
+            TransferDirection.Upload -> null
         } ?: continue
         val existing = bestByUri[uri]
         val shouldReplace = when {
@@ -469,10 +469,10 @@ internal fun buildCloudTransferOverlayMap(snapshot: CloudTransferSnapshot): Map<
             bestByUri[uri] = task
         }
     }
-    val result = HashMap<String, CloudTransferOverlay>(bestByUri.size)
+    val result = HashMap<String, TransferOverlay>(bestByUri.size)
     for ((uri, task) in bestByUri) {
-        if (task.status.isUnfinished || task.status == CloudTransferStatus.Failed) {
-            result[uri] = CloudTransferOverlay(
+        if (task.status.isUnfinished || task.status == TransferStatus.Failed) {
+            result[uri] = TransferOverlay(
                 status = task.status,
                 progress = task.progress
             )
@@ -481,33 +481,33 @@ internal fun buildCloudTransferOverlayMap(snapshot: CloudTransferSnapshot): Map<
     return result
 }
 
-internal fun buildCloudTransferProgressMap(snapshot: CloudTransferSnapshot): Map<String, Float> {
+internal fun buildTransferProgressMap(snapshot: TransferSnapshot): Map<String, Float> {
     if (snapshot.tasks.isEmpty()) return emptyMap()
     val result = HashMap<String, Float>()
     for (task in snapshot.tasks) {
         if (!task.status.isUnfinished) continue
         val progress = task.progress ?: continue
         val uri = when (task.direction) {
-            CloudTransferDirection.Download -> task.source?.canonicalUri
-            CloudTransferDirection.LocalImport -> task.localFileUri
-            CloudTransferDirection.Upload -> null
+            TransferDirection.Download -> task.source?.canonicalUri
+            TransferDirection.LocalImport -> task.localFileUri
+            TransferDirection.Upload -> null
         } ?: continue
         result.putIfAbsent(uri, progress)
     }
     return result
 }
 
-internal fun buildCloudTransferStatusOverlays(snapshot: CloudTransferSnapshot): Map<String, CloudTransferOverlay> {
-    val full = buildCloudTransferOverlayMap(snapshot)
+internal fun buildTransferStatusOverlays(snapshot: TransferSnapshot): Map<String, TransferOverlay> {
+    val full = buildTransferOverlayMap(snapshot)
     if (full.isEmpty()) return emptyMap()
     return full.mapValues { (_, overlay) ->
-        if (overlay.progress == null) overlay else CloudTransferOverlay(status = overlay.status, progress = null)
+        if (overlay.progress == null) overlay else TransferOverlay(status = overlay.status, progress = null)
     }
 }
 
 private fun ImportCandidateBook.applyRuntimeState(
     fingerprints: ExistingBookFingerprints?,
-    overlays: Map<String, CloudTransferOverlay>,
+    overlays: Map<String, TransferOverlay>,
 ): ImportCandidateBook {
     val nextInBookshelf = fingerprints?.matches(uriString, name, size) ?: isAlreadyInBookshelf
     val overlay = overlays[uriString]
@@ -531,7 +531,7 @@ private fun ImportCandidateBook.applyRuntimeState(
 private fun applyRuntimeStateToList(
     books: List<ImportCandidateBook>,
     fingerprints: ExistingBookFingerprints?,
-    overlays: Map<String, CloudTransferOverlay>,
+    overlays: Map<String, TransferOverlay>,
 ): List<ImportCandidateBook> {
     var changed = false
     val mapped = ArrayList<ImportCandidateBook>(books.size)
@@ -545,7 +545,7 @@ private fun applyRuntimeStateToList(
 
 private fun DirectoryScanInternalStage.applyRuntimeState(
     fingerprints: ExistingBookFingerprints?,
-    overlays: Map<String, CloudTransferOverlay>,
+    overlays: Map<String, TransferOverlay>,
 ): DirectoryScanInternalStage = when (this) {
     is DirectoryScanInternalStage.Ready -> {
         val nextStandalone = applyRuntimeStateToList(standaloneBooks, fingerprints, overlays)
@@ -603,7 +603,7 @@ internal class BookImportSelectionCoordinator {
     // Populated only while directoryStage is Scanning so an in-flight refresh does not drop prior selections.
     private var retainedDirBooksDuringScan: List<ImportCandidateBook> = emptyList()
     private var existingFingerprints: ExistingBookFingerprints? = null
-    private var transferOverlays: Map<String, CloudTransferOverlay> = emptyMap()
+    private var transferOverlays: Map<String, TransferOverlay> = emptyMap()
     private var previousSelectableUris: Set<String> = emptySet()
     private var selectedUris: Set<String> = emptySet()
     private var activeSelectableUriSet: Set<String> = emptySet()
@@ -666,7 +666,7 @@ internal class BookImportSelectionCoordinator {
         }
     }
 
-    fun applyTransferOverlays(overlays: Map<String, CloudTransferOverlay>) {
+    fun applyTransferOverlays(overlays: Map<String, TransferOverlay>) {
         synchronized(lock) {
             if (overlays == transferOverlays) return
             transferOverlays = overlays
@@ -856,7 +856,7 @@ class BookImportViewModel(application: Application) : AndroidViewModel(applicati
     private val bookManagementStore = AppDataRegistry.bookManagementSettingsStore(application)
     private val googleAuthManager = AppDataRegistry.googleAuthManager(application)
     private val cloudDirectoryScanner = AppDataRegistry.cloudDirectoryScanner(application)
-    private val cloudTransferManager = AppDataRegistry.cloudTransferManager(application)
+    private val transferManager = AppDataRegistry.transferManager(application)
 
     private val _persistedUris = MutableStateFlow<Set<String>>(emptySet())
     val persistedUris: StateFlow<Set<String>> = _persistedUris.asStateFlow()
@@ -886,18 +886,18 @@ class BookImportViewModel(application: Application) : AndroidViewModel(applicati
     private val _refreshTrigger = MutableStateFlow(0L)
     private val forceRefreshPending = AtomicBoolean(false)
 
-    val transferProgressByUri: StateFlow<Map<String, Float>> = cloudTransferManager.snapshot
-        .map(::buildCloudTransferProgressMap)
+    val transferProgressByUri: StateFlow<Map<String, Float>> = transferManager.snapshot
+        .map(::buildTransferProgressMap)
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = buildCloudTransferProgressMap(cloudTransferManager.snapshot.value)
+            initialValue = buildTransferProgressMap(transferManager.snapshot.value)
         )
 
     init {
         selectionCoordinator.applyTransferOverlays(
-            buildCloudTransferStatusOverlays(cloudTransferManager.snapshot.value)
+            buildTransferStatusOverlays(transferManager.snapshot.value)
         )
 
         viewModelScope.launch(Dispatchers.Default) {
@@ -909,8 +909,8 @@ class BookImportViewModel(application: Application) : AndroidViewModel(applicati
         }
 
         viewModelScope.launch(Dispatchers.Default) {
-            cloudTransferManager.snapshot
-                .map(::buildCloudTransferStatusOverlays)
+            transferManager.snapshot
+                .map(::buildTransferStatusOverlays)
                 .distinctUntilChanged()
                 .collect { overlays ->
                     selectionCoordinator.applyTransferOverlays(overlays)
@@ -1514,7 +1514,7 @@ class BookImportViewModel(application: Application) : AndroidViewModel(applicati
                     targetCategoryIds = categoryIds,
                 )
             }
-            cloudTransferManager.enqueueDownloads(cloudRequests)
+            transferManager.enqueueDownloads(cloudRequests)
         }
 
         if (localBooks.isNotEmpty()) {
@@ -1529,7 +1529,7 @@ class BookImportViewModel(application: Application) : AndroidViewModel(applicati
                     isReference = true,
                 )
             }
-            cloudTransferManager.enqueueLocalImports(localRequests)
+            transferManager.enqueueLocalImports(localRequests)
         }
 
         onCompleted()

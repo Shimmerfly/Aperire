@@ -64,7 +64,7 @@ import com.dollchestra.aperire.domain.extension.MatchedTargetType
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.ui.MainScreen
-import com.dollchestra.aperire.ui.components.cloud.CloudTransferTopBarAction
+import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackScope
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -81,7 +81,7 @@ import com.dollchestra.aperire.ui.library.BookImportScreen
 import com.dollchestra.aperire.ui.library.BookImportViewModel
 import com.dollchestra.aperire.ui.library.BookshelfUiState
 import com.dollchestra.aperire.ui.library.BookshelfViewModel
-import com.dollchestra.aperire.ui.library.CloudTransfersScreen
+import com.dollchestra.aperire.ui.library.TransfersScreen
 import com.dollchestra.aperire.ui.onboarding.OnboardingScreen
 import com.dollchestra.aperire.ui.history.HistoryViewModel
 import com.dollchestra.aperire.ui.history.ReadingStatsScreen
@@ -139,7 +139,7 @@ fun AperireNavigation(
     historyViewModel: HistoryViewModel = viewModel(),
     discoverViewModel: DiscoverViewModel = viewModel(),
     appearanceSettings: AppearanceSettings = AppearanceSettings(),
-    openCloudTransfersTrigger: Int = 0,
+    openTransfersTrigger: Int = 0,
     pendingExternalBookRequest: ExternalBookRequest? = null,
     onConsumeExternalBookRequest: (Long) -> Unit = {},
     pendingExternalUrlRequest: ExternalUrlRequest? = null,
@@ -156,7 +156,7 @@ fun AperireNavigation(
     }
 
     val onboardingStore = remember(application) { AppDataRegistry.onboardingSettingsStore(application) }
-    val hasExternalLaunchTarget = openCloudTransfersTrigger != 0 ||
+    val hasExternalLaunchTarget = openTransfersTrigger != 0 ||
         pendingExternalBookRequest != null ||
         pendingExternalUrlRequest != null
     val shouldStartWithOnboarding = remember {
@@ -311,7 +311,7 @@ fun AperireNavigation(
                     BookDetailRoute(action.bookId, action.categoryKey)
                 )
                 MainNavAction.OpenImport -> navigateTo(BookshelfImportRoute)
-                MainNavAction.OpenCloudTransfers -> navigateTo(CloudTransfersRoute)
+                MainNavAction.OpenTransfers -> navigateTo(TransfersRoute)
                 MainNavAction.OpenReadingStats -> navigateTo(ReadingStatsRoute)
                 MainNavAction.OpenCategoryManagement -> navigateTo(CategoryManagementRoute)
                 MainNavAction.OpenAccounts -> navigateTo(AccountsSettingsRoute)
@@ -342,12 +342,12 @@ fun AperireNavigation(
         }
     }
 
-    LaunchedEffect(openCloudTransfersTrigger) {
-        if (openCloudTransfersTrigger > 0 && regularBackStack.lastOrNull() != CloudTransfersRoute) {
+    LaunchedEffect(openTransfersTrigger) {
+        if (openTransfersTrigger > 0 && regularBackStack.lastOrNull() != TransfersRoute) {
             if (regularBackStack.firstOrNull() == OnboardingRoute) {
-                completeOnboarding(CloudTransfersRoute)
+                completeOnboarding(TransfersRoute)
             } else {
-                navigateTo(CloudTransfersRoute)
+                navigateTo(TransfersRoute)
             }
         }
     }
@@ -438,7 +438,7 @@ fun AperireNavigation(
     }
 
     val settingsTopBarTransferAction: @Composable RowScope.() -> Unit = remember(navigateTo) {
-        { CloudTransferTopBarAction(onClick = { navigateTo(CloudTransfersRoute) }) }
+        { TransferTopBarAction(onClick = { navigateTo(TransfersRoute) }) }
     }
 
     val navEntryProvider = remember(
@@ -1441,12 +1441,12 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
             viewModel = importViewModel,
             onBack = popBackStack,
             onNavigateToAccounts = { navigateTo(AccountsSettingsRoute) },
-            onOpenCloudTransfers = { navigateTo(CloudTransfersRoute) },
+            onOpenTransfers = { navigateTo(TransfersRoute) },
         )
     }
 
-    entry<CloudTransfersRoute> {
-        CloudTransfersScreen(
+    entry<TransfersRoute> {
+        TransfersScreen(
             onBack = popBackStack,
             onOpenBook = { bookId -> navigateTo(ReaderRoute(bookId)) },
             onOpenBookDetail = { bookId -> navigateTo(BookDetailRoute(bookId)) },
@@ -1506,7 +1506,7 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
                 )
             },
             onSearchByEntity = onSearchBookshelfByEntity,
-            onOpenCloudTransfers = { navigateTo(CloudTransfersRoute) },
+            onOpenTransfers = { navigateTo(TransfersRoute) },
             onOpenAccounts = { navigateTo(AccountsSettingsRoute) },
             onOpenDiscoverWorkDetail = { extId, workId, title ->
                 navigateTo(DiscoverWorkDetailRoute(extId, workId, title))
@@ -1548,7 +1548,7 @@ private fun EntryProviderScope<NavKey>.discoverEntries(
                     )
                 )
             },
-            onOpenCloudTransfers = { navigateTo(CloudTransfersRoute) },
+            onOpenTransfers = { navigateTo(TransfersRoute) },
             onOpenAuthor = { extId, authorId, authorName ->
                 navigateTo(DiscoverAuthorRoute(extId, authorId, authorName))
             },

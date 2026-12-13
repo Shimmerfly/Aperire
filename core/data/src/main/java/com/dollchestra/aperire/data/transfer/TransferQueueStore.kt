@@ -1,10 +1,10 @@
-package com.dollchestra.aperire.data.remote.transfer
+package com.dollchestra.aperire.data.transfer
 
 import android.content.Context
 import android.util.Log
-import com.dollchestra.aperire.domain.library.CloudTransferDirection
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
-import com.dollchestra.aperire.domain.library.CloudTransferTask
+import com.dollchestra.aperire.domain.library.TransferDirection
+import com.dollchestra.aperire.domain.library.TransferStatus
+import com.dollchestra.aperire.domain.library.TransferTask
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -12,26 +12,23 @@ import java.io.File
 import java.io.FileOutputStream
 
 @Serializable
-internal data class PersistedCloudQueueState(
-    val tasks: List<CloudTransferTask> = emptyList(),
+internal data class PersistedTransferQueueState(
+    val tasks: List<TransferTask> = emptyList(),
     val activeBatchTaskIds: List<String> = emptyList(),
     val hasUnacknowledgedErrors: Boolean = false,
 )
 
 /**
- * 双向云端传输队列状态与下载断点分片目录持久化存储。
- *
- * 将队列快照原子落盘至 `filesDir/cloud_transfers/queue_state.json`，
- * 并将未完成下载任务的 `.part` 断点文件独立存放在 `filesDir/cloud_transfers/parts/`，避免被系统缓存回收。
+ * 传输队列快照与断点分片目录的原子持久化存储（`filesDir/transfers/`）。
  */
-class CloudTransferQueueStore internal constructor(
+class TransferQueueStore internal constructor(
     private val baseDir: File,
 ) {
     constructor(context: Context) : this(File(context.applicationContext.filesDir, BASE_DIR_NAME))
 
     companion object {
-        private const val TAG = "CloudTransferQueueStore"
-        private const val BASE_DIR_NAME = "cloud_transfers"
+        private const val TAG = "TransferQueueStore"
+        private const val BASE_DIR_NAME = "transfers"
         private const val PARTS_DIR_NAME = "parts"
         private const val STATE_FILE_NAME = "queue_state.json"
         private const val TEMP_STATE_FILE_NAME = "queue_state.json.tmp"
@@ -55,23 +52,22 @@ class CloudTransferQueueStore internal constructor(
 
     fun partFileFor(taskId: String): File = File(partsDir, "$taskId.part")
 
-    internal fun load(): PersistedCloudQueueState = synchronized(ioLock) {
+    internal fun load(): PersistedTransferQueueState = synchronized(ioLock) {
         if (tempStateFile.isFile) {
             tempStateFile.delete()
         }
         val file = stateFile
         if (!file.isFile || file.length() <= 0L) {
-            return PersistedCloudQueueState()
+            return PersistedTransferQueueState()
         }
         return runCatching {
-            val raw = file.readText(Charsets.UTF_8)
-            json.decodeFromString<PersistedCloudQueueState>(raw)
+            json.decodeFromString<PersistedTransferQueueState>(file.readText(Charsets.UTF_8))
         }.onFailure { t ->
-            Log.w(TAG, "Failed to parse persisted cloud transfer queue, starting fresh", t)
-        }.getOrDefault(PersistedCloudQueueState())
+            Log.w(TAG, "Failed to parse persisted transfer queue, starting fresh", t)
+        }.getOrDefault(PersistedTransferQueueState())
     }
 
-    internal fun save(state: PersistedCloudQueueState) = synchronized(ioLock) {
+    internal fun save(state: PersistedTransferQueueState) = synchronized(ioLock) {
         val prunedTasks = pruneTerminalTasks(state.tasks)
         val validIds = prunedTasks.mapTo(HashSet(prunedTasks.size)) { it.taskId }
         val normalized = state.copy(
@@ -86,7 +82,11 @@ class CloudTransferQueueStore internal constructor(
             FileOutputStream(tmp).use { fos ->
                 fos.write(payload.toByteArray(Charsets.UTF_8))
                 fos.flush()
-                runCatching { fos.fd.sync() }
+                try {
+                    fos.fd.sync()
+                } catch (_: Exception) {
+                    // Best-effort fsync on filesystems that reject sync.
+                }
             }
             val target = stateFile
             if (!tmp.renameTo(target)) {
@@ -94,7 +94,7 @@ class CloudTransferQueueStore internal constructor(
                 tmp.delete()
             }
         }.onFailure { t ->
-            Log.w(TAG, "Failed to persist cloud transfer queue state", t)
+            Log.w(TAG, "Failed to persist transfer queue state", t)
         }
     }
 
@@ -114,51 +114,42 @@ class CloudTransferQueueStore internal constructor(
     }
 
     /**
-     * 将持久化快照校准为冷启动可恢复状态：
-     * - 进程中断前处于运行态的任务收敛为 [CloudTransferStatus.Paused]；
-     * - 下载任务以磁盘真实 `.part` 大小校准已传输字节；上传任务重置已传输字节以便恢复时完整重传。
+     * 将持久化快照校准为冷启动可恢复状态：运行态收敛为 [TransferStatus.Paused]，
+     * 下载任务以磁盘真实 `.part` 大小校准已传输字节，上传与本地导入重置已传输字节。
      */
-    internal fun reconcileForColdStart(raw: PersistedCloudQueueState): PersistedCloudQueueState {
+    internal fun reconcileForColdStart(raw: PersistedTransferQueueState): PersistedTransferQueueState {
         if (raw.tasks.isEmpty()) {
             cleanupOrphanPartFiles(emptySet())
-            return PersistedCloudQueueState()
+            return PersistedTransferQueueState()
         }
 
         val reconciledTasks = raw.tasks.map { task ->
             when (task.direction) {
-                CloudTransferDirection.Upload,
-                CloudTransferDirection.LocalImport -> {
-                    when {
-                        task.status.isRunning || task.status == CloudTransferStatus.Paused -> {
-                            task.copy(
-                                status = CloudTransferStatus.Paused,
-                                transferredBytes = 0L
-                            )
-                        }
-                        task.status == CloudTransferStatus.Failed -> {
-                            task.copy(transferredBytes = 0L)
-                        }
-                        else -> task
-                    }
+                TransferDirection.Upload,
+                TransferDirection.LocalImport -> when {
+                    task.status.isRunning || task.status == TransferStatus.Paused -> task.copy(
+                        status = TransferStatus.Paused,
+                        transferredBytes = 0L
+                    )
+                    task.status == TransferStatus.Failed -> task.copy(transferredBytes = 0L)
+                    else -> task
                 }
-                CloudTransferDirection.Download -> {
+                TransferDirection.Download -> {
                     val partFile = partFileFor(task.taskId)
                     val diskBytes = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
                     when {
-                        task.status.isRunning || task.status == CloudTransferStatus.Paused -> {
+                        task.status.isRunning || task.status == TransferStatus.Paused -> {
                             val calibratedBytes = if (task.totalBytes > 0L) {
                                 diskBytes.coerceAtMost(task.totalBytes)
                             } else {
                                 diskBytes
                             }
                             task.copy(
-                                status = CloudTransferStatus.Paused,
+                                status = TransferStatus.Paused,
                                 transferredBytes = calibratedBytes
                             )
                         }
-                        task.status == CloudTransferStatus.Failed -> {
-                            task.copy(transferredBytes = diskBytes)
-                        }
+                        task.status == TransferStatus.Failed -> task.copy(transferredBytes = diskBytes)
                         else -> task
                     }
                 }
@@ -168,35 +159,35 @@ class CloudTransferQueueStore internal constructor(
         val keepPartIds = reconciledTasks
             .asSequence()
             .filter {
-                it.direction == CloudTransferDirection.Download &&
-                    (it.status == CloudTransferStatus.Paused || it.status == CloudTransferStatus.Failed)
+                it.direction == TransferDirection.Download &&
+                    (it.status == TransferStatus.Paused || it.status == TransferStatus.Failed)
             }
             .map { it.taskId }
             .toSet()
         cleanupOrphanPartFiles(keepPartIds)
 
-        val hasFailed = reconciledTasks.any { it.status == CloudTransferStatus.Failed }
+        val hasFailed = reconciledTasks.any { it.status == TransferStatus.Failed }
         val validBatchIds = reconciledTasks.mapTo(HashSet(reconciledTasks.size)) { it.taskId }
         val restoredBatchIds = raw.activeBatchTaskIds.filter { it in validBatchIds }.ifEmpty {
-            reconciledTasks.filter { it.status == CloudTransferStatus.Paused }.map { it.taskId }
+            reconciledTasks.filter { it.status == TransferStatus.Paused }.map { it.taskId }
         }
 
-        return PersistedCloudQueueState(
+        return PersistedTransferQueueState(
             tasks = reconciledTasks,
             activeBatchTaskIds = restoredBatchIds,
             hasUnacknowledgedErrors = raw.hasUnacknowledgedErrors && hasFailed
         )
     }
 
-    private fun pruneTerminalTasks(tasks: List<CloudTransferTask>): List<CloudTransferTask> {
+    private fun pruneTerminalTasks(tasks: List<TransferTask>): List<TransferTask> {
         val terminalCount = tasks.count {
-            it.status == CloudTransferStatus.Completed || it.status == CloudTransferStatus.Cancelled
+            it.status == TransferStatus.Completed || it.status == TransferStatus.Cancelled
         }
         if (terminalCount <= MAX_PERSISTED_TERMINAL_TASKS) return tasks
         var toDrop = terminalCount - MAX_PERSISTED_TERMINAL_TASKS
         return tasks.filter { task ->
-            val isDroppable = task.status == CloudTransferStatus.Completed ||
-                task.status == CloudTransferStatus.Cancelled
+            val isDroppable = task.status == TransferStatus.Completed ||
+                task.status == TransferStatus.Cancelled
             if (isDroppable && toDrop > 0) {
                 toDrop -= 1
                 false

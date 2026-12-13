@@ -1,7 +1,7 @@
 package com.dollchestra.aperire.ui.library
 
 import com.dollchestra.aperire.domain.library.BookshelfIndexLocale
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
+import com.dollchestra.aperire.domain.library.TransferStatus
 import com.dollchestra.aperire.domain.library.ImportSortBy
 import com.dollchestra.aperire.domain.library.ImportSortOrder
 import com.dollchestra.aperire.domain.system.CloudServiceType
@@ -27,7 +27,7 @@ class BookImportFastScrollTest {
         size: Long = 2L * 1024L * 1024L,
         lastModified: Long = 0L,
         imported: Boolean = false,
-        transferStatus: CloudTransferStatus? = null,
+        transferStatus: TransferStatus? = null,
     ): ImportCandidateBook = ImportCandidateBook(
         uriString = "file:///$id",
         name = name,
@@ -47,7 +47,7 @@ class BookImportFastScrollTest {
             book("4", "Alpha.epub"),
             book("5", "1984.epub"),
             book("6", "已入库.epub", imported = true),
-            book("7", "下载中.epub", transferStatus = CloudTransferStatus.Downloading),
+            book("7", "下载中.epub", transferStatus = TransferStatus.Downloading),
         )
 
         val asc = books.sortedWith(
@@ -350,7 +350,7 @@ class BookImportFastScrollTest {
         val transferringB = ImportCandidateGroup(
             directoryName = "B_下载中",
             books = listOf(
-                book("b1", "b1.epub", lastModified = tMid, transferStatus = CloudTransferStatus.Downloading),
+                book("b1", "b1.epub", lastModified = tMid, transferStatus = TransferStatus.Downloading),
                 book("b2", "b2.epub", lastModified = tNew, imported = true),
             ),
         )

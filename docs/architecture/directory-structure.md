@@ -41,7 +41,7 @@ core/designsystem/
 └── src/main/res/            # 共享设计系统多语言文案与花朵矢量图（com.dollchestra.aperire.core.designsystem.R）
 
 app/src/main/java/com/dollchestra/aperire/
-├── data/                    # Android 前台服务宿主（CloudTransferForegroundService、TtsPlaybackService）
+├── data/                    # Android 前台服务宿主（TransferForegroundService、TtsPlaybackService）
 └── ui/                      # 100% 原生 Jetpack Compose 界面、ViewModel 与交互外壳
     ├── components/          # 业务耦合表现层组件（书籍卡片、云盘目录选择、分类编辑等）
     ├── discover/            # 发现页、作品详情、作者页、筛选抽屉与书源 WebView 登录
@@ -87,7 +87,7 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
 - **`domain/extension/*`（书源扩展契约领域）**：
   - 扩展清单、能力声明、筛选器/作品/章节 DTO、远程书目绑定模型与域名白名单/限流异常。
 - **`domain/library/*`（藏书馆与书架领域）**：
-  - 书架分类、自然排序与展示设置（`Bookshelf.kt`、`BookshelfNaturalSort.kt`、`CategoryAutoRule.kt`、`GroupAliasRule.kt`、`CjkVariantFold.kt`）、书籍扫描与云端传输模型（`BookManagementSettings.kt`、`CloudTransfer.kt`）、阅读会话与历史时间轴定位（`ReadingHistory.kt`、`HistoryTimelineLocator.kt`）。
+  - 书架分类、自然排序与展示设置（`Bookshelf.kt`、`BookshelfNaturalSort.kt`、`CategoryAutoRule.kt`、`GroupAliasRule.kt`、`CjkVariantFold.kt`）、书籍扫描与统一传输模型（`BookManagementSettings.kt`、`Transfer.kt`）、阅读会话与历史时间轴定位（`ReadingHistory.kt`、`HistoryTimelineLocator.kt`）。
 - **`domain/reader/*`（阅读器引擎全闭环领域）**：
   - 整合阅读器排版/交互配置（`ReadingSettings.kt`）、无状态物理几何与寻址算子（`ReaderSeekMath.kt`、`ReaderGestureMath.kt`、`PageTurnMath.kt`、`ReaderPathMath.kt`、`ReaderDockMath.kt`、`ReaderEdgeRailMath.kt`、`ReaderStatusBarMath.kt`、`SelectionAnchorMath.kt`）、搜索/TTS/跳转轨迹模型（`BookSearchModels.kt`、`TtsModels.kt`、`ReadingJumpHistory.kt`）与跨端通信契约（`EpubBridgeProtocol.kt`）。
 - **`domain/stats/*`（阅读统计领域）**：
@@ -129,7 +129,7 @@ flowchart TD
 
     DomainRouter -- "图书内容 / 章节 / 大纲 / 进度 / 存储异常" --> D_Book["<b>domain/book/</b><br/>Book, Chapter, Annotation, BookStorageException"]
     DomainRouter -- "书源扩展契约 / 远程作品与章节模型" --> D_Ext["<b>domain/extension/</b><br/>ExtensionContracts, ExtensionModels"]
-    DomainRouter -- "藏书馆 / 书架与分类 / 扫描导入 / 历史" --> D_Library["<b>domain/library/</b><br/>Bookshelf, CategoryAutoRule, CloudTransfer, ReadingHistory"]
+    DomainRouter -- "藏书馆 / 书架与分类 / 扫描导入 / 历史" --> D_Library["<b>domain/library/</b><br/>Bookshelf, CategoryAutoRule, Transfer, ReadingHistory"]
     DomainRouter -- "阅读统计与趋势汇聚" --> D_Stats["<b>domain/stats/</b><br/>ReadingStatistics"]
     DomainRouter -- "阅读引擎专属 (输入配置 / 算子 / 协议)" --> ReaderRouter{"阅读器内部职责细分？"}
     ReaderRouter -- "排版配置 / 搜索 / TTS / 跳转栈" --> D_ReaderCore["<b>domain/reader/</b><br/>ReadingSettings, BookSearchModels, TtsModels, ReadingJumpHistory"]

@@ -1,14 +1,16 @@
 package com.dollchestra.aperire.data.remote.transfer
 
+import com.dollchestra.aperire.data.transfer.PersistedTransferQueueState
+import com.dollchestra.aperire.data.transfer.TransferQueueStore
 import com.dollchestra.aperire.data.remote.webdav.parseWebDavPropfindXml
 import com.dollchestra.aperire.domain.book.extractLocalRelativeSubdirectories
 import com.dollchestra.aperire.domain.library.CloudImportSource
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
-import com.dollchestra.aperire.domain.library.CloudTopBarIndicatorState
-import com.dollchestra.aperire.domain.library.CloudTransferDirection
-import com.dollchestra.aperire.domain.library.CloudTransferSnapshot
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
-import com.dollchestra.aperire.domain.library.CloudTransferTask
+import com.dollchestra.aperire.domain.library.TransferTopBarIndicatorState
+import com.dollchestra.aperire.domain.library.TransferDirection
+import com.dollchestra.aperire.domain.library.TransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferStatus
+import com.dollchestra.aperire.domain.library.TransferTask
 import com.dollchestra.aperire.domain.library.CloudUploadDestination
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import org.junit.Assert.assertEquals
@@ -81,44 +83,44 @@ class CloudImportLogicTest {
         val src = CloudImportSource(CloudServiceType.WebDAV, "/Books/a.epub", "/Books/a.epub")
         val uploadDest = CloudUploadDestination(CloudServiceType.WebDAV, "/Books", "/Books")
 
-        val hidden = CloudTransferSnapshot()
-        assertEquals(CloudTopBarIndicatorState.Hidden, hidden.indicatorState)
+        val hidden = TransferSnapshot()
+        assertEquals(TransferTopBarIndicatorState.Hidden, hidden.indicatorState)
         assertNull(hidden.overallProgress)
 
-        val downloading = CloudTransferSnapshot(
+        val downloading = TransferSnapshot(
             tasks = listOf(
-                CloudTransferTask(
+                TransferTask(
                     taskId = "1",
-                    direction = CloudTransferDirection.Download,
+                    direction = TransferDirection.Download,
                     fileName = "a.epub",
                     displayTitle = "a",
                     serviceType = CloudServiceType.WebDAV,
                     source = src,
                     totalBytes = 1000L,
                     transferredBytes = 500L,
-                    status = CloudTransferStatus.Downloading
+                    status = TransferStatus.Downloading
                 ),
-                CloudTransferTask(
+                TransferTask(
                     taskId = "2",
-                    direction = CloudTransferDirection.Download,
+                    direction = TransferDirection.Download,
                     fileName = "b.epub",
                     displayTitle = "b",
                     serviceType = CloudServiceType.WebDAV,
                     source = src.copy(remoteIdOrPath = "/Books/b.epub"),
                     totalBytes = 1000L,
                     transferredBytes = 1000L,
-                    status = CloudTransferStatus.Completed
+                    status = TransferStatus.Completed
                 )
             ),
             activeBatchTaskIds = setOf("1", "2")
         )
-        assertEquals(CloudTopBarIndicatorState.Downloading, downloading.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Downloading, downloading.indicatorState)
         assertEquals(0.75f, downloading.overallProgress!!, 0.001f)
         assertTrue(downloading.isForegroundServiceActive)
 
-        val uploadingTask = CloudTransferTask(
+        val uploadingTask = TransferTask(
             taskId = "3",
-            direction = CloudTransferDirection.Upload,
+            direction = TransferDirection.Upload,
             fileName = "c.epub",
             displayTitle = "c",
             serviceType = CloudServiceType.WebDAV,
@@ -127,30 +129,30 @@ class CloudImportLogicTest {
             localFileUri = "/sandbox/c.epub",
             totalBytes = 1000L,
             transferredBytes = 250L,
-            status = CloudTransferStatus.Uploading
+            status = TransferStatus.Uploading
         )
-        val uploadingOnly = CloudTransferSnapshot(
+        val uploadingOnly = TransferSnapshot(
             tasks = listOf(uploadingTask),
             activeBatchTaskIds = setOf("3")
         )
-        assertEquals(CloudTopBarIndicatorState.Uploading, uploadingOnly.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Uploading, uploadingOnly.indicatorState)
         assertEquals(0.25f, uploadingOnly.overallProgress!!, 0.001f)
 
-        val bidirectional = CloudTransferSnapshot(
+        val bidirectional = TransferSnapshot(
             tasks = listOf(downloading.tasks[0], uploadingTask),
             activeBatchTaskIds = setOf("1", "3")
         )
-        assertEquals(CloudTopBarIndicatorState.Bidirectional, bidirectional.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Bidirectional, bidirectional.indicatorState)
 
         val paused = downloading.copy(
             tasks = downloading.tasks.map {
-                if (it.taskId == "1") it.copy(status = CloudTransferStatus.Paused) else it
+                if (it.taskId == "1") it.copy(status = TransferStatus.Paused) else it
             }
         )
-        assertEquals(CloudTopBarIndicatorState.Paused, paused.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Paused, paused.indicatorState)
         assertFalse(paused.isForegroundServiceActive)
 
-        val completed = CloudTransferSnapshot(
+        val completed = TransferSnapshot(
             tasks = listOf(
                 downloading.tasks[1]
             ),
@@ -158,20 +160,20 @@ class CloudImportLogicTest {
             batchCompletionToken = 1L,
             hasUnacknowledgedErrors = false
         )
-        assertEquals(CloudTopBarIndicatorState.Completed, completed.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Completed, completed.indicatorState)
 
         val acknowledgedCompleted = completed.copy(acknowledgedCompletionToken = 1L)
-        assertEquals(CloudTopBarIndicatorState.Hidden, acknowledgedCompleted.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Hidden, acknowledgedCompleted.indicatorState)
         assertEquals(
-            CloudTopBarIndicatorState.Completed,
+            TransferTopBarIndicatorState.Completed,
             acknowledgedCompleted.copy(batchCompletionToken = 2L).indicatorState
         )
 
-        val completedWithErrors = CloudTransferSnapshot(
+        val completedWithErrors = TransferSnapshot(
             tasks = listOf(
                 downloading.tasks[1],
                 downloading.tasks[0].copy(
-                    status = CloudTransferStatus.Failed,
+                    status = TransferStatus.Failed,
                     transferredBytes = 200L,
                     errorMessage = "401"
                 )
@@ -180,7 +182,7 @@ class CloudImportLogicTest {
             batchCompletionToken = 1L,
             hasUnacknowledgedErrors = true
         )
-        assertEquals(CloudTopBarIndicatorState.CompletedWithErrors, completedWithErrors.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.CompletedWithErrors, completedWithErrors.indicatorState)
         assertEquals(0.6f, completedWithErrors.overallProgress!!, 0.001f)
         assertEquals(1200L, completedWithErrors.batchTransferredBytes)
         assertEquals(2000L, completedWithErrors.batchTotalBytes)
@@ -190,7 +192,7 @@ class CloudImportLogicTest {
     fun queueStore_persistsAndReconcilesColdStartForDownloadAndUploadTasks() {
         val tempDir = Files.createTempDirectory("aperire_cloud_queue_test").toFile()
         try {
-            val store = CloudTransferQueueStore(tempDir)
+            val store = TransferQueueStore(tempDir)
             store.partsDir.mkdirs()
 
             val downloadingPart = store.partFileFor("task_dl").apply { writeBytes(ByteArray(320)) }
@@ -199,23 +201,23 @@ class CloudImportLogicTest {
 
             val src = CloudImportSource(CloudServiceType.WebDAV, "/Books/book.epub", "/Books/book.epub")
             val dest = CloudUploadDestination(CloudServiceType.WebDAV, "/Uploads", "/Uploads")
-            val initialState = PersistedCloudQueueState(
+            val initialState = PersistedTransferQueueState(
                 tasks = listOf(
-                    CloudTransferTask(
+                    TransferTask(
                         taskId = "task_dl",
-                        direction = CloudTransferDirection.Download,
+                        direction = TransferDirection.Download,
                         fileName = "book.epub",
                         displayTitle = "book",
                         serviceType = CloudServiceType.WebDAV,
                         source = src,
                         totalBytes = 1000L,
                         transferredBytes = 100L,
-                        status = CloudTransferStatus.Downloading,
+                        status = TransferStatus.Downloading,
                         targetCategoryIds = listOf(3L, 7L)
                     ),
-                    CloudTransferTask(
+                    TransferTask(
                         taskId = "task_ul",
-                        direction = CloudTransferDirection.Upload,
+                        direction = TransferDirection.Upload,
                         fileName = "local.epub",
                         displayTitle = "local",
                         serviceType = CloudServiceType.WebDAV,
@@ -224,30 +226,30 @@ class CloudImportLogicTest {
                         localFileUri = "/sandbox/local.epub",
                         totalBytes = 2048L,
                         transferredBytes = 1024L,
-                        status = CloudTransferStatus.Uploading
+                        status = TransferStatus.Uploading
                     ),
-                    CloudTransferTask(
+                    TransferTask(
                         taskId = "task_fail",
-                        direction = CloudTransferDirection.Download,
+                        direction = TransferDirection.Download,
                         fileName = "fail.epub",
                         displayTitle = "fail",
                         serviceType = CloudServiceType.WebDAV,
                         source = src.copy(remoteIdOrPath = "/Books/fail.epub"),
                         totalBytes = 500L,
                         transferredBytes = 0L,
-                        status = CloudTransferStatus.Failed,
+                        status = TransferStatus.Failed,
                         errorMessage = "HTTP 503"
                     ),
-                    CloudTransferTask(
+                    TransferTask(
                         taskId = "task_done",
-                        direction = CloudTransferDirection.Download,
+                        direction = TransferDirection.Download,
                         fileName = "done.epub",
                         displayTitle = "done",
                         serviceType = CloudServiceType.WebDAV,
                         source = src.copy(remoteIdOrPath = "/Books/done.epub"),
                         totalBytes = 800L,
                         transferredBytes = 800L,
-                        status = CloudTransferStatus.Completed,
+                        status = TransferStatus.Completed,
                         bookId = 42L
                     )
                 ),
@@ -266,13 +268,13 @@ class CloudImportLogicTest {
             val restoredFail = reconciled.tasks.first { it.taskId == "task_fail" }
             val restoredDone = reconciled.tasks.first { it.taskId == "task_done" }
 
-            assertEquals(CloudTransferStatus.Paused, restoredDl.status)
+            assertEquals(TransferStatus.Paused, restoredDl.status)
             assertEquals(320L, restoredDl.transferredBytes)
-            assertEquals(CloudTransferStatus.Paused, restoredUl.status)
+            assertEquals(TransferStatus.Paused, restoredUl.status)
             assertEquals(0L, restoredUl.transferredBytes)
-            assertEquals(CloudTransferStatus.Failed, restoredFail.status)
+            assertEquals(TransferStatus.Failed, restoredFail.status)
             assertEquals("HTTP 503", restoredFail.errorMessage)
-            assertEquals(CloudTransferStatus.Completed, restoredDone.status)
+            assertEquals(TransferStatus.Completed, restoredDone.status)
             assertEquals(42L, restoredDone.bookId)
             assertTrue(reconciled.hasUnacknowledgedErrors)
 
@@ -436,9 +438,9 @@ class CloudImportLogicTest {
 
     @Test
     fun localImportTasks_resolveIndicatorProgressAndColdStart() {
-        val localQueued = CloudTransferTask(
+        val localQueued = TransferTask(
             taskId = "local_1",
-            direction = CloudTransferDirection.LocalImport,
+            direction = TransferDirection.LocalImport,
             fileName = "first.epub",
             displayTitle = "first",
             serviceType = null,
@@ -447,45 +449,45 @@ class CloudImportLogicTest {
             isReference = true,
             totalBytes = 1000L,
             transferredBytes = 0L,
-            status = CloudTransferStatus.Importing,
+            status = TransferStatus.Importing,
             targetCategoryIds = listOf(5L)
         )
-        val localSecond = CloudTransferTask(
+        val localSecond = TransferTask(
             taskId = "local_2",
-            direction = CloudTransferDirection.LocalImport,
+            direction = TransferDirection.LocalImport,
             fileName = "second.epub",
             displayTitle = "second",
             serviceType = null,
             localFileUri = "content://tree/books/second.epub",
             totalBytes = 1000L,
             transferredBytes = 0L,
-            status = CloudTransferStatus.Queued
+            status = TransferStatus.Queued
         )
 
-        val initialLocalBatch = CloudTransferSnapshot(
+        val initialLocalBatch = TransferSnapshot(
             tasks = listOf(localQueued, localSecond),
             activeBatchTaskIds = setOf("local_1", "local_2")
         )
-        assertEquals(CloudTopBarIndicatorState.Importing, initialLocalBatch.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Importing, initialLocalBatch.indicatorState)
         assertNull(localQueued.progress)
         assertNull(initialLocalBatch.overallProgress)
         assertEquals(0L, initialLocalBatch.batchTransferredBytes)
         assertEquals(2000L, initialLocalBatch.batchTotalBytes)
 
-        val halfDoneLocalBatch = CloudTransferSnapshot(
+        val halfDoneLocalBatch = TransferSnapshot(
             tasks = listOf(
-                localQueued.copy(status = CloudTransferStatus.Completed, transferredBytes = 1000L, bookId = 7L),
-                localSecond.copy(status = CloudTransferStatus.Importing)
+                localQueued.copy(status = TransferStatus.Completed, transferredBytes = 1000L, bookId = 7L),
+                localSecond.copy(status = TransferStatus.Importing)
             ),
             activeBatchTaskIds = setOf("local_1", "local_2")
         )
-        assertEquals(CloudTopBarIndicatorState.Importing, halfDoneLocalBatch.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Importing, halfDoneLocalBatch.indicatorState)
         assertEquals(0.5f, halfDoneLocalBatch.overallProgress!!, 0.001f)
         assertEquals(1000L, halfDoneLocalBatch.batchTransferredBytes)
 
-        val uploadTask = CloudTransferTask(
+        val uploadTask = TransferTask(
             taskId = "ul_1",
-            direction = CloudTransferDirection.Upload,
+            direction = TransferDirection.Upload,
             fileName = "c.epub",
             displayTitle = "c",
             serviceType = CloudServiceType.WebDAV,
@@ -494,20 +496,20 @@ class CloudImportLogicTest {
             localFileUri = "/sandbox/c.epub",
             totalBytes = 1000L,
             transferredBytes = 200L,
-            status = CloudTransferStatus.Uploading
+            status = TransferStatus.Uploading
         )
-        val mixedWithUpload = CloudTransferSnapshot(
+        val mixedWithUpload = TransferSnapshot(
             tasks = listOf(localQueued, uploadTask),
             activeBatchTaskIds = setOf("local_1", "ul_1")
         )
-        assertEquals(CloudTopBarIndicatorState.Bidirectional, mixedWithUpload.indicatorState)
+        assertEquals(TransferTopBarIndicatorState.Bidirectional, mixedWithUpload.indicatorState)
 
         // Cold-start reconciliation turns running local imports into Paused with zeroed transferredBytes
         val tempDir = Files.createTempDirectory("aperire_local_queue_test").toFile()
         try {
-            val store = CloudTransferQueueStore(tempDir)
+            val store = TransferQueueStore(tempDir)
             store.save(
-                PersistedCloudQueueState(
+                PersistedTransferQueueState(
                     tasks = listOf(localQueued, localSecond),
                     activeBatchTaskIds = listOf("local_1", "local_2")
                 )
@@ -515,9 +517,9 @@ class CloudImportLogicTest {
             val reconciled = store.reconcileForColdStart(store.load())
             assertEquals(2, reconciled.tasks.size)
             val restored = reconciled.tasks.first { it.taskId == "local_1" }
-            assertEquals(CloudTransferDirection.LocalImport, restored.direction)
+            assertEquals(TransferDirection.LocalImport, restored.direction)
             assertNull(restored.serviceType)
-            assertEquals(CloudTransferStatus.Paused, restored.status)
+            assertEquals(TransferStatus.Paused, restored.status)
             assertEquals(0L, restored.transferredBytes)
             assertEquals(12345L, restored.knownLastModified)
             assertTrue(restored.isReference)

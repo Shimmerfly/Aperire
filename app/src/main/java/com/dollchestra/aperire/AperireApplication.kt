@@ -11,7 +11,7 @@ import coil3.request.crossfade
 import com.dollchestra.aperire.data.AppDataConfig
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
-import com.dollchestra.aperire.data.remote.transfer.CloudTransferForegroundService
+import com.dollchestra.aperire.data.transfer.TransferForegroundService
 import com.dollchestra.aperire.data.tts.TtsPlaybackService
 
 class AperireApplication : Application(), SingletonImageLoader.Factory {
@@ -39,14 +39,14 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
                         diskCache?.directory?.toFile()?.canonicalFile
                     }.getOrNull()
                 },
-                onCloudTransferForegroundChanged = { appCtx, needed ->
-                    if (needed) CloudTransferForegroundService.start(appCtx)
+                onTransferForegroundChanged = { appCtx, needed ->
+                    if (needed) TransferForegroundService.start(appCtx)
                 },
                 onTtsServiceStateChanged = { appCtx, active ->
                     if (active) TtsPlaybackService.startOrUpdate(appCtx) else TtsPlaybackService.stop(appCtx)
                 },
                 permissionExpiredMessage = { appCtx ->
-                    appCtx.getString(R.string.cloud_transfers_error_permission_expired)
+                    appCtx.getString(R.string.transfers_error_permission_expired)
                 },
             )
         )

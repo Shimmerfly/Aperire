@@ -130,7 +130,7 @@ fun DiscoverScreen(
     onOpenExtensionLogin: (extensionId: String) -> Unit = {},
     onOpenExtensionDetail: (extensionId: String) -> Unit = {},
     onOpenExtensionManagement: () -> Unit = {},
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     scrollToTopController: DockScrollToTopController? = null,
@@ -326,7 +326,7 @@ fun DiscoverScreen(
                                 duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                onOpenCloudTransfers()
+                                onOpenTransfers()
                             }
                         }
                     }

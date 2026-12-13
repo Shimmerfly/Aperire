@@ -40,7 +40,7 @@ flowchart TD
 ```
 
 1. **App & UI Layer (`:app` — `app/src/main/java/.../ui/**`)**:
-   - Declarative Jetpack Compose screens driven by `ViewModel` `StateFlow`s, Navigation 3 (`Navigation.kt`, `Routes.kt`, `BookCoverTransition`), foreground Android services (`CloudTransferForegroundService`, `TtsPlaybackService`), and the unified reader engine (`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `BookAssetProvider`).
+   - Declarative Jetpack Compose screens driven by `ViewModel` `StateFlow`s, Navigation 3 (`Navigation.kt`, `Routes.kt`, `BookCoverTransition`), foreground Android services (`TransferForegroundService`, `TtsPlaybackService`), and the unified reader engine (`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `BookAssetProvider`).
    - **Invariant**: Composables and ViewModels must **never** access Room DAOs (`data/db/`) or execute raw external SAF file I/O directly; route persistence and preferences through `AppDataRegistry`, `data/repository/`, and `data/preferences/` (and reader archive/font streaming through `BookAssetProvider`).
 2. **Design System Layer (`:core:designsystem` — `core/designsystem/src/main/java/.../ui/designsystem/**`)**:
    - Standalone Android Library owning MD3E theming, motion tokens, reusable kit components, `AperireIcons`, and shared UI string/drawable resources (`com.dollchestra.aperire.core.designsystem.R`); shares Compose stability rules via [`config/compose/compose_compiler_config.conf`](config/compose/compose_compiler_config.conf).

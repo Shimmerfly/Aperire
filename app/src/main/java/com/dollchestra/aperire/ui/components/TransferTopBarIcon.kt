@@ -1,4 +1,4 @@
-package com.dollchestra.aperire.ui.components.cloud
+package com.dollchestra.aperire.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -36,14 +36,15 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -51,8 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
-import com.dollchestra.aperire.domain.library.CloudTopBarIndicatorState
-import com.dollchestra.aperire.domain.library.CloudTransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferTopBarIndicatorState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import kotlinx.coroutines.delay
@@ -72,21 +73,23 @@ private const val ARROW_BOB_PERIOD_MS = 1500
 private const val ARROW_BOB_DISTANCE_DP = 1.0f
 private const val COMPLETION_PULSE_SCALE = 1.14f
 
+private class IndicatorStateRef(var value: TransferTopBarIndicatorState)
+
 /**
- * 独立订阅全局双向云端传输队列快照的 TopAppBar 入口，将高频字节进度刷新隔离在图标内部，避免触发父级页面整树重组。
+ * 独立订阅全局传输队列快照的 TopAppBar 入口，将高频字节进度刷新隔离在图标内部，避免触发父级页面整树重组。
  */
 @Composable
-fun CloudTransferTopBarAction(
+fun TransferTopBarAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     alwaysVisible: Boolean = false,
 ) {
     val context = LocalContext.current
     val transferManager = remember(context) {
-        AppDataRegistry.cloudTransferManager(context.applicationContext)
+        AppDataRegistry.transferManager(context.applicationContext)
     }
     val snapshot by transferManager.snapshot.collectAsStateWithLifecycle()
-    CloudTransferTopBarIcon(
+    TransferTopBarIcon(
         snapshot = snapshot,
         onClick = onClick,
         alwaysVisible = alwaysVisible,
@@ -95,30 +98,27 @@ fun CloudTransferTopBarAction(
     )
 }
 
-/**
- * 主界面与设置子界面 TopAppBar 全局云端双向传输进度指示图标（MD3E 环形 Wavy 进度条 + 中心方向/状态图标）。
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CloudTransferTopBarIcon(
-    snapshot: CloudTransferSnapshot,
+fun TransferTopBarIcon(
+    snapshot: TransferSnapshot,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     alwaysVisible: Boolean = false,
     onDismissCompletion: (Long) -> Unit = {},
 ) {
     val rawState = snapshot.indicatorState
-    val isActiveIndicator = rawState != CloudTopBarIndicatorState.Hidden
+    val isActiveIndicator = rawState != TransferTopBarIndicatorState.Hidden
     val isVisible = alwaysVisible || isActiveIndicator
-    var lastActiveState by remember { mutableStateOf(CloudTopBarIndicatorState.Downloading) }
-
+    val lastActiveRef = remember { IndicatorStateRef(TransferTopBarIndicatorState.Downloading) }
     if (isActiveIndicator) {
-        lastActiveState = rawState
+        lastActiveRef.value = rawState
     }
 
+    val latestOnDismissCompletion by rememberUpdatedState(onDismissCompletion)
     val completionPulse = remember { Animatable(1f) }
     LaunchedEffect(rawState, snapshot.batchCompletionToken) {
-        if (rawState == CloudTopBarIndicatorState.Completed) {
+        if (rawState == TransferTopBarIndicatorState.Completed) {
             val token = snapshot.batchCompletionToken
             try {
                 completionPulse.snapTo(1f)
@@ -132,7 +132,7 @@ fun CloudTransferTopBarIcon(
                 )
                 delay(COMPLETION_HOLD_DURATION_MS)
             } finally {
-                onDismissCompletion(token)
+                latestOnDismissCompletion(token)
             }
         } else if (completionPulse.value != 1f) {
             completionPulse.animateTo(
@@ -144,19 +144,19 @@ fun CloudTransferTopBarIcon(
 
     val displayState = when {
         isActiveIndicator -> rawState
-        alwaysVisible -> CloudTopBarIndicatorState.Hidden
-        else -> lastActiveState
+        alwaysVisible -> TransferTopBarIndicatorState.Hidden
+        else -> lastActiveRef.value
     }
 
     val contentDescription = when (displayState) {
-        CloudTopBarIndicatorState.Downloading -> stringResource(R.string.cloud_transfers_indicator_downloading_cd)
-        CloudTopBarIndicatorState.Uploading -> stringResource(R.string.cloud_transfers_indicator_uploading_cd)
-        CloudTopBarIndicatorState.Importing -> stringResource(R.string.cloud_transfers_indicator_importing_cd)
-        CloudTopBarIndicatorState.Bidirectional -> stringResource(R.string.cloud_transfers_indicator_transferring_cd)
-        CloudTopBarIndicatorState.Paused -> stringResource(R.string.cloud_transfers_indicator_paused_cd)
-        CloudTopBarIndicatorState.Completed -> stringResource(R.string.cloud_transfers_indicator_completed_cd)
-        CloudTopBarIndicatorState.CompletedWithErrors -> stringResource(R.string.cloud_transfers_indicator_failed_cd)
-        CloudTopBarIndicatorState.Hidden -> stringResource(R.string.cloud_transfers_title)
+        TransferTopBarIndicatorState.Downloading -> stringResource(R.string.transfers_indicator_downloading_cd)
+        TransferTopBarIndicatorState.Uploading -> stringResource(R.string.transfers_indicator_uploading_cd)
+        TransferTopBarIndicatorState.Importing -> stringResource(R.string.transfers_indicator_importing_cd)
+        TransferTopBarIndicatorState.Bidirectional -> stringResource(R.string.transfers_indicator_transferring_cd)
+        TransferTopBarIndicatorState.Paused -> stringResource(R.string.transfers_indicator_paused_cd)
+        TransferTopBarIndicatorState.Completed -> stringResource(R.string.transfers_indicator_completed_cd)
+        TransferTopBarIndicatorState.CompletedWithErrors -> stringResource(R.string.transfers_indicator_failed_cd)
+        TransferTopBarIndicatorState.Hidden -> stringResource(R.string.transfers_title)
     }
 
     AnimatedVisibility(
@@ -181,25 +181,25 @@ fun CloudTransferTopBarIcon(
         ),
         modifier = modifier
     ) {
-        val ringState = if (isActiveIndicator) rawState else lastActiveState
-        val isRingRunning = ringState == CloudTopBarIndicatorState.Downloading ||
-            ringState == CloudTopBarIndicatorState.Uploading ||
-            ringState == CloudTopBarIndicatorState.Importing ||
-            ringState == CloudTopBarIndicatorState.Bidirectional
+        val ringState = if (isActiveIndicator) rawState else lastActiveRef.value
+        val isRingRunning = ringState == TransferTopBarIndicatorState.Downloading ||
+            ringState == TransferTopBarIndicatorState.Uploading ||
+            ringState == TransferTopBarIndicatorState.Importing ||
+            ringState == TransferTopBarIndicatorState.Bidirectional
         val showProgressRing = isActiveIndicator || !alwaysVisible
         val ringColor by animateColorAsState(
             targetValue = when (ringState) {
-                CloudTopBarIndicatorState.Downloading,
-                CloudTopBarIndicatorState.Uploading,
-                CloudTopBarIndicatorState.Importing,
-                CloudTopBarIndicatorState.Bidirectional,
-                CloudTopBarIndicatorState.Completed -> MaterialTheme.colorScheme.primary
-                CloudTopBarIndicatorState.Paused -> MaterialTheme.colorScheme.secondary
-                CloudTopBarIndicatorState.CompletedWithErrors -> MaterialTheme.colorScheme.error
-                CloudTopBarIndicatorState.Hidden -> MaterialTheme.colorScheme.primary
+                TransferTopBarIndicatorState.Downloading,
+                TransferTopBarIndicatorState.Uploading,
+                TransferTopBarIndicatorState.Importing,
+                TransferTopBarIndicatorState.Bidirectional,
+                TransferTopBarIndicatorState.Completed -> MaterialTheme.colorScheme.primary
+                TransferTopBarIndicatorState.Paused -> MaterialTheme.colorScheme.secondary
+                TransferTopBarIndicatorState.CompletedWithErrors -> MaterialTheme.colorScheme.error
+                TransferTopBarIndicatorState.Hidden -> MaterialTheme.colorScheme.primary
             },
             animationSpec = tween(durationMillis = ICON_SWAP_DURATION_MS),
-            label = "cloud_transfer_ring_color"
+            label = "transfer_ring_color"
         )
         val density = LocalDensity.current
 
@@ -214,7 +214,7 @@ fun CloudTransferTopBarIcon(
         ) {
             IconButton(
                 onClick = {
-                    if (rawState == CloudTopBarIndicatorState.Completed) {
+                    if (rawState == TransferTopBarIndicatorState.Completed) {
                         onDismissCompletion(snapshot.batchCompletionToken)
                     }
                     onClick()
@@ -241,38 +241,38 @@ fun CloudTransferTopBarIcon(
                         ) + fadeOut(animationSpec = tween(durationMillis = EXIT_FADE_MS)),
                     ) {
                         val targetProgress = when (ringState) {
-                            CloudTopBarIndicatorState.Completed -> 1f
-                            CloudTopBarIndicatorState.Downloading,
-                            CloudTopBarIndicatorState.Uploading,
-                            CloudTopBarIndicatorState.Importing,
-                            CloudTopBarIndicatorState.Bidirectional,
-                            CloudTopBarIndicatorState.Paused,
-                            CloudTopBarIndicatorState.CompletedWithErrors -> snapshot.overallProgress ?: 0f
-                            CloudTopBarIndicatorState.Hidden -> 0f
+                            TransferTopBarIndicatorState.Completed -> 1f
+                            TransferTopBarIndicatorState.Downloading,
+                            TransferTopBarIndicatorState.Uploading,
+                            TransferTopBarIndicatorState.Importing,
+                            TransferTopBarIndicatorState.Bidirectional,
+                            TransferTopBarIndicatorState.Paused,
+                            TransferTopBarIndicatorState.CompletedWithErrors -> snapshot.overallProgress ?: 0f
+                            TransferTopBarIndicatorState.Hidden -> 0f
                         }
-                        val animatedProgress by animateFloatAsState(
+                        val animatedProgressState = animateFloatAsState(
                             targetValue = targetProgress.coerceIn(0f, 1f),
                             animationSpec = MotionTokens.SmoothPlacementFloat,
-                            label = "cloud_transfer_ring_progress"
+                            label = "transfer_ring_progress"
                         )
                         val trackColor by animateColorAsState(
                             targetValue = when (ringState) {
-                                CloudTopBarIndicatorState.CompletedWithErrors -> MaterialTheme.colorScheme.errorContainer
-                                CloudTopBarIndicatorState.Completed -> MaterialTheme.colorScheme.primaryContainer
+                                TransferTopBarIndicatorState.CompletedWithErrors -> MaterialTheme.colorScheme.errorContainer
+                                TransferTopBarIndicatorState.Completed -> MaterialTheme.colorScheme.primaryContainer
                                 else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             },
                             animationSpec = tween(durationMillis = ICON_SWAP_DURATION_MS),
-                            label = "cloud_transfer_track_color"
+                            label = "transfer_track_color"
                         )
                         val strokePx = with(density) { RING_STROKE_WIDTH.toPx() }
                         val ringStroke = remember(strokePx) {
                             Stroke(width = strokePx, cap = StrokeCap.Round)
                         }
                         val isIndeterminate = isRingRunning && snapshot.overallProgress == null
-                        val waveAmplitude by animateFloatAsState(
+                        val waveAmplitudeState = animateFloatAsState(
                             targetValue = if (isRingRunning) RING_WAVE_AMPLITUDE else 0f,
                             animationSpec = MotionTokens.SmoothPlacementFloat,
-                            label = "cloud_transfer_wave_amplitude"
+                            label = "transfer_wave_amplitude"
                         )
 
                         if (isIndeterminate) {
@@ -288,7 +288,7 @@ fun CloudTransferTopBarIcon(
                             )
                         } else {
                             CircularWavyProgressIndicator(
-                                progress = { animatedProgress },
+                                progress = { animatedProgressState.value },
                                 color = ringColor,
                                 trackColor = trackColor,
                                 stroke = ringStroke,
@@ -296,7 +296,7 @@ fun CloudTransferTopBarIcon(
                                 wavelength = RING_WAVELENGTH,
                                 waveSpeed = RING_WAVE_SPEED,
                                 amplitude = { progress ->
-                                    if (progress <= 0.01f || progress >= 0.99f) 0f else waveAmplitude
+                                    if (progress <= 0.01f || progress >= 0.99f) 0f else waveAmplitudeState.value
                                 },
                                 modifier = Modifier.size(RING_SIZE)
                             )
@@ -317,111 +317,94 @@ fun CloudTransferTopBarIcon(
                                     ) + fadeOut(animationSpec = tween(120))
                                 )
                         },
-                        label = "cloud_transfer_center_icon"
+                        label = "transfer_center_icon"
                     ) { state ->
                         when (state) {
-                            CloudTopBarIndicatorState.Downloading -> {
-                                val infiniteTransition = rememberInfiniteTransition(label = "download_arrow_bob")
-                                val bobOffsetDp by infiniteTransition.animateFloat(
-                                    initialValue = -ARROW_BOB_DISTANCE_DP * 0.4f,
-                                    targetValue = ARROW_BOB_DISTANCE_DP,
-                                    animationSpec = infiniteRepeatable(
-                                        animation = tween(
-                                            durationMillis = ARROW_BOB_PERIOD_MS,
-                                            easing = LinearEasing
-                                        ),
-                                        repeatMode = RepeatMode.Reverse
-                                    ),
-                                    label = "download_arrow_y"
-                                )
-                                Icon(
-                                    imageVector = AperireIcons.Download,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier
-                                        .size(CENTER_ICON_SIZE)
-                                        .graphicsLayer {
-                                            translationY = with(density) { bobOffsetDp.dp.toPx() }
-                                        }
-                                )
-                            }
-                            CloudTopBarIndicatorState.Uploading -> {
-                                val infiniteTransition = rememberInfiniteTransition(label = "upload_arrow_bob")
-                                val bobOffsetDp by infiniteTransition.animateFloat(
-                                    initialValue = ARROW_BOB_DISTANCE_DP * 0.4f,
-                                    targetValue = -ARROW_BOB_DISTANCE_DP,
-                                    animationSpec = infiniteRepeatable(
-                                        animation = tween(
-                                            durationMillis = ARROW_BOB_PERIOD_MS,
-                                            easing = LinearEasing
-                                        ),
-                                        repeatMode = RepeatMode.Reverse
-                                    ),
-                                    label = "upload_arrow_y"
-                                )
-                                Icon(
-                                    imageVector = AperireIcons.Upload,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier
-                                        .size(CENTER_ICON_SIZE)
-                                        .graphicsLayer {
-                                            translationY = with(density) { bobOffsetDp.dp.toPx() }
-                                        }
-                                )
-                            }
-                            CloudTopBarIndicatorState.Importing -> {
-                                Icon(
-                                    imageVector = AperireIcons.MenuBook,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier.size(CENTER_ICON_SIZE)
-                                )
-                            }
-                            CloudTopBarIndicatorState.Bidirectional -> {
-                                Icon(
-                                    imageVector = AperireIcons.SwapVert,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier.size(CENTER_ICON_SIZE)
-                                )
-                            }
-                            CloudTopBarIndicatorState.Paused -> {
-                                Icon(
-                                    imageVector = AperireIcons.Pause,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier.size(CENTER_ICON_SIZE)
-                                )
-                            }
-                            CloudTopBarIndicatorState.Completed -> {
-                                Icon(
-                                    imageVector = AperireIcons.Check,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier.size(CENTER_ICON_SIZE)
-                                )
-                            }
-                            CloudTopBarIndicatorState.CompletedWithErrors -> {
-                                Icon(
-                                    imageVector = AperireIcons.PriorityHigh,
-                                    contentDescription = contentDescription,
-                                    tint = ringColor,
-                                    modifier = Modifier.size(CENTER_ICON_SIZE)
-                                )
-                            }
-                            CloudTopBarIndicatorState.Hidden -> {
-                                Icon(
-                                    imageVector = AperireIcons.SwapVert,
-                                    contentDescription = contentDescription,
-                                    tint = LocalContentColor.current,
-                                    modifier = Modifier.size(IDLE_ICON_SIZE)
-                                )
-                            }
+                            TransferTopBarIndicatorState.Downloading -> BobbingArrowIcon(
+                                icon = AperireIcons.Download,
+                                directionSign = 1f,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                            )
+                            TransferTopBarIndicatorState.Uploading -> BobbingArrowIcon(
+                                icon = AperireIcons.Upload,
+                                directionSign = -1f,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                            )
+                            TransferTopBarIndicatorState.Importing -> Icon(
+                                imageVector = AperireIcons.MenuBook,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                                modifier = Modifier.size(CENTER_ICON_SIZE)
+                            )
+                            TransferTopBarIndicatorState.Bidirectional -> Icon(
+                                imageVector = AperireIcons.SwapVert,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                                modifier = Modifier.size(CENTER_ICON_SIZE)
+                            )
+                            TransferTopBarIndicatorState.Paused -> Icon(
+                                imageVector = AperireIcons.Pause,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                                modifier = Modifier.size(CENTER_ICON_SIZE)
+                            )
+                            TransferTopBarIndicatorState.Completed -> Icon(
+                                imageVector = AperireIcons.Check,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                                modifier = Modifier.size(CENTER_ICON_SIZE)
+                            )
+                            TransferTopBarIndicatorState.CompletedWithErrors -> Icon(
+                                imageVector = AperireIcons.PriorityHigh,
+                                contentDescription = contentDescription,
+                                tint = ringColor,
+                                modifier = Modifier.size(CENTER_ICON_SIZE)
+                            )
+                            TransferTopBarIndicatorState.Hidden -> Icon(
+                                imageVector = AperireIcons.SwapVert,
+                                contentDescription = contentDescription,
+                                tint = LocalContentColor.current,
+                                modifier = Modifier.size(IDLE_ICON_SIZE)
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun BobbingArrowIcon(
+    icon: ImageVector,
+    directionSign: Float,
+    contentDescription: String,
+    tint: Color,
+) {
+    val density = LocalDensity.current
+    val infiniteTransition = rememberInfiniteTransition(label = "transfer_arrow_bob")
+    val bobOffsetDpState = infiniteTransition.animateFloat(
+        initialValue = -ARROW_BOB_DISTANCE_DP * 0.4f * directionSign,
+        targetValue = ARROW_BOB_DISTANCE_DP * directionSign,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = ARROW_BOB_PERIOD_MS,
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "transfer_arrow_y"
+    )
+    Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = Modifier
+            .size(CENTER_ICON_SIZE)
+            .graphicsLayer {
+                translationY = with(density) { bobOffsetDpState.value.dp.toPx() }
+            }
+    )
 }

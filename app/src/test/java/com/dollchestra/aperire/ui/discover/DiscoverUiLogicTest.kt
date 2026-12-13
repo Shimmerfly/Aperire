@@ -41,10 +41,10 @@ import com.dollchestra.aperire.ui.settings.isFormDraftValid
 import com.dollchestra.aperire.ui.settings.isValidNumberSettingInput
 import com.dollchestra.aperire.ui.settings.normalizeSettingUpdate
 import java.io.IOException
-import com.dollchestra.aperire.domain.library.CloudTransferDirection
-import com.dollchestra.aperire.domain.library.CloudTransferSnapshot
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
-import com.dollchestra.aperire.domain.library.CloudTransferTask
+import com.dollchestra.aperire.domain.library.TransferDirection
+import com.dollchestra.aperire.domain.library.TransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferStatus
+import com.dollchestra.aperire.domain.library.TransferTask
 import com.dollchestra.aperire.domain.library.DiscoverTabVisibility
 import com.dollchestra.aperire.ui.navigation.extractFirstHttpUrl
 import com.dollchestra.aperire.ui.resolveShowDiscoverTab
@@ -336,31 +336,31 @@ class DiscoverUiLogicTest {
             remoteWorkId = "999",
             remoteUrl = "https://source.example/works/999",
         )
-        val unitTask = CloudTransferTask(
+        val unitTask = TransferTask(
             taskId = "t-ext",
-            direction = CloudTransferDirection.Download,
+            direction = TransferDirection.Download,
             fileName = "Sample.epub",
             displayTitle = "Sample",
             extensionDownload = spec,
             totalUnits = 10,
             completedUnits = 4,
-            status = CloudTransferStatus.Downloading,
+            status = TransferStatus.Downloading,
         )
         assertTrue(unitTask.isUnitProgress)
         assertEquals(0.4f, unitTask.progress!!, 0.001f)
         assertEquals("https://source.example/works/999", unitTask.remoteDisplayPath)
-        assertEquals(1f, unitTask.copy(status = CloudTransferStatus.Importing).progress!!, 0.001f)
+        assertEquals(1f, unitTask.copy(status = TransferStatus.Importing).progress!!, 0.001f)
 
-        val bytesTask = CloudTransferTask(
+        val bytesTask = TransferTask(
             taskId = "t-cloud",
-            direction = CloudTransferDirection.Download,
+            direction = TransferDirection.Download,
             fileName = "Cloud.epub",
             displayTitle = "Cloud",
             totalBytes = 1000L,
             transferredBytes = 800L,
-            status = CloudTransferStatus.Downloading,
+            status = TransferStatus.Downloading,
         )
-        val snapshot = CloudTransferSnapshot(
+        val snapshot = TransferSnapshot(
             tasks = listOf(unitTask, bytesTask),
             activeBatchTaskIds = setOf("t-ext", "t-cloud"),
         )

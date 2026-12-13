@@ -80,10 +80,10 @@
     <ID>CyclomaticComplexMethod:CategoryEditorSheet.kt:@Composable private fun ConditionEditorSegmentedRow</ID>
     <ID>CyclomaticComplexMethod:ChineseScriptConverter.kt:ChineseScriptConverter$internal fun convertHtmlTextNodes: String</ID>
     <ID>CyclomaticComplexMethod:CloudDirectoryPickerSheet.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable fun CloudDirectoryPickerSheet</ID>
-    <ID>CyclomaticComplexMethod:CloudTransferManager.kt:CloudTransferManager$private suspend fun executeUploadTask</ID>
-    <ID>CyclomaticComplexMethod:CloudTransferTopBarIcon.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable fun CloudTransferTopBarIcon</ID>
-    <ID>CyclomaticComplexMethod:CloudTransfersScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable fun CloudTransfersContent</ID>
-    <ID>CyclomaticComplexMethod:CloudTransfersScreen.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun CloudTransferTaskRow</ID>
+    <ID>CyclomaticComplexMethod:TransferManager.kt:TransferManager$private suspend fun executeUploadTask</ID>
+    <ID>CyclomaticComplexMethod:TransferTopBarIcon.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable fun TransferTopBarIcon</ID>
+    <ID>CyclomaticComplexMethod:TransfersScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class) @Composable fun TransfersContent</ID>
+    <ID>CyclomaticComplexMethod:TransfersScreen.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun TransferTaskRow</ID>
     <ID>CyclomaticComplexMethod:CloudUploadDestinationSheet.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable fun CloudUploadDestinationSheet</ID>
     <ID>CyclomaticComplexMethod:CoverSearchService.kt:CoverSearchService$private fun searchBingImages: List&lt;RemoteCoverCandidate&gt;</ID>
     <ID>CyclomaticComplexMethod:CoverSearchService.kt:CoverSearchService$private fun searchGoogleBooks: List&lt;RemoteCoverCandidate&gt;</ID>
@@ -166,7 +166,6 @@
     <ID>LambdaParameterInRestartableEffect:AccountsSettingsScreen.kt:onAction: (AccountsAction) -&gt; Unit</ID>
     <ID>LambdaParameterInRestartableEffect:BookCoverCustomizerSheet.kt:onLoadPreviewBytes: suspend (url: String, referer: String?) -&gt; ByteArray?</ID>
     <ID>LambdaParameterInRestartableEffect:BookImageViewer.kt:onLoadImageBytes: (suspend (path: String) -&gt; ByteArray?)?</ID>
-    <ID>LambdaParameterInRestartableEffect:CloudTransferTopBarIcon.kt:onDismissCompletion: (Long) -&gt; Unit = {}</ID>
     <ID>LambdaParameterInRestartableEffect:ReaderScreen.kt:onCoverChapterChanged: (Boolean) -&gt; Unit = {}</ID>
     <ID>LambdaParameterInRestartableEffect:ReaderTtsPanel.kt:onEnsureCatalogLoaded: () -&gt; Unit</ID>
     <ID>LargeClass:AccountsSettingsViewModel.kt:AccountsSettingsViewModel : AndroidViewModel</ID>
@@ -180,7 +179,7 @@
     <ID>LargeClass:BookshelfTest.kt:BookshelfTest</ID>
     <ID>LargeClass:BookshelfViewModel.kt:BookshelfViewModel : AndroidViewModel</ID>
     <ID>LargeClass:CloudDirectoryScanner.kt:CloudDirectoryScanner</ID>
-    <ID>LargeClass:CloudTransferManager.kt:CloudTransferManager</ID>
+    <ID>LargeClass:TransferManager.kt:TransferManager</ID>
     <ID>LargeClass:EpubChapterPipelineTest.kt:EpubChapterPipelineTest</ID>
     <ID>LargeClass:EpubMetadataParserTest.kt:EpubMetadataParserTest</ID>
     <ID>LargeClass:GoogleDriveClient.kt:GoogleDriveClient</ID>
@@ -205,7 +204,7 @@
     <ID>LoopWithTooManyJumpStatements:BookSearchModels.kt:BookSearchSnippetExtractor$for</ID>
     <ID>LoopWithTooManyJumpStatements:Bookshelf.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:ChineseScriptConverter.kt:ChineseScriptConverter$while</ID>
-    <ID>LoopWithTooManyJumpStatements:CloudTransferManager.kt:CloudTransferManager$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TransferManager.kt:TransferManager$for</ID>
     <ID>LoopWithTooManyJumpStatements:CoverSearchService.kt:CoverSearchService$for</ID>
     <ID>LoopWithTooManyJumpStatements:EpubChapterPipeline.kt:EpubChapterPipeline.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:EpubParser.kt:EpubParser$while</ID>
@@ -421,9 +420,9 @@
     <ID>ParameterNaming:ButtonGroup.kt:onItemSelected: (T) -&gt; Unit</ID>
     <ID>ParameterNaming:CategoryEditorSheet.kt:onSelected: (T) -&gt; Unit</ID>
     <ID>ParameterNaming:CloudDirectoryPickerSheet.kt:onDirectorySelected: (CloudScanDirectory) -&gt; Unit</ID>
-    <ID>ParameterNaming:CloudTransfersScreen.kt:onClearCompleted: () -&gt; Unit</ID>
-    <ID>ParameterNaming:CloudTransfersScreen.kt:onClearFailed: () -&gt; Unit</ID>
-    <ID>ParameterNaming:CloudTransfersScreen.kt:onRetryAllFailed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:TransfersScreen.kt:onClearCompleted: () -&gt; Unit</ID>
+    <ID>ParameterNaming:TransfersScreen.kt:onClearFailed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:TransfersScreen.kt:onRetryAllFailed: () -&gt; Unit</ID>
     <ID>ParameterNaming:CloudUploadDestinationSheet.kt:onEnqueued: (count: Int) -&gt; Unit</ID>
     <ID>ParameterNaming:MainScreen.kt:onTabSelected: (MainNavTab) -&gt; Unit</ID>
     <ID>ParameterNaming:Navigation.kt:onReaderFullscreenChanged: (Boolean) -&gt; Unit = {}</ID>
@@ -453,7 +452,7 @@
     <ID>TooGenericExceptionCaught:CloudAutoSyncManager.kt:CloudAutoSyncManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CloudSyncRepository.kt:CloudSyncRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CloudSyncWorker.kt:CloudSyncWorker$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:CloudTransferManager.kt:CloudTransferManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TransferManager.kt:TransferManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CoverSearchService.kt:CoverSearchService$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:CryptoEngine.kt:CryptoEngine$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EpubArchive.kt:EpubArchive$t: Throwable</ID>
@@ -484,7 +483,7 @@
     <ID>UnusedParameter:CryptoEngineTest.kt:ShadowKeyGenParameterSpecBuilder$vararg paddings: String?</ID>
     <ID>UnusedParameter:EpubPublicationExtractor.kt:EpubPublicationExtractor$metadataEl: Element?</ID>
     <ID>UnusedParameter:ReaderScreen.kt:initialChapterIndex: Int? = null</ID>
-    <ID>ViewModelForwarding:MainScreen.kt:BookshelfScreen( viewModel = bookshelfViewModel, onOpenBook = onOpenBookshelfBook, onOpenBookDetail = onOpenBookshelfBookDetail, onNavigateToImport = onNavigateToImport, onNavigateToCategoryManagement = onNavigateToCategoryManagement, onOpenCloudTransfers = onOpenCloudTransfers, onOpenAccounts = onAccountClick, actions = themeToggleAction, onInitialRevealComplete = onBookshelfInitialRevealComplete, onSelectionModeChange = onBookshelfSelectionModeChange, scrollToTopController = bookshelfScrollToTopController, )</ID>
+    <ID>ViewModelForwarding:MainScreen.kt:BookshelfScreen( viewModel = bookshelfViewModel, onOpenBook = onOpenBookshelfBook, onOpenBookDetail = onOpenBookshelfBookDetail, onNavigateToImport = onNavigateToImport, onNavigateToCategoryManagement = onNavigateToCategoryManagement, onOpenTransfers = onOpenTransfers, onOpenAccounts = onAccountClick, actions = themeToggleAction, onInitialRevealComplete = onBookshelfInitialRevealComplete, onSelectionModeChange = onBookshelfSelectionModeChange, scrollToTopController = bookshelfScrollToTopController, )</ID>
     <ID>ViewModelForwarding:MainScreen.kt:HistoryScreen( viewModel = historyViewModel, onOpenBook = onOpenBook, onOpenBookDetail = onOpenBookDetail, onOpenStats = onOpenStats, actions = themeToggleAction, isAmbientActive = selectedTab == MainNavTab.History &amp;&amp; currentIsTopActiveProvider(), scrollToTopController = historyScrollToTopController, )</ID>
   </CurrentIssues>
 </SmellBaseline>

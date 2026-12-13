@@ -281,8 +281,8 @@ class BookImportStateTest {
         val before = coordinator.snapshot.value
         coordinator.applyTransferOverlays(
             mapOf(
-                "webdav://Books/other.epub" to CloudTransferOverlay(
-                    status = com.dollchestra.aperire.domain.library.CloudTransferStatus.Downloading,
+                "webdav://Books/other.epub" to TransferOverlay(
+                    status = com.dollchestra.aperire.domain.library.TransferStatus.Downloading,
                     progress = 0.42f
                 )
             )

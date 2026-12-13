@@ -130,7 +130,7 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <service
-            android:name=".data.remote.transfer.CloudTransferForegroundService"
+            android:name=".data.transfer.TransferForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

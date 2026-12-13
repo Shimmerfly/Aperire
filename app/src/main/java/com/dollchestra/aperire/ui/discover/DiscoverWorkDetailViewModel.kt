@@ -90,7 +90,7 @@ class DiscoverWorkDetailViewModel(
     private val downloadExecutor = AppDataRegistry.extensionDownloadExecutor(application)
     private val bookRepository = AppDataRegistry.bookRepository(application)
     private val categoryRepository = AppDataRegistry.categoryRepository(application)
-    private val cloudTransferManager = AppDataRegistry.cloudTransferManager(application)
+    private val transferManager = AppDataRegistry.transferManager(application)
 
     private val _uiState = MutableStateFlow(
         DiscoverWorkDetailUiState(
@@ -374,7 +374,7 @@ class DiscoverWorkDetailViewModel(
             selectedChapterIds = selectedIds,
             isIncrementalUpdate = state.localBookId != null && !selectedOnly,
         )
-        val taskId = cloudTransferManager.enqueueExtensionDownload(
+        val taskId = transferManager.enqueueExtensionDownload(
             ExtensionDownloadRequest(
                 spec = spec,
                 displayTitle = detail.title,

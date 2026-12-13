@@ -110,7 +110,7 @@ import com.dollchestra.aperire.domain.system.OneDriveAccountProfile
 import com.dollchestra.aperire.domain.system.UserAvatar
 import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
-import com.dollchestra.aperire.ui.components.cloud.CloudTransferTopBarAction
+import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.components.placeholderRes
@@ -415,10 +415,10 @@ fun MainScreen(
     val themeRevealController = LocalThemeRevealController.current
     val currentDarkMode by rememberUpdatedState(appearanceSettings.darkMode)
     val systemInDark by rememberUpdatedState(isSystemInDarkTheme())
-    val onOpenCloudTransfers: () -> Unit = remember(onAction, focusManager) {
+    val onOpenTransfers: () -> Unit = remember(onAction, focusManager) {
         {
             focusManager.clearFocus()
-            onAction(MainNavAction.OpenCloudTransfers)
+            onAction(MainNavAction.OpenTransfers)
         }
     }
     val onToggleTheme: (Offset) -> Unit = remember(appearanceStore, coroutineScope, themeRevealController) {
@@ -437,21 +437,21 @@ fun MainScreen(
             }
         }
     }
-    val themeToggleAction: @Composable RowScope.() -> Unit = remember(onToggleTheme, onOpenCloudTransfers) {
+    val themeToggleAction: @Composable RowScope.() -> Unit = remember(onToggleTheme, onOpenTransfers) {
         {
             MainTopBarActions(
                 darkMode = currentDarkMode,
-                onOpenCloudTransfers = onOpenCloudTransfers,
+                onOpenTransfers = onOpenTransfers,
                 onToggleTheme = onToggleTheme,
                 cloudActionAlwaysVisible = false,
             )
         }
     }
-    val settingsTopBarActions: @Composable RowScope.() -> Unit = remember(onToggleTheme, onOpenCloudTransfers) {
+    val settingsTopBarActions: @Composable RowScope.() -> Unit = remember(onToggleTheme, onOpenTransfers) {
         {
             MainTopBarActions(
                 darkMode = currentDarkMode,
-                onOpenCloudTransfers = onOpenCloudTransfers,
+                onOpenTransfers = onOpenTransfers,
                 onToggleTheme = onToggleTheme,
                 cloudActionAlwaysVisible = true,
             )
@@ -838,7 +838,7 @@ fun MainScreen(
                                             onOpenBookDetail = onOpenBookshelfBookDetail,
                                             onNavigateToImport = onNavigateToImport,
                                             onNavigateToCategoryManagement = onNavigateToCategoryManagement,
-                                            onOpenCloudTransfers = onOpenCloudTransfers,
+                                            onOpenTransfers = onOpenTransfers,
                                             onOpenAccounts = onAccountClick,
                                             actions = themeToggleAction,
                                             onInitialRevealComplete = onBookshelfInitialRevealComplete,
@@ -874,7 +874,7 @@ fun MainScreen(
                                             onOpenExtensionManagement = {
                                                 onOpenRoute(ExtensionManagementRoute)
                                             },
-                                            onOpenCloudTransfers = onOpenCloudTransfers,
+                                            onOpenTransfers = onOpenTransfers,
                                             onSelectionModeChange = onDiscoverSelectionModeChange,
                                             actions = themeToggleAction,
                                             scrollToTopController = discoverScrollToTopController,
@@ -998,12 +998,12 @@ fun MainScreenContent(
 @Composable
 private fun MainTopBarActions(
     darkMode: DarkModePreference,
-    onOpenCloudTransfers: () -> Unit,
+    onOpenTransfers: () -> Unit,
     onToggleTheme: (Offset) -> Unit,
     cloudActionAlwaysVisible: Boolean,
 ) {
-    CloudTransferTopBarAction(
-        onClick = onOpenCloudTransfers,
+    TransferTopBarAction(
+        onClick = onOpenTransfers,
         alwaysVisible = cloudActionAlwaysVisible,
     )
     ThemeModeIconButton(

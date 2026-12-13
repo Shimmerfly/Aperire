@@ -1191,7 +1191,7 @@ internal fun BookDetailTopActionBar(
     onBack: () -> Unit,
     onCopyTitle: () -> Unit,
     onCopyRemotePath: (String) -> Unit,
-    onOpenCloudTransfers: () -> Unit,
+    onOpenTransfers: () -> Unit,
     modifier: Modifier = Modifier,
     onMarkComplete: (() -> Unit)? = null,
     onResetProgress: (() -> Unit)? = null,
@@ -1258,7 +1258,7 @@ internal fun BookDetailTopActionBar(
 
         Box {
             val originClickHandler: (() -> Unit)? = when {
-                isUploadingToCloud -> onOpenCloudTransfers
+                isUploadingToCloud -> onOpenTransfers
                 importOrigin == BookImportOrigin.Local -> onUploadToCloud
                 else -> {
                     { showOriginMenu = true }

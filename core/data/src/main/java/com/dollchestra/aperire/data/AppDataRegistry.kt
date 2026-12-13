@@ -20,7 +20,7 @@ import com.dollchestra.aperire.data.preferences.UpdateSettingsStore
 import com.dollchestra.aperire.data.preferences.WebDavConfigStore
 import com.dollchestra.aperire.data.remote.transfer.CloudDirectoryScanner
 import com.dollchestra.aperire.data.remote.transfer.CloudScanCacheStore
-import com.dollchestra.aperire.data.remote.transfer.CloudTransferManager
+import com.dollchestra.aperire.data.transfer.TransferManager
 import com.dollchestra.aperire.data.remote.CoverSearchService
 import com.dollchestra.aperire.data.remote.google.GoogleAuthManager
 import com.dollchestra.aperire.data.remote.google.GoogleDriveClient
@@ -261,12 +261,11 @@ object AppDataRegistry {
                 onlineChapterLoader = onlineChapterAssetLoader,
             )
         }
-        val cloudTransferManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-            CloudTransferManager(
+        val transferManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            TransferManager(
                 context = context,
                 bookRepository = bookRepository,
                 bookLibraryService = bookLibraryService,
-                categoryRepository = categoryRepository,
                 webDavConfigStore = webDavConfigStore,
                 googleAccountStore = googleAccountStore,
                 googleAuthManager = googleAuthManager,
@@ -274,7 +273,7 @@ object AppDataRegistry {
                 googleDriveClient = googleDriveClient,
                 cloudDirectoryScanner = cloudDirectoryScanner,
                 onForegroundNeededChanged = { needed ->
-                    config.onCloudTransferForegroundChanged(context, needed)
+                    config.onTransferForegroundChanged(context, needed)
                 },
                 oneDriveAccountStore = oneDriveAccountStore,
                 oneDriveAuthManager = oneDriveAuthManager,
@@ -374,7 +373,7 @@ object AppDataRegistry {
 
     fun cloudDirectoryScanner(context: Context): CloudDirectoryScanner = holder(context).cloudDirectoryScanner
 
-    fun cloudTransferManager(context: Context): CloudTransferManager = holder(context).cloudTransferManager
+    fun transferManager(context: Context): TransferManager = holder(context).transferManager
 
     fun extensionRepositoryManager(context: Context): ExtensionRepositoryManager =
         holder(context).extensionRepositoryManager

@@ -12,7 +12,7 @@
 flowchart LR
     LocalSAF["本地目录 / SAF<br/>(BookScanner)"]
     CloudDrives["云端网盘<br/>(Google Drive / OneDrive / WebDAV / S3)"]
-    TransferQ["云端扫描与传输队列<br/>(CloudDirectoryScanner · CloudTransferManager)"]
+    TransferQ["云端扫描与统一传输队列<br/>(CloudDirectoryScanner · TransferManager)"]
     LibSvc["并发入库中枢<br/>(BookLibraryService)"]
     Parsers["多格式解析引擎<br/>(EpubParser / MobiParser / TxtParser)"]
     Sandbox["应用沙盒与封面库<br/>(filesDir/books · covers/{hash}.webp)"]
@@ -118,7 +118,7 @@ sequenceDiagram
     autonumber
     participant UI as BookImportScreen / ViewModel
     participant Scanner as BookScanner / CloudDirectoryScanner
-    participant Transfer as CloudTransferManager
+    participant Transfer as TransferManager
     participant Lib as BookLibraryService
     participant DB as Room v3 (book_fingerprints / books)
 
@@ -128,7 +128,7 @@ sequenceDiagram
     else 云端网盘浏览
         UI->>Scanner: 子树增量扫描 + CloudScanCacheStore 命中
         Scanner-->>UI: 展示远端书目列表 (依据 Room 指纹实时推导在架状态)
-        UI->>Transfer: 提交选中文件至持久化下载队列 (CloudTransferQueueStore)
+        UI->>Transfer: 提交选中文件至持久化传输队列 (TransferQueueStore)
         Transfer->>Lib: 下载完成交接本地临时文件
     end
 
@@ -159,4 +159,4 @@ sequenceDiagram
 | **MOBI/AZW3 套件** | [`MobiArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiArchive.kt) · [`MobiParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiParser.kt) · [`IndxParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/IndxParser.kt) | PDB/PalmDOC/HUFF-CDIC 解码、KF8 虚拟归档与逻辑章节合并 |
 | **TXT 套件** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) · [`TxtChapterSplitter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtChapterSplitter.kt) | 编码嗅探、双层评分分章与 $O(1)$ 字节切片 |
 | **本地扫描与存储** | [`BookScanner.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/storage/BookScanner.kt) · [`BookStorageHelper.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/storage/BookStorageHelper.kt) | 并发 SAF 目录扫描、内容寻址封面提交与 `BookReadChannel` 封装 |
-| **云端传输与入库中枢** | [`CloudTransferManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/transfer/CloudTransferManager.kt) · [`BookLibraryService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookLibraryService.kt) | 云端传输队列调度、指纹自动复活、免下载入架与原子入库 |
+| **统一传输与入库中枢** | [`TransferManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/transfer/TransferManager.kt) · [`BookLibraryService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookLibraryService.kt) | 统一传输队列调度、指纹自动复活、免下载入架与原子入库 |

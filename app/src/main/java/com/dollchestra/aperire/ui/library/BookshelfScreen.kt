@@ -507,7 +507,7 @@ fun BookshelfScreen(
     onOpenBookDetail: (Long) -> Unit = {},
     onNavigateToImport: () -> Unit = {},
     onNavigateToCategoryManagement: () -> Unit = {},
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     onInitialRevealComplete: () -> Unit = {},
@@ -645,7 +645,7 @@ fun BookshelfScreen(
         getCategoriesForBook = getCategoriesForBook,
         onNavigateToCategoryManagement = onNavigateToCategoryManagement,
         onNavigateToImport = onNavigateToImport,
-        onOpenCloudTransfers = onOpenCloudTransfers,
+        onOpenTransfers = onOpenTransfers,
         onOpenAccounts = onOpenAccounts,
         onInitialRevealComplete = onInitialRevealComplete,
         onSelectionModeChange = onSelectionModeChange,
@@ -670,7 +670,7 @@ fun BookshelfContent(
     onAction: (BookshelfAction) -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToImport: () -> Unit = {},
-    onOpenCloudTransfers: () -> Unit = {},
+    onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -1840,7 +1840,7 @@ fun BookshelfContent(
                                     duration = SnackbarDuration.Short
                                 )
                                 if (res == SnackbarResult.ActionPerformed) {
-                                    onOpenCloudTransfers()
+                                    onOpenTransfers()
                                 }
                             }
                         }

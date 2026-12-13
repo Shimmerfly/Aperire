@@ -344,7 +344,7 @@ fun CloudDirectoryPickerSheet(
                                     onClick = { reloadNonce += 1 },
                                     shape = PillShape
                                 ) {
-                                    Text(text = stringResource(R.string.cloud_transfers_action_retry))
+                                    Text(text = stringResource(R.string.transfers_action_retry))
                                 }
                             }
                         }

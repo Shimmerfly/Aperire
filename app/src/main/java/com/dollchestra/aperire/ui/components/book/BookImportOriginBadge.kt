@@ -123,7 +123,7 @@ fun BookImportOriginWavyProgress(
     val stroke = remember(strokePx) {
         Stroke(width = strokePx, cap = StrokeCap.Round)
     }
-    val uploadingDesc = stringResource(R.string.cloud_transfers_status_uploading)
+    val uploadingDesc = stringResource(R.string.transfers_status_uploading)
 
     Box(
         contentAlignment = Alignment.Center,

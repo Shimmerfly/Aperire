@@ -187,7 +187,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     private val cloudSyncRepository by lazy(LazyThreadSafetyMode.NONE) {
         AppDataRegistry.cloudSyncRepository(application)
     }
-    private val cloudTransferManager = AppDataRegistry.cloudTransferManager(application)
+    private val transferManager = AppDataRegistry.transferManager(application)
     private val extensionDownloadExecutor = AppDataRegistry.extensionDownloadExecutor(application)
 
     private val _snapshot = MutableStateFlow(BookshelfSnapshot())
@@ -757,7 +757,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         snapshot: BookshelfSnapshot,
     ): List<ActiveGroupKey> = resolveDrillDown(path, snapshot).first
 
-    private val uploadingBookProgressMap: StateFlow<Map<Long, Float?>> = cloudTransferManager.snapshot
+    private val uploadingBookProgressMap: StateFlow<Map<Long, Float?>> = transferManager.snapshot
         .map { it.activeUploadProgressByBookId() }
         .distinctUntilChanged()
         .stateIn(

@@ -27,7 +27,7 @@ sealed interface MainNavAction {
         val categoryKey: String? = null,
     ) : MainNavAction
     data object OpenImport : MainNavAction
-    data object OpenCloudTransfers : MainNavAction
+    data object OpenTransfers : MainNavAction
     data object OpenReadingStats : MainNavAction
     data object OpenCategoryManagement : MainNavAction
     data object OpenAccounts : MainNavAction
@@ -62,7 +62,7 @@ data object BookshelfRoute : RegularRoute
 data object BookshelfImportRoute : RegularRoute
 
 @Serializable
-data object CloudTransfersRoute : RegularRoute
+data object TransfersRoute : RegularRoute
 
 @Serializable
 data object ReadingStatsRoute : RegularRoute

@@ -161,7 +161,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
     private val extensionRepository = AppDataRegistry.extensionRepositoryManager(application)
     private val downloadExecutor = AppDataRegistry.extensionDownloadExecutor(application)
     private val bookRepository = AppDataRegistry.bookRepository(application)
-    private val cloudTransferManager = AppDataRegistry.cloudTransferManager(application)
+    private val transferManager = AppDataRegistry.transferManager(application)
 
     private val _uiState = MutableStateFlow(DiscoverUiState())
     val uiState: StateFlow<DiscoverUiState> = _uiState.asStateFlow()
@@ -523,7 +523,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
         if (selectedWorks.isEmpty()) return 0
         val extName = state.selectedExtension?.manifest?.name ?: extId
         for (work in selectedWorks) {
-            cloudTransferManager.enqueueExtensionDownload(
+            transferManager.enqueueExtensionDownload(
                 buildWorkDownloadRequest(
                     work = work,
                     extensionId = extId,

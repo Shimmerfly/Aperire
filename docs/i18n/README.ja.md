@@ -193,7 +193,7 @@ Aperire/
 ├── .github/                        # CI／リリースワークフロー、テンプレート＆コミュニティ文書（CONTRIBUTING / SECURITY / CODE_OF_CONDUCT）
 ├── app/
 │   ├── src/main/java/com/dollchestra/aperire/
-│   │   ├── data/                   # フォアグラウンドサービス（CloudTransferForegroundService、TtsPlaybackService）
+│   │   ├── data/                   # フォアグラウンドサービス（TransferForegroundService、TtsPlaybackService）
 │   │   ├── ui/                     # Compose 画面、ナビゲーション、探す、本棚、履歴、設定＆リーダー
 │   │   ├── AperireApplication.kt
 │   │   ├── AppWarmupCoordinator.kt

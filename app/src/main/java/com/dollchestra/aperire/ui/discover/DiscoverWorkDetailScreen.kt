@@ -88,7 +88,7 @@ import com.dollchestra.aperire.domain.extension.SemanticMetric
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
-import com.dollchestra.aperire.ui.components.cloud.CloudTransferTopBarAction
+import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
@@ -131,7 +131,7 @@ fun DiscoverWorkDetailScreen(
     onBack: () -> Unit,
     onOpenBook: (bookId: Long) -> Unit,
     onOpenOnlineReader: (extensionId: String, workId: String, chapterId: String?, workTitle: String) -> Unit,
-    onOpenCloudTransfers: () -> Unit,
+    onOpenTransfers: () -> Unit,
     onOpenAuthor: (extensionId: String, authorId: String, authorName: String) -> Unit,
     onSearchTag: (extensionId: String, tag: ClickableTag) -> Unit,
     modifier: Modifier = Modifier,
@@ -164,7 +164,7 @@ fun DiscoverWorkDetailScreen(
                     duration = SnackbarDuration.Short,
                 )
                 if (res == SnackbarResult.ActionPerformed) {
-                    onOpenCloudTransfers()
+                    onOpenTransfers()
                 }
             }
         }
@@ -269,7 +269,7 @@ fun DiscoverWorkDetailScreen(
         contentWidth = AperireContentWidth.Readable,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         actions = {
-            CloudTransferTopBarAction(onClick = onOpenCloudTransfers)
+            TransferTopBarAction(onClick = onOpenTransfers)
             val webUrl = state.detail?.webUrl
             if (webUrl != null) {
                 WorkDetailOverflowMenu(

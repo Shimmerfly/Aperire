@@ -2,10 +2,10 @@ package com.dollchestra.aperire.ui.library
 
 import com.dollchestra.aperire.data.repository.ExistingBookFingerprints
 import com.dollchestra.aperire.domain.library.CloudImportSource
-import com.dollchestra.aperire.domain.library.CloudTransferDirection
-import com.dollchestra.aperire.domain.library.CloudTransferSnapshot
-import com.dollchestra.aperire.domain.library.CloudTransferStatus
-import com.dollchestra.aperire.domain.library.CloudTransferTask
+import com.dollchestra.aperire.domain.library.TransferDirection
+import com.dollchestra.aperire.domain.library.TransferSnapshot
+import com.dollchestra.aperire.domain.library.TransferStatus
+import com.dollchestra.aperire.domain.library.TransferTask
 import com.dollchestra.aperire.domain.library.ImportSourceFilter
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import org.junit.Assert.assertEquals
@@ -17,7 +17,7 @@ import org.junit.Test
 class BookImportSelectionCoordinatorTest {
 
     @Test
-    fun selectionCoordinator_blocksDuplicateSelectionForActiveCloudTransfers() {
+    fun selectionCoordinator_blocksDuplicateSelectionForActiveTransfers() {
         val coordinator = BookImportSelectionCoordinator()
         val activeSrc = CloudImportSource(CloudServiceType.WebDAV, "/Books/downloading.epub", "/Books/downloading.epub")
         val failedSrc = CloudImportSource(CloudServiceType.WebDAV, "/Books/failed.epub", "/Books/failed.epub")
@@ -26,8 +26,8 @@ class BookImportSelectionCoordinatorTest {
         coordinator.applyExistingFingerprints(ExistingBookFingerprints())
         coordinator.applyTransferOverlays(
             mapOf(
-                activeSrc.canonicalUri to CloudTransferOverlay(CloudTransferStatus.Downloading, 0.4f),
-                failedSrc.canonicalUri to CloudTransferOverlay(CloudTransferStatus.Failed, 0f)
+                activeSrc.canonicalUri to TransferOverlay(TransferStatus.Downloading, 0.4f),
+                failedSrc.canonicalUri to TransferOverlay(TransferStatus.Failed, 0f)
             )
         )
 
@@ -75,7 +75,7 @@ class BookImportSelectionCoordinatorTest {
         )
         coordinator.applyTransferOverlays(
             mapOf(
-                normalSrc.canonicalUri to CloudTransferOverlay(CloudTransferStatus.Downloading, 0.1f)
+                normalSrc.canonicalUri to TransferOverlay(TransferStatus.Downloading, 0.1f)
             )
         )
         val afterUpdate = coordinator.snapshot.value
@@ -94,9 +94,9 @@ class BookImportSelectionCoordinatorTest {
 
     @Test
     fun localImportTasks_completedHistoryDoesNotBlockReselectionAfterBookDeletion() {
-        val localCompleted = CloudTransferTask(
+        val localCompleted = TransferTask(
             taskId = "local_1",
-            direction = CloudTransferDirection.LocalImport,
+            direction = TransferDirection.LocalImport,
             fileName = "first.epub",
             displayTitle = "first",
             serviceType = null,
@@ -105,43 +105,43 @@ class BookImportSelectionCoordinatorTest {
             isReference = true,
             totalBytes = 1000L,
             transferredBytes = 1000L,
-            status = CloudTransferStatus.Completed,
+            status = TransferStatus.Completed,
             bookId = 7L,
             targetCategoryIds = listOf(5L),
             updatedAtMillis = 200L
         )
-        val localImporting = CloudTransferTask(
+        val localImporting = TransferTask(
             taskId = "local_2",
-            direction = CloudTransferDirection.LocalImport,
+            direction = TransferDirection.LocalImport,
             fileName = "second.epub",
             displayTitle = "second",
             serviceType = null,
             localFileUri = "content://tree/books/second.epub",
             totalBytes = 1000L,
             transferredBytes = 0L,
-            status = CloudTransferStatus.Importing,
+            status = TransferStatus.Importing,
             updatedAtMillis = 250L
         )
-        val staleFailed = CloudTransferTask(
+        val staleFailed = TransferTask(
             taskId = "local_1_old_fail",
-            direction = CloudTransferDirection.LocalImport,
+            direction = TransferDirection.LocalImport,
             fileName = "first.epub",
             displayTitle = "first",
             serviceType = null,
             localFileUri = "content://tree/books/first.epub",
             totalBytes = 1000L,
             transferredBytes = 0L,
-            status = CloudTransferStatus.Failed,
+            status = TransferStatus.Failed,
             updatedAtMillis = 100L
         )
-        val snapshot = CloudTransferSnapshot(
+        val snapshot = TransferSnapshot(
             tasks = listOf(staleFailed, localCompleted, localImporting),
             activeBatchTaskIds = setOf("local_1", "local_2")
         )
 
-        val overlays = buildCloudTransferOverlayMap(snapshot)
+        val overlays = buildTransferOverlayMap(snapshot)
         assertNull(overlays["content://tree/books/first.epub"])
-        assertEquals(CloudTransferStatus.Importing, overlays["content://tree/books/second.epub"]?.status)
+        assertEquals(TransferStatus.Importing, overlays["content://tree/books/second.epub"]?.status)
 
         val coordinator = BookImportSelectionCoordinator()
         coordinator.applyExistingFingerprints(ExistingBookFingerprints())
@@ -202,18 +202,18 @@ class BookImportSelectionCoordinatorTest {
     @Test
     fun transferStatusOverlays_ignoreProgressTicksWhileProgressMapTracksLatestValues() {
         val src = CloudImportSource(CloudServiceType.WebDAV, "/Books/large.epub", "/Books/large.epub")
-        val tick1 = CloudTransferSnapshot(
+        val tick1 = TransferSnapshot(
             tasks = listOf(
-                CloudTransferTask(
+                TransferTask(
                     taskId = "dl_1",
-                    direction = CloudTransferDirection.Download,
+                    direction = TransferDirection.Download,
                     fileName = "large.epub",
                     displayTitle = "large",
                     serviceType = CloudServiceType.WebDAV,
                     source = src,
                     totalBytes = 1000L,
                     transferredBytes = 100L,
-                    status = CloudTransferStatus.Downloading,
+                    status = TransferStatus.Downloading,
                     updatedAtMillis = 100L,
                 )
             )
@@ -222,9 +222,9 @@ class BookImportSelectionCoordinatorTest {
             tasks = listOf(tick1.tasks.first().copy(transferredBytes = 750L, updatedAtMillis = 200L))
         )
 
-        assertEquals(buildCloudTransferStatusOverlays(tick1), buildCloudTransferStatusOverlays(tick2))
-        assertNull(buildCloudTransferStatusOverlays(tick2)[src.canonicalUri]?.progress)
-        assertEquals(0.1f, buildCloudTransferProgressMap(tick1)[src.canonicalUri]!!, 0.0001f)
-        assertEquals(0.75f, buildCloudTransferProgressMap(tick2)[src.canonicalUri]!!, 0.0001f)
+        assertEquals(buildTransferStatusOverlays(tick1), buildTransferStatusOverlays(tick2))
+        assertNull(buildTransferStatusOverlays(tick2)[src.canonicalUri]?.progress)
+        assertEquals(0.1f, buildTransferProgressMap(tick1)[src.canonicalUri]!!, 0.0001f)
+        assertEquals(0.75f, buildTransferProgressMap(tick2)[src.canonicalUri]!!, 0.0001f)
     }
 }

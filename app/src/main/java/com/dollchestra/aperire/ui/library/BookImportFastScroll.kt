@@ -443,7 +443,7 @@ internal fun rememberImportFastScrollLabels(
     val bucketResolver = androidBookshelfTextBucketResolver(indexLocale)
     val yearMonthFormatter = rememberDateFormatter(DATE_SKELETON_YEAR_MONTH)
     val monthDayFormatter = rememberDateFormatter(DATE_SKELETON_MONTH_DAY)
-    val importedBucketLabel = stringResource(R.string.cloud_transfers_status_imported)
+    val importedBucketLabel = stringResource(R.string.transfers_status_imported)
 
     return remember(
         rows,
