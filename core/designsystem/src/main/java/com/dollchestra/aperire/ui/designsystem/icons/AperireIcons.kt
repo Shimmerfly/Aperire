@@ -44,7 +44,6 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCheckCircl
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCheckCircleOutline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolClose
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloud
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudDone
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudDownload
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudOff
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudSync
@@ -210,7 +209,6 @@ object AperireIcons {
     val CheckCircleOutline: ImageVector get() = getSymbolCheckCircleOutline()
     val Close: ImageVector get() = getSymbolClose()
     val Cloud: ImageVector get() = getSymbolCloud()
-    val CloudDone: ImageVector get() = getSymbolCloudDone()
     val CloudDownload: ImageVector get() = getSymbolCloudDownload()
     val CloudOff: ImageVector get() = getSymbolCloudOff()
     val CloudSync: ImageVector get() = getSymbolCloudSync()
