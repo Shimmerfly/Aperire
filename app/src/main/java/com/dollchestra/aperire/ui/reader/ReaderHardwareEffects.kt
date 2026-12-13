@@ -2,8 +2,10 @@ package com.dollchestra.aperire.ui.reader
 
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -192,5 +194,36 @@ fun ReaderKeepScreenOnEffect(keepScreenOn: Boolean) {
         onDispose {
             view.keepScreenOn = false
         }
+    }
+}
+
+enum class ReaderFrameRateMode {
+    Low,
+    Normal,
+    High,
+    Default,
+}
+
+/**
+ * 基于 Android 15+ (API 35) ARR 无闪烁帧率投票，引导 LTPO / 高刷屏在静态翻页阅读时回落低刷，
+ * 仅在翻页动画与交互期请求高刷；低版本不主动切换显示模式，避免 OEM 屏切模黑闪。
+ */
+@Composable
+fun ReaderFrameRateEffect(mode: ReaderFrameRateMode) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+    val view = LocalView.current
+    DisposableEffect(view) {
+        onDispose {
+            view.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+        }
+    }
+    DisposableEffect(view, mode) {
+        view.requestedFrameRate = when (mode) {
+            ReaderFrameRateMode.Low -> View.REQUESTED_FRAME_RATE_CATEGORY_LOW
+            ReaderFrameRateMode.Normal -> View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL
+            ReaderFrameRateMode.High -> View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            ReaderFrameRateMode.Default -> View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+        }
+        onDispose {}
     }
 }

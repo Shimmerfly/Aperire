@@ -38,22 +38,31 @@ internal object EngineMainLooper {
 object WebBridgeCommander {
     private const val TAG = "WebBridgeCommander"
 
-    fun sendCommand(webView: WebView?, command: ReaderInboundCommand) {
-        if (webView == null) return
+    fun sendCommand(
+        webView: WebView?,
+        command: ReaderInboundCommand,
+        onEvaluated: (() -> Unit)? = null,
+    ) {
+        if (webView == null) {
+            onEvaluated?.invoke()
+            return
+        }
         EngineMainLooper.runOnMain {
             runCatching {
                 val currentUrl = webView.url
                 if (currentUrl != null && !ReaderAssetCache.isReaderVirtualOrigin(currentUrl)) {
                     Log.w(TAG, "Blocked command ${command::class.simpleName} for untrusted WebView origin")
+                    onEvaluated?.invoke()
                     return@runCatching
                 }
                 val json = ReaderJson.encodeToString(ReaderInboundCommand.serializer(), command)
                 val script = "if (typeof window !== 'undefined' && window.onReaderCommand) { window.onReaderCommand($json); }"
-                webView.evaluateJavascript(script, null)
+                webView.evaluateJavascript(script, onEvaluated?.let { cb -> { _ -> cb() } })
             }.onFailure { e ->
                 runCatching {
                     Log.w(TAG, "Failed to send command ${command::class.simpleName} to WebView: ${e.message}", e)
                 }
+                onEvaluated?.invoke()
             }
         }
     }

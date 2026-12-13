@@ -5,12 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -27,24 +24,22 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalInspectionMode
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentColors
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
+import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
-import kotlinx.coroutines.isActive
 
 private const val TWO_PI = (PI * 2.0).toFloat()
 internal const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
-private const val MAX_FRAME_DELTA_SEC = 0.05f
 private const val WINDOW_LIGHT_ANGLE_DEG = 28f
 private const val BACKDROP_WRAP_PADDING_DP = 240f
 private const val PETAL_WRAP_PADDING_DP = 96f
@@ -62,27 +57,8 @@ private const val SAFE_ZONE_OUTER_RADIUS = 0.80f
  * 仅在活跃态推进帧回调，切后台或非栈顶时原地定格且零重组开销。
  */
 @Composable
-fun rememberHistoryAtmosphereClock(isAmbientActive: Boolean): State<Float> {
-    val isInspection = LocalInspectionMode.current
-    val secondsState = remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(isAmbientActive, isInspection) {
-        if (!isAmbientActive || isInspection) return@LaunchedEffect
-        var lastFrameNanos = 0L
-        while (isActive) {
-            withFrameNanos { frameNanos ->
-                if (lastFrameNanos != 0L) {
-                    val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f)
-                        .coerceIn(0f, MAX_FRAME_DELTA_SEC)
-                    secondsState.floatValue += dtSec
-                }
-                lastFrameNanos = frameNanos
-            }
-        }
-    }
-
-    return secondsState
-}
+fun rememberHistoryAtmosphereClock(isAmbientActive: Boolean): State<Float> =
+    rememberThrottledAmbientClock(enabled = isAmbientActive)
 
 /**
  * 历史页背景植物志舞台层（置于 LazyColumn 下方）：

@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.designsystem.theme
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
@@ -12,9 +13,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 object MotionTokens {
     /** 主动交互微回弹：通用卡片点击缩放、浮动 Dock 显隐 */
@@ -179,4 +196,59 @@ object MotionTokens {
             )
         },
     )
+}
+
+private const val DEFAULT_AMBIENT_FPS = 24
+private const val DEFAULT_MAX_AMBIENT_DELTA_SEC = 0.1f
+private const val MIN_AMBIENT_FRAME_INTERVAL_MS = 16L
+private const val NANOS_PER_SECOND = 1_000_000_000f
+
+/**
+ * 面向慢速氛围装饰的节流秒表（默认 24fps）：
+ * 切后台（ON_STOP）、系统省电模式或关闭系统动画时自动零 VSync 原地定格，
+ * 避免慢速背景动效把 LTPO / 高刷屏长期锁在 120Hz。
+ */
+@Composable
+fun rememberThrottledAmbientClock(
+    enabled: Boolean = true,
+    targetFps: Int = DEFAULT_AMBIENT_FPS,
+    maxFrameDeltaSec: Float = DEFAULT_MAX_AMBIENT_DELTA_SEC,
+): State<Float> {
+    val isInspection = LocalInspectionMode.current
+    val isPowerSaveMode = LocalPowerSaveMode.current
+    val animatorsEnabled = remember(isInspection) { !isInspection && ValueAnimator.areAnimatorsEnabled() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val secondsState = remember { mutableFloatStateOf(0f) }
+    val shouldTick = enabled && isStarted && !isInspection && !isPowerSaveMode && animatorsEnabled
+
+    LaunchedEffect(shouldTick, targetFps, maxFrameDeltaSec) {
+        if (!shouldTick) return@LaunchedEffect
+        val intervalMs = (1_000L / targetFps.coerceAtLeast(1)).coerceAtLeast(MIN_AMBIENT_FRAME_INTERVAL_MS)
+        var lastFrameNanos = 0L
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                if (lastFrameNanos != 0L) {
+                    val dtSec = ((frameNanos - lastFrameNanos) / NANOS_PER_SECOND)
+                        .coerceIn(0f, maxFrameDeltaSec)
+                    secondsState.floatValue += dtSec
+                }
+                lastFrameNanos = frameNanos
+            }
+            delay(intervalMs)
+        }
+    }
+
+    return secondsState
 }

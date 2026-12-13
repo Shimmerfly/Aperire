@@ -65,6 +65,7 @@ internal class ActivePageTurnState(
 internal interface NativePageTurnHost {
     val currentAnimation: PageTurnAnimation
     val isPagedMode: Boolean
+    val isPowerSaveMode: Boolean
     val isRtlProgression: Boolean
     val isCaptureAllowed: Boolean
     val isAtFirstPageInChapter: Boolean
@@ -169,7 +170,7 @@ internal class NativePageTurnController(
         if (width <= 1f || height <= 1f) return false
 
         if (activeTransition != null) {
-            if (settleActiveTransitionImmediately()) return false
+            if (settleActiveTransitionImmediately(scheduleIdleAfter = false)) return false
         }
 
         val anim = host.currentAnimation
@@ -312,10 +313,10 @@ internal class NativePageTurnController(
             return
         }
 
-        val interruptedWebTurn = if (activeTransition != null) {
-            settleActiveTransitionImmediately()
-        } else {
-            false
+        if (activeTransition != null) {
+            settleActiveTransitionImmediately(scheduleIdleAfter = false)
+            host.turnWebPage(forward = forward, instant = true, silent = false)
+            return
         }
 
         val expectedKey = currentExpectedKey(wv)
@@ -324,12 +325,10 @@ internal class NativePageTurnController(
             return
         }
 
-        if (!interruptedWebTurn) {
-            val resolved = resolveTransitionSource(anim, forward, expectedKey)
-            if (resolved != null) {
-                startProgrammaticAnimation(anim, resolved.first, forward, resolved.second, tapFractionY, wv.width.toFloat())
-                return
-            }
+        val resolved = resolveTransitionSource(anim, forward, expectedKey)
+        if (resolved != null) {
+            startProgrammaticAnimation(anim, resolved.first, forward, resolved.second, tapFractionY, wv.width.toFloat())
+            return
         }
 
         captureAndStartProgrammaticTurn(
@@ -337,13 +336,17 @@ internal class NativePageTurnController(
             anim = anim,
             forward = forward,
             tapFractionY = tapFractionY,
-            waitForSurfaceClear = !paintGate.isOverlaySurfaceClear || interruptedWebTurn,
+            waitForSurfaceClear = !paintGate.isOverlaySurfaceClear,
         )
     }
 
     fun cancelAndClear() {
         transitionGeneration += 1L
         clearTransitionRuntimeState()
+    }
+
+    fun clearSnapshots() {
+        snapshots.invalidate(clearPrev = true)
     }
 
     fun dispose() {
@@ -378,7 +381,7 @@ internal class NativePageTurnController(
     // region 3. Animation & Zero-Flicker Handoff
 
     private fun isNativeAnimationActive(): Boolean =
-        host.isPagedMode && host.currentAnimation.usesNativeSnapshot
+        host.isPagedMode && !host.isPowerSaveMode && host.currentAnimation.usesNativeSnapshot
 
     private fun resolveTransitionSource(
         anim: PageTurnAnimation,
@@ -398,7 +401,7 @@ internal class NativePageTurnController(
     private fun isIdleForCapture(): Boolean = activeTransition == null && !isDragging
 
     private fun isAnimationEligible(anim: PageTurnAnimation): Boolean =
-        host.currentAnimation == anim && host.isPagedMode && host.isCaptureAllowed
+        !host.isPowerSaveMode && host.currentAnimation == anim && host.isPagedMode && host.isCaptureAllowed
 
     private fun isTransitionActive(state: ActivePageTurnState, gen: Long): Boolean =
         !isDisposed && transitionGeneration == gen && activeTransition === state
@@ -586,7 +589,7 @@ internal class NativePageTurnController(
         }
     }
 
-    private fun settleActiveTransitionImmediately(): Boolean {
+    private fun settleActiveTransitionImmediately(scheduleIdleAfter: Boolean = true): Boolean {
         val state = activeTransition ?: return false
         val wasCommitting = activeAnimatingToCommit ?: (state.progress >= PageTurnMath.COMMIT_PROGRESS_THRESHOLD)
         val wasHolding = state.isHoldingForWebPaint
@@ -615,7 +618,7 @@ internal class NativePageTurnController(
                 }
             }
         }
-        scheduleIdleCapture()
+        if (scheduleIdleAfter) scheduleIdleCapture()
         return didTriggerWebTurn
     }
 

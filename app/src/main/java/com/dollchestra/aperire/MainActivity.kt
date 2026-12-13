@@ -281,7 +281,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        ReaderEngineWarmup.onAppForeground()
         AppWarmupCoordinator.onForeground(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        ReaderEngineWarmup.onAppBackground()
     }
 
     override fun onTrimMemory(level: Int) {

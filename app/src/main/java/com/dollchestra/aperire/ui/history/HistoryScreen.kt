@@ -249,7 +249,7 @@ fun HistoryContent(
                         scrollParallaxPx = { scrollParallaxState.floatValue },
                         onOpenStats = onOpenStats,
                         onPrewarmStats = onPrewarmStats,
-                        isAmbientActive = isAmbientActive,
+                        ambientSeconds = { ambientSecondsState.value },
                         modifier = Modifier
                             .padding(horizontal = horizontalSafePadding)
                             .padding(top = 4.dp, bottom = 10.dp)

@@ -1,5 +1,10 @@
 package com.dollchestra.aperire.ui.designsystem.theme
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -8,12 +13,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.core.content.ContextCompat
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 
 val LocalAppearanceSettings = staticCompositionLocalOf { AppearanceSettings() }
+val LocalPowerSaveMode = compositionLocalOf { false }
 
 /**
  * Aperire 应用程序顶级主题根容器。
@@ -41,11 +54,13 @@ fun AperireTheme(
     val accentColors = rememberAppAccentColors(isDark = isDark, seedColor = seedColor)
 
     val adaptiveLayout = rememberWindowAdaptiveLayout()
+    val isPowerSaveMode = rememberSystemPowerSaveMode()
 
     CompositionLocalProvider(
         LocalAppearanceSettings provides appearanceSettings,
         LocalExpressiveAccentColors provides accentColors,
         LocalAperireAdaptiveLayout provides adaptiveLayout,
+        LocalPowerSaveMode provides isPowerSaveMode,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
@@ -93,4 +108,43 @@ fun AperireColorSchemeOverride(
             content = content,
         )
     }
+}
+
+@Composable
+private fun rememberSystemPowerSaveMode(): Boolean {
+    if (LocalInspectionMode.current) return false
+    val context = LocalContext.current
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    var isPowerSaveMode by remember(powerManager) {
+        mutableStateOf(powerManager?.isPowerSaveMode == true)
+    }
+
+    DisposableEffect(context, powerManager) {
+        if (powerManager == null) return@DisposableEffect onDispose {}
+        isPowerSaveMode = powerManager.isPowerSaveMode
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                    isPowerSaveMode = powerManager.isPowerSaveMode
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose {
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+                // 宿主提前销毁或重复解绑时安全忽略
+            }
+        }
+    }
+
+    return isPowerSaveMode
 }

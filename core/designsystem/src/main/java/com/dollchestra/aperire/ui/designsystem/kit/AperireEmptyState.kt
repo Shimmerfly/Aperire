@@ -3,13 +3,7 @@ package com.dollchestra.aperire.ui.designsystem.kit
 import android.animation.ValueAnimator
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.EaseOutQuad
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,7 +33,6 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +69,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
+import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -110,6 +104,8 @@ private val SectionCardMinHeight = 64.dp
 private val SectionCardIconContainerSize = 38.dp
 private val SectionCardIconSize = 20.dp
 private const val CanvasReferenceDimension = 124f
+private const val EMPTY_STATE_SINE_HALF_PERIOD_SEC = 7.6
+private const val EMPTY_STATE_SPIN_PERIOD_SEC = 28f
 
 @Composable
 fun AperireEmptyState(
@@ -295,35 +291,8 @@ private fun EmptyStateHero(
         }
     }
 
-    val ambientTransition = rememberInfiniteTransition(label = "EmptyStateAmbient")
-
-    val sinePhaseState = if (!animatorsEnabled) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
-        ambientTransition.animateFloat(
-            initialValue = -1f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 7600, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "sinePhase",
-        )
-    }
-
-    val slowSpinAngleState = if (!animatorsEnabled || !decoration.requiresSpin()) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
-        ambientTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 28000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "slowSpinAngle",
-        )
-    }
+    val ambientSecondsState = rememberThrottledAmbientClock()
+    val requiresSpin = decoration.requiresSpin()
 
     val colors = MaterialTheme.colorScheme
     val palette = remember(colors, tone) { resolveDecorPalette(colors, tone) }
@@ -353,13 +322,20 @@ private fun EmptyStateHero(
                     )
                     onDrawBehind {
                         val enter = enterProgress.value
+                        val ambientSec = ambientSecondsState.value
+                        val sinePhase = sin(ambientSec * (PI / EMPTY_STATE_SINE_HALF_PERIOD_SEC)).toFloat()
+                        val slowSpinAngle = if (requiresSpin) {
+                            (ambientSec * 360f / EMPTY_STATE_SPIN_PERIOD_SEC) % 360f
+                        } else {
+                            0f
+                        }
                         val frame = reusableFrame.update(
                             scale = enter.coerceAtLeast(0f),
                             alpha = ((enter - 0.2f) / 0.8f).coerceIn(0f, 1f),
                             burst = enter,
                             push = shockwavePush.value * u,
-                            sine = sinePhaseState.value,
-                            spin = slowSpinAngleState.value,
+                            sine = sinePhase,
+                            spin = slowSpinAngle,
                             impulse = clickImpulse.value,
                         )
                         drawEmptyStateDecoration(decoration, palette, frame, cache)

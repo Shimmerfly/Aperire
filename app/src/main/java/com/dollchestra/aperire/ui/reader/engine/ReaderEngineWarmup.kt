@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -333,6 +334,7 @@ object ReaderEngineWarmup {
         appContext: Context,
         @Volatile var isPageFinished: Boolean = false,
         @Volatile var isInitReady: Boolean = false,
+        @Volatile var isPaused: Boolean = false,
         @Volatile var warmedStyleSnapshot: WarmedShellStyleSnapshot? = null,
     ) {
         val poolBridgeHandler: WebBridgeHandler = WebBridgeHandler(onEvent = { event ->
@@ -352,6 +354,7 @@ object ReaderEngineWarmup {
     private val renderProcessCrashes = AtomicInteger(0)
 
     @Volatile private var isIdleShellScheduled = false
+    @Volatile private var isAppInBackground = false
     @Volatile private var pooledShell: PooledShellEntry? = null
     @Volatile private var poolWarmupDisabled = false
     @Volatile private var webViewDebuggingRequested = false
@@ -372,8 +375,8 @@ object ReaderEngineWarmup {
     }
 
     fun warmupOnIdle(context: Context) {
-        if (poolWarmupDisabled) return
         val appContext = context.applicationContext
+        if (poolWarmupDisabled || isAppInBackground || isPowerSaveMode(appContext)) return
         if (isStaticWarmed.get()) {
             schedulePooledWebViewCreation(appContext)
             return
@@ -385,8 +388,26 @@ object ReaderEngineWarmup {
     }
 
     fun ensurePoolWarmedOnIdle(context: Context) {
-        if (poolWarmupDisabled || pooledShell != null || isIdleShellScheduled) return
-        warmupOnIdle(context)
+        if (poolWarmupDisabled || isAppInBackground) return
+        if (pooledShell != null || isIdleShellScheduled) return
+        val appContext = context.applicationContext
+        if (isPowerSaveMode(appContext)) return
+        warmupOnIdle(appContext)
+    }
+
+    fun onAppForeground() {
+        isAppInBackground = false
+    }
+
+    fun onAppBackground() {
+        isAppInBackground = true
+        val entry = pooledShell ?: return
+        EngineMainLooper.runOnMain {
+            if (pooledShell === entry) {
+                parkPooledEntry(entry)
+                runWebViewOp("pauseTimers") { entry.webView.pauseTimers() }
+            }
+        }
     }
 
     /** 冷启动直达阅读器时尽早建壳，将 Chromium 启动与 Room 查询并行藏于 Splash 之下。 */
@@ -395,7 +416,9 @@ object ReaderEngineWarmup {
         val appContext = context.applicationContext
         if (pooledShell != null) return
         EngineMainLooper.post {
-            if (!poolWarmupDisabled && pooledShell == null) createPooledWebViewNow(appContext)
+            if (!poolWarmupDisabled && pooledShell == null) {
+                createPooledWebViewNow(appContext, allowInPowerSave = true)
+            }
         }
     }
 
@@ -466,6 +489,7 @@ object ReaderEngineWarmup {
             entry.poolBridgeHandler.deactivate()
             entry.bridgeRouter.delegate = activeHandler
             (entry.webView.context as? MutableContextWrapper)?.baseContext = context
+            wakeWebViewForActiveUse(entry.webView)
             return AcquiredReaderWebView(
                 webView = entry.webView,
                 bridgeRouter = entry.bridgeRouter,
@@ -478,6 +502,7 @@ object ReaderEngineWarmup {
         }
         val router = ReaderBridgeRouter(activeHandler)
         val webView = createConfiguredWebView(MutableContextWrapper(context), router)
+        wakeWebViewForActiveUse(webView)
         return AcquiredReaderWebView(
             webView = webView,
             bridgeRouter = router,
@@ -502,7 +527,6 @@ object ReaderEngineWarmup {
         val canReuseInPool = !poolWarmupDisabled && !crashed && pooledShell == null
         val isReusableShell = shellReadyNow || acquired.isShellLoading
         if (canReuseInPool && isReusableShell) {
-            WebBridgeCommander.sendCommand(webView, ReaderInboundCommand.ResetStage(preserveCache = false))
             val entry = PooledShellEntry(
                 webView = webView,
                 bridgeRouter = acquired.bridgeRouter,
@@ -516,7 +540,13 @@ object ReaderEngineWarmup {
             webView.webViewClient = createPoolWebViewClient(appContext, entry)
             webView.clearHistory()
             (webView.context as? MutableContextWrapper)?.baseContext = appContext
+            applyRendererPriority(webView, WebView.RENDERER_PRIORITY_WAIVED)
             pooledShell = entry
+            WebBridgeCommander.sendCommand(
+                webView = webView,
+                command = ReaderInboundCommand.ResetStage(preserveCache = false),
+                onEvaluated = { parkPooledEntry(entry) },
+            )
         } else {
             destroyWebView(webView, acquired.bridgeRouter)
             if (!poolWarmupDisabled && pooledShell == null) {
@@ -595,7 +625,8 @@ object ReaderEngineWarmup {
 
     fun syncSettingsToPooledShell(context: Context) {
         val entry = pooledShell ?: return
-        if (!entry.isInitReady) return
+        // 已挂起的闲置壳不再在后台唤醒推样式；下次 acquire 时由 WebEngineController 按快照差量同步。
+        if (!entry.isInitReady || entry.isPaused) return
         dispatchStyleSyncToPooledShell(context.applicationContext, entry, forceInitial = false)
     }
 
@@ -632,14 +663,23 @@ object ReaderEngineWarmup {
                 resolvedLayout = resolvedLayout,
             )
             EngineMainLooper.post {
-                if (pooledShell !== entry || !entry.isInitReady) return@post
+                if (pooledShell !== entry || !entry.isInitReady || entry.isPaused) return@post
                 val prev = entry.warmedStyleSnapshot
                 if (!forceInitial && prev == targetSnapshot) return@post
                 val commands = targetSnapshot.diffCommandsFrom(prev, force = false) { customCss }
-                for (command in commands) {
-                    WebBridgeCommander.sendCommand(entry.webView, command)
-                }
                 entry.warmedStyleSnapshot = targetSnapshot
+                if (commands.isEmpty()) {
+                    if (forceInitial) parkPooledEntry(entry)
+                    return@post
+                }
+                commands.forEachIndexed { index, command ->
+                    val onEvaluated = if (forceInitial && index == commands.lastIndex) {
+                        { parkPooledEntry(entry) }
+                    } else {
+                        null
+                    }
+                    WebBridgeCommander.sendCommand(entry.webView, command, onEvaluated = onEvaluated)
+                }
             }
         }
     }
@@ -653,11 +693,51 @@ object ReaderEngineWarmup {
         webView.destroy()
     }
 
-    private fun createPooledWebViewNow(appContext: Context) {
-        if (poolWarmupDisabled || pooledShell != null) return
+    private fun isPowerSaveMode(context: Context): Boolean =
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+
+    private fun parkPooledEntry(entry: PooledShellEntry) {
+        if (pooledShell !== entry || entry.isPaused) return
+        entry.isPaused = true
+        applyRendererPriority(entry.webView, WebView.RENDERER_PRIORITY_WAIVED)
+        runWebViewOp("onPause") { entry.webView.onPause() }
+    }
+
+    internal fun wakeWebViewForActiveUse(webView: ReaderWebView) {
+        applyRendererPriority(webView, WebView.RENDERER_PRIORITY_IMPORTANT)
+        runWebViewOp("onResume") {
+            webView.onResume()
+            webView.resumeTimers()
+        }
+    }
+
+    internal fun suspendWebViewForBackground(webView: ReaderWebView) {
+        applyRendererPriority(webView, WebView.RENDERER_PRIORITY_WAIVED)
+        runWebViewOp("suspendForBackground") {
+            webView.onPause()
+            webView.pauseTimers()
+        }
+    }
+
+    private fun applyRendererPriority(webView: WebView, priority: Int) {
+        runWebViewOp("setRendererPriorityPolicy") {
+            webView.setRendererPriorityPolicy(priority, true)
+        }
+    }
+
+    private inline fun runWebViewOp(action: String, block: () -> Unit) {
+        runCatching(block).exceptionOrNull()?.let { error ->
+            AppLog.w(TAG, "WebView $action failed", error)
+        }
+    }
+
+    private fun createPooledWebViewNow(appContext: Context, allowInPowerSave: Boolean = false) {
+        if (poolWarmupDisabled || pooledShell != null || isAppInBackground) return
+        if (!allowInPowerSave && isPowerSaveMode(appContext)) return
         runCatching {
             val router = ReaderBridgeRouter()
             val webView = createConfiguredWebView(MutableContextWrapper(appContext), router)
+            applyRendererPriority(webView, WebView.RENDERER_PRIORITY_WAIVED)
             val metrics = appContext.resources.displayMetrics
             if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
                 webView.measure(
@@ -675,7 +755,7 @@ object ReaderEngineWarmup {
     }
 
     private fun schedulePooledWebViewCreation(appContext: Context) {
-        if (poolWarmupDisabled) return
+        if (poolWarmupDisabled || isAppInBackground || isPowerSaveMode(appContext)) return
         if (Looper.myLooper() != Looper.getMainLooper()) {
             EngineMainLooper.post { schedulePooledWebViewCreation(appContext) }
             return

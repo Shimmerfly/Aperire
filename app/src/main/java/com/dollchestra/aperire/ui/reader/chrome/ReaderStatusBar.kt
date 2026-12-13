@@ -68,6 +68,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.BatteryVariant
 import com.dollchestra.aperire.domain.reader.ChapterPagesVariant
@@ -244,12 +247,25 @@ private fun rememberSystemBarStateHolder(
     readingTimerSnapshot: ReadingTimerSnapshot
 ): SystemBarStateHolder {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isLifecycleStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val active = visible && isLifecycleStarted
+
     val holder = remember(context) {
         SystemBarStateHolder(initialTime = if (needsTime) getFormattedTime(context) else "")
     }
 
-    DisposableEffect(visible, needsTime, context) {
-        if (!visible || !needsTime) return@DisposableEffect onDispose {}
+    DisposableEffect(active, needsTime, context) {
+        if (!active || !needsTime) return@DisposableEffect onDispose {}
 
         holder.time = getFormattedTime(context)
         val receiver = object : BroadcastReceiver() {
@@ -270,8 +286,8 @@ private fun rememberSystemBarStateHolder(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    DisposableEffect(visible, needsBattery, context) {
-        if (!visible || !needsBattery) return@DisposableEffect onDispose {}
+    DisposableEffect(active, needsBattery, context) {
+        if (!active || !needsBattery) return@DisposableEffect onDispose {}
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -289,8 +305,8 @@ private fun rememberSystemBarStateHolder(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    LaunchedEffect(visible, needsTimer, readingTimerSnapshot) {
-        if (!visible || !needsTimer) return@LaunchedEffect
+    LaunchedEffect(active, needsTimer, readingTimerSnapshot) {
+        if (!active || !needsTimer) return@LaunchedEffect
         while (true) {
             val nowMs = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()

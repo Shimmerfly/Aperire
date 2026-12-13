@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.animation.core.AnimationConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -26,11 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +40,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,18 +60,16 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
-import kotlinx.coroutines.isActive
 import java.time.DayOfWeek
 import java.time.format.TextStyle as JavaTextStyle
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val HERO_SPIN_DURATION_MS = 144_000f
-private const val HERO_BREATH_CYCLE_MS = 14_000f
+private const val HERO_SPIN_DURATION_SEC = 144f
+private const val HERO_BREATH_CYCLE_SEC = 14f
 private const val HERO_INITIAL_SPIN_DEG = -12f
 private const val HERO_BREATH_BASE_SCALE = 1.0075f
 private const val HERO_BREATH_AMPLITUDE = 0.0225f
-private const val MAX_AMBIENT_FRAME_DELTA_MS = 50f
 private const val TWO_PI = (2.0 * PI).toFloat()
 private const val DAYS_PER_WEEK = 7
 private val HERO_CARD_MIN_HEIGHT = 214.dp
@@ -93,9 +86,8 @@ fun HistoryStatsHeroCard(
     onOpenStats: () -> Unit,
     modifier: Modifier = Modifier,
     onPrewarmStats: (() -> Unit)? = null,
-    isAmbientActive: Boolean = true,
+    ambientSeconds: () -> Float = { 0f },
 ) {
-    val isInspection = LocalInspectionMode.current
     val colorScheme = MaterialTheme.colorScheme
     val accents = MaterialTheme.accentColors
     val coralPair = accents[ExpressiveAccent.Coral]
@@ -109,28 +101,6 @@ fun HistoryStatsHeroCard(
         animationSpec = MotionTokens.BouncyInteractiveFloat,
         label = "bloom_hero_card_scale"
     )
-
-    val shouldRunAmbient = isAmbientActive && !isInspection
-    val spinDegState = remember { mutableFloatStateOf(HERO_INITIAL_SPIN_DEG) }
-    val breathPhaseState = remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(shouldRunAmbient) {
-        if (!shouldRunAmbient) return@LaunchedEffect
-        var lastFrameNanos = AnimationConstants.UnspecifiedTime
-        while (isActive) {
-            withFrameNanos { frameNanos ->
-                if (lastFrameNanos != AnimationConstants.UnspecifiedTime) {
-                    val dtMs = ((frameNanos - lastFrameNanos) / 1_000_000f)
-                        .coerceIn(0f, MAX_AMBIENT_FRAME_DELTA_MS)
-                    spinDegState.floatValue =
-                        (spinDegState.floatValue + dtMs * 360f / HERO_SPIN_DURATION_MS) % 360f
-                    breathPhaseState.floatValue =
-                        (breathPhaseState.floatValue + dtMs * TWO_PI / HERO_BREATH_CYCLE_MS) % TWO_PI
-                }
-                lastFrameNanos = frameNanos
-            }
-        }
-    }
 
     val topRightMist = lerp(coralPair.container, colorScheme.primaryContainer, 0.45f)
         .copy(alpha = if (isDark) 0.34f else 0.52f)
@@ -200,7 +170,8 @@ fun HistoryStatsHeroCard(
                         .offset(x = 34.dp, y = 44.dp)
                         .requiredSize(148.dp)
                         .graphicsLayer {
-                            rotationZ = -spinDegState.floatValue * 0.4f - scrollParallaxPx() * 0.015f
+                            val spinDeg = (HERO_INITIAL_SPIN_DEG + ambientSeconds() * 360f / HERO_SPIN_DURATION_SEC) % 360f
+                            rotationZ = -spinDeg * 0.4f - scrollParallaxPx() * 0.015f
                         }
                 )
 
@@ -211,11 +182,14 @@ fun HistoryStatsHeroCard(
                         .offset(x = 54.dp, y = (-42).dp)
                         .requiredSize(214.dp)
                         .graphicsLayer {
+                            val sec = ambientSeconds()
+                            val spinDeg = (HERO_INITIAL_SPIN_DEG + sec * 360f / HERO_SPIN_DURATION_SEC) % 360f
+                            val breathPhase = (sec * TWO_PI / HERO_BREATH_CYCLE_SEC) % TWO_PI
                             val dampedScroll = scrollParallaxPx().coerceAtLeast(0f)
-                            rotationZ = spinDegState.floatValue + dampedScroll * 0.032f
+                            rotationZ = spinDeg + dampedScroll * 0.032f
                             translationY = -dampedScroll * 0.12f
                             val scale = HERO_BREATH_BASE_SCALE +
-                                HERO_BREATH_AMPLITUDE * sin(breathPhaseState.floatValue)
+                                HERO_BREATH_AMPLITUDE * sin(breathPhase)
                             scaleX = scale
                             scaleY = scale
                         }

@@ -37,6 +37,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.LocalStartupSplashCleared
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.storage.ReaderResourceStorage
@@ -45,8 +48,11 @@ import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderAutoTurnEffect
+import com.dollchestra.aperire.ui.reader.ReaderFrameRateEffect
+import com.dollchestra.aperire.ui.reader.ReaderFrameRateMode
 import com.dollchestra.aperire.ui.reader.ReaderNavigationPhase
 import com.dollchestra.aperire.ui.reader.ReaderVolumeKeyEffect
 import kotlinx.coroutines.delay
@@ -90,6 +96,12 @@ fun ReaderWebCanvas(
     val density = LocalDensity.current.density
     val haptics = AperireHaptics.current
     val readingColors = LocalReadingColors.current
+    val isPowerSaveMode = LocalPowerSaveMode.current
+    val latestPowerSaveMode by rememberUpdatedState(isPowerSaveMode)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
     val coroutineScope = rememberCoroutineScope()
 
     val bgHex = remember(readingColors.background) { readingColors.background.toRgbHex() }
@@ -192,6 +204,7 @@ fun ReaderWebCanvas(
             host = object : NativePageTurnHost {
                 override val currentAnimation get() = latestStateRef.value.settings.pageTurnAnimation
                 override val isPagedMode get() = latestStateRef.value.settings.pageMode == PageMode.Paged
+                override val isPowerSaveMode get() = latestPowerSaveMode
                 override val isRtlProgression get() = latestResolvedLayout.isRtl
                 override val isCaptureAllowed: Boolean
                     get() = latestWindowClearRef.value &&
@@ -220,6 +233,24 @@ fun ReaderWebCanvas(
 
     DisposableEffect(pageTurnController) {
         onDispose { pageTurnController.dispose() }
+    }
+
+    DisposableEffect(lifecycleOwner, activeWebViewHolder) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    isLifecycleStarted = true
+                    activeWebViewHolder.value?.webView?.let(ReaderEngineWarmup::wakeWebViewForActiveUse)
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    isLifecycleStarted = false
+                    activeWebViewHolder.value?.webView?.let(ReaderEngineWarmup::suspendWebViewForBackground)
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(controller) {
@@ -309,7 +340,8 @@ fun ReaderWebCanvas(
 
     val ttsHighlight = state.ttsHighlight
     val ttsAutoFollow = state.ttsAutoFollow
-    LaunchedEffect(controller, ttsHighlight, ttsAutoFollow) {
+    LaunchedEffect(controller, ttsHighlight, ttsAutoFollow, isLifecycleStarted) {
+        if (!isLifecycleStarted) return@LaunchedEffect
         if (ttsHighlight != null) {
             controller.setTtsHighlight(
                 chapterIndex = ttsHighlight.chapterIndex,
@@ -327,10 +359,15 @@ fun ReaderWebCanvas(
         pageTurnController.updateStyleSignature(visualStyleSignature)
     }
 
-    val isNativePagedActive = settings.pageMode == PageMode.Paged && settings.pageTurnAnimation.usesNativeSnapshot
+    val isNativePagedActive = settings.pageMode == PageMode.Paged &&
+        !isPowerSaveMode &&
+        settings.pageTurnAnimation.usesNativeSnapshot
     val isCaptureObstructed = !isWindowClearForSnapshot || isSelectionActive
     LaunchedEffect(pageTurnController, isNativePagedActive, isCaptureObstructed, isBookPainted) {
-        if (!isNativePagedActive || isCaptureObstructed) {
+        if (!isNativePagedActive) {
+            pageTurnController.cancelAndClear()
+            pageTurnController.clearSnapshots()
+        } else if (isCaptureObstructed) {
             pageTurnController.cancelAndClear()
         }
         pageTurnController.onChromeOrCoverChanged(isNativePagedActive && !isCaptureObstructed && isBookPainted)
@@ -391,6 +428,14 @@ fun ReaderWebCanvas(
         AppDataRegistry.developerSettingsStore(context).settingsState
     }.collectAsState()
     val isScrollMode = settings.pageMode == PageMode.Scroll
+    val isPageTurnAnimating = pageTurnController.activeTransition != null
+    val readerFrameRateMode = when {
+        isScrollMode -> ReaderFrameRateMode.Default
+        isPageTurnAnimating || isPullOverlayActive || showControls || isCoverOverlayActive ->
+            if (isPowerSaveMode) ReaderFrameRateMode.Normal else ReaderFrameRateMode.High
+        else -> ReaderFrameRateMode.Low
+    }
+    ReaderFrameRateEffect(mode = readerFrameRateMode)
 
     Box(
         modifier = modifier
@@ -516,7 +561,9 @@ fun ReaderWebCanvas(
                     webView.isScrollMode = isScrollMode
                     webView.isVerticalWriting = resolvedLayout.isVertical
                     webView.isRtlProgression = resolvedLayout.isRtl
-                    webView.useNativePageTurn = !isScrollMode && settings.pageTurnAnimation.usesNativeSnapshot
+                    webView.useNativePageTurn = !isScrollMode &&
+                        !isPowerSaveMode &&
+                        settings.pageTurnAnimation.usesNativeSnapshot
                     webView.pullThresholdDp = settings.dampedPullSensitivity.thresholdDp
                     val isDampedChapterPull = isScrollMode || settings.chapterTurnMode == ChapterTurnMode.DampedPull
                     val hasPrevChapter = warmupChapter.index > 0
