@@ -83,9 +83,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.Bookmark
@@ -118,7 +115,9 @@ import com.dollchestra.aperire.ui.components.book.BookImagePreview
 import com.dollchestra.aperire.ui.components.book.BookImageViewer
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.navigation.findActivity
 import com.dollchestra.aperire.ui.reader.chrome.DockActionItem
@@ -150,13 +149,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private val SCROLL_EDGE_FADE_SIZE = 28.dp
-private val TOP_BAR_PARALLAX_OFFSET = 36.dp
-private val DOCK_PARALLAX_OFFSET = 56.dp
 private val DEFAULT_SELECTION_TOOLBAR_WIDTH = 180.dp
 private val DEFAULT_SELECTION_TOOLBAR_HEIGHT = 44.dp
-private const val CONTROLS_BACK_ALPHA_FACTOR = 0.85f
-private const val CONTROLS_TOP_BACK_SCALE_FACTOR = 0.04f
-private const val CONTROLS_BOTTOM_BACK_SCALE_FACTOR = 0.06f
 private const val ONLINE_LOADING_DELAY_MS = 250L
 
 // region 1. Entry & Orchestration
@@ -342,9 +336,9 @@ fun ReaderScreen(
         )
     }
 
-    val chromeBackState = rememberNavigationEventState(NavigationEventInfo.None)
+    val chromeBackProgressState = rememberPredictiveBackProgressState()
     ScopedNavigationBackHandler(
-        state = chromeBackState,
+        progressState = chromeBackProgressState,
         isBackEnabled = chromeMode !is ReaderChromeMode.Immersive || isJumpTrailMenuOpen,
         onBackComplete = {
             if (isJumpTrailMenuOpen) {
@@ -359,16 +353,6 @@ fun ReaderScreen(
         },
     )
     val latestChromeMode by rememberUpdatedState(chromeMode)
-    val controlsBackProgressProvider = remember(chromeBackState) {
-        {
-            if (latestChromeMode is ReaderChromeMode.Controls) {
-                (chromeBackState.transitionState as? NavigationEventTransitionState.InProgress)
-                    ?.latestEvent?.progress ?: 0f
-            } else {
-                0f
-            }
-        }
-    }
 
     ReadingThemeProvider(settings = settings) {
         val readingColors = LocalReadingColors.current
@@ -727,7 +711,7 @@ fun ReaderScreen(
                             previewCustomBrightness = value
                         }
                     ),
-                    controlsBackProgressProvider = controlsBackProgressProvider,
+                    chromeBackProgressState = chromeBackProgressState,
                     engineController = engineController,
                     actions = chromeControlsActions,
                     onBack = handleBack,
@@ -1218,7 +1202,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     chromeMode: ReaderChromeMode,
     currentChapterTitle: String,
     brightnessPreview: BrightnessPreviewState,
-    controlsBackProgressProvider: () -> Float,
+    chromeBackProgressState: PredictiveBackProgressState,
     engineController: ReaderEngineHandle?,
     actions: ReaderChromeControlsActions,
     onBack: () -> Unit,
@@ -1283,6 +1267,8 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         visible = isControlsVisible,
         title = uiState.book?.title.orEmpty(),
         onBack = onBack,
+        backProgressState = chromeBackProgressState,
+        isBackTarget = { activeDockPanel == ReaderDockPanel.Progress },
         onOpenDetail = openDetailAction,
         showAddToShelf = uiState.isEphemeralOnline,
         isAddingToShelf = uiState.isAddingToShelf,
@@ -1296,18 +1282,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 Toast.makeText(context, resources.getString(msgRes), Toast.LENGTH_SHORT).show()
             }
         },
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .graphicsLayer {
-                val p = controlsBackProgressProvider()
-                if (p > 0f) {
-                    alpha = (1f - p * CONTROLS_BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
-                    translationY = -p * TOP_BAR_PARALLAX_OFFSET.toPx()
-                    val s = 1f - p * CONTROLS_TOP_BACK_SCALE_FACTOR
-                    scaleX = s
-                    scaleY = s
-                }
-            }
+        modifier = Modifier.align(Alignment.TopCenter)
     )
 
     ReaderDock(
@@ -1335,6 +1310,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         activePanel = activeDockPanel,
         onSelectPanel = { onChromeEvent(ChromeEvent.SelectDockPanel(it)) },
         onReorderActions = actions.onUpdateDockActionOrder,
+        backProgressState = chromeBackProgressState,
         actionConfigContent = { action ->
             ReaderDockActionConfigContent(
                 action = action,
@@ -1351,18 +1327,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 onDismissControls = { onChromeEvent(ChromeEvent.DismissControls) }
             )
         },
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .graphicsLayer {
-                val p = controlsBackProgressProvider()
-                if (p > 0f) {
-                    alpha = (1f - p * CONTROLS_BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
-                    translationY = p * DOCK_PARALLAX_OFFSET.toPx()
-                    val s = 1f - p * CONTROLS_BOTTOM_BACK_SCALE_FACTOR
-                    scaleX = s
-                    scaleY = s
-                }
-            }
+        modifier = Modifier.align(Alignment.BottomCenter)
     )
 }
 

@@ -72,9 +72,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
@@ -252,13 +249,7 @@ fun AperireInWindowModalSheet(
 
     val dragOffsetPxState = remember { mutableFloatStateOf(0f) }
     var snapBackJob by remember { mutableStateOf<Job?>(null) }
-    val backState = rememberNavigationEventState(NavigationEventInfo.None)
-    val backProgressProvider = remember(backState) {
-        {
-            (backState.transitionState as? NavigationEventTransitionState.InProgress)
-                ?.latestEvent?.progress ?: 0f
-        }
-    }
+    val backProgressState = rememberPredictiveBackProgressState()
     val peekProgressState = animateFloatAsState(
         targetValue = if (peekController?.isPeeking == true) 1f else 0f,
         animationSpec = MotionTokens.SmoothPlacementFloat,
@@ -285,7 +276,7 @@ fun AperireInWindowModalSheet(
     }
 
     ScopedNavigationBackHandler(
-        state = backState,
+        progressState = backProgressState,
         isBackEnabled = visible,
         onBackComplete = dismissSheet,
     )
@@ -315,6 +306,10 @@ fun AperireInWindowModalSheet(
             }
         }
 
+        val backProgressProvider = rememberLatchedBackProgress(
+            progressState = backProgressState,
+            visible = visible,
+        )
         val peekProgressProvider = remember(peekProgressState) { { peekProgressState.value } }
         val handleDragStopped: (Float) -> Unit = { directedVelocity ->
             if (dragOffsetPxState.floatValue > dismissThresholdPx ||

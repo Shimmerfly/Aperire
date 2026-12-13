@@ -3,13 +3,20 @@ package com.dollchestra.aperire.ui.designsystem.kit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.NavigationEventState
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 
 @Immutable
@@ -72,4 +79,114 @@ fun ScopedNavigationBackHandler(
         onBackCancelled = onBackCancel,
         onBackCompleted = onBackComplete,
     )
+}
+
+/**
+ * 预测式返回进度与提交代际状态源：
+ * 在 `onBackComplete` 触发时原子递增 `commitGeneration`，使消费方在绘制阶段即可识别
+ * “手势已提交”而非“手势被取消”，避免 `transitionState` 先于退场转场归 `Idle` 导致闪回原位。
+ */
+@Stable
+class PredictiveBackProgressState internal constructor(
+    internal val navigationState: NavigationEventState<out NavigationEventInfo>,
+) {
+    internal var commitGeneration by mutableLongStateOf(0L)
+        private set
+
+    internal fun liveProgress(): Float =
+        (navigationState.transitionState as? NavigationEventTransitionState.InProgress)
+            ?.latestEvent?.progress?.coerceIn(0f, 1f) ?: 0f
+
+    internal fun onBackCommitted() {
+        commitGeneration += 1L
+    }
+}
+
+@Composable
+fun rememberPredictiveBackProgressState(
+    navigationState: NavigationEventState<out NavigationEventInfo> =
+        rememberNavigationEventState(NavigationEventInfo.None),
+): PredictiveBackProgressState = remember(navigationState) {
+    PredictiveBackProgressState(navigationState)
+}
+
+@Composable
+fun ScopedNavigationBackHandler(
+    progressState: PredictiveBackProgressState,
+    isBackEnabled: Boolean = true,
+    onBackCancel: () -> Unit = {},
+    onBackComplete: () -> Unit,
+) {
+    ScopedNavigationBackHandler(
+        state = progressState.navigationState,
+        isBackEnabled = isBackEnabled,
+        onBackCancel = onBackCancel,
+        onBackComplete = {
+            progressState.onBackCommitted()
+            onBackComplete()
+        },
+    )
+}
+
+private class LatchedBackProgressHolder {
+    var lastDrawnProgress = 0f
+    var lastLiveGeneration = -1L
+    var lockedProgress: Float? = null
+    var reopenGeneration = 0
+
+    fun onReopen() {
+        lastDrawnProgress = 0f
+        lastLiveGeneration = -1L
+        lockedProgress = null
+        reopenGeneration += 1
+    }
+}
+
+/**
+ * 为单个可视/退场目标锁存预测式返回进度：
+ * - [isActiveTarget] 为 `true` 且手势进行中时，实时透传并记录最后一次绘制的进度及对应提交代际；
+ * - 手势提交（`commitGeneration` 推进）时锁定该绘制进度贯穿退场，消除闪回原位后再重播退场动画；
+ * - 手势取消（代际不变且进度归零）时自然恢复为 `0f`；
+ * - 退场中途重新打开（[visible] 恢复为 `true` 且存在已锁存进度）时同帧解锁复位。
+ */
+@Composable
+fun rememberLatchedBackProgress(
+    progressState: PredictiveBackProgressState?,
+    visible: Boolean,
+    isActiveTarget: () -> Boolean = { true },
+): () -> Float {
+    val holder = remember(progressState) { LatchedBackProgressHolder() }
+    if (visible && holder.lockedProgress != null) {
+        holder.onReopen()
+    }
+
+    val latestIsActive by rememberUpdatedState(isActiveTarget)
+    return remember(progressState, holder, holder.reopenGeneration) {
+        {
+            if (progressState == null) {
+                0f
+            } else {
+                holder.lockedProgress ?: run {
+                    val commitGen = progressState.commitGeneration
+                    if (holder.lastLiveGeneration >= 0L && commitGen != holder.lastLiveGeneration) {
+                        holder.lastDrawnProgress.also { holder.lockedProgress = it }
+                    } else if (latestIsActive()) {
+                        val live = progressState.liveProgress()
+                        if (live > 0f) {
+                            holder.lastDrawnProgress = live
+                            holder.lastLiveGeneration = commitGen
+                        } else {
+                            holder.lastDrawnProgress = 0f
+                            holder.lastLiveGeneration = -1L
+                        }
+                        live
+                    } else {
+                        holder.lastDrawnProgress = 0f
+                        holder.lastLiveGeneration = -1L
+                        0f
+                    }
+                }
+            }
+        }
+    }
 }

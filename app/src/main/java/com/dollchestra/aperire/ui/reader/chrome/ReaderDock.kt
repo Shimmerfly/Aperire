@@ -106,6 +106,8 @@ import com.dollchestra.aperire.domain.reader.ReaderDockMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
+import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -167,6 +169,12 @@ private object DockTokens {
     const val ICON_TAP_POP_TILT_VELOCITY = -270f
     const val ICON_REWIND_ROTATION_VELOCITY = -1120f
     const val ICON_REWIND_SCALE_VELOCITY = 4.2f
+    val BackParallaxOffset = 56.dp
+    const val BACK_ALPHA_FACTOR = 0.85f
+    const val BACK_SCALE_FACTOR = 0.06f
+    val SubPanelBackShift = 24.dp
+    const val SUB_PANEL_BACK_ALPHA_FACTOR = 0.85f
+    const val SUB_PANEL_BACK_SCALE_FACTOR = 0.08f
     val PanelTransformOrigin = TransformOrigin(0.5f, 1f)
 }
 
@@ -274,6 +282,7 @@ fun ReaderDock(
     activePanel: ReaderDockPanel = ReaderDockPanel.Progress,
     onSelectPanel: (ReaderDockPanel) -> Unit = {},
     onReorderActions: (List<ReaderDockAction>) -> Unit = {},
+    backProgressState: PredictiveBackProgressState? = null,
     actionConfigContent: (@Composable (ReaderDockAction) -> Unit)? = null
 ) {
     AnimatedVisibility(
@@ -329,10 +338,26 @@ fun ReaderDock(
             }
         }
 
+        val dockBackProgress = rememberLatchedBackProgress(
+            progressState = backProgressState,
+            visible = visible,
+            isActiveTarget = { resolvedPanel == ReaderDockPanel.Progress },
+        )
         val panelShadowBleedH = AperireShadowLevel.Panel.bleedHorizontal
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val p = dockBackProgress()
+                    if (p > 0f) {
+                        alpha = (1f - p * DockTokens.BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
+                        translationY = p * DockTokens.BackParallaxOffset.toPx()
+                        val scale = 1f - p * DockTokens.BACK_SCALE_FACTOR
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = DockTokens.PanelTransformOrigin
+                    }
+                }
                 .displayCutoutPadding()
                 .navigationBarsPadding()
                 .imePadding()
@@ -372,15 +397,26 @@ fun ReaderDock(
                             )
                         }
                         ReaderDockPanel.MoreActions -> {
+                            val subPanelBackProgress = rememberLatchedBackProgress(
+                                progressState = backProgressState,
+                                visible = resolvedPanel == ReaderDockPanel.MoreActions,
+                            )
                             ActionPanelSection(
                                 overflowActions = overflowActions,
                                 reorderState = reorderState,
                                 reorderEnabled = isReorderActive,
-                                onDismissRequest = { onSelectPanel(ReaderDockPanel.Progress) }
+                                onDismissRequest = { onSelectPanel(ReaderDockPanel.Progress) },
+                                modifier = Modifier.dockSubPanelPredictiveBack(subPanelBackProgress),
                             )
                         }
                         is ReaderDockPanel.ActionConfig -> {
-                            DockSubPanelSurface {
+                            val subPanelBackProgress = rememberLatchedBackProgress(
+                                progressState = backProgressState,
+                                visible = resolvedPanel == panel,
+                            )
+                            DockSubPanelSurface(
+                                modifier = Modifier.dockSubPanelPredictiveBack(subPanelBackProgress),
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -480,6 +516,20 @@ private fun AnimatedContentTransitionScope<ReaderDockPanel>.dockPanelTransitionS
         }
     }
     return contentTransform.using(SizeTransform(clip = false) { _, _ -> MotionTokens.smoothPlacement() })
+}
+
+private fun Modifier.dockSubPanelPredictiveBack(
+    backProgressProvider: () -> Float,
+): Modifier = graphicsLayer {
+    val p = backProgressProvider()
+    if (p > 0f) {
+        alpha = (1f - p * DockTokens.SUB_PANEL_BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
+        translationY = p * DockTokens.SubPanelBackShift.toPx()
+        val scale = 1f - p * DockTokens.SUB_PANEL_BACK_SCALE_FACTOR
+        scaleX = scale
+        scaleY = scale
+        transformOrigin = DockTokens.PanelTransformOrigin
+    }
 }
 
 @Composable

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
+import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -74,6 +77,10 @@ private val MARQUEE_INITIAL_DELAY = 1500.milliseconds
 private val MARQUEE_VELOCITY = 28.dp
 private val MARQUEE_SPACING = 32.dp
 private val MARQUEE_EDGE_FADE_WIDTH = 20.dp
+private val TOP_BAR_BACK_PARALLAX_OFFSET = 36.dp
+private const val TOP_BAR_BACK_ALPHA_FACTOR = 0.85f
+private const val TOP_BAR_BACK_SCALE_FACTOR = 0.04f
+private val TOP_BAR_BACK_TRANSFORM_ORIGIN = TransformOrigin(0.5f, 0f)
 
 @Composable
 fun ReaderTopBar(
@@ -81,6 +88,8 @@ fun ReaderTopBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backProgressState: PredictiveBackProgressState? = null,
+    isBackTarget: () -> Boolean = { true },
     onOpenDetail: (() -> Unit)? = null,
     showAddToShelf: Boolean = false,
     isAddingToShelf: Boolean = false,
@@ -98,9 +107,25 @@ fun ReaderTopBar(
         ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
         modifier = modifier
     ) {
+        val backProgress = rememberLatchedBackProgress(
+            progressState = backProgressState,
+            visible = visible,
+            isActiveTarget = isBackTarget,
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val p = backProgress()
+                    if (p > 0f) {
+                        alpha = (1f - p * TOP_BAR_BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
+                        translationY = -p * TOP_BAR_BACK_PARALLAX_OFFSET.toPx()
+                        val scale = 1f - p * TOP_BAR_BACK_SCALE_FACTOR
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TOP_BAR_BACK_TRANSFORM_ORIGIN
+                    }
+                }
                 .displayCutoutPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 .statusBarsPadding()
