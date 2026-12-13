@@ -4,8 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Animatable as ColorAnimatable
 import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.Animatable as CoreAnimatable
-import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
@@ -1370,17 +1368,21 @@ private fun rememberListContainerColorProvider(
         }
     }
     val tracker = remember { ListContainerColorTracker(selectionState, targetColor) }
-    var animatable by remember { mutableStateOf<CoreAnimatable<Color, AnimationVector4D>?>(null) }
+    var animateActive by remember { mutableStateOf(false) }
     if (tracker.selectionState != selectionState) {
-        if (animatable == null) animatable = ColorAnimatable(tracker.color)
+        animateActive = true
         tracker.selectionState = selectionState
     }
-    val activeAnim = animatable
+    val activeAnim = if (animateActive) {
+        remember { ColorAnimatable(tracker.color) }
+    } else {
+        null
+    }
     if (activeAnim != null) {
         LaunchedEffect(activeAnim, targetColor) {
             activeAnim.animateTo(targetColor, animationSpec = SnappyColorSpec)
             tracker.color = targetColor
-            if (tracker.selectionState == BookCardSelectionState.None) animatable = null
+            if (tracker.selectionState == BookCardSelectionState.None) animateActive = false
         }
         return remember(activeAnim) { { activeAnim.value } }
     }
