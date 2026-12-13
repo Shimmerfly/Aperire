@@ -151,4 +151,60 @@ class AperireNumberTickerTest {
         assertEquals("NLNL", parseTickerTextFrame("1h 20m").signature)
         assertEquals("LNL", parseTickerTextFrame("< 1m").signature)
     }
+
+    @Test
+    fun resolveNextDrumTarget_handlesSingleStepCarryBorrowAndUnchangedDigit() {
+        assertEquals(3, resolveNextDrumTarget(visualPosition = 2f, currentTargetStep = 2, newDigit = 3, direction = 1))
+        assertEquals(2, resolveNextDrumTarget(visualPosition = 2f, currentTargetStep = 2, newDigit = 2, direction = 1))
+        assertEquals(10, resolveNextDrumTarget(visualPosition = 9f, currentTargetStep = 9, newDigit = 0, direction = 1))
+        assertEquals(9, resolveNextDrumTarget(visualPosition = 10f, currentTargetStep = 10, newDigit = 9, direction = -1))
+        assertEquals(-1, resolveNextDrumTarget(visualPosition = 0f, currentTargetStep = 0, newDigit = 9, direction = -1))
+    }
+
+    @Test
+    fun resolveNextDrumTarget_continuousRapidScrubbingMaintainsForwardRunwayAndCapsBacklog() {
+        var visualPos = 0f
+        var targetStep = 0
+        for (value in 1..60) {
+            val digit = value % 10
+            targetStep = resolveNextDrumTarget(
+                visualPosition = visualPos,
+                currentTargetStep = targetStep,
+                newDigit = digit,
+                direction = 1,
+            )
+            assertEquals(digit, Math.floorMod(targetStep, 10))
+            val lead = targetStep - visualPos
+            assertTrue("Expected positive forward lead on value=$value, got $lead", lead > 0f)
+            assertTrue("Expected bounded backlog <= 11 on value=$value, got $lead", lead <= 11f)
+            // 模拟阻尼弹簧每帧追赶约 35% 距离，验证快速拖动时绝不反向急刹。
+            visualPos += (targetStep - visualPos) * 0.35f
+        }
+    }
+
+    @Test
+    fun resolveNextDrumTarget_reversesImmediatelyOnDirectionFlipWithoutExtraSpin() {
+        // 慢速拖动 4 -> 5 中途（4.35）反手回拉至 4，直接落回 4 而非多转一圈。
+        assertEquals(
+            4,
+            resolveNextDrumTarget(visualPosition = 4.35f, currentTargetStep = 5, newDigit = 4, direction = -1),
+        )
+        // 高速前拉累计提前量（visual=7.0, target=13）时反手回拉至 2，目标立刻折返至 visual 之下（2）。
+        assertEquals(
+            2,
+            resolveNextDrumTarget(visualPosition = 7.0f, currentTargetStep = 13, newDigit = 2, direction = -1),
+        )
+        // 高速回拉累计提前量（visual=7.0, target=1）时反手前拉至 2，目标立刻折返至 visual 之上（12）。
+        assertEquals(
+            12,
+            resolveNextDrumTarget(visualPosition = 7.0f, currentTargetStep = 1, newDigit = 2, direction = 1),
+        )
+    }
+
+    @Test
+    fun drumGlyphAlpha_staysCrispNearCenterAndFadesAtEdges() {
+        assertEquals(1f, drumGlyphAlpha(0f), 1e-4f)
+        assertTrue("Expected midpoint alpha > 0.7 for crisp spinning legibility", drumGlyphAlpha(0.5f) > 0.7f)
+        assertEquals(0f, drumGlyphAlpha(1f), 1e-4f)
+    }
 }

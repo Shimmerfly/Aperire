@@ -32,6 +32,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
@@ -40,15 +42,29 @@ class AperireNumberTickerUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun digitLeafMatcher(digit: String): SemanticsMatcher =
-        hasText(digit) and SemanticsMatcher("isNotClearingSemantics") { !it.config.isClearingSemantics }
+    private fun leafMatcher(text: String): SemanticsMatcher =
+        hasText(text) and SemanticsMatcher("isNotClearingSemantics") { !it.config.isClearingSemantics }
 
     @Test
-    fun incrementSingleDigit_onlyChangedPlaceSlidesWhileUnchangedDigitsStayStill() {
+    fun incrementSingleDigit_onlyChangedPlaceRollsWhileUnchangedDigitsStayStill() {
+        var controller: TickerRunController? = null
         composeRule.setContent {
             AperireTheme {
                 var count by remember { mutableIntStateOf(12) }
+                val parts = remember(count) { decomposeTickerNumber(count.toLong()) }
+                val runController = remember { TickerRunController(parts) }.also { controller = it }
                 Column {
+                    TickerNumericRun(
+                        parts = parts,
+                        direction = 1,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = null,
+                        tabularFigures = true,
+                        motionSpec = AperireTickerMotion.Standard.toSpec(),
+                        exposeBaseline = false,
+                        controller = runController,
+                    )
                     AperireNumberTicker(
                         value = count,
                         style = MaterialTheme.typography.titleLarge,
@@ -63,13 +79,7 @@ class AperireNumberTickerUiTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("12").assertIsDisplayed()
-
-        val initialTensBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val initialOnesBounds = composeRule
-            .onNode(digitLeafMatcher("2"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val activeController = requireNotNull(controller)
 
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Inc").performSemanticsAction(SemanticsActions.OnClick)
@@ -77,127 +87,178 @@ class AperireNumberTickerUiTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(64L)
 
-        // 十位未变化：仅存单个 "1" 节点且纵坐标无位移；个位 "2" 向上滑出、"3" 从下滑入。
-        assertEquals(
-            1,
-            composeRule.onAllNodes(digitLeafMatcher("1"), useUnmergedTree = true).fetchSemanticsNodes().size,
-        )
-        val midTensBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val exitingOnesBounds = composeRule
-            .onNode(digitLeafMatcher("2"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val enteringOnesBounds = composeRule
-            .onNode(digitLeafMatcher("3"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        assertTrue(
-            "Expected unchanged tens digit to remain vertically stationary",
-            abs(midTensBounds.top.value - initialTensBounds.top.value) <= 0.5f,
-        )
-        assertTrue(
-            "Expected exiting ones digit '2' to slide upward",
-            exitingOnesBounds.top.value < initialOnesBounds.top.value,
-        )
-        assertTrue(
-            "Expected entering ones digit '3' to rise from below",
-            enteringOnesBounds.top.value > initialOnesBounds.top.value,
-        )
+        // 十位未变化保持静止，个位连续从 2.0 向上滚向 3.0。
+        assertEquals(1f, activeController.intSlots[1].wheelAnim.value, 1e-4f)
+        val onesWheel = activeController.intSlots[0].wheelAnim.value
+        assertTrue("Expected ones wheel in (2.0, 3.0), got $onesWheel", onesWheel > 2.05f && onesWheel < 2.98f)
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("13").assertIsDisplayed()
-        composeRule.onNode(digitLeafMatcher("2"), useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(3f, activeController.intSlots[0].wheelAnim.value, 0.01f)
     }
 
     @Test
-    fun carryAndBorrowAcrossDigitCount_animatesConsistentlyWithGlobalDirection() {
+    fun carryAndBorrowAcrossDigitCount_rollsContinuouslyAndAnimatesWidth() {
+        var controller: TickerRunController? = null
         composeRule.setContent {
             AperireTheme {
                 var count by remember { mutableIntStateOf(9) }
+                var dir by remember { mutableIntStateOf(1) }
+                val parts = remember(count) { decomposeTickerNumber(count.toLong()) }
+                val runController = remember { TickerRunController(parts) }.also { controller = it }
                 Column {
+                    TickerNumericRun(
+                        parts = parts,
+                        direction = dir,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = null,
+                        tabularFigures = true,
+                        motionSpec = AperireTickerMotion.Standard.toSpec(),
+                        exposeBaseline = false,
+                        controller = runController,
+                    )
                     AperireNumberTicker(
                         value = count,
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
                         text = "Inc",
-                        modifier = Modifier.clickable { count += 1 },
+                        modifier = Modifier.clickable {
+                            dir = 1
+                            count += 1
+                        },
                     )
                     Text(
                         text = "Dec",
-                        modifier = Modifier.clickable { count -= 1 },
+                        modifier = Modifier.clickable {
+                            dir = -1
+                            count -= 1
+                        },
                     )
                 }
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("9").assertIsDisplayed()
-        val initialNineBounds = composeRule
-            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val singleDigitWidth = composeRule.onNodeWithText("9").getUnclippedBoundsInRoot().run { right - left }
+        val activeController = requireNotNull(controller)
 
-        // 9 -> 10：数值增大，尽管 '0' < '9'，个位仍应按全局增幅向上滚出、新位 '1' 从下滚入。
+        // 9 -> 10：个位沿正方向 9 -> 10（对应数字 '0'）滚过，新十位从 presence=0 展开至 1。
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Inc").performSemanticsAction(SemanticsActions.OnClick)
         Snapshot.sendApplyNotifications()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(64L)
 
-        val exitingNineBounds = composeRule
-            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val enteringZeroBounds = composeRule
-            .onNode(digitLeafMatcher("0"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val enteringOneBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        assertTrue(exitingNineBounds.top.value < initialNineBounds.top.value)
-        assertTrue(enteringZeroBounds.top.value > initialNineBounds.top.value)
-        assertTrue(enteringOneBounds.top.value > initialNineBounds.top.value)
+        val midCarryOnes = activeController.intSlots[0].wheelAnim.value
+        val midCarryTensPresence = activeController.intSlots[1].presenceAnim.value
+        assertTrue(
+            "Expected ones wheel rolling upward past 9, got $midCarryOnes",
+            midCarryOnes > 9.05f && midCarryOnes < 9.98f,
+        )
+        assertTrue(
+            "Expected tens slot expanding in (0, 1), got $midCarryTensPresence",
+            midCarryTensPresence > 0.05f && midCarryTensPresence < 0.98f,
+        )
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("10").assertIsDisplayed()
+        val twoDigitWidth = composeRule.onNodeWithText("10").getUnclippedBoundsInRoot().run { right - left }
+        assertTrue(
+            "Expected two-digit width ($twoDigitWidth) > single-digit width ($singleDigitWidth)",
+            twoDigitWidth > singleDigitWidth,
+        )
 
-        val settledOneBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val settledZeroBounds = composeRule
-            .onNode(digitLeafMatcher("0"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        // 10 -> 9：数值减小，十位 '1' 与个位 '0' 同步向下滚出，新个位 '9' 从上滚入。
+        // 10 -> 9：个位从 10 向下滚回 9，十位 presence 收缩至 0 并回收。
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Dec").performSemanticsAction(SemanticsActions.OnClick)
         Snapshot.sendApplyNotifications()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(64L)
 
-        val exitingOneBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val exitingZeroBounds = composeRule
-            .onNode(digitLeafMatcher("0"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val enteringNineBounds = composeRule
-            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        assertTrue(exitingOneBounds.top.value > settledOneBounds.top.value)
-        assertTrue(exitingZeroBounds.top.value > settledZeroBounds.top.value)
-        assertTrue(enteringNineBounds.top.value < settledZeroBounds.top.value)
+        val midBorrowOnes = activeController.intSlots[0].wheelAnim.value
+        val midBorrowTensPresence = activeController.intSlots[1].presenceAnim.value
+        assertTrue(
+            "Expected ones wheel rolling downward from 10 to 9, got $midBorrowOnes",
+            midBorrowOnes > 9.02f && midBorrowOnes < 9.95f,
+        )
+        assertTrue(
+            "Expected tens slot shrinking in (0, 1), got $midBorrowTensPresence",
+            midBorrowTensPresence > 0.02f && midBorrowTensPresence < 0.95f,
+        )
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         composeRule.onNodeWithText("9").assertIsDisplayed()
-        composeRule.onNode(digitLeafMatcher("1"), useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNode(digitLeafMatcher("0"), useUnmergedTree = true).assertDoesNotExist()
+        val restoredWidth = composeRule.onNodeWithText("9").getUnclippedBoundsInRoot().run { right - left }
+        assertTrue("Expected width restored after borrow", abs(restoredWidth.value - singleDigitWidth.value) <= 1f)
+    }
+
+    @Test
+    fun rapidSliderScrubbing_rollsContinuouslyAcrossCenterWithoutStickingAtEdges() {
+        var controller: TickerRunController? = null
+        var setValue: ((Int) -> Unit)? = null
+        composeRule.setContent {
+            AperireTheme {
+                var value by remember { mutableIntStateOf(0) }
+                setValue = { value = it }
+                val parts = remember(value) { decomposeTickerNumber(value.toLong()) }
+                val runController = remember { TickerRunController(parts) }.also { controller = it }
+                Column {
+                    TickerNumericRun(
+                        parts = parts,
+                        direction = 1,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fontWeight = FontWeight.Bold,
+                        tabularFigures = true,
+                        motionSpec = AperireTickerMotion.Snappy.toSpec(),
+                        exposeBaseline = false,
+                        controller = runController,
+                    )
+                    AperireTickerText(
+                        text = "$value%",
+                        numericAnchor = value.toDouble(),
+                        motion = AperireTickerMotion.Snappy,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val activeController = requireNotNull(controller)
+        val updateValue = requireNotNull(setValue)
+
+        composeRule.mainClock.autoAdvance = false
+        val wheelSamples = mutableListOf<Float>()
+        for (step in 1..20) {
+            composeRule.runOnUiThread { updateValue(step) }
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeBy(16L)
+            wheelSamples += activeController.intSlots[0].wheelAnim.value
+        }
+
+        // 快速滑动期间滚轮位置必须单调递增，并多次经过整数中心而非卡死在边界。
+        for (i in 1 until wheelSamples.size) {
+            assertTrue(
+                "Expected monotonic wheel progression at frame $i: ${wheelSamples[i - 1]} -> ${wheelSamples[i]}",
+                wheelSamples[i] >= wheelSamples[i - 1],
+            )
+        }
+        val totalTravel = wheelSamples.last() - wheelSamples.first()
+        assertTrue("Expected continuous multi-digit travel during 20-frame scrub, got $totalTravel", totalTravel >= 4f)
+        val distinctDigitsCrossed = wheelSamples.map { floor(it).toInt() }.distinct().size
+        assertTrue("Expected wheel to roll across multiple digits, crossed $distinctDigitsCrossed", distinctDigitsCrossed >= 5)
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("20%").assertIsDisplayed()
+        assertEquals(0, Math.floorMod(activeController.intSlots[0].wheelAnim.value.roundToInt(), 10))
+        assertEquals(2, Math.floorMod(activeController.intSlots[1].wheelAnim.value.roundToInt(), 10))
     }
 
     @Test
@@ -207,7 +268,7 @@ class AperireNumberTickerUiTest {
                 var selected by remember { mutableIntStateOf(1) }
                 Column {
                     AperireTickerText(
-                        text = if (selected == 1) "Selected 1 / 12" else "Selected $selected / 12",
+                        text = "Selected $selected / 12",
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Text(
@@ -228,13 +289,30 @@ class AperireNumberTickerUiTest {
     }
 
     @Test
-    fun decimalCarryWithNumericAnchor_slidesIntegerAndFractionInSameDirection() {
+    fun decimalCarryWithNumericAnchor_rollsIntegerAndFractionInSameDirection() {
+        var controller: TickerRunController? = null
         composeRule.setContent {
             AperireTheme {
                 var value by remember { mutableDoubleStateOf(1.9) }
+                val text = String.format(java.util.Locale.US, "%.1f sp", value)
+                val numParts = remember(text) {
+                    (parseTickerTextSegments(text).first() as TickerTextSegment.Number).parts
+                }
+                val runController = remember { TickerRunController(numParts) }.also { controller = it }
                 Column {
+                    TickerNumericRun(
+                        parts = numParts,
+                        direction = 1,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = null,
+                        tabularFigures = true,
+                        motionSpec = AperireTickerMotion.Snappy.toSpec(),
+                        exposeBaseline = false,
+                        controller = runController,
+                    )
                     AperireTickerText(
-                        text = String.format(java.util.Locale.US, "%.1f sp", value),
+                        text = text,
                         numericAnchor = value,
                         motion = AperireTickerMotion.Snappy,
                         style = MaterialTheme.typography.titleLarge,
@@ -249,12 +327,7 @@ class AperireNumberTickerUiTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("1.9 sp").assertIsDisplayed()
-        val initialIntBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val initialFracBounds = composeRule
-            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val activeController = requireNotNull(controller)
 
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Inc").performSemanticsAction(SemanticsActions.OnClick)
@@ -262,20 +335,11 @@ class AperireNumberTickerUiTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(32L)
 
-        // 1.9 -> 2.0：整数位 '1' 与小数位 '9' 均由 numericAnchor 驱动向上滚出，'2' 与 '0' 从下滑入。
-        val exitingIntBounds = composeRule
-            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val exitingFracBounds = composeRule
-            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val enteringFracBounds = composeRule
-            .onNode(digitLeafMatcher("0"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        assertTrue(exitingIntBounds.top.value < initialIntBounds.top.value)
-        assertTrue(exitingFracBounds.top.value < initialFracBounds.top.value)
-        assertTrue(enteringFracBounds.top.value > initialFracBounds.top.value)
+        // 1.9 -> 2.0：整数位与小数位同步正向滚动（1 -> 2, 9 -> 10）。
+        val intWheel = activeController.intSlots[0].wheelAnim.value
+        val fracWheel = activeController.fracSlots[0].wheelAnim.value
+        assertTrue("Expected integer wheel rolling 1 -> 2, got $intWheel", intWheel > 1.05f && intWheel < 1.98f)
+        assertTrue("Expected fraction wheel rolling 9 -> 10, got $fracWheel", fracWheel > 9.05f && fracWheel < 9.98f)
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
@@ -319,7 +383,6 @@ class AperireNumberTickerUiTest {
         composeRule.onNodeWithText("ToNegDecimal").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("-0.5 sp").assertIsDisplayed()
-        composeRule.onNode(digitLeafMatcher("-"), useUnmergedTree = true).assertIsDisplayed()
 
         composeRule.onNodeWithText("ToDuration").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -368,11 +431,11 @@ class AperireNumberTickerUiTest {
 
         val baselineRowBounds = composeRule.onNodeWithText("45m").getUnclippedBoundsInRoot()
         val baselineUnitBounds = composeRule
-            .onNode(digitLeafMatcher("m"), useUnmergedTree = true)
+            .onNode(leafMatcher("m"), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val centeredRowBounds = composeRule.onNodeWithText("45s").getUnclippedBoundsInRoot()
         val centeredUnitBounds = composeRule
-            .onNode(digitLeafMatcher("s"), useUnmergedTree = true)
+            .onNode(leafMatcher("s"), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
         val baselineRelativeTop = baselineUnitBounds.top.value - baselineRowBounds.top.value

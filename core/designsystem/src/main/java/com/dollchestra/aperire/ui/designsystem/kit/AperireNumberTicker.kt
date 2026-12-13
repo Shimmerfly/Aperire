@@ -1,24 +1,21 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,18 +23,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,8 +52,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // region 1. 公开入口与动效配置
@@ -54,16 +67,18 @@ import kotlin.math.roundToInt
 private const val TABULAR_FIGURES_FEATURE = "tnum"
 private const val MAX_TICKER_INT_DIGITS = 18
 private const val MAX_TICKER_FRAC_DIGITS = 12
-private const val STANDARD_SLIDE_FRACTION = 1f
-private const val SNAPPY_SLIDE_FRACTION = 0.65f
 private const val STRUCTURE_SLIDE_FRACTION = 0.45f
-private const val BASELINE_PROBE_CHAR = "0"
+private const val DRUM_RADIX = 10
+private const val DRUM_REVERSAL_TOLERANCE = 0.5f
+private const val MAX_DRUM_LEAD = 11f
+private const val WHEEL_VISIBILITY_THRESHOLD = 0.002f
+private const val PRESENCE_EPSILON = 0.001f
+private const val HALF_PI = (PI / 2.0).toFloat()
 
-private val SnappyTickerIntOffset = spring(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 900f,
-    visibilityThreshold = IntOffset.VisibilityThreshold,
-)
+private const val STANDARD_WHEEL_STIFFNESS = 400f
+private const val SNAPPY_WHEEL_STIFFNESS = 780f
+private const val STANDARD_PRESENCE_STIFFNESS = 400f
+private const val SNAPPY_PRESENCE_STIFFNESS = 680f
 
 enum class AperireTickerMotion {
     Standard,
@@ -71,28 +86,31 @@ enum class AperireTickerMotion {
 }
 
 @Immutable
-private data class TickerMotionSpec(
-    val offsetSpec: FiniteAnimationSpec<IntOffset>,
-    val fadeSpec: FiniteAnimationSpec<Float>,
-    val sizeSpec: FiniteAnimationSpec<IntSize>,
-    val slideFraction: Float,
+internal data class TickerMotionSpec(
+    val wheelSpec: FiniteAnimationSpec<Float>,
+    val presenceSpec: FiniteAnimationSpec<Float>,
+    val structureOffsetSpec: FiniteAnimationSpec<IntOffset>,
+    val structureFadeSpec: FiniteAnimationSpec<Float>,
+    val structureSizeSpec: FiniteAnimationSpec<IntSize>,
 )
 
 private val StandardMotionSpec = TickerMotionSpec(
-    offsetSpec = MotionTokens.SmoothPlacementIntOffset,
-    fadeSpec = MotionTokens.SmoothPlacementFloat,
-    sizeSpec = MotionTokens.SmoothPlacementIntSize,
-    slideFraction = STANDARD_SLIDE_FRACTION,
+    wheelSpec = spring(Spring.DampingRatioNoBouncy, STANDARD_WHEEL_STIFFNESS, WHEEL_VISIBILITY_THRESHOLD),
+    presenceSpec = spring(Spring.DampingRatioNoBouncy, STANDARD_PRESENCE_STIFFNESS, WHEEL_VISIBILITY_THRESHOLD),
+    structureOffsetSpec = MotionTokens.SmoothPlacementIntOffset,
+    structureFadeSpec = MotionTokens.SmoothPlacementFloat,
+    structureSizeSpec = MotionTokens.SmoothPlacementIntSize,
 )
 
 private val SnappyMotionSpec = TickerMotionSpec(
-    offsetSpec = SnappyTickerIntOffset,
-    fadeSpec = MotionTokens.SnappyNoBounceFloat,
-    sizeSpec = MotionTokens.SnappyNoBounceIntSize,
-    slideFraction = SNAPPY_SLIDE_FRACTION,
+    wheelSpec = spring(Spring.DampingRatioNoBouncy, SNAPPY_WHEEL_STIFFNESS, WHEEL_VISIBILITY_THRESHOLD),
+    presenceSpec = spring(Spring.DampingRatioNoBouncy, SNAPPY_PRESENCE_STIFFNESS, WHEEL_VISIBILITY_THRESHOLD),
+    structureOffsetSpec = spring(Spring.DampingRatioNoBouncy, SNAPPY_WHEEL_STIFFNESS),
+    structureFadeSpec = MotionTokens.SnappyNoBounceFloat,
+    structureSizeSpec = MotionTokens.SnappyNoBounceIntSize,
 )
 
-private fun AperireTickerMotion.toSpec(): TickerMotionSpec = when (this) {
+internal fun AperireTickerMotion.toSpec(): TickerMotionSpec = when (this) {
     AperireTickerMotion.Standard -> StandardMotionSpec
     AperireTickerMotion.Snappy -> SnappyMotionSpec
 }
@@ -132,18 +150,10 @@ fun AperireNumberTicker(
     label: String = "aperire_number_ticker",
 ) {
     val parts = remember(value) { decomposeTickerNumber(value) }
-    val previousValueRef = remember { LongHolder(value) }
-    val lastDirectionRef = remember { IntHolder(1) }
-    val direction = resolveTickerDirection(
-        previousValue = previousValueRef.value,
-        currentValue = value,
-        lastDirection = lastDirectionRef.value,
-    )
+    val tracker = remember { DirectionTracker(value) }
+    val direction = tracker.peek(value)
 
-    SideEffect {
-        previousValueRef.value = value
-        lastDirectionRef.value = direction
-    }
+    SideEffect { tracker.commit(value, direction) }
 
     TickerNumericRun(
         parts = parts,
@@ -154,7 +164,6 @@ fun AperireNumberTicker(
         tabularFigures = tabularFigures,
         motionSpec = motion.toSpec(),
         exposeBaseline = false,
-        label = label,
         modifier = modifier.clearAndSetSemantics {
             text = AnnotatedString(parts.formattedText)
         },
@@ -186,30 +195,13 @@ fun AperireTickerText(
 ) {
     val parsed = remember(text) { parseTickerTextFrame(text) }
     val motionSpec = motion.toSpec()
+    val anchorTracker = remember { DirectionTracker<Double?>(numericAnchor) }
+    val anchorDirection = numericAnchor?.let { anchorTracker.peek(it) }
 
-    val previousAnchorRef = remember { NullableDoubleHolder(numericAnchor) }
-    val lastAnchorDirectionRef = remember { IntHolder(1) }
-    val anchorDirection = if (numericAnchor != null) {
-        resolveTickerDirection(
-            previousValue = previousAnchorRef.value ?: numericAnchor,
-            currentValue = numericAnchor,
-            lastDirection = lastAnchorDirectionRef.value,
-        )
-    } else {
-        null
-    }
+    SideEffect { anchorTracker.commit(numericAnchor, anchorDirection) }
 
-    SideEffect {
-        previousAnchorRef.value = numericAnchor
-        if (anchorDirection != null) {
-            lastAnchorDirectionRef.value = anchorDirection
-        }
-    }
-
-    // 结构签名相同时跳过 AnimatedContent 切换，保证各数字槽位原地持久滚动；
-    // 仅在结构突变时按最新锚点方向执行整行过渡，且直接读最新 parsed 避免旧帧冻结。
     val latestParsed = parsed
-    val structureDirection = anchorDirection ?: lastAnchorDirectionRef.value
+    val structureDirection = anchorDirection ?: anchorTracker.lastDirection
     val structureAlignment = when (horizontalArrangement) {
         Arrangement.Center -> Alignment.Center
         Arrangement.End -> Alignment.CenterEnd
@@ -218,27 +210,18 @@ fun AperireTickerText(
 
     AnimatedContent(
         targetState = parsed.signature,
-        transitionSpec = {
-            tickerStructureTransition(
-                direction = structureDirection,
-                motionSpec = motionSpec,
-            )
-        },
+        transitionSpec = { tickerStructureTransition(structureDirection, motionSpec) },
         contentAlignment = structureAlignment,
         label = "${label}_structure",
         modifier = modifier.clearAndSetSemantics {
             this.text = AnnotatedString(text)
         },
     ) { targetSignature ->
-        // 退场旧结构保留进入该签名时最近一次匹配的快照，确保交叉过渡期间旧文案不闪烁。
-        val retainedFrameRef = remember(targetSignature) { FrameHolder(latestParsed) }
-        val activeFrame = if (latestParsed.signature == targetSignature) {
-            latestParsed
-        } else {
-            retainedFrameRef.value
-        }
+        // 退场旧结构保留离开该签名时最近一帧快照，防止交叉过渡期间旧文案突变为新结构内容。
+        val retainedFrame = remember(targetSignature) { Ref(latestParsed) }
+        val activeFrame = if (latestParsed.signature == targetSignature) latestParsed else retainedFrame.value
         if (latestParsed.signature == targetSignature) {
-            SideEffect { retainedFrameRef.value = latestParsed }
+            SideEffect { retainedFrame.value = latestParsed }
         }
 
         TickerSegmentedRow(
@@ -254,14 +237,13 @@ fun AperireTickerText(
             alignByBaseline = alignByBaseline,
             motionSpec = motionSpec,
             horizontalArrangement = horizontalArrangement,
-            label = label,
         )
     }
 }
 
 // endregion
 
-// region 2. 统一数字核与分段行
+// region 2. 分段行与零重排机械滚轮节点
 
 @Composable
 private fun TickerSegmentedRow(
@@ -277,7 +259,6 @@ private fun TickerSegmentedRow(
     alignByBaseline: Boolean,
     motionSpec: TickerMotionSpec,
     horizontalArrangement: Arrangement.Horizontal,
-    label: String,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -287,199 +268,33 @@ private fun TickerSegmentedRow(
         var numberOrdinal = 0
         segments.forEach { segment ->
             when (segment) {
-                is TickerTextSegment.Literal -> {
-                    val slotKey = literalOrdinal++
-                    key("l_$slotKey") {
-                        Text(
-                            text = segment.text,
-                            style = style,
-                            color = color,
-                            fontWeight = fontWeight,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = if (alignByBaseline) Modifier.alignByBaseline() else Modifier,
-                        )
-                    }
-                }
-                is TickerTextSegment.Number -> {
-                    val slotKey = numberOrdinal++
-                    key("n_$slotKey") {
-                        val parts = segment.parts
-                        val prevValRef = remember { DoubleHolder(parts.numericValue) }
-                        val lastDirRef = remember { IntHolder(1) }
-                        val segmentDirection = forcedDirection ?: resolveTickerDirection(
-                            previousValue = prevValRef.value,
-                            currentValue = parts.numericValue,
-                            lastDirection = lastDirRef.value,
-                        )
-                        SideEffect {
-                            prevValRef.value = parts.numericValue
-                            lastDirRef.value = segmentDirection
-                        }
-
-                        TickerNumericRun(
-                            parts = parts,
-                            direction = segmentDirection,
-                            style = numberStyle,
-                            color = numberColor,
-                            fontWeight = numberFontWeight,
-                            tabularFigures = tabularFigures,
-                            motionSpec = motionSpec,
-                            exposeBaseline = alignByBaseline,
-                            label = "${label}_num_$slotKey",
-                            modifier = if (alignByBaseline) Modifier.alignByBaseline() else Modifier,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TickerNumericRun(
-    parts: TickerNumberParts,
-    direction: Int,
-    style: TextStyle,
-    color: Color,
-    fontWeight: FontWeight?,
-    tabularFigures: Boolean,
-    motionSpec: TickerMotionSpec,
-    exposeBaseline: Boolean,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    val resolvedStyle = remember(style, tabularFigures) {
-        if (tabularFigures && style.fontFeatureSettings == null) {
-            style.copy(fontFeatureSettings = TABULAR_FIGURES_FEATURE)
-        } else {
-            style
-        }
-    }
-    val localTextStyle = LocalTextStyle.current
-    val baselinePx = if (exposeBaseline) {
-        val textMeasurer = rememberTextMeasurer()
-        val measureStyle = remember(localTextStyle, resolvedStyle, fontWeight) {
-            localTextStyle.merge(resolvedStyle).let { merged ->
-                if (fontWeight != null) merged.copy(fontWeight = fontWeight) else merged
-            }
-        }
-        remember(textMeasurer, measureStyle) {
-            textMeasurer.measure(BASELINE_PROBE_CHAR, style = measureStyle).firstBaseline.roundToInt()
-        }
-    } else {
-        null
-    }
-
-    val initialParts = remember { parts }
-    val hasSeenSignRef = remember { BooleanHolder(initialParts.sign != null) }
-    val peakIntCountRef = remember { IntHolder(initialParts.integerDigits.length) }
-    val peakFracCountRef = remember { IntHolder(initialParts.fractionDigits?.length ?: 0) }
-    val hasSeenFractionRef = remember { BooleanHolder(initialParts.fractionDigits != null) }
-
-    val hasSeenSign = hasSeenSignRef.value || parts.sign != null
-    val currentIntCount = parts.integerDigits.length
-    val currentFracDigits = parts.fractionDigits
-    val currentFracCount = currentFracDigits?.length ?: 0
-    val peakIntCount = maxOf(peakIntCountRef.value, currentIntCount)
-    val peakFracCount = maxOf(peakFracCountRef.value, currentFracCount)
-    val hasSeenFraction = hasSeenFractionRef.value || currentFracDigits != null
-
-    SideEffect {
-        hasSeenSignRef.value = hasSeenSign
-        peakIntCountRef.value = peakIntCount
-        peakFracCountRef.value = peakFracCount
-        hasSeenFractionRef.value = hasSeenFraction
-    }
-
-    val rowModifier = if (baselinePx != null) {
-        modifier
-            .clipToBounds()
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(
-                    width = placeable.width,
-                    height = placeable.height,
-                    alignmentLines = mapOf(FirstBaseline to baselinePx),
-                ) {
-                    placeable.placeRelative(0, 0)
-                }
-            }
-    } else {
-        modifier.clipToBounds()
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = rowModifier,
-    ) {
-        if (hasSeenSign) {
-            TickerSignSlot(
-                sign = parts.sign,
-                initialSign = initialParts.sign,
-                direction = direction,
-                style = resolvedStyle,
-                color = color,
-                fontWeight = fontWeight,
-                motionSpec = motionSpec,
-                label = "${label}_sign",
-            )
-        }
-
-        // 整数位右对齐按位权（place = 0 为个位）分配稳定键，增减位数时低位不错位。
-        for (place in (peakIntCount - 1) downTo 0) {
-            key("i_$place") {
-                val digit = if (place < currentIntCount) {
-                    parts.integerDigits[currentIntCount - 1 - place]
-                } else {
-                    null
-                }
-                TickerDigitSlot(
-                    digit = digit,
-                    initialVisible = place < initialParts.integerDigits.length,
-                    direction = direction,
-                    expandEdge = Alignment.End,
-                    tabularFigures = tabularFigures,
-                    style = resolvedStyle,
-                    color = color,
-                    fontWeight = fontWeight,
-                    motionSpec = motionSpec,
-                    label = "${label}_int_$place",
-                )
-            }
-        }
-
-        if (hasSeenFraction) {
-            TickerDecimalPointSlot(
-                visible = currentFracDigits != null,
-                initialVisible = initialParts.fractionDigits != null,
-                direction = direction,
-                style = resolvedStyle,
-                color = color,
-                fontWeight = fontWeight,
-                motionSpec = motionSpec,
-                label = "${label}_dot",
-            )
-
-            // 小数位左对齐按索引分配稳定键，精度增减（如 1.0 <-> 1.05）时十分位原地稳定。
-            for (fracIndex in 0 until peakFracCount) {
-                key("f_$fracIndex") {
-                    val digit = if (currentFracDigits != null && fracIndex < currentFracCount) {
-                        currentFracDigits[fracIndex]
-                    } else {
-                        null
-                    }
-                    TickerDigitSlot(
-                        digit = digit,
-                        initialVisible = fracIndex < (initialParts.fractionDigits?.length ?: 0),
-                        direction = direction,
-                        expandEdge = Alignment.Start,
-                        tabularFigures = tabularFigures,
-                        style = resolvedStyle,
+                is TickerTextSegment.Literal -> key("l_${literalOrdinal++}") {
+                    Text(
+                        text = segment.text,
+                        style = style,
                         color = color,
                         fontWeight = fontWeight,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = if (alignByBaseline) Modifier.alignByBaseline() else Modifier,
+                    )
+                }
+                is TickerTextSegment.Number -> key("n_${numberOrdinal++}") {
+                    val parts = segment.parts
+                    val tracker = remember { DirectionTracker(parts.numericValue) }
+                    val segmentDirection = forcedDirection ?: tracker.peek(parts.numericValue)
+                    SideEffect { tracker.commit(parts.numericValue, segmentDirection) }
+
+                    TickerNumericRun(
+                        parts = parts,
+                        direction = segmentDirection,
+                        style = numberStyle,
+                        color = numberColor,
+                        fontWeight = numberFontWeight,
+                        tabularFigures = tabularFigures,
                         motionSpec = motionSpec,
-                        label = "${label}_frac_$fracIndex",
+                        exposeBaseline = alignByBaseline,
+                        modifier = if (alignByBaseline) Modifier.alignByBaseline() else Modifier,
                     )
                 }
             }
@@ -488,204 +303,507 @@ private fun TickerNumericRun(
 }
 
 @Composable
-private fun TickerSignSlot(
-    sign: Char?,
-    initialSign: Char?,
+internal fun TickerNumericRun(
+    parts: TickerNumberParts,
     direction: Int,
     style: TextStyle,
     color: Color,
     fontWeight: FontWeight?,
-    motionSpec: TickerMotionSpec,
-    label: String,
-) {
-    val visibleState = remember { MutableTransitionState(initialSign != null) }
-    visibleState.targetState = sign != null
-
-    val lastSignRef = remember { CharHolder(sign ?: initialSign ?: '-') }
-    val displaySign = sign ?: lastSignRef.value
-    if (sign != null) {
-        SideEffect { lastSignRef.value = sign }
-    }
-
-    AnimatedVisibility(
-        visibleState = visibleState,
-        enter = tickerSlotEnter(direction, Alignment.End, motionSpec),
-        exit = tickerSlotExit(direction, Alignment.End, motionSpec),
-        label = "${label}_visibility",
-    ) {
-        AnimatedContent(
-            targetState = displaySign,
-            transitionSpec = {
-                tickerDigitTransition(
-                    direction = direction,
-                    motionSpec = motionSpec,
-                    animateSize = true,
-                )
-            },
-            contentAlignment = Alignment.Center,
-            label = label,
-        ) { char ->
-            Text(
-                text = char.toString(),
-                style = style,
-                color = color,
-                fontWeight = fontWeight,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TickerDecimalPointSlot(
-    visible: Boolean,
-    initialVisible: Boolean,
-    direction: Int,
-    style: TextStyle,
-    color: Color,
-    fontWeight: FontWeight?,
-    motionSpec: TickerMotionSpec,
-    label: String,
-) {
-    val visibleState = remember { MutableTransitionState(initialVisible) }
-    visibleState.targetState = visible
-
-    AnimatedVisibility(
-        visibleState = visibleState,
-        enter = tickerSlotEnter(direction, Alignment.Start, motionSpec),
-        exit = tickerSlotExit(direction, Alignment.Start, motionSpec),
-        label = label,
-    ) {
-        Text(
-            text = ".",
-            style = style,
-            color = color,
-            fontWeight = fontWeight,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
-private fun TickerDigitSlot(
-    digit: Char?,
-    initialVisible: Boolean,
-    direction: Int,
-    expandEdge: Alignment.Horizontal,
     tabularFigures: Boolean,
-    style: TextStyle,
-    color: Color,
-    fontWeight: FontWeight?,
     motionSpec: TickerMotionSpec,
-    label: String,
+    exposeBaseline: Boolean,
+    modifier: Modifier = Modifier,
+    controller: TickerRunController? = null,
 ) {
-    val visibleState = remember { MutableTransitionState(initialVisible) }
-    visibleState.targetState = digit != null
+    val localTextStyle = LocalTextStyle.current
+    val localContentColor = LocalContentColor.current
+    val textMeasurer = rememberTextMeasurer()
 
-    val lastDigitRef = remember { CharHolder(digit ?: '0') }
-    val displayDigit = digit ?: lastDigitRef.value
-    if (digit != null) {
-        SideEffect { lastDigitRef.value = digit }
+    // 剥离颜色后再测量字形图集，颜色动画仅在 Draw 阶段覆盖着色，零重测开销。
+    val measureStyle = remember(localTextStyle, style, fontWeight, tabularFigures) {
+        val merged = localTextStyle.merge(style)
+        val withWeight = if (fontWeight != null) merged.copy(fontWeight = fontWeight) else merged
+        val withFeatures = if (tabularFigures && withWeight.fontFeatureSettings == null) {
+            withWeight.copy(fontFeatureSettings = TABULAR_FIGURES_FEATURE)
+        } else {
+            withWeight
+        }
+        withFeatures.copy(color = Color.Unspecified)
+    }
+    val atlas = remember(textMeasurer, measureStyle) {
+        buildTickerGlyphAtlas(textMeasurer, measureStyle)
+    }
+    val resolvedColor = color.takeOrElse {
+        style.color.takeOrElse { localTextStyle.color.takeOrElse { localContentColor } }
     }
 
-    AnimatedVisibility(
-        visibleState = visibleState,
-        enter = tickerSlotEnter(direction, expandEdge, motionSpec),
-        exit = tickerSlotExit(direction, expandEdge, motionSpec),
-        label = "${label}_visibility",
-    ) {
-        AnimatedContent(
-            targetState = displayDigit,
-            transitionSpec = {
-                tickerDigitTransition(
-                    direction = direction,
-                    motionSpec = motionSpec,
-                    animateSize = !tabularFigures,
-                )
-            },
-            contentAlignment = Alignment.Center,
-            label = label,
-        ) { char ->
-            Text(
-                text = char.toString(),
-                style = style,
-                color = color,
-                fontWeight = fontWeight,
-                maxLines = 1,
-                softWrap = false,
-            )
+    val scope = rememberCoroutineScope()
+    val runController = controller ?: remember { TickerRunController(parts) }
+
+    SideEffect {
+        runController.syncTo(parts, direction, motionSpec, scope)
+    }
+
+    Layout(
+        modifier = modifier.drawBehind {
+            clipRect {
+                runController.draw(this, atlas, resolvedColor, tabularFigures)
+            }
+        },
+    ) { _, constraints ->
+        val width = runController
+            .measureWidthPx(atlas, tabularFigures)
+            .coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = atlas.lineHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val alignmentLines: Map<AlignmentLine, Int> = if (exposeBaseline) {
+            mapOf(FirstBaseline to atlas.firstBaselinePx)
+        } else {
+            emptyMap()
         }
+        layout(width = width, height = height, alignmentLines = alignmentLines) {}
     }
 }
 
 // endregion
 
-// region 3. 过渡规格与词法解析
+// region 3. 连续机械滚轮状态机与绘制内核
 
-private fun tickerSlotEnter(
-    direction: Int,
-    expandEdge: Alignment.Horizontal,
-    motionSpec: TickerMotionSpec,
-) = expandHorizontally(
-    animationSpec = motionSpec.sizeSpec,
-    expandFrom = expandEdge,
-) + slideInVertically(
-    animationSpec = motionSpec.offsetSpec,
-    initialOffsetY = { (it * motionSpec.slideFraction * direction).roundToInt() },
-) + fadeIn(animationSpec = motionSpec.fadeSpec)
+@Stable
+internal class TickerRunController(initialParts: TickerNumberParts) {
+    val signSlot = StaticGlyphSlot(initialParts.sign, alignRightOnResize = true)
+    val dotSlot = StaticGlyphSlot(if (initialParts.fractionDigits != null) '.' else null, alignRightOnResize = false)
 
-private fun tickerSlotExit(
-    direction: Int,
-    shrinkEdge: Alignment.Horizontal,
-    motionSpec: TickerMotionSpec,
-) = shrinkHorizontally(
-    animationSpec = motionSpec.sizeSpec,
-    shrinkTowards = shrinkEdge,
-) + slideOutVertically(
-    animationSpec = motionSpec.offsetSpec,
-    targetOffsetY = { (-it * motionSpec.slideFraction * direction).roundToInt() },
-) + fadeOut(animationSpec = motionSpec.fadeSpec)
+    // 索引即位权（0 = 个位，1 = 十位...），增减位数时低位保持原地滚轮连续性。
+    val intSlots = mutableListOf<DigitDrumSlot>()
 
-private fun tickerDigitTransition(
-    direction: Int,
-    motionSpec: TickerMotionSpec,
-    animateSize: Boolean,
-): ContentTransform = ContentTransform(
-    targetContentEnter = slideInVertically(
-        animationSpec = motionSpec.offsetSpec,
-        initialOffsetY = { (it * motionSpec.slideFraction * direction).roundToInt() },
-    ) + fadeIn(animationSpec = motionSpec.fadeSpec),
-    initialContentExit = slideOutVertically(
-        animationSpec = motionSpec.offsetSpec,
-        targetOffsetY = { (-it * motionSpec.slideFraction * direction).roundToInt() },
-    ) + fadeOut(animationSpec = motionSpec.fadeSpec),
-    sizeTransform = if (animateSize) {
-        SizeTransform(
-            clip = true,
-            sizeAnimationSpec = { _, _ -> motionSpec.sizeSpec },
+    // 索引即小数位序（0 = 十分位，1 = 百分位...），精度增减时高位小数原地稳定。
+    val fracSlots = mutableListOf<DigitDrumSlot>()
+
+    init {
+        val intDigits = initialParts.integerDigits
+        for (place in 0 until intDigits.length) {
+            intSlots += DigitDrumSlot(intDigits[intDigits.length - 1 - place] - '0', initiallyVisible = true)
+        }
+        initialParts.fractionDigits?.forEach { ch ->
+            fracSlots += DigitDrumSlot(ch - '0', initiallyVisible = true)
+        }
+    }
+
+    fun syncTo(
+        parts: TickerNumberParts,
+        direction: Int,
+        motionSpec: TickerMotionSpec,
+        scope: CoroutineScope,
+    ) {
+        signSlot.update(parts.sign, direction, motionSpec, scope)
+        dotSlot.update(if (parts.fractionDigits != null) '.' else null, direction, motionSpec, scope)
+
+        val intDigits = parts.integerDigits
+        syncDigitSlots(
+            slots = intSlots,
+            activeCount = intDigits.length,
+            digitAt = { place -> intDigits[intDigits.length - 1 - place] - '0' },
+            direction = direction,
+            motionSpec = motionSpec,
+            scope = scope,
         )
+        val fracDigits = parts.fractionDigits
+        syncDigitSlots(
+            slots = fracSlots,
+            activeCount = fracDigits?.length ?: 0,
+            digitAt = { index -> fracDigits!![index] - '0' },
+            direction = direction,
+            motionSpec = motionSpec,
+            scope = scope,
+        )
+    }
+
+    fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Int {
+        var total = signSlot.measureWidthPx(atlas)
+        for (place in intSlots.lastIndex downTo 0) {
+            total += intSlots[place].measureWidthPx(atlas, tabularFigures)
+        }
+        total += dotSlot.measureWidthPx(atlas)
+        for (index in fracSlots.indices) {
+            total += fracSlots[index].measureWidthPx(atlas, tabularFigures)
+        }
+        return total.roundToInt()
+    }
+
+    fun draw(
+        scope: DrawScope,
+        atlas: TickerGlyphAtlas,
+        color: Color,
+        tabularFigures: Boolean,
+    ) {
+        val stepHeight = atlas.lineHeightPx.toFloat()
+        var x = 0f
+        x += signSlot.draw(scope, atlas, color, x, stepHeight)
+        for (place in intSlots.lastIndex downTo 0) {
+            x += intSlots[place].draw(scope, atlas, color, x, stepHeight, tabularFigures, alignRightOnResize = true)
+        }
+        x += dotSlot.draw(scope, atlas, color, x, stepHeight)
+        for (index in fracSlots.indices) {
+            x += fracSlots[index].draw(scope, atlas, color, x, stepHeight, tabularFigures, alignRightOnResize = false)
+        }
+    }
+
+    private inline fun syncDigitSlots(
+        slots: MutableList<DigitDrumSlot>,
+        activeCount: Int,
+        digitAt: (Int) -> Int,
+        direction: Int,
+        motionSpec: TickerMotionSpec,
+        scope: CoroutineScope,
+    ) {
+        for (index in 0 until activeCount) {
+            val digit = digitAt(index)
+            if (index < slots.size) {
+                slots[index].updateVisible(digit, direction, motionSpec, scope)
+            } else {
+                val slot = DigitDrumSlot(digit, initiallyVisible = false)
+                slots += slot
+                slot.updateVisible(digit, direction, motionSpec, scope)
+            }
+        }
+        for (index in activeCount until slots.size) {
+            slots[index].updateHidden(direction, motionSpec, scope)
+        }
+        while (slots.size > activeCount) {
+            val last = slots.last()
+            if (!last.isTargetVisible && !last.presenceAnim.isRunning && last.presenceAnim.value <= PRESENCE_EPSILON) {
+                slots.removeAt(slots.lastIndex)
+            } else {
+                break
+            }
+        }
+    }
+}
+
+@Stable
+internal class DigitDrumSlot(
+    initialDigit: Int,
+    initiallyVisible: Boolean,
+) {
+    val wheelAnim = Animatable(initialDigit.toFloat())
+    val presenceAnim = Animatable(if (initiallyVisible) 1f else 0f)
+    var targetStep: Int = initialDigit
+        private set
+    var isTargetVisible: Boolean = initiallyVisible
+        private set
+    private var presenceDirection: Int = 1
+
+    fun updateVisible(
+        digit: Int,
+        direction: Int,
+        motionSpec: TickerMotionSpec,
+        scope: CoroutineScope,
+    ) {
+        val wasVisible = isTargetVisible
+        isTargetVisible = true
+        if (!wasVisible) {
+            presenceDirection = direction
+            if (presenceAnim.value <= PRESENCE_EPSILON) {
+                targetStep = digit
+                scope.launch { wheelAnim.snapTo(digit.toFloat()) }
+            } else {
+                advanceWheel(digit, direction, motionSpec, scope)
+            }
+            scope.launch { presenceAnim.animateTo(1f, motionSpec.presenceSpec) }
+        } else {
+            advanceWheel(digit, direction, motionSpec, scope)
+        }
+    }
+
+    fun updateHidden(direction: Int, motionSpec: TickerMotionSpec, scope: CoroutineScope) {
+        if (!isTargetVisible) return
+        isTargetVisible = false
+        presenceDirection = direction
+        scope.launch { presenceAnim.animateTo(0f, motionSpec.presenceSpec) }
+    }
+
+    fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Float {
+        val presence = presenceAnim.value
+        if (presence <= PRESENCE_EPSILON) return 0f
+        return fullSlotWidth(atlas, tabularFigures, wheelAnim.value) * presence
+    }
+
+    fun draw(
+        scope: DrawScope,
+        atlas: TickerGlyphAtlas,
+        color: Color,
+        xStart: Float,
+        stepHeight: Float,
+        tabularFigures: Boolean,
+        alignRightOnResize: Boolean,
+    ): Float {
+        val presence = presenceAnim.value
+        if (presence <= PRESENCE_EPSILON) return 0f
+
+        val wheelPos = wheelAnim.value
+        val floorIndex = floor(wheelPos).toInt()
+        val fraction = wheelPos - floorIndex
+        val topGlyph = atlas.digits[Math.floorMod(floorIndex, DRUM_RADIX)]
+        val bottomGlyph = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)]
+
+        val fullWidth = if (tabularFigures) {
+            atlas.tabularDigitWidthPx.toFloat()
+        } else {
+            lerp(topGlyph.size.width.toFloat(), bottomGlyph.size.width.toFloat(), fraction)
+        }
+        val slotWidth = fullWidth * presence
+        val isResizing = presence < 1f - PRESENCE_EPSILON
+        val presenceOffsetY = if (isResizing) presenceSlideOffsetY(presence, isTargetVisible, presenceDirection, stepHeight) else 0f
+        val presenceAlpha = if (isResizing) drumGlyphAlpha(1f - presence) else 1f
+        val cellLeft = if (isResizing && alignRightOnResize) xStart + slotWidth - fullWidth else xStart
+
+        scope.drawClippedSlot(xStart, slotWidth, stepHeight, clip = isResizing) {
+            drawGlyph(
+                glyph = topGlyph,
+                color = color,
+                alpha = drumGlyphAlpha(fraction) * presenceAlpha,
+                x = cellLeft + (fullWidth - topGlyph.size.width) * 0.5f,
+                y = -fraction * stepHeight + presenceOffsetY,
+            )
+            if (fraction > PRESENCE_EPSILON) {
+                drawGlyph(
+                    glyph = bottomGlyph,
+                    color = color,
+                    alpha = drumGlyphAlpha(1f - fraction) * presenceAlpha,
+                    x = cellLeft + (fullWidth - bottomGlyph.size.width) * 0.5f,
+                    y = (1f - fraction) * stepHeight + presenceOffsetY,
+                )
+            }
+        }
+        return slotWidth
+    }
+
+    private fun fullSlotWidth(atlas: TickerGlyphAtlas, tabularFigures: Boolean, wheelPos: Float): Float {
+        if (tabularFigures) return atlas.tabularDigitWidthPx.toFloat()
+        val floorIndex = floor(wheelPos).toInt()
+        val w0 = atlas.digits[Math.floorMod(floorIndex, DRUM_RADIX)].size.width.toFloat()
+        val w1 = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)].size.width.toFloat()
+        return lerp(w0, w1, wheelPos - floorIndex)
+    }
+
+    private fun advanceWheel(
+        digit: Int,
+        direction: Int,
+        motionSpec: TickerMotionSpec,
+        scope: CoroutineScope,
+    ) {
+        val nextTarget = resolveNextDrumTarget(wheelAnim.value, targetStep, digit, direction)
+        if (nextTarget == targetStep) return
+        targetStep = nextTarget
+        scope.launch { wheelAnim.animateTo(nextTarget.toFloat(), motionSpec.wheelSpec) }
+    }
+}
+
+@Stable
+internal class StaticGlyphSlot(
+    initialGlyph: Char?,
+    private val alignRightOnResize: Boolean,
+) {
+    val presenceAnim = Animatable(if (initialGlyph != null) 1f else 0f)
+    private val flipAnim = Animatable(1f)
+    private var activeChar: Char = initialGlyph ?: '-'
+    private var previousChar: Char = activeChar
+    private var isTargetVisible: Boolean = initialGlyph != null
+    private var slideDirection: Int = 1
+
+    fun update(glyph: Char?, direction: Int, motionSpec: TickerMotionSpec, scope: CoroutineScope) {
+        val nextVisible = glyph != null
+        if (glyph != null && glyph != activeChar) {
+            if (isTargetVisible) {
+                previousChar = activeChar
+                activeChar = glyph
+                slideDirection = direction
+                scope.launch {
+                    flipAnim.snapTo(0f)
+                    flipAnim.animateTo(1f, motionSpec.wheelSpec)
+                }
+            } else {
+                activeChar = glyph
+                previousChar = glyph
+            }
+        }
+        if (nextVisible != isTargetVisible) {
+            isTargetVisible = nextVisible
+            slideDirection = direction
+            scope.launch { presenceAnim.animateTo(if (nextVisible) 1f else 0f, motionSpec.presenceSpec) }
+        }
+    }
+
+    fun measureWidthPx(atlas: TickerGlyphAtlas): Float {
+        val presence = presenceAnim.value
+        return if (presence > PRESENCE_EPSILON) atlas.symbolGlyph(activeChar).size.width * presence else 0f
+    }
+
+    fun draw(
+        scope: DrawScope,
+        atlas: TickerGlyphAtlas,
+        color: Color,
+        xStart: Float,
+        stepHeight: Float,
+    ): Float {
+        val presence = presenceAnim.value
+        if (presence <= PRESENCE_EPSILON) return 0f
+
+        val activeGlyph = atlas.symbolGlyph(activeChar)
+        val fullWidth = activeGlyph.size.width.toFloat()
+        val slotWidth = fullWidth * presence
+        val isResizing = presence < 1f - PRESENCE_EPSILON
+        val presenceOffsetY = if (isResizing) presenceSlideOffsetY(presence, isTargetVisible, slideDirection, stepHeight) else 0f
+        val presenceAlpha = if (isResizing) drumGlyphAlpha(1f - presence) else 1f
+        val cellLeft = if (isResizing && alignRightOnResize) xStart + slotWidth - fullWidth else xStart
+
+        scope.drawClippedSlot(xStart, slotWidth, stepHeight, clip = isResizing) {
+            val flip = flipAnim.value
+            if (flip < 1f - PRESENCE_EPSILON) {
+                val prevGlyph = atlas.symbolGlyph(previousChar)
+                drawGlyph(
+                    glyph = prevGlyph,
+                    color = color,
+                    alpha = drumGlyphAlpha(flip) * presenceAlpha,
+                    x = cellLeft + (fullWidth - prevGlyph.size.width) * 0.5f,
+                    y = -flip * stepHeight * slideDirection + presenceOffsetY,
+                )
+                drawGlyph(
+                    glyph = activeGlyph,
+                    color = color,
+                    alpha = drumGlyphAlpha(1f - flip) * presenceAlpha,
+                    x = cellLeft + (fullWidth - activeGlyph.size.width) * 0.5f,
+                    y = (1f - flip) * stepHeight * slideDirection + presenceOffsetY,
+                )
+            } else {
+                drawGlyph(activeGlyph, color, presenceAlpha, cellLeft, presenceOffsetY)
+            }
+        }
+        return slotWidth
+    }
+}
+
+internal class TickerGlyphAtlas(
+    val digits: Array<TextLayoutResult>,
+    private val minus: TextLayoutResult,
+    private val plus: TextLayoutResult,
+    private val dot: TextLayoutResult,
+    val tabularDigitWidthPx: Int,
+    val lineHeightPx: Int,
+    val firstBaselinePx: Int,
+) {
+    fun symbolGlyph(symbol: Char): TextLayoutResult = when (symbol) {
+        '+' -> plus
+        '.' -> dot
+        else -> minus
+    }
+}
+
+private fun buildTickerGlyphAtlas(textMeasurer: TextMeasurer, style: TextStyle): TickerGlyphAtlas {
+    val digits = Array(DRUM_RADIX) { digit ->
+        textMeasurer.measure(digit.toString(), style = style, maxLines = 1, softWrap = false)
+    }
+    return TickerGlyphAtlas(
+        digits = digits,
+        minus = textMeasurer.measure("-", style = style, maxLines = 1, softWrap = false),
+        plus = textMeasurer.measure("+", style = style, maxLines = 1, softWrap = false),
+        dot = textMeasurer.measure(".", style = style, maxLines = 1, softWrap = false),
+        tabularDigitWidthPx = digits.maxOf { it.size.width },
+        lineHeightPx = digits[0].size.height,
+        firstBaselinePx = digits[0].firstBaseline.roundToInt(),
+    )
+}
+
+/**
+ * 计算连续机械滚轮的下一次展开目标位：
+ * - 单向同向推进保留模 10 连续惯性，绝不重置到窗口边界；
+ * - 方向反转时立刻将目标模 10 折返至当前视觉位置对应侧，消除“先正转再倒转”滞后；
+ * - 超高速拖动时以 [MAX_DRUM_LEAD] 封顶剩余圈数，松手后迅速利落落位且不急刹。
+ */
+internal fun resolveNextDrumTarget(
+    visualPosition: Float,
+    currentTargetStep: Int,
+    newDigit: Int,
+    direction: Int,
+): Int {
+    val currentDigit = Math.floorMod(currentTargetStep, DRUM_RADIX)
+    if (newDigit == currentDigit) return currentTargetStep
+
+    var nextTarget = if (direction >= 0) {
+        currentTargetStep + (newDigit - currentDigit + DRUM_RADIX) % DRUM_RADIX
     } else {
-        null
-    },
-)
+        currentTargetStep - (currentDigit - newDigit + DRUM_RADIX) % DRUM_RADIX
+    }
+
+    if (direction >= 0) {
+        while (nextTarget < visualPosition - DRUM_REVERSAL_TOLERANCE) nextTarget += DRUM_RADIX
+        while (nextTarget - visualPosition > MAX_DRUM_LEAD) nextTarget -= DRUM_RADIX
+    } else {
+        while (nextTarget > visualPosition + DRUM_REVERSAL_TOLERANCE) nextTarget -= DRUM_RADIX
+        while (visualPosition - nextTarget > MAX_DRUM_LEAD) nextTarget += DRUM_RADIX
+    }
+    return nextTarget
+}
+
+/** 柱面余弦柔和衰减：数字经过视窗中心时保持高清晰度，仅在上下边缘自然隐没。 */
+internal fun drumGlyphAlpha(normalizedDistance: Float): Float =
+    cos(normalizedDistance.coerceIn(0f, 1f) * HALF_PI).coerceIn(0f, 1f)
+
+private fun presenceSlideOffsetY(
+    presence: Float,
+    isTargetVisible: Boolean,
+    slideDirection: Int,
+    stepHeight: Float,
+): Float = (if (isTargetVisible) 1f else -1f) * (1f - presence) * stepHeight * slideDirection
+
+private inline fun DrawScope.drawClippedSlot(
+    xStart: Float,
+    slotWidth: Float,
+    stepHeight: Float,
+    clip: Boolean,
+    block: DrawScope.() -> Unit,
+) {
+    if (clip) {
+        clipRect(left = xStart, top = 0f, right = xStart + slotWidth, bottom = stepHeight, block = block)
+    } else {
+        block()
+    }
+}
+
+private fun DrawScope.drawGlyph(
+    glyph: TextLayoutResult,
+    color: Color,
+    alpha: Float,
+    x: Float,
+    y: Float,
+) {
+    if (alpha <= PRESENCE_EPSILON) return
+    drawText(
+        textLayoutResult = glyph,
+        color = color.copy(alpha = color.alpha * alpha),
+        topLeft = Offset(x, y),
+    )
+}
+
+// endregion
+
+// region 4. 结构过渡、词法解析与预览
 
 private fun tickerStructureTransition(
     direction: Int,
     motionSpec: TickerMotionSpec,
 ): ContentTransform = ContentTransform(
     targetContentEnter = slideInVertically(
-        animationSpec = motionSpec.offsetSpec,
+        animationSpec = motionSpec.structureOffsetSpec,
         initialOffsetY = { (it * STRUCTURE_SLIDE_FRACTION * direction).roundToInt() },
-    ) + fadeIn(animationSpec = motionSpec.fadeSpec),
+    ) + fadeIn(animationSpec = motionSpec.structureFadeSpec),
     initialContentExit = slideOutVertically(
-        animationSpec = motionSpec.offsetSpec,
+        animationSpec = motionSpec.structureOffsetSpec,
         targetOffsetY = { (-it * STRUCTURE_SLIDE_FRACTION * direction).roundToInt() },
-    ) + fadeOut(animationSpec = motionSpec.fadeSpec),
+    ) + fadeOut(animationSpec = motionSpec.structureFadeSpec),
     sizeTransform = SizeTransform(
         clip = false,
-        sizeAnimationSpec = { _, _ -> motionSpec.sizeSpec },
+        sizeAnimationSpec = { _, _ -> motionSpec.structureSizeSpec },
     ),
 )
 
@@ -824,13 +942,24 @@ internal fun resolveTickerDirection(
     else -> lastDirection
 }
 
-private class LongHolder(var value: Long)
-private class DoubleHolder(var value: Double)
-private class NullableDoubleHolder(var value: Double?)
-private class IntHolder(var value: Int)
-private class CharHolder(var value: Char)
-private class BooleanHolder(var value: Boolean)
-private class FrameHolder(var value: TickerTextFrame)
+private class Ref<T>(var value: T)
+
+private class DirectionTracker<T>(initialValue: T) {
+    private var previousValue: T = initialValue
+    var lastDirection: Int = 1
+        private set
+
+    fun peek(currentValue: Long): Int =
+        resolveTickerDirection((previousValue as? Long) ?: currentValue, currentValue, lastDirection)
+
+    fun peek(currentValue: Double): Int =
+        resolveTickerDirection((previousValue as? Double) ?: currentValue, currentValue, lastDirection)
+
+    fun commit(currentValue: T, direction: Int?) {
+        previousValue = currentValue
+        if (direction != null) lastDirection = direction
+    }
+}
 
 // endregion
 
