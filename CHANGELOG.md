@@ -4,6 +4,43 @@ All notable changes to **Aperire** are documented in this file. Subsequent relea
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5](https://github.com/sayakaho/Aperire/compare/v0.1.4...v0.1.5) (2026-12-13)
+
+
+### Features
+
+* **category:** refine auto-rule editor UI, multi-select chips, and compiled matching ([6ff0f85](https://github.com/sayakaho/Aperire/commit/6ff0f85b1969ca8fefbe17ece2e95c77ee629d8b))
+* **designsystem:** upgrade number ticker for units, decimals, and sliders ([e2769be](https://github.com/sayakaho/Aperire/commit/e2769be00647f5d8a639cdcb119d5bba8c6908c6))
+* **transfer:** redesign summary card with speed ETA, lifecycle states, and Wi-Fi control ([2b06671](https://github.com/sayakaho/Aperire/commit/2b066719ca53d5ad558fc2f167f20acdefaf1f82))
+
+
+### Bug Fixes
+
+* **import:** derive bookshelf membership from Room fingerprints instead of completed transfer history ([2eefb38](https://github.com/sayakaho/Aperire/commit/2eefb38a2931536d24a4b38c1f8f51315c7e16fc))
+* **nightly:** auto-heal audit failures (6f21b1e) ([#24](https://github.com/sayakaho/Aperire/issues/24)) ([7ad89c4](https://github.com/sayakaho/Aperire/commit/7ad89c496710c31d14197f1a0f33e81df2017748))
+* **reader:** fix cover page turn clipping, reveal sync, and snapshot lifecycle ([a80675e](https://github.com/sayakaho/Aperire/commit/a80675e6ec7639ea7f2654edad81108aa567314c))
+* **reader:** harden TXT chapter splitting, restore first-paragraph indent, and guard WebView pool reuse ([2c76e30](https://github.com/sayakaho/Aperire/commit/2c76e30543b0091b3bbfd08fa63668031c8a8224))
+* **reader:** prevent percentage-sized SVG images from collapsing in paged mode ([eaa4358](https://github.com/sayakaho/Aperire/commit/eaa4358a0bb2fe094b7d3e60ee42ea32393241e5))
+
+
+### Performance Improvements
+
+* **import:** optimize end-to-end book scan, transfer queue, and ingestion pipeline ([7404b64](https://github.com/sayakaho/Aperire/commit/7404b643a3fe797ae3b85e1d739a64f244dab6bf))
+* **library:** eliminate idle book card animations and unify cover stage ([6f21b1e](https://github.com/sayakaho/Aperire/commit/6f21b1e161fb89d766c8f024c74c0f4c31a224af))
+* **parser:** optimize EPUB/TXT/MOBI/AZW3 parsing pipeline and unify BookSessionPool ([14827a0](https://github.com/sayakaho/Aperire/commit/14827a0f97b60ef3e0c8ede77f434e509346eb45))
+* **reader:** tighten chapter chunking limits and scope WebView compositing & cache budgets ([f9ee9e3](https://github.com/sayakaho/Aperire/commit/f9ee9e330f3813088c54d5e92d883ff416a9152f))
+
+
+### Refactoring
+
+* **build:** extract :core:data Android library module and isolate Room KSP ([d941d1c](https://github.com/sayakaho/Aperire/commit/d941d1c4db1bf4190c8c53efd4357dd9ae9032a0))
+* **build:** extract :core:designsystem module and share Compose stability config ([34c25c4](https://github.com/sayakaho/Aperire/commit/34c25c469aa5eef31ce116b0abf7b0977f5e7a0a))
+* **build:** extract :core:domain JVM module and multi-module CI foundation ([31af242](https://github.com/sayakaho/Aperire/commit/31af242ea10f7e468caccacac820fb6d3d5aa349))
+* **ci:** consolidate release helpers and Bun setup composite action ([688f2ff](https://github.com/sayakaho/Aperire/commit/688f2ffa5f1ae3761168d195f52b6a69c4b1902d))
+* **designsystem:** replace discrete ticker slots with continuous mechanical drum ([d3cd930](https://github.com/sayakaho/Aperire/commit/d3cd930d876445ebb6a291bbbedf32c4b8ea2e32))
+* **reader:** unify side-edge rail and floating capsule appearance ([77e9adf](https://github.com/sayakaho/Aperire/commit/77e9adfc7d1c4d540af624ad45d71bf7486e7d50))
+* **transfer:** generalize CloudTransfer* to Transfer* and optimize queue rendering ([673eee4](https://github.com/sayakaho/Aperire/commit/673eee44a309b9acb15d6845f8e22c00cab9b54e))
+
 ## [0.1.4](https://github.com/sayakaho/Aperire/compare/v0.1.3...v0.1.4) (2026-12-12)
 
 
