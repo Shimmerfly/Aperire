@@ -125,7 +125,6 @@ fun ReaderSearchPanel(
                     }
                     ChromePanelBadge(
                         text = statusText,
-                        animateNumbers = true
                     )
                 }
             }

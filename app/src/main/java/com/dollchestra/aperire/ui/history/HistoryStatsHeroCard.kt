@@ -47,12 +47,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
@@ -61,6 +56,7 @@ import com.dollchestra.aperire.domain.stats.WeeklyActivityBar
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBrandFlowerEmblem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -291,22 +287,21 @@ private fun HeroEditorialHeader(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val todayDurationText = formatReadingDuration(todayDurationMs)
-    val durationDisplay = remember(todayDurationText, colorScheme.onSurface, colorScheme.onSurfaceVariant) {
-        buildDurationAnnotatedString(
-            formatted = todayDurationText,
-            numberStyle = SpanStyle(
-                fontSize = 52.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1.5).sp,
-                fontFeatureSettings = "tnum",
-                color = colorScheme.onSurface
-            ),
-            unitStyle = SpanStyle(
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp,
-                color = colorScheme.onSurfaceVariant
-            )
+    val baseDisplayStyle = MaterialTheme.typography.displayLarge
+    val baseTitleStyle = MaterialTheme.typography.titleMedium
+    val numberStyle = remember(baseDisplayStyle) {
+        baseDisplayStyle.copy(
+            fontSize = 52.sp,
+            lineHeight = 56.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-1.5).sp,
+        )
+    }
+    val unitStyle = remember(baseTitleStyle) {
+        baseTitleStyle.copy(
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.sp,
         )
     }
 
@@ -321,11 +316,16 @@ private fun HeroEditorialHeader(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = durationDisplay,
-            lineHeight = 56.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        AperireTickerText(
+            text = todayDurationText,
+            numericAnchor = todayDurationMs.toDouble(),
+            style = unitStyle,
+            color = colorScheme.onSurfaceVariant,
+            numberStyle = numberStyle,
+            numberColor = colorScheme.onSurface,
+            numberFontWeight = FontWeight.Bold,
+            alignByBaseline = true,
+            label = "history_hero_today_duration_ticker",
         )
     }
 }
@@ -351,13 +351,13 @@ private fun StreakEditorialLabel(
             tint = iconColor,
             modifier = Modifier.size(12.dp)
         )
-        Text(
+        AperireTickerText(
             text = stringResource(R.string.history_hero_streak_days, streakDays),
+            numericAnchor = streakDays.toDouble(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            label = "history_hero_streak_ticker",
         )
     }
 }
@@ -433,24 +433,6 @@ private fun WeeklyBloomRhythmStrip(
                     }
                 )
             }
-        }
-    }
-}
-
-private fun buildDurationAnnotatedString(
-    formatted: String,
-    numberStyle: SpanStyle,
-    unitStyle: SpanStyle,
-): AnnotatedString = buildAnnotatedString {
-    var index = 0
-    while (index < formatted.length) {
-        val isDigitRun = formatted[index].isDigit()
-        val start = index
-        while (index < formatted.length && formatted[index].isDigit() == isDigitRun) {
-            index++
-        }
-        withStyle(if (isDigitRun) numberStyle else unitStyle) {
-            append(formatted, start, index)
         }
     }
 }

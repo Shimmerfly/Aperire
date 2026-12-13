@@ -50,7 +50,7 @@ fun ReaderBrightnessPanel(
             badges = {
                 ChromePanelBadge(
                     text = percentText,
-                    animateNumbers = true
+                    numericAnchor = if (followSystem) null else clamped.toDouble(),
                 )
             },
             trailing = {

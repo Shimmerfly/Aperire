@@ -1,11 +1,5 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +62,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
@@ -383,7 +378,7 @@ private fun StatsHeroCard(
     }
 
     val prevPeriodDurationMs = summary.previousPeriodDurationsMs[selectedPeriod] ?: 0L
-    val deltaBadge: Pair<String, Boolean>? = if (selectedPeriod != StatsPeriod.All && prevPeriodDurationMs > 0L) {
+    val deltaBadge: Pair<String, Int>? = if (selectedPeriod != StatsPeriod.All && prevPeriodDurationMs > 0L) {
         val pct = (((periodDurationMs - prevPeriodDurationMs).toDouble() / prevPeriodDurationMs.toDouble()) * 100.0)
             .roundToInt()
         val signedPct = if (pct > 0) "+$pct%" else "$pct%"
@@ -394,7 +389,7 @@ private fun StatsHeroCard(
             StatsPeriod.Year -> R.string.stats_kpi_delta_vs_prev_year
             StatsPeriod.All -> null
         }
-        deltaRes?.let { stringResource(it, signedPct) to (pct >= 0) }
+        deltaRes?.let { stringResource(it, signedPct) to pct }
     } else {
         null
     }
@@ -430,11 +425,12 @@ private fun StatsHeroCard(
                     shape = PillShape,
                     color = badgeAccent.container,
                 ) {
-                    Text(
+                    AperireTickerText(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = badgeAccent.onContainer,
+                        label = "stats_hero_period_badge_ticker",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -449,21 +445,14 @@ private fun StatsHeroCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    AnimatedContent(
-                        targetState = periodDurationMs,
-                        transitionSpec = {
-                            fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) togetherWith
-                                fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium))
-                        },
-                        label = "stats_hero_duration_anim",
-                    ) { durationMs ->
-                        Text(
-                            text = formatReadingDuration(durationMs),
-                            style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
-                        )
-                    }
+                    AperireTickerText(
+                        text = formatReadingDuration(periodDurationMs),
+                        numericAnchor = periodDurationMs.toDouble(),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface,
+                        label = "stats_hero_duration_ticker",
+                    )
 
                     Text(
                         text = benchmarkText,
@@ -486,16 +475,19 @@ private fun StatsHeroCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (deltaBadge != null) {
-                        val (deltaText, isNonNegative) = deltaBadge
+                        val (deltaText, deltaPct) = deltaBadge
+                        val isNonNegative = deltaPct >= 0
                         Surface(
                             shape = PillShape,
                             color = if (isNonNegative) badgeAccent.container else colorScheme.surfaceContainerHighest,
                         ) {
-                            Text(
+                            AperireTickerText(
                                 text = deltaText,
+                                numericAnchor = deltaPct.toDouble(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isNonNegative) badgeAccent.onContainer else colorScheme.onSurfaceVariant,
+                                label = "stats_hero_delta_ticker",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }

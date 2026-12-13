@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -18,6 +20,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -220,5 +225,161 @@ class AperireNumberTickerUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Selected 2 / 12").assertIsDisplayed()
+    }
+
+    @Test
+    fun decimalCarryWithNumericAnchor_slidesIntegerAndFractionInSameDirection() {
+        composeRule.setContent {
+            AperireTheme {
+                var value by remember { mutableDoubleStateOf(1.9) }
+                Column {
+                    AperireTickerText(
+                        text = String.format(java.util.Locale.US, "%.1f sp", value),
+                        numericAnchor = value,
+                        motion = AperireTickerMotion.Snappy,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = "Inc",
+                        modifier = Modifier.clickable { value = 2.0 },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1.9 sp").assertIsDisplayed()
+        val initialIntBounds = composeRule
+            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val initialFracBounds = composeRule
+            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Inc").performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(32L)
+
+        // 1.9 -> 2.0：整数位 '1' 与小数位 '9' 均由 numericAnchor 驱动向上滚出，'2' 与 '0' 从下滑入。
+        val exitingIntBounds = composeRule
+            .onNode(digitLeafMatcher("1"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val exitingFracBounds = composeRule
+            .onNode(digitLeafMatcher("9"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val enteringFracBounds = composeRule
+            .onNode(digitLeafMatcher("0"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(exitingIntBounds.top.value < initialIntBounds.top.value)
+        assertTrue(exitingFracBounds.top.value < initialFracBounds.top.value)
+        assertTrue(enteringFracBounds.top.value > initialFracBounds.top.value)
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2.0 sp").assertIsDisplayed()
+    }
+
+    @Test
+    fun negativeDecimalAndStructuralChange_preservesSignAndUpdatesSemantics() {
+        composeRule.setContent {
+            AperireTheme {
+                var badge by remember { mutableStateOf("Auto") }
+                var anchor by remember { mutableStateOf<Double?>(null) }
+                Column {
+                    AperireTickerText(
+                        text = badge,
+                        numericAnchor = anchor,
+                        motion = AperireTickerMotion.Snappy,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        text = "ToNegDecimal",
+                        modifier = Modifier.clickable {
+                            badge = "-0.5 sp"
+                            anchor = -0.5
+                        },
+                    )
+                    Text(
+                        text = "ToDuration",
+                        modifier = Modifier.clickable {
+                            badge = "1h 20m"
+                            anchor = 80.0
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Auto").assertIsDisplayed()
+
+        composeRule.onNodeWithText("ToNegDecimal").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("-0.5 sp").assertIsDisplayed()
+        composeRule.onNode(digitLeafMatcher("-"), useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithText("ToDuration").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1h 20m").assertIsDisplayed()
+    }
+
+    @Test
+    fun differentNumberAndUnitStyles_alignsUnitToNumberBaselineInsteadOfCenter() {
+        composeRule.setContent {
+            AperireTheme {
+                val numberStyle = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 52.sp,
+                    lineHeight = 56.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Bottom,
+                        trim = LineHeightStyle.Trim.None,
+                    ),
+                )
+                val unitStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Column {
+                    AperireTickerText(
+                        text = "45m",
+                        numericAnchor = 45.0,
+                        style = unitStyle,
+                        numberStyle = numberStyle,
+                        alignByBaseline = true,
+                    )
+                    AperireTickerText(
+                        text = "45s",
+                        numericAnchor = 45.0,
+                        style = unitStyle,
+                        numberStyle = numberStyle,
+                        alignByBaseline = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("45m").assertIsDisplayed()
+        composeRule.onNodeWithText("45s").assertIsDisplayed()
+
+        val baselineRowBounds = composeRule.onNodeWithText("45m").getUnclippedBoundsInRoot()
+        val baselineUnitBounds = composeRule
+            .onNode(digitLeafMatcher("m"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val centeredRowBounds = composeRule.onNodeWithText("45s").getUnclippedBoundsInRoot()
+        val centeredUnitBounds = composeRule
+            .onNode(digitLeafMatcher("s"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        val baselineRelativeTop = baselineUnitBounds.top.value - baselineRowBounds.top.value
+        val centeredRelativeTop = centeredUnitBounds.top.value - centeredRowBounds.top.value
+        assertTrue(
+            "Expected baseline unit ($baselineRelativeTop) lower than centered ($centeredRelativeTop)",
+            baselineRelativeTop > centeredRelativeTop + 5f,
+        )
     }
 }

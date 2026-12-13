@@ -58,7 +58,7 @@ fun ReaderAutoTurnPanel(
             badges = {
                 ChromePanelBadge(
                     text = stringResource(R.string.reader_settings_auto_turn_interval_val, previewInterval),
-                    animateNumbers = true
+                    numericAnchor = previewInterval.toDouble(),
                 )
             },
             trailing = {

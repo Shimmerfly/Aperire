@@ -364,6 +364,7 @@ private fun HueSliderRow(state: ColorPickerState) {
     SliderRowLayout(
         label = stringResource(R.string.color_picker_hue),
         badgeText = "${hue.roundToInt()}°",
+        numericAnchor = hue.toDouble(),
     ) {
         Slider(
             state = sliderState,
@@ -410,6 +411,7 @@ private fun HsvChannelSliderRow(
     SliderRowLayout(
         label = label,
         badgeText = "${(channelValue * 100).roundToInt()}%",
+        numericAnchor = channelValue.toDouble(),
     ) {
         Slider(
             state = sliderState,
@@ -427,6 +429,7 @@ private fun HsvChannelSliderRow(
 private fun SliderRowLayout(
     label: String,
     badgeText: String,
+    numericAnchor: Double,
     slider: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -445,11 +448,15 @@ private fun SliderRowLayout(
                 shape = PillShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
-                Text(
+                AperireTickerText(
                     text = badgeText,
+                    numericAnchor = numericAnchor,
+                    motion = AperireTickerMotion.Snappy,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    horizontalArrangement = Arrangement.Center,
+                    label = "color_picker_slider_ticker",
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }

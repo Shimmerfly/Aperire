@@ -207,6 +207,7 @@ fun SegmentedSliderItem(
             Spacer(modifier = Modifier.width(8.dp))
 
             SegmentedSliderValuePillCluster(
+                value = value,
                 valueBadgeText = valueBadgeText,
                 showReset = showReset,
                 enabled = enabled,
@@ -537,6 +538,7 @@ private class SliderHomingTracker(initialValue: Float) {
 /** 固定 24dp 视觉胶囊高度，并把 Header 上下 12dp 留白吸收进重置按钮点击热区以消除布局高度跳动。 */
 @Composable
 private fun SegmentedSliderValuePillCluster(
+    value: Float,
     valueBadgeText: String,
     showReset: Boolean,
     enabled: Boolean,
@@ -589,13 +591,17 @@ private fun SegmentedSliderValuePillCluster(
                 )
                 .padding(horizontal = 10.dp)
         ) {
-            Text(
+            AperireTickerText(
                 text = valueBadgeText,
+                numericAnchor = value.toDouble(),
+                motion = AperireTickerMotion.Snappy,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(
                     alpha = if (enabled) 1f else SegmentedDisabledAlpha
-                )
+                ),
+                horizontalArrangement = Arrangement.Center,
+                label = "segmented_slider_value_ticker",
             )
         }
     }

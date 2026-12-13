@@ -26,11 +26,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -43,6 +41,7 @@ import com.dollchestra.aperire.domain.library.HALF_HOUR_SLOTS_PER_DAY
 import com.dollchestra.aperire.domain.library.resolveTimeOfDay
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.history.timeOfDayPair
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -256,22 +255,22 @@ private fun PercentDisplayText(
     numberColor: Color,
     symbolColor: Color
 ) {
-    val numberStyle = MaterialTheme.typography.headlineMedium.toSpanStyle().copy(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Bold,
-        color = numberColor
-    )
-    val symbolStyle = MaterialTheme.typography.titleSmall.toSpanStyle().copy(
-        fontWeight = FontWeight.SemiBold,
-        color = symbolColor
-    )
-    val text = remember(percent, numberStyle, symbolStyle) {
-        buildAnnotatedString {
-            withStyle(numberStyle) { append(percent.toString()) }
-            withStyle(symbolStyle) { append('%') }
-        }
+    val baseHeadline = MaterialTheme.typography.headlineMedium
+    val numberStyle = remember(baseHeadline) {
+        baseHeadline.copy(fontFamily = FontFamily.Serif)
     }
-    Text(text = text)
+    AperireTickerText(
+        text = "$percent%",
+        numericAnchor = percent.toDouble(),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = symbolColor,
+        numberStyle = numberStyle,
+        numberColor = numberColor,
+        numberFontWeight = FontWeight.Bold,
+        alignByBaseline = true,
+        label = "book_detail_progress_percent_ticker",
+    )
 }
 
 @Composable

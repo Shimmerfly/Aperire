@@ -137,13 +137,15 @@ fun ReaderTtsPanel(
             title = stringResource(R.string.reader_action_read_aloud),
             badges = {
                 ChromePanelBadge(
-                    text = stringResource(R.string.reader_tts_speed_val, formatSpeechRate(previewRate))
+                    text = stringResource(R.string.reader_tts_speed_val, formatSpeechRate(previewRate)),
+                    numericAnchor = previewRate.toDouble(),
                 )
                 if (state.sleepTimerRemainingSec > 0) {
                     ChromePanelBadge(
                         text = formatTimerRemaining(state.sleepTimerRemainingSec),
+                        numericAnchor = state.sleepTimerRemainingSec.toDouble(),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             },

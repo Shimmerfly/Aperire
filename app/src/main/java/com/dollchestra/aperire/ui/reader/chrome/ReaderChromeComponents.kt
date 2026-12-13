@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -45,33 +46,25 @@ internal fun ChromePanelBadge(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
-    animateNumbers: Boolean = false,
+    numericAnchor: Double? = null,
+    motion: AperireTickerMotion = AperireTickerMotion.Snappy,
 ) {
     Surface(
         shape = PillShape,
         color = containerColor,
         modifier = modifier
     ) {
-        if (animateNumbers) {
-            AperireTickerText(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-                label = "chrome_panel_badge_ticker",
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-        } else {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-        }
+        AperireTickerText(
+            text = text,
+            numericAnchor = numericAnchor,
+            motion = motion,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            horizontalArrangement = Arrangement.Center,
+            label = "chrome_panel_badge_ticker",
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
     }
 }
 

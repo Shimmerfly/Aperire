@@ -75,6 +75,8 @@ import com.dollchestra.aperire.domain.reader.LocalWindowScrubState
 import com.dollchestra.aperire.domain.reader.MagneticDetentResult
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -590,10 +592,6 @@ private fun ProgressInfoIsland(
     val baseTextColor = if (isDark) colorScheme.onSurface else colorScheme.inverseOnSurface
     val infoIslandTextColor = if (isDragging) baseTextColor else baseTextColor.copy(alpha = INFO_ISLAND_IDLE_TEXT_ALPHA)
     val infoIslandPercentColor = if (isDark) colorScheme.primary else colorScheme.inversePrimary
-    val basePercentStyle = MaterialTheme.typography.labelSmall
-    val percentTextStyle = remember(basePercentStyle) {
-        basePercentStyle.copy(fontFeatureSettings = "tnum")
-    }
     val infoIslandScaleState = animateFloatAsState(
         targetValue = if (isDragging) 1.04f else 1.0f,
         animationSpec = MotionTokens.bouncyInteractive(),
@@ -683,11 +681,14 @@ private fun ProgressInfoIsland(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
+                    AperireTickerText(
                         text = formattedPercent,
-                        style = percentTextStyle,
+                        numericAnchor = displayProgress.toDouble(),
+                        motion = AperireTickerMotion.Snappy,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = infoIslandPercentColor
+                        color = infoIslandPercentColor,
+                        label = "progress_island_percent_ticker",
                     )
                 }
 
