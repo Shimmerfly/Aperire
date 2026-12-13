@@ -776,11 +776,6 @@ body.scroll-mode.writing-horizontal {
     overscroll-behavior-x: none !important;
 }
 
-.scroll-mode.writing-horizontal section.mr-chapter.mr-large-chapter p {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 4.5em;
-}
-
 .scroll-mode.writing-horizontal section.mr-single-illustration-chapter {
     min-height: var(--reader-viewport-height, 100vh) !important;
     display: flex !important;

@@ -1281,4 +1281,73 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         turnNextSpy.mockRestore();
         turnPrevSpy.mockRestore();
     });
+
+    it('should resync scroll pagination when active section resizes or external stylesheet loads while settled', async () => {
+        const origRO = (globalThis as any).ResizeObserver;
+        let roCallback: ((entries: Array<{ contentRect: { width: number; height: number } }>) => void) | null = null;
+        let disconnectedCount = 0;
+        let observedTarget: any = null;
+        (globalThis as any).ResizeObserver = class MockResizeObserver {
+            constructor(cb: any) {
+                roCallback = cb;
+            }
+            observe(target: any) {
+                observedTarget = target;
+            }
+            disconnect() {
+                disconnectedCount += 1;
+            }
+        };
+
+        try {
+            readerStore.update('layout', { mode: 'scroll', writingMode: 'horizontal-tb', progression: 'ltr' });
+            manager.cache.set(0, {
+                chapterIndex: 0,
+                externalCssUrls: ['https://book.epub.local/styles/chapter.css'],
+                inlineCss: '',
+                bodyClasses: [],
+                sectionHtml: '<section class="mr-chapter" id="chapter-0" data-chapter-index="0"><p>Paragraph</p></section>'
+            });
+
+            const navPromise = manager.navigate({ requestId: 34, chapterIndex: 0 });
+            await harness.flushAllRafs();
+            await navPromise;
+
+            const sec = harness.sections[0];
+            expect(observedTarget).toBe(sec);
+            // Harness viewport height resolves via docEl.getBoundingClientRect().height (100px): 2400px -> 24 pages
+            const initialProgress = harness.outboundEvents.filter((e) => e.type === 'PROGRESS_CHANGED').at(-1);
+            expect(initialProgress?.data.totalPages).toBe(24);
+
+            // Simulate initial RO observation at 2400 followed by late layout expansion to 4000px (40 pages)
+            roCallback?.([{ contentRect: { width: 400, height: 2400 } }]);
+            await harness.flushAllRafs();
+
+            harness.outboundEvents.length = 0;
+            sec.offsetHeight = 4000;
+            roCallback?.([{ contentRect: { width: 400, height: 4000 } }]);
+            await harness.flushAllRafs();
+
+            const resizedProgress = harness.outboundEvents.filter((e) => e.type === 'PROGRESS_CHANGED').at(-1);
+            expect(resizedProgress?.data.totalPages).toBe(40);
+
+            // Simulate external stylesheet load changing height to 3200px (32 pages)
+            harness.outboundEvents.length = 0;
+            sec.offsetHeight = 3200;
+            const cssLink = harness.headElements.find((el) => el.getAttribute('data-mr-chapter-css') === 'true');
+            expect(cssLink).toBeDefined();
+            const loadListeners = Array.from((cssLink as any).__getListeners('load')) as Array<() => void>;
+            loadListeners.forEach((cb) => cb());
+            await harness.flushAllRafs();
+
+            const cssProgress = harness.outboundEvents.filter((e) => e.type === 'PROGRESS_CHANGED').at(-1);
+            expect(cssProgress?.data.totalPages).toBe(32);
+
+            const beforeDestroyDisconnects = disconnectedCount;
+            manager.destroy();
+            expect(disconnectedCount).toBeGreaterThan(beforeDestroyDisconnects);
+        } finally {
+            (globalThis as any).ResizeObserver = origRO;
+        }
+    });
 });

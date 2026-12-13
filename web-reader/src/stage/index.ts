@@ -102,6 +102,9 @@ export class StageManager {
     private reanchorRafHandle: FrameHandle | null = null;
     private cleanupReanchorListeners: (() => void) | null = null;
     private unsubscribeViewportResize: (() => void) | null = null;
+    private sectionResizeObserver: ResizeObserver | null = null;
+    private observedSection: HTMLElement | null = null;
+    private observedSectionExtent = 0;
 
     private lastExternalCssKey = '';
     private lastInlineCss = '';
@@ -118,6 +121,9 @@ export class StageManager {
             window.addEventListener('scroll', this.onScrollPassive, { passive: true });
             window.addEventListener('wheel', this.onUserInteraction, { passive: true });
             window.addEventListener('keydown', this.onUserInteraction, { passive: true });
+        }
+        if (typeof document !== 'undefined' && typeof document.fonts?.addEventListener === 'function') {
+            document.fonts.addEventListener('loadingdone', this.onExternalAssetSettled);
         }
         this.unsubscribeViewportResize = subscribeViewportResize(this.onResizeDebounced);
 
@@ -375,6 +381,35 @@ export class StageManager {
         });
     };
 
+    private onExternalAssetSettled = (): void => {
+        if (!this.isStageSettled() || this.reanchorPending) return;
+        this.onResizeDebounced();
+    };
+
+    private observeActiveSectionResize(section: HTMLElement | null): void {
+        if (this.observedSection === section) return;
+        this.sectionResizeObserver?.disconnect();
+        this.observedSection = section;
+        this.observedSectionExtent = 0;
+        if (!section || typeof ResizeObserver === 'undefined') return;
+        if (!this.sectionResizeObserver) {
+            this.sectionResizeObserver = new ResizeObserver((entries) => {
+                const entry = entries[entries.length - 1];
+                if (!entry) return;
+                const nextExtent = isVerticalWriting()
+                    ? entry.contentRect.width
+                    : entry.contentRect.height;
+                if (nextExtent <= 0) return;
+                const prevExtent = this.observedSectionExtent;
+                this.observedSectionExtent = nextExtent;
+                if (prevExtent > 0 && Math.abs(nextExtent - prevExtent) <= 1) return;
+                if (!this.isStageSettled() || isPaged() || this.reanchorPending) return;
+                this.onResizeDebounced();
+            });
+        }
+        this.sectionResizeObserver.observe(section);
+    }
+
     onTypographyChanged(styleClasses?: readonly string[]): void {
         const section = this.resolveActiveSection();
         if (section && styleClasses) {
@@ -582,6 +617,7 @@ export class StageManager {
                 link.setAttribute('rel', 'stylesheet');
                 link.setAttribute('href', href);
                 link.setAttribute('data-mr-chapter-css', 'true');
+                link.addEventListener?.('load', this.onExternalAssetSettled, { once: true });
                 if (chapterStyleEl && chapterStyleEl.parentNode === document.head && typeof document.head.insertBefore === 'function') {
                     document.head.insertBefore(link, chapterStyleEl);
                 } else {
@@ -636,6 +672,7 @@ export class StageManager {
         }
 
         this.activeSection = newSection;
+        this.observeActiveSectionResize(newSection);
         return { section: newSection, bodyClasses: bundle.bodyClasses };
     }
 
@@ -1040,6 +1077,7 @@ export class StageManager {
         this.activeTtsAnchor = null;
         this.ttsHighlightTarget = null;
         this.activeSection = null;
+        this.observeActiveSectionResize(null);
         this.stageEpoch += 1;
         this.cancelPendingRafs();
         this.scrollLayout.destroy();
@@ -1077,6 +1115,13 @@ export class StageManager {
         clearSelection();
         this.unsubscribeViewportResize?.();
         this.unsubscribeViewportResize = null;
+        this.sectionResizeObserver?.disconnect();
+        this.sectionResizeObserver = null;
+        this.observedSection = null;
+        this.observedSectionExtent = 0;
+        if (typeof document !== 'undefined' && typeof document.fonts?.removeEventListener === 'function') {
+            document.fonts.removeEventListener('loadingdone', this.onExternalAssetSettled);
+        }
         if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
             window.removeEventListener('scroll', this.onScrollPassive);
             window.removeEventListener('wheel', this.onUserInteraction);

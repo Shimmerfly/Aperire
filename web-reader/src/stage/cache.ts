@@ -161,9 +161,7 @@ export class ChapterCache {
         }
         const cachedBundle = this.bundleCache.get(chapterIndex);
         const childCount = typeof section.childElementCount === 'number' ? section.childElementCount : 0;
-        const isLargeMarked = Boolean(section.classList?.contains?.('mr-large-chapter'));
         if (
-            isLargeMarked ||
             (cachedBundle && cachedBundle.sectionHtml.length > MAX_PREPARED_SECTION_CHARS) ||
             childCount > MAX_PREPARED_SECTION_CHILDREN
         ) {

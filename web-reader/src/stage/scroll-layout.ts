@@ -38,8 +38,6 @@ const LINE_BLOCK_SCAN_PADDING_PX = 36;
 const MAX_LINE_SNAP_PX = 120;
 const LINE_CUSHION_MAX_PX = 4;
 const LINEAR_BLOCK_SCAN_LIMIT = 32;
-const LARGE_CHAPTER_BLOCK_THRESHOLD = 300;
-const LARGE_CHAPTER_CLASS = 'mr-large-chapter';
 const NON_TEXT_BLOCK_TAGS = new Set(['IMG', 'SVG', 'VIDEO', 'CANVAS', 'HR']);
 
 export function alignOffsetWithLineIntervals(
@@ -399,6 +397,36 @@ export class ScrollLayout extends BaseLayoutEngine {
         this.scrollRafId = requestAnimationFrame(tick);
     }
 
+    private readLiveTotalExtent(sec: HTMLElement | null, vertical: boolean): number {
+        if (vertical) {
+            return sec
+                ? Math.max(sec.scrollWidth || 0, sec.offsetWidth || 0, document.documentElement?.scrollWidth || 0)
+                : (document.documentElement?.scrollWidth || 0);
+        }
+        return sec
+            ? Math.max(sec.offsetHeight || 0, document.documentElement?.scrollHeight || 0)
+            : (document.documentElement?.scrollHeight || 0);
+    }
+
+    override getMetrics(): LayoutMetrics {
+        if (this.isDirty) {
+            return this.measureMetrics();
+        }
+        const step = Math.max(1, this.metrics.step);
+        const liveExtent = Math.max(step, this.readLiveTotalExtent(this.currentSection, isVerticalWriting()));
+        if (Math.abs(liveExtent - this.metrics.totalExtent) > 1) {
+            const maxScroll = Math.max(0, liveExtent - step);
+            const totalPages = Math.max(1, Math.ceil((liveExtent - 2) / step));
+            this.metrics = {
+                ...this.metrics,
+                totalExtent: liveExtent,
+                maxScroll,
+                totalPages,
+            };
+        }
+        return this.metrics;
+    }
+
     measureMetrics(section?: HTMLElement): LayoutMetrics {
         const sec = section || this.currentSection;
         if (sec) {
@@ -413,13 +441,7 @@ export class ScrollLayout extends BaseLayoutEngine {
         const vertical = isVerticalWriting();
 
         const viewportExtent = vertical ? vw : vh;
-        const totalExtent = vertical
-            ? (sec
-                ? Math.max(sec.scrollWidth || 0, sec.offsetWidth || 0, document.documentElement?.scrollWidth || 0)
-                : (document.documentElement?.scrollWidth || 0))
-            : (sec
-                ? Math.max(sec.offsetHeight, document.documentElement?.scrollHeight || 0)
-                : (document.documentElement?.scrollHeight || 0));
+        const totalExtent = this.readLiveTotalExtent(sec, vertical);
         const safeTotalExtent = Math.max(viewportExtent, totalExtent);
         const maxScroll = Math.max(0, safeTotalExtent - viewportExtent);
         const totalPages = Math.max(1, Math.ceil((safeTotalExtent - 2) / viewportExtent));
@@ -445,13 +467,6 @@ export class ScrollLayout extends BaseLayoutEngine {
         entry.section.style.opacity = '1';
         syncBodyClasses(entry.newBodyClasses, LAYOUT_MANAGED_CLASSES);
         this.cachedBlocks = Array.from(entry.section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
-        if (entry.section.classList) {
-            if (this.cachedBlocks.length >= LARGE_CHAPTER_BLOCK_THRESHOLD) {
-                entry.section.classList.add(LARGE_CHAPTER_CLASS);
-            } else {
-                entry.section.classList.remove(LARGE_CHAPTER_CLASS);
-            }
-        }
         this.blocksSection = entry.section;
         this.lastVisibleBlockIndex = 0;
         this.resetSnippetCache();
@@ -483,21 +498,8 @@ export class ScrollLayout extends BaseLayoutEngine {
                 Math.max(0, this.resolveRectLogicalOffset(this.cachedBlocks[blockIndex].getBoundingClientRect(), this.readLogicalOffset(), viewportWidth))
             );
         this.scrollToLogicalOffsetInstant(clamped);
-        let settledOffset = clamped;
-        // Re-align once when large-chapter content-visibility shifts intrinsic estimates after scroll.
-        if (blockIndex > 0 && this.cachedBlocks.length >= LARGE_CHAPTER_BLOCK_THRESHOLD && !isVerticalWriting()) {
-            const refinedMax = this.measureMetrics(this.currentSection || undefined).maxScroll;
-            const refined = Math.min(
-                refinedMax,
-                Math.max(0, this.resolveRectLogicalOffset(this.cachedBlocks[blockIndex].getBoundingClientRect(), this.readLogicalOffset(), viewportWidth))
-            );
-            if (Math.abs(refined - clamped) > 4) {
-                this.scrollToLogicalOffsetInstant(refined);
-                settledOffset = refined;
-            }
-        }
         this.lastVisibleBlockIndex = blockIndex;
-        this.reportProgress(settledOffset, this.metrics.maxScroll, blockIndex, this.currentSection);
+        this.reportProgress(clamped, maxScroll, blockIndex, this.currentSection);
     }
 
     ensureRectVisible(rect: DOMRect, blockIndex: number, chapterIndex: number): void {
@@ -738,7 +740,8 @@ export class ScrollLayout extends BaseLayoutEngine {
     scrollToEnd(): void {
         this.stopSmoothScroll();
         this.clearScrollGuide();
-        this.scrollToLogicalOffsetInstant(this.getMetrics().maxScroll);
+        const { maxScroll } = this.measureMetrics(this.currentSection || undefined);
+        this.scrollToLogicalOffsetInstant(maxScroll);
     }
 
     seekInChapter(progress: number, _page: number | undefined, report: boolean): void {

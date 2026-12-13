@@ -624,3 +624,103 @@ describe('Line-Aligned Scroll Stepping & Overlap Guide Line', () => {
         }
     });
 });
+
+describe('ScrollLayout Live Extent SSOT & Large Chapter Accuracy', () => {
+    let harness: MockScrollHarness;
+    let scrollLayout: ScrollLayout;
+
+    beforeEach(() => {
+        harness = new MockScrollHarness();
+        harness.install();
+        readerStore.update('layout', { mode: 'scroll', animation: 'none', scrollStepFraction: 0.9, scrollGuideLine: false });
+        scrollLayout = new ScrollLayout();
+    });
+
+    afterEach(() => {
+        scrollLayout.destroy();
+        readerStore.update('layout', { ...DEFAULT_READER_STATE.layout });
+        harness.restore();
+    });
+
+    it('never tags large chapters with mr-large-chapter and computes exact initial pagination', () => {
+        const addedClasses: string[] = [];
+        const blocks = Array.from({ length: 450 }, () => ({
+            tagName: 'P',
+            textContent: '短段落',
+            getBoundingClientRect: () => ({ top: 0, bottom: 24, left: 0, right: 800, width: 800, height: 24 }),
+        }));
+        const mockSection = {
+            tagName: 'SECTION',
+            offsetHeight: 90000,
+            style: {},
+            classList: {
+                add: (cls: string) => addedClasses.push(cls),
+                remove: () => {},
+                contains: (cls: string) => addedClasses.includes(cls),
+            },
+            querySelectorAll: () => blocks,
+            getAttribute: () => '0',
+        } as unknown as HTMLElement;
+
+        harness.scrollHeight = 90000;
+        scrollLayout.mount({ chapterIndex: 0, section: mockSection, newBodyClasses: [] });
+        const metrics = scrollLayout.measureMetrics(mockSection);
+
+        expect(addedClasses).not.toContain('mr-large-chapter');
+        expect(metrics.totalPages).toBe(90);
+        expect(metrics.maxScroll).toBe(89000);
+    });
+
+    it('re-syncs live document extent when height changes asynchronously so bottom always reaches last page and boundary', () => {
+        let sectionHeight = 120000;
+        const mockSection = {
+            tagName: 'SECTION',
+            get offsetHeight() { return sectionHeight; },
+            style: {},
+            querySelectorAll: () => [],
+            getAttribute: () => '0',
+        } as unknown as HTMLElement;
+
+        harness.scrollHeight = 120000;
+        scrollLayout.mount({ chapterIndex: 0, section: mockSection, newBodyClasses: [] });
+        scrollLayout.measureMetrics(mockSection);
+        expect(scrollLayout.getMetrics().totalPages).toBe(120);
+
+        const reported: Array<{ percent: number; currentPage: number; totalPages: number }> = [];
+        let boundaryDir: string | null = null;
+        scrollLayout.setCallbacks({
+            onProgress: (info) => reported.push({
+                percent: info.percent,
+                currentPage: info.currentPage,
+                totalPages: info.totalPages,
+            }),
+            onBoundary: (dir) => { boundaryDir = dir; },
+        });
+
+        // Simulate real rendered height settling smaller (e.g. font swap / late CSS) without explicit markDirty()
+        sectionHeight = 90000;
+        harness.scrollHeight = 90000;
+        harness.scrollY = 89000;
+
+        scrollLayout.checkScrollState(0);
+        expect(reported[reported.length - 1]).toEqual({
+            percent: 1,
+            currentPage: 90,
+            totalPages: 90,
+        });
+
+        // Turning next at real bottom must cross chapter immediately instead of stalling against stale 120-page maxScroll
+        scrollLayout.turnNextPage({
+            currentChapterIndex: 0,
+            totalChapters: 3,
+            scrollStepFraction: 0.9,
+        });
+        expect(boundaryDir).toBe('next');
+
+        // Further height change (e.g. late image load expanding content) also updates scrollToEnd target
+        sectionHeight = 95000;
+        harness.scrollHeight = 95000;
+        scrollLayout.scrollToEnd();
+        expect(harness.scrollY).toBe(94000);
+    });
+});
