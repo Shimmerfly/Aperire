@@ -452,7 +452,7 @@ class MobiArchive private constructor(
             "css" -> rewriteKf8CssLinks(
                 String(raw, headers.active.charset), flowSlotsByIndex, ::resolveResourcePathById
             ).toByteArray(Charsets.UTF_8)
-            "svg" -> rewriteKf8SvgEmbedsAsDataUri(
+            "svg" -> rewriteKf8SvgFlow(
                 String(raw, headers.active.charset), ::resolveResourceSlotById, ::readResourceBytes
             ).toByteArray(Charsets.UTF_8)
             "xhtml", "html" -> rewriteKf8HtmlLinks(
@@ -614,6 +614,13 @@ private val KINDLE_FLOW_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 private val KINDLE_EMBED_REGEX = Regex("""kindle:embed:([0-9A-Za-z]+)(?:\?[^"'\s)]*)?""", RegexOption.IGNORE_CASE)
+private val SVG_ROOT_OPEN_TAG_REGEX = Regex("""<svg\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val SVG_VIEWBOX_ATTR_REGEX = Regex(
+    """\bviewBox\s*=\s*["']\s*[-+]?\d*\.?\d+[\s,]+[-+]?\d*\.?\d+[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)\s*["']""",
+    RegexOption.IGNORE_CASE
+)
+private val SVG_WIDTH_ATTR_REGEX = Regex("""\bwidth\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+private val SVG_HEIGHT_ATTR_REGEX = Regex("""\bheight\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
 private val KINDLE_POS_REGEX = Regex("""kindle:pos:fid:([0-9A-Za-z]+):off:([0-9A-Za-z]+)""", RegexOption.IGNORE_CASE)
 private val MBP_PAGEBREAK_REGEX = Regex("""<mbp:pagebreak\b[^>]*/?>""", RegexOption.IGNORE_CASE)
 private val MOBI6_HEAD_REGEX = Regex("""<head\b[^>]*>[\s\S]*?</head>""", RegexOption.IGNORE_CASE)
@@ -914,23 +921,62 @@ private fun rewriteKf8CssLinks(
     }
 }
 
-private fun rewriteKf8SvgEmbedsAsDataUri(
+private fun rewriteKf8SvgFlow(
     svg: String,
     resolveSlot: (Int) -> ResourceSlot?,
     readSlotBytes: (ResourceSlot) -> ByteArray
 ): String {
-    if (!svg.contains("kindle:embed:", ignoreCase = true)) return svg
-    return KINDLE_EMBED_REGEX.replace(svg) { match ->
-        val slot = parseKindleBase32(match.groupValues[1])?.let(resolveSlot)
-        if (slot != null) {
-            val bytes = runCatching { readSlotBytes(slot) }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
-                val mime = mimeForExtension(slot.path.substringAfterLast('.', ""))
-                return@replace "data:$mime;base64,${Base64.getEncoder().encodeToString(bytes)}"
+    val withDataUris = if (svg.contains("kindle:embed:", ignoreCase = true)) {
+        KINDLE_EMBED_REGEX.replace(svg) { match ->
+            val slot = parseKindleBase32(match.groupValues[1])?.let(resolveSlot)
+            if (slot != null) {
+                val bytes = runCatching { readSlotBytes(slot) }.getOrNull()
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val mime = mimeForExtension(slot.path.substringAfterLast('.', ""))
+                    return@replace "data:$mime;base64,${Base64.getEncoder().encodeToString(bytes)}"
+                }
             }
+            match.value
         }
-        match.value
+    } else {
+        svg
     }
+    return normalizeSvgIntrinsicDimensions(withDataUris)
+}
+
+/**
+ * KindleGen emits percentage-sized (`width="100%" height="100%"`) or dimensionless `<svg>`
+ * wrappers around full-page raster images, which have no CSS intrinsic size and collapse inside
+ * flex containers when book stylesheets reset `img { width: auto; height: auto }`.
+ */
+private fun normalizeSvgIntrinsicDimensions(svg: String): String {
+    val rootMatch = SVG_ROOT_OPEN_TAG_REGEX.find(svg) ?: return svg
+    val rootTag = rootMatch.value
+    val viewBoxMatch = SVG_VIEWBOX_ATTR_REGEX.find(rootTag) ?: return svg
+    val vbWidth = viewBoxMatch.groupValues[1]
+    val vbHeight = viewBoxMatch.groupValues[2]
+    if ((vbWidth.toDoubleOrNull() ?: 0.0) <= 0.0 || (vbHeight.toDoubleOrNull() ?: 0.0) <= 0.0) {
+        return svg
+    }
+
+    var updatedTag = normalizeSvgAxisAttr(rootTag, SVG_WIDTH_ATTR_REGEX, "width", vbWidth)
+    updatedTag = normalizeSvgAxisAttr(updatedTag, SVG_HEIGHT_ATTR_REGEX, "height", vbHeight)
+    if (updatedTag == rootTag) return svg
+    return svg.replaceRange(rootMatch.range, updatedTag)
+}
+
+private fun normalizeSvgAxisAttr(tag: String, regex: Regex, attrName: String, fallbackValue: String): String {
+    val match = regex.find(tag)
+    if (match != null) {
+        val current = match.groupValues[1].trim()
+        return if (current.isEmpty() || current.endsWith("%")) {
+            tag.replaceRange(match.range, """$attrName="$fallbackValue"""")
+        } else {
+            tag
+        }
+    }
+    val closeIdx = if (tag.endsWith("/>")) tag.length - 2 else tag.length - 1
+    return tag.substring(0, closeIdx) + """ $attrName="$fallbackValue"""" + tag.substring(closeIdx)
 }
 
 private fun rewriteMobi6Html(

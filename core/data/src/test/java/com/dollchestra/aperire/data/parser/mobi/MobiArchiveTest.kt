@@ -456,13 +456,34 @@ class MobiArchiveTest {
     }
 
     @Test
-    fun `rewrites KF8 SVG image flows to svg path with base64 embedded image data uri`() {
-        val html = "<html><body><img src=\"kindle:flow:0001?mime=image/svg+xml\"/></body></html>"
-        val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><image xlink:href=\"kindle:embed:0001\"/></svg>"
+    fun `rewrites KF8 SVG image flows with data uri and normalizes viewBox intrinsic dimensions`() {
+        val html = "<html><body>" +
+            "<img src=\"kindle:flow:0001?mime=image/svg+xml\"/>" +
+            "<img src=\"kindle:flow:0002?mime=image/svg+xml\"/>" +
+            "<img src=\"kindle:flow:0003?mime=image/svg+xml\"/>" +
+            "</body></html>"
+        val svgNoDims = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">" +
+            "<image xlink:href=\"kindle:embed:0001\"/></svg>"
+        val svgPercent = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\" height=\"100%\" " +
+            "viewBox=\"0 0 1443 2048\"><image width=\"1443\" height=\"2048\" xlink:href=\"kindle:embed:0001\"/></svg>"
+        val svgExplicit = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"480\" " +
+            "viewBox=\"0 0 1280 960\"><image xlink:href=\"kindle:embed:0001\"/></svg>"
         val htmlBytes = html.toByteArray(Charsets.UTF_8)
-        val svgBytes = svg.toByteArray(Charsets.UTF_8)
-        val stream = htmlBytes + svgBytes
-        val fdst = buildFdstRecord(listOf(0 to htmlBytes.size, htmlBytes.size to stream.size))
+        val svg1Bytes = svgNoDims.toByteArray(Charsets.UTF_8)
+        val svg2Bytes = svgPercent.toByteArray(Charsets.UTF_8)
+        val svg3Bytes = svgExplicit.toByteArray(Charsets.UTF_8)
+        val s1Start = htmlBytes.size
+        val s2Start = s1Start + svg1Bytes.size
+        val s3Start = s2Start + svg2Bytes.size
+        val stream = htmlBytes + svg1Bytes + svg2Bytes + svg3Bytes
+        val fdst = buildFdstRecord(
+            listOf(
+                0 to s1Start,
+                s1Start to s2Start,
+                s2Start to s3Start,
+                s3Start to stream.size
+            )
+        )
 
         val record0 = buildMobiHeaderRecord(
             fileVersion = 8,
@@ -471,7 +492,7 @@ class MobiArchiveTest {
             textRecordCount = 1,
             firstImageIndex = 2,
             fdstIndex = 3,
-            fdstCount = 2,
+            fdstCount = 4,
             fullName = "SVG Flow Book"
         )
         val pdb = buildPdb("svg_flow", listOf(record0, stream, minimalPngBytes(), fdst))
@@ -480,9 +501,21 @@ class MobiArchiveTest {
             val ch0 = archive.readText("text/part0000.xhtml")
             assertTrue(ch0.contains("""src="../flows/flow0001.svg""""))
             assertTrue(archive.hasEntry("flows/flow0001.svg"))
-            val svgOut = archive.readText("flows/flow0001.svg")
-            assertTrue(svgOut.contains("data:image/png;base64,"))
-            assertFalse(svgOut.contains("kindle:embed:"))
+
+            val svg1Out = archive.readText("flows/flow0001.svg")
+            assertTrue(svg1Out.contains("data:image/png;base64,"))
+            assertFalse(svg1Out.contains("kindle:embed:"))
+            assertTrue(svg1Out.contains("""width="100""""))
+            assertTrue(svg1Out.contains("""height="100""""))
+
+            val svg2Out = archive.readText("flows/flow0002.svg")
+            assertTrue(svg2Out.contains("""width="1443""""))
+            assertTrue(svg2Out.contains("""height="2048""""))
+            assertFalse(svg2Out.contains("100%"))
+
+            val svg3Out = archive.readText("flows/flow0003.svg")
+            assertTrue(svg3Out.contains("""width="640""""))
+            assertTrue(svg3Out.contains("""height="480""""))
         }
     }
 

@@ -725,7 +725,7 @@ body.paged-mode {
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
-    align-items: center !important;
+    align-items: stretch !important;
     gap: 10px !important;
     box-sizing: border-box !important;
     break-inside: avoid !important;
@@ -736,13 +736,19 @@ body.paged-mode {
 .paged-mode .mr-multi-image-page .mr-image-container {
     flex: 0 1 auto !important;
     min-height: 0 !important;
+    width: 100% !important;
     height: auto !important;
     max-height: 100% !important;
-    display: flex !important;
-    justify-content: center !important;
-    align-items: center !important;
+    display: block !important;
     margin: 0 !important;
     padding: 0 !important;
+}
+
+/* Percentage-sized external SVGs have no intrinsic pixel size and collapse in flex containers
+   when book stylesheets reset img { width: auto; height: auto }. */
+.paged-mode :is(.mr-image-container, section.mr-single-illustration-chapter) img[src$=".svg" i] {
+    width: 100% !important;
+    height: auto !important;
 }
 
 /* --- Continuous Scroll Mode: Horizontal Writing (Vertical Y-Axis Scroll) --- */
