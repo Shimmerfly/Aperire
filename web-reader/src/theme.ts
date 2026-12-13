@@ -26,9 +26,8 @@ export function applyPaletteToDom(palette: PaletteState): void {
 
     if (document.body) {
         document.body.classList?.toggle?.('dark-mode', isDark);
-        if (typeof document.body.style?.setProperty === 'function') {
-            if (palette.bgHex) document.body.style.setProperty('background-color', palette.bgHex, 'important');
-            if (palette.fgHex) document.body.style.setProperty('color', palette.fgHex, 'important');
+        if (typeof document.body.style?.setProperty === 'function' && palette.fgHex) {
+            document.body.style.setProperty('color', palette.fgHex, 'important');
         }
     }
 }

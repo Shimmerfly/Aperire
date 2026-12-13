@@ -85,7 +85,7 @@
     html {
         margin: 0;
         padding: 0;
-        background-color: var(--reader-bg);
+        background-color: transparent;
         color: var(--reader-fg);
         -webkit-text-size-adjust: 100%;
     }
@@ -93,7 +93,7 @@
     body {
         margin: 0;
         padding: 0;
-        background-color: var(--reader-bg);
+        background-color: transparent;
         color: var(--reader-fg);
         font-size: var(--reader-font-size);
         line-height: var(--reader-line-height);
@@ -600,9 +600,10 @@ section.mr-chapter {
     font-size: var(--reader-font-size) !important;
 }
 
-/* Suppress WebView scrollbars & native overscroll glow in all modes */
+/* Paper background is owned by native ReaderBackgroundLayer so WebView and margins stay frame-locked */
 html,
 body {
+    background-color: transparent !important;
     overscroll-behavior: none !important;
     scrollbar-width: none !important;
 }

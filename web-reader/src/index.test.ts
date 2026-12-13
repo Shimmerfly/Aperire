@@ -1023,7 +1023,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
         );
     });
 
-    it('should keep shell background transparent during bootstrap until APPLY_PALETTE arrives', () => {
+    it('should keep shell root and body background transparent while updating CSS palette tokens on APPLY_PALETTE', () => {
         bootstrap();
 
         const rootStyle = (globalThis as any).document.documentElement.style;
@@ -1039,7 +1039,9 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             isDark: true
         });
         expect(rootStyle.getPropertyValue('--reader-bg')).toBe('#000000');
-        expect(bodyStyle.getPropertyValue('background-color')).toBe('#000000');
+        expect(rootStyle.getPropertyValue('--reader-fg')).toBe('#ADADAD');
+        expect(bodyStyle.getPropertyValue('background-color')).toBe('');
+        expect(bodyStyle.getPropertyValue('color')).toBe('#ADADAD');
         expect(rootStyle.getPropertyValue('color-scheme')).toBe('dark');
         expect((globalThis as any).document.documentElement.classList.contains('dark-mode')).toBe(true);
     });

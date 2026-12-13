@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -859,18 +858,13 @@ private fun ReaderBackgroundLayer(
     isCoverChapter: Boolean,
     coverBackdropAlphaProvider: () -> Float
 ) {
-    val animatedBgColor = animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = tween(300),
-        label = "reader_bg"
-    )
     Spacer(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
                 alpha = if (isCoverChapter) coverBackdropAlphaProvider().coerceIn(0f, 1f) else 1f
             }
-            .drawBehind { drawRect(animatedBgColor.value) }
+            .drawBehind { drawRect(targetColor) }
     )
 }
 

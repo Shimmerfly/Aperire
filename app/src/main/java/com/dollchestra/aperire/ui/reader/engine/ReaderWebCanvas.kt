@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -279,7 +280,7 @@ fun ReaderWebCanvas(
         onDispose { assetProvider.close() }
     }
 
-    LaunchedEffect(controller, settings, resolvedLayout, bgHex, fgHex, readingColors.isDark) {
+    SideEffect {
         controller.dispatchSettings(
             settings = settings,
             bgHex = bgHex,

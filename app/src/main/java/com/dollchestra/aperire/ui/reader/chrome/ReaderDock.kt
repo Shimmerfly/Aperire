@@ -6,10 +6,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -804,19 +802,16 @@ private fun ActionPanelPageIndicator(
     ) {
         repeat(pageCount) { index ->
             val isSelected = index == currentPage
-            val width by animateDpAsState(
-                targetValue = if (isSelected) 18.dp else 6.dp,
+            val selectedProgress by animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0f,
                 animationSpec = MotionTokens.snappyToggle(),
-                label = "more_actions_dot_width"
+                label = "more_actions_dot_progress"
             )
-            val color by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
-                },
-                animationSpec = MotionTokens.smoothPlacement(),
-                label = "more_actions_dot_color"
+            val width = lerp(6f, 18f, selectedProgress).dp
+            val color = lerpColor(
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f),
+                MaterialTheme.colorScheme.primary,
+                selectedProgress
             )
             Box(
                 modifier = Modifier
@@ -893,11 +888,7 @@ private fun ActionPanelCard(
         animationSpec = MotionTokens.snappyToggle(),
         label = "action_tile_active_progress"
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (isActive) activePalette.content else inactivePalette.content,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "action_tile_content"
-    )
+    val contentColor = lerpColor(inactivePalette.content, activePalette.content, activeProgressState.value)
     val clipShape = if (isActive) PillShape else DockTokens.CardShape
 
     Row(
@@ -979,15 +970,20 @@ private fun DockActionButton(
     var tapTick by remember { mutableIntStateOf(0) }
     val isHighlighted = action.isItemActive() && action.enabled
 
-    val iconColor by animateColorAsState(
-        targetValue = when {
-            !action.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-            isHighlighted -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
+    val highlightProgress by animateFloatAsState(
+        targetValue = if (isHighlighted) 1f else 0f,
         animationSpec = MotionTokens.smoothPlacement(),
-        label = "dock_action_icon_color"
+        label = "dock_action_icon_highlight"
     )
+    val iconColor = if (!action.enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    } else {
+        lerpColor(
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.primary,
+            highlightProgress
+        )
+    }
 
     IconButton(
         enabled = action.enabled,
@@ -1236,10 +1232,15 @@ private fun MoreActionButton(
         animationSpec = MotionTokens.SnappyNoBounceFloat,
         label = "more_action_press_scale"
     )
-    val iconColor by animateColorAsState(
-        targetValue = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    val openProgress by animateFloatAsState(
+        targetValue = if (isOpen) 1f else 0f,
         animationSpec = MotionTokens.smoothPlacement(),
-        label = "more_action_icon_color"
+        label = "more_action_icon_open"
+    )
+    val iconColor = lerpColor(
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.colorScheme.primary,
+        openProgress
     )
     val spinDeg = if (isOpen) -DockTokens.ICON_MORE_SPIN_DEG else DockTokens.ICON_MORE_SPIN_DEG
 
