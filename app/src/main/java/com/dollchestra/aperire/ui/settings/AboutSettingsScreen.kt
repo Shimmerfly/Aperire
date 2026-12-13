@@ -115,8 +115,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.isDark
 private object AboutSettingsDefaults {
     const val TAG = "AboutSettingsScreen"
     const val GITHUB_REPO_HANDLE = "sayakaho/Aperire"
-    const val LICENSE_BADGE_LABEL = "GPL-3.0"
-    val SUPPORTED_FORMATS = listOf("EPUB", "MOBI", "AZW3", "TXT")
 
     const val HERO_WATERMARK_INITIAL_DEG = -14f
     const val HERO_WATERMARK_SCROLL_ROTATION_FACTOR = 0.03f
@@ -659,36 +657,25 @@ private fun AboutBrandHeroCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        AboutVersionCopyPill(
-                            fullVersionText = fullVersionText,
-                            onCopyVersion = onCopyVersion,
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AboutVersionCopyPill(
+                                fullVersionText = fullVersionText,
+                                onCopyVersion = onCopyVersion,
+                            )
+                            if (isNightlyBuild) {
+                                AboutMetaChip(
+                                    label = stringResource(R.string.about_update_channel_nightly),
+                                )
+                            }
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    AboutSettingsDefaults.SUPPORTED_FORMATS.forEach { format ->
-                        AboutMetaChip(label = format)
-                    }
-                    AboutMetaChip(
-                        label = AboutSettingsDefaults.LICENSE_BADGE_LABEL,
-                        emphasized = true,
-                    )
-                    if (isNightlyBuild) {
-                        AboutMetaChip(
-                            label = stringResource(R.string.about_update_channel_nightly),
-                            emphasized = true,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
 
                 footerSlot()
             }
@@ -981,7 +968,6 @@ private fun AboutUpdateChannelListItem(
             trailingContent = {
                 AboutMetaChip(
                     label = stringResource(R.string.about_update_channel_nightly),
-                    emphasized = true,
                 )
             },
         )
@@ -1177,24 +1163,12 @@ private fun Modifier.pressScale(
 private fun AboutMetaChip(
     label: String,
     modifier: Modifier = Modifier,
-    emphasized: Boolean = false,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val containerColor = if (emphasized) {
-        colorScheme.tertiaryContainer.copy(alpha = if (colorScheme.isDark) 0.55f else 0.72f)
-    } else {
-        colorScheme.surfaceContainerHigh.copy(alpha = if (colorScheme.isDark) 0.72f else 0.8f)
-    }
-    val contentColor = if (emphasized) {
-        colorScheme.onTertiaryContainer
-    } else {
-        colorScheme.onSurfaceVariant
-    }
-
     Surface(
         shape = PillShape,
-        color = containerColor,
-        contentColor = contentColor,
+        color = colorScheme.tertiaryContainer.copy(alpha = if (colorScheme.isDark) 0.55f else 0.72f),
+        contentColor = colorScheme.onTertiaryContainer,
         modifier = modifier,
     ) {
         Text(
