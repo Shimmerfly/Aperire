@@ -131,7 +131,7 @@ class ReadingSettingsStore(context: Context) {
         // 语音朗读 (TTS)
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
-        val TTS_ENGINE_PACKAGE = stringPreferencesKey("tts_engine_package")
+        val TTS_ENGINE_ID = stringPreferencesKey("tts_engine_id")
         val TTS_VOICE_ID = stringPreferencesKey("tts_voice_id")
         val TTS_AUTO_FOLLOW = booleanPreferencesKey("tts_auto_follow")
 
@@ -408,7 +408,7 @@ class ReadingSettingsStore(context: Context) {
                     .coerceIn(ReadingSettings.MIN_TTS_SPEECH_RATE, ReadingSettings.MAX_TTS_SPEECH_RATE),
                 ttsPitch = (preferences[Keys.TTS_PITCH] ?: default.ttsPitch)
                     .coerceIn(ReadingSettings.MIN_TTS_PITCH, ReadingSettings.MAX_TTS_PITCH),
-                ttsEnginePackage = preferences[Keys.TTS_ENGINE_PACKAGE] ?: default.ttsEnginePackage,
+                ttsEngineId = preferences[Keys.TTS_ENGINE_ID] ?: default.ttsEngineId,
                 ttsVoiceId = preferences[Keys.TTS_VOICE_ID] ?: default.ttsVoiceId,
                 ttsAutoFollow = preferences[Keys.TTS_AUTO_FOLLOW] ?: default.ttsAutoFollow,
                 volumeKeyTurn = preferences[Keys.VOLUME_KEY_TURN] ?: default.volumeKeyTurn,
@@ -592,7 +592,7 @@ class ReadingSettingsStore(context: Context) {
             ReadingSettings.MIN_TTS_PITCH,
             ReadingSettings.MAX_TTS_PITCH
         )
-        this[Keys.TTS_ENGINE_PACKAGE] = settings.ttsEnginePackage
+        this[Keys.TTS_ENGINE_ID] = settings.ttsEngineId
         this[Keys.TTS_VOICE_ID] = settings.ttsVoiceId
         this[Keys.TTS_AUTO_FOLLOW] = settings.ttsAutoFollow
         this[Keys.VOLUME_KEY_TURN] = settings.volumeKeyTurn
@@ -1278,7 +1278,7 @@ class ReadingSettingsStore(context: Context) {
         pitch.coerceIn(ReadingSettings.MIN_TTS_PITCH, ReadingSettings.MAX_TTS_PITCH)
     )
 
-    suspend fun updateTtsEnginePackage(enginePackage: String) = updateKey(Keys.TTS_ENGINE_PACKAGE, enginePackage)
+    suspend fun updateTtsEngineId(engineId: String) = updateKey(Keys.TTS_ENGINE_ID, engineId)
 
     suspend fun updateTtsVoiceId(voiceId: String) = updateKey(Keys.TTS_VOICE_ID, voiceId)
 

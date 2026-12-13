@@ -341,9 +341,11 @@ fun ReaderWebCanvas(
 
     val ttsHighlight = state.ttsHighlight
     val ttsAutoFollow = state.ttsAutoFollow
+    var hasDispatchedTtsHighlight by remember(controller) { mutableStateOf(false) }
     LaunchedEffect(controller, ttsHighlight, ttsAutoFollow, isLifecycleStarted) {
         if (!isLifecycleStarted) return@LaunchedEffect
         if (ttsHighlight != null) {
+            hasDispatchedTtsHighlight = true
             controller.setTtsHighlight(
                 chapterIndex = ttsHighlight.chapterIndex,
                 blockIndex = ttsHighlight.blockIndex,
@@ -351,7 +353,8 @@ fun ReaderWebCanvas(
                 endOffset = ttsHighlight.endOffset,
                 autoScroll = ttsAutoFollow,
             )
-        } else {
+        } else if (hasDispatchedTtsHighlight) {
+            hasDispatchedTtsHighlight = false
             controller.setTtsHighlight(-1, -1, 0, 0, false)
         }
     }

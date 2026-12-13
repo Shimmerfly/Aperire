@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 
 /**
@@ -62,15 +63,28 @@ class TtsPlaybackService : Service() {
         noisyReceiverRegistered = true
 
         stateObserverJob = serviceScope.launch {
-            controller.state.collect { state ->
-                if (!state.isActive) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                } else {
-                    syncMediaSession(state)
-                    postForegroundNotification(state)
+            controller.state
+                .distinctUntilChangedBy { state ->
+                    NotificationRenderKey(
+                        isActive = state.isActive,
+                        status = state.status,
+                        bookId = state.bookId,
+                        bookTitle = state.bookTitle,
+                        chapterTitle = state.chapterTitle,
+                        segmentId = state.currentSegment?.id,
+                        segmentText = state.currentSegment?.text,
+                        speechRate = state.speechRate
+                    )
                 }
-            }
+                .collect { state ->
+                    if (!state.isActive) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    } else {
+                        syncMediaSession(state)
+                        postForegroundNotification(state)
+                    }
+                }
         }
     }
 
@@ -282,6 +296,17 @@ class TtsPlaybackService : Service() {
         }
         notificationManager.createNotificationChannel(channel)
     }
+
+    private data class NotificationRenderKey(
+        val isActive: Boolean,
+        val status: TtsPlaybackStatus,
+        val bookId: Long?,
+        val bookTitle: String,
+        val chapterTitle: String,
+        val segmentId: String?,
+        val segmentText: String?,
+        val speechRate: Float
+    )
 
     companion object {
         private const val TAG = "TtsPlaybackService"

@@ -510,7 +510,7 @@ data class ReadingSettings(
 
     val ttsSpeechRate: Float = DEFAULT_TTS_SPEECH_RATE,
     val ttsPitch: Float = DEFAULT_TTS_PITCH,
-    val ttsEnginePackage: String = "",
+    val ttsEngineId: String = "",
     val ttsVoiceId: String = "",
     val ttsAutoFollow: Boolean = true,
 

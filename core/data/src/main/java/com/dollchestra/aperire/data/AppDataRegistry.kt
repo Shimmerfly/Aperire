@@ -40,6 +40,7 @@ import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.repository.UserAvatarRepository
 import com.dollchestra.aperire.data.storage.LocalAutoBackupManager
 import com.dollchestra.aperire.data.storage.StorageInspector
+import com.dollchestra.aperire.data.tts.TtsBackendRegistry
 import com.dollchestra.aperire.data.tts.TtsPlaybackController
 
 import com.dollchestra.aperire.domain.system.CloudServiceType
@@ -217,11 +218,15 @@ object AppDataRegistry {
         val coverSearchService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             CoverSearchService(sharedOkHttpClient)
         }
+        val ttsBackendRegistry by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            TtsBackendRegistry(context)
+        }
         val ttsPlaybackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             TtsPlaybackController(
                 context = context,
                 bookRepository = bookRepository,
                 settingsStore = readingSettingsStore,
+                backendCatalog = ttsBackendRegistry,
                 onServiceStateChanged = { active -> config.onTtsServiceStateChanged(context, active) },
             )
         }
@@ -368,6 +373,8 @@ object AppDataRegistry {
     fun appUpdateManager(context: Context): AppUpdateManager = holder(context).appUpdateManager
 
     fun coverSearchService(context: Context): CoverSearchService = holder(context).coverSearchService
+
+    fun ttsBackendRegistry(context: Context): TtsBackendRegistry = holder(context).ttsBackendRegistry
 
     fun ttsPlaybackController(context: Context): TtsPlaybackController = holder(context).ttsPlaybackController
 

@@ -712,6 +712,7 @@ fun ReaderScreen(
                     uiState = uiState,
                     settings = settings,
                     ttsState = ttsState,
+                    ttsSleepTimerRemainingSec = viewModel.ttsSleepTimerRemainingSec,
                     isCurrentBookTtsActive = isCurrentBookTtsActive,
                     activeTtsHighlight = activeTtsHighlight,
                     searchState = activeSearchHighlights,
@@ -1209,6 +1210,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     uiState: ReaderUiState,
     settings: ReadingSettings,
     ttsState: TtsPlaybackState,
+    ttsSleepTimerRemainingSec: StateFlow<Int>,
     isCurrentBookTtsActive: Boolean,
     activeTtsHighlight: TtsHighlightTarget?,
     searchState: BookSearchState,
@@ -1234,13 +1236,6 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     val bookmarks by bookmarksFlow.collectAsState()
     val isCurrentBookmarked = remember(bookmarks, uiState.currentChapterIndex, uiState.currentCharOffset) {
         bookmarks.any { it.matchesOffset(uiState.currentChapterIndex, uiState.currentCharOffset) }
-    }
-
-    val latestEnsureTtsCatalog by rememberUpdatedState(actions.onEnsureTtsCatalogLoaded)
-    LaunchedEffect(isControlsVisible, settings.dockActionOrder) {
-        if (isControlsVisible && ReaderDockAction.ReadAloud in settings.dockActionOrder) {
-            latestEnsureTtsCatalog()
-        }
     }
 
     val dockActions = remember(
@@ -1346,6 +1341,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 uiState = uiState,
                 settings = settings,
                 ttsState = ttsState,
+                ttsSleepTimerRemainingSec = ttsSleepTimerRemainingSec,
                 isCurrentBookTtsActive = isCurrentBookTtsActive,
                 activeTtsHighlight = activeTtsHighlight,
                 searchState = searchState,
@@ -1376,6 +1372,7 @@ private fun ReaderDockActionConfigContent(
     uiState: ReaderUiState,
     settings: ReadingSettings,
     ttsState: TtsPlaybackState,
+    ttsSleepTimerRemainingSec: StateFlow<Int>,
     isCurrentBookTtsActive: Boolean,
     activeTtsHighlight: TtsHighlightTarget?,
     searchState: BookSearchState,
@@ -1396,6 +1393,7 @@ private fun ReaderDockActionConfigContent(
         )
         ReaderDockAction.ReadAloud -> ReaderTtsPanel(
             state = ttsState,
+            sleepTimerRemainingFlow = ttsSleepTimerRemainingSec,
             isCurrentBookActive = isCurrentBookTtsActive,
             onEnsureCatalogLoaded = actions.onEnsureTtsCatalogLoaded,
             onTogglePlayPause = actions.onToggleTtsPlayPause,

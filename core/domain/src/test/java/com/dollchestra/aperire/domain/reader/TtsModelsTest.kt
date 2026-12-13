@@ -39,11 +39,40 @@ class TtsModelsTest {
     }
 
     @Test
-    fun splitChapterBlocks_breaksLongUnpunctuatedSentenceWithinMaxChars() {
-        val longClause = "这是一个非常长的句子，".repeat(30)
-        val segments = TtsSegmentSplitter.splitChapterBlocks(0, listOf(longClause))
-        assertTrue(segments.size > 1)
-        assertTrue(segments.all { it.text.length <= TtsSegmentSplitter.MAX_SEGMENT_CHARS })
+    fun splitChapterBlocks_breaksLongUnpunctuatedSentenceWithinCustomMaxChars() {
+        val longClause = "这是一个非常长的句子，".repeat(50)
+        val systemSegments = TtsSegmentSplitter.splitChapterBlocks(
+            chapterIndex = 0,
+            blocks = listOf(longClause),
+            maxSegmentChars = TtsSegmentSplitter.DEFAULT_MAX_SEGMENT_CHARS
+        )
+        val neuralSegments = TtsSegmentSplitter.splitChapterBlocks(
+            chapterIndex = 0,
+            blocks = listOf(longClause),
+            maxSegmentChars = TtsSegmentSplitter.NEURAL_MAX_SEGMENT_CHARS
+        )
+
+        assertTrue(systemSegments.size > neuralSegments.size)
+        assertTrue(systemSegments.all { it.text.length <= TtsSegmentSplitter.DEFAULT_MAX_SEGMENT_CHARS })
+        assertTrue(neuralSegments.all { it.text.length <= TtsSegmentSplitter.NEURAL_MAX_SEGMENT_CHARS })
+    }
+
+    @Test
+    fun splitChapterBlocks_preservesHighlightOffsetsWhenPreprocessed() {
+        val block = "主角(しゅじんこう)说：“出发吧！”"
+        val stripParens = TtsTextPreprocessor { raw -> raw.replace(Regex("\\([^)]*\\)"), "") }
+
+        val segments = TtsSegmentSplitter.splitChapterBlocks(
+            chapterIndex = 1,
+            blocks = listOf(block),
+            preprocessor = stripParens
+        )
+
+        assertEquals(1, segments.size)
+        val seg = segments[0]
+        assertEquals(block, seg.text)
+        assertEquals(block, block.substring(seg.startOffset, seg.endOffset))
+        assertEquals("主角说：“出发吧！”", seg.spokenText)
     }
 
     @Test

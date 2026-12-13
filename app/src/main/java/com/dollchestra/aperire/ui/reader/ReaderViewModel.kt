@@ -289,6 +289,9 @@ class ReaderViewModel(
     val ttsState: StateFlow<TtsPlaybackState> =
         ttsController?.state ?: MutableStateFlow(TtsPlaybackState.IDLE)
 
+    val ttsSleepTimerRemainingSec: StateFlow<Int> =
+        ttsController?.sleepTimerRemainingSec ?: MutableStateFlow(0)
+
     private var saveProgressJob: Job? = null
     private var searchJob: Job? = null
     private var loadBookJob: Job? = null
@@ -1014,7 +1017,7 @@ class ReaderViewModel(
 
     fun updateTtsSpeechRate(rate: Float) { ttsController?.updateSpeechRate(rate) }
 
-    fun selectTtsEngine(enginePackage: String) { ttsController?.selectEngine(enginePackage) }
+    fun selectTtsEngine(engineId: String) { ttsController?.selectEngine(engineId) }
 
     fun selectTtsVoice(voiceId: String) { ttsController?.selectVoice(voiceId) }
 

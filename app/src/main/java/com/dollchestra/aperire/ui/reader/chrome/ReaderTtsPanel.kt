@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import java.util.Locale
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 private val TTS_TIMER_PRESETS_MIN = listOf(0, 15, 30, 60)
@@ -81,6 +83,7 @@ private data class TtsPickerOption(
 @Composable
 fun ReaderTtsPanel(
     state: TtsPlaybackState,
+    sleepTimerRemainingFlow: StateFlow<Int>,
     isCurrentBookActive: Boolean,
     onEnsureCatalogLoaded: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -99,6 +102,7 @@ fun ReaderTtsPanel(
     }
 
     val haptics = AperireHaptics.current
+    val sleepTimerRemainingSec by sleepTimerRemainingFlow.collectAsState()
     val clampedRate = state.speechRate.coerceIn(
         ReadingSettings.MIN_TTS_SPEECH_RATE,
         ReadingSettings.MAX_TTS_SPEECH_RATE
@@ -140,10 +144,10 @@ fun ReaderTtsPanel(
                     text = stringResource(R.string.reader_tts_speed_val, formatSpeechRate(previewRate)),
                     numericAnchor = previewRate.toDouble(),
                 )
-                if (state.sleepTimerRemainingSec > 0) {
+                if (sleepTimerRemainingSec > 0) {
                     ChromePanelBadge(
-                        text = formatTimerRemaining(state.sleepTimerRemainingSec),
-                        numericAnchor = state.sleepTimerRemainingSec.toDouble(),
+                        text = formatTimerRemaining(sleepTimerRemainingSec),
+                        numericAnchor = sleepTimerRemainingSec.toDouble(),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
@@ -332,9 +336,9 @@ fun ReaderTtsPanel(
         }
 
         val systemDefaultLabel = stringResource(R.string.reader_tts_system_default)
-        val currentEngineLabel = remember(state.availableEngines, state.activeEnginePackage, systemDefaultLabel) {
+        val currentEngineLabel = remember(state.availableEngines, state.activeEngineId, systemDefaultLabel) {
             state.availableEngines
-                .firstOrNull { it.packageName == state.activeEnginePackage }
+                .firstOrNull { it.id == state.activeEngineId }
                 ?.label
                 ?: systemDefaultLabel
         }
@@ -383,7 +387,7 @@ fun ReaderTtsPanel(
                 onlineTag
             ) {
                 if (isEnginePicker) {
-                    state.availableEngines.map { TtsPickerOption(it.packageName, it.label, it.packageName) }
+                    state.availableEngines.map { TtsPickerOption(it.id, it.label, it.id) }
                 } else {
                     state.availableVoices.map { voice ->
                         val subtitle = if (voice.isNetworkRequired) {
@@ -405,7 +409,7 @@ fun ReaderTtsPanel(
                     defaultItemKey = if (isEnginePicker) "engine_default" else "voice_default",
                     defaultLabel = systemDefaultLabel,
                     options = pickerOptions,
-                    selectedId = if (isEnginePicker) state.activeEnginePackage else state.activeVoiceId,
+                    selectedId = if (isEnginePicker) state.activeEngineId else state.activeVoiceId,
                     maxHeight = if (isEnginePicker) 160.dp else 180.dp,
                     onSelect = { id ->
                         if (isEnginePicker) onSelectEngine(id) else onSelectVoice(id)
