@@ -16,7 +16,7 @@
 [![Material 3](https://img.shields.io/badge/Material%203-Expressive-6750A4.svg)](https://m3.material.io/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-**English** · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md)
+**English** · [简体中文](docs/i18n/README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md)
 
 [Website](https://aperire.dollchestra.com) · [Overview](#overview) · [Screenshots](#screenshots) · [Download](#download) · [Features](#features) · [Requirements](#requirements) · [Build & Run](#build--run) · [Architecture](#architecture) · [Privacy](#privacy) · [License](#license)
 
@@ -91,7 +91,7 @@
   - **Curated Palettes & Typography**: Built-in paired light/dark reading themes, custom theme creation, custom font import (`TTF`/`OTF`), and an integrated Sora-powered custom CSS editor.
 - **Library, External Import, History & Statistics**: Open or share books directly from file managers and messaging apps (`ACTION_VIEW` / `ACTION_SEND`), organize local and remote books together with custom categories & auto-rules, smart TXT charset detection and regex chapter splitting, reading history timeline, and reading statistics.
 - **Storage Management, Local Backup & Cloud Sync**: Inspect per-book storage breakdown, schedule automatic local backups, and optionally sync reading data or transfer books via **Google Drive**, **OneDrive**, **WebDAV** (supporting both `HTTPS` and local-network/NAS `HTTP` + user-installed CA certificates), or **S3-compatible storage**.
-- **Multilingual Interface**: Available in English, Simplified Chinese (`zh-rCN`), and Japanese (`ja`).
+- **Multilingual Interface**: Available in English, Simplified Chinese (`zh-rCN`), Traditional Chinese (`zh-rTW`), and Japanese (`ja`).
 
 ## Requirements
 
@@ -199,7 +199,7 @@ Aperire/
 │   │   ├── AppWarmupCoordinator.kt
 │   │   └── MainActivity.kt
 │   ├── src/main/assets/reader/     # Static Web Reader assets (reader-theme.css)
-│   ├── src/main/res/               # App multilingual strings (en / zh-rCN / ja), xml configs & drawables
+│   ├── src/main/res/               # App multilingual strings (en / zh-rCN / zh-rTW / ja), xml configs & drawables
 │   ├── src/main/baseline-prof.txt  # ART AOT Baseline Profile rules
 │   ├── src/test/                   # App JUnit / Robolectric unit & headless Compose UI tests
 │   ├── proguard-rules.pro          # R8 shrinking & obfuscation rules
@@ -215,7 +215,7 @@ Aperire/
 ├── docs/
 │   ├── architecture/               # System & subsystem architecture specifications
 │   ├── guides/                     # External extension development & contributor guides
-│   ├── i18n/                       # Localized READMEs (zh-CN / ja)
+│   ├── i18n/                       # Localized READMEs (zh-CN / zh-TW / ja)
 │   └── personal-drive-build.md     # Personal Google Drive OAuth build guide
 ├── extensions/
 │   ├── sdk/                        # Neutral extension TypeScript SDK & protocol contracts

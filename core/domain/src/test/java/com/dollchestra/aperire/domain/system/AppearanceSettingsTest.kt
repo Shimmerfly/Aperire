@@ -26,6 +26,12 @@ class AppearanceSettingsTest {
         assertEquals(AppLanguage.English, AppLanguage.fromTag("en"))
         assertEquals(AppLanguage.SimplifiedChinese, AppLanguage.fromTag("zh-Hans"))
         assertEquals(AppLanguage.SimplifiedChinese, AppLanguage.fromTag("zh-CN"))
+        assertEquals(AppLanguage.TraditionalChinese, AppLanguage.fromTag("zh-Hant"))
+        assertEquals(AppLanguage.TraditionalChinese, AppLanguage.fromTag("zh-TW"))
+        assertEquals(AppLanguage.TraditionalChinese, AppLanguage.fromTag("zh-HK"))
+        assertEquals(AppLanguage.TraditionalChinese, AppLanguage.fromTag("zh-MO"))
+        assertEquals(AppLanguage.TraditionalChinese, AppLanguage.fromTag("zh-Hant-TW"))
+        assertEquals(AppLanguage.TraditionalChinese, AppLanguage.fromTag("zh_TW"))
         assertEquals(AppLanguage.Japanese, AppLanguage.fromTag("ja"))
     }
 

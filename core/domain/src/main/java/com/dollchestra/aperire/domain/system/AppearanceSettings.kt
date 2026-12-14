@@ -91,16 +91,30 @@ enum class AppLanguage(val tag: String) {
     System(""),
     English("en"),
     SimplifiedChinese("zh-Hans"),
+    TraditionalChinese("zh-Hant"),
     Japanese("ja");
 
     companion object {
         fun fromTag(tag: String?): AppLanguage {
             if (tag.isNullOrBlank()) return System
-            return entries.find { it.tag.equals(tag, ignoreCase = true) }
-                ?: if (tag.startsWith("zh", ignoreCase = true)) SimplifiedChinese
-                else if (tag.startsWith("ja", ignoreCase = true)) Japanese
-                else if (tag.startsWith("en", ignoreCase = true)) English
-                else System
+            val primary = tag.substringBefore(',').trim().replace('_', '-')
+            if (primary.isEmpty()) return System
+            return entries.find { it.tag.equals(primary, ignoreCase = true) }
+                ?: when {
+                    primary.startsWith("zh", ignoreCase = true) -> {
+                        val subtags = primary.split('-').drop(1)
+                        val isTraditional = subtags.any { subtag ->
+                            subtag.equals("Hant", ignoreCase = true) ||
+                                subtag.equals("TW", ignoreCase = true) ||
+                                subtag.equals("HK", ignoreCase = true) ||
+                                subtag.equals("MO", ignoreCase = true)
+                        }
+                        if (isTraditional) TraditionalChinese else SimplifiedChinese
+                    }
+                    primary.startsWith("ja", ignoreCase = true) -> Japanese
+                    primary.startsWith("en", ignoreCase = true) -> English
+                    else -> System
+                }
         }
     }
 }

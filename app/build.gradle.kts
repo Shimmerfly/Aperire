@@ -251,7 +251,7 @@ android {
         warning += setOf("ExtraTranslation", "UnusedResources")
     }
     androidResources {
-        localeFilters += listOf("en", "zh-rCN", "ja")
+        localeFilters += listOf("en", "zh-rCN", "zh-rTW", "ja")
     }
     packaging {
         jniLibs {

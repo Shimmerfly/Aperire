@@ -31,6 +31,7 @@ class UiLabelsTest {
         assertEquals(R.string.appearance_language_system, AppLanguage.System.labelRes)
         assertEquals(R.string.appearance_language_en, AppLanguage.English.labelRes)
         assertEquals(R.string.appearance_language_zh_hans, AppLanguage.SimplifiedChinese.labelRes)
+        assertEquals(R.string.appearance_language_zh_hant, AppLanguage.TraditionalChinese.labelRes)
         assertEquals(R.string.appearance_language_ja, AppLanguage.Japanese.labelRes)
 
         assertEquals(R.string.appearance_theme_mode_system, DarkModePreference.System.labelRes)

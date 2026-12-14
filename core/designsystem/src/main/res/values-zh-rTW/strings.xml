@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_confirm">確定</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_back">返回</string>
+    <string name="action_reset">恢復預設</string>
+
+    <string name="search_filter_all">全部</string>
+    <string name="search_filter_clear">清除%1$s篩選</string>
+
+    <string name="bookshelf_settings_sort_order">排序方向</string>
+    <string name="bookshelf_settings_sort_descending">遞減</string>
+    <string name="bookshelf_settings_sort_ascending">遞增</string>
+
+    <string name="color_picker_hue">色相</string>
+    <string name="color_picker_saturation">飽和度</string>
+    <string name="color_picker_brightness">亮度</string>
+
+    <string name="color_preset_green">森林綠</string>
+    <string name="color_preset_coral">珊瑚粉</string>
+    <string name="color_preset_pink">薔薇紅</string>
+    <string name="color_preset_purple">羅蘭紫</string>
+    <string name="color_preset_cyan">青空藍</string>
+    <string name="color_preset_amber">琥珀黃</string>
+    <string name="color_preset_blue">深海藍</string>
+    <string name="color_preset_teal">冷杉青</string>
+</resources>

@@ -16,7 +16,7 @@
 [![Material 3](https://img.shields.io/badge/Material%203-Expressive-6750A4.svg)](https://m3.material.io/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](../../LICENSE)
 
-[English](../../README.md) · **简体中文** · [日本語](README.ja.md)
+[English](../../README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
 [官方网站](https://aperire.dollchestra.com) · [简介](#简介) · [界面预览](#界面预览) · [下载](#下载) · [功能特性](#功能特性) · [环境要求](#环境要求) · [构建与运行](#构建与运行) · [架构设计](#架构设计) · [隐私说明](#隐私说明) · [开源许可](#开源许可)
 
@@ -91,7 +91,7 @@
   - **精选主题与自定义排版**：内置配对的浅色/深色阅读主题、自定义主题编辑、外部字体导入（`TTF`/`OTF`），以及集成 Sora 编辑器的自定义 CSS 样式编辑。
 - **书架、外部导入、历史与统计**：支持从文件管理器和聊天软件直接打开或分享导入书籍（`ACTION_VIEW` / `ACTION_SEND`），本地与远程书籍统一归档管理，支持自定义分类与自动归类规则、智能 TXT 编码识别与正则分章、阅读历史时间轴及阅读数据统计。
 - **存储管理、本地备份与云端同步**：查看单本书籍存储占用明细、配置定时本地自动备份，并可选通过 **Google Drive**、**OneDrive**、**WebDAV**（支持 `HTTPS` 及局域网/NAS `HTTP` 与用户自定义 CA 证书）或 **S3 兼容存储**同步阅读数据与传输书籍。
-- **多语言界面**：原生支持英文、简体中文（`zh-rCN`）与日文（`ja`）。
+- **多语言界面**：原生支持英文、简体中文（`zh-rCN`）、繁体中文（`zh-rTW`）与日文（`ja`）。
 
 ## 环境要求
 
@@ -199,7 +199,7 @@ Aperire/
 │   │   ├── AppWarmupCoordinator.kt
 │   │   └── MainActivity.kt
 │   ├── src/main/assets/reader/     # 静态 Web Reader 资源（reader-theme.css）
-│   ├── src/main/res/               # 应用多语言资源（en / zh-rCN / ja）、XML 配置与图标资源
+│   ├── src/main/res/               # 应用多语言资源（en / zh-rCN / zh-rTW / ja）、XML 配置与图标资源
 │   ├── src/main/baseline-prof.txt  # ART AOT Baseline Profile 规则
 │   ├── src/test/                   # 应用层 JUnit / Robolectric 单元测试与无头 Compose UI 测试
 │   ├── proguard-rules.pro          # R8 裁剪与混淆规则
@@ -215,7 +215,7 @@ Aperire/
 ├── docs/
 │   ├── architecture/               # 系统与子系统架构设计文档
 │   ├── guides/                     # 外部扩展开发与实操指南
-│   ├── i18n/                       # 多语言 README（简体中文 / 日文）
+│   ├── i18n/                       # 多语言 README（简体中文 / 繁体中文 / 日文）
 │   └── personal-drive-build.md     # 个人 Google Drive OAuth 构建指南
 ├── extensions/
 │   ├── sdk/                        # 中立扩展 TypeScript SDK 与协议契约

@@ -85,7 +85,7 @@ Every contribution must respect the core invariants defined in [`AGENTS.md`](../
   - High-signal comments only (explaining non-obvious constraints, physics rationale, or concurrency contracts).
   - Do not write boilerplate `@param` tags or restate obvious method signatures.
 - **Design Tokens**: Never hardcode colors (`Color(0xFF...)`) or arbitrary paddings; always resolve via `MaterialTheme.colorScheme` and design tokens.
-- **Internationalization (i18n)**: All user-facing strings must use string resources (`R.string.*`) synchronized across `values/`, `values-zh-rCN/`, and `values-ja/`. Follow [`.agents/skills/i18n-advisor/SKILL.md`](../.agents/skills/i18n-advisor/SKILL.md) for UX copy and token conventions.
+- **Internationalization (i18n)**: All user-facing strings must use string resources (`R.string.*`) synchronized across `values/`, `values-zh-rCN/`, `values-zh-rTW/`, and `values-ja/`. Follow [`.agents/skills/i18n-advisor/SKILL.md`](../.agents/skills/i18n-advisor/SKILL.md) for UX copy and token conventions.
 
 ### Commit Message Guidelines
 

@@ -1,0 +1,109 @@
+<resources>
+    <!-- 應用程式識別 (App Identity) -->
+    <string name="app_name">Aperire</string>
+
+    <!-- 全域導覽 (Navigation) -->
+    <string name="nav_bookshelf">書架</string>
+    <string name="nav_history">紀錄</string>
+    <string name="nav_discover">探索</string>
+    <string name="nav_settings">設定</string>
+    <string name="nav_search">搜尋</string>
+
+    <!-- 通用操作 (Common Actions) -->
+    <string name="action_delete">刪除</string>
+
+    <!-- 全域搜尋 (Search) -->
+    <string name="search_close">關閉搜尋</string>
+    <string name="search_placeholder">搜尋書名、作者、系列…</string>
+    <string name="search_placeholder_title">搜尋書名…</string>
+    <string name="search_placeholder_author">搜尋作者…</string>
+    <string name="search_placeholder_illustrator">搜尋插畫師…</string>
+    <string name="search_placeholder_series">搜尋系列…</string>
+    <string name="search_placeholder_subject">搜尋標籤…</string>
+    <string name="search_clear_filters">清除篩選</string>
+    <string name="search_not_found">找不到與「%1$s」相關的書籍</string>
+    <string name="search_filter_not_found">沒有符合篩選條件的書籍</string>
+    <string name="search_view_all_results">在「全部」中檢視 (%1$d)</string>
+    <plurals name="search_results_count">
+        <item quantity="other">%1$d 筆結果</item>
+    </plurals>
+    <string name="search_filter_scope">範圍</string>
+    <string name="search_scope_title">書名</string>
+    <string name="search_scope_author">作者</string>
+    <string name="search_scope_illustrator">插畫</string>
+    <string name="search_scope_series">系列</string>
+    <string name="search_scope_subject">標籤</string>
+    <string name="search_filter_status">狀態</string>
+    <string name="search_filter_format">格式</string>
+    <string name="search_filter_origin">來源</string>
+    <string name="search_filter_status_reading">閱讀中</string>
+    <string name="search_filter_status_unread">未讀</string>
+    <string name="search_filter_status_finished">已讀完</string>
+    <string name="search_filter_origin_local">本機</string>
+    <string name="search_remove_entity">移除篩選條件</string>
+    <string name="search_remove_history">移除搜尋紀錄</string>
+
+    <!-- 相對時間 (Relative Time) -->
+    <string name="time_just_now">剛剛</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%1$d 分鐘前</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="other">%1$d 小時前</item>
+    </plurals>
+    <string name="time_yesterday">昨天</string>
+
+    <!-- 通知權限 (Notification Permission) -->
+    <string name="notification_permission_title">開啟通知</string>
+    <string name="notification_permission_rationale_tts">在通知列與鎖定畫面顯示語音朗讀控制項</string>
+    <string name="notification_permission_rationale_cloud_transfer">在通知列顯示書籍下載與上傳進度</string>
+    <string name="notification_permission_settings_tts">通知權限已關閉。可在應用程式設定中開啟，以顯示語音朗讀控制項。</string>
+    <string name="notification_permission_settings_cloud_transfer">通知權限已關閉。可在應用程式設定中開啟，以顯示書籍傳輸進度。</string>
+    <string name="notification_permission_allow">允許</string>
+    <string name="notification_permission_open_settings">前往設定</string>
+    <string name="notification_permission_not_now">暫時不要</string>
+
+    <!-- 初次啟動引導 (Onboarding) -->
+    <string name="onboarding_welcome_title">歡迎使用 Aperire</string>
+    <string name="onboarding_welcome_subtitle">本機優先、可擴充且純粹專注的電子書閱讀器</string>
+    <string name="onboarding_welcome_restore_desc">還原原有書架、閱讀紀錄與偏好設定</string>
+    <string name="onboarding_step_label_welcome">序章</string>
+    <string name="onboarding_step_label_appearance">光色</string>
+    <string name="onboarding_step_label_cloud">雲驛</string>
+    <string name="onboarding_step_label_storage">入閣</string>
+    <string name="onboarding_action_get_started">開始使用</string>
+    <string name="onboarding_action_restore_local_backup">從本機備份還原</string>
+    <string name="onboarding_action_skip">略過</string>
+    <string name="onboarding_action_previous">上一步</string>
+    <string name="onboarding_action_next">下一步</string>
+    <string name="onboarding_action_later">稍後設定</string>
+    <string name="onboarding_action_enter_bookshelf">進入書架</string>
+    <string name="onboarding_action_start_import">匯入書籍</string>
+    <string name="onboarding_action_grant">允許</string>
+    <string name="onboarding_appearance_title">外觀</string>
+    <string name="onboarding_appearance_subtitle">挑選最順眼的明暗主題與色彩基調</string>
+    <string name="onboarding_appearance_color_section">主題色彩</string>
+    <string name="onboarding_appearance_preview_tag">即時預覽</string>
+    <string name="onboarding_appearance_preview_book_title">植物誌手札</string>
+    <string name="onboarding_appearance_preview_book_author">Aperire 典藏</string>
+    <string name="onboarding_appearance_preview_excerpt">日光斜過書窗，靜候翻開下一頁</string>
+    <string name="onboarding_cloud_title">雲端同步</string>
+    <string name="onboarding_cloud_subtitle">不登入也能完整使用；連結雲端服務後可同步進度並掃描雲端書庫</string>
+    <string name="onboarding_cloud_offline_badge">支援完全離線</string>
+    <plurals name="onboarding_cloud_connected_count">
+        <item quantity="other">已連結 %1$d 項</item>
+    </plurals>
+    <string name="onboarding_cloud_other_services">其他雲端服務</string>
+    <string name="onboarding_cloud_google_hint">使用 Google 帳號快速登入</string>
+    <string name="onboarding_cloud_onedrive_hint">使用 Microsoft 帳號快速登入</string>
+    <string name="onboarding_cloud_webdav_hint">連結 Nextcloud、NAS 或任意 WebDAV 伺服器</string>
+    <string name="onboarding_cloud_s3_hint">連結 S3 相容物件儲存服務</string>
+    <string name="onboarding_status_connected">已連結</string>
+    <string name="onboarding_storage_title">書庫與權限</string>
+    <string name="onboarding_storage_subtitle">指定存放電子書的資料夾並依需求授予系統權限</string>
+    <string name="onboarding_storage_permissions_section">備份與權限</string>
+    <string name="onboarding_storage_backup_folder_desc">選擇用於本機自動備份的資料夾</string>
+    <string name="onboarding_permission_notifications_title">通知權限</string>
+    <string name="onboarding_permission_notifications_desc">顯示雲端傳輸進度與語音朗讀控制項</string>
+    <string name="onboarding_status_granted">已允許</string>
+</resources>

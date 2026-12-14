@@ -29,6 +29,6 @@ Core subsystem designs, lifecycle contracts, and structural invariants across th
 
 ## Meta Documents
 
-- [**README**](../README.md) ([简体中文](i18n/README.zh-CN.md) · [日本語](i18n/README.ja.md)) — Project overview, feature showcase, and quick start.
+- [**README**](../README.md) ([简体中文](i18n/README.zh-CN.md) · [繁體中文](i18n/README.zh-TW.md) · [日本語](i18n/README.ja.md)) — Project overview, feature showcase, and quick start.
 - [**AGENTS.md**](../AGENTS.md) — AI coding agent rules, architectural invariants, and verification boundaries.
 - [**CONTRIBUTING.md**](../.github/CONTRIBUTING.md) — Contribution workflow, code conventions, and pull request procedures.

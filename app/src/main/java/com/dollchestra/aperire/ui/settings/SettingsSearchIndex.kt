@@ -140,7 +140,7 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         descRes = R.string.appearance_language_system,
         icon = AperireIcons.Language,
         target = SettingsSearchTarget.OpenCategory(SettingsCategory.Appearance),
-        extraKeywords = listOf("language", "locale", "i18n", "语言", "中文", "日本語", "english"),
+        extraKeywords = listOf("language", "locale", "i18n", "语言", "語言", "中文", "繁體", "繁體中文", "日本語", "english"),
     ),
     SettingsSearchEntry(
         id = "appearance_color_style",

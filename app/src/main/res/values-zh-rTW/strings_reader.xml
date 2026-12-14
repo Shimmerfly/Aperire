@@ -1,0 +1,564 @@
+<resources>
+    <!-- 閱讀器核心控制項與快捷操作 (Reader Controls & HUD) -->
+    <string name="reader_back">返回</string>
+    <string name="reader_prev_chapter">上一章</string>
+    <string name="reader_next_chapter">下一章</string>
+    <string name="reader_toc">目錄</string>
+    <string name="reader_toc_current_reading">閱讀中</string>
+    <string name="reader_settings">閱讀設定</string>
+    <string name="reader_action_bookmark">書籤</string>
+    <string name="reader_action_auto_turn">自動翻頁</string>
+    <string name="reader_action_read_aloud">朗讀</string>
+    <string name="reader_action_gallery">插圖</string>
+    <string name="reader_action_brightness">亮度</string>
+    <string name="reader_action_search">搜尋</string>
+    <string name="reader_action_jump_back">返回位置</string>
+    <string name="reader_action_book_style">原書排版</string>
+    <string name="reader_action_keep_screen_on">螢幕常亮</string>
+    <string name="reader_action_one_handed_mode">單手模式</string>
+    <string name="reader_jump_back_toast">已返回至「%1$s」</string>
+    <string name="reader_jump_trail_title">閱讀足跡</string>
+    <string name="reader_jump_trail_desc">展開閱讀足跡</string>
+    <string name="reader_jump_trail_progress">%1$d%%</string>
+    <string name="reader_brightness_follow_system">跟隨系統</string>
+    <string name="reader_brightness_auto">自動</string>
+    <string name="reader_brightness_percent">%1$d%%</string>
+    <string name="reader_auto_turn_start">開始</string>
+    <string name="reader_auto_turn_stop">停止</string>
+    <string name="reader_auto_turn_decrease_interval">縮短間隔</string>
+    <string name="reader_auto_turn_increase_interval">延長間隔</string>
+    <string name="reader_no_illustrations">本書尚無插圖</string>
+    <string name="reader_empty_book">本書尚無可閱讀章節</string>
+    <string name="reader_book_not_found">找不到書籍</string>
+    <string name="reader_book_load_failed">書籍載入失敗</string>
+
+    <!-- 閱讀器大圖檢視器 (Reader Image Viewer) -->
+    <string name="reader_image_viewer_close">關閉</string>
+    <string name="reader_image_jump_to_location">跳至內文位置</string>
+    <string name="reader_image_save">儲存圖片</string>
+    <string name="reader_image_saved">已儲存至相簿</string>
+    <string name="reader_image_save_failed">儲存失敗</string>
+    <string name="reader_gallery_page_counter">%1$d / %2$d</string>
+
+    <!-- 閱讀器設定面板分類 (Reader Settings Sheet Categories) -->
+    <string name="reader_settings_title">閱讀設定</string>
+    <string name="reader_settings_cat_typography">排版</string>
+    <string name="reader_settings_cat_page_theme">頁面</string>
+    <string name="reader_settings_cat_controls">控制</string>
+    <string name="reader_settings_reset_typography">重設排版</string>
+    <string name="reader_settings_reset_typography_message">確定將字型、間距、對齊與樣式覆寫恢復預設嗎？已匯入的本機字型與自訂 CSS 將會保留。</string>
+    <string name="reader_settings_reset_typography_confirm">恢復預設</string>
+
+    <!-- 內文字型與文字樣式 (Typography & Fonts) -->
+    <string name="reader_settings_section_font">字型</string>
+    <string name="reader_settings_override_book_font">強制使用自訂字型</string>
+    <string name="reader_settings_font_family">內文字型</string>
+    <string name="reader_settings_font_system">系統預設</string>
+    <string name="reader_settings_font_weight">字重</string>
+    <string name="reader_settings_font_weight_val">%1$d</string>
+    <string name="reader_settings_font_size">字體大小</string>
+    <string name="reader_settings_font_size_val">%1$s sp</string>
+    <string name="reader_settings_font_size_min">12 sp</string>
+    <string name="reader_settings_font_size_max">36 sp</string>
+    <string name="reader_settings_weight_thin">極細 (100)</string>
+    <string name="reader_settings_weight_black">極粗 (900)</string>
+
+    <!-- 字型管理頁 (Font Management Screen) -->
+    <string name="reader_font_settings_import_button">匯入本機字型</string>
+    <string name="reader_font_settings_specimen_default">天地玄黃，宇宙洪荒。日月盈昃，辰宿列張。\nThe quick brown fox jumps over the lazy dog.\n0123456789 · 「」『』“”‘’（）—…！？、</string>
+    <string name="reader_font_settings_specimen_placeholder">輸入文字以預覽字型…</string>
+    <string name="reader_font_settings_specimen_reset">恢復預設樣張</string>
+    <string name="reader_font_settings_system_section">系統字型</string>
+    <string name="reader_font_settings_custom_font_fallback">自訂字型</string>
+    <string name="reader_font_settings_custom_section">我的字型</string>
+    <string name="reader_font_settings_font_serif">經典襯線</string>
+    <string name="reader_font_settings_font_serif_desc">系統襯線印刷字體</string>
+    <string name="reader_font_settings_font_sans_desc">系統預設無襯線字型</string>
+    <string name="reader_font_settings_tag_serif">襯線體</string>
+    <string name="reader_font_settings_tag_sans">無襯線</string>
+    <string name="reader_font_settings_tag_script">手寫體</string>
+    <string name="reader_font_settings_tag_variable">可變字重</string>
+    <string name="reader_settings_static_font_weight_hint">此字型僅支援標準與粗體字重</string>
+    <string name="reader_font_settings_delete_title">刪除字型</string>
+    <string name="reader_font_settings_delete_message">確定刪除字型「%1$s」嗎？對應的本機檔案也將一併移除。</string>
+    <string name="reader_font_settings_import_success">已匯入字型「%1$s」</string>
+    <string name="reader_font_settings_import_failed">匯入字型失敗，請檢查檔案格式</string>
+    <string name="reader_font_settings_fallback_section">備用字型清單</string>
+    <string name="reader_font_settings_fallback_desc">主字型缺字時依序遞補，適合中西文混排</string>
+    <string name="reader_font_settings_fallback_primary_tag">主字型</string>
+    <string name="reader_font_settings_fallback_add">新增備用字型</string>
+    <string name="reader_font_settings_fallback_move_up">上移</string>
+    <string name="reader_font_settings_fallback_move_down">下移</string>
+    <string name="reader_font_settings_fallback_remove">移除備用字型</string>
+
+    <!-- 內文版面與間距 (Layout & Spacing) -->
+    <string name="reader_settings_section_layout">間距與對齊</string>
+    <string name="reader_settings_override_book_layout">強制使用自訂排版</string>
+    <string name="reader_settings_line_height">行距</string>
+    <string name="reader_settings_line_height_val">%1$sx</string>
+    <string name="reader_settings_line_height_min">1.20x</string>
+    <string name="reader_settings_line_height_max">2.40x</string>
+    <string name="reader_settings_paragraph_spacing">段距</string>
+    <string name="reader_settings_paragraph_spacing_val">%1$d dp</string>
+    <string name="reader_settings_paragraph_spacing_min">0 dp</string>
+    <string name="reader_settings_paragraph_spacing_max">32 dp</string>
+    <string name="reader_settings_letter_spacing">字距</string>
+    <string name="reader_settings_letter_spacing_val">%1$s sp</string>
+    <string name="reader_settings_letter_spacing_min">-1.0 sp</string>
+    <string name="reader_settings_letter_spacing_max">5.0 sp</string>
+    <string name="reader_settings_word_spacing">西文詞距</string>
+    <string name="reader_settings_word_spacing_val">%1$s sp</string>
+    <string name="reader_settings_word_spacing_min">0.0 sp</string>
+    <string name="reader_settings_word_spacing_max">8.0 sp</string>
+    <string name="reader_settings_indent_chars">首行縮排</string>
+    <plurals name="reader_settings_indent_chars_val">
+        <item quantity="other">%1$d 字</item>
+    </plurals>
+    <string name="reader_settings_indent_min">0</string>
+    <string name="reader_settings_indent_max">4 字</string>
+    <string name="reader_settings_text_align">對齊方式</string>
+    <string name="reader_settings_align_auto">遵循原書</string>
+    <string name="reader_settings_align_justify">左右對齊</string>
+    <string name="reader_settings_align_left">靠左對齊</string>
+    <string name="reader_settings_punctuation_trim">標點擠壓</string>
+    <string name="reader_settings_punctuation_trim_all">全部擠壓</string>
+    <string name="reader_settings_punctuation_trim_start">僅行首擠壓</string>
+    <string name="reader_settings_punctuation_trim_none">關閉</string>
+    <string name="reader_settings_cjk_latin_spacing">中西文自動留白</string>
+    <string name="reader_settings_cjk_latin_spacing_desc">在中日韓文字與英數字之間自動加入細微空隙</string>
+    <string name="reader_settings_hyphenation">西文斷字連字號</string>
+    <string name="reader_settings_hyphenation_desc">西文單字跨行時自動以連字號斷字</string>
+
+    <!-- 文字處理 (Text Processing) -->
+    <string name="reader_settings_section_text_processing">文字處理</string>
+    <string name="reader_settings_chinese_conversion">繁簡轉換</string>
+    <string name="reader_settings_chinese_conversion_none">保持原樣</string>
+    <string name="reader_settings_chinese_conversion_simplified">轉為簡體</string>
+    <string name="reader_settings_chinese_conversion_traditional">轉為繁體</string>
+    <string name="reader_settings_strip_leading_spaces">清除段首空白</string>
+    <string name="reader_settings_strip_leading_spaces_desc">移除原書段落開頭多餘的全形或半形空格</string>
+    <string name="reader_settings_collapse_blank_lines">空白行壓縮</string>
+    <string name="reader_settings_collapse_blank_lines_desc">將連續空白行收合為標準段距</string>
+
+    <!-- 頁面邊界 (Page Margins) -->
+    <string name="reader_settings_section_page_margins">頁面邊界</string>
+    <string name="reader_settings_section_page_margins_vertical">頁面邊界 · 直排</string>
+    <string name="reader_settings_margin_symmetric">對稱邊界</string>
+    <string name="reader_settings_margin_symmetric_desc">同步調整上下與左右邊界</string>
+    <string name="reader_settings_margin_vertical">上下邊界</string>
+    <string name="reader_settings_margin_horizontal">左右邊界</string>
+    <string name="reader_settings_margin_top">上邊界</string>
+    <string name="reader_settings_margin_bottom">下邊界</string>
+    <string name="reader_settings_margin_left">左邊界</string>
+    <string name="reader_settings_margin_right">右邊界</string>
+    <string name="reader_settings_margin_val">%1$d dp</string>
+    <string name="reader_settings_margin_vertical_min">0 dp</string>
+    <string name="reader_settings_margin_vertical_max">64 dp</string>
+    <string name="reader_settings_margin_vertical_max_vertical_writing">120 dp</string>
+    <string name="reader_settings_margin_horizontal_min">8 dp</string>
+    <string name="reader_settings_margin_horizontal_max">48 dp</string>
+
+    <!-- 頁首、頁尾與邊緣編輯器 (Status Bar & Header/Footer Editor) -->
+    <string name="status_bar_editor_title">頁首、頁尾與邊緣</string>
+    <string name="status_bar_editor_reset">恢復預設</string>
+    <string name="status_bar_editor_shelf_desc">輕觸欄位即可自訂頁首、頁尾與左右邊緣</string>
+    <string name="status_bar_editor_empty_slot">空</string>
+    <string name="status_bar_editor_clear_slot">清空欄位</string>
+    <string name="status_bar_slot_header_left">頁首左側</string>
+    <string name="status_bar_slot_header_center">頁首置中</string>
+    <string name="status_bar_slot_header_right">頁首右側</string>
+    <string name="status_bar_slot_footer_left">頁尾左側</string>
+    <string name="status_bar_slot_footer_center">頁尾置中</string>
+    <string name="status_bar_slot_footer_right">頁尾右側</string>
+    <string name="status_bar_slot_side_left">左側邊緣</string>
+    <string name="status_bar_slot_side_right">右側邊緣</string>
+    <string name="status_bar_side_badge_left">左側</string>
+    <string name="status_bar_side_badge_right">右側</string>
+    <string name="status_bar_slot_picker_title">%1$s (%2$d / %3$d)</string>
+    <string name="status_bar_preset_standard">標準</string>
+    <string name="status_bar_preset_book">紙本</string>
+    <string name="status_bar_preset_minimal">極簡</string>
+    <string name="status_bar_preset_clean">純淨</string>
+    <string name="status_bar_component_book_title">書名</string>
+    <string name="status_bar_component_chapter_title">章節標題</string>
+    <string name="status_bar_component_chapter_pages">本章頁碼</string>
+    <string name="status_bar_component_reading_progress">閱讀進度</string>
+    <string name="status_bar_component_time_remaining">預估剩餘時間</string>
+    <string name="status_bar_component_reading_timer">閱讀計時</string>
+    <string name="status_bar_component_time">時間</string>
+    <string name="status_bar_component_battery">電量</string>
+    <string name="status_bar_side_component_brightness">邊緣亮度</string>
+    <string name="status_bar_side_component_chapter_rail">本章進度軌</string>
+    <string name="status_bar_side_component_jump_trail">足跡條</string>
+    <string name="status_bar_variant_chapter_pages">本章頁碼</string>
+    <string name="status_bar_chapter_pages_current_total">目前 / 總頁數</string>
+    <string name="status_bar_chapter_pages_remaining">剩餘頁數</string>
+    <string name="status_bar_chapter_pages_current_total_val">%1$d / %2$d</string>
+    <plurals name="status_bar_chapter_pages_remaining_val">
+        <item quantity="other">剩 %1$d 頁</item>
+    </plurals>
+    <string name="status_bar_variant_battery">電量</string>
+    <string name="status_bar_battery_icon_only">圖示</string>
+    <string name="status_bar_battery_percentage_only">百分比</string>
+    <string name="status_bar_battery_icon_and_percentage">圖示 + 百分比</string>
+    <string name="status_bar_battery_percentage_val">%1$d%%</string>
+    <string name="status_bar_variant_progress">閱讀進度</string>
+    <string name="status_bar_progress_total_percentage">百分比</string>
+    <string name="status_bar_progress_total_chapters">章節進度</string>
+    <string name="status_bar_progress_chapters_val">%1$d / %2$d 章</string>
+    <string name="status_bar_progress_standard_pages">估算頁碼</string>
+    <string name="status_bar_progress_standard_pages_val">P. %1$d / %2$d</string>
+    <string name="status_bar_standard_page_chars">單頁換算字數</string>
+    <plurals name="status_bar_standard_page_chars_val">
+        <item quantity="other">%1$d 字</item>
+    </plurals>
+    <string name="status_bar_standard_page_chars_min">300 字</string>
+    <string name="status_bar_standard_page_chars_max">2000 字</string>
+    <string name="status_bar_variant_time_remaining">預估剩餘時間</string>
+    <string name="status_bar_time_remaining_chapter">本章剩餘</string>
+    <string name="status_bar_time_remaining_book">全書剩餘</string>
+    <string name="status_bar_time_remaining_under_min">剩 &lt; 1 分鐘</string>
+    <string name="status_bar_time_remaining_minutes_val">剩 %1$d 分鐘</string>
+    <string name="status_bar_time_remaining_hours_val">剩 %1$d 小時</string>
+    <string name="status_bar_time_remaining_hours_minutes_val">剩 %1$d 小時 %2$d 分</string>
+    <string name="status_bar_variant_reading_timer">閱讀計時</string>
+    <string name="status_bar_reading_timer_session">本次閱讀</string>
+    <string name="status_bar_reading_timer_today">今日累計</string>
+    <string name="status_bar_timer_session_under_min">已讀 &lt; 1 分鐘</string>
+    <string name="status_bar_timer_session_minutes_val">已讀 %1$d 分鐘</string>
+    <string name="status_bar_timer_session_hours_val">已讀 %1$d 小時</string>
+    <string name="status_bar_timer_session_hours_minutes_val">已讀 %1$d 小時 %2$d 分</string>
+    <string name="status_bar_timer_today_under_min">今日 &lt; 1 分鐘</string>
+    <string name="status_bar_timer_today_minutes_val">今日 %1$d 分鐘</string>
+    <string name="status_bar_timer_today_hours_val">今日 %1$d 小時</string>
+    <string name="status_bar_timer_today_hours_minutes_val">今日 %1$d 小時 %2$d 分</string>
+    <string name="status_bar_font_size">狀態列字體大小</string>
+    <string name="status_bar_font_size_val">%1$d sp</string>
+    <string name="status_bar_font_size_min">10 sp</string>
+    <string name="status_bar_font_size_max">14 sp</string>
+    <string name="status_bar_follow_book_font">跟隨內文字型</string>
+    <string name="status_bar_follow_book_font_desc">頁首與頁尾採用目前閱讀字型</string>
+    <string name="status_bar_dimmed">淡化顯示</string>
+    <string name="status_bar_dimmed_desc">閱讀時調淡頁首與頁尾</string>
+    <string name="status_bar_sample_book">三體</string>
+    <string name="status_bar_sample_chapter">第一章 序幕初現</string>
+    <string name="reader_settings_jump_trail">足跡條</string>
+    <string name="reader_settings_jump_trail_desc">在側邊留白處顯示最近跳轉紀錄，5 分鐘無操作自動清除</string>
+    <string name="reader_settings_jump_trail_auto_hide">自動隱藏</string>
+    <string name="reader_settings_jump_trail_always">永遠顯示</string>
+    <string name="reader_settings_chapter_edge_rail">本章進度軌</string>
+    <string name="reader_settings_chapter_edge_rail_desc">在側邊留白處顯示本章進度，上下滑動即時預覽，向內拉動放開即可跳轉</string>
+    <string name="reader_settings_chapter_edge_rail_on_drag">滑動顯示</string>
+    <string name="reader_settings_chapter_edge_rail_always">常駐細線</string>
+    <string name="reader_edge_brightness_desc">邊緣亮度滑軌</string>
+    <string name="reader_edge_chapter_rail_desc">本章進度與書口速翻軌</string>
+    <string name="reader_edge_peek_page_counter">%1$d / %2$d</string>
+    <string name="reader_edge_peek_percent">%1$d%%</string>
+
+    <!-- 翻頁模式與捲動控制 (Page Mode & Scroll) -->
+    <string name="reader_settings_section_page_layout">頁面版面</string>
+    <string name="reader_settings_page_mode">翻頁方式</string>
+    <string name="reader_settings_page_mode_paged">分頁</string>
+    <string name="reader_settings_page_mode_scroll">捲動</string>
+    <string name="reader_settings_writing_mode">排版方向</string>
+    <string name="reader_settings_writing_mode_auto">跟隨書籍</string>
+    <string name="reader_settings_writing_mode_horizontal">橫排</string>
+    <string name="reader_settings_writing_mode_vertical_rtl">直排</string>
+    <string name="reader_settings_paged_columns">頁面分欄</string>
+    <string name="reader_settings_paged_columns_auto">自動</string>
+    <string name="reader_settings_paged_columns_single">單頁</string>
+    <string name="reader_settings_paged_columns_double">雙頁</string>
+    <string name="reader_settings_paged_columns_disabled_scroll">僅在分頁模式生效</string>
+    <string name="reader_settings_paged_columns_disabled_vertical">直排時固定為單頁</string>
+    <string name="reader_settings_screen_orientation">螢幕方向</string>
+    <string name="reader_settings_screen_orientation_system">跟隨系統</string>
+    <string name="reader_settings_screen_orientation_portrait">直向</string>
+    <string name="reader_settings_screen_orientation_landscape">橫向</string>
+    <string name="reader_settings_scroll_step">捲動距離</string>
+    <string name="reader_settings_scroll_step_val">%1$d%%</string>
+    <string name="reader_settings_scroll_step_min">50%</string>
+    <string name="reader_settings_scroll_step_max">100%</string>
+    <string name="reader_settings_scroll_guide_line">淡化已讀區域</string>
+    <string name="reader_settings_scroll_guide_line_desc">點按捲頁後淡化畫面上保留的已讀內容，滑動時自動恢復</string>
+    <string name="reader_settings_edge_fade_mask">邊緣漸隱</string>
+    <string name="reader_settings_edge_fade_mask_desc">捲動時柔化淡出頁面邊緣</string>
+    <string name="reader_settings_damped_pull_sensitivity">拉動換章靈敏度</string>
+    <string name="reader_settings_damped_pull_low">低</string>
+    <string name="reader_settings_damped_pull_medium">中</string>
+    <string name="reader_settings_damped_pull_high">高</string>
+    <string name="reader_settings_pull_to_switch_book">邊界拉動換書</string>
+    <string name="reader_settings_pull_to_switch_book_desc">在全書首尾繼續拉動，切換至同系列或同分組的相鄰書籍</string>
+
+    <!-- 翻頁動畫 (Page Turn Animation) -->
+    <string name="reader_settings_anim_curl">仿真</string>
+    <string name="reader_settings_anim_slide">滑動</string>
+    <string name="reader_settings_anim_cover">覆蓋</string>
+    <string name="reader_settings_anim_fade">淡入</string>
+    <string name="reader_settings_anim_none">無</string>
+    <string name="reader_settings_chapter_turn_mode">跨章翻頁</string>
+    <string name="reader_settings_chapter_turn_damped_pull">阻尼拉動</string>
+    <string name="reader_settings_chapter_turn_seamless">無縫連翻</string>
+    <string name="reader_settings_chapter_turn_damped_pull_desc">在章首或章末繼續拉動以確認切換章節</string>
+    <string name="reader_settings_chapter_turn_seamless_desc">滑動至章首或章末時直接連翻進入相鄰章節</string>
+    <string name="reader_settings_column_turn_step">雙欄步進</string>
+    <string name="reader_settings_column_turn_step_spread">雙頁整翻</string>
+    <string name="reader_settings_column_turn_step_column">單欄推進</string>
+    <string name="reader_settings_column_turn_step_disabled_single">僅在雙欄排版時生效</string>
+    <string name="reader_settings_column_turn_step_disabled_vertical">直排時固定為單頁</string>
+
+    <!-- 點按區域與九宮格設定 (Tap Zones & Interactive Grid) -->
+    <string name="reader_settings_section_page_turn">點按翻頁</string>
+    <string name="reader_settings_tap_sides_to_turn">點按翻頁</string>
+    <string name="reader_settings_tap_sides_to_turn_desc">點按螢幕不同區域以翻頁或喚出選單</string>
+    <string name="reader_settings_swap_tap_zones">對調左右翻頁區</string>
+    <string name="reader_settings_swap_tap_zones_up_down">對調上下翻頁區</string>
+    <string name="reader_settings_swap_tap_zones_generic">對調翻頁方向</string>
+    <string name="reader_settings_swap_tap_zones_desc">交換上一頁與下一頁的點按區域</string>
+    <string name="reader_settings_swap_tap_zones_disabled_one_handed">單手模式下所有翻頁區皆翻至下一頁</string>
+    <string name="reader_settings_one_handed_mode">單手模式</string>
+    <string name="reader_settings_one_handed_mode_desc">點按任意翻頁區前往下一頁，滑動返回上一頁</string>
+    <string name="reader_settings_tap_instant_turn">點按即時翻頁</string>
+    <string name="reader_settings_tap_instant_turn_desc">點按翻頁略過過場動畫，滑動翻頁保留動畫</string>
+    <string name="reader_settings_tap_instant_turn_desc_no_anim">目前翻頁動畫已關閉</string>
+    <string name="reader_settings_tap_instant_turn_desc_tap_off">請先啟用點按翻頁</string>
+    <string name="reader_settings_tap_zone_left_right">左右分欄</string>
+    <string name="reader_settings_tap_zone_up_down">上下分欄</string>
+    <string name="reader_settings_tap_zone_edge">邊緣翻頁</string>
+    <string name="reader_settings_tap_zone_right_l">右手 L 形</string>
+    <string name="reader_settings_tap_zone_left_l">左手 L 形</string>
+    <string name="reader_settings_tap_zone_custom">自訂九宮格</string>
+    <string name="reader_settings_tap_zone_edit_grid">編輯格線</string>
+    <string name="reader_settings_tap_zone_reset_grid">重設</string>
+    <string name="reader_settings_tap_zone_save">儲存</string>
+    <string name="reader_settings_tap_zone_edit_hint">拖曳分隔線調整比例，選取格子後於下方指定動作</string>
+    <string name="reader_settings_tap_zone_custom_override_hint">單手模式與方向對調仍會套用至翻頁格子</string>
+    <string name="reader_settings_tap_zone_none">無動作</string>
+    <string name="reader_settings_tap_zone_prev">上一頁</string>
+    <string name="reader_settings_tap_zone_menu">選單</string>
+    <string name="reader_settings_tap_zone_next">下一頁</string>
+    <string name="reader_settings_tap_zone_bookmark">書籤</string>
+    <string name="reader_settings_tap_zone_theme">主題</string>
+    <string name="reader_settings_tap_zone_tts">朗讀</string>
+    <string name="reader_settings_tap_zone_auto_turn">自動翻頁</string>
+    <string name="reader_settings_tap_zone_cell_top_left">左上</string>
+    <string name="reader_settings_tap_zone_cell_top_center">中上</string>
+    <string name="reader_settings_tap_zone_cell_top_right">右上</string>
+    <string name="reader_settings_tap_zone_cell_mid_left">左中</string>
+    <string name="reader_settings_tap_zone_cell_center">中央</string>
+    <string name="reader_settings_tap_zone_cell_mid_right">右中</string>
+    <string name="reader_settings_tap_zone_cell_bottom_left">左下</string>
+    <string name="reader_settings_tap_zone_cell_bottom_center">中下</string>
+    <string name="reader_settings_tap_zone_cell_bottom_right">右下</string>
+    <string name="reader_settings_tap_zone_grid_columns_ratio">欄寬 %1$d%% · %2$d%% · %3$d%%</string>
+    <string name="reader_settings_tap_zone_grid_rows_ratio">列高 %1$d%% · %2$d%% · %3$d%%</string>
+    <string name="reader_settings_tap_zone_multi_select">多選</string>
+    <string name="reader_settings_tap_zone_select_all">全選</string>
+    <string name="reader_settings_tap_zone_multi_select_done">完成</string>
+    <plurals name="reader_settings_tap_zone_selected_count">
+        <item quantity="other">已選取 %1$d 格</item>
+    </plurals>
+    <string name="reader_settings_tap_zone_mixed_actions">混合</string>
+
+    <!-- 按鍵與觸覺回饋 (Key Controls & Haptics) -->
+    <string name="reader_settings_section_general_controls">按鍵與回饋</string>
+    <string name="reader_settings_volume_turn">音量鍵翻頁</string>
+    <string name="reader_settings_volume_turn_desc">使用音量鍵上下翻頁</string>
+    <string name="reader_settings_reverse_volume_keys">反轉音量鍵</string>
+    <string name="reader_settings_reverse_volume_keys_desc">音量+ 前往下一頁，音量- 返回上一頁</string>
+    <string name="reader_settings_keep_screen_on">螢幕常亮</string>
+    <string name="reader_settings_keep_screen_on_desc">閱讀時避免螢幕自動休眠</string>
+    <string name="reader_settings_haptic">翻頁震動</string>
+    <string name="reader_settings_haptic_desc">翻頁時提供輕微震動回饋</string>
+    <string name="reader_settings_boundary_haptic">章節切換震動</string>
+    <string name="reader_settings_boundary_haptic_desc">拉動換章時以輕微震動提示</string>
+
+    <!-- 自動翻頁與手勢 (Auto Turn & Gestures) -->
+    <string name="reader_settings_section_gestures">自動翻頁與手勢</string>
+    <string name="reader_settings_auto_turn">自動翻頁</string>
+    <string name="reader_settings_auto_turn_desc">依固定時間間隔自動翻頁或捲動內文</string>
+    <string name="reader_settings_auto_turn_interval">自動翻頁間隔</string>
+    <string name="reader_settings_auto_turn_interval_val">%1$d 秒</string>
+    <string name="reader_settings_auto_turn_interval_min">3 秒</string>
+    <string name="reader_settings_auto_turn_interval_max">30 秒</string>
+    <string name="reader_settings_double_tap_action">連按兩下動作</string>
+    <string name="reader_settings_double_tap_none">無動作</string>
+    <string name="reader_settings_double_tap_bookmark">新增或移除書籤</string>
+    <string name="reader_settings_double_tap_auto_turn">開啟或停止自動翻頁</string>
+    <string name="reader_settings_double_tap_theme">切換淺色/深色主題</string>
+
+    <!-- 閱讀主題與配色 (Themes & Colors) -->
+    <string name="theme_paper">紙墨</string>
+    <string name="theme_wheat">麥黃</string>
+    <string name="theme_grass">青草</string>
+    <string name="theme_deep_sea">深海</string>
+    <string name="theme_sunset">日落</string>
+    <string name="theme_sample_char">文</string>
+    <string name="reader_settings_reader_theme">閱讀主題</string>
+    <string name="reader_settings_theme_add_preset">新增</string>
+    <string name="reader_settings_theme_edit_name">編輯主題名稱</string>
+    <string name="reader_settings_theme_delete_preset">刪除主題</string>
+    <string name="reader_settings_theme_custom_preset_default_name">自訂 %1$d</string>
+    <string name="reader_settings_color_light_bg">淺色背景</string>
+    <string name="reader_settings_color_light_text">淺色文字</string>
+    <string name="reader_settings_color_dark_bg">深色背景</string>
+    <string name="reader_settings_color_dark_text">深色文字</string>
+    <string name="reader_settings_theme_contrast_title">對比度</string>
+    <string name="reader_settings_theme_contrast_light_badge">淺色 %1$s:1</string>
+    <string name="reader_settings_theme_contrast_dark_badge">深色 %1$s:1</string>
+    <string name="reader_settings_theme_mode">明暗外觀</string>
+    <string name="reader_settings_dark_image_mode">深色模式插圖</string>
+    <string name="reader_settings_dark_image_original">原圖</string>
+    <string name="reader_settings_dark_image_dimmed">柔光壓暗</string>
+    <string name="reader_settings_dark_image_deep_dimmed">深度暗化</string>
+    <string name="reader_settings_dark_image_invert">反色柔化</string>
+    <string name="reader_settings_eye_care_warmth">護眼色溫</string>
+    <string name="reader_settings_eye_care_warmth_off">關閉</string>
+    <string name="reader_settings_eye_care_warmth_val">%1$d%%</string>
+    <string name="reader_settings_eye_care_warmth_max">100%</string>
+
+    <!-- 進階選項與停用內嵌樣式 (Advanced & CSS Overrides) -->
+    <string name="reader_settings_section_advanced">進階</string>
+    <string name="reader_settings_disable_css_title">停用內嵌 CSS</string>
+    <string name="reader_settings_disable_css_summary_none">保留書籍原始樣式</string>
+    <string name="reader_settings_disable_css_summary_all">已停用全部內嵌樣式</string>
+    <plurals name="reader_settings_disable_css_summary_count">
+        <item quantity="other">已停用 %1$d 項樣式</item>
+    </plurals>
+    <string name="reader_settings_disable_css_opt_color">文字與背景顏色</string>
+    <string name="reader_settings_disable_css_opt_color_desc">忽略內嵌顏色，跟隨閱讀器主題</string>
+    <string name="reader_settings_disable_css_opt_font">字型</string>
+    <string name="reader_settings_disable_css_opt_font_desc">忽略內嵌字型，使用閱讀器所選字型</string>
+    <string name="reader_settings_disable_css_opt_size_height">字體大小與行距</string>
+    <string name="reader_settings_disable_css_opt_size_height_desc">忽略內嵌字體大小與行距，跟隨閱讀器設定</string>
+    <string name="reader_settings_disable_css_opt_margins">邊界與縮排</string>
+    <string name="reader_settings_disable_css_opt_margins_desc">忽略內嵌段落邊界與特殊縮排</string>
+    <string name="reader_settings_disable_css_opt_align">對齊方式</string>
+    <string name="reader_settings_disable_css_opt_align_desc">忽略內嵌對齊方式，跟隨閱讀器設定</string>
+    <string name="reader_settings_disable_css_opt_decorations">文字裝飾</string>
+    <string name="reader_settings_disable_css_opt_decorations_desc">清除內嵌的粗體、斜體與底線樣式</string>
+
+    <!-- 自訂 CSS 編輯器 (Custom CSS Editor) -->
+    <string name="reader_settings_custom_css_title">自訂 CSS</string>
+    <string name="reader_settings_custom_css_subtitle">新增自訂 CSS 規則</string>
+    <string name="css_editor_title">自訂 CSS</string>
+    <string name="css_editor_reset">恢復預設</string>
+    <string name="css_editor_save">儲存</string>
+    <string name="css_editor_saved_toast">CSS 已儲存</string>
+    <string name="css_editor_save_failed">儲存 CSS 失敗</string>
+    <string name="css_editor_reset_toast">已恢復預設 CSS</string>
+
+    <!-- 閱讀器目錄抽屜與書籤 (Reader Chapter Drawer & Bookmarks) -->
+    <string name="reader_drawer_tab_toc">目錄</string>
+    <string name="reader_drawer_tab_bookmarks">書籤</string>
+    <string name="reader_drawer_tab_books">書單</string>
+    <plurals name="reader_bookmark_count">
+        <item quantity="other">共 %1$d 個書籤</item>
+    </plurals>
+    <plurals name="reader_related_books_count">
+        <item quantity="other">共 %1$d 本</item>
+    </plurals>
+    <string name="reader_related_book_reading">閱讀中</string>
+    <string name="reader_pull_prev_book">上一本</string>
+    <string name="reader_pull_next_book">下一本</string>
+    <string name="reader_pull_release_prev_book">放開切換上一本</string>
+    <string name="reader_pull_release_next_book">放開切換下一本</string>
+    <string name="reader_bookmark_empty_title">尚無書籤</string>
+    <string name="reader_bookmark_empty_desc">點按頂部工具列的書籤圖示，即可儲存目前閱讀位置</string>
+    <string name="reader_bookmark_delete">刪除</string>
+    <string name="reader_bookmark_jump">跳至此位置</string>
+    <string name="reader_bookmark_copy_snippet">複製摘錄</string>
+    <string name="reader_bookmark_copied_toast">已複製摘錄至剪貼簿</string>
+
+    <!-- 文字選取懸浮工具列 (Floating Selection Toolbar) -->
+    <string name="reader_selection_copy">複製</string>
+    <string name="reader_selection_read_aloud">從此處朗讀</string>
+    <string name="reader_selection_search">搜尋</string>
+    <string name="reader_selection_share">分享</string>
+    <string name="reader_selection_more">更多</string>
+    <string name="reader_selection_web_search">網頁搜尋</string>
+    <string name="reader_selection_copied_toast">已複製到剪貼簿</string>
+
+    <!-- 動作氣泡選單 (Action Dock Popover) -->
+    <string name="reader_dock_more_actions">更多動作</string>
+
+    <!-- 書內全文搜尋 (In-Book Full-Text Search) -->
+    <string name="reader_search_placeholder">搜尋書中內容…</string>
+    <string name="reader_search_clear">清除</string>
+    <plurals name="reader_search_progress">
+        <item quantity="other">正在搜尋第 %1$d / %2$d 章…</item>
+    </plurals>
+    <plurals name="reader_search_results_count">
+        <item quantity="other">共找到 %1$d 筆結果</item>
+    </plurals>
+    <plurals name="reader_search_active_position">
+        <item quantity="other">第 %1$d / %2$d 筆結果</item>
+    </plurals>
+    <plurals name="reader_search_results_truncated">
+        <item quantity="other">僅顯示前 %1$d 筆結果</item>
+    </plurals>
+    <string name="reader_search_no_results_title">找不到相符結果</string>
+    <string name="reader_search_no_results_desc">請嘗試其他關鍵字</string>
+
+    <!-- 語音朗讀 (Text-to-Speech) -->
+    <string name="reader_tts_play">播放</string>
+    <string name="reader_tts_pause">暫停</string>
+    <string name="reader_tts_stop">停止</string>
+    <string name="reader_tts_prev_sentence">上一句</string>
+    <string name="reader_tts_next_sentence">下一句</string>
+    <string name="reader_tts_auto_follow">跟隨朗讀</string>
+    <string name="reader_tts_speed_val">%1$sx</string>
+    <string name="reader_tts_decrease_speed">減慢語速</string>
+    <string name="reader_tts_increase_speed">加快語速</string>
+    <string name="reader_tts_sleep_timer">睡眠定時</string>
+    <string name="reader_tts_timer_off">關閉</string>
+    <string name="reader_tts_timer_minutes">%1$d 分鐘</string>
+    <string name="reader_tts_engine">引擎</string>
+    <string name="reader_tts_voice">語音</string>
+    <string name="reader_tts_system_default">系統預設</string>
+    <string name="reader_tts_voice_online_tag">線上</string>
+    <string name="reader_tts_status_preparing">準備中…</string>
+    <string name="reader_tts_status_paused">已暫停</string>
+    <string name="reader_tts_error_engine_init">無法使用語音引擎</string>
+    <string name="reader_tts_error_no_content">目前章節沒有可朗讀的文字</string>
+    <string name="reader_tts_error_synthesis">語音播放失敗</string>
+    <string name="reader_tts_notification_channel">語音朗讀</string>
+
+    <!-- 自訂封面 (Custom Cover) -->
+    <string name="reader_cover_label">封面</string>
+    <string name="reader_cover_customize">更換封面</string>
+    <string name="reader_cover_set_as_cover">設為封面</string>
+    <string name="reader_cover_customizer_title">書籍封面</string>
+    <string name="reader_cover_action_local">從本機檔案匯入</string>
+    <string name="reader_cover_action_restore">恢復預設</string>
+    <string name="reader_cover_search_placeholder">搜尋書籍封面…</string>
+    <string name="reader_cover_search_action">搜尋</string>
+    <string name="reader_cover_search_loading">正在搜尋封面…</string>
+    <string name="reader_cover_search_error">搜尋封面失敗</string>
+    <string name="reader_cover_search_retry">重試</string>
+    <string name="reader_cover_search_empty_title">找不到封面</string>
+    <string name="reader_cover_search_empty_desc">請嘗試原書名、系列名稱或切換其他來源</string>
+    <string name="reader_cover_source_bangumi">Bangumi</string>
+    <string name="reader_cover_source_google_books">Google 圖書</string>
+    <string name="reader_cover_source_bing">Bing 圖片</string>
+    <string name="reader_cover_empty_hint">尚無封面，可從本機匯入或線上搜尋</string>
+    <string name="reader_cover_updated">封面已更新</string>
+    <string name="reader_cover_restored">已恢復原始封面</string>
+    <string name="reader_cover_update_failed">更新封面失敗</string>
+
+    <!-- 線上串流閱讀 (Online Streaming Reader) -->
+    <string name="reader_add_to_shelf">加入書架</string>
+    <string name="reader_added_to_shelf_toast">已加入書架</string>
+    <string name="reader_add_to_shelf_failed_toast">加入書架失敗</string>
+    <string name="reader_online_loading_chapter">正在載入章節…</string>
+    <string name="reader_online_error_auth_title">需要登入來源網站</string>
+    <string name="reader_online_error_auth_desc">登入來源網站帳號後即可繼續閱讀此章</string>
+    <string name="reader_online_error_rate_limit_title">請求過於頻繁</string>
+    <string name="reader_online_error_rate_limit_desc">來源網站暫時限制了連線頻率，請稍後再試</string>
+    <string name="reader_online_error_network_title">無法載入章節</string>
+    <string name="reader_online_error_network_desc">請檢查網路連線後重試</string>
+    <string name="reader_online_action_retry">重試</string>
+    <string name="reader_online_action_login">前往登入</string>
+    <plurals name="reader_search_cached_only_hint">
+        <item quantity="other">僅搜尋已快取章節（略過 %1$d 章未快取）</item>
+    </plurals>
+</resources>

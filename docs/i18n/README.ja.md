@@ -16,7 +16,7 @@
 [![Material 3](https://img.shields.io/badge/Material%203-Expressive-6750A4.svg)](https://m3.material.io/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](../../LICENSE)
 
-[English](../../README.md) · [简体中文](README.zh-CN.md) · **日本語**
+[English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語**
 
 [公式サイト](https://aperire.dollchestra.com) · [概要](#概要) · [スクリーンショット](#スクリーンショット) · [ダウンロード](#ダウンロード) · [主な機能](#主な機能) · [必要環境](#必要環境) · [ビルドと実行](#ビルドと実行) · [アーキテクチャ](#アーキテクチャ) · [プライバシー](#プライバシー) · [ライセンス](#ライセンス)
 
@@ -91,7 +91,7 @@
   - **厳選されたパレットとタイポグラフィ**：ライト／ダークペアのプリセット読書テーマ、カスタムテーマ作成、カスタムフォント読み込み（`TTF`/`OTF`）、Sora ベースのカスタム CSS エディターを統合。
 - **本棚・外部インポート・履歴・統計**：ファイルマネージャーやメッセージアプリから直接書籍を開いたり共有したりでき（`ACTION_VIEW` / `ACTION_SEND`）、ローカル書籍とリモート書籍をカスタムカテゴリや自動分類ルールで一元管理。スマートな TXT 文字コード自動判定と正規表現による章分割、読書履歴タイムライン、読書統計も備えています。
 - **ストレージ管理・ローカルバックアップ・クラウド同期**：書籍ごとのストレージ内訳表示、定期ローカル自動バックアップに加え、**Google Drive**、**OneDrive**、**WebDAV**（`HTTPS` およびローカルネットワーク／NAS 向け `HTTP`・ユーザー導入 CA 証明書対応）、**S3 互換ストレージ**による読書データ同期と書籍転送を選択利用できます。
-- **多言語インターフェース**：英語、簡体字中国語（`zh-rCN`）、日本語（`ja`）に対応しています。
+- **多言語インターフェース**：英語、簡体字中国語（`zh-rCN`）、繁体字中国語（`zh-rTW`）、日本語（`ja`）に対応しています。
 
 ## 必要環境
 
@@ -199,7 +199,7 @@ Aperire/
 │   │   ├── AppWarmupCoordinator.kt
 │   │   └── MainActivity.kt
 │   ├── src/main/assets/reader/     # 静的 Web Reader アセット（reader-theme.css）
-│   ├── src/main/res/               # アプリ多言語リソース（en / zh-rCN / ja）、XML 設定、ドロワブル
+│   ├── src/main/res/               # アプリ多言語リソース（en / zh-rCN / zh-rTW / ja）、XML 設定、ドロワブル
 │   ├── src/main/baseline-prof.txt  # ART AOT Baseline Profile ルール
 │   ├── src/test/                   # アプリ層 JUnit / Robolectric 単体テスト＆ヘッドレス Compose UI テスト
 │   ├── proguard-rules.pro          # R8 縮小・難読化ルール
@@ -215,7 +215,7 @@ Aperire/
 ├── docs/
 │   ├── architecture/               # システム・サブシステム設計仕様書
 │   ├── guides/                     # 外部拡張開発・実践ガイド
-│   ├── i18n/                       # 多言語 README（簡体字中国語 / 日本語）
+│   ├── i18n/                       # 多言語 README（簡体字中国語 / 繁体字中国語 / 日本語）
 │   └── personal-drive-build.md     # 個人向け Google Drive OAuth ビルドガイド
 ├── extensions/
 │   ├── sdk/                        # 中立拡張機能 TypeScript SDK とプロトコルコントラクト

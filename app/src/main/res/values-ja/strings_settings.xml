@@ -34,6 +34,7 @@
     <string name="appearance_language_system">システムデフォルト</string>
     <string name="appearance_language_en">English</string>
     <string name="appearance_language_zh_hans">简体中文</string>
+    <string name="appearance_language_zh_hant">繁體中文</string>
     <string name="appearance_language_ja">日本語</string>
     <string name="appearance_seed_color_custom">カスタムカラー</string>
     <string name="appearance_seed_color_system_dynamic">システム動的カラー</string>

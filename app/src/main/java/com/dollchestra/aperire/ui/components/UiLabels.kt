@@ -42,6 +42,7 @@ val AppLanguage.labelRes: Int
         AppLanguage.System -> R.string.appearance_language_system
         AppLanguage.English -> R.string.appearance_language_en
         AppLanguage.SimplifiedChinese -> R.string.appearance_language_zh_hans
+        AppLanguage.TraditionalChinese -> R.string.appearance_language_zh_hant
         AppLanguage.Japanese -> R.string.appearance_language_ja
     }
 

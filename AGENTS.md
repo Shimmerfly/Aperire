@@ -144,7 +144,7 @@ Organize every source file from **highest abstraction at the top to lowest-level
 
 ### 3. Internationalization, Testing & Worktrees
 
-- **i18n**: 100% of user-facing strings must use `R.string.*` across `values/`, `values-zh-rCN/`, and `values-ja/` ([.agents/skills/i18n-advisor/SKILL.md](.agents/skills/i18n-advisor/SKILL.md)). Shared design-system strings live in `core/designsystem/src/main/res/values*/strings.xml` (`com.dollchestra.aperire.core.designsystem.R`).
+- **i18n**: 100% of user-facing strings must use `R.string.*` across `values/`, `values-zh-rCN/`, `values-zh-rTW/`, and `values-ja/` ([.agents/skills/i18n-advisor/SKILL.md](.agents/skills/i18n-advisor/SKILL.md)). Shared design-system strings live in `core/designsystem/src/main/res/values*/strings.xml` (`com.dollchestra.aperire.core.designsystem.R`).
 - **Test Mapping**: Unit tests mirror production packages under each module's `src/test/java/` (`core/domain/`, `core/data/`, `core/designsystem/`, `app/`) as `{ClassName}Test.kt`; headless JVM Compose UI tests live alongside them as `{FeatureOrComponent}UiTest.kt`.
 - **Robolectric Tests (`*Test.kt` & `*UiTest.kt`)**:
   - **Global SDK Config**: Default Robolectric SDK is pinned in each Android module's `src/test/resources/robolectric.properties` (`app/`, `core/data/`, `core/designsystem/`) to prevent `targetSdk` drift and split SDK caches. Do **not** hardcode `sdk` in `@Config` unless a test explicitly targets a specific API-level branch; use `@Config(...)` only for per-class overrides such as `qualifiers`, `shadows`, or `manifest`.

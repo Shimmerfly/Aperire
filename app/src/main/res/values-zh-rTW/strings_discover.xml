@@ -1,0 +1,261 @@
+<resources>
+    <!-- 頂部工具列與書源切換 (Top Bar & Source Switcher) -->
+    <string name="discover_title">探索</string>
+    <string name="discover_source_switch">切換書源</string>
+    <string name="discover_open_url">開啟連結</string>
+    <string name="discover_search">搜尋</string>
+    <string name="discover_search_placeholder">搜尋作品、作者、標籤…</string>
+    <string name="discover_account">帳號</string>
+    <string name="discover_account_sign_in">登入</string>
+    <string name="discover_account_signed_in">已登入</string>
+    <string name="discover_account_signed_in_as">已登入：%1$s</string>
+    <string name="discover_account_not_signed_in">未登入</string>
+    <string name="discover_account_sign_out">登出</string>
+    <string name="discover_account_signed_out">已登出</string>
+    <string name="discover_manage_extensions">擴充功能</string>
+
+    <!-- WebView 登入 (WebView Login) -->
+    <string name="discover_login_title">登入 %1$s</string>
+    <string name="discover_login_sync_done">完成</string>
+    <string name="discover_login_verify_session">檢查登入狀態</string>
+    <string name="discover_login_verifying">正在檢查登入狀態…</string>
+    <string name="discover_login_synced">登入狀態已同步</string>
+    <string name="discover_login_synced_as">已登入：%1$s</string>
+    <string name="discover_login_not_detected">尚未偵測到有效的登入工作階段，請先於頁面完成登入</string>
+    <string name="discover_login_unsupported">此書源不支援帳號登入</string>
+
+    <!-- 個人收藏與批次下載 (User Collections & Batch Download) -->
+    <string name="discover_collection_sign_in_title">需要登入帳號</string>
+    <string name="discover_collection_sign_in_desc">登入後即可檢視個人收藏並批次下載至書架</string>
+    <string name="discover_batch_select">批次選取</string>
+    <string name="discover_batch_download">下載 (%1$d)</string>
+    <plurals name="discover_batch_selected_works">
+        <item quantity="other">已選取 %1$d 部作品</item>
+    </plurals>
+    <plurals name="discover_batch_queued_count">
+        <item quantity="other">已將 %1$d 部作品加入下載佇列</item>
+    </plurals>
+
+    <!-- 篩選 (Filters) -->
+    <string name="discover_filters">篩選</string>
+    <string name="discover_filters_active_count">篩選 (%1$d)</string>
+    <string name="discover_filters_reset">重設</string>
+    <string name="discover_filters_apply">套用</string>
+    <string name="discover_filters_apply_count">套用 (%1$d)</string>
+    <string name="discover_filters_all">全部</string>
+    <string name="discover_filter_include_hint">點按包含，再次點按排除</string>
+    <string name="discover_filter_search_options">篩選選項…</string>
+    <string name="discover_filter_clear">清除</string>
+    <string name="discover_filter_done">完成</string>
+    <string name="discover_filter_any">不限</string>
+    <string name="discover_filter_min">下限</string>
+    <string name="discover_filter_max">上限</string>
+    <string name="discover_filter_date_start">開始日期</string>
+    <string name="discover_filter_date_end">結束日期</string>
+    <string name="discover_filter_exclude_prefix">排除：%1$s</string>
+    <string name="discover_filter_selected_more">%1$s +%2$d</string>
+    <string name="discover_filter_excluded_count">已排除 %1$d</string>
+    <string name="discover_filter_options_loading">正在載入選項…</string>
+    <string name="discover_filter_options_empty">無相符選項</string>
+    <string name="discover_filter_options_error">無法載入選項</string>
+    <string name="discover_filter_remove">移除 %1$s</string>
+
+    <!-- 作品狀態與清單 (Work Status & Feed List) -->
+    <string name="discover_in_library">已在書架</string>
+    <string name="discover_update_available">有更新</string>
+    <string name="discover_status_ongoing">連載中</string>
+    <string name="discover_status_completed">已完結</string>
+    <string name="discover_status_short">短篇</string>
+    <string name="discover_status_hiatus">休載中</string>
+    <string name="discover_load_more">載入更多</string>
+    <string name="discover_retry">重試</string>
+    <string name="discover_refresh">重新整理</string>
+
+    <!-- 空狀態與錯誤提示 (Empty & Error States) -->
+    <string name="discover_empty_extensions_title">尚未安裝擴充功能</string>
+    <string name="discover_empty_extensions_desc">請前往設定新增第三方擴充儲存庫，並依需求安裝書源</string>
+    <string name="discover_empty_extensions_action">管理擴充功能</string>
+    <string name="discover_empty_results_title">找不到作品</string>
+    <string name="discover_empty_results_desc">請嘗試調整關鍵字或篩選條件</string>
+    <string name="discover_error_title">無法載入</string>
+    <string name="discover_error_rate_limited">請求過於頻繁，請稍後再試</string>
+    <string name="discover_error_auth_required">需要登入才能存取此內容</string>
+    <string name="discover_error_network">網路連線錯誤，請檢查網路狀態後重試</string>
+
+    <!-- 連結解析對話框 (URL Resolver Dialog) -->
+    <string name="discover_url_dialog_title">開啟連結</string>
+    <string name="discover_url_dialog_placeholder">貼上作品、章節或作者網址…</string>
+    <string name="discover_url_dialog_paste">貼上</string>
+    <string name="discover_url_dialog_open">開啟</string>
+    <string name="discover_url_unrecognized">目前已安裝的書源皆不支援此連結</string>
+
+    <!-- 作品資訊與章節選取 (Work Detail & Chapter Selection) -->
+    <string name="discover_work_open_book">開始閱讀</string>
+    <string name="discover_work_continue_reading">繼續閱讀</string>
+    <string name="discover_work_shelf">書架</string>
+    <string name="discover_work_not_in_shelf">未加入書架</string>
+    <string name="discover_work_shelf_default">預設書架</string>
+    <string name="discover_work_add_to_shelf">加入書架</string>
+    <string name="discover_work_added_to_shelf">已加入書架</string>
+    <string name="discover_work_add_to_shelf_failed">加入書架失敗</string>
+    <string name="discover_work_removed_from_shelf">已移出書架</string>
+    <string name="discover_work_remove_from_shelf_failed">移出書架失敗</string>
+    <string name="discover_work_remove_confirm_note">閱讀紀錄、進度與書籤都會保留，隨時可重新加入書架繼續閱讀</string>
+    <string name="discover_work_cache_offline">離線快取</string>
+    <string name="discover_work_cache_selected">快取所選 (%1$d)</string>
+    <string name="discover_work_cache_queued">已加入離線快取佇列</string>
+    <string name="discover_work_chapter_cached">已離線快取</string>
+    <string name="discover_work_update_book">更新章節</string>
+    <string name="discover_work_open_in_browser">在瀏覽器開啟</string>
+    <string name="discover_work_copy_link">複製連結</string>
+    <string name="discover_work_link_copied">已複製連結</string>
+    <string name="discover_work_view_transfers">檢視進度</string>
+    <string name="discover_transfer_units_progress">%1$d / %2$d 話</string>
+    <string name="discover_transfer_building_epub">正在產生 EPUB…</string>
+    <string name="discover_work_section_info">簡介</string>
+    <string name="discover_work_expand">顯示更多</string>
+    <string name="discover_work_collapse">收合</string>
+    <string name="discover_work_tags">標籤</string>
+    <string name="discover_work_toc">目錄</string>
+    <string name="discover_work_toc_count">目錄 (%1$d)</string>
+    <plurals name="discover_work_toc_with_cached">
+        <item quantity="other">目錄 (%1$d · 已快取 %2$d)</item>
+    </plurals>
+    <string name="discover_work_toc_empty">尚無章節</string>
+    <string name="discover_work_toc_load_more">載入更多章節</string>
+    <string name="discover_work_select_chapters">選章下載</string>
+    <string name="discover_work_done_selection">完成</string>
+    <string name="discover_work_select_all">全選</string>
+    <string name="discover_work_clear_selection">清除</string>
+    <string name="discover_work_select_volume">選取本卷</string>
+    <string name="discover_work_reverse_order">反序</string>
+    <string name="discover_work_episode_auth_required">需登入</string>
+    <plurals name="discover_work_selected_count">
+        <item quantity="other">已選取 %1$d 話</item>
+    </plurals>
+
+    <!-- 作者主頁 (Author Profile) -->
+    <string name="discover_author_title">作者</string>
+    <string name="discover_author_works">作品</string>
+    <string name="discover_author_empty_works">尚無公開作品</string>
+
+    <!-- 書籍資訊遠端追更與書架更新標記 (Book Detail Remote Sync & Bookshelf Update Dot) -->
+    <string name="discover_remote_source_view">檢視來源頁面</string>
+    <string name="discover_remote_check_updates">檢查更新</string>
+    <string name="discover_remote_checking_updates">檢查中…</string>
+    <string name="discover_remote_up_to_date">已是最新章節</string>
+    <string name="discover_remote_updates_found">有 %1$d 話新章節</string>
+    <string name="discover_remote_update_now">更新章節</string>
+    <string name="discover_remote_update_now_count">更新 (+%1$d)</string>
+    <string name="discover_remote_check_failed">檢查更新失敗</string>
+    <plurals name="discover_remote_cache_progress">
+        <item quantity="other">已快取 %1$d / %2$d 話</item>
+    </plurals>
+    <string name="discover_remote_cache_all">全部離線快取</string>
+    <string name="discover_remote_clear_cache">清除離線快取</string>
+    <string name="discover_remote_cache_cleared">已清除離線快取</string>
+    <string name="bookshelf_remote_update_indicator">有新章節可更新</string>
+
+    <!-- 設定頁擴充功能與探索分頁 (Settings Extensions & Discover Tab) -->
+    <string name="extensions_management_title">擴充功能</string>
+    <string name="extensions_management_desc">新增外部儲存庫並管理已安裝的擴充功能</string>
+    <string name="extensions_discover_tab_title">探索分頁</string>
+    <string name="extensions_discover_tab_desc">安裝擴充功能後自動顯示於底部導覽列</string>
+    <string name="extensions_discover_tab_auto">自動</string>
+    <string name="extensions_discover_tab_always_show">永遠顯示</string>
+    <string name="extensions_discover_tab_always_hide">永遠隱藏</string>
+    <string name="extensions_management_section_installed">已安裝</string>
+    <string name="extensions_management_section_repositories">儲存庫</string>
+    <string name="extensions_management_section_available">可安裝</string>
+    <string name="extensions_management_add_repo">新增儲存庫</string>
+    <string name="extensions_management_add_repo_title">新增擴充儲存庫</string>
+    <string name="extensions_management_add_repo_desc">輸入指向儲存庫 manifest.json 或其根目錄的 HTTPS 網址</string>
+    <string name="extensions_management_add_repo_hint">https://example.github.io/aperire-extensions/manifest.json</string>
+    <string name="extensions_management_add_repo_confirm">新增</string>
+    <string name="extensions_management_adding_repo">正在新增…</string>
+    <string name="extensions_management_repo_added">已新增擴充儲存庫</string>
+    <string name="extensions_management_repo_removed">已移除擴充儲存庫</string>
+    <string name="extensions_management_repo_remove_title">移除儲存庫</string>
+    <string name="extensions_management_repo_remove_desc">確定從儲存庫清單中移除 %1$s？由此儲存庫安裝的擴充功能仍會保留，直到您手動解除安裝。</string>
+    <string name="extensions_management_repo_remove_confirm">移除</string>
+    <string name="extensions_management_repos_empty_title">尚未新增儲存庫</string>
+    <string name="extensions_management_repos_empty_desc">Aperire 預設不包含任何內建線上書源。新增第三方儲存庫網址後，即可依需求瀏覽並安裝擴充功能。</string>
+    <string name="extensions_management_repo_error">載入失敗：%1$s</string>
+    <plurals name="extensions_management_repo_count">
+        <item quantity="other">%1$d 個擴充功能</item>
+    </plurals>
+    <string name="extensions_management_check_updates">檢查更新</string>
+    <string name="extensions_management_checking_updates">正在檢查更新…</string>
+    <string name="extensions_management_install">安裝</string>
+    <string name="extensions_management_update">更新</string>
+    <string name="extensions_management_uninstall">解除安裝</string>
+    <string name="extensions_management_installed_toast">已安裝 %1$s</string>
+    <string name="extensions_management_updated_toast">已更新 %1$s</string>
+    <string name="extensions_management_uninstalled_toast">已解除安裝 %1$s</string>
+    <string name="extensions_management_install_dialog_title">安裝 %1$s</string>
+    <string name="extensions_management_update_dialog_title">更新 %1$s</string>
+    <string name="extensions_management_install_dialog_desc">此擴充功能於沙盒環境中執行，僅能連線至下方宣告的網域</string>
+    <string name="extensions_management_update_domains_warning">此更新要求新增存取以下網域：</string>
+    <string name="extensions_management_install_dialog_domains">允許存取的網域</string>
+    <string name="extensions_management_install_dialog_source">來源儲存庫：%1$s</string>
+    <string name="extensions_management_install_dialog_confirm">安裝</string>
+    <string name="extensions_management_update_dialog_confirm">信任並更新</string>
+    <string name="extensions_management_uninstall_dialog_title">解除安裝 %1$s</string>
+    <string name="extensions_management_uninstall_dialog_desc">確定從此裝置移除此擴充功能、其本機設定與已登入的工作階段 Cookie 嗎？</string>
+    <string name="extensions_management_uninstall_dialog_confirm">解除安裝</string>
+    <string name="extensions_management_up_to_date">所有已安裝的擴充功能均為最新版本</string>
+    <string name="extensions_management_check_failed">檢查更新失敗：%1$s</string>
+    <string name="extensions_management_action_failed">操作失敗：%1$s</string>
+    <plurals name="extensions_management_updates_found">
+        <item quantity="other">有 %1$d 個擴充功能可更新</item>
+    </plurals>
+
+    <!-- 擴充選項與詳細資訊 (Extension Preferences & Detail) -->
+    <string name="discover_extension_preferences">書源選項</string>
+    <string name="discover_open_extension_detail">擴充功能設定</string>
+    <string name="discover_extension_preferences_reset">恢復預設</string>
+    <string name="discover_extension_preferences_save">儲存</string>
+    <string name="discover_extension_preferences_saved">設定已儲存</string>
+    <string name="discover_extension_preferences_secret_hint">已加密儲存</string>
+    <string name="discover_extension_preferences_show_secret">顯示內容</string>
+    <string name="discover_extension_preferences_hide_secret">隱藏內容</string>
+    <string name="discover_extension_preferences_clear">清除</string>
+    <string name="discover_extension_preferences_range_hint">範圍：%1$s–%2$s</string>
+    <string name="extensions_management_disabled_badge">已停用</string>
+    <string name="extensions_management_selected_count">已選取 %1$d 項</string>
+    <string name="extensions_management_enable">啟用</string>
+    <string name="extensions_management_disable">停用</string>
+    <string name="extensions_management_select_all">全選</string>
+    <string name="extensions_management_deselect_all">取消全選</string>
+    <plurals name="extensions_management_batch_uninstall_title">
+        <item quantity="other">解除安裝 %1$d 個擴充功能</item>
+    </plurals>
+    <string name="extensions_management_batch_uninstall_desc">確定從此裝置移除所選擴充功能、其本機設定與已登入的工作階段 Cookie 嗎？</string>
+    <plurals name="extensions_management_enabled_toast">
+        <item quantity="other">已啟用 %1$d 個擴充功能</item>
+    </plurals>
+    <plurals name="extensions_management_disabled_toast">
+        <item quantity="other">已停用 %1$d 個擴充功能</item>
+    </plurals>
+    <string name="extensions_detail_section_general">一般</string>
+    <string name="extensions_detail_section_preferences">專屬選項</string>
+    <string name="extensions_detail_enable_title">啟用此擴充功能</string>
+    <string name="extensions_detail_enable_desc">於探索頁面顯示並參與分享連結辨識</string>
+    <string name="extensions_detail_domains_title">允許存取的網域</string>
+    <plurals name="extensions_detail_domains_summary">
+        <item quantity="other">%1$s 等 %2$d 個網域</item>
+    </plurals>
+    <string name="extensions_detail_domains_sheet_desc">同時允許存取這些網域的子網域</string>
+    <string name="extensions_detail_source_title">來源儲存庫</string>
+    <string name="extensions_detail_homepage_title">首頁</string>
+    <string name="extensions_detail_update_to">更新至 v%1$s</string>
+    <string name="extensions_detail_not_set">未設定</string>
+    <string name="extensions_detail_secret_configured">已設定（加密儲存）</string>
+    <string name="extensions_detail_copied">已複製到剪貼簿</string>
+    <string name="extensions_detail_reset_title">恢復預設</string>
+    <string name="extensions_detail_reset_desc">確定將此擴充功能的所有專屬選項恢復為預設值嗎？</string>
+    <string name="extensions_detail_reset_done">設定已恢復預設</string>
+    <plurals name="extensions_detail_multi_selected">
+        <item quantity="other">已選取 %1$d 項</item>
+    </plurals>
+</resources>
