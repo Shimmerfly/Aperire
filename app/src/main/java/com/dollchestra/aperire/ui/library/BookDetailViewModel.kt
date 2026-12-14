@@ -187,6 +187,11 @@ private data class BookLiveSnapshot(
     val snapshot: LiveDetailSnapshot
 )
 
+private data class ObservedBookSnapshot(
+    val bookId: Long,
+    val book: Book
+)
+
 private data class TocSnapshot(
     val tocTree: List<TocNode>,
     val flatItems: List<FlatTocItem>,
@@ -408,6 +413,9 @@ class BookDetailViewModel(
     @Volatile
     private var latestSnapshot: BookLiveSnapshot? = null
 
+    @Volatile
+    private var latestObservedBook: ObservedBookSnapshot? = null
+
     init {
         if (bookRepository.peekBackdropBitmap(bookId) == null) {
             viewModelScope.launch {
@@ -427,6 +435,7 @@ class BookDetailViewModel(
         loadJob?.cancel()
         harvestJob?.cancel()
         latestSnapshot = null
+        latestObservedBook = null
         _activeBookId.value = targetBookId
 
         val optimisticBook = bookRepository.peekBook(targetBookId)
@@ -460,7 +469,9 @@ class BookDetailViewModel(
                     .map { book -> targetId to book }
                     .distinctUntilChanged()
             }.collect { (targetId, updatedBook) ->
+                if (targetId != _activeBookId.value) return@collect
                 if (updatedBook != null) {
+                    latestObservedBook = ObservedBookSnapshot(targetId, updatedBook)
                     applyObservedBook(targetId, updatedBook)
                 }
             }
@@ -725,8 +736,9 @@ class BookDetailViewModel(
                 }
 
                 val chapters = loaded.chapters
+                val effectiveBook = latestObservedBookFor(targetBookId) ?: book
                 val processed = withContext(Dispatchers.Default) {
-                    processLoadedDetailData(book, chapters)
+                    processLoadedDetailData(effectiveBook, chapters)
                 }
                 if (!isEpochActive(targetBookId, epoch)) return@launch
 
@@ -739,7 +751,7 @@ class BookDetailViewModel(
                     ?.takeIf { it.book.id == targetBookId }
                 val remoteBinding = loaded.remoteBinding ?: existingReady?.remoteBinding
                 val nextReady = BookDetailLoadState.Ready(
-                    book = book,
+                    book = effectiveBook,
                     metadataItems = processed.metadataItems,
                     fileItems = processed.fileItems,
                     chapters = chapters,
@@ -758,7 +770,15 @@ class BookDetailViewModel(
                     _uiState.value = _uiState.value.copy(loadState = nextReady)
                 }
 
-                if (shouldHarvestIllustrations(book, chapters)) {
+                latestObservedBookFor(targetBookId)
+                    ?.takeIf { it != effectiveBook }
+                    ?.let { applyObservedBook(targetBookId, it) }
+
+                val finalBook = (_uiState.value.loadState as? BookDetailLoadState.Ready)
+                    ?.takeIf { it.book.id == targetBookId }
+                    ?.book
+                    ?: effectiveBook
+                if (shouldHarvestIllustrations(finalBook, chapters)) {
                     scheduleIllustrationHarvest(targetBookId, epoch)
                 }
             } catch (ce: CancellationException) {
@@ -791,6 +811,9 @@ class BookDetailViewModel(
             }
         }
     }
+
+    private fun latestObservedBookFor(targetBookId: Long): Book? =
+        latestObservedBook?.takeIf { it.bookId == targetBookId }?.book
 
     private fun isEpochActive(targetBookId: Long, epoch: Long): Boolean =
         epoch == loadEpoch.get() && targetBookId == _activeBookId.value

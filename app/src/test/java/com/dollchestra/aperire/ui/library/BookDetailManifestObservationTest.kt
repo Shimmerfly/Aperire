@@ -15,6 +15,7 @@ import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.testutil.pumpUntil
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -248,6 +249,53 @@ class BookDetailManifestObservationTest {
 
         val finalReady = viewModel.uiState.value.loadState as BookDetailLoadState.Ready
         assertEquals(vol1Illustrations, finalReady.illustrations)
+    }
+
+    @Test
+    fun loadData_doesNotOverwriteNewerObservedBookUpdate() {
+        val illustrations = listOf(
+            BookIllustration(path = "OEBPS/Images/v1_p1.jpg", chapterIndex = 0, width = 1000, height = 1400)
+        )
+        val bookId = seedBookWithManifest(
+            title = "竞态回归测试",
+            illustrations = illustrations
+        )
+        val staleSnapshotLoaded = CompletableDeferred<Unit>()
+        val releaseStaleLoad = CompletableDeferred<Unit>()
+
+        val viewModel = BookDetailViewModel(
+            application = application,
+            bookId = bookId,
+            bookRepository = bookRepository,
+            annotationRepository = annotationRepository,
+            bookLibraryService = bookLibraryService,
+            ensureMetadata = { id ->
+                val stale = bookLibraryService.ensureBookMetadata(id)
+                staleSnapshotLoaded.complete(Unit)
+                releaseStaleLoad.await()
+                stale
+            }
+        )
+
+        pumpUntil { staleSnapshotLoaded.isCompleted }
+
+        runBlocking(Dispatchers.IO) {
+            database.bookDao().updateLastRead(bookId, 999_999L)
+        }
+        pumpUntil {
+            bookRepository.peekBook(bookId)?.lastReadAt == 999_999L
+        }
+
+        releaseStaleLoad.complete(Unit)
+
+        pumpUntil {
+            val state = viewModel.uiState.value.loadState as? BookDetailLoadState.Ready
+            state?.book?.lastReadAt == 999_999L
+        }
+
+        val finalReady = viewModel.uiState.value.loadState as BookDetailLoadState.Ready
+        assertEquals(999_999L, finalReady.book.lastReadAt)
+        assertEquals(illustrations, finalReady.illustrations)
     }
 
     @Test
