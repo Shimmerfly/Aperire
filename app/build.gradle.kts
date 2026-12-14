@@ -194,6 +194,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -246,6 +249,24 @@ android {
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
         error += setOf("NewApi", "MissingTranslation")
         warning += setOf("ExtraTranslation", "UnusedResources")
+    }
+    androidResources {
+        localeFilters += listOf("en", "zh-rCN", "ja")
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += setOf(
+                "org/apache/commons/codec/**",
+                "META-INF/androidx/**/LICENSE.txt",
+                "META-INF/jsoup/LICENSE",
+                "META-INF/*.version",
+                "kotlin/**/*.kotlin_builtins",
+                "DebugProbesKt.bin",
+            )
+        }
     }
     bundle {
         language {
