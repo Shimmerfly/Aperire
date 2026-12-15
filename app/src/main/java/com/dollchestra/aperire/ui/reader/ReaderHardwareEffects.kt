@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -25,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 private const val MILLIS_PER_SECOND = 1000L
+private const val NANOS_PER_SECOND = 1_000_000_000.0
+private const val AUTO_TURN_POLL_MS = 50L
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
 
 fun interface VolumeKeyDispatcher {
@@ -52,24 +55,45 @@ class VolumeKeyManager : VolumeKeyDispatcher {
 fun ReaderVolumeKeyEffect(
     enabled: Boolean,
     reverse: Boolean,
+    autoTurnSpeedAdjustActive: Boolean = false,
     volumeDispatcher: VolumeKeyDispatcher? = LocalVolumeKeyDispatcher.current,
+    onAdjustAutoTurnSpeed: ((faster: Boolean) -> Unit)? = null,
     onTurnPage: (forward: Boolean) -> Unit
 ) {
     val currentOnTurnPage by rememberUpdatedState(onTurnPage)
-    DisposableEffect(volumeDispatcher, enabled, reverse) {
-        if (enabled && volumeDispatcher != null) {
+    val currentOnAdjustSpeed by rememberUpdatedState(onAdjustAutoTurnSpeed)
+    val isActive = enabled || (autoTurnSpeedAdjustActive && onAdjustAutoTurnSpeed != null)
+    DisposableEffect(volumeDispatcher, isActive, enabled, reverse, autoTurnSpeedAdjustActive) {
+        if (isActive && volumeDispatcher != null) {
             volumeDispatcher.setListener { keyCode, isDown ->
                 if (!isDown) return@setListener true
-                when (keyCode) {
-                    KeyEvent.KEYCODE_VOLUME_UP -> {
-                        currentOnTurnPage(reverse)
-                        true
+                val speedHandler = currentOnAdjustSpeed
+                if (autoTurnSpeedAdjustActive && speedHandler != null) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_VOLUME_UP -> {
+                            speedHandler(true)
+                            true
+                        }
+                        KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                            speedHandler(false)
+                            true
+                        }
+                        else -> false
                     }
-                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        currentOnTurnPage(!reverse)
-                        true
+                } else if (enabled) {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_VOLUME_UP -> {
+                            currentOnTurnPage(reverse)
+                            true
+                        }
+                        KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                            currentOnTurnPage(!reverse)
+                            true
+                        }
+                        else -> false
                     }
-                    else -> false
+                } else {
+                    false
                 }
             }
         }
@@ -83,22 +107,58 @@ fun ReaderVolumeKeyEffect(
 fun ReaderAutoTurnEffect(
     enabled: Boolean,
     intervalSeconds: Int,
-    paused: Boolean,
+    suspended: Boolean,
+    holdPaused: Boolean,
+    resetKey: Any?,
+    showProgress: Boolean,
+    onProgressFraction: (Float) -> Unit,
     onTurnPage: () -> Unit
 ) {
     val currentOnTurnPage by rememberUpdatedState(onTurnPage)
+    val currentOnProgress by rememberUpdatedState(onProgressFraction)
+    val currentHoldPaused by rememberUpdatedState(holdPaused)
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(lifecycleOwner, enabled, intervalSeconds, paused) {
-        if (!enabled || paused) return@LaunchedEffect
-        val intervalMs = intervalSeconds.coerceIn(
+    LaunchedEffect(lifecycleOwner, enabled, intervalSeconds, suspended, resetKey, showProgress) {
+        currentOnProgress(0f)
+        if (!enabled || suspended) return@LaunchedEffect
+        val intervalSec = intervalSeconds.coerceIn(
             ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS,
             ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS
-        ) * MILLIS_PER_SECOND
+        )
+        val intervalMs = intervalSec * MILLIS_PER_SECOND
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (isActive) {
-                delay(intervalMs)
-                currentOnTurnPage()
+            if (showProgress) {
+                var elapsedSec = 0.0
+                var lastFrameNs = 0L
+                while (isActive) {
+                    withFrameNanos { frameNs ->
+                        if (lastFrameNs != 0L && !currentHoldPaused) {
+                            val dtSec = ((frameNs - lastFrameNs).coerceIn(0L, 100_000_000L)) / NANOS_PER_SECOND
+                            elapsedSec += dtSec
+                        }
+                        lastFrameNs = frameNs
+                    }
+                    if (elapsedSec >= intervalSec) {
+                        elapsedSec = 0.0
+                        currentOnProgress(0f)
+                        currentOnTurnPage()
+                    } else {
+                        currentOnProgress((elapsedSec / intervalSec).toFloat().coerceIn(0f, 1f))
+                    }
+                }
+            } else {
+                var elapsedMs = 0L
+                while (isActive) {
+                    delay(AUTO_TURN_POLL_MS)
+                    if (!currentHoldPaused) {
+                        elapsedMs += AUTO_TURN_POLL_MS
+                        if (elapsedMs >= intervalMs) {
+                            elapsedMs = 0L
+                            currentOnTurnPage()
+                        }
+                    }
+                }
             }
         }
     }

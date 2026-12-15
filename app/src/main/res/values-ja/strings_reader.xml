@@ -368,14 +368,8 @@
     <string name="reader_settings_boundary_haptic">章切替振動</string>
     <string name="reader_settings_boundary_haptic_desc">引っ張って章を切り替える際に振動します</string>
 
-    <!-- 自動ページ送り・ジェスチャー (Auto Turn & Gestures) -->
-    <string name="reader_settings_section_gestures">自動めくりとジェスチャー</string>
-    <string name="reader_settings_auto_turn">自動めくり</string>
-    <string name="reader_settings_auto_turn_desc">一定の間隔で自動的にページめくりまたはスクロールします</string>
-    <string name="reader_settings_auto_turn_interval">自動めくり間隔</string>
-    <string name="reader_settings_auto_turn_interval_val">%1$d 秒</string>
-    <string name="reader_settings_auto_turn_interval_min">3 秒</string>
-    <string name="reader_settings_auto_turn_interval_max">30 秒</string>
+    <!-- ジェスチャー (Gestures) -->
+    <string name="reader_settings_section_gestures">ジェスチャー</string>
     <string name="reader_settings_double_tap_action">ダブルタップ動作</string>
     <string name="reader_settings_double_tap_none">なし</string>
     <string name="reader_settings_double_tap_bookmark">しおりの追加・削除</string>
@@ -523,6 +517,47 @@
     <string name="reader_tts_error_no_content">この章に読み上げ可能なテキストがありません</string>
     <string name="reader_tts_error_synthesis">音声の再生に失敗しました</string>
     <string name="reader_tts_notification_channel">音声読み上げ</string>
+
+    <!-- 自動めくり (Auto-turn) -->
+    <string name="reader_auto_turn_start">開始</string>
+    <string name="reader_auto_turn_pause">一時停止</string>
+    <string name="reader_auto_turn_stop">停止</string>
+    <string name="reader_auto_turn_options">自動めくりオプション</string>
+    <string name="reader_auto_turn_section_playback">再生</string>
+    <string name="reader_auto_turn_stop_timer">停止タイマー</string>
+    <string name="reader_auto_turn_section_behavior">動作</string>
+    <string name="reader_auto_turn_scroll_mode">スクロール方式</string>
+    <string name="reader_auto_turn_scroll_mode_paged">ページ送り</string>
+    <string name="reader_auto_turn_scroll_mode_paged_desc">一定の間隔で1画面ずつ進みます</string>
+    <string name="reader_auto_turn_scroll_mode_continuous">連続スクロール</string>
+    <string name="reader_auto_turn_scroll_mode_continuous_desc">一定の速度で滑らかにスクロールし続けます</string>
+    <string name="reader_auto_turn_scroll_mode_disabled_paged">スクロール読書でのみ利用できます</string>
+    <string name="reader_auto_turn_interval">めくり間隔</string>
+    <string name="reader_auto_turn_interval_val">%1$d 秒</string>
+    <string name="reader_auto_turn_interval_min">3 秒</string>
+    <string name="reader_auto_turn_interval_max">60 秒</string>
+    <string name="reader_auto_turn_interval_decrease">間隔を短くする</string>
+    <string name="reader_auto_turn_interval_increase">間隔を長くする</string>
+    <string name="reader_auto_turn_scroll_speed">スクロール速度</string>
+    <string name="reader_auto_turn_scroll_speed_val">%1$s 行/秒</string>
+    <string name="reader_auto_turn_scroll_speed_min">0.3 行/秒</string>
+    <string name="reader_auto_turn_scroll_speed_max">6.0 行/秒</string>
+    <string name="reader_auto_turn_speed_decrease">速度を下げる</string>
+    <string name="reader_auto_turn_speed_increase">速度を上げる</string>
+    <string name="reader_auto_turn_timer_off">オフ</string>
+    <string name="reader_auto_turn_timer_minutes">%1$d 分</string>
+    <string name="reader_auto_turn_stop_chapter">章末で停止</string>
+    <string name="reader_auto_turn_stop_chapter_desc">現在の章の最後に達すると自動停止します</string>
+    <string name="reader_auto_turn_stop_chapter_badge">章末</string>
+    <string name="reader_auto_turn_hold_to_pause">長押しで一時停止</string>
+    <string name="reader_auto_turn_hold_to_pause_desc">画面を押さえている間は一時停止し、離すと再開します</string>
+    <string name="reader_auto_turn_show_progress">カウントダウンバー</string>
+    <string name="reader_auto_turn_show_progress_desc">画面下端に次のページ送りまでの細いバーを表示します</string>
+    <string name="reader_auto_turn_show_progress_disabled_continuous">間隔めくりでのみ利用できます</string>
+    <string name="reader_auto_turn_keep_screen_on">画面を常にオン</string>
+    <string name="reader_auto_turn_keep_screen_on_desc">自動めくり実行中は画面のスリープを防ぎます</string>
+    <string name="reader_auto_turn_volume_key_speed">音量キーで速度調整</string>
+    <string name="reader_auto_turn_volume_key_speed_desc">自動めくり実行中は音量キーで速度を上げ下げします</string>
 
     <!-- 表紙カスタマイズ (Custom Cover) -->
     <string name="reader_cover_label">表紙</string>

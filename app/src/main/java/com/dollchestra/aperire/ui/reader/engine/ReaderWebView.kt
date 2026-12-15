@@ -43,6 +43,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
     var onNativePageTurnDragStart: ((forward: Boolean, downX: Float, downY: Float, currentX: Float, currentY: Float) -> Boolean)? = null
     var onNativePageTurnDragMove: ((x: Float, y: Float) -> Unit)? = null
     var onNativePageTurnDragEnd: ((x: Float, y: Float, velocityXPxPerSec: Float, cancelled: Boolean) -> Unit)? = null
+    var onTouchActiveChanged: ((active: Boolean, didDrag: Boolean) -> Unit)? = null
 
     var touchPhase: TouchPipelinePhase = TouchPipelinePhase.Idle
         private set
@@ -62,6 +63,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
     private var currentTouchY: Float = 0f
     private var horizontalDecided: Boolean = false
     private var multiTouchSeen: Boolean = false
+    private var touchMovedBeyondSlop: Boolean = false
     private var lastPullDirection: DampedPullDirection? = null
     private var pageTurnVelocityTracker: VelocityTracker? = null
 
@@ -191,6 +193,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
         touchPhase = TouchPipelinePhase.Idle
         horizontalDecided = false
         multiTouchSeen = false
+        touchMovedBeyondSlop = false
         lastPullDirection = null
         recyclePageTurnVelocityTracker()
         lastDownTimeMs = 0L
@@ -208,6 +211,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
         onNativePageTurnDragStart = null
         onNativePageTurnDragMove = null
         onNativePageTurnDragEnd = null
+        onTouchActiveChanged = null
         canPullPrev = false
         canPullNext = false
         isAtFirstPageInChapter = true
@@ -248,14 +252,21 @@ open class ReaderWebView(context: Context) : WebView(context) {
         lastTouchY = event.y
         horizontalDecided = false
         multiTouchSeen = false
+        touchMovedBeyondSlop = false
         lastPullDirection = null
         touchPhase = TouchPipelinePhase.Tracking
+        onTouchActiveChanged?.invoke(true, false)
         return forwardTouchToWebView(event)
     }
 
     private fun handleMultiTouch(event: MotionEvent): Boolean {
         val x = event.x
         val y = event.y
+        if (!touchMovedBeyondSlop &&
+            (abs(x - downX) >= touchSlop || abs(y - downY) >= touchSlop)
+        ) {
+            touchMovedBeyondSlop = true
+        }
         return when (touchPhase) {
             TouchPipelinePhase.Idle -> forwardTouchToWebView(event)
             TouchPipelinePhase.Tracking -> {
@@ -299,6 +310,11 @@ open class ReaderWebView(context: Context) : WebView(context) {
         }
         val x = event.x
         val y = event.y
+        if (!touchMovedBeyondSlop &&
+            (abs(x - downX) >= touchSlop || abs(y - downY) >= touchSlop)
+        ) {
+            touchMovedBeyondSlop = true
+        }
 
         return when (val phase = touchPhase) {
             TouchPipelinePhase.Idle -> forwardTouchToWebView(event)
@@ -389,6 +405,9 @@ open class ReaderWebView(context: Context) : WebView(context) {
     private fun handleTouchEnd(event: MotionEvent, isCancel: Boolean): Boolean {
         val phase = touchPhase
         touchPhase = TouchPipelinePhase.Idle
+        val didDrag = touchMovedBeyondSlop
+        touchMovedBeyondSlop = false
+        onTouchActiveChanged?.invoke(false, didDrag)
         return when (phase) {
             TouchPipelinePhase.Idle,
             TouchPipelinePhase.Tracking -> {

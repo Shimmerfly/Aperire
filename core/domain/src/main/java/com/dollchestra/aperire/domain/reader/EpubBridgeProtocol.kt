@@ -354,6 +354,13 @@ sealed class ReaderInboundCommand {
         val endOffset: Int = 0,
         val autoScroll: Boolean = true
     ) : ReaderInboundCommand()
+
+    @Serializable
+    @SerialName("SET_AUTO_SCROLL")
+    data class SetAutoScroll(
+        val active: Boolean,
+        val speedPxPerSec: Float = ReadingSettings.DEFAULT.resolvedAutoScrollSpeedPxPerSec
+    ) : ReaderInboundCommand()
 }
 
 @Serializable

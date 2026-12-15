@@ -4,7 +4,13 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
+import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.ReadingAnchor
+
+data class AutoTurnSessionState(
+    val isRunning: Boolean = false,
+    val stopMode: AutoTurnStopMode = AutoTurnStopMode.Off,
+)
 
 enum class BookSwitchLanding {
     Start,

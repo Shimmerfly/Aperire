@@ -206,6 +206,12 @@ export interface InboundSetTtsHighlightCommand {
     autoScroll?: boolean;
 }
 
+export interface InboundSetAutoScrollCommand {
+    type: 'SET_AUTO_SCROLL';
+    active: boolean;
+    speedPxPerSec?: number;
+}
+
 export type ReaderInboundCommand =
     | InboundConfigureBookCommand
     | InboundSetBookBoundariesCommand
@@ -221,7 +227,8 @@ export type ReaderInboundCommand =
     | InboundSeekInChapterCommand
     | InboundClearSelectionCommand
     | InboundSetSearchHighlightsCommand
-    | InboundSetTtsHighlightCommand;
+    | InboundSetTtsHighlightCommand
+    | InboundSetAutoScrollCommand;
 
 declare global {
     interface Window {
@@ -487,6 +494,12 @@ export function validateInboundCommand(cmd: any): boolean {
                 typeof cmd.blockIndex === 'number' &&
                 typeof cmd.startOffset === 'number' &&
                 typeof cmd.endOffset === 'number'
+            );
+        case 'SET_AUTO_SCROLL':
+            return (
+                typeof cmd.active === 'boolean' &&
+                (cmd.speedPxPerSec === undefined ||
+                    (typeof cmd.speedPxPerSec === 'number' && Number.isFinite(cmd.speedPxPerSec)))
             );
         default:
             return false;

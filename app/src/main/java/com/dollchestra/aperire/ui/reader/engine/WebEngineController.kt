@@ -26,6 +26,7 @@ interface WebHostBridge {
     fun onHaptic(type: String)
     fun onPageTurnRequest(forward: Boolean, tapFractionX: Float, tapFractionY: Float) {}
     fun onPageVisualSettled(chapterIndex: Int, currentPage: Int, totalPages: Int) {}
+    fun onNextChapterRequest() = state.onNextChapter()
 }
 
 data class PendingChapterDispatch(
@@ -595,6 +596,16 @@ class WebEngineController : ReaderEngineHandle {
             )
         )
     }
+
+    override fun setAutoScroll(active: Boolean, speedPxPerSec: Float) {
+        if (_phase.value !is WebEnginePhase.Ready) return
+        transport?.sendCommand(
+            ReaderInboundCommand.SetAutoScroll(
+                active = active,
+                speedPxPerSec = speedPxPerSec.coerceAtLeast(0f)
+            )
+        )
+    }
 // endregion
 
 // region 4. Outbound Event Handling & Helpers
@@ -658,7 +669,7 @@ class WebEngineController : ReaderEngineHandle {
             is ReaderOutboundEvent.DoubleTap -> bridge?.state?.onDoubleTap?.invoke()
             is ReaderOutboundEvent.ImageLongPress -> bridge?.state?.onImageLongPress?.invoke(event)
             is ReaderOutboundEvent.PrevChapter -> bridge?.state?.onPrevChapter?.invoke()
-            is ReaderOutboundEvent.NextChapter -> bridge?.state?.onNextChapter?.invoke()
+            is ReaderOutboundEvent.NextChapter -> bridge?.onNextChapterRequest()
             is ReaderOutboundEvent.Haptic -> bridge?.onHaptic(
                 if (event.type == HapticFeedbackType.TURN) "turn" else "boundary"
             )
@@ -834,7 +845,8 @@ class WebEngineController : ReaderEngineHandle {
                 it is ReaderInboundCommand.ReloadChapter ||
                 it is ReaderInboundCommand.TurnPage ||
                 it is ReaderInboundCommand.SeekInChapter ||
-                it is ReaderInboundCommand.ClearSelection
+                it is ReaderInboundCommand.ClearSelection ||
+                it is ReaderInboundCommand.SetAutoScroll
         }
 
     private fun clearPendingDispatches() {
@@ -863,7 +875,8 @@ class WebEngineController : ReaderEngineHandle {
         is ReaderInboundCommand.Navigate -> 3
         is ReaderInboundCommand.TurnPage,
         is ReaderInboundCommand.SeekInChapter,
-        is ReaderInboundCommand.ClearSelection -> 4
+        is ReaderInboundCommand.ClearSelection,
+        is ReaderInboundCommand.SetAutoScroll -> 4
     }
 
     private fun dispatchNavigationAck(requestId: Long, chapterIndex: Int, success: Boolean, error: String?) {

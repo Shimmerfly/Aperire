@@ -131,10 +131,6 @@ private object ControlsDefaults {
     val ScrollStepFractionRange = ReadingSettings.MIN_SCROLL_STEP_FRACTION..ReadingSettings.MAX_SCROLL_STEP_FRACTION
     const val ScrollStepFractionStep = 0.05f
 
-    val AutoTurnIntervalRange =
-        ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS.toFloat()..ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS.toFloat()
-    const val AutoTurnIntervalStep = 1f
-
     val SensitivityRange = 0f..(DampedPullSensitivity.entries.size - 1).toFloat()
     const val SensitivityStep = 1f
 
@@ -216,7 +212,6 @@ internal fun ControlsSettingsContent(
     val pageMode = rememberSetting(settingsProvider) { it.pageMode }
     val tapSidesToTurn = rememberSetting(settingsProvider) { it.tapSidesToTurn }
     val tapZoneLayout = rememberSetting(settingsProvider) { it.tapZoneLayout }
-    val autoTurnEnabled = rememberSetting(settingsProvider) { it.autoTurnEnabled }
     val volumeKeyTurn = rememberSetting(settingsProvider) { it.volumeKeyTurn }
     var showCustomGridEditor by remember { mutableStateOf(false) }
 
@@ -483,40 +478,12 @@ internal fun ControlsSettingsContent(
                 }
             }
 
-            // --- 手势交互与自动翻页 ---
+            // --- 手势交互 ---
             section(
                 keyPrefix = "gestures",
                 titleRes = R.string.reader_settings_section_gestures
             ) {
                 segmentedGroup(key = "items") {
-                    item(key = "autoTurn") {
-                        SegmentedSwitchItem(
-                            title = stringResource(R.string.reader_settings_auto_turn),
-                            subtitle = stringResource(R.string.reader_settings_auto_turn_desc),
-                            checked = autoTurnEnabled,
-                            onCheckedChange = { onAction(ControlsAction.ToggleAutoTurnEnabled(it)) }
-                        )
-                    }
-
-                    item(key = "autoTurnInterval") {
-                        val autoTurnIntervalSeconds = rememberSetting(settingsProvider) { it.autoTurnIntervalSeconds }
-                        SegmentedSliderItem(
-                            title = stringResource(R.string.reader_settings_auto_turn_interval),
-                            valueBadgeText = stringResource(
-                                R.string.reader_settings_auto_turn_interval_val,
-                                autoTurnIntervalSeconds
-                            ),
-                            value = autoTurnIntervalSeconds.toFloat(),
-                            onValueChange = { onAction(ControlsAction.SetAutoTurnIntervalSeconds(it.toInt())) },
-                            onValueChangeFinished = { onAction(ControlsAction.CommitControlsChanges) },
-                            valueRange = ControlsDefaults.AutoTurnIntervalRange,
-                            step = ControlsDefaults.AutoTurnIntervalStep,
-                            defaultValue = ReadingSettings.DEFAULT.autoTurnIntervalSeconds.toFloat(),
-                            minLabel = stringResource(R.string.reader_settings_auto_turn_interval_min),
-                            maxLabel = stringResource(R.string.reader_settings_auto_turn_interval_max)
-                        )
-                    }
-
                     item(key = "doubleTapAction") {
                         val doubleTapAction = rememberSetting(settingsProvider) { it.doubleTapAction }
                         SegmentedDropdownItem(

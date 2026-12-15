@@ -31,8 +31,19 @@ class ReadingSettingsTest {
         assertEquals(0.67f, settings.customTapGridY2)
         assertEquals(DEFAULT_CUSTOM_TAP_GRID_ACTIONS, settings.customTapGridActions)
 
-        assertFalse(settings.autoTurnEnabled)
         assertEquals(5, settings.autoTurnIntervalSeconds)
+        assertEquals(AutoScrollMode.Continuous, settings.autoScrollMode)
+        assertEquals(1.5f, settings.autoScrollLinesPerSec, 0.001f)
+        assertEquals(
+            1.5f * settings.fontSizeSp * settings.lineHeightMultiplier,
+            settings.resolvedAutoScrollSpeedPxPerSec,
+            0.01f
+        )
+        assertTrue(settings.autoTurnKeepScreenOn)
+        assertTrue(settings.autoTurnShowProgress)
+        assertFalse(settings.autoTurnVolumeKeySpeed)
+        assertTrue(settings.autoTurnHoldToPause)
+        assertFalse(settings.usesContinuousAutoScroll)
         assertEquals(DoubleTapAction.None, settings.doubleTapAction)
 
         assertTrue(settings.volumeKeyTurn)
@@ -334,8 +345,14 @@ class ReadingSettingsTest {
             swapTapZones = true,
             oneHandedMode = true,
             tapZoneLayout = TapZoneLayout.UpDown,
-            autoTurnEnabled = true,
+            pageMode = PageMode.Scroll,
             autoTurnIntervalSeconds = 10,
+            autoScrollMode = AutoScrollMode.Continuous,
+            autoScrollLinesPerSec = 2.4f,
+            autoTurnKeepScreenOn = false,
+            autoTurnShowProgress = false,
+            autoTurnVolumeKeySpeed = true,
+            autoTurnHoldToPause = false,
             doubleTapAction = DoubleTapAction.ToggleBookmark,
             volumeKeyTurn = true,
             reverseVolumeKeys = true,
@@ -348,8 +365,14 @@ class ReadingSettingsTest {
         assertTrue(updated.swapTapZones)
         assertTrue(updated.oneHandedMode)
         assertEquals(TapZoneLayout.UpDown, updated.tapZoneLayout)
-        assertTrue(updated.autoTurnEnabled)
         assertEquals(10, updated.autoTurnIntervalSeconds)
+        assertEquals(AutoScrollMode.Continuous, updated.autoScrollMode)
+        assertEquals(2.4f, updated.autoScrollLinesPerSec, 0.001f)
+        assertFalse(updated.autoTurnKeepScreenOn)
+        assertFalse(updated.autoTurnShowProgress)
+        assertTrue(updated.autoTurnVolumeKeySpeed)
+        assertFalse(updated.autoTurnHoldToPause)
+        assertTrue(updated.usesContinuousAutoScroll)
         assertEquals(DoubleTapAction.ToggleBookmark, updated.doubleTapAction)
         assertTrue(updated.volumeKeyTurn)
         assertTrue(updated.reverseVolumeKeys)

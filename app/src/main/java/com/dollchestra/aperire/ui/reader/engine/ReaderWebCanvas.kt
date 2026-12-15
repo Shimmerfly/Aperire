@@ -7,7 +7,11 @@ import com.dollchestra.aperire.data.diagnostics.AppLog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +35,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +52,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.LocalStartupSplashCleared
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.storage.ReaderResourceStorage
+import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
@@ -60,6 +69,8 @@ import kotlinx.coroutines.delay
 
 private const val CHROME_EXIT_SNAPSHOT_SETTLE_MS = 380L
 private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
+private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
+private val AUTO_TURN_PROGRESS_BAR_HEIGHT = 2.dp
 
 private class AcquiredWebViewHolder(var value: AcquiredReaderWebView? = null)
 
@@ -154,6 +165,10 @@ fun ReaderWebCanvas(
 
     val sessionKey = book.bookUuid.ifBlank { book.id.toString() }
     val activeWebViewHolder = remember(sessionKey) { AcquiredWebViewHolder() }
+    var isCanvasTouchHeld by remember(sessionKey) { mutableStateOf(false) }
+    var postDragResumeEpoch by remember(sessionKey) { mutableLongStateOf(0L) }
+    var isPostDragResumeDelay by remember(sessionKey) { mutableStateOf(false) }
+    val autoTurnProgressFraction = remember(sessionKey) { mutableFloatStateOf(0f) }
     lateinit var pageTurnController: NativePageTurnController
 
     val controller = remember(sessionKey) {
@@ -193,6 +208,23 @@ fun ReaderWebCanvas(
 
                     override fun onPageVisualSettled(chapterIndex: Int, currentPage: Int, totalPages: Int) {
                         pageTurnController.onPageVisualSettled(chapterIndex, currentPage, totalPages)
+                    }
+
+                    override fun onNextChapterRequest() {
+                        val currentState = latestStateRef.value
+                        val ui = currentState.uiState
+                        val atLastChapter = ui.chapters.isNotEmpty() && ui.currentChapterIndex >= ui.chapters.lastIndex
+                        val isAutoScrollBoundary = currentState.isAutoTurnRunning &&
+                            currentState.settings.usesContinuousAutoScroll &&
+                            !isCanvasTouchHeld
+                        if (isAutoScrollBoundary && (atLastChapter || currentState.autoTurnStopMode == AutoTurnStopMode.EndOfChapter)) {
+                            currentState.onAutoTurnStop?.invoke()
+                        } else {
+                            if (atLastChapter && currentState.isAutoTurnRunning) {
+                                currentState.onAutoTurnStop?.invoke()
+                            }
+                            currentState.onNextChapter()
+                        }
                     }
                 }
             )
@@ -414,18 +446,79 @@ fun ReaderWebCanvas(
         )
     }
 
+    LaunchedEffect(postDragResumeEpoch) {
+        if (postDragResumeEpoch == 0L) return@LaunchedEffect
+        isPostDragResumeDelay = true
+        delay(POST_DRAG_AUTO_SCROLL_RESUME_MS)
+        isPostDragResumeDelay = false
+    }
+
     ReaderVolumeKeyEffect(
         enabled = settings.volumeKeyTurn && !showControls && !isCover,
         reverse = settings.reverseVolumeKeys,
+        autoTurnSpeedAdjustActive = state.isAutoTurnRunning &&
+            settings.autoTurnVolumeKeySpeed &&
+            !showControls &&
+            !isCover,
+        onAdjustAutoTurnSpeed = state.onAdjustAutoTurnSpeed,
         onTurnPage = { forward -> pageTurnController.requestProgrammaticTurn(forward = forward) },
     )
 
+    val autoTurnSuspended = showControls ||
+        isCover ||
+        state.isTtsPlaying ||
+        enginePhase !is WebEnginePhase.Ready ||
+        isSelectionActive
+    val isHoldPaused = settings.autoTurnHoldToPause && isCanvasTouchHeld
+    val isTimedAutoTurnActive = state.isAutoTurnRunning && !settings.usesContinuousAutoScroll
+    val shouldRunContinuousAutoScroll = state.isAutoTurnRunning &&
+        settings.usesContinuousAutoScroll &&
+        !autoTurnSuspended &&
+        !isHoldPaused &&
+        !isPostDragResumeDelay
+
     ReaderAutoTurnEffect(
-        enabled = settings.autoTurnEnabled,
+        enabled = isTimedAutoTurnActive,
         intervalSeconds = settings.autoTurnIntervalSeconds,
-        paused = showControls || isCover || state.isTtsPlaying || enginePhase !is WebEnginePhase.Ready || isSelectionActive,
-        onTurnPage = { pageTurnController.requestProgrammaticTurn(forward = true) },
+        suspended = autoTurnSuspended,
+        holdPaused = isHoldPaused,
+        resetKey = Triple(state.uiState.currentChapterIndex, state.uiState.currentPage, settings.pageMode),
+        showProgress = settings.autoTurnShowProgress,
+        onProgressFraction = { autoTurnProgressFraction.floatValue = it },
+        onTurnPage = {
+            val currentState = latestStateRef.value
+            val ui = currentState.uiState
+            val atLastChapter = ui.chapters.isNotEmpty() && ui.currentChapterIndex >= ui.chapters.lastIndex
+            val atLastPage = activeWebViewHolder.value?.webView?.isAtLastPageInChapter == true ||
+                (ui.totalPages > 0 && ui.currentPage >= ui.totalPages)
+            if (atLastPage && (atLastChapter || currentState.autoTurnStopMode == AutoTurnStopMode.EndOfChapter)) {
+                currentState.onAutoTurnStop?.invoke()
+            } else {
+                pageTurnController.requestProgrammaticTurn(forward = true)
+            }
+        },
     )
+
+    val resolvedAutoScrollPxPerSec = settings.resolvedAutoScrollSpeedPxPerSec
+    LaunchedEffect(
+        controller,
+        shouldRunContinuousAutoScroll,
+        resolvedAutoScrollPxPerSec,
+        enginePhase,
+    ) {
+        if (enginePhase is WebEnginePhase.Ready) {
+            controller.setAutoScroll(
+                active = shouldRunContinuousAutoScroll,
+                speedPxPerSec = resolvedAutoScrollPxPerSec,
+            )
+        }
+    }
+
+    DisposableEffect(controller) {
+        onDispose {
+            controller.setAutoScroll(active = false, speedPxPerSec = 0f)
+        }
+    }
 
     var acquiredFromPool by remember(webViewRecreateEpoch, controller) { mutableStateOf(false) }
     val developerSettings by remember(context) {
@@ -459,6 +552,16 @@ fun ReaderWebCanvas(
                         onNativePageTurnDragStart = pageTurnController::beginDrag
                         onNativePageTurnDragMove = pageTurnController::updateDrag
                         onNativePageTurnDragEnd = pageTurnController::endDrag
+                        onTouchActiveChanged = { active, didDrag ->
+                            isCanvasTouchHeld = active
+                            if (active) {
+                                isPostDragResumeDelay = false
+                            } else if (didDrag && latestStateRef.value.isAutoTurnRunning &&
+                                latestStateRef.value.settings.usesContinuousAutoScroll
+                            ) {
+                                postDragResumeEpoch += 1L
+                            }
+                        }
                         onOverscrollPullDelta = { rawDeltaPx, dir, thresholdPx ->
                             val currentState = latestStateRef.value
                             val bookTarget = resolveOverscrollBookTarget(
@@ -605,6 +708,29 @@ fun ReaderWebCanvas(
             isDark = readingColors.isDark,
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (isTimedAutoTurnActive && settings.autoTurnShowProgress && !autoTurnSuspended) {
+            val progressTrackColor = readingColors.onBackground.copy(alpha = 0.08f)
+            val progressFillColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            Spacer(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(AUTO_TURN_PROGRESS_BAR_HEIGHT)
+                    .drawBehind {
+                        drawRect(color = progressTrackColor)
+                        val fraction = autoTurnProgressFraction.floatValue.coerceIn(0f, 1f)
+                        if (fraction > 0f) {
+                            drawRect(
+                                color = progressFillColor,
+                                topLeft = Offset.Zero,
+                                size = Size(size.width * fraction, size.height),
+                            )
+                        }
+                    }
+            )
+        }
 
         // 就绪即刻撤幕零延迟直出，不再叠放 120ms 淡出幕布遮挡已绘制正文。
         if (!isBookPainted && !isCover) {

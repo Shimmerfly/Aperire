@@ -724,3 +724,71 @@ describe('ScrollLayout Live Extent SSOT & Large Chapter Accuracy', () => {
         expect(harness.scrollY).toBe(94000);
     });
 });
+
+describe('ScrollLayout Continuous Auto-Scroll Specifications', () => {
+    let harness: MockScrollHarness;
+    let scrollLayout: ScrollLayout;
+
+    beforeEach(() => {
+        harness = new MockScrollHarness();
+        harness.install();
+        scrollLayout = new ScrollLayout();
+    });
+
+    afterEach(() => {
+        scrollLayout.destroy();
+        harness.restore();
+    });
+
+    it('advances smoothly with sub-pixel precision, updates speed live, and fires onBoundary at chapter end', () => {
+        harness.scrollHeight = 1200; // viewport 1000 -> maxScroll 200
+        harness.scrollY = 0;
+        scrollLayout.measureMetrics();
+
+        let boundaryDir: string | null = null;
+        scrollLayout.setCallbacks({
+            onProgress: () => {},
+            onBoundary: (dir) => { boundaryDir = dir; },
+        });
+
+        scrollLayout.setAutoScroll(true, 100);
+        expect(scrollLayout.isAutoScrolling()).toBe(true);
+        expect(scrollLayout.isScrolling()).toBe(true);
+
+        // Advance a few frames at 100 px/s (16ms/frame ≈ 1.6 px/frame)
+        for (let i = 0; i < 10; i++) {
+            harness.advanceFrame(16);
+        }
+        const midOffset = harness.scrollY;
+        expect(midOffset).toBeGreaterThan(10);
+        expect(midOffset).toBeLessThan(200);
+        expect(boundaryDir).toBeNull();
+
+        // Update speed live without dropping rAF loop
+        scrollLayout.setAutoScroll(true, 400);
+        expect(scrollLayout.isAutoScrolling()).toBe(true);
+
+        // Advance until reaching bottom boundary
+        const framesRan = harness.advanceAllFrames(80, 16);
+        expect(framesRan).toBeLessThan(80);
+        expect(harness.scrollY).toBe(200);
+        expect(boundaryDir).toBe('next');
+        expect(scrollLayout.isAutoScrolling()).toBe(false);
+    });
+
+    it('stops immediately on setAutoScroll(false) or manual stopScroll()', () => {
+        harness.scrollHeight = 3000;
+        harness.scrollY = 0;
+        scrollLayout.measureMetrics();
+
+        scrollLayout.setAutoScroll(true, 60);
+        expect(scrollLayout.isAutoScrolling()).toBe(true);
+        harness.advanceFrame(16);
+        const offsetAfterOneFrame = harness.scrollY;
+        expect(offsetAfterOneFrame).toBeGreaterThan(0);
+
+        scrollLayout.setAutoScroll(false, 0);
+        expect(scrollLayout.isAutoScrolling()).toBe(false);
+        expect(harness.rafQueue.size).toBe(0);
+    });
+});

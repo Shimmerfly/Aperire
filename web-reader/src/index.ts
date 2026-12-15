@@ -206,6 +206,9 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 autoScroll: cmd.autoScroll ?? true
             });
             break;
+        case 'SET_AUTO_SCROLL':
+            stageManager.setAutoScroll(cmd.active, cmd.speedPxPerSec ?? 48);
+            break;
         default: {
             const unknownCmd = cmd as { type?: string };
             throw new Error(`Unsupported ReaderInboundCommand type: ${unknownCmd?.type}`);

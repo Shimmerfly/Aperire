@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.IntSize
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ReaderOutboundEvent
@@ -46,6 +47,7 @@ interface ReaderEngineHandle {
         page: Int = 0,
         mode: ChapterSeekMode = ChapterSeekMode.PREVIEW
     )
+    fun setAutoScroll(active: Boolean, speedPxPerSec: Float)
 }
 
 @Immutable
@@ -57,6 +59,10 @@ data class ReaderCanvasState(
     val ttsHighlight: TtsHighlightTarget? = null,
     val ttsAutoFollow: Boolean = true,
     val isTtsPlaying: Boolean = false,
+    val isAutoTurnRunning: Boolean = false,
+    val autoTurnStopMode: AutoTurnStopMode = AutoTurnStopMode.Off,
+    val onAutoTurnStop: (() -> Unit)? = null,
+    val onAdjustAutoTurnSpeed: ((faster: Boolean) -> Unit)? = null,
     val onPeekCoverBitmaps: (() -> BookRepository.CoverBitmapBundle?)? = null,
     val onResolveCoverBitmaps: (suspend (reqWidth: Int, reqHeight: Int) -> BookRepository.CoverBitmapBundle?)? = null,
     val onToggleControls: () -> Unit,

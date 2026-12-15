@@ -191,6 +191,35 @@ enum class TapZoneLayout {
 }
 
 /**
+ * 滚动阅读模式下的自动播放方式。
+ */
+@Serializable
+enum class AutoScrollMode {
+    Paged,
+    Continuous
+}
+
+/**
+ * 自动翻页会话的定时停止策略（仅会话内有效，不持久化）。
+ */
+@Serializable
+enum class AutoTurnStopMode {
+    Off,
+    Minutes15,
+    Minutes30,
+    Minutes60,
+    EndOfChapter;
+
+    val timerMinutes: Int
+        get() = when (this) {
+            Minutes15 -> 15
+            Minutes30 -> 30
+            Minutes60 -> 60
+            Off, EndOfChapter -> 0
+        }
+}
+
+/**
  * 屏幕双击快捷动作配置。
  */
 @Serializable
@@ -504,8 +533,13 @@ data class ReadingSettings(
     val customTapGridY2: Float = 0.67f,
     val customTapGridActions: List<ReaderTapAction> = DEFAULT_CUSTOM_TAP_GRID_ACTIONS,
 
-    val autoTurnEnabled: Boolean = false,
     val autoTurnIntervalSeconds: Int = DEFAULT_AUTO_TURN_INTERVAL_SECONDS,
+    val autoScrollMode: AutoScrollMode = AutoScrollMode.Continuous,
+    val autoScrollLinesPerSec: Float = DEFAULT_AUTO_SCROLL_LINES_PER_SEC,
+    val autoTurnKeepScreenOn: Boolean = true,
+    val autoTurnShowProgress: Boolean = true,
+    val autoTurnVolumeKeySpeed: Boolean = false,
+    val autoTurnHoldToPause: Boolean = true,
     val doubleTapAction: DoubleTapAction = DoubleTapAction.None,
 
     val ttsSpeechRate: Float = DEFAULT_TTS_SPEECH_RATE,
@@ -564,6 +598,16 @@ data class ReadingSettings(
     val jumpTrailDisplayMode: JumpTrailDisplayMode = JumpTrailDisplayMode.AutoHide,
     val chapterEdgeRailMode: ChapterEdgeRailMode = ChapterEdgeRailMode.Always
 ) {
+    val usesContinuousAutoScroll: Boolean
+        get() = pageMode == PageMode.Scroll && autoScrollMode == AutoScrollMode.Continuous
+
+    val resolvedAutoScrollSpeedPxPerSec: Float
+        get() = autoScrollLinesPerSec.coerceIn(
+            MIN_AUTO_SCROLL_LINES_PER_SEC,
+            MAX_AUTO_SCROLL_LINES_PER_SEC
+        ) * fontSizeSp.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP) *
+            lineHeightMultiplier.coerceIn(MIN_LINE_HEIGHT_MULTIPLIER, MAX_LINE_HEIGHT_MULTIPLIER)
+
     fun getSlotComponents(slot: StatusBarSlot): List<StatusBarComponent> = when (slot) {
         StatusBarSlot.HeaderLeft -> headerLeftComponents
         StatusBarSlot.HeaderCenter -> headerCenterComponents
@@ -849,8 +893,12 @@ data class ReadingSettings(
         const val MAX_CUSTOM_BRIGHTNESS = 1.0f
         const val DEFAULT_CUSTOM_BRIGHTNESS = 0.5f
         const val MIN_AUTO_TURN_INTERVAL_SECONDS = 3
-        const val MAX_AUTO_TURN_INTERVAL_SECONDS = 30
+        const val MAX_AUTO_TURN_INTERVAL_SECONDS = 60
         const val DEFAULT_AUTO_TURN_INTERVAL_SECONDS = 5
+        const val MIN_AUTO_SCROLL_LINES_PER_SEC = 0.3f
+        const val MAX_AUTO_SCROLL_LINES_PER_SEC = 6.0f
+        const val DEFAULT_AUTO_SCROLL_LINES_PER_SEC = 1.5f
+        const val AUTO_SCROLL_LINES_PER_SEC_STEP = 0.1f
         const val MIN_TTS_SPEECH_RATE = 0.5f
         const val MAX_TTS_SPEECH_RATE = 3.0f
         const val DEFAULT_TTS_SPEECH_RATE = 1.0f

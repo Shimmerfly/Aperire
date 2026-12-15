@@ -243,6 +243,11 @@ export class ScrollLayout extends BaseLayoutEngine {
     private virtualTargetOffset: number | null = null;
     private currentVelocity = 0;
     private scrollRafId = 0;
+    private autoScrollRafId = 0;
+    private autoScrollSpeedPxPerSec = 0;
+    private autoScrollExactOffset = 0;
+    private autoScrollLastTime = 0;
+    private autoScrollShortDwellMs = 0;
     private blocksSection: HTMLElement | null = null;
     private readonly readZoneDimmer = new ReadZoneDimmer();
 
@@ -278,11 +283,13 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     stopScroll(): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
     }
 
     destroy(): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         this.cachedBlocks = [];
@@ -292,7 +299,84 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     isScrolling(): boolean {
-        return this.scrollRafId !== 0;
+        return this.scrollRafId !== 0 || this.autoScrollRafId !== 0;
+    }
+
+    isAutoScrolling(): boolean {
+        return this.autoScrollRafId !== 0;
+    }
+
+    stopAutoScroll(): void {
+        if (this.autoScrollRafId) {
+            cancelAnimationFrame(this.autoScrollRafId);
+            this.autoScrollRafId = 0;
+        }
+        this.autoScrollSpeedPxPerSec = 0;
+        this.autoScrollShortDwellMs = 0;
+    }
+
+    setAutoScroll(active: boolean, speedPxPerSec: number): void {
+        if (!active || !Number.isFinite(speedPxPerSec) || speedPxPerSec <= 0) {
+            this.stopAutoScroll();
+            return;
+        }
+        this.autoScrollSpeedPxPerSec = speedPxPerSec;
+        if (this.autoScrollRafId !== 0) {
+            return;
+        }
+
+        this.stopSmoothScroll();
+        this.clearScrollGuide();
+
+        const getNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function')
+            ? performance.now()
+            : Date.now();
+        this.autoScrollExactOffset = this.readLogicalOffset();
+        this.autoScrollLastTime = getNow();
+        this.autoScrollShortDwellMs = 0;
+
+        const tick = (now: number) => {
+            if (this.autoScrollRafId === 0 || this.autoScrollSpeedPxPerSec <= 0) {
+                return;
+            }
+            const currentNow = typeof now === 'number' && Number.isFinite(now) ? now : getNow();
+            const rawDt = (currentNow - this.autoScrollLastTime) / 1000;
+            const dt = Math.min(0.064, Math.max(0.001, Number.isFinite(rawDt) && rawDt > 0 ? rawDt : 0.016));
+            this.autoScrollLastTime = currentNow;
+
+            const { maxScroll, step } = this.getMetrics();
+            if (maxScroll <= 1) {
+                this.autoScrollShortDwellMs += dt * 1000;
+                const dwellMs = Math.min(5000, Math.max(1500, ((step * 0.5) / this.autoScrollSpeedPxPerSec) * 1000));
+                if (this.autoScrollShortDwellMs >= dwellMs) {
+                    this.stopAutoScroll();
+                    this.callbacks?.onBoundary('next');
+                    return;
+                }
+                this.autoScrollRafId = requestAnimationFrame(tick);
+                return;
+            }
+
+            const liveOffset = this.readLogicalOffset();
+            if (Math.abs(liveOffset - Math.round(this.autoScrollExactOffset)) > 4) {
+                this.autoScrollExactOffset = liveOffset;
+            }
+
+            const nextOffset = Math.min(maxScroll, this.autoScrollExactOffset + this.autoScrollSpeedPxPerSec * dt);
+            this.autoScrollExactOffset = nextOffset;
+            this.scrollToLogicalOffsetFrame(nextOffset);
+
+            if (nextOffset >= maxScroll - 0.5) {
+                this.scrollToLogicalOffsetFrame(maxScroll);
+                this.stopAutoScroll();
+                this.callbacks?.onBoundary('next');
+                return;
+            }
+
+            this.autoScrollRafId = requestAnimationFrame(tick);
+        };
+
+        this.autoScrollRafId = requestAnimationFrame(tick);
     }
 
     private stopSmoothScroll(): void {
@@ -305,6 +389,7 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     private triggerSmoothScroll(targetOffset: number): void {
+        this.stopAutoScroll();
         const { maxScroll } = this.getMetrics();
         const clampedTarget = Math.max(0, Math.min(maxScroll, Math.round(targetOffset)));
         this.virtualTargetOffset = clampedTarget;
@@ -459,6 +544,7 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     mount(entry: StageEntry): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         this.currentSection = entry.section;
@@ -485,6 +571,7 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     scrollToBlock(blockIndex: number): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         const { maxScroll, viewportWidth } = this.getMetrics();
@@ -532,6 +619,7 @@ export class ScrollLayout extends BaseLayoutEngine {
         searchAnchor?: SearchMatchAnchor | null,
         targetAnchor?: string
     ): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         const { maxScroll } = this.measureMetrics(section);
@@ -563,6 +651,7 @@ export class ScrollLayout extends BaseLayoutEngine {
         searchAnchor?: SearchMatchAnchor | null,
         targetAnchor?: string
     ): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         const { maxScroll, viewportWidth, step } = this.getMetrics();
@@ -738,6 +827,7 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     scrollToEnd(): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         const { maxScroll } = this.measureMetrics(this.currentSection || undefined);
@@ -745,6 +835,7 @@ export class ScrollLayout extends BaseLayoutEngine {
     }
 
     seekInChapter(progress: number, _page: number | undefined, report: boolean): void {
+        this.stopAutoScroll();
         this.stopSmoothScroll();
         this.clearScrollGuide();
         const { maxScroll } = this.getMetrics();

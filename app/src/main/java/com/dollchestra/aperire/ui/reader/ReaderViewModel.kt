@@ -45,6 +45,8 @@ import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.library.bookshelfTextBucketResolver
 import com.dollchestra.aperire.domain.library.resolveBookDetailCarouselBooks
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
+import com.dollchestra.aperire.domain.reader.AutoScrollMode
+import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.DoubleTapAction
@@ -292,6 +294,13 @@ class ReaderViewModel(
     val ttsSleepTimerRemainingSec: StateFlow<Int> =
         ttsController?.sleepTimerRemainingSec ?: MutableStateFlow(0)
 
+    private val _autoTurnState = MutableStateFlow(AutoTurnSessionState())
+    val autoTurnState: StateFlow<AutoTurnSessionState> = _autoTurnState.asStateFlow()
+
+    private val _autoTurnTimerRemainingSec = MutableStateFlow(0)
+    val autoTurnTimerRemainingSec: StateFlow<Int> = _autoTurnTimerRemainingSec.asStateFlow()
+
+    private var autoTurnTimerJob: Job? = null
     private var saveProgressJob: Job? = null
     private var searchJob: Job? = null
     private var loadBookJob: Job? = null
@@ -508,6 +517,7 @@ class ReaderViewModel(
         val pendingProgress = currentReadingProgress(previousBookId)
 
         cancelTransientJobs(includeLoadAndSearch = true)
+        stopAutoTurn(resetStopMode = true)
         _searchState.value = BookSearchState()
         persistOutgoingState(pendingProgress, settledSession)
 
@@ -934,11 +944,68 @@ class ReaderViewModel(
         switchChapter(chapterIndex = bookmark.chapterIndex, targetCharOffset = bookmark.charOffset, isJump = true)
     }
 
-    fun setAutoTurnEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsStore.updateAutoTurnEnabled(enabled) }
+    fun setAutoTurnRunning(running: Boolean) {
+        if (!running) {
+            autoTurnTimerJob?.cancel()
+            autoTurnTimerJob = null
+            _autoTurnState.update { it.copy(isRunning = false) }
+            return
+        }
+        val stopMode = _autoTurnState.value.stopMode
+        if (stopMode.timerMinutes > 0 && _autoTurnTimerRemainingSec.value <= 0) {
+            _autoTurnTimerRemainingSec.value = stopMode.timerMinutes * 60
+        }
+        _autoTurnState.update { it.copy(isRunning = true) }
+        if (stopMode.timerMinutes > 0) {
+            restartAutoTurnTimerJob()
+        }
     }
 
-    fun toggleAutoTurn() = setAutoTurnEnabled(!settings.value.autoTurnEnabled)
+    fun stopAutoTurn(resetStopMode: Boolean = false) {
+        autoTurnTimerJob?.cancel()
+        autoTurnTimerJob = null
+        val nextMode = if (resetStopMode) AutoTurnStopMode.Off else _autoTurnState.value.stopMode
+        _autoTurnTimerRemainingSec.value = nextMode.timerMinutes * 60
+        _autoTurnState.value = AutoTurnSessionState(isRunning = false, stopMode = nextMode)
+    }
+
+    fun toggleAutoTurn() = setAutoTurnRunning(!_autoTurnState.value.isRunning)
+
+    fun selectAutoTurnStopMode(mode: AutoTurnStopMode) {
+        autoTurnTimerJob?.cancel()
+        autoTurnTimerJob = null
+        _autoTurnTimerRemainingSec.value = mode.timerMinutes * 60
+        _autoTurnState.update { it.copy(stopMode = mode) }
+        if (_autoTurnState.value.isRunning && mode.timerMinutes > 0) {
+            restartAutoTurnTimerJob()
+        }
+    }
+
+    private fun restartAutoTurnTimerJob() {
+        autoTurnTimerJob?.cancel()
+        autoTurnTimerJob = viewModelScope.launch {
+            while (_autoTurnTimerRemainingSec.value > 0 && _autoTurnState.value.isRunning) {
+                delay(1_000L)
+                val next = (_autoTurnTimerRemainingSec.value - 1).coerceAtLeast(0)
+                _autoTurnTimerRemainingSec.value = next
+                if (next <= 0) {
+                    stopAutoTurn(resetStopMode = true)
+                    break
+                }
+            }
+        }
+    }
+
+    fun adjustAutoTurnSpeedByStep(faster: Boolean) {
+        val current = settings.value
+        if (current.usesContinuousAutoScroll) {
+            val step = ReadingSettings.AUTO_SCROLL_LINES_PER_SEC_STEP
+            val raw = current.autoScrollLinesPerSec + if (faster) step else -step
+            updateAutoScrollLinesPerSec((raw * 10f).roundToInt() / 10f)
+        } else {
+            updateAutoTurnIntervalSeconds(current.autoTurnIntervalSeconds + if (faster) -1 else 1)
+        }
+    }
 
     fun updateAutoTurnIntervalSeconds(seconds: Int) {
         val clamped = seconds.coerceIn(
@@ -946,6 +1013,35 @@ class ReaderViewModel(
             ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS
         )
         viewModelScope.launch { settingsStore.updateAutoTurnIntervalSeconds(clamped) }
+    }
+
+    fun updateAutoScrollMode(mode: AutoScrollMode) {
+        viewModelScope.launch { settingsStore.updateAutoScrollMode(mode) }
+    }
+
+    fun updateAutoScrollLinesPerSec(linesPerSec: Float) {
+        val snapped = (linesPerSec * 10f).roundToInt() / 10f
+        val clamped = snapped.coerceIn(
+            ReadingSettings.MIN_AUTO_SCROLL_LINES_PER_SEC,
+            ReadingSettings.MAX_AUTO_SCROLL_LINES_PER_SEC
+        )
+        viewModelScope.launch { settingsStore.updateAutoScrollLinesPerSec(clamped) }
+    }
+
+    fun updateAutoTurnKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.updateAutoTurnKeepScreenOn(enabled) }
+    }
+
+    fun updateAutoTurnShowProgress(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.updateAutoTurnShowProgress(enabled) }
+    }
+
+    fun updateAutoTurnVolumeKeySpeed(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.updateAutoTurnVolumeKeySpeed(enabled) }
+    }
+
+    fun updateAutoTurnHoldToPause(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.updateAutoTurnHoldToPause(enabled) }
     }
 
     fun cycleThemeMode() {
@@ -1996,6 +2092,8 @@ class ReaderViewModel(
         val settledSession = if (wasEphemeral) null else settleReadingSessionOnClear()
         val pending = if (wasEphemeral) null else currentReadingProgress()
         cancelTransientJobs(includeLoadAndSearch = false)
+        autoTurnTimerJob?.cancel()
+        autoTurnTimerJob = null
         if (wasEphemeral) {
             backgroundJob.complete()
             return

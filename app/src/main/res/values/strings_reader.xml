@@ -372,14 +372,8 @@
     <string name="reader_settings_boundary_haptic">Chapter switch vibration</string>
     <string name="reader_settings_boundary_haptic_desc">Light vibration when pulling to switch chapters</string>
 
-    <!-- Auto Turn & Gestures -->
-    <string name="reader_settings_section_gestures">Auto-turn &amp; gestures</string>
-    <string name="reader_settings_auto_turn">Auto-turn</string>
-    <string name="reader_settings_auto_turn_desc">Automatically turn pages or scroll at set intervals</string>
-    <string name="reader_settings_auto_turn_interval">Auto-turn interval</string>
-    <string name="reader_settings_auto_turn_interval_val">%1$d s</string>
-    <string name="reader_settings_auto_turn_interval_min">3 s</string>
-    <string name="reader_settings_auto_turn_interval_max">30 s</string>
+    <!-- Gestures -->
+    <string name="reader_settings_section_gestures">Gestures</string>
     <string name="reader_settings_double_tap_action">Double-tap action</string>
     <string name="reader_settings_double_tap_none">None</string>
     <string name="reader_settings_double_tap_bookmark">Add or remove bookmark</string>
@@ -534,6 +528,47 @@
     <string name="reader_tts_error_no_content">No readable text in this chapter</string>
     <string name="reader_tts_error_synthesis">Speech playback failed</string>
     <string name="reader_tts_notification_channel">Read aloud</string>
+
+    <!-- Auto-turn -->
+    <string name="reader_auto_turn_start">Start</string>
+    <string name="reader_auto_turn_pause">Pause</string>
+    <string name="reader_auto_turn_stop">Stop</string>
+    <string name="reader_auto_turn_options">Auto-turn options</string>
+    <string name="reader_auto_turn_section_playback">Playback</string>
+    <string name="reader_auto_turn_stop_timer">Stop timer</string>
+    <string name="reader_auto_turn_section_behavior">Behavior</string>
+    <string name="reader_auto_turn_scroll_mode">Scroll behavior</string>
+    <string name="reader_auto_turn_scroll_mode_paged">Page by page</string>
+    <string name="reader_auto_turn_scroll_mode_paged_desc">Advance one screen per interval</string>
+    <string name="reader_auto_turn_scroll_mode_continuous">Continuous</string>
+    <string name="reader_auto_turn_scroll_mode_continuous_desc">Scroll smoothly at a steady speed</string>
+    <string name="reader_auto_turn_scroll_mode_disabled_paged">Available in scroll reading mode</string>
+    <string name="reader_auto_turn_interval">Interval</string>
+    <string name="reader_auto_turn_interval_val">%1$d s</string>
+    <string name="reader_auto_turn_interval_min">3 s</string>
+    <string name="reader_auto_turn_interval_max">60 s</string>
+    <string name="reader_auto_turn_interval_decrease">Decrease interval</string>
+    <string name="reader_auto_turn_interval_increase">Increase interval</string>
+    <string name="reader_auto_turn_scroll_speed">Scroll speed</string>
+    <string name="reader_auto_turn_scroll_speed_val">%1$s lines/s</string>
+    <string name="reader_auto_turn_scroll_speed_min">0.3 lines/s</string>
+    <string name="reader_auto_turn_scroll_speed_max">6.0 lines/s</string>
+    <string name="reader_auto_turn_speed_decrease">Decrease speed</string>
+    <string name="reader_auto_turn_speed_increase">Increase speed</string>
+    <string name="reader_auto_turn_timer_off">Off</string>
+    <string name="reader_auto_turn_timer_minutes">%1$d min</string>
+    <string name="reader_auto_turn_stop_chapter">Stop at chapter end</string>
+    <string name="reader_auto_turn_stop_chapter_desc">Pause automatically upon reaching the end of the current chapter</string>
+    <string name="reader_auto_turn_stop_chapter_badge">Chapter end</string>
+    <string name="reader_auto_turn_hold_to_pause">Hold to pause</string>
+    <string name="reader_auto_turn_hold_to_pause_desc">Pause while holding the screen and resume on release</string>
+    <string name="reader_auto_turn_show_progress">Countdown bar</string>
+    <string name="reader_auto_turn_show_progress_desc">Show a thin bar at the bottom indicating the next page turn</string>
+    <string name="reader_auto_turn_show_progress_disabled_continuous">Available in timed page-turn mode</string>
+    <string name="reader_auto_turn_keep_screen_on">Keep screen on</string>
+    <string name="reader_auto_turn_keep_screen_on_desc">Prevent screen sleep while auto-turn is running</string>
+    <string name="reader_auto_turn_volume_key_speed">Volume keys adjust speed</string>
+    <string name="reader_auto_turn_volume_key_speed_desc">Use volume keys to speed up or slow down while running</string>
 
     <!-- Custom Cover -->
     <string name="reader_cover_label">Cover</string>

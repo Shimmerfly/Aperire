@@ -228,6 +228,12 @@ class EpubBridgeProtocolTest {
         val decoded = ReaderJson.decodeFromString(ReaderInboundCommand.serializer(), encoded)
         assertEquals(cmd, decoded)
 
+        val autoScrollCmd = ReaderInboundCommand.SetAutoScroll(active = true, speedPxPerSec = 64f)
+        val encodedAutoScroll = ReaderJson.encodeToString(ReaderInboundCommand.serializer(), autoScrollCmd)
+        assertTrue(encodedAutoScroll.contains("\"type\":\"SET_AUTO_SCROLL\""))
+        assertTrue(encodedAutoScroll.contains("\"active\":true"))
+        assertEquals(autoScrollCmd, ReaderJson.decodeFromString(ReaderInboundCommand.serializer(), encodedAutoScroll))
+
         val request = ReaderJson.decodeFromString<ReaderOutboundEvent.PageTurnRequest>(
             """{"forward":false,"tapFractionX":0.12,"tapFractionY":0.74}"""
         )

@@ -112,6 +112,8 @@ export class StageManager {
     private activeSearchAnchor: SearchMatchAnchor | null = null;
     private ttsHighlightTarget: TtsHighlightTarget | null = null;
     private activeTtsAnchor: TtsHighlightAnchor | null = null;
+    private autoScrollActive = false;
+    private autoScrollSpeedPxPerSec = 0;
 
     readonly pagedLayout = new PagedLayout();
     readonly scrollLayout = new ScrollLayout();
@@ -826,6 +828,9 @@ export class StageManager {
                 }
             }
             this.checkScrollState();
+            if (this.autoScrollActive && !isPaged()) {
+                this.scrollLayout.setAutoScroll(true, this.autoScrollSpeedPxPerSec);
+            }
         } catch (err: any) {
             if (epoch !== this.stageEpoch) return;
             this.finishTransition(epoch, hasMounted);
@@ -921,6 +926,9 @@ export class StageManager {
                 this.notifyNavigationComplete(requestId, this.currentChapterIndex, true);
             }
             this.checkScrollState();
+            if (this.autoScrollActive && !isPaged()) {
+                this.scrollLayout.setAutoScroll(true, this.autoScrollSpeedPxPerSec);
+            }
         } catch (err: any) {
             if (epoch !== this.stageEpoch) return;
             this.finishTransition(epoch, wasMounted);
@@ -1034,6 +1042,17 @@ export class StageManager {
         this.pagedLayout.cancelDrag?.();
     }
 
+    setAutoScroll(active: boolean, speedPxPerSec: number): void {
+        const shouldEnable = Boolean(active) && Number.isFinite(speedPxPerSec) && speedPxPerSec > 0;
+        this.autoScrollActive = shouldEnable;
+        this.autoScrollSpeedPxPerSec = shouldEnable ? speedPxPerSec : 0;
+        if (shouldEnable && !isPaged() && this.isStageSettled()) {
+            this.scrollLayout.setAutoScroll(true, this.autoScrollSpeedPxPerSec);
+        } else {
+            this.scrollLayout.stopAutoScroll();
+        }
+    }
+
     onPageModeChanged(wasPaged?: boolean): void {
         clearSelection();
         this.cancelPendingReanchor();
@@ -1062,6 +1081,11 @@ export class StageManager {
                 )
             });
             engine.restoreProgress(0, currentBlockIndex, currentIdx);
+            if (this.autoScrollActive && !isPaged() && this.isStageSettled()) {
+                this.scrollLayout.setAutoScroll(true, this.autoScrollSpeedPxPerSec);
+            } else {
+                this.scrollLayout.stopAutoScroll();
+            }
         } else {
             this.cancelPendingRafs();
             this.stageEpoch += 1;
@@ -1076,6 +1100,8 @@ export class StageManager {
         this.activeSearchAnchor = null;
         this.activeTtsAnchor = null;
         this.ttsHighlightTarget = null;
+        this.autoScrollActive = false;
+        this.autoScrollSpeedPxPerSec = 0;
         this.activeSection = null;
         this.observeActiveSectionResize(null);
         this.stageEpoch += 1;

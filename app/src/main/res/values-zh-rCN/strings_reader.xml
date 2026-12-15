@@ -368,14 +368,8 @@
     <string name="reader_settings_boundary_haptic">章节切换振动</string>
     <string name="reader_settings_boundary_haptic_desc">拉动切章时轻振提示</string>
 
-    <!-- 自动翻页与手势 (Auto Turn & Gestures) -->
-    <string name="reader_settings_section_gestures">自动翻页与手势</string>
-    <string name="reader_settings_auto_turn">自动翻页</string>
-    <string name="reader_settings_auto_turn_desc">按固定时间间隔自动翻页或滚动正文</string>
-    <string name="reader_settings_auto_turn_interval">自动翻页间隔</string>
-    <string name="reader_settings_auto_turn_interval_val">%1$d 秒</string>
-    <string name="reader_settings_auto_turn_interval_min">3 秒</string>
-    <string name="reader_settings_auto_turn_interval_max">30 秒</string>
+    <!-- 手势 (Gestures) -->
+    <string name="reader_settings_section_gestures">手势</string>
     <string name="reader_settings_double_tap_action">双击屏幕动作</string>
     <string name="reader_settings_double_tap_none">无动作</string>
     <string name="reader_settings_double_tap_bookmark">添加或移除书签</string>
@@ -523,6 +517,47 @@
     <string name="reader_tts_error_no_content">当前章节无可朗读文本</string>
     <string name="reader_tts_error_synthesis">语音合成失败</string>
     <string name="reader_tts_notification_channel">语音朗读</string>
+
+    <!-- 自动翻页 (Auto-turn) -->
+    <string name="reader_auto_turn_start">开始</string>
+    <string name="reader_auto_turn_pause">暂停</string>
+    <string name="reader_auto_turn_stop">停止</string>
+    <string name="reader_auto_turn_options">自动翻页选项</string>
+    <string name="reader_auto_turn_section_playback">播放</string>
+    <string name="reader_auto_turn_stop_timer">定时停止</string>
+    <string name="reader_auto_turn_section_behavior">交互与体验</string>
+    <string name="reader_auto_turn_scroll_mode">滚动方式</string>
+    <string name="reader_auto_turn_scroll_mode_paged">按屏翻页</string>
+    <string name="reader_auto_turn_scroll_mode_paged_desc">按固定间隔逐屏向下滚动</string>
+    <string name="reader_auto_turn_scroll_mode_continuous">连续滚动</string>
+    <string name="reader_auto_turn_scroll_mode_continuous_desc">以恒定速度平滑连续滚动正文</string>
+    <string name="reader_auto_turn_scroll_mode_disabled_paged">仅在滚动阅读模式下可用</string>
+    <string name="reader_auto_turn_interval">翻页间隔</string>
+    <string name="reader_auto_turn_interval_val">%1$d 秒</string>
+    <string name="reader_auto_turn_interval_min">3 秒</string>
+    <string name="reader_auto_turn_interval_max">60 秒</string>
+    <string name="reader_auto_turn_interval_decrease">缩短间隔</string>
+    <string name="reader_auto_turn_interval_increase">延长间隔</string>
+    <string name="reader_auto_turn_scroll_speed">滚动速度</string>
+    <string name="reader_auto_turn_scroll_speed_val">%1$s 行/秒</string>
+    <string name="reader_auto_turn_scroll_speed_min">0.3 行/秒</string>
+    <string name="reader_auto_turn_scroll_speed_max">6.0 行/秒</string>
+    <string name="reader_auto_turn_speed_decrease">减慢速度</string>
+    <string name="reader_auto_turn_speed_increase">加快速度</string>
+    <string name="reader_auto_turn_timer_off">关闭</string>
+    <string name="reader_auto_turn_timer_minutes">%1$d 分钟</string>
+    <string name="reader_auto_turn_stop_chapter">读完本章停止</string>
+    <string name="reader_auto_turn_stop_chapter_desc">到达当前章节末尾时自动停止</string>
+    <string name="reader_auto_turn_stop_chapter_badge">本章末</string>
+    <string name="reader_auto_turn_hold_to_pause">按住屏幕暂停</string>
+    <string name="reader_auto_turn_hold_to_pause_desc">单指按住屏幕临时暂停，松手继续</string>
+    <string name="reader_auto_turn_show_progress">翻页倒计时线</string>
+    <string name="reader_auto_turn_show_progress_desc">在屏幕底部显示细进度线指示下次翻页时机</string>
+    <string name="reader_auto_turn_show_progress_disabled_continuous">仅在定时翻页下可用</string>
+    <string name="reader_auto_turn_keep_screen_on">保持屏幕常亮</string>
+    <string name="reader_auto_turn_keep_screen_on_desc">自动翻页运行期间防止屏幕休眠</string>
+    <string name="reader_auto_turn_volume_key_speed">音量键调速</string>
+    <string name="reader_auto_turn_volume_key_speed_desc">自动翻页运行期间按音量键加快或减慢速度</string>
 
     <!-- 自定义封面 (Custom Cover) -->
     <string name="reader_cover_label">封面</string>

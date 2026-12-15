@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.SerializationException
+import com.dollchestra.aperire.domain.reader.AutoScrollMode
 import com.dollchestra.aperire.domain.reader.BookCssStyleFilter
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
@@ -124,8 +125,13 @@ class ReadingSettingsStore(context: Context) {
         val CUSTOM_TAP_GRID_ACTIONS = stringPreferencesKey("custom_tap_grid_actions")
 
         // 自动翻页与手势
-        val AUTO_TURN_ENABLED = booleanPreferencesKey("auto_turn_enabled")
         val AUTO_TURN_INTERVAL_SECONDS = intPreferencesKey("auto_turn_interval_seconds")
+        val AUTO_SCROLL_MODE = stringPreferencesKey("auto_scroll_mode")
+        val AUTO_SCROLL_LINES_PER_SEC = floatPreferencesKey("auto_scroll_lines_per_sec")
+        val AUTO_TURN_KEEP_SCREEN_ON = booleanPreferencesKey("auto_turn_keep_screen_on")
+        val AUTO_TURN_SHOW_PROGRESS = booleanPreferencesKey("auto_turn_show_progress")
+        val AUTO_TURN_VOLUME_KEY_SPEED = booleanPreferencesKey("auto_turn_volume_key_speed")
+        val AUTO_TURN_HOLD_TO_PAUSE = booleanPreferencesKey("auto_turn_hold_to_pause")
         val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
 
         // 语音朗读 (TTS)
@@ -401,8 +407,15 @@ class ReadingSettingsStore(context: Context) {
                 customTapGridY1 = preferences[Keys.CUSTOM_TAP_GRID_Y1] ?: default.customTapGridY1,
                 customTapGridY2 = preferences[Keys.CUSTOM_TAP_GRID_Y2] ?: default.customTapGridY2,
                 customTapGridActions = customTapGridActions,
-                autoTurnEnabled = preferences[Keys.AUTO_TURN_ENABLED] ?: default.autoTurnEnabled,
-                autoTurnIntervalSeconds = preferences[Keys.AUTO_TURN_INTERVAL_SECONDS] ?: default.autoTurnIntervalSeconds,
+                autoTurnIntervalSeconds = (preferences[Keys.AUTO_TURN_INTERVAL_SECONDS] ?: default.autoTurnIntervalSeconds)
+                    .coerceIn(ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS, ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS),
+                autoScrollMode = preferences[Keys.AUTO_SCROLL_MODE].toEnumOrDefault(default.autoScrollMode),
+                autoScrollLinesPerSec = (preferences[Keys.AUTO_SCROLL_LINES_PER_SEC] ?: default.autoScrollLinesPerSec)
+                    .coerceIn(ReadingSettings.MIN_AUTO_SCROLL_LINES_PER_SEC, ReadingSettings.MAX_AUTO_SCROLL_LINES_PER_SEC),
+                autoTurnKeepScreenOn = preferences[Keys.AUTO_TURN_KEEP_SCREEN_ON] ?: default.autoTurnKeepScreenOn,
+                autoTurnShowProgress = preferences[Keys.AUTO_TURN_SHOW_PROGRESS] ?: default.autoTurnShowProgress,
+                autoTurnVolumeKeySpeed = preferences[Keys.AUTO_TURN_VOLUME_KEY_SPEED] ?: default.autoTurnVolumeKeySpeed,
+                autoTurnHoldToPause = preferences[Keys.AUTO_TURN_HOLD_TO_PAUSE] ?: default.autoTurnHoldToPause,
                 doubleTapAction = preferences[Keys.DOUBLE_TAP_ACTION].toEnumOrDefault(default.doubleTapAction),
                 ttsSpeechRate = (preferences[Keys.TTS_SPEECH_RATE] ?: default.ttsSpeechRate)
                     .coerceIn(ReadingSettings.MIN_TTS_SPEECH_RATE, ReadingSettings.MAX_TTS_SPEECH_RATE),
@@ -581,8 +594,19 @@ class ReadingSettingsStore(context: Context) {
         this[Keys.CUSTOM_TAP_GRID_Y1] = settings.customTapGridY1
         this[Keys.CUSTOM_TAP_GRID_Y2] = settings.customTapGridY2
         this[Keys.CUSTOM_TAP_GRID_ACTIONS] = settings.customTapGridActions.joinToString(",") { it.name }
-        this[Keys.AUTO_TURN_ENABLED] = settings.autoTurnEnabled
-        this[Keys.AUTO_TURN_INTERVAL_SECONDS] = settings.autoTurnIntervalSeconds
+        this[Keys.AUTO_TURN_INTERVAL_SECONDS] = settings.autoTurnIntervalSeconds.coerceIn(
+            ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS,
+            ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS
+        )
+        this[Keys.AUTO_SCROLL_MODE] = settings.autoScrollMode.name
+        this[Keys.AUTO_SCROLL_LINES_PER_SEC] = settings.autoScrollLinesPerSec.coerceIn(
+            ReadingSettings.MIN_AUTO_SCROLL_LINES_PER_SEC,
+            ReadingSettings.MAX_AUTO_SCROLL_LINES_PER_SEC
+        )
+        this[Keys.AUTO_TURN_KEEP_SCREEN_ON] = settings.autoTurnKeepScreenOn
+        this[Keys.AUTO_TURN_SHOW_PROGRESS] = settings.autoTurnShowProgress
+        this[Keys.AUTO_TURN_VOLUME_KEY_SPEED] = settings.autoTurnVolumeKeySpeed
+        this[Keys.AUTO_TURN_HOLD_TO_PAUSE] = settings.autoTurnHoldToPause
         this[Keys.DOUBLE_TAP_ACTION] = settings.doubleTapAction.name
         this[Keys.TTS_SPEECH_RATE] = settings.ttsSpeechRate.coerceIn(
             ReadingSettings.MIN_TTS_SPEECH_RATE,
@@ -741,10 +765,38 @@ class ReadingSettingsStore(context: Context) {
         }
     }
 
-    suspend fun updateAutoTurnEnabled(enabled: Boolean) = updateKey(Keys.AUTO_TURN_ENABLED, enabled)
-
     suspend fun updateAutoTurnIntervalSeconds(seconds: Int) =
-        updateKey(Keys.AUTO_TURN_INTERVAL_SECONDS, seconds)
+        updateKey(
+            Keys.AUTO_TURN_INTERVAL_SECONDS,
+            seconds.coerceIn(
+                ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS,
+                ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS
+            )
+        )
+
+    suspend fun updateAutoScrollMode(mode: AutoScrollMode) =
+        updateKey(Keys.AUTO_SCROLL_MODE, mode.name)
+
+    suspend fun updateAutoScrollLinesPerSec(linesPerSec: Float) =
+        updateKey(
+            Keys.AUTO_SCROLL_LINES_PER_SEC,
+            linesPerSec.coerceIn(
+                ReadingSettings.MIN_AUTO_SCROLL_LINES_PER_SEC,
+                ReadingSettings.MAX_AUTO_SCROLL_LINES_PER_SEC
+            )
+        )
+
+    suspend fun updateAutoTurnKeepScreenOn(enabled: Boolean) =
+        updateKey(Keys.AUTO_TURN_KEEP_SCREEN_ON, enabled)
+
+    suspend fun updateAutoTurnShowProgress(enabled: Boolean) =
+        updateKey(Keys.AUTO_TURN_SHOW_PROGRESS, enabled)
+
+    suspend fun updateAutoTurnVolumeKeySpeed(enabled: Boolean) =
+        updateKey(Keys.AUTO_TURN_VOLUME_KEY_SPEED, enabled)
+
+    suspend fun updateAutoTurnHoldToPause(enabled: Boolean) =
+        updateKey(Keys.AUTO_TURN_HOLD_TO_PAUSE, enabled)
 
     suspend fun updateDoubleTapAction(action: DoubleTapAction) =
         updateKey(Keys.DOUBLE_TAP_ACTION, action.name)
@@ -901,8 +953,7 @@ class ReadingSettingsStore(context: Context) {
 
     suspend fun updateControlsSliderSettings(
         sensitivity: DampedPullSensitivity,
-        scrollStepFraction: Float,
-        autoTurnInterval: Int
+        scrollStepFraction: Float
     ) {
         val clampedFraction = scrollStepFraction.coerceIn(
             ReadingSettings.MIN_SCROLL_STEP_FRACTION,
@@ -910,12 +961,10 @@ class ReadingSettingsStore(context: Context) {
         )
         context.readingDataStore.edit { preferences ->
             if (preferences[Keys.DAMPED_PULL_SENSITIVITY] == sensitivity.name &&
-                preferences[Keys.SCROLL_STEP_FRACTION] == clampedFraction &&
-                preferences[Keys.AUTO_TURN_INTERVAL_SECONDS] == autoTurnInterval
+                preferences[Keys.SCROLL_STEP_FRACTION] == clampedFraction
             ) return@edit
             preferences[Keys.DAMPED_PULL_SENSITIVITY] = sensitivity.name
             preferences[Keys.SCROLL_STEP_FRACTION] = clampedFraction
-            preferences[Keys.AUTO_TURN_INTERVAL_SECONDS] = autoTurnInterval
         }
     }
 

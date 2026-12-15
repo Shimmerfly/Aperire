@@ -110,8 +110,6 @@ sealed interface ControlsAction {
         val y2: Float,
         val actions: List<ReaderTapAction>
     ) : ControlsAction
-    data class ToggleAutoTurnEnabled(val enabled: Boolean) : ControlsAction
-    data class SetAutoTurnIntervalSeconds(val seconds: Int) : ControlsAction
     data class SelectDoubleTapAction(val action: DoubleTapAction) : ControlsAction
     data class ToggleVolumeKeyTurn(val enabled: Boolean) : ControlsAction
     data class ToggleReverseVolumeKeys(val enabled: Boolean) : ControlsAction
@@ -354,8 +352,7 @@ class ReaderSettingsViewModel internal constructor(
                 if (hasPendingControlsCommit) {
                     merged = merged.copy(
                         dampedPullSensitivity = current.dampedPullSensitivity,
-                        scrollStepFraction = current.scrollStepFraction,
-                        autoTurnIntervalSeconds = current.autoTurnIntervalSeconds
+                        scrollStepFraction = current.scrollStepFraction
                     )
                 }
 
@@ -411,8 +408,7 @@ class ReaderSettingsViewModel internal constructor(
             )
             SliderCommitGroup.Controls -> settingsStore.updateControlsSliderSettings(
                 sensitivity = current.dampedPullSensitivity,
-                scrollStepFraction = current.scrollStepFraction,
-                autoTurnInterval = current.autoTurnIntervalSeconds
+                scrollStepFraction = current.scrollStepFraction
             )
             SliderCommitGroup.Theme -> settingsStore.updateEyeCareWarmth(current.eyeCareWarmth)
             SliderCommitGroup.Margins -> settingsStore.updateAllPageMargins(
@@ -591,11 +587,6 @@ class ReaderSettingsViewModel internal constructor(
                     )
                 }
             )
-            is ControlsAction.ToggleAutoTurnEnabled -> updateAndPersist(
-                transform = { copy(autoTurnEnabled = action.enabled) },
-                persist = { updateAutoTurnEnabled(action.enabled) }
-            )
-            is ControlsAction.SetAutoTurnIntervalSeconds -> updateSlider(SliderCommitGroup.Controls) { copy(autoTurnIntervalSeconds = action.seconds) }
             is ControlsAction.SelectDoubleTapAction -> updateAndPersist(
                 transform = { copy(doubleTapAction = action.action) },
                 persist = { updateDoubleTapAction(action.action) }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,6 +91,8 @@ import com.dollchestra.aperire.domain.book.CoverSearchSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
 import com.dollchestra.aperire.domain.book.matchesOffset
+import com.dollchestra.aperire.domain.reader.AutoScrollMode
+import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
@@ -122,6 +125,9 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.navigation.findActivity
 import com.dollchestra.aperire.ui.reader.chrome.DockActionItem
 import com.dollchestra.aperire.ui.reader.chrome.ProcessTextHelper
+import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnPanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnSheet
+import com.dollchestra.aperire.ui.reader.chrome.formatAutoScrollLinesPerSec
 import com.dollchestra.aperire.ui.reader.chrome.ReaderBrightnessPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDock
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDockPanel
@@ -178,6 +184,7 @@ fun ReaderScreen(
     val adjacentBooksState by viewModel.adjacentBooksState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val ttsState by viewModel.ttsState.collectAsState()
+    val autoTurnState by viewModel.autoTurnState.collectAsState()
 
     val latestOnActiveBookChange by rememberUpdatedState(onActiveBookChange)
     LaunchedEffect(uiState.book?.id) {
@@ -207,7 +214,9 @@ fun ReaderScreen(
 
     ReaderBrightnessEffect(followSystem = previewFollowSystemBrightness, brightness = previewCustomBrightness)
     ReaderScreenOrientationEffect(orientation = settings.screenOrientation)
-    ReaderKeepScreenOnEffect(keepScreenOn = settings.keepScreenOn)
+    ReaderKeepScreenOnEffect(
+        keepScreenOn = settings.keepScreenOn || (autoTurnState.isRunning && settings.autoTurnKeepScreenOn)
+    )
     val sessionKey = remember(viewModel) { Any() }
     ReaderReadingSessionEffect(
         sessionKey = sessionKey,
@@ -227,6 +236,15 @@ fun ReaderScreen(
     var activeGalleryAnchor by remember { mutableStateOf<BookImageAnchor?>(null) }
     var isJumpTrailMenuOpen by remember { mutableStateOf(false) }
     var activeSideEdgeDragSide by remember { mutableStateOf<SideEdgeSlot?>(null) }
+    var autoTurnSpeedHudEpoch by remember { mutableLongStateOf(0L) }
+    var showAutoTurnSpeedHud by remember { mutableStateOf(false) }
+
+    LaunchedEffect(autoTurnSpeedHudEpoch) {
+        if (autoTurnSpeedHudEpoch == 0L) return@LaunchedEffect
+        showAutoTurnSpeedHud = true
+        delay(1_100L)
+        showAutoTurnSpeedHud = false
+    }
 
     val isControlsVisible = chromeMode is ReaderChromeMode.Controls
     val activeDockPanel = (chromeMode as? ReaderChromeMode.Controls)?.activePanel ?: ReaderDockPanel.Progress
@@ -295,7 +313,16 @@ fun ReaderScreen(
                 viewModel.switchChapter(chapterIndex = index, targetCharOffset = offset, isJump = false)
             },
             onUpdateDockActionOrder = viewModel::updateDockActionOrder,
-            onSetAutoTurnEnabled = viewModel::setAutoTurnEnabled,
+            onToggleAutoTurnRunning = {
+                val nextRunning = !viewModel.autoTurnState.value.isRunning
+                viewModel.setAutoTurnRunning(nextRunning)
+                if (nextRunning) {
+                    chromeMode = chromeMode.reduce(ChromeEvent.DismissControls)
+                }
+            },
+            onStopAutoTurn = { viewModel.stopAutoTurn(resetStopMode = true) },
+            onCommitAutoTurnInterval = viewModel::updateAutoTurnIntervalSeconds,
+            onCommitAutoScrollSpeed = viewModel::updateAutoScrollLinesPerSec,
             onToggleTtsPlayPause = viewModel::toggleTtsPlayPause,
             onStopTts = viewModel::stopTts,
             onSkipTtsPreviousSentence = viewModel::skipTtsPreviousSentence,
@@ -333,7 +360,15 @@ fun ReaderScreen(
             onSetTtsAutoFollow = viewModel::setTtsAutoFollow,
             onSetTtsSleepTimer = viewModel::setTtsSleepTimer,
             onSelectTtsEngine = viewModel::selectTtsEngine,
-            onSelectTtsVoice = viewModel::selectTtsVoice
+            onSelectTtsVoice = viewModel::selectTtsVoice,
+            onSelectAutoScrollMode = viewModel::updateAutoScrollMode,
+            onCommitAutoTurnInterval = viewModel::updateAutoTurnIntervalSeconds,
+            onCommitAutoScrollSpeed = viewModel::updateAutoScrollLinesPerSec,
+            onSelectAutoTurnStopMode = viewModel::selectAutoTurnStopMode,
+            onToggleAutoTurnHoldToPause = viewModel::updateAutoTurnHoldToPause,
+            onToggleAutoTurnShowProgress = viewModel::updateAutoTurnShowProgress,
+            onToggleAutoTurnKeepScreenOn = viewModel::updateAutoTurnKeepScreenOn,
+            onToggleAutoTurnVolumeKeySpeed = viewModel::updateAutoTurnVolumeKeySpeed,
         )
     }
 
@@ -436,6 +471,7 @@ fun ReaderScreen(
                     ttsState.autoFollow,
                     isCurrentBookTtsActive,
                     ttsState.isPlaying,
+                    autoTurnState,
                     adjacentBooksState.prevBook,
                     adjacentBooksState.nextBook
                 ) {
@@ -447,6 +483,13 @@ fun ReaderScreen(
                         ttsHighlight = activeTtsHighlight,
                         ttsAutoFollow = ttsState.autoFollow,
                         isTtsPlaying = isCurrentBookTtsActive && ttsState.isPlaying,
+                        isAutoTurnRunning = autoTurnState.isRunning,
+                        autoTurnStopMode = autoTurnState.stopMode,
+                        onAutoTurnStop = { viewModel.stopAutoTurn(resetStopMode = true) },
+                        onAdjustAutoTurnSpeed = { faster ->
+                            viewModel.adjustAutoTurnSpeedByStep(faster)
+                            autoTurnSpeedHudEpoch += 1L
+                        },
                         onPeekCoverBitmaps = viewModel::peekCachedCoverBitmaps,
                         onResolveCoverBitmaps = viewModel::loadCoverBitmaps,
                         onToggleControls = {
@@ -696,6 +739,8 @@ fun ReaderScreen(
                 ReaderChromeControlsOverlay(
                     uiState = uiState,
                     settings = settings,
+                    autoTurnState = autoTurnState,
+                    autoTurnTimerRemainingSec = viewModel.autoTurnTimerRemainingSec,
                     ttsState = ttsState,
                     ttsSleepTimerRemainingSec = viewModel.ttsSleepTimerRemainingSec,
                     isCurrentBookTtsActive = isCurrentBookTtsActive,
@@ -721,6 +766,54 @@ fun ReaderScreen(
                     onResetGalleryAnchor = { activeGalleryAnchor = null },
                     onChromeEvent = { event -> chromeMode = chromeMode.reduce(event) }
                 )
+            }
+
+            AnimatedVisibility(
+                visible = showAutoTurnSpeedHud && !isControlsVisible && isContentReady && !isCoverChapter,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(220)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 20.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    tonalElevation = 4.dp,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (settings.usesContinuousAutoScroll) {
+                                AperireIcons.SwipeVertical
+                            } else {
+                                AperireIcons.PlayArrow
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (settings.usesContinuousAutoScroll) {
+                                stringResource(
+                                    R.string.reader_auto_turn_scroll_speed_val,
+                                    formatAutoScrollLinesPerSec(settings.autoScrollLinesPerSec)
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.reader_auto_turn_interval_val,
+                                    settings.autoTurnIntervalSeconds
+                                )
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
 
             ReaderTtsMiniBar(
@@ -753,6 +846,9 @@ fun ReaderScreen(
             if (isContentReady) {
                 ReaderModalsHost(
                     uiState = uiState,
+                    settings = settings,
+                    autoTurnState = autoTurnState,
+                    autoTurnTimerRemainingSec = viewModel.autoTurnTimerRemainingSec,
                     adjacentBooksState = adjacentBooksState,
                     ttsState = ttsState,
                     ttsSleepTimerRemainingSec = viewModel.ttsSleepTimerRemainingSec,
@@ -807,7 +903,10 @@ private data class ReaderChromeControlsActions(
     val onSeekToGlobalProgress: (Float) -> Unit,
     val onSwitchChapter: (chapterIndex: Int, targetCharOffset: Int) -> Unit,
     val onUpdateDockActionOrder: (List<ReaderDockAction>) -> Unit,
-    val onSetAutoTurnEnabled: (Boolean) -> Unit,
+    val onToggleAutoTurnRunning: () -> Unit,
+    val onStopAutoTurn: () -> Unit,
+    val onCommitAutoTurnInterval: (Int) -> Unit,
+    val onCommitAutoScrollSpeed: (Float) -> Unit,
     val onToggleTtsPlayPause: () -> Unit,
     val onStopTts: () -> Unit,
     val onSkipTtsPreviousSentence: () -> Unit,
@@ -838,7 +937,15 @@ private data class ReaderModalsActions(
     val onSetTtsAutoFollow: (Boolean) -> Unit,
     val onSetTtsSleepTimer: (Int) -> Unit,
     val onSelectTtsEngine: (String) -> Unit,
-    val onSelectTtsVoice: (String) -> Unit
+    val onSelectTtsVoice: (String) -> Unit,
+    val onSelectAutoScrollMode: (AutoScrollMode) -> Unit,
+    val onCommitAutoTurnInterval: (Int) -> Unit,
+    val onCommitAutoScrollSpeed: (Float) -> Unit,
+    val onSelectAutoTurnStopMode: (AutoTurnStopMode) -> Unit,
+    val onToggleAutoTurnHoldToPause: (Boolean) -> Unit,
+    val onToggleAutoTurnShowProgress: (Boolean) -> Unit,
+    val onToggleAutoTurnKeepScreenOn: (Boolean) -> Unit,
+    val onToggleAutoTurnVolumeKeySpeed: (Boolean) -> Unit,
 )
 
 @Composable
@@ -1197,6 +1304,8 @@ private fun BoxScope.ReaderOnlineStatusOverlay(
 private fun BoxScope.ReaderChromeControlsOverlay(
     uiState: ReaderUiState,
     settings: ReadingSettings,
+    autoTurnState: AutoTurnSessionState,
+    autoTurnTimerRemainingSec: StateFlow<Int>,
     ttsState: TtsPlaybackState,
     ttsSleepTimerRemainingSec: StateFlow<Int>,
     isCurrentBookTtsActive: Boolean,
@@ -1229,7 +1338,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     val dockActions = remember(
         chromeMode,
         isCurrentBookTtsActive,
-        settings.autoTurnEnabled,
+        autoTurnState.isRunning,
         settings.dockActionOrder,
         settings.themeMode,
         settings.pageMode,
@@ -1250,6 +1359,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
             resources = resources,
             uiState = uiState,
             settings = settings,
+            autoTurnRunning = autoTurnState.isRunning,
             chromeMode = chromeMode,
             isCurrentBookTtsActive = isCurrentBookTtsActive,
             isCurrentBookmarked = isCurrentBookmarked,
@@ -1319,6 +1429,9 @@ private fun BoxScope.ReaderChromeControlsOverlay(
             ReaderDockActionConfigContent(
                 action = action,
                 uiState = uiState,
+                settings = settings,
+                autoTurnState = autoTurnState,
+                autoTurnTimerRemainingSec = autoTurnTimerRemainingSec,
                 ttsState = ttsState,
                 ttsSleepTimerRemainingSec = ttsSleepTimerRemainingSec,
                 isCurrentBookTtsActive = isCurrentBookTtsActive,
@@ -1327,6 +1440,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 brightnessPreview = brightnessPreview,
                 engineController = engineController,
                 actions = actions,
+                onOpenAutoTurnSettings = { onChromeEvent(ChromeEvent.OpenAutoTurnSettings) },
                 onOpenTtsSettings = { onChromeEvent(ChromeEvent.OpenTtsSettings) }
             )
         },
@@ -1338,6 +1452,9 @@ private fun BoxScope.ReaderChromeControlsOverlay(
 private fun ReaderDockActionConfigContent(
     action: ReaderDockAction,
     uiState: ReaderUiState,
+    settings: ReadingSettings,
+    autoTurnState: AutoTurnSessionState,
+    autoTurnTimerRemainingSec: StateFlow<Int>,
     ttsState: TtsPlaybackState,
     ttsSleepTimerRemainingSec: StateFlow<Int>,
     isCurrentBookTtsActive: Boolean,
@@ -1346,9 +1463,20 @@ private fun ReaderDockActionConfigContent(
     brightnessPreview: BrightnessPreviewState,
     engineController: ReaderEngineHandle?,
     actions: ReaderChromeControlsActions,
+    onOpenAutoTurnSettings: () -> Unit,
     onOpenTtsSettings: () -> Unit
 ) {
     when (action) {
+        ReaderDockAction.AutoTurn -> ReaderAutoTurnPanel(
+            settings = settings,
+            sessionState = autoTurnState,
+            timerRemainingFlow = autoTurnTimerRemainingSec,
+            onToggleRunning = actions.onToggleAutoTurnRunning,
+            onStop = actions.onStopAutoTurn,
+            onCommitIntervalSeconds = actions.onCommitAutoTurnInterval,
+            onCommitScrollSpeed = actions.onCommitAutoScrollSpeed,
+            onOpenSettings = onOpenAutoTurnSettings
+        )
         ReaderDockAction.ReadAloud -> ReaderTtsPanel(
             state = ttsState,
             sleepTimerRemainingFlow = ttsSleepTimerRemainingSec,
@@ -1414,6 +1542,7 @@ private fun buildReaderDockActions(
     resources: Resources,
     uiState: ReaderUiState,
     settings: ReadingSettings,
+    autoTurnRunning: Boolean,
     chromeMode: ReaderChromeMode,
     isCurrentBookTtsActive: Boolean,
     isCurrentBookmarked: Boolean,
@@ -1425,6 +1554,7 @@ private fun buildReaderDockActions(
     val activeDockPanel = (chromeMode as? ReaderChromeMode.Controls)?.activePanel ?: ReaderDockPanel.Progress
     val isSearchPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.Search)
     val isBrightnessPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.Brightness)
+    val isAutoTurnPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.AutoTurn)
     val isReadAloudPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud)
 
     fun togglePanel(action: ReaderDockAction, isOpen: Boolean) {
@@ -1462,20 +1592,14 @@ private fun buildReaderDockActions(
                 openGalleryEntry(context, resources, uiState, onResetGalleryAnchor, onChromeEvent)
             }
         ),
-        ReaderDockAction.AutoTurn to DockActionItem.ToggleShortcut(
+        ReaderDockAction.AutoTurn to DockActionItem.PanelLauncher(
             action = ReaderDockAction.AutoTurn,
-            inactiveIcon = AperireIcons.PlayArrow,
-            activeIcon = AperireIcons.Pause,
+            icon = if (autoTurnRunning) AperireIcons.Pause else AperireIcons.PlayArrow,
             contentDescription = autoTurnDesc,
             label = autoTurnDesc,
-            isActive = settings.autoTurnEnabled,
-            onToggle = {
-                val nextEnabled = !settings.autoTurnEnabled
-                actions.onSetAutoTurnEnabled(nextEnabled)
-                if (nextEnabled) {
-                    onChromeEvent(ChromeEvent.DismissControls)
-                }
-            }
+            isPanelOpen = isAutoTurnPanelOpen,
+            isHighlighted = isAutoTurnPanelOpen || autoTurnRunning,
+            onOpenPanel = { togglePanel(ReaderDockAction.AutoTurn, isAutoTurnPanelOpen) }
         ),
         ReaderDockAction.ReadAloud to DockActionItem.PanelLauncher(
             action = ReaderDockAction.ReadAloud,
@@ -1791,6 +1915,9 @@ private fun ReaderJumpTrailHost(
 @Composable
 private fun ReaderModalsHost(
     uiState: ReaderUiState,
+    settings: ReadingSettings,
+    autoTurnState: AutoTurnSessionState,
+    autoTurnTimerRemainingSec: StateFlow<Int>,
     adjacentBooksState: ReaderAdjacentBooksState,
     ttsState: TtsPlaybackState,
     ttsSleepTimerRemainingSec: StateFlow<Int>,
@@ -1836,6 +1963,23 @@ private fun ReaderModalsHost(
             onSelectSleepTimer = actions.onSetTtsSleepTimer,
             onSelectEngine = actions.onSelectTtsEngine,
             onSelectVoice = actions.onSelectTtsVoice,
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
+        )
+    }
+
+    if (chromeMode is ReaderChromeMode.Modal.AutoTurnSettings) {
+        ReaderAutoTurnSheet(
+            settings = settings,
+            sessionState = autoTurnState,
+            timerRemainingFlow = autoTurnTimerRemainingSec,
+            onSelectAutoScrollMode = actions.onSelectAutoScrollMode,
+            onCommitIntervalSeconds = actions.onCommitAutoTurnInterval,
+            onCommitScrollSpeed = actions.onCommitAutoScrollSpeed,
+            onSelectStopMode = actions.onSelectAutoTurnStopMode,
+            onToggleHoldToPause = actions.onToggleAutoTurnHoldToPause,
+            onToggleShowProgress = actions.onToggleAutoTurnShowProgress,
+            onToggleKeepScreenOn = actions.onToggleAutoTurnKeepScreenOn,
+            onToggleVolumeKeySpeed = actions.onToggleAutoTurnVolumeKeySpeed,
             onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
         )
     }
@@ -2042,6 +2186,7 @@ sealed interface ReaderChromeMode {
         data class Navigation(val tab: ReaderNavigationTab) : Modal
         data object Settings : Modal
         data object TtsSettings : Modal
+        data object AutoTurnSettings : Modal
         data class Gallery(val preview: BookImagePreview) : Modal
     }
 
@@ -2056,11 +2201,13 @@ sealed interface ReaderChromeMode {
         is ChromeEvent.OpenNavigation -> Modal.Navigation(event.tab)
         ChromeEvent.OpenSettings -> Modal.Settings
         ChromeEvent.OpenTtsSettings -> Modal.TtsSettings
+        ChromeEvent.OpenAutoTurnSettings -> Modal.AutoTurnSettings
         is ChromeEvent.OpenGallery -> Modal.Gallery(event.preview)
         ChromeEvent.OpenSearch -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.Search))
         ChromeEvent.OpenReadAloud -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud))
         ChromeEvent.DismissModal -> when (this) {
             is Modal.TtsSettings -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud))
+            is Modal.AutoTurnSettings -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.AutoTurn))
             is Modal -> Immersive
             else -> this
         }
@@ -2076,6 +2223,7 @@ sealed interface ReaderChromeMode {
         ChromeEvent.ChapterChanged -> if (this is TextSelection) Immersive else this
         ChromeEvent.HandleBack -> when (this) {
             is Modal.TtsSettings -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud))
+            is Modal.AutoTurnSettings -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.AutoTurn))
             is Immersive, is TextSelection, is Modal -> Immersive
             is Controls -> if (activePanel != ReaderDockPanel.Progress) Controls(ReaderDockPanel.Progress) else Immersive
         }
@@ -2089,6 +2237,7 @@ sealed interface ChromeEvent {
     data class OpenNavigation(val tab: ReaderNavigationTab) : ChromeEvent
     data object OpenSettings : ChromeEvent
     data object OpenTtsSettings : ChromeEvent
+    data object OpenAutoTurnSettings : ChromeEvent
     data class OpenGallery(val preview: BookImagePreview) : ChromeEvent
     data object OpenSearch : ChromeEvent
     data object OpenReadAloud : ChromeEvent
@@ -2325,6 +2474,7 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
             is ReaderChromeMode.Modal.Navigation -> listOf("navigation", mode.tab.name)
             is ReaderChromeMode.Modal.Settings -> listOf("settings")
             is ReaderChromeMode.Modal.TtsSettings -> listOf("tts_settings")
+            is ReaderChromeMode.Modal.AutoTurnSettings -> listOf("auto_turn_settings")
             is ReaderChromeMode.Modal.Gallery -> listOf(
                 "gallery",
                 mode.preview.url,
@@ -2358,6 +2508,7 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
             }
             "settings" -> ReaderChromeMode.Modal.Settings
             "tts_settings" -> ReaderChromeMode.Modal.TtsSettings
+            "auto_turn_settings" -> ReaderChromeMode.Modal.AutoTurnSettings
             "gallery" -> {
                 val url = saved.getOrNull(1) as? String
                 if (url != null) {
