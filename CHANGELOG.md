@@ -4,6 +4,41 @@ All notable changes to **Aperire** are documented in this file. Subsequent relea
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6](https://github.com/sayakaho/Aperire/compare/v0.1.5...v0.1.6) (2026-12-15)
+
+
+### Features
+
+* **i18n:** add Traditional Chinese (zh-rTW) localization ([3e0c0d8](https://github.com/sayakaho/Aperire/commit/3e0c0d8df2fec48375ad15339e1a50d82d978655))
+* **onboarding:** add interactive bookmark flower charm and 3D monograph physics ([99c4143](https://github.com/sayakaho/Aperire/commit/99c4143fdafc68bad069587e71276c7e447ce86b))
+* **reader:** add auto-turn dock panel, settings sheet, and continuous scroll ([b88c9b0](https://github.com/sayakaho/Aperire/commit/b88c9b050a5d95d7b21366d01f6dab29b40ddd6b))
+* **reader:** add configurable WebView memory policy in developer options ([65099b4](https://github.com/sayakaho/Aperire/commit/65099b45a2f7eec009218a9f0548e8e8a54a6387))
+* **reader:** add dock quick actions, integrate eye-care warmth, and refactor dock icons ([3a2b0db](https://github.com/sayakaho/Aperire/commit/3a2b0db3ed2fd239bb3ed102cd0e2e55937e77ab))
+
+
+### Bug Fixes
+
+* **library:** prevent stale loadData snapshot from overwriting observed book updates ([e44b27b](https://github.com/sayakaho/Aperire/commit/e44b27b4c59a64479cc6ebebfe58cc13afa5e044))
+* **reader:** latch predictive back progress across chrome, dock sub-panels, and modal sheets ([11e03c1](https://github.com/sayakaho/Aperire/commit/11e03c16396438d9655fbaf6f028734b7dc7f209))
+* **reader:** remove scroll content-visibility drift and sync live pagination extent ([11b4f0c](https://github.com/sayakaho/Aperire/commit/11b4f0ccbeff1ed36e459d79b6e97a036b43c693))
+* **reader:** synchronize WebView and Compose theme transitions ([65d72ca](https://github.com/sayakaho/Aperire/commit/65d72cabf988756206a0a238db20eab3846133d2))
+
+
+### Performance Improvements
+
+* **reader:** optimize power usage across WebView lifecycle, ARR refresh rate, and ambient VSync ([102ff17](https://github.com/sayakaho/Aperire/commit/102ff170032ee5715a1014a661e0bd28109b1998))
+* **ui:** add PressStateIndication and eliminate main dock search tail stutter ([74c2359](https://github.com/sayakaho/Aperire/commit/74c2359fbe1c34fcaf42dfb7e595a677468558a9))
+
+
+### Refactoring
+
+* **about:** remove format and license badge row from hero card ([750df2f](https://github.com/sayakaho/Aperire/commit/750df2fc98f9fcb37b03de9a95fb6fbd6689939c))
+* **reader:** move TTS options to bottom sheet and simplify auto-turn toggle ([4cc4fdf](https://github.com/sayakaho/Aperire/commit/4cc4fdfeb35b39d4e3594ffbc5ef7ed96154ba2d))
+* **reader:** reorganize controls gestures and hardware settings layout ([48c9d4b](https://github.com/sayakaho/Aperire/commit/48c9d4be5aacd996abeb23a514ccbbe35a55b217))
+* **tts:** introduce dual-track backend pipeline and optimize playback loop ([4a1dffd](https://github.com/sayakaho/Aperire/commit/4a1dffd64ca38a15978c3a0e836399a18741a619))
+* **ui:** unify AperireIcons semantics across modules ([adf0182](https://github.com/sayakaho/Aperire/commit/adf0182cdb4205eead84b046c401217e40dfc595))
+* **ui:** unify modal bottom sheets on M3 base and trigger slider peek only on drag ([26bde4e](https://github.com/sayakaho/Aperire/commit/26bde4eabec2a74adaba9ff33e844132366f51c7))
+
 ## [0.1.5](https://github.com/sayakaho/Aperire/compare/v0.1.4...v0.1.5) (2026-12-13)
 
 
