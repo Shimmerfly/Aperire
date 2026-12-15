@@ -309,5 +309,59 @@ class BookshelfDragSelectionTest {
         controller.finish { dragActive = it }
         assertFalse(dragActive)
         assertFalse(controller.isActive)
+        assertFalse(controller.isAutoScrolling)
+    }
+
+    @Test
+    fun controller_togglesAutoScrollingFlagAndStopsCleanlyAtBoundary() {
+        val controller = BookshelfDragSelectionController()
+        val items = (1L..4L).map { BookshelfDisplayItem.SingleBook(testBook(it)) }
+        val bounds = listOf(
+            DragSelectItemBounds(0, 0f, 0f, 100f, 100f),
+            DragSelectItemBounds(1, 0f, 100f, 100f, 200f),
+        )
+        var selection = emptySet<Long>()
+        controller.activePointerId = PointerId(9L)
+        controller.latestPointerPosition = Offset(50f, 50f)
+        controller.startFromLongPress(
+            anchorIndex = 0,
+            items = items,
+            currentSelection = selection,
+            onSelectionChange = { selection = it },
+            onDragActiveChange = {},
+        )
+        assertFalse(controller.isAutoScrolling)
+
+        // 超过 slop 进入底部边缘热区：开启自动滚动
+        controller.updatePointer(
+            position = Offset(50f, 180f),
+            dragActivationSlopPx = 12f,
+            items = items,
+            visibleBounds = bounds,
+            currentSelection = selection,
+            onSelectionChange = { selection = it },
+            onItemCross = {},
+            computeAutoScrollVelocity = { 480f },
+        )
+        assertTrue(controller.isAutoScrolling)
+        assertEquals(480f, controller.currentAutoScrollVelocityPxPerSec, 0.01f)
+
+        // 模拟撞到列表尽头停滚后，手指回到热区外再进入仍能正常恢复
+        controller.stopAutoScroll()
+        assertFalse(controller.isAutoScrolling)
+        assertEquals(0f, controller.currentAutoScrollVelocityPxPerSec, 0.01f)
+
+        controller.updatePointer(
+            position = Offset(50f, 190f),
+            dragActivationSlopPx = 12f,
+            items = items,
+            visibleBounds = bounds,
+            currentSelection = selection,
+            onSelectionChange = { selection = it },
+            onItemCross = {},
+            computeAutoScrollVelocity = { -320f },
+        )
+        assertTrue(controller.isAutoScrolling)
+        assertEquals(-320f, controller.currentAutoScrollVelocityPxPerSec, 0.01f)
     }
 }

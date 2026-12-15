@@ -415,6 +415,81 @@ internal fun BookshelfInteractionState.dismissModal(
 internal fun BookshelfInteractionState.completeModalAction(): BookshelfInteractionState =
     BookshelfInteractionState()
 
+@Stable
+internal class BookshelfSelectionController(
+    private val onSelectionModeChange: (Boolean) -> Unit,
+    private val onClearFocus: () -> Unit,
+    private val onClickHaptic: () -> Unit,
+    private val onLongPressHaptic: () -> Unit,
+) {
+    var state by mutableStateOf(BookshelfInteractionState())
+        private set
+
+    var isDragSelecting by mutableStateOf(false)
+        private set
+
+    private var lastNotifiedSelectionMode = false
+
+    val selectedBookIds: Set<Long>
+        get() = state.selectedBookIds
+
+    // 以 derivedStateOf 暴露低频布尔/弹窗投影，拖选划过期间 selectedBookIds 变化不会触发外层 BookshelfContent 重组。
+    val isInSelectionMode: Boolean by derivedStateOf { state.isInSelectionMode }
+
+    val activeModal: BookshelfModal by derivedStateOf { state.activeModal }
+
+    fun update(transform: BookshelfInteractionState.() -> BookshelfInteractionState) {
+        val next = state.transform()
+        if (next != state) {
+            state = next
+            val nextInSelection = next.isInSelectionMode
+            if (nextInSelection != lastNotifiedSelectionMode) {
+                lastNotifiedSelectionMode = nextInSelection
+                onSelectionModeChange(nextInSelection)
+            }
+        }
+    }
+
+    fun setSelectedBookIds(bookIds: Set<Long>) = update { setSelectedBookIds(bookIds) }
+
+    fun toggleBookSelection(bookId: Long) {
+        onClickHaptic()
+        update { toggleBookSelection(bookId) }
+    }
+
+    fun toggleBookSelectionFromLongPress(bookId: Long) {
+        onClearFocus()
+        onLongPressHaptic()
+        update { toggleBookSelection(bookId) }
+    }
+
+    fun toggleGroupSelection(group: BookGroup) {
+        onClickHaptic()
+        update { toggleGroupSelection(group) }
+    }
+
+    fun prepareDragSelection() {
+        onClearFocus()
+        onLongPressHaptic()
+    }
+
+    fun updateDragSelecting(active: Boolean) {
+        isDragSelecting = active
+    }
+
+    fun clearFocusAndUpdate(transform: BookshelfInteractionState.() -> BookshelfInteractionState) {
+        onClearFocus()
+        update(transform)
+    }
+
+    fun dispose() {
+        if (lastNotifiedSelectionMode) {
+            lastNotifiedSelectionMode = false
+            onSelectionModeChange(false)
+        }
+    }
+}
+
 internal data class BookshelfPinSelectionTarget(
     val bookUuids: Set<String> = emptySet(),
     val groups: Set<BookshelfPinnedGroup> = emptySet(),
@@ -692,10 +767,23 @@ fun BookshelfContent(
 
     val masterPullRefreshState = rememberPullToRefreshState()
 
-    var interactionState by remember { mutableStateOf(BookshelfInteractionState()) }
-    var isDragSelecting by remember { mutableStateOf(false) }
     val bookshelfScope = rememberCoroutineScope()
     val currentBookshelfResources by rememberUpdatedState(LocalResources.current)
+    val haptics = AperireHaptics.current
+    val focusManager = LocalFocusManager.current
+    val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
+    val currentOnAction by rememberUpdatedState(onAction)
+    val selection = remember(focusManager, haptics) {
+        BookshelfSelectionController(
+            onSelectionModeChange = { currentOnSelectionModeChange(it) },
+            onClearFocus = { focusManager.clearFocus() },
+            onClickHaptic = { haptics.click() },
+            onLongPressHaptic = { haptics.longPress() },
+        )
+    }
+    DisposableEffect(selection) {
+        onDispose { selection.dispose() }
+    }
 
     // 两级钻取状态优先直消费 ViewModel 后台预计算切片，仅测试直构无 drillDown 时回退本地解析。
     val activeGroupPath = uiState.activeGroupPath
@@ -760,35 +848,15 @@ fun BookshelfContent(
 
     val targetSelectableBooks = currentActiveGroup?.books ?: books
     val validBookIds = remember(targetSelectableBooks) {
-        targetSelectableBooks.map { it.id }.toSet()
+        targetSelectableBooks.mapTo(HashSet(targetSelectableBooks.size)) { it.id }
     }
-    val reconciledState = remember(interactionState, validBookIds) {
-        interactionState.reconcile(validBookIds)
-    }
-    LaunchedEffect(reconciledState) {
-        if (interactionState != reconciledState) {
-            interactionState = reconciledState
-        }
+    LaunchedEffect(validBookIds) {
+        selection.update { reconcile(validBookIds) }
     }
 
-    val selectedBookIds = reconciledState.selectedBookIds
-    val isInSelectionMode = reconciledState.isInSelectionMode
-    val activeModal = reconciledState.activeModal
-
-    val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
-    LaunchedEffect(isInSelectionMode) {
-        currentOnSelectionModeChange(isInSelectionMode)
-    }
-    DisposableEffect(Unit) {
-        onDispose { currentOnSelectionModeChange(false) }
-    }
-
-    val selectedLocalBookIds = remember(books, selectedBookIds) {
-        if (selectedBookIds.isEmpty()) emptySet()
-        else books.asSequence()
-            .filter { it.id in selectedBookIds && it.resolveImportOrigin() == BookImportOrigin.Local }
-            .mapTo(HashSet()) { it.id }
-    }
+    val isInSelectionMode = selection.isInSelectionMode
+    val isDragSelecting = selection.isDragSelecting
+    val activeModal = selection.activeModal
 
     val activeMergeScope = when {
         currentPrimaryGroup == null -> settings.groupBy.toAliasScope()
@@ -798,27 +866,6 @@ fun BookshelfContent(
         else -> null
     }
     val mergeableSourceItems = if (currentPrimaryGroup == null) uiState.displayItems else primaryGroupSubItems
-    val selectedMergeableGroups = remember(mergeableSourceItems, selectedBookIds, activeMergeScope) {
-        if (activeMergeScope == null || selectedBookIds.isEmpty()) return@remember emptyList()
-        val groups = mergeableSourceItems.filterIsInstance<BookshelfDisplayItem.Group>().map { it.group }
-        val fullySelected = groups.filter { group ->
-            group.books.isNotEmpty() && group.books.all { it.id in selectedBookIds }
-        }
-        val coveredBookIds = fullySelected.flatMapTo(HashSet()) { group -> group.books.map { it.id } }
-        if (fullySelected.size >= 2 && coveredBookIds == selectedBookIds) {
-            fullySelected
-        } else {
-            emptyList()
-        }
-    }
-    val pinSelectionTarget = remember(activeSelectionItems, selectedBookIds, settings, currentActiveGroup) {
-        resolveBookshelfPinSelectionTarget(
-            visibleItems = activeSelectionItems,
-            selectedBookIds = selectedBookIds,
-            settings = settings,
-            activeGroup = currentActiveGroup
-        )
-    }
 
     // 缓存最后一次激活的各层分组与条目快照（非响应式引用），退出动画期间零重算且不闪白。
     val cachedPrimaryGroupRef = remember { LastNonNullRef<BookGroup>() }
@@ -844,8 +891,6 @@ fun BookshelfContent(
         cachedParentGroupNameRef.value = resolvedParentGroupName
     }
 
-    val haptics = AperireHaptics.current
-    val focusManager = LocalFocusManager.current
     val dismissKeyboardOnScroll = remember(focusManager) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -856,17 +901,9 @@ fun BookshelfContent(
             }
         }
     }
-    val currentInteractionState by rememberUpdatedState(reconciledState)
     val currentValidBookIds by rememberUpdatedState(validBookIds)
 
     val isSelectionBackEnabled = isInSelectionMode && !isDragSelecting && activeModal == BookshelfModal.None
-
-    val applyInteractionState: (BookshelfInteractionState) -> Unit = remember {
-        { next ->
-            interactionState = next
-            currentOnSelectionModeChange(next.isInSelectionMode)
-        }
-    }
 
     // 多选态手势优先拦截；进度仅通过 lambda 推迟到 graphicsLayer 阶段读取，阻断预测返回期间主树 120Hz 重组。
     val selectionBackState = rememberNavigationEventState(NavigationEventInfo.None)
@@ -879,67 +916,8 @@ fun BookshelfContent(
     ScopedNavigationBackHandler(
         state = selectionBackState,
         isBackEnabled = isSelectionBackEnabled,
-        onBackComplete = { applyInteractionState(currentInteractionState.clearSelection()) },
+        onBackComplete = { selection.update { clearSelection() } },
     )
-
-    val setBookSelection: (Set<Long>) -> Unit = remember {
-        { bookIds ->
-            applyInteractionState(currentInteractionState.setSelectedBookIds(bookIds))
-        }
-    }
-
-    val onDragSelectionStartPrepare: () -> Unit = remember(focusManager, haptics) {
-        {
-            focusManager.clearFocus()
-            haptics.longPress()
-        }
-    }
-
-    val onDragSelectionActiveChange: (Boolean) -> Unit = remember {
-        { active -> isDragSelecting = active }
-    }
-
-    val toggleBookSelection: (Long) -> Unit = remember {
-        { bookId ->
-            applyInteractionState(currentInteractionState.toggleBookSelection(bookId))
-        }
-    }
-
-    val toggleGroupSelection: (BookGroup) -> Unit = remember {
-        { group ->
-            applyInteractionState(currentInteractionState.toggleGroupSelection(group))
-        }
-    }
-
-    val onBookSelectToggle: (Long) -> Unit = remember(haptics) {
-        { bookId ->
-            haptics.click()
-            toggleBookSelection(bookId)
-        }
-    }
-
-    val onGroupSelectToggle: (BookGroup) -> Unit = remember(haptics) {
-        { group ->
-            haptics.click()
-            toggleGroupSelection(group)
-        }
-    }
-
-    val onBookLongClick: (Long) -> Unit = remember(focusManager, haptics) {
-        { bookId ->
-            focusManager.clearFocus()
-            haptics.longPress()
-            toggleBookSelection(bookId)
-        }
-    }
-
-    val onGroupLongClick: (BookGroup) -> Unit = remember(focusManager, haptics) {
-        { group ->
-            focusManager.clearFocus()
-            haptics.longPress()
-            toggleGroupSelection(group)
-        }
-    }
 
     val drillDownChromeProgress = remember { DrillDownChromeProgressHolder() }
     LaunchedEffect(currentPrimaryGroup == null) {
@@ -967,8 +945,8 @@ fun BookshelfContent(
     AperireScaffold(
         title = {
             BookshelfTopBarTitle(
-                isInSelectionMode = isInSelectionMode,
-                selectedCount = selectedBookIds.size,
+                isInSelectionMode = selection.isInSelectionMode,
+                selectedCount = selection.selectedBookIds.size,
                 activeGroup = currentActiveGroup,
                 cachedGroup = cachedActiveGroupRef.value,
                 parentGroupName = resolvedParentGroupName,
@@ -984,27 +962,22 @@ fun BookshelfContent(
         },
         navigationIcon = {
             BookshelfTopBarNavigationIcon(
-                isInSelectionMode = isInSelectionMode,
+                isInSelectionMode = selection.isInSelectionMode,
                 activeGroup = currentActiveGroup,
                 drillDownGestureProgressProvider = navBackExitProgressProvider,
                 selectionBackProgressProvider = selectionBackProgressProvider,
-                onCloseSelection = { applyInteractionState(currentInteractionState.clearSelection()) },
+                onCloseSelection = { selection.update { clearSelection() } },
                 onBackFromGroup = { onAction(BookshelfAction.PopActiveGroup) },
             )
         },
         actions = {
             BookshelfTopBarActions(
-                isInSelectionMode = isInSelectionMode,
-                selectedBookIds = selectedBookIds,
+                isInSelectionMode = selection.isInSelectionMode,
+                selectedBookIds = selection.selectedBookIds,
                 selectionBackProgressProvider = selectionBackProgressProvider,
                 targetSelectableBooks = targetSelectableBooks,
-                onSelectAllToggle = { targetBooks ->
-                    applyInteractionState(currentInteractionState.toggleSelectAll(targetBooks))
-                },
-                onOpenViewOptions = {
-                    focusManager.clearFocus()
-                    interactionState = currentInteractionState.openViewOptionsBottomSheet()
-                },
+                onSelectAllToggle = { targetBooks -> selection.update { toggleSelectAll(targetBooks) } },
+                onOpenViewOptions = { selection.clearFocusAndUpdate { openViewOptionsBottomSheet() } },
                 onNavigateToImport = onNavigateToImport,
                 actions = actions,
             )
@@ -1185,7 +1158,6 @@ fun BookshelfContent(
 
                                 val currentAllCategories by rememberUpdatedState(allCategories)
                                 val currentSelectedCategory by rememberUpdatedState(selectedCategory)
-                                val currentOnAction by rememberUpdatedState(onAction)
                                 val pagerSyncState = remember(pagerState) {
                                     BookshelfPagerSyncState(initialCategoryKey = selectedCategory.key)
                                 }
@@ -1356,13 +1328,18 @@ fun BookshelfContent(
                                             { parentAnchorVisible() && pagerState.currentPage == pageIndex }
                                         }
 
-                                        val pageSelectedBookIds = if (isCurrentPagerPage) selectedBookIds else emptySet()
-                                        val pageIsInSelectionMode = isCurrentPagerPage && isInSelectionMode
                                         val currentPageDirectReading by rememberUpdatedState(pageData.settings.directReading)
-                                        val pageOnBookClick = remember(pageCategory.key) {
+                                        val ensurePageSelected = remember(pageCategory) {
+                                            {
+                                                if (pageCategory.key != currentSelectedCategory.key) {
+                                                    currentOnAction(BookshelfAction.SelectCategory(pageCategory))
+                                                }
+                                            }
+                                        }
+                                        val pageOnBookClick = remember(pageCategory.key, selection) {
                                             { book: Book, lastChapter: Int, isOpeningAsCover: Boolean ->
-                                                if (currentInteractionState.isInSelectionMode) {
-                                                    onBookSelectToggle(book.id)
+                                                if (selection.isInSelectionMode) {
+                                                    selection.toggleBookSelection(book.id)
                                                 } else if (currentPageDirectReading && book.isReadable) {
                                                     currentOnAction(BookshelfAction.OpenBook(book.id, lastChapter, isOpeningAsCover))
                                                 } else {
@@ -1370,45 +1347,11 @@ fun BookshelfContent(
                                                 }
                                             }
                                         }
-                                        val pageOnBookLongClick = remember(pageCategory) {
-                                            { bookId: Long ->
-                                                if (pageCategory.key != currentSelectedCategory.key) {
-                                                    currentOnAction(BookshelfAction.SelectCategory(pageCategory))
-                                                }
-                                                onBookLongClick(bookId)
-                                            }
-                                        }
-                                        val pageOnGroupClick = remember(pageCategory, focusManager) {
+                                        val pageOnGroupClick = remember(pageCategory, focusManager, ensurePageSelected) {
                                             { group: BookGroup ->
                                                 focusManager.clearFocus()
-                                                if (pageCategory.key != currentSelectedCategory.key) {
-                                                    currentOnAction(BookshelfAction.SelectCategory(pageCategory))
-                                                }
+                                                ensurePageSelected()
                                                 currentOnAction(BookshelfAction.OpenPrimaryGroup(group))
-                                            }
-                                        }
-                                        val pageOnGroupLongClick = remember(pageCategory) {
-                                            { group: BookGroup ->
-                                                if (pageCategory.key != currentSelectedCategory.key) {
-                                                    currentOnAction(BookshelfAction.SelectCategory(pageCategory))
-                                                }
-                                                onGroupLongClick(group)
-                                            }
-                                        }
-                                        val pageOnGroupSelectToggle = remember(pageCategory) {
-                                            { group: BookGroup ->
-                                                if (pageCategory.key != currentSelectedCategory.key) {
-                                                    currentOnAction(BookshelfAction.SelectCategory(pageCategory))
-                                                }
-                                                onGroupSelectToggle(group)
-                                            }
-                                        }
-                                        val pageOnDragSelectionStartPrepare = remember(pageCategory, onDragSelectionStartPrepare) {
-                                            {
-                                                if (pageCategory.key != currentSelectedCategory.key) {
-                                                    currentOnAction(BookshelfAction.SelectCategory(pageCategory))
-                                                }
-                                                onDragSelectionStartPrepare()
                                             }
                                         }
                                         val pageOnSelectAllCategory = remember {
@@ -1438,8 +1381,7 @@ fun BookshelfContent(
                                                 readingProgressMap = readingProgressMap,
                                                 uploadingBookProgressMap = uiState.uploadingBookProgressMap,
                                                 unreadUpdateBookUuids = uiState.unreadUpdateBookUuids,
-                                                selectedBookIds = pageSelectedBookIds,
-                                                isInSelectionMode = pageIsInSelectionMode,
+                                                selection = selection,
                                                 contentPadding = masterContentPadding,
                                                 topBarHeightPx = topBarHeightPx,
                                                 headerHeightPxProvider = masterHeaderHeightPxProvider,
@@ -1447,13 +1389,8 @@ fun BookshelfContent(
                                                 scrollToTopController = scrollToTopController,
                                                 dismissKeyboardOnScroll = dismissKeyboardOnScroll,
                                                 onBookClick = pageOnBookClick,
-                                                onBookLongClick = pageOnBookLongClick,
                                                 onGroupClick = pageOnGroupClick,
-                                                onGroupLongClick = pageOnGroupLongClick,
-                                                onGroupSelectToggle = pageOnGroupSelectToggle,
-                                                onSelectionChange = setBookSelection,
-                                                onDragSelectionStartPrepare = pageOnDragSelectionStartPrepare,
-                                                onDragSelectionActiveChange = onDragSelectionActiveChange,
+                                                onBeforeSelectionMutation = ensurePageSelected,
                                                 onSelectAllCategory = pageOnSelectAllCategory,
                                                 onClearSearchFilters = pageOnClearSearchFilters,
                                             )
@@ -1485,10 +1422,7 @@ fun BookshelfContent(
                                                 )
                                             }
                                         },
-                                        onAddCategoryClick = {
-                                            focusManager.clearFocus()
-                                            interactionState = currentInteractionState.openAddCategoryDialog()
-                                        },
+                                        onAddCategoryClick = { selection.clearFocusAndUpdate { openAddCategoryDialog() } },
                                         onManageCategoriesClick = {
                                             focusManager.clearFocus()
                                             onNavigateToCategoryManagement()
@@ -1545,13 +1479,23 @@ fun BookshelfContent(
                                     )
                                 }
                                 val detailListTopAnchorHeightPx = with(density) { BOOKSHELF_LIST_TOP_ANCHOR_HEIGHT.toPx() }
-                                val onBookClickHandler: (Book, Int, Boolean) -> Unit = { book, lastChapter, isOpeningAsCover ->
-                                    if (isInSelectionMode) {
-                                        onBookSelectToggle(book.id)
-                                    } else if (settings.directReading && book.isReadable) {
-                                        onAction(BookshelfAction.OpenBook(book.id, lastChapter, isOpeningAsCover))
-                                    } else {
-                                        onAction(BookshelfAction.OpenBookDetail(book.id))
+                                val currentDirectReading by rememberUpdatedState(settings.directReading)
+                                val onDetailBookClick: (Book, Int, Boolean) -> Unit = remember(selection) {
+                                    { book, lastChapter, isOpeningAsCover ->
+                                        if (selection.isInSelectionMode) {
+                                            selection.toggleBookSelection(book.id)
+                                        } else if (currentDirectReading && book.isReadable) {
+                                            currentOnAction(BookshelfAction.OpenBook(book.id, lastChapter, isOpeningAsCover))
+                                        } else {
+                                            currentOnAction(BookshelfAction.OpenBookDetail(book.id))
+                                        }
+                                    }
+                                }
+                                val onDetailRefresh: () -> Unit = remember { { currentOnAction(BookshelfAction.Refresh) } }
+                                val onOpenSecondaryGroup: (BookGroup) -> Unit = remember(focusManager) {
+                                    { subGroup ->
+                                        focusManager.clearFocus()
+                                        currentOnAction(BookshelfAction.OpenSecondaryGroup(subGroup))
                                     }
                                 }
 
@@ -1606,26 +1550,17 @@ fun BookshelfContent(
                                             readingProgressMap = readingProgressMap,
                                             uploadingBookProgressMap = uiState.uploadingBookProgressMap,
                                             unreadUpdateBookUuids = uiState.unreadUpdateBookUuids,
-                                            selectedBookIds = selectedBookIds,
-                                            isInSelectionMode = isInSelectionMode,
+                                            selection = selection,
                                             contentPadding = detailContentPadding,
                                             topBarBottomDp = topBarBottomDp,
                                             topBarHeightPx = topBarHeightPx,
                                             listTopAnchorHeightPx = detailListTopAnchorHeightPx,
                                             scrollToTopController = scrollToTopController,
                                             dismissKeyboardOnScroll = dismissKeyboardOnScroll,
-                                            onRefresh = { onAction(BookshelfAction.Refresh) },
-                                            onBookClick = onBookClickHandler,
-                                            onBookLongClick = onBookLongClick,
-                                            onGroupClick = { subGroup ->
-                                                focusManager.clearFocus()
-                                                onAction(BookshelfAction.OpenSecondaryGroup(subGroup))
-                                            },
-                                            onGroupLongClick = onGroupLongClick,
-                                            onGroupSelectToggle = onGroupSelectToggle,
-                                            onSelectionChange = setBookSelection,
-                                            onDragSelectionStartPrepare = onDragSelectionStartPrepare,
-                                            onDragSelectionActiveChange = onDragSelectionActiveChange,
+                                            onRefresh = onDetailRefresh,
+                                            onBookClick = onDetailBookClick,
+                                            onGroupClick = onOpenSecondaryGroup,
+                                            allowGroupSelection = true,
                                         )
                                     },
                                     detailContent = {
@@ -1664,23 +1599,17 @@ fun BookshelfContent(
                                                     readingProgressMap = readingProgressMap,
                                                     uploadingBookProgressMap = uiState.uploadingBookProgressMap,
                                                     unreadUpdateBookUuids = uiState.unreadUpdateBookUuids,
-                                                    selectedBookIds = selectedBookIds,
-                                                    isInSelectionMode = isInSelectionMode,
+                                                    selection = selection,
                                                     contentPadding = detailContentPadding,
                                                     topBarBottomDp = topBarBottomDp,
                                                     topBarHeightPx = topBarHeightPx,
                                                     listTopAnchorHeightPx = detailListTopAnchorHeightPx,
                                                     scrollToTopController = scrollToTopController,
                                                     dismissKeyboardOnScroll = dismissKeyboardOnScroll,
-                                                    onRefresh = { onAction(BookshelfAction.Refresh) },
-                                                    onBookClick = onBookClickHandler,
-                                                    onBookLongClick = onBookLongClick,
+                                                    onRefresh = onDetailRefresh,
+                                                    onBookClick = onDetailBookClick,
                                                     onGroupClick = null,
-                                                    onGroupLongClick = null,
-                                                    onGroupSelectToggle = null,
-                                                    onSelectionChange = setBookSelection,
-                                                    onDragSelectionStartPrepare = onDragSelectionStartPrepare,
-                                                    onDragSelectionActiveChange = onDragSelectionActiveChange,
+                                                    allowGroupSelection = false,
                                                 )
                                             }
                                         }
@@ -1691,43 +1620,17 @@ fun BookshelfContent(
                     }
             )
 
-            BookshelfSelectionDock(
-                visible = isInSelectionMode,
-                singleSelectedBookId = selectedBookIds.singleOrNull(),
-                canTogglePin = pinSelectionTarget != null,
-                isPinnedSelection = pinSelectionTarget?.allPinned == true,
-                canMergeGroups = selectedMergeableGroups.size >= 2,
-                canUploadToCloud = selectedLocalBookIds.isNotEmpty(),
+            BookshelfSelectionDockHost(
+                selection = selection,
+                books = books,
+                activeSelectionItems = activeSelectionItems,
+                mergeableSourceItems = mergeableSourceItems,
+                activeMergeScope = activeMergeScope,
+                settings = settings,
+                currentActiveGroup = currentActiveGroup,
+                validBookIdsProvider = { currentValidBookIds },
                 selectionBackProgressProvider = selectionBackProgressProvider,
-                onTogglePin = {
-                    pinSelectionTarget?.let { target ->
-                        onAction(
-                            BookshelfAction.SetPinnedItems(
-                                bookUuids = target.bookUuids,
-                                groups = target.groups,
-                                pinned = !target.allPinned
-                            )
-                        )
-                        applyInteractionState(currentInteractionState.clearSelection())
-                    }
-                },
-                onOpenCategoryAssignment = {
-                    interactionState = currentInteractionState.openCategoryAssignment(currentValidBookIds)
-                },
-                onOpenUploadToCloud = {
-                    if (selectedLocalBookIds.isNotEmpty()) {
-                        interactionState = currentInteractionState.openUploadToCloud(selectedLocalBookIds)
-                    }
-                },
-                onOpenMergeGroups = {
-                    if (activeMergeScope != null && selectedMergeableGroups.size >= 2) {
-                        interactionState = currentInteractionState.openMergeGroups(activeMergeScope, selectedMergeableGroups)
-                    }
-                },
-                onOpenBookDetail = { bookId -> onAction(BookshelfAction.OpenBookDetail(bookId)) },
-                onOpenDeleteConfirm = {
-                    interactionState = currentInteractionState.openDeleteConfirm(currentValidBookIds)
-                },
+                onAction = onAction,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -1744,9 +1647,7 @@ fun BookshelfContent(
                 readingProgressMap = readingProgressMap,
                 aliasIndex = uiState.aliasIndex,
                 categorizedBookIds = uiState.categorizedBookIds,
-                onDismissRequest = {
-                    interactionState = currentInteractionState.dismissModal(currentValidBookIds)
-                },
+                onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } },
                 onConfirm = { result ->
                     onAction(
                         BookshelfAction.AddCategory(
@@ -1755,7 +1656,7 @@ fun BookshelfContent(
                             selectAfterCreate = modal.returnToSelectionIds == null
                         )
                     )
-                    interactionState = currentInteractionState.dismissModal(currentValidBookIds)
+                    selection.update { dismissModal(currentValidBookIds) }
                 }
             )
         }
@@ -1771,12 +1672,8 @@ fun BookshelfContent(
             CategoryAssignmentDialog(
                 allCategories = roomCategories,
                 initialStates = initialStates,
-                onDismissRequest = {
-                    interactionState = currentInteractionState.dismissModal(currentValidBookIds)
-                },
-                onCreateCategory = {
-                    interactionState = currentInteractionState.openAddCategoryFromAssignment()
-                },
+                onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } },
+                onCreateCategory = { selection.update { openAddCategoryFromAssignment() } },
                 onConfirmDelta = { delta ->
                     if (delta.addCategoryIds.isNotEmpty() || delta.removeCategoryIds.isNotEmpty()) {
                         onAction(
@@ -1787,7 +1684,7 @@ fun BookshelfContent(
                             )
                         )
                     }
-                    interactionState = currentInteractionState.completeModalAction()
+                    selection.update { completeModalAction() }
                 }
             )
         }
@@ -1808,11 +1705,9 @@ fun BookshelfContent(
                 confirmText = stringResource(R.string.action_delete),
                 onConfirm = {
                     onAction(BookshelfAction.DeleteBooks(modal.bookIds))
-                    interactionState = currentInteractionState.completeModalAction()
+                    selection.update { completeModalAction() }
                 },
-                onDismiss = {
-                    interactionState = currentInteractionState.dismissModal(currentValidBookIds)
-                }
+                onDismiss = { selection.update { dismissModal(currentValidBookIds) } }
             )
         }
         is BookshelfModal.UploadToCloud -> {
@@ -1822,11 +1717,9 @@ fun BookshelfContent(
             if (targetBooks.isNotEmpty()) {
                 CloudUploadDestinationSheet(
                     books = targetBooks,
-                    onDismissRequest = {
-                        interactionState = currentInteractionState.dismissModal(currentValidBookIds)
-                    },
+                    onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } },
                     onEnqueued = { count ->
-                        interactionState = currentInteractionState.completeModalAction()
+                        selection.update { completeModalAction() }
                         if (count > 0) {
                             bookshelfScope.launch {
                                 val res = snackbarHostState.showSnackbar(
@@ -1846,7 +1739,7 @@ fun BookshelfContent(
                         }
                     },
                     onOpenAccounts = {
-                        interactionState = currentInteractionState.completeModalAction()
+                        selection.update { completeModalAction() }
                         onOpenAccounts()
                     }
                 )
@@ -1856,9 +1749,7 @@ fun BookshelfContent(
             MergeGroupsSheet(
                 scope = modal.scope,
                 groups = modal.groups,
-                onDismissRequest = {
-                    interactionState = currentInteractionState.dismissModal(currentValidBookIds)
-                },
+                onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } },
                 onConfirm = { canonicalName, sourceNames ->
                     onAction(
                         BookshelfAction.MergeGroups(
@@ -1867,7 +1758,7 @@ fun BookshelfContent(
                             sourceNames = sourceNames
                         )
                     )
-                    interactionState = currentInteractionState.completeModalAction()
+                    selection.update { completeModalAction() }
                 }
             )
         }
@@ -1894,12 +1785,91 @@ fun BookshelfContent(
                 onRememberCategoryViewChange = { enabled ->
                     onAction(BookshelfAction.SetRememberCategoryView(enabled))
                 },
-                onDismissRequest = {
-                    interactionState = currentInteractionState.dismissModal(currentValidBookIds)
-                }
+                onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } }
             )
         }
     }
+}
+
+@Composable
+private fun BookshelfSelectionDockHost(
+    selection: BookshelfSelectionController,
+    books: List<Book>,
+    activeSelectionItems: List<BookshelfDisplayItem>,
+    mergeableSourceItems: List<BookshelfDisplayItem>,
+    activeMergeScope: GroupAliasScope?,
+    settings: BookshelfSettings,
+    currentActiveGroup: BookGroup?,
+    validBookIdsProvider: () -> Set<Long>,
+    selectionBackProgressProvider: () -> Float,
+    onAction: (BookshelfAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedBookIds = selection.selectedBookIds
+    val isInSelectionMode = selection.isInSelectionMode
+    val selectedLocalBookIds = remember(books, selectedBookIds) {
+        if (selectedBookIds.isEmpty()) emptySet()
+        else books.asSequence()
+            .filter { it.id in selectedBookIds && it.resolveImportOrigin() == BookImportOrigin.Local }
+            .mapTo(HashSet()) { it.id }
+    }
+    val selectedMergeableGroups = remember(mergeableSourceItems, selectedBookIds, activeMergeScope) {
+        if (activeMergeScope == null || selectedBookIds.isEmpty()) return@remember emptyList()
+        val groups = mergeableSourceItems.filterIsInstance<BookshelfDisplayItem.Group>().map { it.group }
+        val fullySelected = groups.filter { group ->
+            group.books.isNotEmpty() && group.books.all { it.id in selectedBookIds }
+        }
+        val coveredBookIds = fullySelected.flatMapTo(HashSet()) { group -> group.books.map { it.id } }
+        if (fullySelected.size >= 2 && coveredBookIds == selectedBookIds) {
+            fullySelected
+        } else {
+            emptyList()
+        }
+    }
+    val pinSelectionTarget = remember(activeSelectionItems, selectedBookIds, settings, currentActiveGroup) {
+        resolveBookshelfPinSelectionTarget(
+            visibleItems = activeSelectionItems,
+            selectedBookIds = selectedBookIds,
+            settings = settings,
+            activeGroup = currentActiveGroup,
+        )
+    }
+
+    BookshelfSelectionDock(
+        visible = isInSelectionMode,
+        singleSelectedBookId = selectedBookIds.singleOrNull(),
+        canTogglePin = pinSelectionTarget != null,
+        isPinnedSelection = pinSelectionTarget?.allPinned == true,
+        canMergeGroups = selectedMergeableGroups.size >= 2,
+        canUploadToCloud = selectedLocalBookIds.isNotEmpty(),
+        selectionBackProgressProvider = selectionBackProgressProvider,
+        onTogglePin = {
+            pinSelectionTarget?.let { target ->
+                onAction(
+                    BookshelfAction.SetPinnedItems(
+                        bookUuids = target.bookUuids,
+                        groups = target.groups,
+                        pinned = !target.allPinned,
+                    )
+                )
+                selection.update { clearSelection() }
+            }
+        },
+        onOpenCategoryAssignment = { selection.update { openCategoryAssignment(validBookIdsProvider()) } },
+        onOpenUploadToCloud = {
+            if (selectedLocalBookIds.isNotEmpty()) {
+                selection.update { openUploadToCloud(selectedLocalBookIds) }
+            }
+        },
+        onOpenMergeGroups = {
+            if (activeMergeScope != null && selectedMergeableGroups.size >= 2) {
+                selection.update { openMergeGroups(activeMergeScope, selectedMergeableGroups) }
+            }
+        },
+        onOpenBookDetail = { bookId -> onAction(BookshelfAction.OpenBookDetail(bookId)) },
+        onOpenDeleteConfirm = { selection.update { openDeleteConfirm(validBookIdsProvider()) } },
+        modifier = modifier,
+    )
 }
 
 // endregion

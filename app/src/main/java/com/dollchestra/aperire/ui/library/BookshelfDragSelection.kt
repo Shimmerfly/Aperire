@@ -10,10 +10,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -57,19 +55,23 @@ internal data class DragSelectItemBounds(
     val bottom: Float,
 )
 
-internal data class DragSelectionSession(
+internal class DragSelectionSession(
     val anchorIndex: Int,
-    val currentIndex: Int,
+    var currentIndex: Int,
     val baseSelection: Set<Long>,
     val mode: BookshelfDragSelectionMode,
     val anchorPointerId: PointerId,
     val startPointerPosition: Offset,
-    val hasMovedPastSlop: Boolean = false,
+    var hasMovedPastSlop: Boolean = false,
 )
 
 @Stable
 internal class BookshelfDragSelectionController {
-    var session by mutableStateOf<DragSelectionSession?>(null)
+    // 仅将低频布尔开关暴露为 Compose State，高频坐标、当前命中项与边缘滚速保持普通字段以阻断 120Hz 重组。
+    var isActive by mutableStateOf(false)
+        private set
+
+    var isAutoScrolling by mutableStateOf(false)
         private set
 
     var activePointerId: PointerId? = null
@@ -81,21 +83,77 @@ internal class BookshelfDragSelectionController {
     var containerSize: IntSize = IntSize.Zero
         internal set
 
-    var autoScrollVelocityPxPerSec by mutableFloatStateOf(0f)
-        private set
+    private var session: DragSelectionSession? = null
+    private var autoScrollVelocityPxPerSec: Float = 0f
 
-    val isActive: Boolean
-        get() = session != null
+    private var hostItems: List<BookshelfDisplayItem> = emptyList()
+    private var hostSelectionProvider: () -> Set<Long> = { emptySet() }
+    private var hostUsesGrid: Boolean = true
+    private var hostGridState: LazyGridState? = null
+    private var hostListState: LazyListState? = null
+    private var hostLeftPaddingPx: Float = 0f
+    private var hostViewportTopInsetPx: Float = 0f
+    private var hostViewportBottomInsetPx: Float = 0f
+    private var hostEdgeExtensionPx: Float = 0f
+    private var hostMinSpeedPxPerSec: Float = 0f
+    private var hostMaxSpeedPxPerSec: Float = 0f
+    private var hostOnSelectionChange: ((Set<Long>) -> Unit)? = null
+    private var hostOnDragActiveChange: (Boolean) -> Unit = {}
+    private var hostOnItemCross: () -> Unit = {}
 
     val isAutoScrollEligible: Boolean
         get() = session?.hasMovedPastSlop == true
 
-    val autoScrollDirection: Int
-        get() = when {
-            autoScrollVelocityPxPerSec < 0f -> -1
-            autoScrollVelocityPxPerSec > 0f -> 1
-            else -> 0
-        }
+    internal val activeScrollable: ScrollableState?
+        get() = if (hostUsesGrid) hostGridState else hostListState
+
+    internal val currentAutoScrollVelocityPxPerSec: Float
+        get() = autoScrollVelocityPxPerSec
+
+    fun bindHost(
+        items: List<BookshelfDisplayItem>,
+        selectionProvider: () -> Set<Long>,
+        usesGridContainer: Boolean,
+        gridState: LazyGridState,
+        listState: LazyListState,
+        leftPaddingPx: Float,
+        viewportTopInsetPx: Float,
+        viewportBottomInsetPx: Float,
+        edgeExtensionPx: Float,
+        minSpeedPxPerSec: Float,
+        maxSpeedPxPerSec: Float,
+        onSelectionChange: (Set<Long>) -> Unit,
+        onDragActiveChange: (Boolean) -> Unit,
+        onItemCross: () -> Unit,
+    ) {
+        hostItems = items
+        hostSelectionProvider = selectionProvider
+        hostUsesGrid = usesGridContainer
+        hostGridState = gridState
+        hostListState = listState
+        hostLeftPaddingPx = leftPaddingPx
+        hostViewportTopInsetPx = viewportTopInsetPx
+        hostViewportBottomInsetPx = viewportBottomInsetPx
+        hostEdgeExtensionPx = edgeExtensionPx
+        hostMinSpeedPxPerSec = minSpeedPxPerSec
+        hostMaxSpeedPxPerSec = maxSpeedPxPerSec
+        hostOnSelectionChange = onSelectionChange
+        hostOnDragActiveChange = onDragActiveChange
+        hostOnItemCross = onItemCross
+    }
+
+    fun startFromHostLongPress(itemId: String): Boolean {
+        val onSelectionChange = hostOnSelectionChange ?: return false
+        val anchorIndex = hostItems.indexOfFirst { it.id == itemId }
+        if (anchorIndex < 0) return false
+        return startFromLongPress(
+            anchorIndex = anchorIndex,
+            items = hostItems,
+            currentSelection = hostSelectionProvider(),
+            onSelectionChange = onSelectionChange,
+            onDragActiveChange = hostOnDragActiveChange,
+        )
+    }
 
     fun startFromLongPress(
         anchorIndex: Int,
@@ -128,6 +186,9 @@ internal class BookshelfDragSelectionController {
             startPointerPosition = latestPointerPosition,
             hasMovedPastSlop = false,
         )
+        autoScrollVelocityPxPerSec = 0f
+        isAutoScrolling = false
+        isActive = true
         onDragActiveChange(true)
         return true
     }
@@ -142,68 +203,157 @@ internal class BookshelfDragSelectionController {
         onItemCross: () -> Unit,
         computeAutoScrollVelocity: (Float) -> Float = { 0f },
     ) {
-        val active = session ?: return
-        latestPointerPosition = position
-
-        var hasMoved = active.hasMovedPastSlop
-        if (!hasMoved) {
-            val delta = position - active.startPointerPosition
-            if (delta.getDistanceSquared() >= dragActivationSlopPx * dragActivationSlopPx) {
-                hasMoved = true
-            }
-        }
-
         val hitIndex = resolveHitDataIndex(
             pointerX = position.x,
             pointerY = position.y,
             visibleItems = visibleBounds,
         )
-        val targetIndex = hitIndex?.coerceIn(0, items.lastIndex.coerceAtLeast(0)) ?: active.currentIndex
-        if (targetIndex != active.anchorIndex) {
-            hasMoved = true
+        applyPointerUpdate(
+            position = position,
+            dragActivationSlopPx = dragActivationSlopPx,
+            hitIndex = hitIndex,
+            items = items,
+            currentSelection = currentSelection,
+            onSelectionChange = onSelectionChange,
+            onItemCross = onItemCross,
+            velocity = computeAutoScrollVelocity(position.y),
+            scrollable = null,
+        )
+    }
+
+    internal fun handlePointerEvent(
+        event: PointerEvent,
+        dragActivationSlopPx: Float,
+    ) {
+        val activeSession = session
+        if (activeSession == null) {
+            trackIdlePointer(event)
+            return
         }
 
-        if (hasMoved != active.hasMovedPastSlop || targetIndex != active.currentIndex) {
-            session = active.copy(
-                currentIndex = targetIndex,
-                hasMovedPastSlop = hasMoved,
-            )
+        // 激活态下在 Initial 阶段消费全部指针，避免列表滚动、分类横滑与下拉刷新抢占连选手势。
+        val anchorChange = event.changes.firstOrNull { it.id == activeSession.anchorPointerId }
+        for (change in event.changes) {
+            change.consume()
         }
-        autoScrollVelocityPxPerSec = if (hasMoved) computeAutoScrollVelocity(position.y) else 0f
+        if (anchorChange == null || !anchorChange.pressed) {
+            activePointerId = null
+            finish()
+            return
+        }
 
-        if (targetIndex != active.currentIndex && items.isNotEmpty()) {
-            val nextSelection = computeDragRangeSelection(
-                items = items,
-                anchorIndex = active.anchorIndex.coerceIn(0, items.lastIndex),
-                targetIndex = targetIndex,
-                baseSelection = active.baseSelection,
-                mode = active.mode,
-            )
-            if (nextSelection != currentSelection) {
-                onSelectionChange(nextSelection)
-                onItemCross()
-            }
+        val onSelectionChange = hostOnSelectionChange ?: return
+        val position = anchorChange.position
+        val hitIndex = resolveHostHitDataIndex(position.x, position.y)
+        val velocity = computeEdgeAutoScrollVelocity(
+            pointerY = position.y,
+            containerHeightPx = containerSize.height.toFloat(),
+            topInsetPx = hostViewportTopInsetPx,
+            bottomInsetPx = hostViewportBottomInsetPx,
+            edgeExtensionPx = hostEdgeExtensionPx,
+            minSpeedPxPerSec = hostMinSpeedPxPerSec,
+            maxSpeedPxPerSec = hostMaxSpeedPxPerSec,
+        )
+        applyPointerUpdate(
+            position = position,
+            dragActivationSlopPx = dragActivationSlopPx,
+            hitIndex = hitIndex,
+            items = hostItems,
+            currentSelection = hostSelectionProvider(),
+            onSelectionChange = onSelectionChange,
+            onItemCross = hostOnItemCross,
+            velocity = velocity,
+            scrollable = activeScrollable,
+        )
+    }
+
+    internal fun refreshHostSelectionAfterScroll() {
+        val active = session ?: return
+        val items = hostItems
+        val onSelectionChange = hostOnSelectionChange ?: return
+        if (items.isEmpty()) return
+        val hitIndex = resolveHostHitDataIndex(latestPointerPosition.x, latestPointerPosition.y) ?: return
+        val targetIndex = hitIndex.coerceIn(0, items.lastIndex)
+        if (targetIndex == active.currentIndex) return
+
+        active.currentIndex = targetIndex
+        applyRangeSelection(
+            active = active,
+            targetIndex = targetIndex,
+            items = items,
+            currentSelection = hostSelectionProvider(),
+            onSelectionChange = onSelectionChange,
+            onItemCross = hostOnItemCross,
+        )
+    }
+
+    internal fun stopAutoScroll() {
+        autoScrollVelocityPxPerSec = 0f
+        isAutoScrolling = false
+    }
+
+    fun finish(onDragActiveChange: (Boolean) -> Unit = hostOnDragActiveChange) {
+        autoScrollVelocityPxPerSec = 0f
+        isAutoScrolling = false
+        if (session != null) {
+            session = null
+            isActive = false
+            onDragActiveChange(false)
         }
     }
 
-    fun refreshSelectionAfterScroll(
+    private fun applyPointerUpdate(
+        position: Offset,
+        dragActivationSlopPx: Float,
+        hitIndex: Int?,
         items: List<BookshelfDisplayItem>,
-        visibleBounds: List<DragSelectItemBounds>,
+        currentSelection: Set<Long>,
+        onSelectionChange: (Set<Long>) -> Unit,
+        onItemCross: () -> Unit,
+        velocity: Float,
+        scrollable: ScrollableState?,
+    ) {
+        val active = session ?: return
+        latestPointerPosition = position
+
+        if (!active.hasMovedPastSlop) {
+            val delta = position - active.startPointerPosition
+            if (delta.getDistanceSquared() >= dragActivationSlopPx * dragActivationSlopPx) {
+                active.hasMovedPastSlop = true
+            }
+        }
+
+        val targetIndex = hitIndex?.coerceIn(0, items.lastIndex.coerceAtLeast(0)) ?: active.currentIndex
+        if (targetIndex != active.anchorIndex) {
+            active.hasMovedPastSlop = true
+        }
+
+        val effectiveVelocity = if (active.hasMovedPastSlop) velocity else 0f
+        autoScrollVelocityPxPerSec = effectiveVelocity
+        isAutoScrolling = effectiveVelocity != 0f &&
+            (scrollable == null || scrollable.canScrollInVelocityDirection(effectiveVelocity))
+
+        if (targetIndex != active.currentIndex && items.isNotEmpty()) {
+            active.currentIndex = targetIndex
+            applyRangeSelection(
+                active = active,
+                targetIndex = targetIndex,
+                items = items,
+                currentSelection = currentSelection,
+                onSelectionChange = onSelectionChange,
+                onItemCross = onItemCross,
+            )
+        }
+    }
+
+    private fun applyRangeSelection(
+        active: DragSelectionSession,
+        targetIndex: Int,
+        items: List<BookshelfDisplayItem>,
         currentSelection: Set<Long>,
         onSelectionChange: (Set<Long>) -> Unit,
         onItemCross: () -> Unit,
     ) {
-        val active = session ?: return
-        if (items.isEmpty()) return
-        val hitIndex = resolveHitDataIndex(
-            pointerX = latestPointerPosition.x,
-            pointerY = latestPointerPosition.y,
-            visibleItems = visibleBounds,
-        ) ?: return
-        val targetIndex = hitIndex.coerceIn(0, items.lastIndex)
-        if (targetIndex == active.currentIndex) return
-
-        session = active.copy(currentIndex = targetIndex)
         val nextSelection = computeDragRangeSelection(
             items = items,
             anchorIndex = active.anchorIndex.coerceIn(0, items.lastIndex),
@@ -217,45 +367,49 @@ internal class BookshelfDragSelectionController {
         }
     }
 
-    fun finish(onDragActiveChange: (Boolean) -> Unit) {
-        autoScrollVelocityPxPerSec = 0f
-        if (session != null) {
-            session = null
-            onDragActiveChange(false)
+    private fun trackIdlePointer(event: PointerEvent) {
+        val tracked = activePointerId?.let { id ->
+            event.changes.firstOrNull { it.id == id }
+        }
+        if (tracked != null) {
+            latestPointerPosition = tracked.position
+            if (!tracked.pressed) {
+                activePointerId = null
+            }
+        } else {
+            val firstPressed = event.changes.firstOrNull { it.pressed }
+            activePointerId = firstPressed?.id
+            if (firstPressed != null) {
+                latestPointerPosition = firstPressed.position
+            }
         }
     }
+
+    private fun resolveHostHitDataIndex(pointerX: Float, pointerY: Float): Int? =
+        if (hostUsesGrid) {
+            hostGridState?.let {
+                resolveHitGridDataIndex(
+                    gridState = it,
+                    leftContentPaddingPx = hostLeftPaddingPx,
+                    pointerX = pointerX,
+                    pointerY = pointerY,
+                )
+            }
+        } else {
+            hostListState?.let {
+                resolveHitListDataIndex(
+                    listState = it,
+                    pointerY = pointerY,
+                )
+            }
+        }
 }
 
 @Composable
 internal fun rememberBookshelfDragSelectionController(
-    onDragActiveChange: (Boolean) -> Unit,
-): BookshelfDragSelectionController {
-    val controller = remember { BookshelfDragSelectionController() }
-    val currentOnDragActiveChange by rememberUpdatedState(onDragActiveChange)
-    DisposableEffect(controller) {
-        onDispose {
-            controller.finish(currentOnDragActiveChange)
-        }
-    }
-    return controller
-}
-
-internal class BookshelfDragSelectBinding(
-    val controller: BookshelfDragSelectionController,
-    val itemsProvider: () -> List<BookshelfDisplayItem>,
-    val selectionProvider: () -> Set<Long>,
-    val visibleBoundsProvider: () -> List<DragSelectItemBounds>,
-    val computeAutoScrollVelocity: (Float) -> Float,
-    val onSelectionChange: (Set<Long>) -> Unit,
-    val onDragActiveChange: (Boolean) -> Unit,
-    val onItemCross: () -> Unit,
-)
-
-@Composable
-internal fun rememberBookshelfDragSelectBinding(
-    controller: BookshelfDragSelectionController,
+    enabled: Boolean,
     items: List<BookshelfDisplayItem>,
-    selectedBookIds: Set<Long>,
+    selectionProvider: () -> Set<Long>,
     usesGridContainer: Boolean,
     gridState: LazyGridState,
     listState: LazyListState,
@@ -265,7 +419,8 @@ internal fun rememberBookshelfDragSelectBinding(
     onSelectionChange: (Set<Long>) -> Unit,
     onDragActiveChange: (Boolean) -> Unit,
     onItemCross: () -> Unit,
-): BookshelfDragSelectBinding {
+): BookshelfDragSelectionController {
+    val controller = remember { BookshelfDragSelectionController() }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val leftPaddingPx = with(density) {
@@ -275,116 +430,67 @@ internal fun rememberBookshelfDragSelectBinding(
     val minSpeedPxPerSec = with(density) { DRAG_SELECT_MIN_AUTO_SCROLL_SPEED.toPx() }
     val maxSpeedPxPerSec = with(density) { DRAG_SELECT_MAX_AUTO_SCROLL_SPEED.toPx() }
 
-    val currentItems by rememberUpdatedState(items)
-    val currentSelection by rememberUpdatedState(selectedBookIds)
-    val currentUsesGrid by rememberUpdatedState(usesGridContainer)
-    val currentLeftPaddingPx by rememberUpdatedState(leftPaddingPx)
-    val currentViewportTopInsetPx by rememberUpdatedState(viewportTopInsetPx)
-    val currentViewportBottomInsetPx by rememberUpdatedState(viewportBottomInsetPx)
-    val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
-    val currentOnDragActiveChange by rememberUpdatedState(onDragActiveChange)
-    val currentOnItemCross by rememberUpdatedState(onItemCross)
+    controller.bindHost(
+        items = items,
+        selectionProvider = selectionProvider,
+        usesGridContainer = usesGridContainer,
+        gridState = gridState,
+        listState = listState,
+        leftPaddingPx = leftPaddingPx,
+        viewportTopInsetPx = viewportTopInsetPx,
+        viewportBottomInsetPx = viewportBottomInsetPx,
+        edgeExtensionPx = edgeExtensionPx,
+        minSpeedPxPerSec = minSpeedPxPerSec,
+        maxSpeedPxPerSec = maxSpeedPxPerSec,
+        onSelectionChange = onSelectionChange,
+        onDragActiveChange = onDragActiveChange,
+        onItemCross = onItemCross,
+    )
 
-    val visibleBoundsProvider = remember(controller, gridState, listState) {
-        {
-            if (currentUsesGrid) {
-                extractVisibleGridBounds(
-                    gridState = gridState,
-                    leftContentPaddingPx = currentLeftPaddingPx,
-                    headerItemCount = DRAG_SELECT_HEADER_ITEM_COUNT,
-                )
-            } else {
-                extractVisibleListBounds(
-                    listState = listState,
-                    containerWidthPx = controller.containerSize.width.toFloat(),
-                    headerItemCount = DRAG_SELECT_HEADER_ITEM_COUNT,
-                )
-            }
+    DisposableEffect(controller) {
+        onDispose { controller.finish() }
+    }
+
+    LaunchedEffect(controller, enabled, items.isEmpty()) {
+        if (!enabled || items.isEmpty()) {
+            controller.finish()
         }
     }
 
-    val computeVelocityForPointerY = remember(controller, edgeExtensionPx, minSpeedPxPerSec, maxSpeedPxPerSec) {
-        { pointerY: Float ->
-            computeEdgeAutoScrollVelocity(
-                pointerY = pointerY,
-                containerHeightPx = controller.containerSize.height.toFloat(),
-                topInsetPx = currentViewportTopInsetPx,
-                bottomInsetPx = currentViewportBottomInsetPx,
-                edgeExtensionPx = edgeExtensionPx,
-                minSpeedPxPerSec = minSpeedPxPerSec,
-                maxSpeedPxPerSec = maxSpeedPxPerSec,
-            )
-        }
+    LaunchedEffect(controller, controller.isAutoScrolling, usesGridContainer, gridState, listState) {
+        if (!controller.isAutoScrolling) return@LaunchedEffect
+        val scrollable = controller.activeScrollable ?: return@LaunchedEffect
+        runDragSelectAutoScrollLoop(controller, scrollable)
     }
 
-    val currentVisibleBoundsProvider by rememberUpdatedState(visibleBoundsProvider)
-    val currentComputeVelocity by rememberUpdatedState(computeVelocityForPointerY)
-
-    LaunchedEffect(controller, controller.autoScrollDirection, usesGridContainer, gridState, listState) {
-        if (controller.autoScrollDirection == 0) return@LaunchedEffect
-        val scrollable: ScrollableState = if (usesGridContainer) gridState else listState
-        runDragSelectAutoScrollLoop(
-            controller = controller,
-            scrollable = scrollable,
-            onScrolled = {
-                controller.refreshSelectionAfterScroll(
-                    items = currentItems,
-                    visibleBounds = visibleBoundsProvider(),
-                    currentSelection = currentSelection,
-                    onSelectionChange = currentOnSelectionChange,
-                    onItemCross = currentOnItemCross,
-                )
-            },
-        )
-    }
-
-    return remember(controller) {
-        BookshelfDragSelectBinding(
-            controller = controller,
-            itemsProvider = { currentItems },
-            selectionProvider = { currentSelection },
-            visibleBoundsProvider = { currentVisibleBoundsProvider() },
-            computeAutoScrollVelocity = { pointerY -> currentComputeVelocity(pointerY) },
-            onSelectionChange = { currentOnSelectionChange(it) },
-            onDragActiveChange = { currentOnDragActiveChange(it) },
-            onItemCross = { currentOnItemCross() },
-        )
-    }
+    return controller
 }
 
 internal fun Modifier.bookshelfDragSelect(
-    binding: BookshelfDragSelectBinding,
-): Modifier = this
-    .onSizeChanged { binding.controller.containerSize = it }
-    .pointerInput(binding.controller) {
-        val dragActivationSlopPx = viewConfiguration.touchSlop * DRAG_SELECT_AUTO_SCROLL_SLOP_RATIO
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                handleDragSelectPointerEvent(
-                    event = event,
-                    controller = binding.controller,
-                    dragActivationSlopPx = dragActivationSlopPx,
-                    items = binding.itemsProvider(),
-                    visibleBoundsProvider = binding.visibleBoundsProvider,
-                    currentSelection = binding.selectionProvider(),
-                    onSelectionChange = binding.onSelectionChange,
-                    onDragActiveChange = binding.onDragActiveChange,
-                    onItemCross = binding.onItemCross,
-                    computeAutoScrollVelocity = binding.computeAutoScrollVelocity,
-                )
+    controller: BookshelfDragSelectionController,
+    enabled: Boolean,
+): Modifier = if (!enabled) {
+    this
+} else {
+    this
+        .onSizeChanged { controller.containerSize = it }
+        .pointerInput(controller) {
+            val dragActivationSlopPx = viewConfiguration.touchSlop * DRAG_SELECT_AUTO_SCROLL_SLOP_RATIO
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                    controller.handlePointerEvent(event, dragActivationSlopPx)
+                }
             }
         }
-    }
+}
 
 private suspend fun runDragSelectAutoScrollLoop(
     controller: BookshelfDragSelectionController,
     scrollable: ScrollableState,
-    onScrolled: () -> Unit,
 ) {
     var lastFrameNanos = 0L
-    var shouldContinue = true
-    while (shouldContinue && controller.autoScrollDirection != 0) {
+    while (controller.isAutoScrolling) {
         val frameNanos = withFrameNanos { it }
         val dtSec = if (lastFrameNanos == 0L) {
             0f
@@ -393,84 +499,26 @@ private suspend fun runDragSelectAutoScrollLoop(
                 .coerceIn(0f, DRAG_SELECT_MAX_FRAME_DT_SEC)
         }
         lastFrameNanos = frameNanos
-        val velocityPxPerSec = controller.autoScrollVelocityPxPerSec
-        val canScroll = (velocityPxPerSec < 0f && scrollable.canScrollBackward) ||
-            (velocityPxPerSec > 0f && scrollable.canScrollForward)
-        if (!canScroll) {
-            shouldContinue = false
-        } else if (dtSec > 0f) {
-            val consumed = scrollable.scrollBy(velocityPxPerSec * dtSec)
+        val velocity = controller.currentAutoScrollVelocityPxPerSec
+        if (velocity == 0f || !scrollable.canScrollInVelocityDirection(velocity)) {
+            controller.stopAutoScroll()
+            break
+        }
+        if (dtSec > 0f) {
+            val consumed = scrollable.scrollBy(velocity * dtSec)
             if (abs(consumed) >= DRAG_SELECT_MIN_SCROLL_CONSUMED_PX) {
-                onScrolled()
+                controller.refreshHostSelectionAfterScroll()
             }
         }
     }
 }
 
-private fun handleDragSelectPointerEvent(
-    event: PointerEvent,
-    controller: BookshelfDragSelectionController,
-    dragActivationSlopPx: Float,
-    items: List<BookshelfDisplayItem>,
-    visibleBoundsProvider: () -> List<DragSelectItemBounds>,
-    currentSelection: Set<Long>,
-    onSelectionChange: (Set<Long>) -> Unit,
-    onDragActiveChange: (Boolean) -> Unit,
-    onItemCross: () -> Unit,
-    computeAutoScrollVelocity: (Float) -> Float,
-) {
-    val activeSession = controller.session
-    if (activeSession == null) {
-        trackIdlePointer(event, controller)
-        return
-    }
-
-    // 激活态下在 Initial 阶段消费全部指针，避免列表滚动、分类横滑与下拉刷新抢占连选手势。
-    val anchorChange = event.changes.firstOrNull { it.id == activeSession.anchorPointerId }
-    for (change in event.changes) {
-        change.consume()
-    }
-    if (anchorChange == null || !anchorChange.pressed) {
-        controller.activePointerId = null
-        controller.finish(onDragActiveChange)
-    } else {
-        controller.updatePointer(
-            position = anchorChange.position,
-            dragActivationSlopPx = dragActivationSlopPx,
-            items = items,
-            visibleBounds = visibleBoundsProvider(),
-            currentSelection = currentSelection,
-            onSelectionChange = onSelectionChange,
-            onItemCross = onItemCross,
-            computeAutoScrollVelocity = computeAutoScrollVelocity,
-        )
-    }
-}
-
-private fun trackIdlePointer(
-    event: PointerEvent,
-    controller: BookshelfDragSelectionController,
-) {
-    val tracked = controller.activePointerId?.let { id ->
-        event.changes.firstOrNull { it.id == id }
-    }
-    if (tracked != null) {
-        controller.latestPointerPosition = tracked.position
-        if (!tracked.pressed) {
-            controller.activePointerId = null
-        }
-    } else {
-        val firstPressed = event.changes.firstOrNull { it.pressed }
-        controller.activePointerId = firstPressed?.id
-        if (firstPressed != null) {
-            controller.latestPointerPosition = firstPressed.position
-        }
-    }
-}
+private fun ScrollableState.canScrollInVelocityDirection(velocityPxPerSec: Float): Boolean =
+    (velocityPxPerSec < 0f && canScrollBackward) || (velocityPxPerSec > 0f && canScrollForward)
 
 internal fun extractDisplayItemBookIds(item: BookshelfDisplayItem): Set<Long> = when (item) {
     is BookshelfDisplayItem.SingleBook -> setOf(item.book.id)
-    is BookshelfDisplayItem.Group -> item.group.books.mapTo(HashSet()) { it.id }
+    is BookshelfDisplayItem.Group -> item.group.books.mapTo(HashSet(item.group.books.size)) { it.id }
     is BookshelfDisplayItem.SectionHeader -> emptySet()
 }
 
@@ -480,8 +528,11 @@ internal fun resolveDragSelectionMode(
 ): BookshelfDragSelectionMode {
     val anchorBookIds = extractDisplayItemBookIds(anchorItem)
     if (anchorBookIds.isEmpty()) return BookshelfDragSelectionMode.Add
-    val allSelected = anchorBookIds.all { it in currentSelection }
-    return if (allSelected) BookshelfDragSelectionMode.Remove else BookshelfDragSelectionMode.Add
+    return if (anchorBookIds.all { it in currentSelection }) {
+        BookshelfDragSelectionMode.Remove
+    } else {
+        BookshelfDragSelectionMode.Add
+    }
 }
 
 internal fun computeDragRangeSelection(
@@ -494,54 +545,141 @@ internal fun computeDragRangeSelection(
     if (items.isEmpty()) return baseSelection
     val start = min(anchorIndex, targetIndex).coerceIn(0, items.lastIndex)
     val end = max(anchorIndex, targetIndex).coerceIn(0, items.lastIndex)
-    val rangeIds = HashSet<Long>()
+    val result = LinkedHashSet(baseSelection)
+    var changed = false
     for (index in start..end) {
         when (val item = items[index]) {
-            is BookshelfDisplayItem.SingleBook -> rangeIds.add(item.book.id)
-            is BookshelfDisplayItem.Group -> item.group.books.forEach { rangeIds.add(it.id) }
+            is BookshelfDisplayItem.SingleBook -> {
+                changed = if (mode == BookshelfDragSelectionMode.Add) {
+                    result.add(item.book.id) || changed
+                } else {
+                    result.remove(item.book.id) || changed
+                }
+            }
+            is BookshelfDisplayItem.Group -> {
+                for (book in item.group.books) {
+                    changed = if (mode == BookshelfDragSelectionMode.Add) {
+                        result.add(book.id) || changed
+                    } else {
+                        result.remove(book.id) || changed
+                    }
+                }
+            }
             is BookshelfDisplayItem.SectionHeader -> Unit
         }
     }
-    if (rangeIds.isEmpty()) return baseSelection
-    return when (mode) {
-        BookshelfDragSelectionMode.Add -> baseSelection + rangeIds
-        BookshelfDragSelectionMode.Remove -> baseSelection - rangeIds
-    }
+    return if (changed) result else baseSelection
 }
 
 internal fun resolveHitDataIndex(
     pointerX: Float,
     pointerY: Float,
     visibleItems: List<DragSelectItemBounds>,
+): Int? = resolveNearest2DHit(
+    count = visibleItems.size,
+    pointerX = pointerX,
+    pointerY = pointerY,
+    dataIndexAt = { visibleItems[it].dataIndex },
+    leftAt = { visibleItems[it].left },
+    topAt = { visibleItems[it].top },
+    rightAt = { visibleItems[it].right },
+    bottomAt = { visibleItems[it].bottom },
+)
+
+private fun resolveHitGridDataIndex(
+    gridState: LazyGridState,
+    leftContentPaddingPx: Float,
+    pointerX: Float,
+    pointerY: Float,
 ): Int? {
-    if (visibleItems.isEmpty()) return null
+    val layoutInfo = gridState.layoutInfo
+    val visible = layoutInfo.visibleItemsInfo
+    val beforePadding = layoutInfo.beforeContentPadding.toFloat()
+    return resolveNearest2DHit(
+        count = visible.size,
+        pointerX = pointerX,
+        pointerY = pointerY,
+        dataIndexAt = { visible[it].index - DRAG_SELECT_HEADER_ITEM_COUNT },
+        leftAt = { leftContentPaddingPx + visible[it].offset.x },
+        topAt = { beforePadding + visible[it].offset.y },
+        rightAt = { leftContentPaddingPx + visible[it].offset.x + visible[it].size.width },
+        bottomAt = { beforePadding + visible[it].offset.y + visible[it].size.height },
+    )
+}
+
+private inline fun resolveNearest2DHit(
+    count: Int,
+    pointerX: Float,
+    pointerY: Float,
+    dataIndexAt: (Int) -> Int,
+    leftAt: (Int) -> Float,
+    topAt: (Int) -> Float,
+    rightAt: (Int) -> Float,
+    bottomAt: (Int) -> Float,
+): Int? {
+    if (count == 0) return null
 
     var minDistY = Float.POSITIVE_INFINITY
-    for (item in visibleItems) {
-        val distY = axisDistance(pointerY, item.top, item.bottom)
-        if (distY == 0f && pointerX in item.left..item.right) {
-            return item.dataIndex
-        }
-        if (distY < minDistY) {
-            minDistY = distY
+    for (i in 0 until count) {
+        val dataIndex = dataIndexAt(i)
+        if (dataIndex >= 0) {
+            val distY = axisDistance(pointerY, topAt(i), bottomAt(i))
+            if (distY == 0f && pointerX in leftAt(i)..rightAt(i)) {
+                return dataIndex
+            }
+            if (distY < minDistY) {
+                minDistY = distY
+            }
         }
     }
+    if (!minDistY.isFinite()) return null
 
-    var bestItem: DragSelectItemBounds? = null
+    var bestIndex = -1
     var bestDistX = Float.POSITIVE_INFINITY
     var bestCenterDistX = Float.POSITIVE_INFINITY
-    for (item in visibleItems) {
-        val distY = axisDistance(pointerY, item.top, item.bottom)
-        if (distY > minDistY + DRAG_SELECT_ROW_TOLERANCE_PX) continue
-        val distX = axisDistance(pointerX, item.left, item.right)
-        val centerDistX = abs(pointerX - (item.left + item.right) * 0.5f)
-        if (distX < bestDistX || (distX == bestDistX && centerDistX < bestCenterDistX)) {
-            bestItem = item
-            bestDistX = distX
-            bestCenterDistX = centerDistX
+    val maxRowDistY = minDistY + DRAG_SELECT_ROW_TOLERANCE_PX
+    for (i in 0 until count) {
+        val dataIndex = dataIndexAt(i)
+        if (dataIndex >= 0 && axisDistance(pointerY, topAt(i), bottomAt(i)) <= maxRowDistY) {
+            val left = leftAt(i)
+            val right = rightAt(i)
+            val distX = axisDistance(pointerX, left, right)
+            val centerDistX = abs(pointerX - (left + right) * 0.5f)
+            if (distX < bestDistX || (distX == bestDistX && centerDistX < bestCenterDistX)) {
+                bestIndex = dataIndex
+                bestDistX = distX
+                bestCenterDistX = centerDistX
+            }
         }
     }
-    return bestItem?.dataIndex
+    return bestIndex.takeIf { it >= 0 }
+}
+
+private fun resolveHitListDataIndex(
+    listState: LazyListState,
+    pointerY: Float,
+): Int? {
+    val layoutInfo = listState.layoutInfo
+    val visible = layoutInfo.visibleItemsInfo
+    if (visible.isEmpty()) return null
+    val beforePadding = layoutInfo.beforeContentPadding.toFloat()
+
+    var bestIndex = -1
+    var bestDistY = Float.POSITIVE_INFINITY
+    for (i in visible.indices) {
+        val info = visible[i]
+        val dataIndex = info.index - DRAG_SELECT_HEADER_ITEM_COUNT
+        if (dataIndex < 0) continue
+        val top = beforePadding + info.offset
+        val bottom = top + info.size
+        val distY = axisDistance(pointerY, top, bottom)
+        if (distY == 0f) return dataIndex
+        if (distY < bestDistY) {
+            bestDistY = distY
+            bestIndex = dataIndex
+        }
+    }
+    return bestIndex.takeIf { it >= 0 }
 }
 
 internal fun computeEdgeAutoScrollVelocity(
@@ -569,59 +707,6 @@ internal fun computeEdgeAutoScrollVelocity(
         return lerp(minSpeedPxPerSec, maxSpeedPxPerSec, fraction.pow(1.5f))
     }
     return 0f
-}
-
-private fun extractVisibleGridBounds(
-    gridState: LazyGridState,
-    leftContentPaddingPx: Float,
-    headerItemCount: Int,
-): List<DragSelectItemBounds> {
-    val layoutInfo = gridState.layoutInfo
-    val beforePadding = layoutInfo.beforeContentPadding.toFloat()
-    val visible = layoutInfo.visibleItemsInfo
-    val result = ArrayList<DragSelectItemBounds>(visible.size)
-    for (info in visible) {
-        val dataIndex = info.index - headerItemCount
-        if (dataIndex < 0) continue
-        val left = leftContentPaddingPx + info.offset.x.toFloat()
-        val top = beforePadding + info.offset.y.toFloat()
-        result.add(
-            DragSelectItemBounds(
-                dataIndex = dataIndex,
-                left = left,
-                top = top,
-                right = left + info.size.width.toFloat(),
-                bottom = top + info.size.height.toFloat(),
-            )
-        )
-    }
-    return result
-}
-
-private fun extractVisibleListBounds(
-    listState: LazyListState,
-    containerWidthPx: Float,
-    headerItemCount: Int,
-): List<DragSelectItemBounds> {
-    val layoutInfo = listState.layoutInfo
-    val beforePadding = layoutInfo.beforeContentPadding.toFloat()
-    val visible = layoutInfo.visibleItemsInfo
-    val result = ArrayList<DragSelectItemBounds>(visible.size)
-    for (info in visible) {
-        val dataIndex = info.index - headerItemCount
-        if (dataIndex < 0) continue
-        val top = beforePadding + info.offset.toFloat()
-        result.add(
-            DragSelectItemBounds(
-                dataIndex = dataIndex,
-                left = 0f,
-                top = top,
-                right = containerWidthPx,
-                bottom = top + info.size.toFloat(),
-            )
-        )
-    }
-    return result
 }
 
 private fun axisDistance(value: Float, minBound: Float, maxBound: Float): Float = when {

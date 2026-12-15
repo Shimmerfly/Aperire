@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -216,8 +217,7 @@ internal fun BookshelfGroupDetailLayer(
     readingProgressMap: Map<Long, ReadingProgress>,
     uploadingBookProgressMap: Map<Long, Float?>,
     unreadUpdateBookUuids: Set<String>,
-    selectedBookIds: Set<Long>,
-    isInSelectionMode: Boolean,
+    selection: BookshelfSelectionController,
     contentPadding: PaddingValues,
     topBarBottomDp: Dp,
     topBarHeightPx: Int,
@@ -226,13 +226,8 @@ internal fun BookshelfGroupDetailLayer(
     dismissKeyboardOnScroll: NestedScrollConnection,
     onRefresh: () -> Unit,
     onBookClick: (Book, Int, Boolean) -> Unit,
-    onBookLongClick: (Long) -> Unit,
     onGroupClick: ((BookGroup) -> Unit)?,
-    onGroupLongClick: ((BookGroup) -> Unit)?,
-    onGroupSelectToggle: ((BookGroup) -> Unit)?,
-    onSelectionChange: (Set<Long>) -> Unit,
-    onDragSelectionStartPrepare: () -> Unit,
-    onDragSelectionActiveChange: (Boolean) -> Unit,
+    allowGroupSelection: Boolean,
 ) {
     val pullRefreshState = rememberPullToRefreshState()
     val scrollStates = rememberBookshelfLayerScrollStates(
@@ -274,19 +269,13 @@ internal fun BookshelfGroupDetailLayer(
                 readingProgressMap = readingProgressMap,
                 uploadingBookProgressMap = uploadingBookProgressMap,
                 unreadUpdateBookUuids = unreadUpdateBookUuids,
-                selectedBookIds = selectedBookIds,
-                isInSelectionMode = isInSelectionMode,
+                selection = selection,
                 contentPadding = contentPadding,
                 gridState = scrollStates.gridState,
                 listState = scrollStates.listState,
                 onBookClick = onBookClick,
-                onBookLongClick = onBookLongClick,
                 onGroupClick = onGroupClick,
-                onGroupLongClick = onGroupLongClick,
-                onGroupSelectToggle = onGroupSelectToggle,
-                onSelectionChange = onSelectionChange,
-                onDragSelectionStartPrepare = onDragSelectionStartPrepare,
-                onDragSelectionActiveChange = onDragSelectionActiveChange,
+                allowGroupSelection = allowGroupSelection,
                 modifier = Modifier.nestedScroll(dismissKeyboardOnScroll),
                 scrollContainerModifier = Modifier.aperireTopEdgeFade(
                     scrollOffsetPxProvider = scrollStates.featherScrollOffsetProvider,
@@ -315,8 +304,7 @@ internal fun BookshelfCategoryPage(
     readingProgressMap: Map<Long, ReadingProgress>,
     uploadingBookProgressMap: Map<Long, Float?>,
     unreadUpdateBookUuids: Set<String>,
-    selectedBookIds: Set<Long>,
-    isInSelectionMode: Boolean,
+    selection: BookshelfSelectionController,
     contentPadding: PaddingValues,
     topBarHeightPx: Int,
     headerHeightPxProvider: () -> Int,
@@ -324,13 +312,8 @@ internal fun BookshelfCategoryPage(
     scrollToTopController: DockScrollToTopController?,
     dismissKeyboardOnScroll: NestedScrollConnection,
     onBookClick: (Book, Int, Boolean) -> Unit,
-    onBookLongClick: (Long) -> Unit,
     onGroupClick: (BookGroup) -> Unit,
-    onGroupLongClick: (BookGroup) -> Unit,
-    onGroupSelectToggle: (BookGroup) -> Unit,
-    onSelectionChange: (Set<Long>) -> Unit,
-    onDragSelectionStartPrepare: () -> Unit,
-    onDragSelectionActiveChange: (Boolean) -> Unit,
+    onBeforeSelectionMutation: () -> Unit,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
 ) {
@@ -416,19 +399,14 @@ internal fun BookshelfCategoryPage(
             readingProgressMap = readingProgressMap,
             uploadingBookProgressMap = uploadingBookProgressMap,
             unreadUpdateBookUuids = unreadUpdateBookUuids,
-            selectedBookIds = selectedBookIds,
-            isInSelectionMode = isInSelectionMode,
+            selection = selection,
             contentPadding = contentPadding,
             gridState = scrollStates.gridState,
             listState = scrollStates.listState,
             onBookClick = onBookClick,
-            onBookLongClick = onBookLongClick,
             onGroupClick = onGroupClick,
-            onGroupLongClick = onGroupLongClick,
-            onGroupSelectToggle = onGroupSelectToggle,
-            onSelectionChange = onSelectionChange,
-            onDragSelectionStartPrepare = onDragSelectionStartPrepare,
-            onDragSelectionActiveChange = onDragSelectionActiveChange,
+            allowGroupSelection = true,
+            onBeforeSelectionMutation = onBeforeSelectionMutation,
             modifier = Modifier.nestedScroll(dismissKeyboardOnScroll),
             scrollContainerModifier = Modifier.aperireTopEdgeFade(
                 scrollOffsetPxProvider = scrollStates.featherScrollOffsetProvider,
@@ -533,68 +511,29 @@ private fun BookshelfItemCanvas(
     readingProgressMap: Map<Long, ReadingProgress>,
     uploadingBookProgressMap: Map<Long, Float?>,
     unreadUpdateBookUuids: Set<String>,
-    selectedBookIds: Set<Long>,
-    isInSelectionMode: Boolean,
+    selection: BookshelfSelectionController,
     contentPadding: PaddingValues,
     gridState: LazyGridState,
     listState: LazyListState,
     onBookClick: (Book, lastChapter: Int, isOpeningAsCover: Boolean) -> Unit,
-    onBookLongClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     scrollContainerModifier: Modifier = Modifier,
     isPageActive: Boolean = true,
     listColumns: Int = 1,
     onGroupClick: ((BookGroup) -> Unit)? = null,
-    onGroupLongClick: ((BookGroup) -> Unit)? = null,
-    onGroupSelectToggle: ((BookGroup) -> Unit)? = null,
-    onSelectionChange: ((Set<Long>) -> Unit)? = null,
-    onDragSelectionStartPrepare: (() -> Unit)? = null,
-    onDragSelectionActiveChange: (Boolean) -> Unit = {},
+    allowGroupSelection: Boolean = true,
+    onBeforeSelectionMutation: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val haptics = AperireHaptics.current
     val containerWidthPx = LocalWindowInfo.current.containerSize.width
-    val currentItems by rememberUpdatedState(items)
-    val currentSelectedBookIds by rememberUpdatedState(selectedBookIds)
     val currentOnBookClick by rememberUpdatedState(onBookClick)
-    val currentOnBookLongClick by rememberUpdatedState(onBookLongClick)
     val currentOnGroupClick by rememberUpdatedState(onGroupClick)
-    val currentOnGroupLongClick by rememberUpdatedState(onGroupLongClick)
-    val currentOnGroupSelectToggle by rememberUpdatedState(onGroupSelectToggle)
-    val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
-    val currentOnDragSelectionStartPrepare by rememberUpdatedState(onDragSelectionStartPrepare)
-    val currentOnDragSelectionActiveChange by rememberUpdatedState(onDragSelectionActiveChange)
-    val currentIsInSelectionMode by rememberUpdatedState(isInSelectionMode)
+    val currentOnBeforeSelectionMutation by rememberUpdatedState(onBeforeSelectionMutation)
     val currentReadingProgressMap by rememberUpdatedState(readingProgressMap)
     var isFastScrollDragging by remember { mutableStateOf(false) }
-    val dragSelectionController = rememberBookshelfDragSelectionController(
-        onDragActiveChange = onDragSelectionActiveChange,
-    )
-    LaunchedEffect(!isPageActive, items.isEmpty(), isFastScrollDragging) {
-        if (!isPageActive || items.isEmpty() || isFastScrollDragging) {
-            dragSelectionController.finish(currentOnDragSelectionActiveChange)
-        }
-    }
-    val startItemDragSelection: (String, () -> Unit) -> Unit = remember(dragSelectionController) {
-        { itemId, fallbackLongClick ->
-            val selectionUpdater = currentOnSelectionChange
-            val dataIndex = currentItems.indexOfFirst { it.id == itemId }
-            if (selectionUpdater != null && dataIndex >= 0) {
-                currentOnDragSelectionStartPrepare?.invoke()
-                dragSelectionController.startFromLongPress(
-                    anchorIndex = dataIndex,
-                    items = currentItems,
-                    currentSelection = currentSelectedBookIds,
-                    onSelectionChange = selectionUpdater,
-                    onDragActiveChange = currentOnDragSelectionActiveChange,
-                )
-            } else {
-                fallbackLongClick()
-            }
-        }
-    }
 
     val usesGridContainer = viewMode == BookshelfViewMode.Grid || listColumns > 1
     val effectiveGridColumns = if (viewMode == BookshelfViewMode.Grid) gridColumns else listColumns
@@ -769,133 +708,54 @@ private fun BookshelfItemCanvas(
     val viewportTopInsetPx = with(density) { contentPadding.calculateTopPadding().toPx() }
     val viewportBottomInsetPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
     val activeContainerPadding = if (viewMode == BookshelfViewMode.Grid) anchoredGridPadding else anchoredListPadding
-    val dragSelectBinding = if (isPageActive && onSelectionChange != null) {
-        rememberBookshelfDragSelectBinding(
-            controller = dragSelectionController,
-            items = items,
-            selectedBookIds = selectedBookIds,
-            usesGridContainer = usesGridContainer,
-            gridState = gridState,
-            listState = listState,
-            containerContentPadding = activeContainerPadding,
-            viewportTopInsetPx = viewportTopInsetPx,
-            viewportBottomInsetPx = viewportBottomInsetPx,
-            onSelectionChange = onSelectionChange,
-            onDragActiveChange = onDragSelectionActiveChange,
-            onItemCross = { haptics.subtleTick() },
-        )
-    } else {
-        null
-    }
+    val dragSelectEnabled = isPageActive && !isFastScrollDragging
+    val dragSelectionController = rememberBookshelfDragSelectionController(
+        enabled = dragSelectEnabled,
+        items = items,
+        selectionProvider = { selection.selectedBookIds },
+        usesGridContainer = usesGridContainer,
+        gridState = gridState,
+        listState = listState,
+        containerContentPadding = activeContainerPadding,
+        viewportTopInsetPx = viewportTopInsetPx,
+        viewportBottomInsetPx = viewportBottomInsetPx,
+        onSelectionChange = selection::setSelectedBookIds,
+        onDragActiveChange = selection::updateDragSelecting,
+        onItemCross = { haptics.subtleTick() },
+    )
     val containerModifier = Modifier
-        .then(if (dragSelectBinding != null) Modifier.bookshelfDragSelect(dragSelectBinding) else Modifier)
+        .bookshelfDragSelect(controller = dragSelectionController, enabled = isPageActive)
         .then(scrollContainerModifier)
         .fillMaxSize()
 
     val activeCoverTargetSizePx = if (viewMode == BookshelfViewMode.Grid) gridCoverSizePx else listCoverSizePx
     val sectionHorizontalPadding = if (viewMode == BookshelfViewMode.Grid) 0.dp else listOuterHorizontal
-    val stableIsInSelectionModeProvider = remember { { currentIsInSelectionMode } }
-    val stableReadingProgressMapProvider = remember { { currentReadingProgressMap } }
-    val stableOnBookClick: (Book, Int, Boolean) -> Unit = remember {
-        { book, lastChapter, isOpeningAsCover -> currentOnBookClick(book, lastChapter, isOpeningAsCover) }
-    }
-    val stableOnBookLongClick: (Long) -> Unit = remember { { bookId -> currentOnBookLongClick(bookId) } }
-    val stableOnGroupClick: (BookGroup) -> Unit = remember { { group -> currentOnGroupClick?.invoke(group) } }
-    val stableOnGroupLongClick: (BookGroup) -> Unit = remember { { group -> currentOnGroupLongClick?.invoke(group) } }
-    val stableOnGroupSelectToggle: (BookGroup) -> Unit = remember {
-        { group -> (currentOnGroupSelectToggle ?: currentOnGroupLongClick)?.invoke(group) }
-    }
-    val hasGroupSelectionToggle = onGroupSelectToggle != null || onGroupLongClick != null
-    val resolvedGroupSelectToggle = if (hasGroupSelectionToggle) stableOnGroupSelectToggle else null
-    val cellCallbacks = remember(
-        stableIsInSelectionModeProvider,
-        stableReadingProgressMapProvider,
-        stableOnBookClick,
-        stableOnBookLongClick,
-        stableOnGroupClick,
-        stableOnGroupLongClick,
-        resolvedGroupSelectToggle,
-        startItemDragSelection,
-    ) {
+    val cellCallbacks = remember(selection, dragSelectionController, allowGroupSelection) {
         BookshelfCellCallbacks(
-            isInSelectionModeProvider = stableIsInSelectionModeProvider,
-            readingProgressMapProvider = stableReadingProgressMapProvider,
-            onBookClick = stableOnBookClick,
-            onBookLongClick = stableOnBookLongClick,
-            onGroupClick = stableOnGroupClick,
-            onGroupLongClick = stableOnGroupLongClick,
-            onGroupSelectToggle = resolvedGroupSelectToggle,
-            startItemDragSelection = startItemDragSelection,
+            selection = selection,
+            readingProgressMapProvider = { currentReadingProgressMap },
+            onBookClick = { book, lastChapter, isOpeningAsCover ->
+                currentOnBookClick(book, lastChapter, isOpeningAsCover)
+            },
+            onBookLongClick = { bookId ->
+                currentOnBeforeSelectionMutation?.invoke()
+                selection.toggleBookSelectionFromLongPress(bookId)
+            },
+            onGroupClick = { group -> currentOnGroupClick?.invoke(group) },
+            onGroupSelectToggle = if (allowGroupSelection) {
+                { group ->
+                    currentOnBeforeSelectionMutation?.invoke()
+                    selection.toggleGroupSelection(group)
+                }
+            } else {
+                null
+            },
+            startItemDragSelection = { itemId ->
+                currentOnBeforeSelectionMutation?.invoke()
+                selection.prepareDragSelection()
+                dragSelectionController.startFromHostLongPress(itemId)
+            },
         )
-    }
-
-    @Composable
-    fun RenderDisplayItem(index: Int, item: BookshelfDisplayItem, modifier: Modifier = Modifier) {
-        when (item) {
-            is BookshelfDisplayItem.SectionHeader -> {
-                val sectionGroup = item.group
-                val isAllSelected = sectionGroup != null &&
-                    sectionGroup.books.isNotEmpty() &&
-                    sectionGroup.books.all { it.id in selectedBookIds }
-                BookshelfSectionHeader(
-                    header = item,
-                    isFirstSection = index == 0,
-                    isInSelectionMode = isInSelectionMode,
-                    isAllSelected = isAllSelected,
-                    onToggleGroupSelection = resolvedGroupSelectToggle,
-                    horizontalPadding = sectionHorizontalPadding,
-                    modifier = modifier,
-                )
-            }
-            is BookshelfDisplayItem.SingleBook -> {
-                val book = item.book
-                val readingProgress = readingProgressMap[book.id]
-                val lastChapter = readingProgress?.resumeChapterIndex ?: 0
-                val isOpeningAsCover = book.isOpeningAsCover(lastChapter)
-                val isUploading = uploadingBookProgressMap.isNotEmpty() && uploadingBookProgressMap.containsKey(book.id)
-                BookshelfSingleBookCell(
-                    itemId = item.id,
-                    book = book,
-                    viewMode = viewMode,
-                    cardStyle = cardStyle,
-                    coverTargetSizePx = activeCoverTargetSizePx,
-                    lastChapter = lastChapter,
-                    isOpeningAsCover = isOpeningAsCover,
-                    progressPercent = readingProgress?.readProgressPercent ?: 0f,
-                    isUploading = isUploading,
-                    uploadProgress = if (isUploading) uploadingBookProgressMap[book.id] else null,
-                    hasRemoteUpdate = unreadUpdateBookUuids.isNotEmpty() && book.bookUuid in unreadUpdateBookUuids,
-                    isPinned = item.isPinned,
-                    isSelected = book.id in selectedBookIds,
-                    isInSelectionMode = isInSelectionMode,
-                    callbacks = cellCallbacks,
-                    modifier = modifier,
-                )
-            }
-            is BookshelfDisplayItem.Group -> {
-                val group = item.group
-                val groupSelection = BookGroupSelection.resolve(group, selectedBookIds)
-                val groupOverlayState = BookGroupOverlayState.resolve(
-                    group = group,
-                    uploadingBookProgressMap = uploadingBookProgressMap,
-                    unreadUpdateBookUuids = unreadUpdateBookUuids,
-                    includePerBookDetails = viewMode == BookshelfViewMode.List,
-                )
-                BookshelfGroupCell(
-                    itemId = item.id,
-                    group = group,
-                    isPinned = item.isPinned,
-                    viewMode = viewMode,
-                    cardStyle = cardStyle,
-                    coverTargetSizePx = activeCoverTargetSizePx,
-                    groupSelection = groupSelection,
-                    isInSelectionMode = isInSelectionMode,
-                    overlayState = groupOverlayState,
-                    callbacks = cellCallbacks,
-                    modifier = modifier,
-                )
-            }
-        }
     }
 
     val sharedCoverTextMeasurer = rememberTextMeasurer(cacheSize = 48)
@@ -936,9 +796,18 @@ private fun BookshelfItemCanvas(
                         },
                         contentType = { _, item -> bookshelfItemContentType(item) }
                     ) { index, item ->
-                        RenderDisplayItem(
+                        BookshelfDisplayItemCell(
                             index = index,
                             item = item,
+                            viewMode = viewMode,
+                            cardStyle = cardStyle,
+                            coverTargetSizePx = activeCoverTargetSizePx,
+                            sectionHorizontalPadding = sectionHorizontalPadding,
+                            isPageActive = isPageActive,
+                            readingProgressMap = readingProgressMap,
+                            uploadingBookProgressMap = uploadingBookProgressMap,
+                            unreadUpdateBookUuids = unreadUpdateBookUuids,
+                            callbacks = cellCallbacks,
                             modifier = Modifier.bookshelfAnimateItem(this),
                         )
                     }
@@ -958,9 +827,18 @@ private fun BookshelfItemCanvas(
                         key = { _, item -> item.id },
                         contentType = { _, item -> bookshelfItemContentType(item) }
                     ) { index, item ->
-                        RenderDisplayItem(
+                        BookshelfDisplayItemCell(
                             index = index,
                             item = item,
+                            viewMode = viewMode,
+                            cardStyle = cardStyle,
+                            coverTargetSizePx = activeCoverTargetSizePx,
+                            sectionHorizontalPadding = sectionHorizontalPadding,
+                            isPageActive = isPageActive,
+                            readingProgressMap = readingProgressMap,
+                            uploadingBookProgressMap = uploadingBookProgressMap,
+                            unreadUpdateBookUuids = unreadUpdateBookUuids,
+                            callbacks = cellCallbacks,
                             modifier = Modifier.bookshelfAnimateItem(this),
                         )
                     }
@@ -1002,18 +880,98 @@ private fun Modifier.bookshelfAnimateItem(scope: LazyItemScope): Modifier = with
 
 @Stable
 private class BookshelfCellCallbacks(
-    val isInSelectionModeProvider: () -> Boolean,
+    val selection: BookshelfSelectionController,
     val readingProgressMapProvider: () -> Map<Long, ReadingProgress>,
     val onBookClick: (Book, Int, Boolean) -> Unit,
     val onBookLongClick: (Long) -> Unit,
     val onGroupClick: (BookGroup) -> Unit,
-    val onGroupLongClick: (BookGroup) -> Unit,
     val onGroupSelectToggle: ((BookGroup) -> Unit)?,
-    val startItemDragSelection: (String, () -> Unit) -> Unit,
+    val startItemDragSelection: (String) -> Unit,
 )
 
+@Composable
+private fun BookshelfDisplayItemCell(
+    index: Int,
+    item: BookshelfDisplayItem,
+    viewMode: BookshelfViewMode,
+    cardStyle: BookCardStyle,
+    coverTargetSizePx: IntSize,
+    sectionHorizontalPadding: Dp,
+    isPageActive: Boolean,
+    readingProgressMap: Map<Long, ReadingProgress>,
+    uploadingBookProgressMap: Map<Long, Float?>,
+    unreadUpdateBookUuids: Set<String>,
+    callbacks: BookshelfCellCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    when (item) {
+        is BookshelfDisplayItem.SectionHeader -> {
+            BookshelfSectionHeader(
+                header = item,
+                isFirstSection = index == 0,
+                isPageActive = isPageActive,
+                callbacks = callbacks,
+                horizontalPadding = sectionHorizontalPadding,
+                modifier = modifier,
+            )
+        }
+        is BookshelfDisplayItem.SingleBook -> {
+            val book = item.book
+            val readingProgress = readingProgressMap[book.id]
+            val lastChapter = readingProgress?.resumeChapterIndex ?: 0
+            val isOpeningAsCover = book.isOpeningAsCover(lastChapter)
+            val isUploading = uploadingBookProgressMap.isNotEmpty() && uploadingBookProgressMap.containsKey(book.id)
+            BookshelfSingleBookCell(
+                itemId = item.id,
+                book = book,
+                viewMode = viewMode,
+                cardStyle = cardStyle,
+                coverTargetSizePx = coverTargetSizePx,
+                lastChapter = lastChapter,
+                isOpeningAsCover = isOpeningAsCover,
+                progressPercent = readingProgress?.readProgressPercent ?: 0f,
+                isUploading = isUploading,
+                uploadProgress = if (isUploading) uploadingBookProgressMap[book.id] else null,
+                hasRemoteUpdate = unreadUpdateBookUuids.isNotEmpty() && book.bookUuid in unreadUpdateBookUuids,
+                isPinned = item.isPinned,
+                isPageActive = isPageActive,
+                callbacks = callbacks,
+                modifier = modifier,
+            )
+        }
+        is BookshelfDisplayItem.Group -> {
+            val group = item.group
+            val groupOverlayState = remember(
+                group,
+                uploadingBookProgressMap,
+                unreadUpdateBookUuids,
+                viewMode,
+            ) {
+                BookGroupOverlayState.resolve(
+                    group = group,
+                    uploadingBookProgressMap = uploadingBookProgressMap,
+                    unreadUpdateBookUuids = unreadUpdateBookUuids,
+                    includePerBookDetails = viewMode == BookshelfViewMode.List,
+                )
+            }
+            BookshelfGroupCell(
+                itemId = item.id,
+                group = group,
+                isPinned = item.isPinned,
+                viewMode = viewMode,
+                cardStyle = cardStyle,
+                coverTargetSizePx = coverTargetSizePx,
+                isPageActive = isPageActive,
+                overlayState = groupOverlayState,
+                callbacks = callbacks,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
 /**
- * 仅消费单卡标量属性，避免全量集合（选中集合、阅读进度表）变化时触发未变动卡片的重组。
+ * 通过 derivedStateOf 仅订阅自身选中布尔值，拖选划过其他书籍时保持 0 次重组。
  */
 @Composable
 private fun BookshelfSingleBookCell(
@@ -1029,16 +987,22 @@ private fun BookshelfSingleBookCell(
     uploadProgress: Float?,
     hasRemoteUpdate: Boolean,
     isPinned: Boolean,
-    isSelected: Boolean,
-    isInSelectionMode: Boolean,
+    isPageActive: Boolean,
     callbacks: BookshelfCellCallbacks,
     modifier: Modifier = Modifier,
 ) {
+    val selection = callbacks.selection
+    val isSelected by remember(book.id, selection, isPageActive) {
+        derivedStateOf { isPageActive && book.id in selection.selectedBookIds }
+    }
+    val isInSelectionMode by remember(selection, isPageActive) {
+        derivedStateOf { isPageActive && selection.isInSelectionMode }
+    }
     val itemOnClick = remember(book, lastChapter, isOpeningAsCover, callbacks) {
         { callbacks.onBookClick(book, lastChapter, isOpeningAsCover) }
     }
-    val itemOnLongClick = remember(itemId, book.id, callbacks) {
-        { callbacks.startItemDragSelection(itemId) { callbacks.onBookLongClick(book.id) } }
+    val itemOnLongClick = remember(itemId, callbacks) {
+        { callbacks.startItemDragSelection(itemId) }
     }
     BookCard(
         book = book,
@@ -1067,24 +1031,33 @@ private fun BookshelfGroupCell(
     viewMode: BookshelfViewMode,
     cardStyle: BookCardStyle,
     coverTargetSizePx: IntSize,
-    groupSelection: BookGroupSelection,
-    isInSelectionMode: Boolean,
+    isPageActive: Boolean,
     overlayState: BookGroupOverlayState,
     callbacks: BookshelfCellCallbacks,
     modifier: Modifier = Modifier,
 ) {
+    val selection = callbacks.selection
+    val groupSelection by remember(group, selection, isPageActive) {
+        derivedStateOf {
+            if (!isPageActive) BookGroupSelection.None
+            else BookGroupSelection.resolve(group, selection.selectedBookIds)
+        }
+    }
+    val isInSelectionMode by remember(selection, isPageActive) {
+        derivedStateOf { isPageActive && selection.isInSelectionMode }
+    }
     val itemOnClick = remember(group, callbacks) {
         {
-            if (callbacks.isInSelectionModeProvider()) {
-                (callbacks.onGroupSelectToggle ?: callbacks.onGroupLongClick).invoke(group)
+            if (callbacks.selection.isInSelectionMode) {
+                callbacks.onGroupSelectToggle?.invoke(group)
             } else {
                 callbacks.onGroupClick(group)
             }
             Unit
         }
     }
-    val itemOnLongClick = remember(itemId, group, callbacks) {
-        { callbacks.startItemDragSelection(itemId) { callbacks.onGroupLongClick(group) } }
+    val itemOnLongClick = remember(itemId, callbacks) {
+        { callbacks.startItemDragSelection(itemId) }
     }
     val isListMode = viewMode == BookshelfViewMode.List
     val itemOnBookClick = remember(itemId, callbacks, isListMode) {
@@ -1148,14 +1121,25 @@ internal fun resolveAdaptiveBookshelfListColumns(contentWidthDp: Dp): Int = when
 private fun BookshelfSectionHeader(
     header: BookshelfDisplayItem.SectionHeader,
     isFirstSection: Boolean,
-    isInSelectionMode: Boolean,
-    isAllSelected: Boolean,
-    onToggleGroupSelection: ((BookGroup) -> Unit)?,
+    isPageActive: Boolean,
+    callbacks: BookshelfCellCallbacks,
     horizontalPadding: Dp,
     modifier: Modifier = Modifier
 ) {
     val sectionTitle = header.resolveDisplayTitle()
     val sectionGroup = header.group
+    val selection = callbacks.selection
+    val onToggleGroupSelection = callbacks.onGroupSelectToggle
+    val isInSelectionMode by remember(selection, isPageActive) {
+        derivedStateOf { isPageActive && selection.isInSelectionMode }
+    }
+    val isAllSelected by remember(sectionGroup, selection, isPageActive) {
+        derivedStateOf {
+            isPageActive && sectionGroup != null &&
+                sectionGroup.books.isNotEmpty() &&
+                sectionGroup.books.all { it.id in selection.selectedBookIds }
+        }
+    }
     val sectionIcon = when (header.subGroupType) {
         BookshelfGroupBy.Author -> AperireIcons.Person
         BookshelfGroupBy.Series -> AperireIcons.LibraryBooks

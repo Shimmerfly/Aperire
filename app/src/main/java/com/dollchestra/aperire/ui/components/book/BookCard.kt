@@ -2,12 +2,8 @@ package com.dollchestra.aperire.ui.components.book
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Animatable as ColorAnimatable
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -45,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,11 +56,17 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1160,11 +1163,6 @@ private const val GRID_CARD_PRESSED_SCALE = 0.94f
 private const val LIST_CARD_PRESSED_SCALE = 0.972f
 private const val GALLERY_BOOK_PRESSED_SCALE = 0.925f
 
-private val SnappyColorSpec = spring<Color>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium,
-)
-
 @Composable
 private fun GridCardShell(
     onClick: () -> Unit,
@@ -1239,6 +1237,12 @@ private fun GridCardCoverSlot(
     coverContent: @Composable BoxScope.() -> Unit,
     coverFaceOverlay: (@Composable BoxScope.() -> Unit)?
 ) {
+    val colors = MaterialTheme.colorScheme
+    val selectionProgress = rememberCardSelectionProgress(
+        selectionState = selectionState,
+        isInSelectionMode = isInSelectionMode,
+    )
+
     Box(modifier = Modifier.fillMaxWidth()) {
         coverContent()
 
@@ -1249,6 +1253,13 @@ private fun GridCardCoverSlot(
                 .padding(end = faceInset, bottom = faceInset)
                 .clip(coverShape)
                 .indication(interactionSource, LocalIndication.current)
+                .drawCardSelectionOverlay(
+                    progress = selectionProgress,
+                    colors = colors,
+                    shape = coverShape,
+                    badgePadding = 6.dp,
+                    showScrim = true,
+                )
         ) {
             coverFaceOverlay?.invoke(this)
 
@@ -1256,14 +1267,6 @@ private fun GridCardCoverSlot(
                 isPinned = isPinned,
                 isSelectionActive = isInSelectionMode || selectionState.isActive,
                 badgePadding = 6.dp
-            )
-
-            CardSelectionOverlay(
-                selectionState = selectionState,
-                isInSelectionMode = isInSelectionMode,
-                shape = coverShape,
-                badgePadding = 6.dp,
-                showScrim = true
             )
         }
     }
@@ -1286,7 +1289,32 @@ private fun ListCardShell(
     val outerPadding = BookCardDefaults.listItemOuterPadding(listStyle)
     val badgePadding = if (isFlat) 4.dp else 8.dp
     val interactionSource = remember { MutableInteractionSource() }
-    val containerColorProvider = rememberListContainerColorProvider(selectionState, listStyle)
+    val selectionProgress = rememberCardSelectionProgress(
+        selectionState = selectionState,
+        isInSelectionMode = isInSelectionMode,
+    )
+    val colors = MaterialTheme.colorScheme
+    val baseBgColor = remember(listStyle, colors.primary, colors.surfaceBright) {
+        if (listStyle == BookshelfListStyle.Card) {
+            colors.primary.copy(alpha = 0.035f).compositeOver(colors.surfaceBright)
+        } else {
+            Color.Transparent
+        }
+    }
+    val selectedBgColor = remember(listStyle, baseBgColor, colors.primaryContainer) {
+        if (listStyle == BookshelfListStyle.Card) {
+            colors.primaryContainer.copy(alpha = 0.35f).compositeOver(baseBgColor)
+        } else {
+            colors.primaryContainer.copy(alpha = 0.32f)
+        }
+    }
+    val partialBgColor = remember(listStyle, baseBgColor, colors.primaryContainer) {
+        if (listStyle == BookshelfListStyle.Card) {
+            colors.primaryContainer.copy(alpha = 0.16f).compositeOver(baseBgColor)
+        } else {
+            colors.primaryContainer.copy(alpha = 0.16f)
+        }
+    }
 
     // 外层承载 animateItem 等布局动画修饰符并预留卡片阴影或平铺项间距，避免离屏 alpha 合成裁切外扩阴影。
     Box(
@@ -1313,12 +1341,29 @@ private fun ListCardShell(
                 )
                 .clip(cardShape)
                 .drawBehind {
-                    val bgColor = containerColorProvider()
+                    val p = selectionProgress.selection.value().coerceIn(0f, 1f)
+                    val bgColor = if (p <= 0.001f) {
+                        baseBgColor
+                    } else {
+                        val activeColor = if (selectionProgress.activeSelectionKind == BookCardSelectionState.Partial) {
+                            partialBgColor
+                        } else {
+                            selectedBgColor
+                        }
+                        lerp(baseBgColor, activeColor, p)
+                    }
                     if (bgColor.alpha > 0f) {
                         drawRect(bgColor)
                     }
                 }
                 .indication(interactionSource, LocalIndication.current)
+                .drawCardSelectionOverlay(
+                    progress = selectionProgress,
+                    colors = colors,
+                    shape = cardShape,
+                    badgePadding = badgePadding,
+                    showScrim = false,
+                )
         ) {
             content()
 
@@ -1327,69 +1372,8 @@ private fun ListCardShell(
                 isSelectionActive = isInSelectionMode || selectionState.isActive,
                 badgePadding = badgePadding
             )
-
-            CardSelectionOverlay(
-                selectionState = selectionState,
-                isInSelectionMode = isInSelectionMode,
-                shape = cardShape,
-                badgePadding = badgePadding,
-                showScrim = false
-            )
         }
     }
-}
-
-private class ListContainerColorTracker(
-    var selectionState: BookCardSelectionState,
-    var color: Color,
-)
-
-@Composable
-private fun rememberListContainerColorProvider(
-    selectionState: BookCardSelectionState,
-    listStyle: BookshelfListStyle,
-): () -> Color {
-    val primary = MaterialTheme.colorScheme.primary
-    val surfaceBright = MaterialTheme.colorScheme.surfaceBright
-    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
-    val targetColor = remember(selectionState, listStyle, primary, surfaceBright, primaryContainer) {
-        when (listStyle) {
-            BookshelfListStyle.Card -> {
-                val baseColor = primary.copy(alpha = 0.035f).compositeOver(surfaceBright)
-                when (selectionState) {
-                    BookCardSelectionState.Selected -> primaryContainer.copy(alpha = 0.35f).compositeOver(baseColor)
-                    BookCardSelectionState.Partial -> primaryContainer.copy(alpha = 0.16f).compositeOver(baseColor)
-                    BookCardSelectionState.None -> baseColor
-                }
-            }
-            BookshelfListStyle.Flat -> when (selectionState) {
-                BookCardSelectionState.Selected -> primaryContainer.copy(alpha = 0.32f)
-                BookCardSelectionState.Partial -> primaryContainer.copy(alpha = 0.16f)
-                BookCardSelectionState.None -> Color.Transparent
-            }
-        }
-    }
-    val tracker = remember { ListContainerColorTracker(selectionState, targetColor) }
-    var animateActive by remember { mutableStateOf(false) }
-    if (tracker.selectionState != selectionState) {
-        animateActive = true
-        tracker.selectionState = selectionState
-    }
-    val activeAnim = if (animateActive) {
-        remember { ColorAnimatable(tracker.color) }
-    } else {
-        null
-    }
-    if (activeAnim != null) {
-        LaunchedEffect(activeAnim, targetColor) {
-            activeAnim.animateTo(targetColor, animationSpec = SnappyColorSpec)
-            tracker.color = targetColor
-            if (tracker.selectionState == BookCardSelectionState.None) animateActive = false
-        }
-        return remember(activeAnim) { { activeAnim.value } }
-    }
-    tracker.color = targetColor
-    return remember(targetColor) { { targetColor } }
 }
 
 @Composable
@@ -1414,6 +1398,11 @@ private fun GalleryBookItem(
     val interactionSource = remember { MutableInteractionSource() }
     val transitionState = rememberCoverTransitionVisualState(book.id, isOpeningAsCover)
     val importOrigin = remember(book.sourceUri) { book.resolveImportOrigin() }
+    val colors = MaterialTheme.colorScheme
+    val selectionProgress = rememberCardSelectionProgress(
+        selectionState = selectionState,
+        isInSelectionMode = isInSelectionMode,
+    )
 
     Box(
         modifier = modifier
@@ -1429,6 +1418,13 @@ private fun GalleryBookItem(
             .then(if (isOpeningAsCover) Modifier.coverAnchor(book.id) else Modifier)
             .clip(coverShape)
             .indication(interactionSource, LocalIndication.current)
+            .drawCardSelectionOverlay(
+                progress = selectionProgress,
+                colors = colors,
+                shape = coverShape,
+                badgePadding = 4.dp,
+                showScrim = true,
+            )
     ) {
         BookCoverArtwork(
             title = book.title,
@@ -1466,14 +1462,6 @@ private fun GalleryBookItem(
             dotPadding = 4.dp,
             badgeEndPadding = 4.dp,
             badgeBottomPadding = 4.dp,
-        )
-
-        CardSelectionOverlay(
-            selectionState = selectionState,
-            isInSelectionMode = isInSelectionMode,
-            shape = coverShape,
-            badgePadding = 4.dp,
-            showScrim = true
         )
     }
 }
@@ -1591,126 +1579,170 @@ private fun BoxScope.CardPinOverlay(
     }
 }
 
-@Composable
-private fun BoxScope.CardSelectionOverlay(
-    selectionState: BookCardSelectionState,
-    isInSelectionMode: Boolean,
-    shape: Shape,
-    badgePadding: Dp,
-    showScrim: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val isSelectionActive = isInSelectionMode || selectionState.isActive
-    var everSelectionActive by remember { mutableStateOf(isSelectionActive) }
-    if (isSelectionActive) everSelectionActive = true
-    if (!everSelectionActive) return
+@Stable
+private class LazyProgressChannel(initialActive: Boolean) {
+    private var anim by mutableStateOf<Animatable<Float, AnimationVector1D>?>(null)
+    private var settled = if (initialActive) 1f else 0f
+    var lastTarget: Boolean = initialActive
 
-    AnimatedVisibility(
-        visible = selectionState.isActive,
-        enter = fadeIn(animationSpec = MotionTokens.SnappyPlacementFloat),
-        exit = fadeOut(animationSpec = MotionTokens.SnappyPlacementFloat),
-        modifier = Modifier.matchParentSize()
-    ) {
-        val isSelected = selectionState == BookCardSelectionState.Selected
-        val primary = MaterialTheme.colorScheme.primary
-        val borderWidth = if (isSelected) 2.dp else 1.5.dp
-        val borderColor = primary.copy(alpha = if (isSelected) 1f else 0.7f)
-        Spacer(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (showScrim) {
-                        Modifier.background(primary.copy(alpha = if (isSelected) 0.14f else 0.08f), shape)
-                    } else {
-                        Modifier
-                    }
-                )
-                .border(borderWidth, borderColor, shape)
-        )
-    }
+    val isAnimating: Boolean get() = anim != null
 
-    LazyPopBadgeOverlay(
-        visible = isSelectionActive,
-        badgePadding = badgePadding,
-        modifier = modifier,
-    ) {
-        SelectionBadge(state = selectionState)
+    fun value(): Float = anim?.value ?: settled
+
+    suspend fun animateTo(active: Boolean) {
+        if (lastTarget == active && anim == null) return
+        val target = if (active) 1f else 0f
+        val activeAnim = anim ?: Animatable(settled).also { anim = it }
+        lastTarget = active
+        val spec = if (active) MotionTokens.SnappyToggleFloat else MotionTokens.SnappyPlacementFloat
+        activeAnim.animateTo(targetValue = target, animationSpec = spec)
+        settled = target
+        anim = null
     }
 }
 
-@Composable
-private fun SelectionBadge(
-    state: BookCardSelectionState,
-    modifier: Modifier = Modifier
+@Stable
+private class CardSelectionProgressState(
+    initialModeActive: Boolean,
+    initialSelected: Boolean,
+    initialState: BookCardSelectionState,
 ) {
-    val transition = updateTransition(targetState = state, label = "selection_badge")
-    val backgroundColorState = transition.animateColor(
-        transitionSpec = { SnappyColorSpec },
-        label = "bg"
-    ) { target ->
-        when (target) {
-            BookCardSelectionState.Selected -> MaterialTheme.colorScheme.primary
-            BookCardSelectionState.Partial -> MaterialTheme.colorScheme.primaryContainer
-            BookCardSelectionState.None -> MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
-        }
-    }
-    val borderColorState = transition.animateColor(
-        transitionSpec = { SnappyColorSpec },
-        label = "border"
-    ) { target ->
-        if (target.isActive) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)
-        }
-    }
-    val iconProgressState = transition.animateFloat(
-        transitionSpec = {
-            if (targetState.isActive) MotionTokens.SnappyToggleFloat else MotionTokens.SnappyPlacementFloat
-        },
-        label = "icon"
-    ) { target ->
-        if (target.isActive) 1f else 0f
-    }
-    var lastActiveState by remember { mutableStateOf(state) }
-    if (state.isActive) {
-        lastActiveState = state
-    }
+    val mode = LazyProgressChannel(initialModeActive)
+    val selection = LazyProgressChannel(initialSelected)
+    var activeSelectionKind by mutableStateOf(
+        if (initialState.isActive) initialState else BookCardSelectionState.Selected
+    )
+}
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(24.dp)
-            .aperireDropShadow(shape = CircleShape, level = AperireShadowLevel.Subtle)
-            .drawBehind {
-                val strokePx = 1.5.dp.toPx()
-                drawCircle(color = backgroundColorState.value)
-                drawCircle(
-                    color = borderColorState.value,
-                    radius = (size.minDimension - strokePx) / 2f,
-                    style = Stroke(width = strokePx)
-                )
+@Composable
+private fun rememberCardSelectionProgress(
+    selectionState: BookCardSelectionState,
+    isInSelectionMode: Boolean,
+): CardSelectionProgressState {
+    val isModeActive = isInSelectionMode || selectionState.isActive
+    val isSelected = selectionState.isActive
+    val progress = remember {
+        CardSelectionProgressState(isModeActive, isSelected, selectionState)
+    }
+    if (selectionState.isActive && progress.activeSelectionKind != selectionState) {
+        progress.activeSelectionKind = selectionState
+    }
+    if (isModeActive != progress.mode.lastTarget || progress.mode.isAnimating) {
+        LaunchedEffect(progress, isModeActive) { progress.mode.animateTo(isModeActive) }
+    }
+    if (isSelected != progress.selection.lastTarget || progress.selection.isAnimating) {
+        LaunchedEffect(progress, isSelected) { progress.selection.animateTo(isSelected) }
+    }
+    return progress
+}
+
+private fun Modifier.drawCardSelectionOverlay(
+    progress: CardSelectionProgressState,
+    colors: androidx.compose.material3.ColorScheme,
+    shape: Shape,
+    badgePadding: Dp,
+    showScrim: Boolean,
+): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val badgeRadiusPx = 12.dp.toPx()
+    val badgePadPx = badgePadding.toPx()
+    val badgeCenterX = if (layoutDirection == LayoutDirection.Rtl) {
+        badgePadPx + badgeRadiusPx
+    } else {
+        size.width - badgePadPx - badgeRadiusPx
+    }
+    val badgeCenter = Offset(badgeCenterX, badgePadPx + badgeRadiusPx)
+    val badgeShadowOffsetY = 1.dp.toPx()
+    val badgeBorderWidthPx = 1.5.dp.toPx()
+    val badgeBorderStroke = Stroke(width = badgeBorderWidthPx)
+    // 卡片外层已按 shape 裁剪，双倍线宽描边恰好在形状内侧留下精确的 1x 宽度内边框。
+    val selectedBorderStroke = Stroke(width = 4.dp.toPx())
+    val partialBorderStroke = Stroke(width = 3.dp.toPx())
+    val iconStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val checkPath = Path().apply {
+        moveTo(badgeCenter.x - 4.4.dp.toPx(), badgeCenter.y + 0.2.dp.toPx())
+        lineTo(badgeCenter.x - 1.2.dp.toPx(), badgeCenter.y + 3.4.dp.toPx())
+        lineTo(badgeCenter.x + 4.6.dp.toPx(), badgeCenter.y - 3.0.dp.toPx())
+    }
+    val partialHalfWidthPx = 4.2.dp.toPx()
+    val unselectedBg = colors.surface.copy(alpha = 0.75f)
+    val unselectedBorder = colors.outline.copy(alpha = 0.8f)
+
+    onDrawWithContent {
+        drawContent()
+        val modeP = progress.mode.value()
+        val selP = progress.selection.value()
+        if (modeP <= 0.001f && selP <= 0.001f) return@onDrawWithContent
+
+        val isPartial = progress.activeSelectionKind == BookCardSelectionState.Partial
+
+        if (selP > 0.001f) {
+            val selAlpha = selP.coerceIn(0f, 1f)
+            if (showScrim) {
+                val scrimAlpha = (if (isPartial) 0.08f else 0.14f) * selAlpha
+                drawOutline(outline = outline, color = colors.primary.copy(alpha = scrimAlpha))
             }
-    ) {
-        val isPartial = lastActiveState == BookCardSelectionState.Partial
-        Icon(
-            imageVector = if (isPartial) AperireIcons.Remove else AperireIcons.Check,
-            contentDescription = null,
-            tint = if (isPartial) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onPrimary
-            },
-            modifier = Modifier
-                .size(16.dp)
-                .graphicsLayer {
-                    val progress = iconProgressState.value.coerceIn(0f, 1f)
-                    alpha = progress
-                    val scale = 0.5f + 0.5f * progress
-                    scaleX = scale
-                    scaleY = scale
+            val borderAlpha = (if (isPartial) 0.7f else 1f) * selAlpha
+            drawOutline(
+                outline = outline,
+                color = colors.primary.copy(alpha = borderAlpha),
+                style = if (isPartial) partialBorderStroke else selectedBorderStroke,
+            )
+        }
+
+        if (modeP > 0.001f) {
+            val clampedMode = modeP.coerceIn(0f, 1f)
+            val clampedSel = selP.coerceIn(0f, 1f)
+            val badgeScale = 0.55f + 0.45f * modeP
+            val activeBg = if (isPartial) colors.primaryContainer else colors.primary
+            val bgColor = lerp(unselectedBg, activeBg, clampedSel)
+            val borderColor = lerp(unselectedBorder, colors.primary, clampedSel)
+
+            withTransform({
+                scale(scaleX = badgeScale, scaleY = badgeScale, pivot = badgeCenter)
+            }) {
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.14f * clampedMode),
+                    radius = badgeRadiusPx + 0.5f,
+                    center = Offset(badgeCenter.x, badgeCenter.y + badgeShadowOffsetY),
+                )
+                drawCircle(
+                    color = bgColor.copy(alpha = bgColor.alpha * clampedMode),
+                    radius = badgeRadiusPx,
+                    center = badgeCenter,
+                )
+                drawCircle(
+                    color = borderColor.copy(alpha = borderColor.alpha * clampedMode),
+                    radius = badgeRadiusPx - badgeBorderWidthPx * 0.5f,
+                    center = badgeCenter,
+                    style = badgeBorderStroke,
+                )
+                if (clampedSel > 0.001f) {
+                    val iconScale = 0.5f + 0.5f * clampedSel
+                    val iconTint = (if (isPartial) colors.onPrimaryContainer else colors.onPrimary)
+                        .copy(alpha = clampedSel * clampedMode)
+                    withTransform({
+                        scale(scaleX = iconScale, scaleY = iconScale, pivot = badgeCenter)
+                    }) {
+                        if (isPartial) {
+                            drawLine(
+                                color = iconTint,
+                                start = Offset(badgeCenter.x - partialHalfWidthPx, badgeCenter.y),
+                                end = Offset(badgeCenter.x + partialHalfWidthPx, badgeCenter.y),
+                                strokeWidth = iconStroke.width,
+                                cap = StrokeCap.Round,
+                            )
+                        } else {
+                            drawPath(
+                                path = checkPath,
+                                color = iconTint,
+                                style = iconStroke,
+                            )
+                        }
+                    }
                 }
-        )
+            }
+        }
     }
 }
 
