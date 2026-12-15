@@ -1017,6 +1017,10 @@ class ReaderViewModel(
 
     fun updateTtsSpeechRate(rate: Float) { ttsController?.updateSpeechRate(rate) }
 
+    fun updateTtsPitch(pitch: Float) { ttsController?.updatePitch(pitch) }
+
+    fun setTtsAutoFollow(enabled: Boolean) { ttsController?.setAutoFollow(enabled) }
+
     fun selectTtsEngine(engineId: String) { ttsController?.selectEngine(engineId) }
 
     fun selectTtsVoice(voiceId: String) { ttsController?.selectVoice(voiceId) }

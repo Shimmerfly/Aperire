@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -211,59 +209,4 @@ internal fun ChromeValueSlider(
         ),
         modifier = modifier
     )
-}
-
-@Composable
-internal fun ChromeStepperSliderRow(
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
-    onValueChangeFinished: (Float) -> Unit,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
-    canDecrease: Boolean,
-    canIncrease: Boolean,
-    decreaseContentDescription: String,
-    increaseContentDescription: String,
-    modifier: Modifier = Modifier,
-    buttonSize: Dp = 36.dp,
-    valueMapper: (Float) -> Float = { it }
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        IconButton(
-            onClick = onDecrease,
-            enabled = canDecrease,
-            modifier = Modifier.size(buttonSize)
-        ) {
-            Icon(
-                imageVector = AperireIcons.Remove,
-                contentDescription = decreaseContentDescription,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        ChromeValueSlider(
-            value = value,
-            valueRange = valueRange,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            valueMapper = valueMapper,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        IconButton(
-            onClick = onIncrease,
-            enabled = canIncrease,
-            modifier = Modifier.size(buttonSize)
-        ) {
-            Icon(
-                imageVector = AperireIcons.Add,
-                contentDescription = increaseContentDescription,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
 }

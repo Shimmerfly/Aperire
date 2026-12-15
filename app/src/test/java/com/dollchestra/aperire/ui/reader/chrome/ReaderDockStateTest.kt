@@ -554,10 +554,26 @@ class ReaderDockStateTest {
         mode = mode.reduce(ChromeEvent.SelectDockPanel(ReaderDockPanel.MoreActions))
         assertEquals(ReaderDockPanel.MoreActions, (mode as ReaderChromeMode.Controls).activePanel)
 
-        mode = mode.reduce(ChromeEvent.SelectDockPanel(ReaderDockPanel.ActionConfig(ReaderDockAction.AutoTurn)))
+        mode = mode.reduce(ChromeEvent.SelectDockPanel(ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud)))
         assertEquals(
-            ReaderDockPanel.ActionConfig(ReaderDockAction.AutoTurn),
+            ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud),
             (mode as ReaderChromeMode.Controls).activePanel
+        )
+
+        mode = mode.reduce(ChromeEvent.OpenTtsSettings)
+        assertEquals(ReaderChromeMode.Modal.TtsSettings, mode)
+
+        mode = mode.reduce(ChromeEvent.DismissModal)
+        assertEquals(
+            ReaderChromeMode.Controls(ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud)),
+            mode
+        )
+
+        mode = mode.reduce(ChromeEvent.OpenTtsSettings)
+        mode = mode.reduce(ChromeEvent.HandleBack)
+        assertEquals(
+            ReaderChromeMode.Controls(ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud)),
+            mode
         )
 
         mode = mode.reduce(ChromeEvent.HandleBack)

@@ -23,10 +23,6 @@
     <string name="reader_brightness_follow_system">System</string>
     <string name="reader_brightness_auto">Auto</string>
     <string name="reader_brightness_percent">%1$d%%</string>
-    <string name="reader_auto_turn_start">Start</string>
-    <string name="reader_auto_turn_stop">Stop</string>
-    <string name="reader_auto_turn_decrease_interval">Decrease interval</string>
-    <string name="reader_auto_turn_increase_interval">Increase interval</string>
     <string name="reader_no_illustrations">No illustrations in this book</string>
     <string name="reader_empty_book">No readable chapters</string>
     <string name="reader_book_not_found">Book not found</string>
@@ -517,9 +513,14 @@
     <string name="reader_tts_prev_sentence">Previous sentence</string>
     <string name="reader_tts_next_sentence">Next sentence</string>
     <string name="reader_tts_auto_follow">Follow speech</string>
+    <string name="reader_tts_auto_follow_desc">Turn pages automatically to follow speech</string>
+    <string name="reader_tts_options">Read aloud options</string>
+    <string name="reader_tts_section_playback">Playback</string>
+    <string name="reader_tts_section_voice">Voice</string>
+    <string name="reader_tts_speed">Speed</string>
     <string name="reader_tts_speed_val">%1$sx</string>
-    <string name="reader_tts_decrease_speed">Decrease speed</string>
-    <string name="reader_tts_increase_speed">Increase speed</string>
+    <string name="reader_tts_pitch">Pitch</string>
+    <string name="reader_tts_pitch_val">%1$sx</string>
     <string name="reader_tts_sleep_timer">Sleep timer</string>
     <string name="reader_tts_timer_off">Off</string>
     <string name="reader_tts_timer_minutes">%1$d min</string>

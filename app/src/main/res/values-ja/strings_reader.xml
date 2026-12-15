@@ -23,10 +23,6 @@
     <string name="reader_brightness_follow_system">システム連動</string>
     <string name="reader_brightness_auto">自動</string>
     <string name="reader_brightness_percent">%1$d%%</string>
-    <string name="reader_auto_turn_start">開始</string>
-    <string name="reader_auto_turn_stop">停止</string>
-    <string name="reader_auto_turn_decrease_interval">間隔を短くする</string>
-    <string name="reader_auto_turn_increase_interval">間隔を長くする</string>
     <string name="reader_no_illustrations">この本には挿絵がありません</string>
     <string name="reader_empty_book">この本には読める章がありません</string>
     <string name="reader_book_not_found">書籍が見つかりません</string>
@@ -506,9 +502,14 @@
     <string name="reader_tts_prev_sentence">前の文</string>
     <string name="reader_tts_next_sentence">次の文</string>
     <string name="reader_tts_auto_follow">読み上げに追従</string>
+    <string name="reader_tts_auto_follow_desc">読み上げに合わせて自動でページ送り</string>
+    <string name="reader_tts_options">読み上げオプション</string>
+    <string name="reader_tts_section_playback">再生</string>
+    <string name="reader_tts_section_voice">音声</string>
+    <string name="reader_tts_speed">速度</string>
     <string name="reader_tts_speed_val">%1$sx</string>
-    <string name="reader_tts_decrease_speed">速度を下げる</string>
-    <string name="reader_tts_increase_speed">速度を上げる</string>
+    <string name="reader_tts_pitch">声の高さ</string>
+    <string name="reader_tts_pitch_val">%1$sx</string>
     <string name="reader_tts_sleep_timer">スリープタイマー</string>
     <string name="reader_tts_timer_off">オフ</string>
     <string name="reader_tts_timer_minutes">%1$d 分</string>

@@ -23,10 +23,6 @@
     <string name="reader_brightness_follow_system">跟随系统</string>
     <string name="reader_brightness_auto">自动</string>
     <string name="reader_brightness_percent">%1$d%%</string>
-    <string name="reader_auto_turn_start">开始</string>
-    <string name="reader_auto_turn_stop">停止</string>
-    <string name="reader_auto_turn_decrease_interval">缩短间隔</string>
-    <string name="reader_auto_turn_increase_interval">延长间隔</string>
     <string name="reader_no_illustrations">本书暂无插图</string>
     <string name="reader_empty_book">本书暂无可读章节</string>
     <string name="reader_book_not_found">书籍不存在</string>
@@ -506,9 +502,14 @@
     <string name="reader_tts_prev_sentence">上一句</string>
     <string name="reader_tts_next_sentence">下一句</string>
     <string name="reader_tts_auto_follow">跟随定位</string>
+    <string name="reader_tts_auto_follow_desc">随朗读进度自动翻页定位</string>
+    <string name="reader_tts_options">朗读选项</string>
+    <string name="reader_tts_section_playback">播放</string>
+    <string name="reader_tts_section_voice">语音</string>
+    <string name="reader_tts_speed">语速</string>
     <string name="reader_tts_speed_val">%1$sx</string>
-    <string name="reader_tts_decrease_speed">减慢语速</string>
-    <string name="reader_tts_increase_speed">加快语速</string>
+    <string name="reader_tts_pitch">音调</string>
+    <string name="reader_tts_pitch_val">%1$sx</string>
     <string name="reader_tts_sleep_timer">定时关闭</string>
     <string name="reader_tts_timer_off">关闭</string>
     <string name="reader_tts_timer_minutes">%1$d 分钟</string>

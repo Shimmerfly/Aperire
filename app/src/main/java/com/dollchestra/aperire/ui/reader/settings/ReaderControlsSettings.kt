@@ -498,25 +498,23 @@ internal fun ControlsSettingsContent(
                         )
                     }
 
-                    if (autoTurnEnabled) {
-                        item(key = "autoTurnInterval") {
-                            val autoTurnIntervalSeconds = rememberSetting(settingsProvider) { it.autoTurnIntervalSeconds }
-                            SegmentedSliderItem(
-                                title = stringResource(R.string.reader_settings_auto_turn_interval),
-                                valueBadgeText = stringResource(
-                                    R.string.reader_settings_auto_turn_interval_val,
-                                    autoTurnIntervalSeconds
-                                ),
-                                value = autoTurnIntervalSeconds.toFloat(),
-                                onValueChange = { onAction(ControlsAction.SetAutoTurnIntervalSeconds(it.toInt())) },
-                                onValueChangeFinished = { onAction(ControlsAction.CommitControlsChanges) },
-                                valueRange = ControlsDefaults.AutoTurnIntervalRange,
-                                step = ControlsDefaults.AutoTurnIntervalStep,
-                                defaultValue = ReadingSettings.DEFAULT.autoTurnIntervalSeconds.toFloat(),
-                                minLabel = stringResource(R.string.reader_settings_auto_turn_interval_min),
-                                maxLabel = stringResource(R.string.reader_settings_auto_turn_interval_max)
-                            )
-                        }
+                    item(key = "autoTurnInterval") {
+                        val autoTurnIntervalSeconds = rememberSetting(settingsProvider) { it.autoTurnIntervalSeconds }
+                        SegmentedSliderItem(
+                            title = stringResource(R.string.reader_settings_auto_turn_interval),
+                            valueBadgeText = stringResource(
+                                R.string.reader_settings_auto_turn_interval_val,
+                                autoTurnIntervalSeconds
+                            ),
+                            value = autoTurnIntervalSeconds.toFloat(),
+                            onValueChange = { onAction(ControlsAction.SetAutoTurnIntervalSeconds(it.toInt())) },
+                            onValueChangeFinished = { onAction(ControlsAction.CommitControlsChanges) },
+                            valueRange = ControlsDefaults.AutoTurnIntervalRange,
+                            step = ControlsDefaults.AutoTurnIntervalStep,
+                            defaultValue = ReadingSettings.DEFAULT.autoTurnIntervalSeconds.toFloat(),
+                            minLabel = stringResource(R.string.reader_settings_auto_turn_interval_min),
+                            maxLabel = stringResource(R.string.reader_settings_auto_turn_interval_max)
+                        )
                     }
 
                     item(key = "doubleTapAction") {
