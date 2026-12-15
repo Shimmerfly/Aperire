@@ -88,10 +88,12 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           RUN_ALL="false"
           BASE_SHA=""
+          DIFF_RANGE=""
           CHANGED_FILES=""
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -99,7 +101,8 @@ jobs:
             if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
               RUN_ALL="true"
             else
-              CHANGED_FILES="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
+              DIFF_RANGE="${BASE_SHA}...${HEAD_SHA}"
+              CHANGED_FILES="$(git diff --name-only "$DIFF_RANGE")"
             fi
           else
             # Diff from the last successful push run so cancelled/failed runs never leave untested gaps.
@@ -114,7 +117,8 @@ jobs:
               && git cat-file -e "${LAST_SUCCESS_SHA}^{commit}" 2>/dev/null \
               && git merge-base --is-ancestor "$LAST_SUCCESS_SHA" "$HEAD_SHA" 2>/dev/null; then
               BASE_SHA="$LAST_SUCCESS_SHA"
-              CHANGED_FILES="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"
+              DIFF_RANGE="${BASE_SHA}..${HEAD_SHA}"
+              CHANGED_FILES="$(git diff --name-only "$DIFF_RANGE")"
             else
               RUN_ALL="true"
             fi
@@ -126,9 +130,13 @@ jobs:
           ANDROID_RELEASE="false"
 
           SKIP_RELEASE_BUMP="false"
-          if [ "$EVENT_NAME" = "push" ] && [ "$RUN_ALL" = "false" ] && [ -n "$CHANGED_FILES" ]; then
-            HEAD_SUBJECT="$(git log -1 --format=%s "$HEAD_SHA" 2>/dev/null || true)"
-            if printf '%s' "$HEAD_SUBJECT" | grep -Eq '^chore\(main\): release [0-9]'; then
+          if [ "$RUN_ALL" = "false" ] && [ -n "$DIFF_RANGE" ] && [ -n "$CHANGED_FILES" ]; then
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              RELEASE_SUBJECT="$PR_TITLE"
+            else
+              RELEASE_SUBJECT="$(git log -1 --format=%s "$HEAD_SHA" 2>/dev/null || true)"
+            fi
+            if printf '%s' "$RELEASE_SUBJECT" | grep -Eq '^chore\(main\): release [0-9]'; then
               ONLY_RELEASE_FILES="true"
               while IFS= read -r file; do
                 [ -z "$file" ] && continue
@@ -139,12 +147,12 @@ jobs:
               done <<< "$CHANGED_FILES"
 
               if [ "$ONLY_RELEASE_FILES" = "true" ]; then
-                NON_VERSION_DIFF="$(git diff -U0 "${BASE_SHA}..${HEAD_SHA}" -- app/build.gradle.kts \
+                NON_VERSION_DIFF="$(git diff -U0 "$DIFF_RANGE" -- app/build.gradle.kts \
                   | grep -E '^[+-][^+-]' \
-                  | grep -Ev 'x-release-please-version' || true)"
+                  | grep -Ev '^[+-][[:space:]]*\?: "[0-9]+\.[0-9]+\.[0-9]+" // x-release-please-version$' || true)"
                 if [ -z "$NON_VERSION_DIFF" ]; then
                   SKIP_RELEASE_BUMP="true"
-                  echo "Release Please version-bump commit detected (${HEAD_SUBJECT}); skipping duplicate CI (verified by Release workflow)."
+                  echo "Release Please version-bump detected (${EVENT_NAME}: ${RELEASE_SUBJECT}); skipping duplicate heavy CI."
                 fi
               fi
             fi
