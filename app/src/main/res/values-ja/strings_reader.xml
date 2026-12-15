@@ -356,7 +356,7 @@
     <string name="reader_settings_tap_zone_mixed_actions">混在</string>
 
     <!-- キー操作と触覚フィードバック (Key Controls & Haptics) -->
-    <string name="reader_settings_section_general_controls">キーとフィードバック</string>
+    <string name="reader_settings_section_general_controls">ハードウェアとフィードバック</string>
     <string name="reader_settings_volume_turn">音量キーでページめくり</string>
     <string name="reader_settings_volume_turn_desc">端末の音量キーでページをめくります</string>
     <string name="reader_settings_reverse_volume_keys">音量キーを反転</string>

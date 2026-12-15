@@ -281,7 +281,7 @@
     <string name="reader_settings_scroll_guide_line_desc">Dim previously read text left on screen after tap-scrolling</string>
     <string name="reader_settings_edge_fade_mask">Edge fade</string>
     <string name="reader_settings_edge_fade_mask_desc">Softly fade page edges while scrolling</string>
-    <string name="reader_settings_damped_pull_sensitivity">Chapter pull sensitivity</string>
+    <string name="reader_settings_damped_pull_sensitivity">Pull gesture sensitivity</string>
     <string name="reader_settings_damped_pull_low">Low</string>
     <string name="reader_settings_damped_pull_medium">Medium</string>
     <string name="reader_settings_damped_pull_high">High</string>
@@ -360,7 +360,7 @@
     <string name="reader_settings_tap_zone_mixed_actions">Mixed</string>
 
     <!-- Key Controls & Haptics -->
-    <string name="reader_settings_section_general_controls">Keys &amp; feedback</string>
+    <string name="reader_settings_section_general_controls">Hardware &amp; feedback</string>
     <string name="reader_settings_volume_turn">Turn pages with volume keys</string>
     <string name="reader_settings_volume_turn_desc">Use volume keys to turn pages</string>
     <string name="reader_settings_reverse_volume_keys">Reverse volume keys</string>

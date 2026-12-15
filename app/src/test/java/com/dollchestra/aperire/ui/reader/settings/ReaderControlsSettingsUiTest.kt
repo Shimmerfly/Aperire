@@ -9,14 +9,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
+import com.dollchestra.aperire.domain.reader.DampedPullSensitivity
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.PageTurnAnimation
 import com.dollchestra.aperire.domain.reader.PagedColumnMode
@@ -267,5 +270,63 @@ class ReaderControlsSettingsUiTest {
 
         composeRule.onNodeWithText(saveLabel).performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(List(9) { ReaderTapAction.NextPage }, savedActions)
+    }
+
+    @Test
+    fun gesturesAndHardwareSections_displayDropdownSensitivityAndExpandVolumeKeys() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var settings by mutableStateOf(
+            ReadingSettings(
+                pageMode = PageMode.Scroll,
+                tapSidesToTurn = false,
+                dampedPullSensitivity = DampedPullSensitivity.Medium,
+                volumeKeyTurn = false,
+            )
+        )
+        val actions = mutableListOf<ControlsAction>()
+
+        composeRule.setContent {
+            AperireTheme {
+                ControlsSettingsContent(
+                    settingsProvider = { settings },
+                    onAction = { action ->
+                        actions.add(action)
+                        when (action) {
+                            is ControlsAction.SelectDampedPullSensitivity ->
+                                settings = settings.copy(dampedPullSensitivity = action.sensitivity)
+                            is ControlsAction.ToggleVolumeKeyTurn ->
+                                settings = settings.copy(volumeKeyTurn = action.enabled)
+                            else -> Unit
+                        }
+                    },
+                )
+            }
+        }
+
+        val list = composeRule.onNode(hasScrollToNodeAction())
+        val pullSensitivityTitle = context.getString(R.string.reader_settings_damped_pull_sensitivity)
+        val highLabel = context.getString(R.string.reader_settings_damped_pull_high)
+        val pullToSwitchBookTitle = context.getString(R.string.reader_settings_pull_to_switch_book)
+        val volumeTurnTitle = context.getString(R.string.reader_settings_volume_turn)
+        val reverseVolumeTitle = context.getString(R.string.reader_settings_reverse_volume_keys)
+        val keepScreenOnTitle = context.getString(R.string.reader_settings_keep_screen_on)
+
+        list.performScrollToNode(hasText(pullSensitivityTitle))
+        composeRule.onNodeWithText(pullSensitivityTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(pullSensitivityTitle).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(highLabel).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(DampedPullSensitivity.High, settings.dampedPullSensitivity)
+
+        list.performScrollToNode(hasText(pullToSwitchBookTitle))
+        composeRule.onNodeWithText(pullToSwitchBookTitle).assertIsDisplayed()
+
+        list.performScrollToNode(hasText(volumeTurnTitle))
+        composeRule.onNodeWithText(volumeTurnTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(reverseVolumeTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(volumeTurnTitle).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(reverseVolumeTitle).assertIsDisplayed()
+
+        list.performScrollToNode(hasText(keepScreenOnTitle))
+        composeRule.onNodeWithText(keepScreenOnTitle).assertIsDisplayed()
     }
 }

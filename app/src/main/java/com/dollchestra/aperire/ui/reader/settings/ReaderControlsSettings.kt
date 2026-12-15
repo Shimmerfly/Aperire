@@ -131,9 +131,6 @@ private object ControlsDefaults {
     val ScrollStepFractionRange = ReadingSettings.MIN_SCROLL_STEP_FRACTION..ReadingSettings.MAX_SCROLL_STEP_FRACTION
     const val ScrollStepFractionStep = 0.05f
 
-    val SensitivityRange = 0f..(DampedPullSensitivity.entries.size - 1).toFloat()
-    const val SensitivityStep = 1f
-
     const val GridMinBound = 0.12f
     const val GridMaxBound = 0.88f
     const val GridMinGap = 0.15f
@@ -501,56 +498,21 @@ internal fun ControlsSettingsContent(
                             }
                         )
                     }
-                }
-            }
-
-            // --- 硬件与常规控制 ---
-            section(
-                keyPrefix = "hardware",
-                titleRes = R.string.reader_settings_section_general_controls
-            ) {
-                segmentedGroup(key = "items") {
-                    item(key = "volumeTurn") {
-                        SegmentedSwitchItem(
-                            title = stringResource(R.string.reader_settings_volume_turn),
-                            subtitle = stringResource(R.string.reader_settings_volume_turn_desc),
-                            checked = volumeKeyTurn,
-                            onCheckedChange = { onAction(ControlsAction.ToggleVolumeKeyTurn(it)) }
-                        )
-                    }
-
-                    if (volumeKeyTurn) {
-                        item(key = "reverseVolumeKeys") {
-                            val reverseVolumeKeys = rememberSetting(settingsProvider) { it.reverseVolumeKeys }
-                            SegmentedSwitchItem(
-                                title = stringResource(R.string.reader_settings_reverse_volume_keys),
-                                subtitle = stringResource(R.string.reader_settings_reverse_volume_keys_desc),
-                                checked = reverseVolumeKeys,
-                                onCheckedChange = { onAction(ControlsAction.ToggleReverseVolumeKeys(it)) }
-                            )
-                        }
-                    }
 
                     item(key = "dampedPullSensitivity") {
                         val sensitivity = rememberSetting(settingsProvider) { it.dampedPullSensitivity }
-                        val sensitivityOptions = DampedPullSensitivity.entries
-                        SegmentedSliderItem(
+                        SegmentedDropdownItem(
                             title = stringResource(R.string.reader_settings_damped_pull_sensitivity),
-                            valueBadgeText = when (sensitivity) {
-                                DampedPullSensitivity.Low -> stringResource(R.string.reader_settings_damped_pull_low)
-                                DampedPullSensitivity.Medium -> stringResource(R.string.reader_settings_damped_pull_medium)
-                                DampedPullSensitivity.High -> stringResource(R.string.reader_settings_damped_pull_high)
-                            },
-                            value = sensitivity.ordinal.toFloat(),
-                            onValueChange = {
-                                onAction(ControlsAction.SelectDampedPullSensitivity(sensitivityOptions[it.toInt().coerceIn(0, sensitivityOptions.lastIndex)]))
-                            },
-                            onValueChangeFinished = { onAction(ControlsAction.CommitControlsChanges) },
-                            valueRange = ControlsDefaults.SensitivityRange,
-                            step = ControlsDefaults.SensitivityStep,
-                            defaultValue = ReadingSettings.DEFAULT.dampedPullSensitivity.ordinal.toFloat(),
-                            minLabel = stringResource(R.string.reader_settings_damped_pull_low),
-                            maxLabel = stringResource(R.string.reader_settings_damped_pull_high)
+                            selectedValue = sensitivity,
+                            options = DampedPullSensitivity.entries,
+                            onOptionSelected = { onAction(ControlsAction.SelectDampedPullSensitivity(it)) },
+                            labelProvider = { level ->
+                                when (level) {
+                                    DampedPullSensitivity.Low -> stringResource(R.string.reader_settings_damped_pull_low)
+                                    DampedPullSensitivity.Medium -> stringResource(R.string.reader_settings_damped_pull_medium)
+                                    DampedPullSensitivity.High -> stringResource(R.string.reader_settings_damped_pull_high)
+                                }
+                            }
                         )
                     }
 
@@ -563,7 +525,38 @@ internal fun ControlsSettingsContent(
                             onCheckedChange = { onAction(ControlsAction.TogglePullToSwitchBook(it)) }
                         )
                     }
+                }
+            }
 
+            // --- 硬件与反馈 ---
+            section(
+                keyPrefix = "hardware",
+                titleRes = R.string.reader_settings_section_general_controls
+            ) {
+                block(key = "volume_keys", fadeDuringSliderPeek = false) {
+                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        item(key = "volumeTurn") {
+                            SegmentedSwitchItem(
+                                title = stringResource(R.string.reader_settings_volume_turn),
+                                subtitle = stringResource(R.string.reader_settings_volume_turn_desc),
+                                checked = volumeKeyTurn,
+                                onCheckedChange = { onAction(ControlsAction.ToggleVolumeKeyTurn(it)) }
+                            )
+                        }
+
+                        item(key = "reverseVolumeKeys", visible = volumeKeyTurn) {
+                            val reverseVolumeKeys = rememberSetting(settingsProvider) { it.reverseVolumeKeys }
+                            SegmentedSwitchItem(
+                                title = stringResource(R.string.reader_settings_reverse_volume_keys),
+                                subtitle = stringResource(R.string.reader_settings_reverse_volume_keys_desc),
+                                checked = reverseVolumeKeys,
+                                onCheckedChange = { onAction(ControlsAction.ToggleReverseVolumeKeys(it)) }
+                            )
+                        }
+                    }
+                }
+
+                segmentedGroup(key = "haptics") {
                     item(key = "haptic") {
                         val hapticFeedback = rememberSetting(settingsProvider) { it.hapticFeedback }
                         SegmentedSwitchItem(
@@ -583,7 +576,9 @@ internal fun ControlsSettingsContent(
                             onCheckedChange = { onAction(ControlsAction.ToggleBoundaryHapticFeedback(it)) }
                         )
                     }
+                }
 
+                segmentedGroup(key = "display") {
                     item(key = "keepScreenOn") {
                         val keepScreenOn = rememberSetting(settingsProvider) { it.keepScreenOn }
                         SegmentedSwitchItem(

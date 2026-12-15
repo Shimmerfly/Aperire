@@ -951,21 +951,15 @@ class ReadingSettingsStore(context: Context) {
         }
     }
 
-    suspend fun updateControlsSliderSettings(
-        sensitivity: DampedPullSensitivity,
-        scrollStepFraction: Float
-    ) {
+    suspend fun updateDampedPullSensitivity(sensitivity: DampedPullSensitivity) =
+        updateKey(Keys.DAMPED_PULL_SENSITIVITY, sensitivity.name)
+
+    suspend fun updateScrollStepFraction(scrollStepFraction: Float) {
         val clampedFraction = scrollStepFraction.coerceIn(
             ReadingSettings.MIN_SCROLL_STEP_FRACTION,
             ReadingSettings.MAX_SCROLL_STEP_FRACTION
         )
-        context.readingDataStore.edit { preferences ->
-            if (preferences[Keys.DAMPED_PULL_SENSITIVITY] == sensitivity.name &&
-                preferences[Keys.SCROLL_STEP_FRACTION] == clampedFraction
-            ) return@edit
-            preferences[Keys.DAMPED_PULL_SENSITIVITY] = sensitivity.name
-            preferences[Keys.SCROLL_STEP_FRACTION] = clampedFraction
-        }
+        updateKey(Keys.SCROLL_STEP_FRACTION, clampedFraction)
     }
 
     suspend fun updateStatusBarSliderSettings(

@@ -278,7 +278,7 @@
     <string name="reader_settings_scroll_guide_line_desc">点击翻屏后淡化屏幕上保留的已读内容，滑动时自动恢复</string>
     <string name="reader_settings_edge_fade_mask">边缘渐隐</string>
     <string name="reader_settings_edge_fade_mask_desc">滚动时淡化页面边缘</string>
-    <string name="reader_settings_damped_pull_sensitivity">拉动切章灵敏度</string>
+    <string name="reader_settings_damped_pull_sensitivity">边界拉动灵敏度</string>
     <string name="reader_settings_damped_pull_low">低</string>
     <string name="reader_settings_damped_pull_medium">中</string>
     <string name="reader_settings_damped_pull_high">高</string>
@@ -356,7 +356,7 @@
     <string name="reader_settings_tap_zone_mixed_actions">混合</string>
 
     <!-- 按键与触觉反馈 (Key Controls & Haptics) -->
-    <string name="reader_settings_section_general_controls">按键与反馈</string>
+    <string name="reader_settings_section_general_controls">硬件与反馈</string>
     <string name="reader_settings_volume_turn">音量键翻页</string>
     <string name="reader_settings_volume_turn_desc">使用音量键上下翻页</string>
     <string name="reader_settings_reverse_volume_keys">反转音量键</string>

@@ -351,7 +351,6 @@ class ReaderSettingsViewModel internal constructor(
 
                 if (hasPendingControlsCommit) {
                     merged = merged.copy(
-                        dampedPullSensitivity = current.dampedPullSensitivity,
                         scrollStepFraction = current.scrollStepFraction
                     )
                 }
@@ -406,10 +405,7 @@ class ReaderSettingsViewModel internal constructor(
                 wordSpacingSp = current.wordSpacingSp,
                 indentChars = current.indentChars
             )
-            SliderCommitGroup.Controls -> settingsStore.updateControlsSliderSettings(
-                sensitivity = current.dampedPullSensitivity,
-                scrollStepFraction = current.scrollStepFraction
-            )
+            SliderCommitGroup.Controls -> settingsStore.updateScrollStepFraction(current.scrollStepFraction)
             SliderCommitGroup.Theme -> settingsStore.updateEyeCareWarmth(current.eyeCareWarmth)
             SliderCommitGroup.Margins -> settingsStore.updateAllPageMargins(
                 top = current.pagePaddingTopDp,
@@ -525,7 +521,10 @@ class ReaderSettingsViewModel internal constructor(
                 transform = { copy(pageMode = action.mode) },
                 persist = { updatePageMode(action.mode) }
             )
-            is ControlsAction.SelectDampedPullSensitivity -> updateSlider(SliderCommitGroup.Controls) { copy(dampedPullSensitivity = action.sensitivity) }
+            is ControlsAction.SelectDampedPullSensitivity -> updateAndPersist(
+                transform = { copy(dampedPullSensitivity = action.sensitivity) },
+                persist = { updateDampedPullSensitivity(action.sensitivity) }
+            )
             is ControlsAction.SelectPageTurnAnimation -> updateAndPersist(
                 transform = { copy(pageTurnAnimation = action.animation) },
                 persist = { updatePageTurnAnimation(action.animation) }

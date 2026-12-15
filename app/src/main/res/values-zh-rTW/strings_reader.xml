@@ -278,7 +278,7 @@
     <string name="reader_settings_scroll_guide_line_desc">點按捲頁後淡化畫面上保留的已讀內容，滑動時自動恢復</string>
     <string name="reader_settings_edge_fade_mask">邊緣漸隱</string>
     <string name="reader_settings_edge_fade_mask_desc">捲動時柔化淡出頁面邊緣</string>
-    <string name="reader_settings_damped_pull_sensitivity">拉動換章靈敏度</string>
+    <string name="reader_settings_damped_pull_sensitivity">邊界拉動靈敏度</string>
     <string name="reader_settings_damped_pull_low">低</string>
     <string name="reader_settings_damped_pull_medium">中</string>
     <string name="reader_settings_damped_pull_high">高</string>
@@ -356,7 +356,7 @@
     <string name="reader_settings_tap_zone_mixed_actions">混合</string>
 
     <!-- 按鍵與觸覺回饋 (Key Controls & Haptics) -->
-    <string name="reader_settings_section_general_controls">按鍵與回饋</string>
+    <string name="reader_settings_section_general_controls">硬體與回饋</string>
     <string name="reader_settings_volume_turn">音量鍵翻頁</string>
     <string name="reader_settings_volume_turn_desc">使用音量鍵上下翻頁</string>
     <string name="reader_settings_reverse_volume_keys">反轉音量鍵</string>
