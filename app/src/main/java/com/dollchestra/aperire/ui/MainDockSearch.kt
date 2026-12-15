@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.discover.ActiveFilterChipSummary
@@ -573,7 +575,13 @@ private fun DockTrailingIconButton(
         modifier = Modifier
             .size(TRAILING_ACTION_BUTTON_SIZE)
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClickLabel = contentDescription, onClick = onClick),
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = rememberPressStateIndication(color = tint, shape = CircleShape),
+                onClickLabel = contentDescription,
+                onClick = onClick,
+            ),
     ) {
         Icon(
             imageVector = icon,

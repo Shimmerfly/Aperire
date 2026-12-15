@@ -6,11 +6,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
@@ -78,6 +82,7 @@ class MainScreenContentUiTest {
 
         composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(searchLabel).assertIsDisplayed()
+        val collapsedBounds = composeRule.onNodeWithContentDescription(searchLabel).getUnclippedBoundsInRoot()
 
         composeRule.onNodeWithContentDescription(searchLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -86,11 +91,26 @@ class MainScreenContentUiTest {
         composeRule.onNodeWithText("Status").assertIsDisplayed()
         composeRule.onNodeWithText("History").assertIsDisplayed()
         composeRule.onNodeWithText("Author").assertIsDisplayed()
+        val expandedBounds = composeRule.onNodeWithContentDescription(closeLabel).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Dock vertical baseline should remain stable between collapsed and expanded states",
+            abs((collapsedBounds.bottom - expandedBounds.bottom).value) < 1f,
+        )
 
         composeRule.onNodeWithContentDescription(closeLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(searchLabel).assertIsDisplayed()
+        val restoredBounds = composeRule.onNodeWithContentDescription(searchLabel).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Collapsed search button should settle back to its exact origin without residual drift",
+            abs((collapsedBounds.left - restoredBounds.left).value) < 1f &&
+                abs((collapsedBounds.bottom - restoredBounds.bottom).value) < 1f,
+        )
+        assertTrue(
+            "Expanded close hit target should keep full dock height for reliable tap tolerance",
+            expandedBounds.bottom - expandedBounds.top >= 56.dp,
+        )
     }
 }

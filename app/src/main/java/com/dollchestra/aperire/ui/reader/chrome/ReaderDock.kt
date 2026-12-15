@@ -21,7 +21,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,8 +76,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.R
@@ -108,6 +111,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -939,7 +943,15 @@ private fun ActionPanelCard(
         label = "action_tile_active_progress"
     )
     val contentColor = lerpColor(inactivePalette.content, activePalette.content, activeProgressState.value)
-    val clipShape = if (isActive) PillShape else DockTokens.CardShape
+    val cardShape = remember(activeProgressState) {
+        object : Shape {
+            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+                val p = activeProgressState.value
+                val radiusPx = with(density) { lerp(DockTokens.CardCorner.toPx(), size.height / 2f, p) }.coerceAtLeast(0f)
+                return Outline.Rounded(RoundRect(size.toRect(), CornerRadius(radiusPx, radiusPx)))
+            }
+        }
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -962,10 +974,10 @@ private fun ActionPanelCard(
                     )
                 }
             }
-            .clip(clipShape)
+            .clip(cardShape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = rememberPressStateIndication(color = contentColor),
                 enabled = action.enabled,
                 role = Role.Button,
                 onClick = {

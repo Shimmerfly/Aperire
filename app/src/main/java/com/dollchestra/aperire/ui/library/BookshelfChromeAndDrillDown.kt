@@ -52,7 +52,6 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +99,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import kotlin.math.roundToInt
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -563,7 +563,7 @@ internal fun BookshelfSelectionDock(
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = colors.onErrorContainer),
+                                    indication = rememberPressStateIndication(color = colors.onErrorContainer),
                                     role = Role.Button,
                                     onClickLabel = deleteLabel,
                                 ) {
@@ -630,7 +630,7 @@ private fun SelectionDockActionButton(
                 .background(containerColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = tint),
+                    indication = rememberPressStateIndication(color = tint),
                     role = Role.Button,
                     onClickLabel = label,
                 ) {

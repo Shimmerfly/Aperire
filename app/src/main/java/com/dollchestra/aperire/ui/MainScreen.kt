@@ -4,8 +4,9 @@ package com.dollchestra.aperire.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -53,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusManager
@@ -90,8 +90,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -125,6 +125,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveDockTabItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.rememberDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
@@ -175,6 +176,9 @@ private const val DOCK_SELECTION_UNPLACE_THRESHOLD = 0.99f
 private const val DOCK_TABS_FADE_OUT_END = 0.45f
 private const val DOCK_TABS_EXIT_SCALE = 0.88f
 private const val DOCK_TABS_PIVOT_X = 0.25f
+private const val DOCK_TABS_SETTLE_EPSILON = 0.001f
+private const val DOCK_SEARCH_EXPANSION_STIFFNESS = 520f
+private const val DOCK_SEARCH_EXPANSION_VISIBILITY_THRESHOLD = 0.0005f
 private const val DOCK_SEARCH_ICON_FADE_OUT_END = 0.52f
 private const val DOCK_SEARCH_BACK_FADE_IN_START = 0.34f
 private const val DOCK_SEARCH_BACK_INITIAL_SCALE = 0.78f
@@ -203,8 +207,13 @@ private val DOCK_SEARCH_INPUT_SLIDE_DISTANCE = 10.dp
 private val DOCK_SEARCH_LEADING_EXPANDED_WIDTH = 52.dp
 private val DOCK_SEARCH_LEADING_BUTTON_SIZE = 40.dp
 private val DOCK_SEARCH_TRAILING_PADDING = 12.dp
+private val DOCK_SEARCH_EXPANSION_SPEC = spring(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = DOCK_SEARCH_EXPANSION_STIFFNESS,
+    visibilityThreshold = DOCK_SEARCH_EXPANSION_VISIBILITY_THRESHOLD,
+)
 private val DOCK_SEARCH_ACCESSORY_GAP = 3.5.dp
-private val DOCK_SEARCH_ACCESSORY_SLIDE = 10.dp
+private val DOCK_SEARCH_ACCESSORY_SLIDE = 14.dp
 private val DOCK_SEARCH_STRIP_ITEM_SPACING = 8.dp
 private val DOCK_SELECTION_HIDE_SLIDE = 20.dp
 
@@ -1185,10 +1194,6 @@ fun MainFloatingNavBar(
     autoFocusSearchOnOpen: Boolean = true,
     searchBackProgressProvider: () -> Float = { 0f },
 ) {
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(isSearchActive) {
-        if (!isSearchActive) focusManager.clearFocus()
-    }
     val targetExpansion = if (isSearchActive) {
         (1f - searchBackProgressProvider().coerceIn(0f, 1f) * DOCK_SEARCH_BACK_DAMPING).coerceIn(0f, 1f)
     } else {
@@ -1196,7 +1201,8 @@ fun MainFloatingNavBar(
     }
     val expansionState = animateFloatAsState(
         targetValue = targetExpansion,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
+        animationSpec = DOCK_SEARCH_EXPANSION_SPEC,
+        visibilityThreshold = DOCK_SEARCH_EXPANSION_VISIBILITY_THRESHOLD,
         label = "dock_search_expansion",
     )
     val expansionProvider: () -> Float = remember(expansionState) { { expansionState.value } }
@@ -1238,8 +1244,10 @@ fun MainFloatingNavBar(
                     gestureInsets.getBottom(this),
                     imeInsets.getBottom(this),
                 ) + DockMetrics.BottomMargin.roundToPx()
-                val placeable = measurable.measure(constraints.offset(vertical = -bottom))
-                layout(placeable.width, placeable.height + bottom) { placeable.place(0, 0) }
+                // 下游保持恒定高度约束以命中 MeasureCache，键盘升降期间零重测。
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val totalHeight = (placeable.height + bottom).coerceAtMost(constraints.maxHeight)
+                layout(placeable.width, totalHeight) { placeable.place(0, 0) }
             }
             .padding(top = DockMetrics.ContentGap),
     ) { measurables, constraints ->
@@ -1255,16 +1263,29 @@ fun MainFloatingNavBar(
         val gap = DOCK_ITEM_GAP.roundToPx()
         val accessoryGap = DOCK_SEARCH_ACCESSORY_GAP.roundToPx()
         val expansion = expansionProvider()
-        expandedSearchWidthHolder[0] = expandedSearchMaxWidth.coerceAtLeast(dockHeight)
-
         val searchMaxWidth = expandedSearchMaxWidth.coerceAtLeast(dockHeight)
-        val currentSearchWidth = lerp(dockHeight, searchMaxWidth, expansion).coerceIn(dockHeight, searchMaxWidth)
+        expandedSearchWidthHolder[0] = searchMaxWidth
+
         val tabsPlaceable = measurables[SLOT_DOCK_TABS].measure(
             Constraints(maxWidth = dockRowMaxWidth, maxHeight = dockHeight),
         )
+        val collapsedTotalWidth = (tabsPlaceable.width + gap + dockHeight).coerceAtMost(dockRowMaxWidth)
+        val collapsedStartX = leftSafePx + horizontalMarginPx + ((dockRowMaxWidth - collapsedTotalWidth) / 2).coerceAtLeast(0)
+        val collapsedSearchX = (collapsedStartX + tabsPlaceable.width + gap)
+            .coerceAtMost(leftSafePx + horizontalMarginPx + dockRowMaxWidth - dockHeight)
+
+        // 先以浮点计算左右边界再导出宽度并做亚像素平移，消除双取整进位不同步导致的尾段 ±1px 颤动。
+        val searchLeftPx = lerp(collapsedSearchX.toFloat(), expandedSearchStartX.toFloat(), expansion)
+        val searchRightPx = lerp(
+            (collapsedSearchX + dockHeight).toFloat(),
+            (expandedSearchStartX + searchMaxWidth).toFloat(),
+            expansion,
+        )
+        val currentSearchWidth = (searchRightPx - searchLeftPx).roundToInt().coerceIn(dockHeight, searchMaxWidth)
         val searchPlaceable = measurables[SLOT_DOCK_SEARCH].measure(
             Constraints.fixed(currentSearchWidth, dockHeight),
         )
+
         val stripProgress = expansion.progressIn(DOCK_SEARCH_ACCESSORY_FADE_IN_START, 1f)
         val showAccessory = isSearchActive || stripProgress > DOCK_ACCESSORY_VISIBILITY_THRESHOLD
         val accessoryWidth = (expandedSearchMaxWidth + horizontalMarginPx * 2).coerceAtMost(fullWidth)
@@ -1274,18 +1295,19 @@ fun MainFloatingNavBar(
         } else {
             null
         }
+        // 展开与收起动画期固定辅助条槽位高度，避免外层容器高度每帧变化引发重排与底座抖动；进退场交由子层 GPU 平移淡入。
         val accessorySlotHeight = if (accessoryPlaceable != null && accessoryPlaceable.height > 0) {
-            lerp(0, accessoryPlaceable.height + accessoryGap, stripProgress)
+            accessoryPlaceable.height + accessoryGap
         } else {
             0
         }
-
-        val collapsedTotalWidth = (tabsPlaceable.width + gap + dockHeight).coerceAtMost(dockRowMaxWidth)
-        val collapsedStartX = leftSafePx + horizontalMarginPx + ((dockRowMaxWidth - collapsedTotalWidth) / 2).coerceAtLeast(0)
-        val collapsedSearchX = (collapsedStartX + tabsPlaceable.width + gap)
-            .coerceAtMost(leftSafePx + horizontalMarginPx + dockRowMaxWidth - dockHeight)
-        val searchX = lerp(collapsedSearchX, expandedSearchStartX, expansion)
         val totalHeight = dockHeight + accessorySlotHeight
+        val isRtlLayout = layoutDirection == LayoutDirection.Rtl
+        val searchTranslationX = if (isRtlLayout) {
+            (fullWidth - searchPlaceable.width) - searchLeftPx
+        } else {
+            searchLeftPx
+        }
 
         layout(fullWidth, totalHeight) {
             accessoryPlaceable?.placeRelative(accessoryStartX, 0)
@@ -1296,10 +1318,12 @@ fun MainFloatingNavBar(
                     accessorySlotHeight + (dockHeight - tabsPlaceable.height) / 2,
                 )
             }
-            searchPlaceable.placeRelative(
-                searchX,
-                accessorySlotHeight + (dockHeight - searchPlaceable.height) / 2,
-            )
+            searchPlaceable.placeWithLayer(
+                x = 0,
+                y = accessorySlotHeight + (dockHeight - searchPlaceable.height) / 2,
+            ) {
+                translationX = searchTranslationX
+            }
         }
     }
 }
@@ -1319,7 +1343,8 @@ private fun DockTabsPill(
     FloatingDockSurface(
         modifier = Modifier
             .aperireShadowBleedGraphicsLayer(level = AperireShadowLevel.Floating) {
-                val progress = expansionProvider().progressIn(0f, DOCK_TABS_FADE_OUT_END)
+                val rawProgress = expansionProvider().progressIn(0f, DOCK_TABS_FADE_OUT_END)
+                val progress = if (rawProgress < DOCK_TABS_SETTLE_EPSILON) 0f else rawProgress
                 alpha = 1f - progress
                 val scale = lerp(1f, DOCK_TABS_EXIT_SCALE, progress)
                 scaleX = scale
@@ -1392,18 +1417,8 @@ private fun DockSearchPill(
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
-    val haptics = AperireHaptics.current
     val focusRequester = remember { FocusRequester() }
-    val leadingInteractionSource = remember { MutableInteractionSource() }
-    val isLeadingPressed by leadingInteractionSource.collectIsPressedAsState()
-    val leadingPressScaleState = animateFloatAsState(
-        targetValue = if (isLeadingPressed) 0.86f else 1f,
-        animationSpec = MotionTokens.SnappyNoBounceFloat,
-        label = "dock_search_leading_press",
-    )
     val query = searchState.query
-    val searchLabel = stringResource(R.string.nav_search)
-    val closeLabel = stringResource(R.string.search_close)
 
     var isTextFieldFocused by remember { mutableStateOf(false) }
     val focusProgressState = animateFloatAsState(
@@ -1426,9 +1441,6 @@ private fun DockSearchPill(
             focusManager.clearFocus(force = true)
         }
     }
-
-    val searchIconPainter = rememberVectorPainter(AperireIcons.Search)
-    val backIconPainter = rememberVectorPainter(AperireIcons.ArrowBack)
 
     FloatingDockSurface(
         modifier = Modifier.drawWithContent {
@@ -1456,93 +1468,29 @@ private fun DockSearchPill(
     ) {
         Layout(
             content = {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .then(
-                                if (isActive) {
-                                    Modifier.size(DOCK_SEARCH_LEADING_BUTTON_SIZE)
-                                } else {
-                                    Modifier.fillMaxSize()
-                                },
-                            )
-                            .clip(CircleShape)
-                            .clickable(
-                                enabled = isActive || searchState.isEnabled,
-                                interactionSource = leadingInteractionSource,
-                                indication = LocalIndication.current,
-                                onClickLabel = if (isActive) closeLabel else searchLabel,
-                            ) {
-                                haptics.click()
-                                if (isActive) {
-                                    searchState.onClose()
-                                } else {
-                                    searchState.onOpen()
-                                }
-                            },
-                    ) {
-                        Icon(
-                            painter = searchIconPainter,
-                            contentDescription = if (isActive) null else searchLabel,
-                            tint = {
-                                if (searchState.isEnabled) colors.primary
-                                else colors.onSurfaceVariant.copy(alpha = 0.38f)
-                            },
-                            modifier = Modifier
-                                .size(DOCK_SEARCH_ICON_SIZE)
-                                .graphicsLayer {
-                                    val fade = expansionProvider().progressIn(0f, DOCK_SEARCH_ICON_FADE_OUT_END)
-                                    alpha = 1f - fade
-                                    val scale = lerp(1f, DOCK_SEARCH_BACK_INITIAL_SCALE, fade) *
-                                        leadingPressScaleState.value
-                                    scaleX = scale
-                                    scaleY = scale
-                                },
-                        )
-                        Icon(
-                            painter = backIconPainter,
-                            contentDescription = if (isActive) closeLabel else null,
-                            tint = { colors.onSurfaceVariant },
-                            modifier = Modifier
-                                .size(DOCK_SEARCH_BACK_ICON_SIZE)
-                                .graphicsLayer {
-                                    val progress = expansionProvider().progressIn(DOCK_SEARCH_BACK_FADE_IN_START, 1f)
-                                    alpha = progress
-                                    val scale = lerp(DOCK_SEARCH_BACK_INITIAL_SCALE, 1f, progress) *
-                                        leadingPressScaleState.value
-                                    scaleX = scale
-                                    scaleY = scale
-                                    rotationZ = lerp(DOCK_SEARCH_BACK_INITIAL_ROTATION, 0f, progress)
-                                },
-                        )
-                    }
-                }
+                DockSearchLeadingButton(
+                    isActive = isActive,
+                    isEnabled = searchState.isEnabled,
+                    expansionProvider = expansionProvider,
+                    onOpen = searchState.onOpen,
+                    onClose = searchState.onClose,
+                )
 
                 Box(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
                         .clipToBounds()
-                        .graphicsLayer {
-                            val progress = expansionProvider().progressIn(DOCK_SEARCH_INPUT_FADE_IN_START, 1f)
-                            alpha = progress
-                            translationX = -DOCK_SEARCH_INPUT_SLIDE_DISTANCE.toPx() * (1f - progress)
-                        }
                         .then(if (isActive) Modifier else Modifier.clearAndSetSemantics {}),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DOCK_SEARCH_INPUT_SPACING),
                         modifier = Modifier
-                            .layout { measurable, constraints ->
-                                val expandedLeadingPx = DOCK_SEARCH_LEADING_EXPANDED_WIDTH.roundToPx()
-                                val steadyWidth = (expandedWidthPxProvider() - expandedLeadingPx).coerceAtLeast(0)
-                                val placeable = measurable.measure(
-                                    Constraints.fixed(steadyWidth, constraints.maxHeight),
-                                )
-                                layout(constraints.maxWidth, constraints.maxHeight) {
-                                    placeable.placeRelative(0, 0)
-                                }
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val progress = expansionProvider().progressIn(DOCK_SEARCH_INPUT_FADE_IN_START, 1f)
+                                alpha = progress
+                                translationX = -DOCK_SEARCH_INPUT_SLIDE_DISTANCE.toPx() * (1f - progress)
                             }
                             .padding(end = DOCK_SEARCH_TRAILING_PADDING),
                     ) {
@@ -1588,19 +1536,110 @@ private fun DockSearchPill(
             val currentWidth = constraints.maxWidth
             val height = constraints.maxHeight
             val expandedLeadingWidth = DOCK_SEARCH_LEADING_EXPANDED_WIDTH.roundToPx()
-            val leadingWidth = lerp(height, expandedLeadingWidth, expansionProvider())
-            val currentInputWindowWidth = (currentWidth - leadingWidth).coerceAtLeast(0)
+            val expansion = expansionProvider()
+            val steadyInputWidth = (expandedWidthPxProvider() - expandedLeadingWidth).coerceAtLeast(0)
+            val isRtlLayout = layoutDirection == LayoutDirection.Rtl
+            val leadingShiftPx = ((expandedLeadingWidth - height) / 2f) * expansion
 
-            val leadingCap = measurables[SLOT_SEARCH_LEADING].measure(Constraints.fixed(leadingWidth, height))
-            val textInput = measurables[SLOT_SEARCH_INPUT].measure(Constraints.fixed(currentInputWindowWidth, height))
+            val leadingCap = measurables[SLOT_SEARCH_LEADING].measure(Constraints.fixed(height, height))
+            val shouldAttachInput = (isActive || expansion > DOCK_SEARCH_INPUT_FADE_IN_START) && steadyInputWidth > 0
+            val textInput = if (shouldAttachInput) {
+                measurables[SLOT_SEARCH_INPUT].measure(Constraints.fixed(steadyInputWidth, height))
+            } else {
+                null
+            }
 
             layout(currentWidth, height) {
-                leadingCap.placeRelative(0, 0)
-                if (currentInputWindowWidth > 0) {
-                    textInput.placeRelative(leadingWidth, 0)
+                leadingCap.placeWithLayer(
+                    x = if (isRtlLayout) currentWidth - height else 0,
+                    y = 0,
+                ) {
+                    translationX = if (isRtlLayout) -leadingShiftPx else leadingShiftPx
                 }
+                textInput?.placeRelative(expandedLeadingWidth, 0)
             }
         }
+    }
+}
+
+@Composable
+private fun DockSearchLeadingButton(
+    isActive: Boolean,
+    isEnabled: Boolean,
+    expansionProvider: () -> Float,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val haptics = AperireHaptics.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isPressed) 0.86f else 1f,
+        animationSpec = MotionTokens.SnappyNoBounceFloat,
+        label = "dock_search_leading_press",
+    )
+    val searchLabel = stringResource(R.string.nav_search)
+    val closeLabel = stringResource(R.string.search_close)
+    val searchIconPainter = rememberVectorPainter(AperireIcons.Search)
+    val backIconPainter = rememberVectorPainter(AperireIcons.ArrowBack)
+    val pressIndication = rememberPressStateIndication(
+        color = colors.onSurface,
+        shape = CircleShape,
+        overlaySizeProvider = {
+            val collapsedDiameter = minOf(size.width, size.height)
+            val expandedDiameter = DOCK_SEARCH_LEADING_BUTTON_SIZE.toPx()
+            val diameter = lerp(collapsedDiameter, expandedDiameter, expansionProvider())
+            Size(diameter, diameter)
+        },
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                enabled = isActive || isEnabled,
+                interactionSource = interactionSource,
+                indication = pressIndication,
+                onClickLabel = if (isActive) closeLabel else searchLabel,
+            ) {
+                haptics.click()
+                if (isActive) onClose() else onOpen()
+            },
+    ) {
+        Icon(
+            painter = searchIconPainter,
+            contentDescription = if (isActive) null else searchLabel,
+            tint = {
+                if (isEnabled) colors.primary
+                else colors.onSurfaceVariant.copy(alpha = 0.38f)
+            },
+            modifier = Modifier
+                .size(DOCK_SEARCH_ICON_SIZE)
+                .graphicsLayer {
+                    val fade = expansionProvider().progressIn(0f, DOCK_SEARCH_ICON_FADE_OUT_END)
+                    alpha = 1f - fade
+                    val scale = lerp(1f, DOCK_SEARCH_BACK_INITIAL_SCALE, fade) * pressScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                },
+        )
+        Icon(
+            painter = backIconPainter,
+            contentDescription = if (isActive) closeLabel else null,
+            tint = { colors.onSurfaceVariant },
+            modifier = Modifier
+                .size(DOCK_SEARCH_BACK_ICON_SIZE)
+                .graphicsLayer {
+                    val progress = expansionProvider().progressIn(DOCK_SEARCH_BACK_FADE_IN_START, 1f)
+                    alpha = progress
+                    val scale = lerp(DOCK_SEARCH_BACK_INITIAL_SCALE, 1f, progress) * pressScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = lerp(DOCK_SEARCH_BACK_INITIAL_ROTATION, 0f, progress)
+                },
+        )
     }
 }
 
