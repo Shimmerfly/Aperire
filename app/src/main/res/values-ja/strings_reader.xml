@@ -16,6 +16,12 @@
     <string name="reader_action_book_style">原本の組版</string>
     <string name="reader_action_keep_screen_on">常時点灯</string>
     <string name="reader_action_one_handed_mode">片手モード</string>
+    <string name="reader_action_screen_orientation_auto">自動回転</string>
+    <string name="reader_action_screen_orientation_portrait">縦固定</string>
+    <string name="reader_action_screen_orientation_landscape">横固定</string>
+    <string name="reader_action_screen_orientation_desc">画面の向き：%1$s</string>
+    <string name="reader_action_writing_mode_desc">文字方向：%1$s</string>
+    <string name="reader_action_chinese_conversion_desc">簡体字・繁体字：%1$s</string>
     <string name="reader_jump_back_toast">「%1$s」へ戻りました</string>
     <string name="reader_jump_trail_title">移動履歴</string>
     <string name="reader_jump_trail_desc">移動履歴を開く</string>

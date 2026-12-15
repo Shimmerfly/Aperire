@@ -19,7 +19,13 @@ enum class PageMode {
 enum class WritingMode {
     Auto,
     Horizontal,
-    VerticalRtl
+    VerticalRtl;
+
+    fun next(): WritingMode = when (this) {
+        Auto -> Horizontal
+        Horizontal -> VerticalRtl
+        VerticalRtl -> Auto
+    }
 }
 
 /**
@@ -139,7 +145,20 @@ enum class PagedColumnTurnStep {
 enum class ScreenOrientation {
     System,
     Portrait,
-    Landscape
+    Landscape;
+
+    fun next(
+        isCurrentlyLandscape: Boolean = false,
+        isSystemAutoRotateEnabled: Boolean = true
+    ): ScreenOrientation = when (this) {
+        System -> when {
+            isSystemAutoRotateEnabled -> if (isCurrentlyLandscape) Landscape else Portrait
+            isCurrentlyLandscape -> Portrait
+            else -> Landscape
+        }
+        Portrait -> if (isSystemAutoRotateEnabled) Landscape else System
+        Landscape -> System
+    }
 }
 
 /**
@@ -257,7 +276,13 @@ enum class PunctuationTrimMode {
 enum class ChineseConversionMode {
     None,
     ToSimplified,
-    ToTraditional
+    ToTraditional;
+
+    fun next(): ChineseConversionMode = when (this) {
+        None -> ToSimplified
+        ToSimplified -> ToTraditional
+        ToTraditional -> None
+    }
 }
 
 /**

@@ -53,4 +53,51 @@ class ReaderDockMathTest {
             DEFAULT_DOCK_ACTION_ORDER.take(ReaderDockMath.PINNED_SLOT_COUNT)
         )
     }
+
+    @Test
+    fun `cycle enums wrap across all states`() {
+        // 系统开启自动旋转：竖屏先锁竖屏 -> 横屏 -> 恢复自动旋转；横屏先锁横屏 -> 恢复自动旋转
+        assertEquals(
+            ScreenOrientation.Portrait,
+            ScreenOrientation.System.next(isCurrentlyLandscape = false, isSystemAutoRotateEnabled = true)
+        )
+        assertEquals(
+            ScreenOrientation.Landscape,
+            ScreenOrientation.Portrait.next(isCurrentlyLandscape = false, isSystemAutoRotateEnabled = true)
+        )
+        assertEquals(
+            ScreenOrientation.System,
+            ScreenOrientation.Landscape.next(isCurrentlyLandscape = true, isSystemAutoRotateEnabled = true)
+        )
+        assertEquals(
+            ScreenOrientation.Landscape,
+            ScreenOrientation.System.next(isCurrentlyLandscape = true, isSystemAutoRotateEnabled = true)
+        )
+
+        // 系统关闭自动旋转：从 System 直接切向另一方向，再点恢复 System
+        assertEquals(
+            ScreenOrientation.Landscape,
+            ScreenOrientation.System.next(isCurrentlyLandscape = false, isSystemAutoRotateEnabled = false)
+        )
+        assertEquals(
+            ScreenOrientation.System,
+            ScreenOrientation.Landscape.next(isCurrentlyLandscape = true, isSystemAutoRotateEnabled = false)
+        )
+        assertEquals(
+            ScreenOrientation.Portrait,
+            ScreenOrientation.System.next(isCurrentlyLandscape = true, isSystemAutoRotateEnabled = false)
+        )
+        assertEquals(
+            ScreenOrientation.System,
+            ScreenOrientation.Portrait.next(isCurrentlyLandscape = false, isSystemAutoRotateEnabled = false)
+        )
+
+        assertEquals(WritingMode.Horizontal, WritingMode.Auto.next())
+        assertEquals(WritingMode.VerticalRtl, WritingMode.Horizontal.next())
+        assertEquals(WritingMode.Auto, WritingMode.VerticalRtl.next())
+
+        assertEquals(ChineseConversionMode.ToSimplified, ChineseConversionMode.None.next())
+        assertEquals(ChineseConversionMode.ToTraditional, ChineseConversionMode.ToSimplified.next())
+        assertEquals(ChineseConversionMode.None, ChineseConversionMode.ToTraditional.next())
+    }
 }

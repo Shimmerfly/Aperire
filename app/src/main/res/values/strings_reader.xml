@@ -16,6 +16,12 @@
     <string name="reader_action_book_style">Publisher layout</string>
     <string name="reader_action_keep_screen_on">Keep screen on</string>
     <string name="reader_action_one_handed_mode">One-handed</string>
+    <string name="reader_action_screen_orientation_auto">Auto-rotate</string>
+    <string name="reader_action_screen_orientation_portrait">Portrait lock</string>
+    <string name="reader_action_screen_orientation_landscape">Landscape lock</string>
+    <string name="reader_action_screen_orientation_desc">Screen orientation: %1$s</string>
+    <string name="reader_action_writing_mode_desc">Writing direction: %1$s</string>
+    <string name="reader_action_chinese_conversion_desc">Chinese script: %1$s</string>
     <string name="reader_jump_back_toast">Returned to %1$s</string>
     <string name="reader_jump_trail_title">Reading trail</string>
     <string name="reader_jump_trail_desc">Open reading trail</string>

@@ -193,12 +193,15 @@ private enum class ReaderIconMotion {
 private fun ReaderDockAction.iconMotion(): ReaderIconMotion = when (this) {
     ReaderDockAction.ThemeMode,
     ReaderDockAction.Brightness,
-    ReaderDockAction.AutoTurn -> ReaderIconMotion.RotateSwap
+    ReaderDockAction.ScreenOrientation -> ReaderIconMotion.RotateSwap
     ReaderDockAction.Bookmark,
+    ReaderDockAction.AutoTurn,
     ReaderDockAction.KeepScreenOn,
     ReaderDockAction.BookStyle,
-    ReaderDockAction.OneHandedMode -> ReaderIconMotion.BouncePop
-    ReaderDockAction.PageMode -> ReaderIconMotion.AxisFlip
+    ReaderDockAction.OneHandedMode,
+    ReaderDockAction.ChineseConversion -> ReaderIconMotion.BouncePop
+    ReaderDockAction.PageMode,
+    ReaderDockAction.WritingMode -> ReaderIconMotion.AxisFlip
     ReaderDockAction.JumpBack -> ReaderIconMotion.RewindNudge
     ReaderDockAction.Toc,
     ReaderDockAction.Gallery,
@@ -262,6 +265,7 @@ sealed interface DockActionItem {
         val icon: ImageVector,
         override val contentDescription: String,
         override val label: String = contentDescription,
+        val isHighlighted: Boolean = false,
         override val enabled: Boolean = true,
         val onCycle: () -> Unit
     ) : DockActionItem
@@ -590,7 +594,7 @@ internal fun DockActionItem.isItemActive(): Boolean = when (this) {
     is DockActionItem.SheetLauncher -> isSheetOpen
     is DockActionItem.PanelLauncher -> isPanelOpen || isHighlighted
     is DockActionItem.ToggleShortcut -> isActive
-    is DockActionItem.CycleShortcut -> false
+    is DockActionItem.CycleShortcut -> isHighlighted
 }
 
 /**

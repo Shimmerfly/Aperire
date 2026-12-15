@@ -2,7 +2,10 @@ package com.dollchestra.aperire.ui.reader
 
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
@@ -11,10 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -215,6 +221,37 @@ fun ReaderBrightnessEffect(
         }
         onDispose {}
     }
+}
+
+fun readSystemAutoRotateEnabled(context: Context): Boolean = runCatching {
+    Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+}.getOrDefault(false)
+
+@Composable
+fun rememberSystemAutoRotateEnabled(): Boolean {
+    val context = LocalContext.current
+    var enabled by remember(context) { mutableStateOf(readSystemAutoRotateEnabled(context)) }
+
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val uri = Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION)
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                enabled = readSystemAutoRotateEnabled(context)
+            }
+        }
+        val registered = runCatching {
+            resolver.registerContentObserver(uri, false, observer)
+        }.isSuccess
+        enabled = readSystemAutoRotateEnabled(context)
+        onDispose {
+            if (registered) {
+                resolver.unregisterContentObserver(observer)
+            }
+        }
+    }
+
+    return enabled
 }
 
 @Composable

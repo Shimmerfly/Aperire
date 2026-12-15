@@ -16,6 +16,12 @@
     <string name="reader_action_book_style">原書排版</string>
     <string name="reader_action_keep_screen_on">螢幕常亮</string>
     <string name="reader_action_one_handed_mode">單手模式</string>
+    <string name="reader_action_screen_orientation_auto">自動旋轉</string>
+    <string name="reader_action_screen_orientation_portrait">鎖定直向</string>
+    <string name="reader_action_screen_orientation_landscape">鎖定橫向</string>
+    <string name="reader_action_screen_orientation_desc">螢幕方向：%1$s</string>
+    <string name="reader_action_writing_mode_desc">排版方向：%1$s</string>
+    <string name="reader_action_chinese_conversion_desc">繁簡轉換：%1$s</string>
     <string name="reader_jump_back_toast">已返回至「%1$s」</string>
     <string name="reader_jump_trail_title">閱讀足跡</string>
     <string name="reader_jump_trail_desc">展開閱讀足跡</string>

@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.reader.ChromeEvent
 import com.dollchestra.aperire.ui.reader.ReaderChromeMode
 import kotlinx.coroutines.CoroutineScope
@@ -657,5 +658,22 @@ class ReaderDockStateTest {
         assertTrue(state.isSlotInteractable(0))
         assertTrue(state.isSlotInteractable(10))
         assertFalse(state.isSlotInteractable(5))
+    }
+
+    @Test
+    fun testCycleShortcutReflectsHighlightState() {
+        val neutral = DockActionItem.CycleShortcut(
+            action = ReaderDockAction.ScreenOrientation,
+            icon = AperireIcons.ScreenRotation,
+            contentDescription = "Auto-rotate",
+            onCycle = {}
+        )
+        val highlighted = neutral.copy(
+            icon = AperireIcons.ScreenLockPortrait,
+            isHighlighted = true
+        )
+
+        assertFalse(neutral.isItemActive())
+        assertTrue(highlighted.isItemActive())
     }
 }

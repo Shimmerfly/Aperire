@@ -1056,6 +1056,36 @@ class ReaderViewModel(
         viewModelScope.launch { settingsStore.updateBrightness(followSystem, brightness) }
     }
 
+    fun updateEyeCareWarmth(warmth: Float) {
+        viewModelScope.launch { settingsStore.updateEyeCareWarmth(warmth) }
+    }
+
+    fun cycleScreenOrientation(
+        isCurrentlyLandscape: Boolean,
+        isSystemAutoRotateEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            settingsStore.updateScreenOrientation(
+                settings.value.screenOrientation.next(
+                    isCurrentlyLandscape = isCurrentlyLandscape,
+                    isSystemAutoRotateEnabled = isSystemAutoRotateEnabled
+                )
+            )
+        }
+    }
+
+    fun cycleWritingMode() {
+        viewModelScope.launch {
+            settingsStore.updateWritingMode(settings.value.writingMode.next())
+        }
+    }
+
+    fun cycleChineseConversion() {
+        viewModelScope.launch {
+            settingsStore.updateChineseConversion(settings.value.chineseConversion.next())
+        }
+    }
+
     fun togglePageMode() {
         viewModelScope.launch {
             val nextMode = if (settings.value.pageMode == PageMode.Paged) PageMode.Scroll else PageMode.Paged

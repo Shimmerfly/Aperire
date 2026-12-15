@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.reader
 
 import android.content.Context
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
 import android.view.View
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -96,6 +98,7 @@ import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import com.dollchestra.aperire.domain.reader.JumpTrailDisplayMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
@@ -105,12 +108,14 @@ import com.dollchestra.aperire.domain.reader.ReadingAnchor
 import com.dollchestra.aperire.domain.reader.ReadingJumpHistory
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ReadingTimerSnapshot
+import com.dollchestra.aperire.domain.reader.ScreenOrientation
 import com.dollchestra.aperire.domain.reader.SelectionAnchorMath
 import com.dollchestra.aperire.domain.reader.SideEdgeComponent
 import com.dollchestra.aperire.domain.reader.SideEdgeSlot
 import com.dollchestra.aperire.domain.reader.StatusBarComponent
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
+import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchor
@@ -211,6 +216,9 @@ fun ReaderScreen(
             }
         )
     }
+    var previewEyeCareWarmth by remember(settings.eyeCareWarmth) {
+        mutableFloatStateOf(settings.eyeCareWarmth)
+    }
 
     ReaderBrightnessEffect(followSystem = previewFollowSystemBrightness, brightness = previewCustomBrightness)
     ReaderScreenOrientationEffect(orientation = settings.screenOrientation)
@@ -307,6 +315,9 @@ fun ReaderScreen(
             onToggleBookStyle = viewModel::toggleBookStyle,
             onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
             onToggleOneHandedMode = viewModel::toggleOneHandedMode,
+            onCycleScreenOrientation = viewModel::cycleScreenOrientation,
+            onCycleWritingMode = viewModel::cycleWritingMode,
+            onCycleChineseConversion = viewModel::cycleChineseConversion,
             onAddOnlineBookToShelf = viewModel::addCurrentOnlineBookToShelf,
             onSeekToGlobalProgress = viewModel::seekToGlobalProgress,
             onSwitchChapter = { index, offset ->
@@ -328,6 +339,7 @@ fun ReaderScreen(
             onSkipTtsPreviousSentence = viewModel::skipTtsPreviousSentence,
             onSkipTtsNextSentence = viewModel::skipTtsNextSentence,
             onUpdateBrightness = viewModel::updateBrightness,
+            onUpdateEyeCareWarmth = viewModel::updateEyeCareWarmth,
             onUpdateSearchQuery = viewModel::updateSearchQuery,
             onClearSearch = viewModel::clearSearch,
             onJumpToSearchMatch = viewModel::jumpToSearchMatch
@@ -700,7 +712,7 @@ fun ReaderScreen(
                 }
 
                 ReaderEyeCareOverlay(
-                    warmth = settings.eyeCareWarmth,
+                    warmth = previewEyeCareWarmth,
                     isDark = readingColors.isDark,
                 )
             }
@@ -752,9 +764,13 @@ fun ReaderScreen(
                     brightnessPreview = BrightnessPreviewState(
                         followSystem = previewFollowSystemBrightness,
                         brightness = previewCustomBrightness,
+                        eyeCareWarmth = previewEyeCareWarmth,
                         onPreview = { follow, value ->
                             previewFollowSystemBrightness = follow
                             previewCustomBrightness = value
+                        },
+                        onPreviewEyeCareWarmth = { warmth ->
+                            previewEyeCareWarmth = warmth
                         }
                     ),
                     chromeBackProgressState = chromeBackProgressState,
@@ -887,7 +903,9 @@ fun ReaderScreen(
 private data class BrightnessPreviewState(
     val followSystem: Boolean,
     val brightness: Float,
-    val onPreview: (Boolean, Float) -> Unit
+    val eyeCareWarmth: Float,
+    val onPreview: (Boolean, Float) -> Unit,
+    val onPreviewEyeCareWarmth: (Float) -> Unit
 )
 
 @Immutable
@@ -899,6 +917,9 @@ private data class ReaderChromeControlsActions(
     val onToggleBookStyle: () -> Unit,
     val onToggleKeepScreenOn: () -> Unit,
     val onToggleOneHandedMode: () -> Unit,
+    val onCycleScreenOrientation: (isCurrentlyLandscape: Boolean, isSystemAutoRotateEnabled: Boolean) -> Unit,
+    val onCycleWritingMode: () -> Unit,
+    val onCycleChineseConversion: () -> Unit,
     val onAddOnlineBookToShelf: suspend () -> Result<Long>,
     val onSeekToGlobalProgress: (Float) -> Unit,
     val onSwitchChapter: (chapterIndex: Int, targetCharOffset: Int) -> Unit,
@@ -912,6 +933,7 @@ private data class ReaderChromeControlsActions(
     val onSkipTtsPreviousSentence: () -> Unit,
     val onSkipTtsNextSentence: () -> Unit,
     val onUpdateBrightness: (Boolean, Float) -> Unit,
+    val onUpdateEyeCareWarmth: (Float) -> Unit,
     val onUpdateSearchQuery: (String, Boolean) -> Unit,
     val onClearSearch: () -> Unit,
     val onJumpToSearchMatch: (BookSearchMatch) -> Unit
@@ -1326,6 +1348,8 @@ private fun BoxScope.ReaderChromeControlsOverlay(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val isCurrentlyLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isSystemAutoRotateEnabled = rememberSystemAutoRotateEnabled()
     val screenScope = rememberCoroutineScope()
 
     val isControlsVisible = chromeMode is ReaderChromeMode.Controls
@@ -1346,6 +1370,11 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         settings.overrideBookLayout,
         settings.keepScreenOn,
         settings.oneHandedMode,
+        settings.screenOrientation,
+        settings.writingMode,
+        settings.chineseConversion,
+        isCurrentlyLandscape,
+        isSystemAutoRotateEnabled,
         brightnessPreview.followSystem,
         isCurrentBookmarked,
         uiState.illustrations,
@@ -1359,6 +1388,8 @@ private fun BoxScope.ReaderChromeControlsOverlay(
             resources = resources,
             uiState = uiState,
             settings = settings,
+            isCurrentlyLandscape = isCurrentlyLandscape,
+            isSystemAutoRotateEnabled = isSystemAutoRotateEnabled,
             autoTurnRunning = autoTurnState.isRunning,
             chromeMode = chromeMode,
             isCurrentBookTtsActive = isCurrentBookTtsActive,
@@ -1500,8 +1531,11 @@ private fun ReaderDockActionConfigContent(
         ReaderDockAction.Brightness -> ReaderBrightnessPanel(
             followSystem = brightnessPreview.followSystem,
             brightness = brightnessPreview.brightness,
+            eyeCareWarmth = brightnessPreview.eyeCareWarmth,
             onPreviewBrightness = brightnessPreview.onPreview,
-            onCommitBrightness = actions.onUpdateBrightness
+            onCommitBrightness = actions.onUpdateBrightness,
+            onPreviewEyeCareWarmth = brightnessPreview.onPreviewEyeCareWarmth,
+            onCommitEyeCareWarmth = actions.onUpdateEyeCareWarmth
         )
         ReaderDockAction.Search -> ReaderSearchPanel(
             searchState = searchState,
@@ -1542,6 +1576,8 @@ private fun buildReaderDockActions(
     resources: Resources,
     uiState: ReaderUiState,
     settings: ReadingSettings,
+    isCurrentlyLandscape: Boolean,
+    isSystemAutoRotateEnabled: Boolean,
     autoTurnRunning: Boolean,
     chromeMode: ReaderChromeMode,
     isCurrentBookTtsActive: Boolean,
@@ -1574,6 +1610,11 @@ private fun buildReaderDockActions(
     val bookStyleDesc = resources.getString(R.string.reader_action_book_style)
     val keepScreenOnDesc = resources.getString(R.string.reader_action_keep_screen_on)
     val oneHandedModeDesc = resources.getString(R.string.reader_action_one_handed_mode)
+    val screenOrientationLabel = resources.getString(
+        settings.screenOrientation.dockLabelRes(isSystemAutoRotateEnabled)
+    )
+    val writingModeLabel = resources.getString(settings.writingMode.dockLabelRes())
+    val chineseConversionLabel = resources.getString(settings.chineseConversion.dockLabelRes())
 
     val builders: Map<ReaderDockAction, DockActionItem> = mapOf(
         ReaderDockAction.Toc to DockActionItem.SheetLauncher(
@@ -1594,7 +1635,7 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.AutoTurn to DockActionItem.PanelLauncher(
             action = ReaderDockAction.AutoTurn,
-            icon = if (autoTurnRunning) AperireIcons.Pause else AperireIcons.PlayArrow,
+            icon = if (autoTurnRunning) AperireIcons.AutoReadPause else AperireIcons.AutoReadPlay,
             contentDescription = autoTurnDesc,
             label = autoTurnDesc,
             isPanelOpen = isAutoTurnPanelOpen,
@@ -1634,7 +1675,7 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.Brightness to DockActionItem.PanelLauncher(
             action = ReaderDockAction.Brightness,
-            icon = if (brightnessPreview.followSystem) AperireIcons.BrightnessAuto else AperireIcons.Brightness6,
+            icon = if (brightnessPreview.followSystem) AperireIcons.BrightnessAuto else AperireIcons.Brightness7,
             contentDescription = brightnessDesc,
             label = brightnessDesc,
             isPanelOpen = isBrightnessPanelOpen,
@@ -1645,7 +1686,7 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.PageMode to DockActionItem.CycleShortcut(
             action = ReaderDockAction.PageMode,
-            icon = if (isScrollPageMode) AperireIcons.SwipeVertical else AperireIcons.Swipe,
+            icon = if (isScrollPageMode) AperireIcons.ViewDay else AperireIcons.ViewCarousel,
             contentDescription = pageModeLabel,
             label = pageModeLabel,
             onCycle = actions.onTogglePageMode
@@ -1668,8 +1709,8 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.BookStyle to DockActionItem.ToggleShortcut(
             action = ReaderDockAction.BookStyle,
-            inactiveIcon = AperireIcons.Style,
-            activeIcon = AperireIcons.Style,
+            inactiveIcon = AperireIcons.AutoStories,
+            activeIcon = AperireIcons.AutoStoriesFilled,
             contentDescription = bookStyleDesc,
             label = bookStyleDesc,
             isActive = !settings.overrideBookFont && !settings.overrideBookLayout,
@@ -1677,8 +1718,8 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.KeepScreenOn to DockActionItem.ToggleShortcut(
             action = ReaderDockAction.KeepScreenOn,
-            inactiveIcon = AperireIcons.Lightbulb,
-            activeIcon = AperireIcons.Lightbulb,
+            inactiveIcon = AperireIcons.Aod,
+            activeIcon = AperireIcons.AodFilled,
             contentDescription = keepScreenOnDesc,
             label = keepScreenOnDesc,
             isActive = settings.keepScreenOn,
@@ -1686,21 +1727,106 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.OneHandedMode to DockActionItem.ToggleShortcut(
             action = ReaderDockAction.OneHandedMode,
-            inactiveIcon = AperireIcons.TouchApp,
-            activeIcon = AperireIcons.TouchApp,
+            inactiveIcon = AperireIcons.EdgesensorHigh,
+            activeIcon = AperireIcons.EdgesensorHighFilled,
             contentDescription = oneHandedModeDesc,
             label = oneHandedModeDesc,
             isActive = settings.oneHandedMode,
             onToggle = actions.onToggleOneHandedMode
+        ),
+        ReaderDockAction.ScreenOrientation to DockActionItem.CycleShortcut(
+            action = ReaderDockAction.ScreenOrientation,
+            icon = settings.screenOrientation.dockIcon(
+                isCurrentlyLandscape = isCurrentlyLandscape,
+                isSystemAutoRotateEnabled = isSystemAutoRotateEnabled
+            ),
+            contentDescription = resources.getString(
+                R.string.reader_action_screen_orientation_desc,
+                screenOrientationLabel
+            ),
+            label = screenOrientationLabel,
+            isHighlighted = settings.screenOrientation != ScreenOrientation.System,
+            onCycle = {
+                actions.onCycleScreenOrientation(isCurrentlyLandscape, isSystemAutoRotateEnabled)
+            }
+        ),
+        ReaderDockAction.WritingMode to DockActionItem.CycleShortcut(
+            action = ReaderDockAction.WritingMode,
+            icon = settings.writingMode.dockIcon(),
+            contentDescription = resources.getString(
+                R.string.reader_action_writing_mode_desc,
+                writingModeLabel
+            ),
+            label = writingModeLabel,
+            isHighlighted = settings.writingMode != WritingMode.Auto,
+            onCycle = actions.onCycleWritingMode
+        ),
+        ReaderDockAction.ChineseConversion to DockActionItem.CycleShortcut(
+            action = ReaderDockAction.ChineseConversion,
+            icon = settings.chineseConversion.dockIcon(),
+            contentDescription = resources.getString(
+                R.string.reader_action_chinese_conversion_desc,
+                chineseConversionLabel
+            ),
+            label = chineseConversionLabel,
+            isHighlighted = settings.chineseConversion != ChineseConversionMode.None,
+            onCycle = actions.onCycleChineseConversion
         )
     )
     return settings.dockActionOrder.mapNotNull { builders[it] }
 }
 
 private fun DarkModePreference.dockIcon(): ImageVector = when (this) {
-    DarkModePreference.System -> AperireIcons.BrightnessAuto
+    DarkModePreference.System -> AperireIcons.Routine
     DarkModePreference.Light -> AperireIcons.LightMode
     DarkModePreference.Dark -> AperireIcons.DarkMode
+}
+
+private fun ScreenOrientation.dockIcon(
+    isCurrentlyLandscape: Boolean,
+    isSystemAutoRotateEnabled: Boolean
+): ImageVector = when (this) {
+    ScreenOrientation.System -> when {
+        isSystemAutoRotateEnabled -> AperireIcons.ScreenRotation
+        isCurrentlyLandscape -> AperireIcons.StayCurrentLandscape
+        else -> AperireIcons.StayCurrentPortrait
+    }
+    ScreenOrientation.Portrait -> AperireIcons.ScreenLockPortrait
+    ScreenOrientation.Landscape -> AperireIcons.ScreenLockLandscape
+}
+
+private fun ScreenOrientation.dockLabelRes(isSystemAutoRotateEnabled: Boolean): Int = when (this) {
+    ScreenOrientation.System -> if (isSystemAutoRotateEnabled) {
+        R.string.reader_action_screen_orientation_auto
+    } else {
+        R.string.reader_settings_screen_orientation_system
+    }
+    ScreenOrientation.Portrait -> R.string.reader_action_screen_orientation_portrait
+    ScreenOrientation.Landscape -> R.string.reader_action_screen_orientation_landscape
+}
+
+private fun WritingMode.dockIcon(): ImageVector = when (this) {
+    WritingMode.Auto -> AperireIcons.Subject
+    WritingMode.Horizontal -> AperireIcons.FormatTextdirectionLToR
+    WritingMode.VerticalRtl -> AperireIcons.FormatTextdirectionVertical
+}
+
+private fun WritingMode.dockLabelRes(): Int = when (this) {
+    WritingMode.Auto -> R.string.reader_settings_writing_mode
+    WritingMode.Horizontal -> R.string.reader_settings_writing_mode_horizontal
+    WritingMode.VerticalRtl -> R.string.reader_settings_writing_mode_vertical_rtl
+}
+
+private fun ChineseConversionMode.dockIcon(): ImageVector = when (this) {
+    ChineseConversionMode.None -> AperireIcons.ChineseScript
+    ChineseConversionMode.ToSimplified -> AperireIcons.ChineseSimplified
+    ChineseConversionMode.ToTraditional -> AperireIcons.ChineseTraditional
+}
+
+private fun ChineseConversionMode.dockLabelRes(): Int = when (this) {
+    ChineseConversionMode.None -> R.string.reader_settings_chinese_conversion
+    ChineseConversionMode.ToSimplified -> R.string.reader_settings_chinese_conversion_simplified
+    ChineseConversionMode.ToTraditional -> R.string.reader_settings_chinese_conversion_traditional
 }
 
 private fun openGalleryEntry(

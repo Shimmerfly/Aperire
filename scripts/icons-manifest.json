@@ -18,6 +18,13 @@
     "AllInbox": {
       "symbol": "all_inbox"
     },
+    "Aod": {
+      "symbol": "aod"
+    },
+    "AodFilled": {
+      "symbol": "aod",
+      "fill": true
+    },
     "ArrowBack": {
       "symbol": "arrow_back",
       "autoMirror": true
@@ -39,8 +46,18 @@
     "AutoAwesome": {
       "symbol": "auto_awesome"
     },
+    "AutoReadPause": {
+      "symbol": "auto_read_pause"
+    },
+    "AutoReadPlay": {
+      "symbol": "auto_read_play"
+    },
     "AutoStories": {
       "symbol": "auto_stories"
+    },
+    "AutoStoriesFilled": {
+      "symbol": "auto_stories",
+      "fill": true
     },
     "BatteryFull": {
       "symbol": "battery_full"
@@ -69,6 +86,9 @@
     },
     "Brightness6": {
       "symbol": "brightness_6"
+    },
+    "Brightness7": {
+      "symbol": "brightness_7"
     },
     "BrightnessAuto": {
       "symbol": "brightness_auto"
@@ -103,6 +123,18 @@
     },
     "CheckCircleOutline": {
       "symbol": "check_circle"
+    },
+    "ChineseScript": {
+      "symbol": "chinese_script",
+      "svgPath": "scripts/icons/chinese_script.svg"
+    },
+    "ChineseSimplified": {
+      "symbol": "chinese_simplified",
+      "svgPath": "scripts/icons/chinese_simplified.svg"
+    },
+    "ChineseTraditional": {
+      "symbol": "chinese_traditional",
+      "svgPath": "scripts/icons/chinese_traditional.svg"
     },
     "Close": {
       "symbol": "close"
@@ -167,6 +199,13 @@
     "DragHandle": {
       "symbol": "drag_handle"
     },
+    "EdgesensorHigh": {
+      "symbol": "edgesensor_high"
+    },
+    "EdgesensorHighFilled": {
+      "symbol": "edgesensor_high",
+      "fill": true
+    },
     "Edit": {
       "symbol": "edit"
     },
@@ -218,6 +257,12 @@
     },
     "FormatSize": {
       "symbol": "format_size"
+    },
+    "FormatTextdirectionLToR": {
+      "symbol": "format_textdirection_l_to_r"
+    },
+    "FormatTextdirectionVertical": {
+      "symbol": "format_textdirection_vertical"
     },
     "GridView": {
       "symbol": "grid_view"
@@ -282,9 +327,6 @@
     },
     "LightMode": {
       "symbol": "light_mode"
-    },
-    "Lightbulb": {
-      "symbol": "lightbulb"
     },
     "Link": {
       "symbol": "link"
@@ -381,6 +423,9 @@
     "Restore": {
       "symbol": "restore"
     },
+    "Routine": {
+      "symbol": "routine"
+    },
     "Save": {
       "symbol": "save"
     },
@@ -389,6 +434,15 @@
     },
     "Schedule": {
       "symbol": "schedule"
+    },
+    "ScreenLockLandscape": {
+      "symbol": "screen_lock_landscape"
+    },
+    "ScreenLockPortrait": {
+      "symbol": "screen_lock_portrait"
+    },
+    "ScreenRotation": {
+      "symbol": "screen_rotation"
     },
     "Search": {
       "symbol": "search"
@@ -424,6 +478,12 @@
     "Star": {
       "symbol": "star"
     },
+    "StayCurrentLandscape": {
+      "symbol": "stay_current_landscape"
+    },
+    "StayCurrentPortrait": {
+      "symbol": "stay_current_portrait"
+    },
     "Stop": {
       "symbol": "stop"
     },
@@ -432,6 +492,9 @@
     },
     "Style": {
       "symbol": "style"
+    },
+    "Subject": {
+      "symbol": "subject"
     },
     "SwapVert": {
       "symbol": "swap_vert"
@@ -483,6 +546,12 @@
     "ViewAgenda": {
       "symbol": "view_agenda"
     },
+    "ViewCarousel": {
+      "symbol": "view_carousel"
+    },
+    "ViewDay": {
+      "symbol": "view_day"
+    },
     "ViewList": {
       "symbol": "view_list",
       "autoMirror": true
@@ -499,6 +568,9 @@
     },
     "Warning": {
       "symbol": "warning"
+    },
+    "WbTwilight": {
+      "symbol": "wb_twilight"
     },
     "Web": {
       "symbol": "web"
