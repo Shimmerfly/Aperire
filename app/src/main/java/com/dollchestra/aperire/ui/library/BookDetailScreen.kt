@@ -1374,11 +1374,8 @@ fun BookDetailContent(
                         )
                     }
 
-                    var tocSheetMounted by remember { mutableStateOf(false) }
-                    if (showFullTocSheet) tocSheetMounted = true
-                    if (tocSheetMounted) {
+                    if (showFullTocSheet) {
                         BookDetailTocSheet(
-                            visible = showFullTocSheet,
                             tocTree = loadState.tocTree,
                             flatItems = loadState.flatItems,
                             totalChapters = loadState.totalChapters,

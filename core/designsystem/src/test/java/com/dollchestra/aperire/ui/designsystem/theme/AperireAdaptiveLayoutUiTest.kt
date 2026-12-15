@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
-import com.dollchestra.aperire.ui.designsystem.kit.AperireInWindowModalSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,19 +82,18 @@ class AperireAdaptiveLayoutUiTest {
     }
 
     @Test
-    fun inWindowModalSheet_rendersAsEndSideSheetOnExpandedWidth() {
+    fun modalBottomSheet_rendersAsEndSideSheetOnExpandedWidth() {
         var measuredContentWidthPx = 0
         composeRule.setContent {
             AperireTheme {
                 CompositionLocalProvider(
                     LocalAperireAdaptiveLayout provides AperireAdaptiveLayout.fromWidth(1280.dp)
                 ) {
-                    AperireInWindowModalSheet(
-                        visible = true,
-                        heightFraction = 0.72f,
+                    AperireModalBottomSheet(
+                        onDismissRequest = {},
+                        fixedHeightFraction = 0.72f,
                         sideSheetEdge = AdaptiveSheetEdge.End,
                         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
-                        onDismiss = {}
                     ) {
                         Box(
                             modifier = Modifier

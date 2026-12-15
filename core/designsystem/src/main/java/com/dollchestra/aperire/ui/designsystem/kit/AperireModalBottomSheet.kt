@@ -1,16 +1,9 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,6 +18,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -68,16 +62,22 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
-import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.SheetShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
+import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -96,10 +96,10 @@ private val SIDE_SHEET_START_SHAPE = RoundedCornerShape(
     bottomEnd = SIDE_SHEET_CORNER_RADIUS,
 )
 private const val SHEET_BACK_SCRIM_ATTENUATION = 0.5f
-private const val SHEET_ENTER_DURATION_MS = 220
 private const val SHEET_EXIT_DURATION_MS = 180
 private const val SHEET_DISMISS_VELOCITY_THRESHOLD = 900f
 private const val SHEET_DEFAULT_MAX_HEIGHT_FRACTION = 0.75f
+private val ZERO_PEEK_PROGRESS: () -> Float = { 0f }
 
 enum class AdaptiveSheetEdge {
     Start,
@@ -151,9 +151,12 @@ fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modi
 }
 
 /**
- * Aperire 标准模态底部抽屉容器。
- * 统一收口圆角形状、默认容器色、跳过半展开态、最大高度上限以及忙碌态禁止关闭拦截。
- * 公开签名不暴露 ExperimentalMaterial3Api 类型，调用方无需额外 @OptIn。
+ * Aperire 统一模态抽屉底座。
+ *
+ * - 紧凑与中等屏宽下统一基于 Material 3 [ModalBottomSheet]，共享外观、嵌套滚动下拉与原生预测式返回动画；
+ * - 展开宽屏且指定 [sideSheetEdge] 时，自动切换为同容器色与手势契约的侧边抽屉；
+ * - 通过 [fixedHeightFraction]、[peekController]、[dismissOnBackPress] 与 [immersiveSystemBars]
+ *   向阅读器及详情页按需扩展定高、滑块透视预览、二级返回栈与沉浸式系统栏同步。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,14 +164,71 @@ fun AperireModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     dismissible: Boolean = true,
+    dismissOnBackPress: Boolean = dismissible,
     skipPartiallyExpanded: Boolean = true,
     maxHeightFraction: Float = SHEET_DEFAULT_MAX_HEIGHT_FRACTION,
+    fixedHeightFraction: Float? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    peekController: SliderPeekController? = null,
+    sideSheetEdge: AdaptiveSheetEdge? = null,
+    sideSheetWidth: Dp = AdaptiveBreakpoints.SideSheetWidth,
+    immersiveSystemBars: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     require(maxHeightFraction > 0f && maxHeightFraction <= 1f) {
         "maxHeightFraction must be in (0f, 1f], got $maxHeightFraction"
     }
+    if (fixedHeightFraction != null) {
+        require(fixedHeightFraction > 0f && fixedHeightFraction <= 1f) {
+            "fixedHeightFraction must be in (0f, 1f], got $fixedHeightFraction"
+        }
+    }
+
+    val adaptiveLayout = currentAperireAdaptiveLayout()
+    if (adaptiveLayout.isExpanded && sideSheetEdge != null) {
+        AdaptiveModalSideSheet(
+            sideEdge = sideSheetEdge,
+            sideSheetWidth = sideSheetWidth,
+            dismissible = dismissible,
+            dismissOnBackPress = dismissOnBackPress,
+            containerColor = containerColor,
+            peekController = peekController,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        StandardModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            dismissible = dismissible,
+            dismissOnBackPress = dismissOnBackPress,
+            skipPartiallyExpanded = skipPartiallyExpanded,
+            maxHeightFraction = maxHeightFraction,
+            fixedHeightFraction = fixedHeightFraction,
+            containerColor = containerColor,
+            peekController = peekController,
+            immersiveSystemBars = immersiveSystemBars,
+            modifier = modifier,
+            content = content,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StandardModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    dismissible: Boolean,
+    dismissOnBackPress: Boolean,
+    skipPartiallyExpanded: Boolean,
+    maxHeightFraction: Float,
+    fixedHeightFraction: Float?,
+    containerColor: Color,
+    peekController: SliderPeekController?,
+    immersiveSystemBars: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val currentDismissible by rememberUpdatedState(dismissible)
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -181,21 +241,38 @@ fun AperireModalBottomSheet(
             currentDismissible || targetValue != SheetValue.Hidden
         },
     )
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height
-    val density = LocalDensity.current
-    // 限高必须施加在 content 内部而非 ModalBottomSheet.modifier 上，
+    // 定高与限高必须施加在 content 内部而非 ModalBottomSheet.modifier 上，
     // 否则会覆盖其内部 draggableAnchors 读取到的父容器高度，导致贴底锚点错算。
-    val contentMaxHeightModifier = if (maxHeightFraction < 1f && windowHeightPx > 0) {
-        val maxContentHeight = (with(density) { (windowHeightPx * maxHeightFraction).toDp() } - SHEET_DRAG_HANDLE_HEIGHT)
-            .coerceAtLeast(0.dp)
-        Modifier.heightIn(max = maxContentHeight)
-    } else {
-        Modifier
+    val contentHeightModifier = resolveSheetContentHeightModifier(
+        windowHeightPx = LocalWindowInfo.current.containerSize.height,
+        density = LocalDensity.current,
+        maxHeightFraction = maxHeightFraction,
+        fixedHeightFraction = fixedHeightFraction,
+    )
+
+    val resolvedContentColor = contentColorFor(containerColor)
+    if (peekController != null) {
+        DisposableEffect(peekController) {
+            onDispose { peekController.clear() }
+        }
     }
+    val peekProgressProvider = rememberSliderPeekProgressProvider(
+        peekController = peekController,
+        label = "modal_sheet_slider_peek",
+    )
+    val surfaceVisibility = if (peekController != null) {
+        (1f - peekProgressProvider()).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+    val effectiveContainerColor = containerColor.copy(alpha = containerColor.alpha * surfaceVisibility)
+    val baseScrimColor = BottomSheetDefaults.ScrimColor
+    val effectiveScrimColor = baseScrimColor.copy(alpha = baseScrimColor.alpha * surfaceVisibility)
 
     ModalBottomSheet(
         onDismissRequest = {
             if (currentDismissible) {
+                peekController?.clear()
                 onDismissRequest()
             }
         },
@@ -203,327 +280,275 @@ fun AperireModalBottomSheet(
         sheetState = sheetState,
         sheetMaxWidth = AdaptiveBreakpoints.ModalSheetMaxWidth,
         shape = SheetShape,
-        containerColor = containerColor,
+        containerColor = effectiveContainerColor,
+        contentColor = resolvedContentColor,
+        scrimColor = effectiveScrimColor,
+        dragHandle = {
+            if (peekController != null) {
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = (1f - peekProgressProvider()).coerceIn(0f, 1f)
+                    },
+                ) {
+                    BottomSheetDefaults.DragHandle()
+                }
+            } else {
+                BottomSheetDefaults.DragHandle()
+            }
+        },
         properties = ModalBottomSheetProperties(
-            shouldDismissOnBackPress = dismissible,
+            shouldDismissOnBackPress = dismissOnBackPress,
         ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(contentMaxHeightModifier),
-            content = content,
-        )
+        if (immersiveSystemBars) {
+            SyncDialogImmersiveSystemBars()
+        }
+        val bodyContent: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(contentHeightModifier),
+                content = content,
+            )
+        }
+        if (peekController != null) {
+            CompositionLocalProvider(
+                LocalSliderPeekController provides peekController,
+                LocalSliderPeekProgress provides peekProgressProvider,
+                content = bodyContent,
+            )
+        } else {
+            bodyContent()
+        }
     }
 }
 
-/**
- * 同窗口内渲染的模态底部抽屉容器。
- * 避免独立 Dialog Window 关闭时因焦点空窗触发服务端 IME 闪现。
- */
+private fun resolveSheetContentHeightModifier(
+    windowHeightPx: Int,
+    density: Density,
+    maxHeightFraction: Float,
+    fixedHeightFraction: Float?,
+): Modifier = when {
+    fixedHeightFraction != null && windowHeightPx > 0 -> {
+        val targetHeight = (with(density) { (windowHeightPx * fixedHeightFraction).toDp() } - SHEET_DRAG_HANDLE_HEIGHT)
+            .coerceAtLeast(0.dp)
+        Modifier.height(targetHeight)
+    }
+    fixedHeightFraction != null -> Modifier.fillMaxHeight(fixedHeightFraction)
+    maxHeightFraction < 1f && windowHeightPx > 0 -> {
+        val maxContentHeight = (with(density) { (windowHeightPx * maxHeightFraction).toDp() } - SHEET_DRAG_HANDLE_HEIGHT)
+            .coerceAtLeast(0.dp)
+        Modifier.heightIn(max = maxContentHeight)
+    }
+    else -> Modifier
+}
+
+@Composable
+private fun rememberSliderPeekProgressProvider(
+    peekController: SliderPeekController?,
+    label: String,
+): () -> Float {
+    if (peekController == null) return ZERO_PEEK_PROGRESS
+    val peekProgressState = animateFloatAsState(
+        targetValue = if (peekController.isPeeking) 1f else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = label,
+    )
+    return remember(peekProgressState) { { peekProgressState.value } }
+}
+
+@Composable
+private fun SyncDialogImmersiveSystemBars() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+        val controller = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {}
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AperireInWindowModalSheet(
-    visible: Boolean,
-    heightFraction: Float,
-    onDismiss: () -> Unit,
+private fun AdaptiveModalSideSheet(
+    sideEdge: AdaptiveSheetEdge,
+    sideSheetWidth: Dp,
+    dismissible: Boolean,
+    dismissOnBackPress: Boolean,
+    containerColor: Color,
+    peekController: SliderPeekController?,
+    onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    peekController: SliderPeekController? = null,
-    sideSheetEdge: AdaptiveSheetEdge? = null,
-    sideSheetWidth: Dp = AdaptiveBreakpoints.SideSheetWidth,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val adaptiveLayout = currentAperireAdaptiveLayout()
-    val isSideSheet = adaptiveLayout.isExpanded && sideSheetEdge != null
-    val resolvedSideEdge = sideSheetEdge ?: AdaptiveSheetEdge.End
+    val isStartEdge = sideEdge == AdaptiveSheetEdge.Start
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val sideDismissSign = if (isStartEdge == isLtr) -1f else 1f
     val dismissThresholdPx = with(density) { SHEET_DISMISS_DRAG_THRESHOLD.toPx() }
     val backShiftMaxPx = with(density) { SHEET_PREDICTIVE_BACK_SHIFT.toPx() }
 
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentDismissible by rememberUpdatedState(dismissible)
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentPeekController by rememberUpdatedState(peekController)
 
+    // 0f = 完全展开，1f = 位于屏外；单一进度源驱动进出场与遮罩透明度
+    val revealProgress = remember { Animatable(1f) }
     val dragOffsetPxState = remember { mutableFloatStateOf(0f) }
     var snapBackJob by remember { mutableStateOf<Job?>(null) }
+    var isDismissing by remember { mutableStateOf(false) }
     val backProgressState = rememberPredictiveBackProgressState()
-    val peekProgressState = animateFloatAsState(
-        targetValue = if (peekController?.isPeeking == true) 1f else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "in_window_sheet_slider_peek"
+    val backProgressProvider = rememberLatchedBackProgress(
+        progressState = backProgressState,
+        visible = !isDismissing,
+    )
+    val peekProgressProvider = rememberSliderPeekProgressProvider(
+        peekController = peekController,
+        label = "side_sheet_slider_peek",
     )
 
-    val dismissSheet = remember(focusManager, keyboardController) {
-        {
+    LaunchedEffect(Unit) {
+        revealProgress.animateTo(
+            targetValue = 0f,
+            animationSpec = MotionTokens.SmoothPlacementFloat,
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            snapBackJob?.cancel()
             currentPeekController?.clear()
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
-            currentOnDismiss()
         }
     }
 
-    var wasVisible by remember { mutableStateOf(visible) }
-    LaunchedEffect(visible) {
-        if (wasVisible && !visible) {
-            currentPeekController?.clear()
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+    val animateDismiss: () -> Unit = remember(focusManager, keyboardController, scope) {
+        {
+            if (currentDismissible && !isDismissing) {
+                isDismissing = true
+                snapBackJob?.cancel()
+                currentPeekController?.clear()
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                scope.launch {
+                    revealProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = SHEET_EXIT_DURATION_MS,
+                            easing = MotionTokens.M3AccelerateEasing,
+                        ),
+                    )
+                    currentOnDismiss()
+                }
+            }
         }
-        wasVisible = visible
     }
 
     ScopedNavigationBackHandler(
         progressState = backProgressState,
-        isBackEnabled = visible,
-        onBackComplete = dismissSheet,
+        isBackEnabled = dismissOnBackPress && !isDismissing,
+        onBackComplete = animateDismiss,
     )
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(
-            animationSpec = tween(
-                durationMillis = SHEET_ENTER_DURATION_MS,
-                easing = MotionTokens.M3DecelerateEasing
-            )
-        ),
-        exit = fadeOut(
-            animationSpec = tween(
-                durationMillis = SHEET_EXIT_DURATION_MS,
-                easing = MotionTokens.M3AccelerateEasing
-            )
-        ),
-        modifier = modifier.fillMaxSize()
-    ) {
-        DisposableEffect(isSideSheet) {
-            snapBackJob?.cancel()
-            dragOffsetPxState.floatValue = 0f
-            onDispose {
-                snapBackJob?.cancel()
-                currentPeekController?.clear()
-            }
-        }
-
-        val backProgressProvider = rememberLatchedBackProgress(
-            progressState = backProgressState,
-            visible = visible,
-        )
-        val peekProgressProvider = remember(peekProgressState) { { peekProgressState.value } }
-        val handleDragStopped: (Float) -> Unit = { directedVelocity ->
-            if (dragOffsetPxState.floatValue > dismissThresholdPx ||
-                directedVelocity > SHEET_DISMISS_VELOCITY_THRESHOLD
-            ) {
-                dismissSheet()
-            } else {
-                snapBackJob?.cancel()
-                snapBackJob = scope.launch {
-                    animate(
-                        initialValue = dragOffsetPxState.floatValue,
-                        targetValue = 0f,
-                        animationSpec = MotionTokens.SmoothPlacementFloat
-                    ) { value, _ ->
-                        dragOffsetPxState.floatValue = value
-                    }
-                }
-            }
-        }
-        CompositionLocalProvider(
-            LocalSliderPeekController provides peekController,
-            LocalSliderPeekProgress provides peekProgressProvider
+    val handleDragStopped: (Float) -> Unit = { directedVelocity ->
+        if (currentDismissible &&
+            (dragOffsetPxState.floatValue > dismissThresholdPx || directedVelocity > SHEET_DISMISS_VELOCITY_THRESHOLD)
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(BottomSheetDefaults.ScrimColor)
-                        .graphicsLayer {
-                            val backProgress = backProgressProvider()
-                            alpha = ((1f - backProgress * SHEET_BACK_SCRIM_ATTENUATION) * (1f - peekProgressState.value))
-                                .coerceIn(0f, 1f)
-                        }
-                        .pointerInput(dismissSheet) {
-                            detectTapGestures { dismissSheet() }
-                        }
-                )
-
-                InWindowSheetContainer(
-                    isSideSheet = isSideSheet,
-                    isStartEdge = resolvedSideEdge == AdaptiveSheetEdge.Start,
-                    isLtr = layoutDirection == LayoutDirection.Ltr,
-                    heightFraction = heightFraction,
-                    sideSheetWidth = sideSheetWidth,
-                    backShiftMaxPx = backShiftMaxPx,
-                    dragOffsetPxProvider = { dragOffsetPxState.floatValue },
-                    backProgressProvider = backProgressProvider,
-                    peekProgressProvider = peekProgressProvider,
-                    onDragDelta = { directedDelta ->
-                        dragOffsetPxState.floatValue =
-                            (dragOffsetPxState.floatValue + directedDelta).coerceAtLeast(0f)
-                    },
-                    onDragStart = { snapBackJob?.cancel() },
-                    onDragStop = handleDragStopped,
-                    modifier = Modifier.align(
-                        when {
-                            !isSideSheet -> Alignment.BottomCenter
-                            resolvedSideEdge == AdaptiveSheetEdge.Start -> Alignment.CenterStart
-                            else -> Alignment.CenterEnd
-                        }
-                    ),
-                    content = content,
-                )
+            animateDismiss()
+        } else {
+            snapBackJob?.cancel()
+            snapBackJob = scope.launch {
+                animate(
+                    initialValue = dragOffsetPxState.floatValue,
+                    targetValue = 0f,
+                    animationSpec = MotionTokens.SmoothPlacementFloat,
+                ) { value, _ ->
+                    dragOffsetPxState.floatValue = value
+                }
             }
         }
     }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AnimatedVisibilityScope.InWindowSheetContainer(
-    isSideSheet: Boolean,
-    isStartEdge: Boolean,
-    isLtr: Boolean,
-    heightFraction: Float,
-    sideSheetWidth: Dp,
-    backShiftMaxPx: Float,
-    dragOffsetPxProvider: () -> Float,
-    backProgressProvider: () -> Float,
-    peekProgressProvider: () -> Float,
-    onDragDelta: (Float) -> Unit,
-    onDragStart: () -> Unit,
-    onDragStop: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val sheetContainerColor = MaterialTheme.colorScheme.surfaceContainer
-    val sheetContentColor = contentColorFor(sheetContainerColor)
-    val sideDismissSign = if (isStartEdge == isLtr) -1f else 1f
-    val sheetShape = when {
-        !isSideSheet -> SheetShape
-        isStartEdge -> SIDE_SHEET_START_SHAPE
-        else -> SIDE_SHEET_END_SHAPE
-    }
-    val sheetSizeModifier = if (isSideSheet) {
-        Modifier
-            .widthIn(max = sideSheetWidth)
-            .fillMaxWidth()
-            .fillMaxHeight()
-    } else {
-        Modifier
-            .widthIn(max = AdaptiveBreakpoints.ModalSheetMaxWidth)
-            .fillMaxWidth()
-            .fillMaxHeight(heightFraction)
-    }
-    val sheetEnter = if (isSideSheet) {
-        slideInHorizontally(
-            animationSpec = MotionTokens.SmoothPlacementIntOffset,
-            initialOffsetX = { fullWidth -> (fullWidth * sideDismissSign).toInt() }
-        )
-    } else {
-        slideInVertically(
-            animationSpec = MotionTokens.SmoothPlacementIntOffset,
-            initialOffsetY = { it }
-        )
-    }
-    val sheetExit = if (isSideSheet) {
-        slideOutHorizontally(
-            animationSpec = tween(
-                durationMillis = SHEET_EXIT_DURATION_MS,
-                easing = MotionTokens.M3AccelerateEasing
-            ),
-            targetOffsetX = { fullWidth -> (fullWidth * sideDismissSign).toInt() }
-        )
-    } else {
-        slideOutVertically(
-            animationSpec = tween(
-                durationMillis = SHEET_EXIT_DURATION_MS,
-                easing = MotionTokens.M3AccelerateEasing
-            ),
-            targetOffsetY = { it }
-        )
-    }
-    val sideSafeInsetsModifier = if (isSideSheet) {
-        val horizontalSide = if (isStartEdge) WindowInsetsSides.Start else WindowInsetsSides.End
-        val outerSafeInsets = WindowInsets.navigationBars
-            .union(WindowInsets.displayCutout)
-            .only(horizontalSide + WindowInsetsSides.Bottom)
-        Modifier
-            .windowInsetsPadding(WindowInsets.statusBars.union(outerSafeInsets))
-            .padding(vertical = SIDE_SHEET_VERTICAL_PADDING)
-    } else {
-        Modifier
-    }
+    val sheetShape = if (isStartEdge) SIDE_SHEET_START_SHAPE else SIDE_SHEET_END_SHAPE
+    val sheetContentColor = contentColorFor(containerColor)
+    val horizontalSide = if (isStartEdge) WindowInsetsSides.Start else WindowInsetsSides.End
+    val outerSafeInsets = WindowInsets.navigationBars
+        .union(WindowInsets.displayCutout)
+        .only(horizontalSide + WindowInsetsSides.Bottom)
 
-    Box(
-        modifier = modifier
-            .imePadding()
-            .then(sheetSizeModifier)
-            .animateEnterExit(enter = sheetEnter, exit = sheetExit)
-            .graphicsLayer {
-                val totalShift = dragOffsetPxProvider() + backProgressProvider() * backShiftMaxPx
-                if (isSideSheet) {
-                    translationX = totalShift * sideDismissSign
-                } else {
-                    translationY = totalShift
-                }
-            }
-            .then(
-                if (isSideSheet) {
-                    Modifier.draggable(
-                        orientation = Orientation.Horizontal,
-                        state = rememberDraggableState { delta -> onDragDelta(delta * sideDismissSign) },
-                        onDragStarted = { onDragStart() },
-                        onDragStopped = { velocity -> onDragStop(velocity * sideDismissSign) }
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .pointerInput(Unit) {
-                // 拦截抽屉表面空白处点击，避免穿透到底层遮罩触发关闭
-                detectTapGestures { }
-            }
+    CompositionLocalProvider(
+        LocalSliderPeekController provides peekController,
+        LocalSliderPeekProgress provides peekProgressProvider,
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    alpha = (1f - peekProgressProvider()).coerceIn(0f, 1f)
-                    shadowElevation = SHEET_SHADOW_ELEVATION.toPx()
-                    shape = sheetShape
-                    clip = true
-                }
-                .background(sheetContainerColor)
-        )
-
-        CompositionLocalProvider(LocalContentColor provides sheetContentColor) {
-            Column(
+        Box(modifier = modifier.fillMaxSize()) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(sheetShape)
-                    .then(sideSafeInsetsModifier)
-            ) {
-                if (!isSideSheet) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                alpha = (1f - peekProgressProvider()).coerceIn(0f, 1f)
-                            }
-                            .draggable(
-                                orientation = Orientation.Vertical,
-                                state = rememberDraggableState(onDragDelta),
-                                onDragStarted = { onDragStart() },
-                                onDragStopped = { velocity -> onDragStop(velocity) }
-                            )
-                    ) {
-                        BottomSheetDefaults.DragHandle()
+                    .background(BottomSheetDefaults.ScrimColor)
+                    .graphicsLayer {
+                        val revealAlpha = (1f - revealProgress.value).coerceIn(0f, 1f)
+                        val backFactor = 1f - backProgressProvider() * SHEET_BACK_SCRIM_ATTENUATION
+                        val peekFactor = 1f - peekProgressProvider()
+                        alpha = (revealAlpha * backFactor * peekFactor).coerceIn(0f, 1f)
                     }
-                }
+                    .pointerInput(animateDismiss) {
+                        detectTapGestures { animateDismiss() }
+                    },
+            )
 
-                content()
+            Box(
+                modifier = Modifier
+                    .align(if (isStartEdge) Alignment.CenterStart else Alignment.CenterEnd)
+                    .imePadding()
+                    .widthIn(max = sideSheetWidth)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        val slidePx = revealProgress.value * size.width
+                        val totalShift = slidePx + dragOffsetPxState.floatValue + backProgressProvider() * backShiftMaxPx
+                        translationX = totalShift * sideDismissSign
+                    }
+                    .draggable(
+                        orientation = Orientation.Horizontal,
+                        enabled = dismissible && !isDismissing,
+                        state = rememberDraggableState { delta ->
+                            dragOffsetPxState.floatValue =
+                                (dragOffsetPxState.floatValue + delta * sideDismissSign).coerceAtLeast(0f)
+                        },
+                        onDragStarted = { snapBackJob?.cancel() },
+                        onDragStopped = { velocity -> handleDragStopped(velocity * sideDismissSign) },
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures { }
+                    },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = (1f - peekProgressProvider()).coerceIn(0f, 1f)
+                            shadowElevation = SHEET_SHADOW_ELEVATION.toPx()
+                            shape = sheetShape
+                            clip = true
+                        }
+                        .background(containerColor),
+                )
+
+                CompositionLocalProvider(LocalContentColor provides sheetContentColor) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(sheetShape)
+                            .windowInsetsPadding(WindowInsets.statusBars.union(outerSafeInsets))
+                            .padding(vertical = SIDE_SHEET_VERTICAL_PADDING),
+                        content = content,
+                    )
+                }
             }
         }
     }

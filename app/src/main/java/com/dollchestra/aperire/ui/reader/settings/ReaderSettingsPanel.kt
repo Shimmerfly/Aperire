@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -43,7 +44,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
-import com.dollchestra.aperire.ui.designsystem.kit.AperireInWindowModalSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedControlsIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedPageThemeIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedTypographyIcon
@@ -113,7 +114,6 @@ fun rememberReaderSettingsSheetState(
 @Suppress("ViewModelForwarding", "ModifierMissing")
 @Composable
 fun ReaderSettingsSheet(
-    visible: Boolean,
     onDismiss: () -> Unit,
     state: ReaderSettingsSheetState = rememberReaderSettingsSheetState(),
     isRtlReading: Boolean? = null,
@@ -124,8 +124,8 @@ fun ReaderSettingsSheet(
 ) {
     val peekController = remember { SliderPeekController() }
 
-    LaunchedEffect(visible) {
-        if (!visible) {
+    DisposableEffect(viewModel) {
+        onDispose {
             peekController.clear()
             viewModel.flushPendingChangesNow()
         }
@@ -133,17 +133,17 @@ fun ReaderSettingsSheet(
 
     val isSideSheet = currentAperireAdaptiveLayout().isExpanded
 
-    AperireInWindowModalSheet(
-        visible = visible,
-        heightFraction = 0.72f,
-        peekController = peekController,
-        sideSheetEdge = AdaptiveSheetEdge.End,
-        sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
-        onDismiss = {
+    AperireModalBottomSheet(
+        onDismissRequest = {
             peekController.clear()
             viewModel.flushPendingChangesNow()
             onDismiss()
-        }
+        },
+        fixedHeightFraction = 0.72f,
+        peekController = peekController,
+        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
+        immersiveSystemBars = true,
     ) {
         ReaderSettingsPanel(
             selectedCategory = state.selectedCategory,

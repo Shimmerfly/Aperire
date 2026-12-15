@@ -20,7 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -271,18 +270,14 @@ private fun BindSliderPeekInteractions(
             peekController.endPeek(peekToken)
             return@LaunchedEffect
         }
-        val activePresses = mutableListOf<PressInteraction.Press>()
         val activeDrags = mutableListOf<DragInteraction.Start>()
         interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is PressInteraction.Press -> activePresses.add(interaction)
-                is PressInteraction.Release -> activePresses.remove(interaction.press)
-                is PressInteraction.Cancel -> activePresses.remove(interaction.press)
                 is DragInteraction.Start -> activeDrags.add(interaction)
                 is DragInteraction.Stop -> activeDrags.remove(interaction.start)
                 is DragInteraction.Cancel -> activeDrags.remove(interaction.start)
             }
-            if (activePresses.isNotEmpty() || activeDrags.isNotEmpty()) {
+            if (activeDrags.isNotEmpty()) {
                 peekController.beginPeek(peekToken)
             } else {
                 peekController.endPeek(peekToken)

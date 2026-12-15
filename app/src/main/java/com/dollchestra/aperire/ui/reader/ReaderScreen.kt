@@ -1808,63 +1808,62 @@ private fun ReaderModalsHost(
     onNavigateToFontSettings: () -> Unit
 ) {
     val settingsSheetState = rememberReaderSettingsSheetState()
-    ReaderSettingsSheet(
-        visible = chromeMode is ReaderChromeMode.Modal.Settings,
-        onDismiss = { onChromeEvent(ChromeEvent.DismissModal) },
-        state = settingsSheetState,
-        isRtlReading = isRtlReading,
-        isVerticalWriting = isVerticalWriting,
-        onNavigateToCustomCss = {
-            onChromeEvent(ChromeEvent.DismissModal)
-            onNavigateToCustomCss()
-        },
-        onNavigateToFontSettings = {
-            onChromeEvent(ChromeEvent.DismissModal)
-            onNavigateToFontSettings()
-        }
-    )
+    if (chromeMode is ReaderChromeMode.Modal.Settings) {
+        ReaderSettingsSheet(
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) },
+            state = settingsSheetState,
+            isRtlReading = isRtlReading,
+            isVerticalWriting = isVerticalWriting,
+            onNavigateToCustomCss = {
+                onChromeEvent(ChromeEvent.DismissModal)
+                onNavigateToCustomCss()
+            },
+            onNavigateToFontSettings = {
+                onChromeEvent(ChromeEvent.DismissModal)
+                onNavigateToFontSettings()
+            }
+        )
+    }
 
-    ReaderTtsSheet(
-        visible = chromeMode is ReaderChromeMode.Modal.TtsSettings,
-        state = ttsState,
-        sleepTimerRemainingFlow = ttsSleepTimerRemainingSec,
-        onLoadCatalog = actions.onEnsureTtsCatalogLoaded,
-        onCommitSpeechRate = actions.onUpdateTtsSpeechRate,
-        onCommitPitch = actions.onUpdateTtsPitch,
-        onToggleAutoFollow = actions.onSetTtsAutoFollow,
-        onSelectSleepTimer = actions.onSetTtsSleepTimer,
-        onSelectEngine = actions.onSelectTtsEngine,
-        onSelectVoice = actions.onSelectTtsVoice,
-        onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
-    )
+    if (chromeMode is ReaderChromeMode.Modal.TtsSettings) {
+        ReaderTtsSheet(
+            state = ttsState,
+            sleepTimerRemainingFlow = ttsSleepTimerRemainingSec,
+            onLoadCatalog = actions.onEnsureTtsCatalogLoaded,
+            onCommitSpeechRate = actions.onUpdateTtsSpeechRate,
+            onCommitPitch = actions.onUpdateTtsPitch,
+            onToggleAutoFollow = actions.onSetTtsAutoFollow,
+            onSelectSleepTimer = actions.onSetTtsSleepTimer,
+            onSelectEngine = actions.onSelectTtsEngine,
+            onSelectVoice = actions.onSelectTtsVoice,
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
+        )
+    }
 
     val navMode = chromeMode as? ReaderChromeMode.Modal.Navigation
-    var lastNavTab by rememberSaveable { mutableStateOf(ReaderNavigationTab.Toc) }
-    LaunchedEffect(navMode?.tab) {
-        navMode?.tab?.let { lastNavTab = it }
+    if (navMode != null) {
+        val navBookmarks = bookmarksFlow.collectAsState().value
+        val navBookProgress = bookProgressMapFlow.collectAsState().value
+        ReaderNavigationSheet(
+            initialTab = navMode.tab,
+            tocTree = uiState.tocTree,
+            currentChapterIndex = uiState.currentChapterIndex,
+            bookmarks = navBookmarks,
+            chapterByteOffsets = uiState.chapterByteOffsets,
+            totalBytes = uiState.totalBytes,
+            onSelectChapter = actions.onSelectChapter,
+            onSelectBookmark = actions.onSelectBookmark,
+            onDeleteBookmark = actions.onDeleteBookmark,
+            relatedBooks = adjacentBooksState.books,
+            currentBookId = uiState.book?.id ?: 0L,
+            progressByBookId = navBookProgress,
+            onSelectBook = { targetBookId ->
+                onChromeEvent(ChromeEvent.ChapterChanged)
+                actions.onSelectRelatedBook(targetBookId)
+            },
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
+        )
     }
-    val navBookmarks = if (navMode != null) bookmarksFlow.collectAsState().value else emptyList()
-    val navBookProgress = if (navMode != null) bookProgressMapFlow.collectAsState().value else emptyMap()
-    ReaderNavigationSheet(
-        visible = navMode != null,
-        initialTab = navMode?.tab ?: lastNavTab,
-        tocTree = uiState.tocTree,
-        currentChapterIndex = uiState.currentChapterIndex,
-        bookmarks = navBookmarks,
-        chapterByteOffsets = uiState.chapterByteOffsets,
-        totalBytes = uiState.totalBytes,
-        onSelectChapter = actions.onSelectChapter,
-        onSelectBookmark = actions.onSelectBookmark,
-        onDeleteBookmark = actions.onDeleteBookmark,
-        relatedBooks = adjacentBooksState.books,
-        currentBookId = uiState.book?.id ?: 0L,
-        progressByBookId = navBookProgress,
-        onSelectBook = { targetBookId ->
-            onChromeEvent(ChromeEvent.ChapterChanged)
-            actions.onSelectRelatedBook(targetBookId)
-        },
-        onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
-    )
 
     val galleryMode = chromeMode as? ReaderChromeMode.Modal.Gallery
     BookImageViewer(

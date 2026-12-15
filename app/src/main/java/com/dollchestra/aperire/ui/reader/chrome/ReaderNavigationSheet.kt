@@ -66,7 +66,7 @@ import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
-import com.dollchestra.aperire.ui.designsystem.kit.AperireInWindowModalSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -85,7 +85,6 @@ enum class ReaderNavigationTab {
 
 @Composable
 fun ReaderNavigationSheet(
-    visible: Boolean,
     initialTab: ReaderNavigationTab,
     tocTree: List<TocNode>,
     currentChapterIndex: Int,
@@ -101,12 +100,12 @@ fun ReaderNavigationSheet(
     progressByBookId: Map<Long, ReadingProgress> = emptyMap(),
     onSelectBook: ((Long) -> Unit)? = null
 ) {
-    AperireInWindowModalSheet(
-        visible = visible,
-        heightFraction = 0.85f,
+    AperireModalBottomSheet(
+        onDismissRequest = onDismiss,
+        fixedHeightFraction = 0.85f,
         sideSheetEdge = AdaptiveSheetEdge.Start,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
-        onDismiss = onDismiss
+        immersiveSystemBars = true,
     ) {
         ReaderNavigationSheetContent(
             initialTab = initialTab,

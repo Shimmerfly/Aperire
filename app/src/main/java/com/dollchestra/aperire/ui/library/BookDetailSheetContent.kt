@@ -116,7 +116,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
-import com.dollchestra.aperire.ui.designsystem.kit.AperireInWindowModalSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
@@ -1226,7 +1226,6 @@ private fun BookDetailIllustrationCard(
 
 @Composable
 internal fun BookDetailTocSheet(
-    visible: Boolean,
     tocTree: List<TocNode>,
     flatItems: List<FlatTocItem>,
     totalChapters: Int,
@@ -1234,12 +1233,11 @@ internal fun BookDetailTocSheet(
     onSelectChapter: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AperireInWindowModalSheet(
-        visible = visible,
-        heightFraction = BookDetailDefaults.TocSheetHeightFraction,
+    AperireModalBottomSheet(
+        onDismissRequest = onDismiss,
+        fixedHeightFraction = BookDetailDefaults.TocSheetHeightFraction,
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
-        onDismiss = onDismiss
     ) {
         val tocNavigationState = rememberTocNavigationState(
             flatItems = flatItems,

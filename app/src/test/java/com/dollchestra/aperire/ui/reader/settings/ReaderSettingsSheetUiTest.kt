@@ -76,12 +76,13 @@ class ReaderSettingsSheetUiTest {
                 if (inReaderSession) {
                     val sheetState = rememberReaderSettingsSheetState()
                     capturedState = sheetState
-                    ReaderSettingsSheet(
-                        visible = sheetVisible,
-                        onDismiss = { sheetVisible = false },
-                        state = sheetState,
-                        viewModel = viewModel,
-                    )
+                    if (sheetVisible) {
+                        ReaderSettingsSheet(
+                            onDismiss = { sheetVisible = false },
+                            state = sheetState,
+                            viewModel = viewModel,
+                        )
+                    }
                 }
             }
         }

@@ -27,6 +27,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -290,5 +291,114 @@ class AperireModalBottomSheetUiTest {
             "Expected compact sheet content bottom ($contentBottomPx px) anchored at dialog bottom ($dialogWindowHeightPx px)",
             kotlin.math.abs(contentBottomPx - dialogWindowHeightPx) <= 2,
         )
+    }
+
+    @Test
+    fun `AperireModalBottomSheet honors fixedHeightFraction and anchors to bottom`() {
+        var hostWindowHeightPx = 0
+        var dialogWindowHeightPx = 0
+        var sheetHeightPx by mutableIntStateOf(0)
+        var contentBottomPx by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            hostWindowHeightPx = LocalWindowInfo.current.containerSize.height
+            AperireModalBottomSheet(
+                onDismissRequest = {},
+                fixedHeightFraction = 0.72f,
+                modifier = Modifier.onSizeChanged { sheetHeightPx = it.height },
+            ) {
+                dialogWindowHeightPx = LocalWindowInfo.current.containerSize.height
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onGloballyPositioned { coords ->
+                            contentBottomPx = coords.boundsInRoot().bottom.toInt()
+                        },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val expectedHeightPx = (hostWindowHeightPx * 0.72f).toInt()
+        assertTrue(
+            "Expected fixed-height sheet ($sheetHeightPx px) near 72% of host height ($expectedHeightPx px)",
+            kotlin.math.abs(sheetHeightPx - expectedHeightPx) <= 8,
+        )
+        assertTrue(
+            "Expected fixed-height sheet bottom ($contentBottomPx px) anchored at dialog bottom ($dialogWindowHeightPx px)",
+            kotlin.math.abs(contentBottomPx - dialogWindowHeightPx) <= 2,
+        )
+    }
+
+    @Test
+    fun `AperireModalBottomSheet routes sub-page back when dismissOnBackPress is false then dismisses`() {
+        var visible by mutableStateOf(true)
+        var onSubPage by mutableStateOf(true)
+        var dismissCount = 0
+
+        composeRule.setContent {
+            NavigationBackScope(enabled = true) {
+                if (visible) {
+                    AperireModalBottomSheet(
+                        onDismissRequest = {
+                            dismissCount += 1
+                            visible = false
+                        },
+                        dismissOnBackPress = !onSubPage,
+                    ) {
+                        val subPageState = rememberNavigationEventState(NavigationEventInfo.None)
+                        ScopedNavigationBackHandler(
+                            state = subPageState,
+                            isBackEnabled = onSubPage,
+                            onBackComplete = { onSubPage = false },
+                        )
+                        Text(if (onSubPage) "SubPage" else "MainPage")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        val dialogInput = DirectNavigationEventInput()
+        composeRule.runOnIdle {
+            dialog.navigationEventDispatcher.addInput(dialogInput)
+            dialogInput.backCompleted()
+        }
+        composeRule.waitForIdle()
+        assertFalse("First back gesture should pop sub-page", onSubPage)
+        assertEquals("First back gesture must not dismiss sheet", 0, dismissCount)
+
+        composeRule.runOnIdle { dialogInput.backCompleted() }
+        composeRule.waitForIdle()
+        assertEquals("Second back gesture should dismiss sheet", 1, dismissCount)
+    }
+
+    @Test
+    fun `AperireModalBottomSheet clears SliderPeekController on dispose`() {
+        var visible by mutableStateOf(true)
+        val peekController = SliderPeekController()
+        val token = Any()
+
+        composeRule.setContent {
+            if (visible) {
+                AperireModalBottomSheet(
+                    onDismissRequest = { visible = false },
+                    peekController = peekController,
+                ) {
+                    Text("Peekable Sheet")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { peekController.beginPeek(token) }
+        composeRule.waitForIdle()
+        assertTrue(peekController.isPeeking)
+
+        composeRule.runOnIdle { visible = false }
+        composeRule.waitForIdle()
+        assertFalse("Disposing modal sheet must clear active slider peek state", peekController.isPeeking)
     }
 }

@@ -102,15 +102,64 @@ class SegmentedSliderPeekUiTest {
     }
 
     @Test
-    fun inWindowSheet_mountsAndComposesSliderWithoutCrash() {
+    fun sliderTapWithPeekController_updatesValueWithoutTriggeringPeek() {
+        val peekController = SliderPeekController()
+        var currentValue by mutableFloatStateOf(19f)
+        var observedPeeking = false
+
+        composeRule.setContent {
+            AperireTheme {
+                if (peekController.isPeeking) {
+                    observedPeeking = true
+                }
+                CompositionLocalProvider(
+                    LocalSliderPeekController provides peekController,
+                    LocalSliderPeekProgress provides { if (peekController.isPeeking) 1f else 0f }
+                ) {
+                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        item(key = "slider") {
+                            SegmentedSliderItem(
+                                title = "Font size",
+                                valueBadgeText = "${currentValue} sp",
+                                value = currentValue,
+                                onValueChange = { currentValue = it },
+                                valueRange = 12f..36f,
+                                step = 0.5f,
+                                defaultValue = 19f
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val sliderNode = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        )
+        sliderNode.performTouchInput {
+            down(Offset(x = width * 0.8f, y = centerY))
+        }
+        composeRule.waitForIdle()
+        assertFalse("Pressing slider without dragging must not trigger peek", peekController.isPeeking)
+
+        sliderNode.performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        assertFalse("Tapping slider must never trigger peek", observedPeeking)
+        assertFalse(peekController.isPeeking)
+        assertTrue("Expected tap on right track to increase value, got $currentValue", currentValue > 19f)
+    }
+
+    @Test
+    fun modalBottomSheetWithPeekController_mountsAndComposesSliderWithoutCrash() {
         val peekController = SliderPeekController()
         composeRule.setContent {
             AperireTheme {
-                AperireInWindowModalSheet(
-                    visible = true,
-                    heightFraction = 0.72f,
+                AperireModalBottomSheet(
+                    onDismissRequest = {},
+                    fixedHeightFraction = 0.72f,
                     peekController = peekController,
-                    onDismiss = {}
                 ) {
                     SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {

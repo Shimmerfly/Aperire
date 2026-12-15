@@ -37,19 +37,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
-import com.dollchestra.aperire.ui.designsystem.kit.AperireInWindowModalSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedRadioItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -79,7 +80,6 @@ private data class TtsSheetPickerOption(
 
 @Composable
 fun ReaderTtsSheet(
-    visible: Boolean,
     state: TtsPlaybackState,
     sleepTimerRemainingFlow: StateFlow<Int>,
     onLoadCatalog: () -> Unit,
@@ -95,26 +95,23 @@ fun ReaderTtsSheet(
     var activePage by remember { mutableStateOf(TtsSheetPage.Main) }
     val currentOnLoadCatalog by rememberUpdatedState(onLoadCatalog)
 
-    LaunchedEffect(visible) {
-        if (visible) {
-            currentOnLoadCatalog()
-        } else {
-            activePage = TtsSheetPage.Main
-        }
+    LaunchedEffect(Unit) {
+        currentOnLoadCatalog()
     }
 
-    AperireInWindowModalSheet(
-        visible = visible,
-        heightFraction = 0.72f,
+    AperireModalBottomSheet(
+        onDismissRequest = onDismiss,
+        dismissOnBackPress = activePage == TtsSheetPage.Main,
+        fixedHeightFraction = 0.72f,
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
-        onDismiss = onDismiss,
-        modifier = modifier
+        immersiveSystemBars = true,
+        modifier = modifier,
     ) {
-        val subPageBackProgress = rememberPredictiveBackProgressState()
+        val subPageBackState = rememberNavigationEventState(NavigationEventInfo.None)
         ScopedNavigationBackHandler(
-            progressState = subPageBackProgress,
-            isBackEnabled = visible && activePage != TtsSheetPage.Main,
+            state = subPageBackState,
+            isBackEnabled = activePage != TtsSheetPage.Main,
             onBackComplete = { activePage = TtsSheetPage.Main }
         )
 
