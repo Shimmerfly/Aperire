@@ -60,8 +60,6 @@ describe('WebReader Bridge & Inbound Validation', () => {
                 chapterUrls: ['https://reader.aperire.local/books/uuid-1/ch0.xhtml?__chapter=0']
             })).toBe(true);
             expect(validateInboundCommand({ type: 'CONFIGURE_BOOK', bookUuid: 'uuid-1' })).toBe(false);
-            expect(validateInboundCommand({ type: 'SET_BOOK_BOUNDARIES', canPullPrevBook: true, canPullNextBook: false })).toBe(true);
-            expect(validateInboundCommand({ type: 'SET_BOOK_BOUNDARIES', canPullPrevBook: 'yes', canPullNextBook: false })).toBe(false);
             expect(validateInboundCommand({ type: 'RESET_STAGE' })).toBe(true);
         });
 

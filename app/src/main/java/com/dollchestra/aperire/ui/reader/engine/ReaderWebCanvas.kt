@@ -173,6 +173,23 @@ fun ReaderWebCanvas(
     val autoTurnProgressFraction = remember(sessionKey) { mutableFloatStateOf(0f) }
     lateinit var pageTurnController: NativePageTurnController
 
+    val handleNextChapterRequest: () -> Unit = {
+        val currentState = latestStateRef.value
+        val ui = currentState.uiState
+        val atLastChapter = ui.chapters.isNotEmpty() && ui.currentChapterIndex >= ui.chapters.lastIndex
+        val isAutoScrollBoundary = currentState.isAutoTurnRunning &&
+            currentState.settings.usesContinuousAutoScroll &&
+            !isCanvasTouchHeld
+        if (isAutoScrollBoundary && (atLastChapter || currentState.autoTurnStopMode == AutoTurnStopMode.EndOfChapter)) {
+            currentState.onAutoTurnStop?.invoke()
+        } else {
+            if (atLastChapter && currentState.isAutoTurnRunning) {
+                currentState.onAutoTurnStop?.invoke()
+            }
+            currentState.onNextChapter()
+        }
+    }
+
     val controller = remember(sessionKey) {
         WebEngineController().apply {
             seedSettingsSnapshot(
@@ -212,22 +229,7 @@ fun ReaderWebCanvas(
                         pageTurnController.onPageVisualSettled(chapterIndex, currentPage, totalPages)
                     }
 
-                    override fun onNextChapterRequest() {
-                        val currentState = latestStateRef.value
-                        val ui = currentState.uiState
-                        val atLastChapter = ui.chapters.isNotEmpty() && ui.currentChapterIndex >= ui.chapters.lastIndex
-                        val isAutoScrollBoundary = currentState.isAutoTurnRunning &&
-                            currentState.settings.usesContinuousAutoScroll &&
-                            !isCanvasTouchHeld
-                        if (isAutoScrollBoundary && (atLastChapter || currentState.autoTurnStopMode == AutoTurnStopMode.EndOfChapter)) {
-                            currentState.onAutoTurnStop?.invoke()
-                        } else {
-                            if (atLastChapter && currentState.isAutoTurnRunning) {
-                                currentState.onAutoTurnStop?.invoke()
-                            }
-                            currentState.onNextChapter()
-                        }
-                    }
+                    override fun onNextChapterRequest() = handleNextChapterRequest()
                 }
             )
         }
@@ -255,6 +257,14 @@ fun ReaderWebCanvas(
 
                 override fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean) {
                     controller.turnPage(forward = forward, instant = instant, silent = silent)
+                }
+
+                override fun onChapterBoundaryTurn(forward: Boolean) {
+                    if (forward) {
+                        handleNextChapterRequest()
+                    } else {
+                        latestStateRef.value.onPrevChapter()
+                    }
                 }
 
                 override fun performTurnHaptic() {
@@ -365,12 +375,6 @@ fun ReaderWebCanvas(
 
     val canPullPrevBook = settings.pullToSwitchBook && state.prevBook != null
     val canPullNextBook = settings.pullToSwitchBook && state.nextBook != null
-    LaunchedEffect(controller, canPullPrevBook, canPullNextBook) {
-        controller.setBookBoundaries(
-            canPullPrevBook = canPullPrevBook,
-            canPullNextBook = canPullNextBook,
-        )
-    }
 
     val searchHighlightQuery = state.searchState.query.trim()
     val activeSearchMatch = state.searchState.activeMatch
@@ -581,15 +585,10 @@ fun ReaderWebCanvas(
                                 state = currentState,
                                 isNext = dir.isNextChapter(latestResolvedLayout.isRtl),
                             )
-                            val effectiveThresholdPx = if (bookTarget != null) {
-                                thresholdPx * BOOK_SWITCH_PULL_THRESHOLD_MULTIPLIER
-                            } else {
-                                thresholdPx
-                            }
                             val step = dampedPullController.onPullDelta(
                                 rawDeltaPx = rawDeltaPx,
                                 pullDirection = dir,
-                                thresholdPx = effectiveThresholdPx,
+                                thresholdPx = thresholdPx,
                                 onBoundaryHaptic = {
                                     if (currentState.settings.boundaryHapticFeedback) {
                                         latestHapticsRef.value.threshold()

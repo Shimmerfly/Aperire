@@ -734,7 +734,15 @@ export class StageManager {
 
         engine.scrollToChapter(section, toEnd, initialProgress, initialCharOffset, targetImagePath, activeSearchAnchor, targetAnchor);
         if (playTransition) {
-            animateChapterTransition(section, direction, { verticalWriting: isVerticalWriting() }).catch((animErr) => {
+            const paged = isPaged();
+            const vertical = isVerticalWriting();
+            const baseTranslate = paged ? this.pagedLayout.getBaseTranslate() : { tx: 0, ty: 0 };
+            animateChapterTransition(section, direction, {
+                axis: (paged || vertical) ? 'x' : 'y',
+                isRtl: isRtlProgression(),
+                baseTranslateX: baseTranslate.tx,
+                baseTranslateY: baseTranslate.ty,
+            }).catch((animErr) => {
                 console.warn('[StageManager] chapter transition animation failed:', animErr);
             });
         }
@@ -827,7 +835,7 @@ export class StageManager {
                     this.getActiveLayoutEngine().ensureRectVisible?.(ttsRect, this.activeTtsAnchor.blockIndex, resolvedChapter);
                 }
             }
-            this.checkScrollState();
+            this.checkScrollState(true);
             if (this.autoScrollActive && !isPaged()) {
                 this.scrollLayout.setAutoScroll(true, this.autoScrollSpeedPxPerSec);
             }
@@ -878,7 +886,7 @@ export class StageManager {
 
             this.finishTransition(epoch, true);
             this.cache.scheduleWindowPreload(targetChapter);
-            this.checkScrollState();
+            this.checkScrollState(true);
         } catch (err) {
             if (epoch !== this.stageEpoch) return;
             this.finishTransition(epoch, true);
@@ -925,7 +933,7 @@ export class StageManager {
             if (requestId && requestId > 0) {
                 this.notifyNavigationComplete(requestId, this.currentChapterIndex, true);
             }
-            this.checkScrollState();
+            this.checkScrollState(true);
             if (this.autoScrollActive && !isPaged()) {
                 this.scrollLayout.setAutoScroll(true, this.autoScrollSpeedPxPerSec);
             }
@@ -941,9 +949,13 @@ export class StageManager {
         }
     }
 
-    checkScrollState(): void {
+    checkScrollState(immediate?: boolean): void {
         if (!this.isStageSettled()) return;
-        this.getActiveLayoutEngine().checkScrollState(this.currentChapterIndex);
+        this.getActiveLayoutEngine().checkScrollState(this.currentChapterIndex, immediate);
+    }
+
+    isAtPagedBoundary(forward: boolean): boolean {
+        return isPaged() && this.pagedLayout.isAtBoundary(forward);
     }
 
     reportProgress(
@@ -1009,13 +1021,13 @@ export class StageManager {
         const forwardVel = velocity * sign;
 
         if ((forwardDx > threshold || forwardVel > 0.40) && forwardDx > 0) {
-            if (usesNativePageTurnAnimation()) {
+            if (usesNativePageTurnAnimation() && !this.isAtPagedBoundary(true)) {
                 Bridge.onPageTurnRequest(true, 0.5, 0.5);
             } else {
                 this.turnNextPage(dx, Math.abs(velocity));
             }
         } else if ((forwardDx < -threshold || forwardVel < -0.40) && forwardDx < 0) {
-            if (usesNativePageTurnAnimation()) {
+            if (usesNativePageTurnAnimation() && !this.isAtPagedBoundary(false)) {
                 Bridge.onPageTurnRequest(false, 0.5, 0.5);
             } else {
                 this.turnPrevPage(dx, Math.abs(velocity));

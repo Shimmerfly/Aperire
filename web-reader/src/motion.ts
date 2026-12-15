@@ -5,7 +5,10 @@ export interface TransitionOptions {
     duration?: number;
     easing?: string;
     mode?: 'subtle-slide' | 'fade' | 'none';
-    verticalWriting?: boolean;
+    axis?: 'x' | 'y';
+    isRtl?: boolean;
+    baseTranslateX?: number;
+    baseTranslateY?: number;
 }
 
 export const MotionTokens = {
@@ -116,7 +119,10 @@ const DEFAULT_CHAPTER_TRANSITION: Readonly<Required<TransitionOptions>> = {
     duration: MotionTokens.DefaultDuration,
     easing: MotionTokens.EmphasizedDecelerate,
     mode: 'subtle-slide',
-    verticalWriting: false,
+    axis: 'y',
+    isRtl: false,
+    baseTranslateX: 0,
+    baseTranslateY: 0,
 };
 
 export function animateChapterTransition(
@@ -135,17 +141,25 @@ export function animateChapterTransition(
         return Promise.resolve();
     }
 
-    const keyframes: Keyframe[] = opts.mode === 'fade'
-        ? [{ opacity: 0.6 }, { opacity: 1.0 }]
-        : opts.verticalWriting
-            ? [
-                { transform: `translateX(${direction === 'next' ? '-28px' : '28px'})`, opacity: 0.75 },
-                { transform: 'translateX(0)', opacity: 1.0 }
-            ]
-            : [
-                { transform: `translateY(${direction === 'next' ? '28px' : '-28px'})`, opacity: 0.75 },
-                { transform: 'translateY(0)', opacity: 1.0 }
-            ];
+    const baseTx = opts.baseTranslateX;
+    const baseTy = opts.baseTranslateY;
+    let keyframes: Keyframe[];
+    if (opts.mode === 'fade') {
+        keyframes = [{ opacity: 0.6 }, { opacity: 1.0 }];
+    } else if (opts.axis === 'x') {
+        const sign = opts.isRtl ? -1 : 1;
+        const deltaX = (direction === 'next' ? 28 : -28) * sign;
+        keyframes = [
+            { transform: formatTranslate3d(baseTx + deltaX, baseTy), opacity: 0.75 },
+            { transform: formatTranslate3d(baseTx, baseTy), opacity: 1.0 }
+        ];
+    } else {
+        const deltaY = direction === 'next' ? 28 : -28;
+        keyframes = [
+            { transform: formatTranslate3d(baseTx, baseTy + deltaY), opacity: 0.75 },
+            { transform: formatTranslate3d(baseTx, baseTy), opacity: 1.0 }
+        ];
+    }
 
     setStageWillChange(enteringSection, opts.mode === 'fade' ? 'opacity' : 'transform, opacity');
     const animation = enteringSection.animate(keyframes, {

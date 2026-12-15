@@ -161,4 +161,52 @@ class ReaderCoverCanvasTest {
         )
         assertEquals(72f * 2.5f, calculatedThreshold, 0.0001f)
     }
+
+    @Test
+    fun testReleaseFreezesVisualSnapshotAndAppliesBookThresholdMultiplier() {
+        val bookTarget = DampedPullBookTarget(
+            bookId = 42L,
+            title = "Next Volume",
+            coverPath = null,
+            isNext = true
+        )
+        val baseThreshold = 100f
+
+        // 150px exceeds baseThreshold (100px) for chapter, but stays below 135px * 1.44 ≈ 194px for book switch
+        val underBookStep = controller.onPullDelta(
+            rawDeltaPx = 150f,
+            pullDirection = DampedPullDirection.Left,
+            thresholdPx = baseThreshold,
+            onBoundaryHaptic = {},
+            bookTarget = bookTarget
+        )
+        assertTrue(underBookStep.progress < 1f)
+
+        val overBookStep = controller.onPullDelta(
+            rawDeltaPx = 60f,
+            pullDirection = DampedPullDirection.Left,
+            thresholdPx = baseThreshold,
+            onBoundaryHaptic = {},
+            bookTarget = bookTarget
+        )
+        assertTrue(overBookStep.progress >= 1f)
+        val peakProgress = controller.displayProgress
+
+        var nextBookInvoked = false
+        val triggered = controller.onRelease(
+            isRtl = false,
+            onTurnHaptic = {},
+            onPrevChapter = {},
+            onNextChapter = {},
+            onNextBook = { nextBookInvoked = true }
+        )
+
+        assertTrue(triggered)
+        assertTrue(nextBookInvoked)
+        assertFalse(controller.isVisible)
+        assertEquals(0f, controller.progress, 0.0001f)
+        // Visual snapshot stays frozen for exit fade-out so ring & capsule never snap to 0
+        assertEquals(peakProgress, controller.displayProgress, 0.0001f)
+        assertEquals(bookTarget, controller.bookTarget)
+    }
 }

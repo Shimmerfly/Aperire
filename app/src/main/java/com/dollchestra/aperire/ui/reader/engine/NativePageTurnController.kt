@@ -73,6 +73,7 @@ internal interface NativePageTurnHost {
     val density: Float
     val webView: ReaderWebView?
     fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean)
+    fun onChapterBoundaryTurn(forward: Boolean) {}
     fun performTurnHaptic()
 }
 
@@ -294,16 +295,24 @@ internal class NativePageTurnController(
         tapFractionY: Float = 0.68f,
     ) {
         if (isDisposed) return
+        val atChapterBoundary = host.isPagedMode &&
+            knownChapterIndex >= 0 &&
+            (if (forward) host.isAtLastPageInChapter else host.isAtFirstPageInChapter)
+        if (atChapterBoundary) {
+            settleActiveTransitionImmediately()
+            host.onChapterBoundaryTurn(forward)
+            return
+        }
+
         val anim = host.currentAnimation
         if (!isNativeAnimationActive()) {
             host.turnWebPage(forward = forward, instant = false, silent = false)
             return
         }
 
-        val atChapterBoundary = if (forward) host.isAtLastPageInChapter else host.isAtFirstPageInChapter
-        if (atChapterBoundary || !host.isCaptureAllowed) {
+        if (!host.isCaptureAllowed) {
             settleActiveTransitionImmediately()
-            host.turnWebPage(forward = forward, instant = !atChapterBoundary, silent = false)
+            host.turnWebPage(forward = forward, instant = true, silent = false)
             return
         }
 

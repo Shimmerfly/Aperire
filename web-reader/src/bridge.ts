@@ -95,12 +95,6 @@ export interface InboundTrimMemoryCommand {
     type: 'TRIM_MEMORY';
 }
 
-export interface InboundSetBookBoundariesCommand {
-    type: 'SET_BOOK_BOUNDARIES';
-    canPullPrevBook: boolean;
-    canPullNextBook: boolean;
-}
-
 export interface InboundResetStageCommand {
     type: 'RESET_STAGE';
     preserveCache?: boolean;
@@ -220,7 +214,6 @@ export interface InboundSetAutoScrollCommand {
 export type ReaderInboundCommand =
     | InboundConfigureBookCommand
     | InboundTrimMemoryCommand
-    | InboundSetBookBoundariesCommand
     | InboundResetStageCommand
     | InboundApplyPaletteCommand
     | InboundApplyTypographyCommand
@@ -455,11 +448,6 @@ export function validateInboundCommand(cmd: any): boolean {
                 typeof cmd.totalChapters === 'number' &&
                 typeof cmd.minChapterIndex === 'number' &&
                 Array.isArray(cmd.chapterUrls)
-            );
-        case 'SET_BOOK_BOUNDARIES':
-            return (
-                typeof cmd.canPullPrevBook === 'boolean' &&
-                typeof cmd.canPullNextBook === 'boolean'
             );
         case 'RESET_STAGE':
         case 'TRIM_MEMORY':

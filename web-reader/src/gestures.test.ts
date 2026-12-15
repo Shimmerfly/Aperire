@@ -492,13 +492,12 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
 
     it('does not dragFollow or double-fire chapter turns when pulling outward at left or right boundary', () => {
         const dragSpy = stageManager.dragFollow as unknown as ReturnType<typeof spyOn>;
-        const cancelSpy = stageManager.cancelDrag as unknown as ReturnType<typeof spyOn>;
         const endSpy = stageManager.handleDragEnd as unknown as ReturnType<typeof spyOn>;
         const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
         const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
         const tapSpy = Bridge.onTapCenter as unknown as ReturnType<typeof spyOn>;
 
-        // 左边界向右外拉（包含 minChapterIndex=1 封面场景，需与 Native 对齐允许拉向前一章）
+        // 左边界向右外拉（包含 minChapterIndex=1 封面场景，由 Native 阻尼拉动接管）
         setMetadata({ totalChapters: 5, minChapterIndex: 1, chapterUrls: ['c0', 'c1', 'c2', 'c3', 'c4'] });
         mockChapterIndex = 1;
         mockOffsetX = 0;
@@ -506,7 +505,6 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
 
         harness.dispatchTouch('touchstart', [{ identifier: 1, clientX: 180, clientY: 300 }]);
         const moveLeftBoundary = harness.dispatchTouch('touchmove', [{ identifier: 1, clientX: 245, clientY: 300 }]);
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
         expect(dragSpy).not.toHaveBeenCalled();
         expect(moveLeftBoundary.defaultPrevented).toBe(false);
         harness.dispatchTouch('touchend', [], [{ identifier: 1, clientX: 245, clientY: 300 }]);
@@ -517,13 +515,11 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         expect(tapSpy).not.toHaveBeenCalled();
 
         // 右边界向左外拉
-        cancelSpy.mockClear();
         mockOffsetX = 720;
         mockMaxScroll = 720;
 
         harness.dispatchTouch('touchstart', [{ identifier: 2, clientX: 220, clientY: 300 }]);
         const moveRightBoundary = harness.dispatchTouch('touchmove', [{ identifier: 2, clientX: 130, clientY: 300 }]);
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
         expect(dragSpy).not.toHaveBeenCalled();
         expect(moveRightBoundary.defaultPrevented).toBe(false);
         harness.dispatchTouch('touchend', [], [{ identifier: 2, clientX: 130, clientY: 300 }]);
@@ -534,93 +530,7 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         expect(tapSpy).not.toHaveBeenCalled();
     });
 
-    it('recovers from outward boundary wobble at page 1 into dragFollow cleanly on inward swipe', () => {
-        (globalThis as any).window.__MR_DRAG_SLOP_CSS_PX__ = 10;
-        mockChapterIndex = 1;
-        mockOffsetX = 0;
-        mockMaxScroll = 720;
-
-        const dragSpy = stageManager.dragFollow as unknown as ReturnType<typeof spyOn>;
-        const cancelSpy = stageManager.cancelDrag as unknown as ReturnType<typeof spyOn>;
-        const endSpy = stageManager.handleDragEnd as unknown as ReturnType<typeof spyOn>;
-        const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
-        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
-
-        // 场景 A：先向边界外抖动 +12px 进入 boundary，再直接向内反向扫过 startX
-        harness.dispatchTouch('touchstart', [{ identifier: 1, clientX: 200, clientY: 300 }]);
-        const outward = harness.dispatchTouch('touchmove', [{ identifier: 1, clientX: 212, clientY: 300 }]);
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
-        expect(dragSpy).not.toHaveBeenCalled();
-        expect(outward.defaultPrevented).toBe(false);
-
-        const inwardCross = harness.dispatchTouch('touchmove', [{ identifier: 1, clientX: 190, clientY: 300 }]);
-        expect(dragSpy).toHaveBeenCalledWith(-10);
-        expect(inwardCross.defaultPrevented).toBe(true);
-
-        harness.dispatchTouch('touchmove', [{ identifier: 1, clientX: 110, clientY: 300 }]);
-        expect(dragSpy).toHaveBeenCalledWith(-90);
-
-        harness.dispatchTouch('touchend', [], [{ identifier: 1, clientX: 110, clientY: 300 }]);
-        expect(endSpy).toHaveBeenCalledTimes(1);
-        expect(endSpy.mock.calls[0][0]).toBe(-90);
-        expect(prevSpy).not.toHaveBeenCalled();
-        expect(nextSpy).not.toHaveBeenCalled();
-
-        // 场景 B：大幅外拉 +40px 后，在尚未越过初始 startX 前即向内回拉 >= dragSlop，平滑重置锚点进入 dragFollow
-        dragSpy.mockClear();
-        cancelSpy.mockClear();
-        endSpy.mockClear();
-
-        harness.dispatchTouch('touchstart', [{ identifier: 2, clientX: 200, clientY: 300 }]);
-        harness.dispatchTouch('touchmove', [{ identifier: 2, clientX: 240, clientY: 300 }]);
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
-        expect(dragSpy).not.toHaveBeenCalled();
-
-        // 小幅回退 6px (< dragSlop=10) 仍锁定在 boundary 避免误触发
-        harness.dispatchTouch('touchmove', [{ identifier: 2, clientX: 234, clientY: 300 }]);
-        expect(dragSpy).not.toHaveBeenCalled();
-
-        // 回拉达到 15px (>= 10px) 时切换为 drag 模式并以当前 X 重置拖拽基准
-        const resetEnterDrag = harness.dispatchTouch('touchmove', [{ identifier: 2, clientX: 225, clientY: 300 }]);
-        expect(dragSpy).toHaveBeenCalledWith(0);
-        expect(resetEnterDrag.defaultPrevented).toBe(true);
-
-        harness.dispatchTouch('touchmove', [{ identifier: 2, clientX: 145, clientY: 300 }]);
-        expect(dragSpy).toHaveBeenLastCalledWith(-80);
-
-        harness.dispatchTouch('touchend', [], [{ identifier: 2, clientX: 145, clientY: 300 }]);
-        expect(endSpy).toHaveBeenCalledTimes(1);
-        expect(endSpy.mock.calls[0][0]).toBe(-80);
-    });
-
-    it('recovers symmetrically from right-boundary outward pull into inward dragFollow', () => {
-        (globalThis as any).window.__MR_DRAG_SLOP_CSS_PX__ = 10;
-        mockChapterIndex = 1;
-        mockOffsetX = 720;
-        mockMaxScroll = 720;
-
-        const dragSpy = stageManager.dragFollow as unknown as ReturnType<typeof spyOn>;
-        const cancelSpy = stageManager.cancelDrag as unknown as ReturnType<typeof spyOn>;
-        const endSpy = stageManager.handleDragEnd as unknown as ReturnType<typeof spyOn>;
-
-        harness.dispatchTouch('touchstart', [{ identifier: 3, clientX: 200, clientY: 300 }]);
-        harness.dispatchTouch('touchmove', [{ identifier: 3, clientX: 165, clientY: 300 }]);
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
-        expect(dragSpy).not.toHaveBeenCalled();
-
-        const resetDrag = harness.dispatchTouch('touchmove', [{ identifier: 3, clientX: 180, clientY: 300 }]);
-        expect(dragSpy).toHaveBeenCalledWith(0);
-        expect(resetDrag.defaultPrevented).toBe(true);
-
-        harness.dispatchTouch('touchmove', [{ identifier: 3, clientX: 260, clientY: 300 }]);
-        expect(dragSpy).toHaveBeenLastCalledWith(80);
-
-        harness.dispatchTouch('touchend', [], [{ identifier: 3, clientX: 260, clientY: 300 }]);
-        expect(endSpy).toHaveBeenCalledTimes(1);
-        expect(endSpy.mock.calls[0][0]).toBe(80);
-    });
-
-    it('re-enters boundary when inward drag reverses past outward limit, and clamps single-page chapters', () => {
+    it('cancels inward drag cleanly if reversed outward past boundary in damped_pull mode, and stays idle on single-page chapters', () => {
         (globalThis as any).window.__MR_DRAG_SLOP_CSS_PX__ = 10;
         mockChapterIndex = 1;
         mockOffsetX = 0;
@@ -642,7 +552,7 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         harness.dispatchTouch('touchend', [], [{ identifier: 4, clientX: 215, clientY: 300 }]);
         expect(endSpy).not.toHaveBeenCalled();
 
-        // 单页章节同时处于左右边界且前后皆有相邻章节时，反向滑动亦不得误占 Native 阻尼拉动
+        // 单页章节同时处于左右边界且前后皆有相邻章节时，双向拉动均不进入 Web 拖拽
         dragSpy.mockClear();
         cancelSpy.mockClear();
         mockChapterIndex = 2;
@@ -654,7 +564,6 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         harness.dispatchTouch('touchmove', [{ identifier: 5, clientX: 150, clientY: 300 }]);
         harness.dispatchTouch('touchend', [], [{ identifier: 5, clientX: 150, clientY: 300 }]);
 
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
         expect(dragSpy).not.toHaveBeenCalled();
         expect(endSpy).not.toHaveBeenCalled();
     });
@@ -684,44 +593,26 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         expect(prevSpy).not.toHaveBeenCalled();
     });
 
-    it('enters boundary mode at book start and book end when adjacent book pull is enabled', () => {
-        (globalThis as any).window.__MR_DRAG_SLOP_CSS_PX__ = 10;
-        readerStore.update('metadata', {
-            totalChapters: 3,
-            canPullPrevBook: true,
-            canPullNextBook: true
-        });
+    it('bypasses PAGE_TURN_REQUEST bounce when tapping at paged chapter boundary under native page turn animation', () => {
+        readerStore.update('layout', { mode: 'paged', animation: 'cover', progression: 'ltr' });
+        const pageTurnReqSpy = spyOn(Bridge, 'onPageTurnRequest').mockImplementation(() => {});
+        spies.push(pageTurnReqSpy);
+        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
+        const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
 
-        const dragSpy = stageManager.dragFollow as unknown as ReturnType<typeof spyOn>;
-        const cancelSpy = stageManager.cancelDrag as unknown as ReturnType<typeof spyOn>;
-        const endSpy = stageManager.handleDragEnd as unknown as ReturnType<typeof spyOn>;
-
-        // 第一章第一页向右拉，命中上一本跨书边界
-        mockChapterIndex = 0;
+        // At page 1 (offset 0): tapping left is at boundary -> direct turnPrevPage; tapping right is mid-chapter -> PAGE_TURN_REQUEST
         mockOffsetX = 0;
         mockMaxScroll = 720;
-        harness.dispatchTouch('touchstart', [{ identifier: 7, clientX: 160, clientY: 300 }]);
-        harness.dispatchTouch('touchmove', [{ identifier: 7, clientX: 200, clientY: 300 }]);
-        harness.dispatchTouch('touchend', [], [{ identifier: 7, clientX: 200, clientY: 300 }]);
 
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
-        expect(dragSpy).not.toHaveBeenCalled();
-        expect(endSpy).not.toHaveBeenCalled();
+        harness.dispatchTouch('touchstart', [{ identifier: 7, clientX: 40, clientY: 400 }]);
+        harness.dispatchTouch('touchend', [], [{ identifier: 7, clientX: 40, clientY: 400 }]);
+        expect(prevSpy).toHaveBeenCalledTimes(1);
+        expect(pageTurnReqSpy).not.toHaveBeenCalled();
 
-        // 最后一章最后一页向左拉，命中下一本跨书边界
-        cancelSpy.mockClear();
-        mockChapterIndex = 2;
-        mockOffsetX = 720;
-        mockMaxScroll = 720;
-        harness.dispatchTouch('touchstart', [{ identifier: 8, clientX: 240, clientY: 300 }]);
-        harness.dispatchTouch('touchmove', [{ identifier: 8, clientX: 200, clientY: 300 }]);
-        harness.dispatchTouch('touchend', [], [{ identifier: 8, clientX: 200, clientY: 300 }]);
-
-        expect(cancelSpy).toHaveBeenCalledTimes(1);
-        expect(dragSpy).not.toHaveBeenCalled();
-        expect(endSpy).not.toHaveBeenCalled();
-
-        readerStore.update('metadata', { canPullPrevBook: false, canPullNextBook: false });
+        harness.dispatchTouch('touchstart', [{ identifier: 8, clientX: 320, clientY: 400 }]);
+        harness.dispatchTouch('touchend', [], [{ identifier: 8, clientX: 320, clientY: 400 }]);
+        expect(pageTurnReqSpy).toHaveBeenCalledTimes(1);
+        expect(nextSpy).not.toHaveBeenCalled();
     });
 });
 
@@ -831,7 +722,7 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         initGestures();
 
         harness.dispatchTouch('touchstart', [{ identifier: 10, clientX: 200, clientY: 300 }]);
-        harness.dispatchTouch('touchmove', [{ identifier: 10, clientX: 250, clientY: 300 }]);
+        harness.dispatchTouch('touchmove', [{ identifier: 10, clientX: 150, clientY: 300 }]);
 
         destroyGestures();
         expect(cancelSpy).toHaveBeenCalledTimes(1);
@@ -894,7 +785,7 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         expect(actionSpy).toHaveBeenCalledWith('toggle_tts');
     });
 
-    it('routes inter-chapter edge drags through normal drag in seamless mode while keeping book-edge damped boundary', () => {
+    it('routes inter-chapter edge drags through normal drag in seamless mode', () => {
         const dragFollowSpy = stageManager.dragFollow as unknown as ReturnType<typeof spyOn>;
         const handleDragEndSpy = stageManager.handleDragEnd as unknown as ReturnType<typeof spyOn>;
         const cancelDragSpy = stageManager.cancelDrag as unknown as ReturnType<typeof spyOn>;
@@ -906,11 +797,8 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         });
         readerStore.update('metadata', {
             totalChapters: 3,
-            canPullPrevBook: true,
-            canPullNextBook: true
         });
 
-        // Chapter 1 (middle chapter) at last page: dragging left in seamless mode drags instead of boundary cancel
         (stageManager.getCurrentChapterIndex as unknown as ReturnType<typeof spyOn>).mockReturnValue(1);
         (stageManager.pagedLayout.getCurrentOffsetX as unknown as ReturnType<typeof spyOn>).mockReturnValue(752);
         (stageManager.pagedLayout.getMetrics as unknown as ReturnType<typeof spyOn>).mockReturnValue({
@@ -931,19 +819,5 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         expect(dragFollowSpy).toHaveBeenCalledWith(-100);
         expect(handleDragEndSpy).toHaveBeenCalledTimes(1);
         expect(cancelDragSpy).not.toHaveBeenCalled();
-
-        dragFollowSpy.mockClear();
-        handleDragEndSpy.mockClear();
-        cancelDragSpy.mockClear();
-
-        // Chapter 2 (last chapter) at last page with canPullNextBook=true: still enters damped boundary for book switch
-        (stageManager.getCurrentChapterIndex as unknown as ReturnType<typeof spyOn>).mockReturnValue(2);
-        harness.dispatchTouch('touchstart', [{ identifier: 42, clientX: 300, clientY: 300 }]);
-        harness.dispatchTouch('touchmove', [{ identifier: 42, clientX: 200, clientY: 300 }]);
-        harness.dispatchTouch('touchend', [], [{ identifier: 42, clientX: 200, clientY: 300 }]);
-
-        expect(cancelDragSpy).toHaveBeenCalledTimes(1);
-        expect(dragFollowSpy).not.toHaveBeenCalled();
-        expect(handleDragEndSpy).not.toHaveBeenCalled();
     });
 });

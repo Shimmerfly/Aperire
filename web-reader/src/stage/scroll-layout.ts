@@ -706,7 +706,7 @@ export class ScrollLayout extends BaseLayoutEngine {
         commitOffset(Math.floor(maxScroll * clampedProgress), resolvedBlock);
     }
 
-    checkScrollState(currentChapterIndex: number): void {
+    checkScrollState(currentChapterIndex: number, immediate?: boolean): void {
         const currentOffset = this.readLogicalOffset();
         if (
             this.readZoneDimmer.isActive() &&
@@ -726,7 +726,7 @@ export class ScrollLayout extends BaseLayoutEngine {
             currentPage,
             totalPages,
             ...(snippet ? { snippet } : {})
-        });
+        }, immediate);
     }
 
     reportProgress(

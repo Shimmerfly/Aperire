@@ -52,19 +52,12 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 chapterUrls: cmd.chapterUrls,
                 memoryBudget: normalizeMemoryBudget(cmd.memoryBudget),
                 conservativePreload: Boolean(cmd.conservativePreload),
-                ...(isBookChanged ? { canPullPrevBook: false, canPullNextBook: false } : {}),
             });
             stageManager.applyMemoryPolicy();
             break;
         }
         case 'TRIM_MEMORY':
             stageManager.trimMemory();
-            break;
-        case 'SET_BOOK_BOUNDARIES':
-            readerStore.update('metadata', {
-                canPullPrevBook: Boolean(cmd.canPullPrevBook),
-                canPullNextBook: Boolean(cmd.canPullNextBook),
-            });
             break;
         case 'RESET_STAGE': {
             const preserveCache = Boolean(cmd.preserveCache);
@@ -75,8 +68,6 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                     totalChapters: 0,
                     minChapterIndex: 0,
                     chapterUrls: [],
-                    canPullPrevBook: false,
-                    canPullNextBook: false,
                     conservativePreload: false,
                 });
             }

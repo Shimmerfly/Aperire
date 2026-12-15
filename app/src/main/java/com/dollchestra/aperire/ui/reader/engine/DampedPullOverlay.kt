@@ -1,13 +1,6 @@
 package com.dollchestra.aperire.ui.reader.engine
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,11 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -38,8 +31,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
@@ -60,7 +54,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 
-/** 跨书阻尼拉动阈值倍率：相比换章适度增加阻尼行程以防误触切书。 */
 const val BOOK_SWITCH_PULL_THRESHOLD_MULTIPLIER: Float = 1.35f
 
 @Immutable
@@ -81,15 +74,16 @@ internal fun Book.toDampedPullTarget(isNext: Boolean): DampedPullBookTarget =
 
 private object DampedPullDefaults {
     val IndicatorEdgeMargin = 32.dp
+    val ShadowBleedPadding = 16.dp
     const val BaseOffsetDp = 28f
     const val ElasticOvershootGain = 12f
-    const val HiddenOffsetDp = 36f
-    const val ActiveScaleThreshold = 0.05f
+    const val ExitDriftDp = 14f
     const val RestScale = 0.85f
     const val PullingScaleBase = 0.90f
     const val PullingScaleSpan = 0.10f
     const val ThresholdScaleBoost = 1.12f
     const val BookThresholdScaleBoost = 1.05f
+    const val VisibilityEpsilon = 0.005f
     val ContainerSize = 56.dp
     val ContainerPadding = 6.dp
     val ProgressSize = 44.dp
@@ -102,8 +96,6 @@ private object DampedPullDefaults {
     val BookCoverCornerRadius = 6.dp
     val BookTextMaxWidthVertical = 200.dp
     val BookTextMaxWidthHorizontal = 152.dp
-    val ElevationActive = 10.dp
-    val ElevationRest = 6.dp
 }
 
 @Stable
@@ -116,17 +108,17 @@ class DampedPullController(
     var isOverlayRendered by mutableStateOf(false)
         internal set
 
-    var progress by mutableFloatStateOf(0f)
+    // 退场淡出期冻结末帧视觉进度、方向与跨书目标，避免松手瞬间圆环归零、位置跳移或形态闪切。
+    internal var displayProgress by mutableFloatStateOf(0f)
         private set
+
+    val progress: Float
+        get() = if (isVisible) displayProgress else 0f
 
     var direction by mutableStateOf(DampedPullDirection.Up)
         private set
 
     var bookTarget by mutableStateOf<DampedPullBookTarget?>(null)
-        private set
-
-    // 退场淡出期保留上一帧目标形态，防止胶囊与圆环在退出动画中瞬切闪烁。
-    var displayBookTarget by mutableStateOf<DampedPullBookTarget?>(null)
         private set
 
     fun onPullDelta(
@@ -136,13 +128,19 @@ class DampedPullController(
         onBoundaryHaptic: () -> Unit,
         bookTarget: DampedPullBookTarget? = null
     ): DampedPullStep {
-        val step = tracker.onPullDelta(rawDeltaPx, pullDirection, thresholdPx)
+        val effectiveThresholdPx = if (bookTarget != null) {
+            thresholdPx * BOOK_SWITCH_PULL_THRESHOLD_MULTIPLIER
+        } else {
+            thresholdPx
+        }
+        val step = tracker.onPullDelta(rawDeltaPx, pullDirection, effectiveThresholdPx)
         isVisible = step.isActive
-        progress = step.progress
-        direction = step.direction
-        this.bookTarget = if (step.isActive) bookTarget else null
         if (step.isActive) {
-            displayBookTarget = bookTarget
+            displayProgress = step.progress
+            direction = step.direction
+            this.bookTarget = bookTarget
+        } else {
+            displayProgress = 0f
         }
         if (step.shouldTriggerBoundaryHaptic) {
             onBoundaryHaptic()
@@ -158,15 +156,13 @@ class DampedPullController(
         onPrevBook: (() -> Unit)? = null,
         onNextBook: (() -> Unit)? = null
     ): Boolean {
-        val releasedBookTarget = bookTarget
+        val activeBookTarget = if (isVisible) bookTarget else null
         val triggeredDirection = tracker.onRelease()
         isVisible = false
-        progress = 0f
-        bookTarget = null
         if (triggeredDirection != null) {
             onTurnHaptic()
-            if (releasedBookTarget != null) {
-                if (releasedBookTarget.isNext) {
+            if (activeBookTarget != null) {
+                if (activeBookTarget.isNext) {
                     onNextBook?.invoke()
                 } else {
                     onPrevBook?.invoke()
@@ -184,8 +180,6 @@ class DampedPullController(
     fun reset() {
         tracker.reset()
         isVisible = false
-        progress = 0f
-        bookTarget = null
     }
 }
 
@@ -209,10 +203,10 @@ fun BoxScope.DampedPullOverlay(
     }
 
     DampedPullIndicator(
-        progressProvider = { controller.progress },
+        progressProvider = { controller.displayProgress },
         visible = controller.isVisible,
         direction = dir,
-        bookTarget = controller.displayBookTarget,
+        bookTarget = controller.bookTarget,
         onRenderedChange = { controller.isOverlayRendered = it },
         modifier = modifier
             .align(alignment)
@@ -230,183 +224,127 @@ fun DampedPullIndicator(
     onRenderedChange: ((Boolean) -> Unit)? = null
 ) {
     val latestOnRenderedChange by rememberUpdatedState(onRenderedChange)
+    val visibilityState = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (visible) MotionTokens.BouncyInteractiveFloat else MotionTokens.SnappyNoBounceFloat,
+        label = "DampedVisibility",
+    )
+    val isRendered by remember(visible) {
+        derivedStateOf { visible || visibilityState.value > DampedPullDefaults.VisibilityEpsilon }
+    }
+
+    if (latestOnRenderedChange != null) {
+        LaunchedEffect(isRendered) {
+            latestOnRenderedChange?.invoke(isRendered)
+        }
+        DisposableEffect(Unit) {
+            onDispose { latestOnRenderedChange?.invoke(false) }
+        }
+    }
+    if (!isRendered) return
+
     val isThresholdReached by remember(progressProvider) {
         derivedStateOf { progressProvider() >= 1f }
     }
-    val isVertical = direction.isVertical
-    val isPositiveEdge = direction.isPositiveEdge
-
-    val thresholdScaleBoostState = animateFloatAsState(
-        targetValue = if (isThresholdReached) {
-            if (bookTarget != null) {
-                DampedPullDefaults.BookThresholdScaleBoost
-            } else {
-                DampedPullDefaults.ThresholdScaleBoost
-            }
-        } else {
-            1f
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "DampedScale"
+    val thresholdState = animateFloatAsState(
+        targetValue = if (isThresholdReached) 1f else 0f,
+        animationSpec = MotionTokens.BouncyInteractiveFloat,
+        label = "DampedThreshold",
     )
 
+    val isVertical = direction.isVertical
+    val isPositiveEdge = direction.isPositiveEdge
     val baseRotation = when (direction) {
         DampedPullDirection.Up -> 0f
         DampedPullDirection.Down -> 180f
         DampedPullDirection.Left -> 270f
         DampedPullDirection.Right -> 90f
     }
-    val arrowRotationState = animateFloatAsState(
-        targetValue = if (isThresholdReached) baseRotation + 180f else baseRotation,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "DampedArrowRotation"
-    )
+    val boostSpan = (if (bookTarget != null) {
+        DampedPullDefaults.BookThresholdScaleBoost
+    } else {
+        DampedPullDefaults.ThresholdScaleBoost
+    }) - 1f
 
-    // 单一阈值过渡源同时驱动表面色、图标色与双层阴影透明度，取代三路独立动画。
-    val thresholdToneProgress by animateFloatAsState(
-        targetValue = if (isThresholdReached) 1f else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "DampedThresholdTone"
-    )
-    val surfaceColor = lerp(
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-        MaterialTheme.colorScheme.primaryContainer,
-        thresholdToneProgress,
-    )
-    val contentColor = lerp(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.onPrimaryContainer,
-        thresholdToneProgress,
-    )
+    val shape = if (bookTarget != null) {
+        RoundedCornerShape(DampedPullDefaults.BookCapsuleCornerRadius)
+    } else {
+        CircleShape
+    }
+    val restSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
+    val activeSurfaceColor = MaterialTheme.colorScheme.primaryContainer
+    val contentColor = if (isThresholdReached) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ) + scaleIn(
-            initialScale = DampedPullDefaults.RestScale,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ),
-        exit = fadeOut(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ) + scaleOut(
-            targetScale = DampedPullDefaults.RestScale,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ),
-        modifier = modifier.graphicsLayer {
-            val rawProgress = progressProvider()
-            val clamped = rawProgress.coerceIn(0f, 1f)
-            val offsetDp = if (visible) {
-                val baseOffset = (1f - clamped) * DampedPullDefaults.BaseOffsetDp
-                val elasticOvershoot = if (rawProgress > 1f) {
-                    (rawProgress - 1f) * DampedPullDefaults.ElasticOvershootGain
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                val vis = visibilityState.value
+                val clampedVis = vis.coerceIn(0f, 1f)
+                val rawProgress = progressProvider()
+                val clampedProgress = rawProgress.coerceIn(0f, 1f)
+                val baseOffset = (1f - clampedProgress) * DampedPullDefaults.BaseOffsetDp
+                val elasticOvershoot = (rawProgress - 1f).coerceAtLeast(0f) * DampedPullDefaults.ElasticOvershootGain
+                val exitDrift = (1f - clampedVis) * DampedPullDefaults.ExitDriftDp
+                val netOffset = baseOffset - elasticOvershoot + exitDrift
+                val offsetPx = (if (isPositiveEdge) netOffset else -netOffset).dp.toPx()
+                if (isVertical) {
+                    translationY = offsetPx
+                    translationX = 0f
                 } else {
-                    0f
+                    translationX = offsetPx
+                    translationY = 0f
                 }
-                val netOffset = baseOffset - elasticOvershoot
-                if (isPositiveEdge) netOffset else -netOffset
-            } else {
-                if (isPositiveEdge) DampedPullDefaults.HiddenOffsetDp else -DampedPullDefaults.HiddenOffsetDp
+
+                val visScale = DampedPullDefaults.RestScale + (1f - DampedPullDefaults.RestScale) * vis
+                val pullScale = DampedPullDefaults.PullingScaleBase + clampedProgress * DampedPullDefaults.PullingScaleSpan
+                val scale = visScale * pullScale * (1f + thresholdState.value * boostSpan)
+                scaleX = scale
+                scaleY = scale
+                alpha = clampedVis
             }
-            if (isVertical) {
-                translationY = offsetDp.dp.toPx()
-                translationX = 0f
-            } else {
-                translationX = offsetDp.dp.toPx()
-                translationY = 0f
-            }
-            val continuousScale = if (rawProgress > DampedPullDefaults.ActiveScaleThreshold) {
-                DampedPullDefaults.PullingScaleBase + clamped * DampedPullDefaults.PullingScaleSpan
-            } else {
-                DampedPullDefaults.RestScale
-            }
-            val scale = continuousScale * thresholdScaleBoostState.value
-            scaleX = scale
-            scaleY = scale
-        }
-    ) {
-        if (latestOnRenderedChange != null) {
-            DisposableEffect(Unit) {
-                latestOnRenderedChange?.invoke(true)
-                onDispose { latestOnRenderedChange?.invoke(false) }
-            }
-        }
-        val shape = if (bookTarget != null) {
-            RoundedCornerShape(DampedPullDefaults.BookCapsuleCornerRadius)
-        } else {
-            CircleShape
-        }
-        DampedPullSurfaceShell(
-            shape = shape,
-            surfaceColor = surfaceColor,
-            isThresholdReached = isThresholdReached,
-            activeShadowProgress = thresholdToneProgress,
-        ) {
-            if (bookTarget != null) {
-                DampedPullBookCapsuleContent(
-                    bookTarget = bookTarget,
-                    progressProvider = progressProvider,
-                    isVertical = isVertical,
-                    isThresholdReached = isThresholdReached,
-                    arrowRotationProvider = { arrowRotationState.value },
-                    contentColor = contentColor,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(DampedPullDefaults.ContainerSize)
-                        .padding(DampedPullDefaults.ContainerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DampedPullProgressRing(
-                        progressProvider = progressProvider,
-                        arrowRotationProvider = { arrowRotationState.value },
-                        contentColor = contentColor,
-                        ringSize = DampedPullDefaults.ProgressSize,
-                        arrowSize = DampedPullDefaults.ArrowSize,
+            .padding(DampedPullDefaults.ShadowBleedPadding)
+            .aperireDropShadow(shape = shape, level = AperireShadowLevel.Floating)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind {
+                    val tone = thresholdState.value.coerceIn(0f, 1f)
+                    drawOutline(
+                        outline = outline,
+                        color = lerp(restSurfaceColor, activeSurfaceColor, tone),
                     )
                 }
             }
+    ) {
+        if (bookTarget != null) {
+            DampedPullBookCapsuleContent(
+                bookTarget = bookTarget,
+                progressProvider = progressProvider,
+                isVertical = isVertical,
+                isThresholdReached = isThresholdReached,
+                arrowRotationProvider = { baseRotation + thresholdState.value * 180f },
+                contentColor = contentColor,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(DampedPullDefaults.ContainerSize)
+                    .padding(DampedPullDefaults.ContainerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                DampedPullProgressRing(
+                    progressProvider = progressProvider,
+                    arrowRotationProvider = { baseRotation + thresholdState.value * 180f },
+                    contentColor = contentColor,
+                    ringSize = DampedPullDefaults.ProgressSize,
+                    arrowSize = DampedPullDefaults.ArrowSize,
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun DampedPullSurfaceShell(
-    shape: Shape,
-    surfaceColor: Color,
-    isThresholdReached: Boolean,
-    activeShadowProgress: Float,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        shape = shape,
-        color = surfaceColor,
-        tonalElevation = if (isThresholdReached) DampedPullDefaults.ElevationActive else DampedPullDefaults.ElevationRest,
-        modifier = Modifier
-            .padding(16.dp)
-            .aperireDropShadow(shape = shape, level = AperireShadowLevel.Panel, alpha = 1f - activeShadowProgress)
-            .aperireDropShadow(shape = shape, level = AperireShadowLevel.Floating, alpha = activeShadowProgress),
-        content = content,
-    )
 }
 
 @Composable

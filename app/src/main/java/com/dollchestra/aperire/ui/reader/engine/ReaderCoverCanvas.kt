@@ -180,15 +180,10 @@ fun ReaderCoverCanvas(
         pullDirection: DampedPullDirection,
         bookTarget: DampedPullBookTarget?
     ) {
-        val effectiveThresholdPx = if (bookTarget != null) {
-            bindings.pullThresholdPx * BOOK_SWITCH_PULL_THRESHOLD_MULTIPLIER
-        } else {
-            bindings.pullThresholdPx
-        }
         bindings.dampedPullController.onPullDelta(
             rawDeltaPx = rawPullDeltaPx,
             pullDirection = pullDirection,
-            thresholdPx = effectiveThresholdPx,
+            thresholdPx = bindings.pullThresholdPx,
             onBoundaryHaptic = {
                 if (bindings.settings.boundaryHapticFeedback) {
                     bindings.haptics.threshold()

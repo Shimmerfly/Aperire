@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import {
+    animateChapterTransition,
     applyDragFollow,
     executePageTurnTransition,
     executeSpringBackTransition,
@@ -289,5 +290,49 @@ describe('motion.ts WAAPI Generation Guard & Cancellation Specifications', () =>
             });
             expect(nativeStage.el.style.willChange).toBe('');
         }
+    });
+
+    it('animateChapterTransition composes onto baseTranslateX/Y so paged prev-chapter landing never flashes page 1', async () => {
+        const prevPaged = createMockElement('prev-paged');
+        const p1 = animateChapterTransition(prevPaged.el, 'prev', {
+            axis: 'x',
+            isRtl: false,
+            baseTranslateX: -1248,
+            baseTranslateY: 0,
+        });
+        expect(prevPaged.animateCalls.length).toBe(1);
+        expect(prevPaged.animateCalls[0].keyframes).toEqual([
+            { transform: 'translate3d(-1276px, 0, 0)', opacity: 0.75 },
+            { transform: 'translate3d(-1248px, 0, 0)', opacity: 1.0 },
+        ]);
+        prevPaged.resolveAll();
+        await p1;
+
+        const verticalPrevPaged = createMockElement('vertical-prev-paged');
+        const p2 = animateChapterTransition(verticalPrevPaged.el, 'prev', {
+            axis: 'x',
+            isRtl: true,
+            baseTranslateX: 0,
+            baseTranslateY: -1600,
+        });
+        expect(verticalPrevPaged.animateCalls[0].keyframes).toEqual([
+            { transform: 'translate3d(28px, -1600px, 0)', opacity: 0.75 },
+            { transform: 'translate3d(0px, -1600px, 0)', opacity: 1.0 },
+        ]);
+        verticalPrevPaged.resolveAll();
+        await p2;
+
+        const scrollNext = createMockElement('scroll-next');
+        const p3 = animateChapterTransition(scrollNext.el, 'next', {
+            axis: 'y',
+            baseTranslateX: 0,
+            baseTranslateY: 0,
+        });
+        expect(scrollNext.animateCalls[0].keyframes).toEqual([
+            { transform: 'translate3d(0px, 28px, 0)', opacity: 0.75 },
+            { transform: 'translate3d(0px, 0, 0)', opacity: 1.0 },
+        ]);
+        scrollNext.resolveAll();
+        await p3;
     });
 });

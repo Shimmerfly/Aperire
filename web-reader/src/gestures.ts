@@ -183,7 +183,7 @@ function handleTap(fractionX: number, fractionY: number): void {
     const instant = Boolean(gestures.tapInstantTurn);
     if (action === 'prev' || action === 'next') {
         const forward = action === 'next';
-        if (!instant && usesNativePageTurnAnimation()) {
+        if (!instant && usesNativePageTurnAnimation() && !stageManager.isAtPagedBoundary(forward)) {
             Bridge.onPageTurnRequest(forward, fractionX, fractionY);
             return;
         }
@@ -197,7 +197,7 @@ function handleTap(fractionX: number, fractionY: number): void {
     }
 }
 
-export type GestureMode = 'undecided' | 'boundary' | 'drag';
+export type GestureMode = 'undecided' | 'drag';
 
 export interface TouchState {
     identifier: number;
@@ -206,9 +206,6 @@ export interface TouchState {
     startTime: number;
     startScrollX: number;
     gestureMode: GestureMode;
-    boundarySide?: 'left' | 'right';
-    boundaryExtremeX?: number;
-    boundary?: BoundaryState;
     consumed: boolean;
 }
 
@@ -231,107 +228,34 @@ function findTouchById(list: TouchList, id: number): Touch | null {
     return null;
 }
 
-interface BoundaryState {
-    /** 物理向右拉 (dx > 0) 触发跨章边界：LTR 首页拉回上一章；RTL 末页拉进下一章 */
-    canBoundaryPullRight: boolean;
-    /** 物理向左拉 (dx < 0) 触发跨章边界：LTR 末页拉进下一章；RTL 首页拉回上一章 */
-    canBoundaryPullLeft: boolean;
-}
-
-function getBoundaryState(state: TouchState): BoundaryState {
-    if (state.boundary) return state.boundary;
+function isNativeOwnedBoundaryPull(state: TouchState, dx: number): boolean {
+    if (dx === 0 || getChapterTurnMode() !== 'damped_pull') return false;
     const maxScroll = stageManager.pagedLayout.getMetrics().maxScroll;
     const currentChapterIdx = stageManager.getCurrentChapterIndex();
-    const { totalChapters, canPullPrevBook, canPullNextBook } = getMetadata();
-
+    const { totalChapters } = getMetadata();
     const isAtFirstPage = state.startScrollX <= BOUNDARY_SCROLL_TOLERANCE_PX;
     const isAtLastPage = state.startScrollX >= maxScroll - BOUNDARY_SCROLL_TOLERANCE_PX;
-    const dampedChapterPull = getChapterTurnMode() === 'damped_pull';
-    const hasPrevChapter = currentChapterIdx > 0;
-    const hasNextChapter = totalChapters === 0 || currentChapterIdx < totalChapters - 1;
-    const canPullPrev = (dampedChapterPull && hasPrevChapter) || (!hasPrevChapter && Boolean(canPullPrevBook));
-    const canPullNext = (dampedChapterPull && hasNextChapter) || (!hasNextChapter && Boolean(canPullNextBook));
-    const isRtl = isRtlProgression();
-
-    state.boundary = {
-        canBoundaryPullRight: isRtl ? (isAtLastPage && canPullNext) : (isAtFirstPage && canPullPrev),
-        canBoundaryPullLeft: isRtl ? (isAtFirstPage && canPullPrev) : (isAtLastPage && canPullNext),
-    };
-    return state.boundary;
-}
-
-function enterBoundaryMode(state: TouchState, side: 'left' | 'right', currentX: number): void {
-    state.gestureMode = 'boundary';
-    state.boundarySide = side;
-    state.boundaryExtremeX = currentX;
-    stageManager.cancelDrag();
-}
-
-function exitBoundaryToDrag(state: TouchState, resetStartToX?: number): void {
-    if (resetStartToX !== undefined) {
-        state.startX = resetStartToX;
-    }
-    state.gestureMode = 'drag';
-    state.boundarySide = undefined;
-    state.boundaryExtremeX = undefined;
+    const hasPrev = currentChapterIdx > 0;
+    const hasNext = totalChapters === 0 || currentChapterIdx < totalChapters - 1;
+    const pullingNext = isRtlProgression() ? dx > 0 : dx < 0;
+    return pullingNext ? (isAtLastPage && hasNext) : (isAtFirstPage && hasPrev);
 }
 
 function handlePagedMove(state: TouchState, dx: number, absDx: number, absDy: number): void {
     if (isSelectionActive()) return;
 
-    const currentX = state.startX + dx;
     const dragSlop = getDragSlopCssPx();
-
     if (state.gestureMode === 'undecided') {
         if (absDx < dragSlop || absDx <= absDy) return;
-
-        const { canBoundaryPullRight, canBoundaryPullLeft } = getBoundaryState(state);
-        if (dx > 0 && canBoundaryPullRight) {
-            enterBoundaryMode(state, 'left', currentX);
-            return;
-        }
-        if (dx < 0 && canBoundaryPullLeft) {
-            enterBoundaryMode(state, 'right', currentX);
-            return;
-        }
+        if (isNativeOwnedBoundaryPull(state, dx)) return;
         state.gestureMode = 'drag';
-    } else if (state.gestureMode === 'boundary') {
-        const side = state.boundarySide;
-        if (side !== 'left' && side !== 'right') return;
-
-        const { canBoundaryPullRight, canBoundaryPullLeft } = getBoundaryState(state);
-        // side === 'left' 代表向右拉进左边界 (sign = +1)，反方向为左拖 (dx < 0)
-        const sign = side === 'left' ? 1 : -1;
-        const extremeX = state.boundaryExtremeX ?? currentX;
-        if ((currentX - extremeX) * sign >= 0) {
-            state.boundaryExtremeX = currentX;
-            return;
-        }
-        const canDragOpposite = side === 'left' ? !canBoundaryPullLeft : !canBoundaryPullRight;
-        if (!canDragOpposite) return;
-
-        if (dx * sign < 0) {
-            exitBoundaryToDrag(state);
-        } else if ((extremeX - currentX) * sign >= dragSlop) {
-            exitBoundaryToDrag(state, currentX);
-            dx = 0;
-        } else {
-            return;
-        }
+    } else if (isNativeOwnedBoundaryPull(state, dx)) {
+        stageManager.cancelDrag();
+        state.gestureMode = 'undecided';
+        return;
     }
 
-    if (state.gestureMode === 'drag') {
-        const { canBoundaryPullRight, canBoundaryPullLeft } = getBoundaryState(state);
-        if (dx > 0 && canBoundaryPullRight) {
-            enterBoundaryMode(state, 'left', currentX);
-            return;
-        }
-        if (dx < 0 && canBoundaryPullLeft) {
-            enterBoundaryMode(state, 'right', currentX);
-            return;
-        }
-        stageManager.dragFollow(dx);
-    }
+    stageManager.dragFollow(dx);
 }
 
 export const DOUBLE_TAP_TIMEOUT_MS = 280;
@@ -416,7 +340,6 @@ function handlePagedEnd(state: TouchState, clientX: number, clientY: number, dx:
         }
         return;
     }
-    if (state.gestureMode === 'boundary') return;
     if (state.gestureMode === 'drag') {
         stageManager.handleDragEnd(dx, duration);
         return;

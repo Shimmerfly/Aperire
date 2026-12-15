@@ -134,8 +134,13 @@ export class PagedLayout extends BaseLayoutEngine {
         return this.currentOffsetX;
     }
 
-    private getBaseTranslate(offset: number = this.currentOffsetX): { tx: number; ty: number } {
+    getBaseTranslate(offset: number = this.currentOffsetX): { tx: number; ty: number } {
         return isVerticalWriting() ? { tx: 0, ty: -offset } : { tx: -offset, ty: 0 };
+    }
+
+    isAtBoundary(forward: boolean): boolean {
+        const { maxScroll } = this.getMetrics();
+        return forward ? this.currentOffsetX >= maxScroll - 5 : this.currentOffsetX <= 5;
     }
 
     private applyStageOffset(offset: number): void {
@@ -383,7 +388,7 @@ export class PagedLayout extends BaseLayoutEngine {
         commitOffset(targetX, resolvedBlock);
     }
 
-    checkScrollState(currentChapterIndex: number): void {
+    checkScrollState(currentChapterIndex: number, immediate?: boolean): void {
         const { step, maxScroll, totalPages } = this.getMetrics();
         const clampedX = Math.min(maxScroll, Math.max(0, this.currentOffsetX));
         const percent = maxScroll > 2 ? Math.min(1.0, Math.max(0.0, clampedX / maxScroll)) : 0.0;
@@ -397,7 +402,7 @@ export class PagedLayout extends BaseLayoutEngine {
             currentPage,
             totalPages,
             ...(snippet ? { snippet } : {})
-        });
+        }, immediate);
     }
 
     reportProgress(

@@ -1253,10 +1253,11 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         expect(manager.scrollToAnchor('missing-id')).toBe(false);
     });
 
-    it('should route handleDragEnd to Bridge.onPageTurnRequest when native page turn animation is active', async () => {
+    it('should route mid-chapter handleDragEnd to Bridge.onPageTurnRequest and shortcut chapter boundaries directly when native page turn animation is active', async () => {
         readerStore.update('layout', { mode: 'paged', animation: 'cover', progression: 'ltr' });
-        manager.cache.set(0, buildChapterBundle(0));
-        const navPromise = manager.navigate({ requestId: 33, chapterIndex: 0 });
+        setMetadata({ totalChapters: 3, minChapterIndex: 0, chapterUrls: ['c0', 'c1', 'c2'] });
+        manager.cache.set(1, buildChapterBundle(1));
+        const navPromise = manager.navigate({ requestId: 33, chapterIndex: 1 });
         await harness.flushAllRafs();
         await navPromise;
 
@@ -1264,18 +1265,19 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         const turnNextSpy = spyOn(manager, 'turnNextPage');
         const turnPrevSpy = spyOn(manager, 'turnPrevPage');
 
+        // Page 1 of chapter 1: forward is mid-chapter -> PAGE_TURN_REQUEST; backward is chapter boundary -> direct turnPrevPage / PREV_CHAPTER
         manager.handleDragEnd(-220, 120);
         manager.handleDragEnd(220, 120);
 
         expect(turnNextSpy).not.toHaveBeenCalled();
-        expect(turnPrevSpy).not.toHaveBeenCalled();
+        expect(turnPrevSpy).toHaveBeenCalledTimes(1);
         expect(harness.outboundEvents).toContainEqual({
             type: 'PAGE_TURN_REQUEST',
             data: { forward: true, tapFractionX: 0.5, tapFractionY: 0.5 }
         });
         expect(harness.outboundEvents).toContainEqual({
-            type: 'PAGE_TURN_REQUEST',
-            data: { forward: false, tapFractionX: 0.5, tapFractionY: 0.5 }
+            type: 'PREV_CHAPTER',
+            data: {}
         });
 
         turnNextSpy.mockRestore();

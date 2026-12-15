@@ -256,13 +256,6 @@ sealed class ReaderInboundCommand {
     data object TrimMemory : ReaderInboundCommand()
 
     @Serializable
-    @SerialName("SET_BOOK_BOUNDARIES")
-    data class SetBookBoundaries(
-        val canPullPrevBook: Boolean = false,
-        val canPullNextBook: Boolean = false
-    ) : ReaderInboundCommand()
-
-    @Serializable
     @SerialName("RESET_STAGE")
     data class ResetStage(
         val preserveCache: Boolean = false

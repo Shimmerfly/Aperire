@@ -137,7 +137,7 @@ export abstract class BaseLayoutEngine implements LayoutEngine {
         searchAnchor?: SearchMatchAnchor | null,
         targetAnchor?: string
     ): void;
-    abstract checkScrollState(currentChapterIndex: number): void;
+    abstract checkScrollState(currentChapterIndex: number, immediate?: boolean): void;
     abstract reportProgress(
         current: number,
         max: number,
