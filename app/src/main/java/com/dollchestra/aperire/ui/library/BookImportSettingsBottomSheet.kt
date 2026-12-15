@@ -246,7 +246,7 @@ private fun ImportFilterSettingsTabContent(
             SegmentedDropdownItem(
                 title = stringResource(R.string.book_management_min_size_title),
                 subtitle = stringResource(R.string.book_management_min_size_desc),
-                icon = AperireIcons.FilterAlt,
+                icon = AperireIcons.Straighten,
                 selectedValue = minFileSizeKb,
                 options = FileSizeOption.PRESET_SIZES_KB,
                 onOptionSelected = onMinFileSizeKbChange,

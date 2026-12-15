@@ -771,7 +771,7 @@ private fun ImportSourceFilterIcon(
         return
     }
     Icon(
-        imageVector = if (filter == ImportSourceFilter.All) AperireIcons.AllInbox else AperireIcons.Smartphone,
+        imageVector = if (filter == ImportSourceFilter.All) AperireIcons.Layers else AperireIcons.Smartphone,
         contentDescription = null,
         modifier = modifier
     )
@@ -807,9 +807,9 @@ private fun resolveEmptyStageSpec(state: BookImportUiState): EmptyStageSpec {
     if (isDriveAuthNeeded) {
         return EmptyStageSpec(
             titleRes = R.string.cloud_import_drive_auth_title,
-            icon = AperireIcons.LockOpen,
+            icon = AperireIcons.Lock,
             primaryLabelRes = R.string.cloud_import_drive_auth_action,
-            primaryIcon = AperireIcons.LockOpen,
+            primaryIcon = AperireIcons.Login,
             action = EmptyStageAction.LaunchDriveAuth
         )
     }
@@ -817,7 +817,7 @@ private fun resolveEmptyStageSpec(state: BookImportUiState): EmptyStageSpec {
     return when {
         cloudService != null && cloudService !in state.configuredCloudServices -> EmptyStageSpec(
             titleRes = R.string.bookshelf_import_scan_none,
-            icon = AperireIcons.Search,
+            icon = AperireIcons.CloudOff,
             primaryLabelRes = R.string.cloud_import_configure_accounts,
             primaryIcon = AperireIcons.Add,
             action = EmptyStageAction.NavigateToAccounts
@@ -825,14 +825,14 @@ private fun resolveEmptyStageSpec(state: BookImportUiState): EmptyStageSpec {
         cloudService != null && state.mgmtSettings.cloudScanDirectories.none { it.serviceType == cloudService } ->
             EmptyStageSpec(
                 titleRes = R.string.bookshelf_import_scan_none,
-                icon = AperireIcons.Search,
+                icon = AperireIcons.FolderOff,
                 primaryLabelRes = cloudService.addDirLabelRes(),
                 primaryIcon = AperireIcons.Add,
                 action = EmptyStageAction.OpenModal(BookImportModal.PickCloudDirectory(cloudService))
             )
         else -> EmptyStageSpec(
             titleRes = R.string.bookshelf_import_scan_none,
-            icon = AperireIcons.Search,
+            icon = AperireIcons.SearchOff,
             primaryLabelRes = R.string.bookshelf_import_settings_title,
             primaryIcon = AperireIcons.Tune,
             action = EmptyStageAction.OpenModal(BookImportModal.Settings(BookImportSettingsTab.Filter))
@@ -1135,7 +1135,7 @@ private fun ImportCandidateTopHeader(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Icon(
-                        imageVector = AperireIcons.LockOpen,
+                        imageVector = AperireIcons.Lock,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(20.dp)

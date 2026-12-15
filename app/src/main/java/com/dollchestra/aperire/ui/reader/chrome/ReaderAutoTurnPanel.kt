@@ -66,7 +66,7 @@ fun ReaderAutoTurnPanel(
     ) {
         ChromePanelHeader(
             title = stringResource(R.string.reader_action_auto_turn),
-            icon = if (isContinuous) AperireIcons.SwipeVertical else AperireIcons.PlayArrow,
+            icon = AperireIcons.Autoplay,
             badges = {
                 ChromePanelBadge(
                     text = if (isContinuous) {

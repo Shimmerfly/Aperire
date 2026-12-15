@@ -330,7 +330,7 @@ internal fun BookDetailSheet(
                                                     shape = PillShape
                                                 ) {
                                                     Icon(
-                                                        imageVector = AperireIcons.Delete,
+                                                        imageVector = AperireIcons.DeleteForever,
                                                         contentDescription = null,
                                                         modifier = Modifier.size(16.dp)
                                                     )
@@ -567,7 +567,7 @@ internal fun BookDetailSheet(
                                                                     modifier = Modifier.weight(1f)
                                                                 ) {
                                                                     Icon(
-                                                                        imageVector = AperireIcons.Download,
+                                                                        imageVector = AperireIcons.CloudDownload,
                                                                         contentDescription = null,
                                                                         modifier = Modifier.size(16.dp)
                                                                     )
@@ -585,7 +585,7 @@ internal fun BookDetailSheet(
                                                                     modifier = Modifier.weight(1f)
                                                                 ) {
                                                                     Icon(
-                                                                        imageVector = AperireIcons.Download,
+                                                                        imageVector = AperireIcons.DownloadForOffline,
                                                                         contentDescription = null,
                                                                         modifier = Modifier.size(16.dp)
                                                                     )
@@ -611,7 +611,7 @@ internal fun BookDetailSheet(
                                                 onClick = onClearRemoteCache,
                                                 leadingContent = {
                                                     Icon(
-                                                        imageVector = AperireIcons.Delete,
+                                                        imageVector = AperireIcons.DeleteSweep,
                                                         contentDescription = null,
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(20.dp)
@@ -836,7 +836,7 @@ internal fun BookDetailSheet(
                             if (animatedLoadState.bookmarks.isEmpty()) {
                                 AperireEmptySectionCard(
                                     title = stringResource(R.string.book_detail_bookmarks_empty),
-                                    icon = AperireIcons.Bookmark,
+                                    icon = AperireIcons.BookmarkBorder,
                                     modifier = Modifier.padding(horizontal = horizontalPadding),
                                 )
                             } else {

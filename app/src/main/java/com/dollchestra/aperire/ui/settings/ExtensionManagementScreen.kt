@@ -704,7 +704,7 @@ fun ExtensionManagementContent(
                             AperireEmptySectionCard(
                                 title = stringResource(R.string.extensions_management_repos_empty_title),
                                 description = stringResource(R.string.extensions_management_repos_empty_desc),
-                                icon = AperireIcons.Link,
+                                icon = AperireIcons.Inventory2,
                             )
                         }
                     } else {
@@ -740,7 +740,7 @@ fun ExtensionManagementContent(
                             AperireEmptySectionCard(
                                 title = stringResource(R.string.discover_empty_extensions_title),
                                 description = stringResource(R.string.discover_empty_extensions_desc),
-                                icon = AperireIcons.Explore,
+                                icon = AperireIcons.Extension,
                             )
                         }
                     } else {
@@ -935,7 +935,7 @@ private fun ExtensionAuthStatusRow(auth: ExtensionAuthStatus?) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            imageVector = if (loggedIn) AperireIcons.CheckCircle else AperireIcons.AccountCircle,
+            imageVector = if (loggedIn) AperireIcons.Person else AperireIcons.AccountCircle,
             contentDescription = null,
             tint = if (loggedIn) colors.primary else colors.onSurfaceVariant,
             modifier = Modifier.size(14.dp),
@@ -964,7 +964,7 @@ private fun RepositoryRow(
         onClick = null,
         leadingContent = {
             Icon(
-                imageVector = AperireIcons.Link,
+                imageVector = AperireIcons.Inventory2,
                 contentDescription = null,
                 tint = colors.primary,
                 modifier = Modifier.size(22.dp),
@@ -1080,7 +1080,7 @@ private fun RepositoryActionBar(
                     CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 } else {
                     Icon(
-                        imageVector = AperireIcons.Refresh,
+                        imageVector = AperireIcons.Sync,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

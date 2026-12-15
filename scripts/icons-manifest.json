@@ -15,8 +15,8 @@
     "AddPhotoAlternate": {
       "symbol": "add_photo_alternate"
     },
-    "AllInbox": {
-      "symbol": "all_inbox"
+    "AltRoute": {
+      "symbol": "alt_route"
     },
     "Aod": {
       "symbol": "aod"
@@ -46,18 +46,18 @@
     "AutoAwesome": {
       "symbol": "auto_awesome"
     },
-    "AutoReadPause": {
-      "symbol": "auto_read_pause"
-    },
-    "AutoReadPlay": {
-      "symbol": "auto_read_play"
-    },
     "AutoStories": {
       "symbol": "auto_stories"
     },
-    "AutoStoriesFilled": {
-      "symbol": "auto_stories",
+    "Autoplay": {
+      "symbol": "autoplay"
+    },
+    "AutoplayFilled": {
+      "symbol": "autoplay",
       "fill": true
+    },
+    "Badge": {
+      "symbol": "badge"
     },
     "BatteryFull": {
       "symbol": "battery_full"
@@ -75,20 +75,17 @@
       "symbol": "bookmark",
       "fill": true
     },
+    "BookmarkAdded": {
+      "symbol": "bookmark_added"
+    },
     "BookmarkBorder": {
       "symbol": "bookmark"
-    },
-    "Bookmarks": {
-      "symbol": "bookmarks"
     },
     "BrandingWatermark": {
       "symbol": "branding_watermark"
     },
     "Brightness6": {
       "symbol": "brightness_6"
-    },
-    "Brightness7": {
-      "symbol": "brightness_7"
     },
     "BrightnessAuto": {
       "symbol": "brightness_auto"
@@ -108,11 +105,17 @@
     "BugReport": {
       "symbol": "bug_report"
     },
+    "Cached": {
+      "symbol": "cached"
+    },
     "CalendarMonth": {
       "symbol": "calendar_month"
     },
     "Category": {
       "symbol": "category"
+    },
+    "CellWifi": {
+      "symbol": "cell_wifi"
     },
     "Check": {
       "symbol": "check"
@@ -123,6 +126,10 @@
     },
     "CheckCircleOutline": {
       "symbol": "check_circle"
+    },
+    "Checklist": {
+      "symbol": "checklist",
+      "autoMirror": true
     },
     "ChineseScript": {
       "symbol": "chinese_script",
@@ -136,11 +143,17 @@
       "symbol": "chinese_traditional",
       "svgPath": "scripts/icons/chinese_traditional.svg"
     },
+    "CleaningServices": {
+      "symbol": "cleaning_services"
+    },
     "Close": {
       "symbol": "close"
     },
     "Cloud": {
       "symbol": "cloud"
+    },
+    "CloudDone": {
+      "symbol": "cloud_done"
     },
     "CloudDownload": {
       "symbol": "cloud_download"
@@ -153,6 +166,9 @@
     },
     "CloudUpload": {
       "symbol": "cloud_upload"
+    },
+    "Code": {
+      "symbol": "code"
     },
     "CollectionsBookmark": {
       "symbol": "collections_bookmark"
@@ -169,17 +185,20 @@
     "Copyright": {
       "symbol": "copyright"
     },
-    "CreateNewFolder": {
-      "symbol": "create_new_folder"
-    },
     "DarkMode": {
       "symbol": "dark_mode"
     },
     "Delete": {
       "symbol": "delete"
     },
+    "DeleteForever": {
+      "symbol": "delete_forever"
+    },
     "DeleteSweep": {
       "symbol": "delete_sweep"
+    },
+    "DensitySmall": {
+      "symbol": "density_small"
     },
     "Description": {
       "symbol": "description"
@@ -193,18 +212,20 @@
     "Dns": {
       "symbol": "dns"
     },
+    "DockToRight": {
+      "symbol": "dock_to_right"
+    },
     "Download": {
       "symbol": "download"
     },
+    "DownloadDone": {
+      "symbol": "download_done"
+    },
+    "DownloadForOffline": {
+      "symbol": "download_for_offline"
+    },
     "DragHandle": {
       "symbol": "drag_handle"
-    },
-    "EdgesensorHigh": {
-      "symbol": "edgesensor_high"
-    },
-    "EdgesensorHighFilled": {
-      "symbol": "edgesensor_high",
-      "fill": true
     },
     "Edit": {
       "symbol": "edit"
@@ -221,11 +242,11 @@
     "Explore": {
       "symbol": "explore"
     },
+    "Extension": {
+      "symbol": "extension"
+    },
     "Favorite": {
       "symbol": "favorite"
-    },
-    "FileDownload": {
-      "symbol": "file_download"
     },
     "FileOpen": {
       "symbol": "file_open"
@@ -233,11 +254,17 @@
     "FilterAlt": {
       "symbol": "filter_alt"
     },
+    "FilterAltOff": {
+      "symbol": "filter_alt_off"
+    },
     "Folder": {
       "symbol": "folder"
     },
     "FolderCopy": {
       "symbol": "folder_copy"
+    },
+    "FolderDelete": {
+      "symbol": "folder_delete"
     },
     "FolderOff": {
       "symbol": "folder_off"
@@ -264,6 +291,9 @@
     "FormatTextdirectionVertical": {
       "symbol": "format_textdirection_vertical"
     },
+    "Gradient": {
+      "symbol": "gradient"
+    },
     "GridView": {
       "symbol": "grid_view"
     },
@@ -272,6 +302,12 @@
     },
     "History": {
       "symbol": "history"
+    },
+    "Home": {
+      "symbol": "home"
+    },
+    "HorizontalRule": {
+      "symbol": "horizontal_rule"
     },
     "HourglassBottom": {
       "symbol": "hourglass_bottom"
@@ -287,6 +323,9 @@
     },
     "InstallMobile": {
       "symbol": "install_mobile"
+    },
+    "Inventory2": {
+      "symbol": "inventory_2"
     },
     "Keep": {
       "symbol": "keep"
@@ -321,6 +360,9 @@
     "Layers": {
       "symbol": "layers"
     },
+    "LibraryAdd": {
+      "symbol": "library_add"
+    },
     "LibraryBooks": {
       "symbol": "library_books",
       "autoMirror": true
@@ -339,6 +381,17 @@
     },
     "LockOpen": {
       "symbol": "lock_open"
+    },
+    "Login": {
+      "symbol": "login",
+      "autoMirror": true
+    },
+    "Logout": {
+      "symbol": "logout",
+      "autoMirror": true
+    },
+    "Mail": {
+      "symbol": "mail"
     },
     "Memory": {
       "symbol": "memory"
@@ -362,24 +415,41 @@
     "MyLocation": {
       "symbol": "my_location"
     },
-    "Navigation": {
-      "symbol": "navigation"
-    },
     "NewReleases": {
       "symbol": "new_releases"
     },
+    "NoAccounts": {
+      "symbol": "no_accounts"
+    },
     "Notifications": {
       "symbol": "notifications"
+    },
+    "Numbers": {
+      "symbol": "numbers"
     },
     "OpenInNew": {
       "symbol": "open_in_new",
       "autoMirror": true
     },
+    "Output": {
+      "symbol": "output",
+      "autoMirror": true
+    },
     "Palette": {
       "symbol": "palette"
     },
+    "PanToolAlt": {
+      "symbol": "pan_tool_alt"
+    },
+    "PanToolAltFilled": {
+      "symbol": "pan_tool_alt",
+      "fill": true
+    },
     "Pause": {
       "symbol": "pause"
+    },
+    "Percent": {
+      "symbol": "percent"
     },
     "PermMedia": {
       "symbol": "perm_media"
@@ -390,11 +460,17 @@
     "PhotoLibrary": {
       "symbol": "photo_library"
     },
+    "Pin": {
+      "symbol": "pin"
+    },
     "PlayArrow": {
       "symbol": "play_arrow"
     },
     "Policy": {
       "symbol": "policy"
+    },
+    "PowerSettingsNew": {
+      "symbol": "power_settings_new"
     },
     "PriorityHigh": {
       "symbol": "priority_high"
@@ -407,6 +483,9 @@
     },
     "RadioButtonUnchecked": {
       "symbol": "radio_button_unchecked"
+    },
+    "ReceiptLong": {
+      "symbol": "receipt_long"
     },
     "RecordVoiceOver": {
       "symbol": "record_voice_over"
@@ -423,8 +502,14 @@
     "Restore": {
       "symbol": "restore"
     },
+    "RocketLaunch": {
+      "symbol": "rocket_launch"
+    },
     "Routine": {
       "symbol": "routine"
+    },
+    "Rule": {
+      "symbol": "rule"
     },
     "Save": {
       "symbol": "save"
@@ -455,6 +540,9 @@
     },
     "Settings": {
       "symbol": "settings"
+    },
+    "SettingsBackupRestore": {
+      "symbol": "settings_backup_restore"
     },
     "SettingsBrightness": {
       "symbol": "settings_brightness"
@@ -490,20 +578,18 @@
     "Storage": {
       "symbol": "storage"
     },
+    "Straighten": {
+      "symbol": "straighten"
+    },
     "Style": {
       "symbol": "style"
     },
-    "Subject": {
-      "symbol": "subject"
+    "StyleFilled": {
+      "symbol": "style",
+      "fill": true
     },
     "SwapVert": {
       "symbol": "swap_vert"
-    },
-    "Swipe": {
-      "symbol": "swipe"
-    },
-    "SwipeVertical": {
-      "symbol": "swipe_vertical"
     },
     "Sync": {
       "symbol": "sync"
@@ -514,6 +600,12 @@
     "Tag": {
       "symbol": "tag"
     },
+    "Terminal": {
+      "symbol": "terminal"
+    },
+    "TextFields": {
+      "symbol": "text_fields"
+    },
     "Timer": {
       "symbol": "timer"
     },
@@ -521,11 +613,20 @@
       "symbol": "toc",
       "autoMirror": true
     },
+    "Today": {
+      "symbol": "today"
+    },
     "TouchApp": {
       "symbol": "touch_app"
     },
     "Translate": {
       "symbol": "translate"
+    },
+    "TravelExplore": {
+      "symbol": "travel_explore"
+    },
+    "Troubleshoot": {
+      "symbol": "troubleshoot"
     },
     "Tune": {
       "symbol": "tune"
@@ -555,6 +656,9 @@
     "ViewList": {
       "symbol": "view_list",
       "autoMirror": true
+    },
+    "ViewStream": {
+      "symbol": "view_stream"
     },
     "Visibility": {
       "symbol": "visibility"

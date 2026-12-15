@@ -14,7 +14,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAccountCir
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAccountTree
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAdd
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAddPhotoAlternate
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAllInbox
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAltRoute
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAod
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAodFilled
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolArrowBack
@@ -23,68 +23,77 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolArrowDropD
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolArrowForward
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolArticle
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoAwesome
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoReadPause
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoReadPlay
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoStories
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoStoriesFilled
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoplay
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAutoplayFilled
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBadge
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBatteryFull
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBlock
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBolt
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBook
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBookmark
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBookmarkAdded
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBookmarkBorder
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBookmarks
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrandingWatermark
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrightness6
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrightness7
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrightnessAuto
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrightnessHigh
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrightnessLow
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrokenImage
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBrush
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolBugReport
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCached
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCalendarMonth
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCategory
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCellWifi
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCheck
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCheckCircle
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCheckCircleOutline
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolChecklist
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolChineseScript
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolChineseSimplified
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolChineseTraditional
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCleaningServices
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolClose
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloud
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudDone
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudDownload
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudOff
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudSync
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCloudUpload
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCode
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCollectionsBookmark
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolColorize
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContentCopy
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContrast
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCopyright
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCreateNewFolder
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDarkMode
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDelete
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDeleteForever
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDeleteSweep
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDensitySmall
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDescription
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDeselect
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDeveloperMode
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDns
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDockToRight
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownload
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadDone
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadForOffline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragHandle
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdgesensorHigh
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdgesensorHighFilled
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdit
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolErrorOutline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandLess
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandMore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExplore
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExtension
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFavorite
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFileDownload
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFileOpen
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFilterAlt
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFilterAltOff
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolder
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolderCopy
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolderDelete
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolderOff
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolderOpen
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFormatAlignJustify
@@ -93,14 +102,18 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFormatList
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFormatSize
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFormatTextdirectionLToR
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFormatTextdirectionVertical
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolGradient
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolGridView
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHeadphones
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHistory
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHome
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHorizontalRule
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHourglassBottom
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolImage
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolImageNotSupported
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolInfo
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolInstallMobile
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolInventory2
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolKeep
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolKeepFilled
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolKeepOff
@@ -111,12 +124,16 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolKeyboardAr
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolKeyboardArrowUp
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLanguage
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLayers
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLibraryAdd
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLibraryBooks
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLightMode
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLink
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLocalFlorist
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLock
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLockOpen
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLogin
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLogout
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMail
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMemory
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMenu
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMenuBook
@@ -124,27 +141,37 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMerge
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMoreHoriz
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMoreVert
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMyLocation
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolNavigation
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolNewReleases
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolNoAccounts
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolNotifications
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolNumbers
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolOpenInNew
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolOutput
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPalette
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPanToolAlt
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPanToolAltFilled
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPause
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPercent
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPermMedia
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPerson
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPhotoLibrary
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPin
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPlayArrow
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPolicy
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPowerSettingsNew
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPriorityHigh
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolPublic
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolQueryStats
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRadioButtonUnchecked
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolReceiptLong
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRecordVoiceOver
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRefresh
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRemove
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRestartAlt
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRestore
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRocketLaunch
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRoutine
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolRule
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSave
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSaveAlt
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSchedule
@@ -155,6 +182,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSearch
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSearchOff
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSelectAll
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSettings
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSettingsBackupRestore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSettingsBrightness
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolShare
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSkipNext
@@ -166,18 +194,22 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStayCurren
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStayCurrentPortrait
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStop
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStorage
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStraighten
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStyle
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSubject
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolStyleFilled
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSwapVert
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSwipe
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSwipeVertical
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSync
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSystemUpdate
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTag
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTerminal
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTextFields
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTimer
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToc
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToday
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTouchApp
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTranslate
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTravelExplore
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTroubleshoot
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTune
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUndo
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUnfoldMore
@@ -187,6 +219,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolViewAgenda
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolViewCarousel
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolViewDay
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolViewList
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolViewStream
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolVisibility
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolVisibilityOff
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolVolumeUp
@@ -201,7 +234,7 @@ object AperireIcons {
     val AccountTree: ImageVector get() = getSymbolAccountTree()
     val Add: ImageVector get() = getSymbolAdd()
     val AddPhotoAlternate: ImageVector get() = getSymbolAddPhotoAlternate()
-    val AllInbox: ImageVector get() = getSymbolAllInbox()
+    val AltRoute: ImageVector get() = getSymbolAltRoute()
     val Aod: ImageVector get() = getSymbolAod()
     val AodFilled: ImageVector get() = getSymbolAodFilled()
     val ArrowBack: ImageVector get() = getSymbolArrowBack()
@@ -210,68 +243,77 @@ object AperireIcons {
     val ArrowForward: ImageVector get() = getSymbolArrowForward()
     val Article: ImageVector get() = getSymbolArticle()
     val AutoAwesome: ImageVector get() = getSymbolAutoAwesome()
-    val AutoReadPause: ImageVector get() = getSymbolAutoReadPause()
-    val AutoReadPlay: ImageVector get() = getSymbolAutoReadPlay()
     val AutoStories: ImageVector get() = getSymbolAutoStories()
-    val AutoStoriesFilled: ImageVector get() = getSymbolAutoStoriesFilled()
+    val Autoplay: ImageVector get() = getSymbolAutoplay()
+    val AutoplayFilled: ImageVector get() = getSymbolAutoplayFilled()
+    val Badge: ImageVector get() = getSymbolBadge()
     val BatteryFull: ImageVector get() = getSymbolBatteryFull()
     val Block: ImageVector get() = getSymbolBlock()
     val Bolt: ImageVector get() = getSymbolBolt()
     val Book: ImageVector get() = getSymbolBook()
     val Bookmark: ImageVector get() = getSymbolBookmark()
+    val BookmarkAdded: ImageVector get() = getSymbolBookmarkAdded()
     val BookmarkBorder: ImageVector get() = getSymbolBookmarkBorder()
-    val Bookmarks: ImageVector get() = getSymbolBookmarks()
     val BrandingWatermark: ImageVector get() = getSymbolBrandingWatermark()
     val Brightness6: ImageVector get() = getSymbolBrightness6()
-    val Brightness7: ImageVector get() = getSymbolBrightness7()
     val BrightnessAuto: ImageVector get() = getSymbolBrightnessAuto()
     val BrightnessHigh: ImageVector get() = getSymbolBrightnessHigh()
     val BrightnessLow: ImageVector get() = getSymbolBrightnessLow()
     val BrokenImage: ImageVector get() = getSymbolBrokenImage()
     val Brush: ImageVector get() = getSymbolBrush()
     val BugReport: ImageVector get() = getSymbolBugReport()
+    val Cached: ImageVector get() = getSymbolCached()
     val CalendarMonth: ImageVector get() = getSymbolCalendarMonth()
     val Category: ImageVector get() = getSymbolCategory()
+    val CellWifi: ImageVector get() = getSymbolCellWifi()
     val Check: ImageVector get() = getSymbolCheck()
     val CheckCircle: ImageVector get() = getSymbolCheckCircle()
     val CheckCircleOutline: ImageVector get() = getSymbolCheckCircleOutline()
+    val Checklist: ImageVector get() = getSymbolChecklist()
     val ChineseScript: ImageVector get() = getSymbolChineseScript()
     val ChineseSimplified: ImageVector get() = getSymbolChineseSimplified()
     val ChineseTraditional: ImageVector get() = getSymbolChineseTraditional()
+    val CleaningServices: ImageVector get() = getSymbolCleaningServices()
     val Close: ImageVector get() = getSymbolClose()
     val Cloud: ImageVector get() = getSymbolCloud()
+    val CloudDone: ImageVector get() = getSymbolCloudDone()
     val CloudDownload: ImageVector get() = getSymbolCloudDownload()
     val CloudOff: ImageVector get() = getSymbolCloudOff()
     val CloudSync: ImageVector get() = getSymbolCloudSync()
     val CloudUpload: ImageVector get() = getSymbolCloudUpload()
+    val Code: ImageVector get() = getSymbolCode()
     val CollectionsBookmark: ImageVector get() = getSymbolCollectionsBookmark()
     val Colorize: ImageVector get() = getSymbolColorize()
     val ContentCopy: ImageVector get() = getSymbolContentCopy()
     val Contrast: ImageVector get() = getSymbolContrast()
     val Copyright: ImageVector get() = getSymbolCopyright()
-    val CreateNewFolder: ImageVector get() = getSymbolCreateNewFolder()
     val DarkMode: ImageVector get() = getSymbolDarkMode()
     val Delete: ImageVector get() = getSymbolDelete()
+    val DeleteForever: ImageVector get() = getSymbolDeleteForever()
     val DeleteSweep: ImageVector get() = getSymbolDeleteSweep()
+    val DensitySmall: ImageVector get() = getSymbolDensitySmall()
     val Description: ImageVector get() = getSymbolDescription()
     val Deselect: ImageVector get() = getSymbolDeselect()
     val DeveloperMode: ImageVector get() = getSymbolDeveloperMode()
     val Dns: ImageVector get() = getSymbolDns()
+    val DockToRight: ImageVector get() = getSymbolDockToRight()
     val Download: ImageVector get() = getSymbolDownload()
+    val DownloadDone: ImageVector get() = getSymbolDownloadDone()
+    val DownloadForOffline: ImageVector get() = getSymbolDownloadForOffline()
     val DragHandle: ImageVector get() = getSymbolDragHandle()
-    val EdgesensorHigh: ImageVector get() = getSymbolEdgesensorHigh()
-    val EdgesensorHighFilled: ImageVector get() = getSymbolEdgesensorHighFilled()
     val Edit: ImageVector get() = getSymbolEdit()
     val ErrorOutline: ImageVector get() = getSymbolErrorOutline()
     val ExpandLess: ImageVector get() = getSymbolExpandLess()
     val ExpandMore: ImageVector get() = getSymbolExpandMore()
     val Explore: ImageVector get() = getSymbolExplore()
+    val Extension: ImageVector get() = getSymbolExtension()
     val Favorite: ImageVector get() = getSymbolFavorite()
-    val FileDownload: ImageVector get() = getSymbolFileDownload()
     val FileOpen: ImageVector get() = getSymbolFileOpen()
     val FilterAlt: ImageVector get() = getSymbolFilterAlt()
+    val FilterAltOff: ImageVector get() = getSymbolFilterAltOff()
     val Folder: ImageVector get() = getSymbolFolder()
     val FolderCopy: ImageVector get() = getSymbolFolderCopy()
+    val FolderDelete: ImageVector get() = getSymbolFolderDelete()
     val FolderOff: ImageVector get() = getSymbolFolderOff()
     val FolderOpen: ImageVector get() = getSymbolFolderOpen()
     val FormatAlignJustify: ImageVector get() = getSymbolFormatAlignJustify()
@@ -280,14 +322,18 @@ object AperireIcons {
     val FormatSize: ImageVector get() = getSymbolFormatSize()
     val FormatTextdirectionLToR: ImageVector get() = getSymbolFormatTextdirectionLToR()
     val FormatTextdirectionVertical: ImageVector get() = getSymbolFormatTextdirectionVertical()
+    val Gradient: ImageVector get() = getSymbolGradient()
     val GridView: ImageVector get() = getSymbolGridView()
     val Headphones: ImageVector get() = getSymbolHeadphones()
     val History: ImageVector get() = getSymbolHistory()
+    val Home: ImageVector get() = getSymbolHome()
+    val HorizontalRule: ImageVector get() = getSymbolHorizontalRule()
     val HourglassBottom: ImageVector get() = getSymbolHourglassBottom()
     val Image: ImageVector get() = getSymbolImage()
     val ImageNotSupported: ImageVector get() = getSymbolImageNotSupported()
     val Info: ImageVector get() = getSymbolInfo()
     val InstallMobile: ImageVector get() = getSymbolInstallMobile()
+    val Inventory2: ImageVector get() = getSymbolInventory2()
     val Keep: ImageVector get() = getSymbolKeep()
     val KeepFilled: ImageVector get() = getSymbolKeepFilled()
     val KeepOff: ImageVector get() = getSymbolKeepOff()
@@ -298,12 +344,16 @@ object AperireIcons {
     val KeyboardArrowUp: ImageVector get() = getSymbolKeyboardArrowUp()
     val Language: ImageVector get() = getSymbolLanguage()
     val Layers: ImageVector get() = getSymbolLayers()
+    val LibraryAdd: ImageVector get() = getSymbolLibraryAdd()
     val LibraryBooks: ImageVector get() = getSymbolLibraryBooks()
     val LightMode: ImageVector get() = getSymbolLightMode()
     val Link: ImageVector get() = getSymbolLink()
     val LocalFlorist: ImageVector get() = getSymbolLocalFlorist()
     val Lock: ImageVector get() = getSymbolLock()
     val LockOpen: ImageVector get() = getSymbolLockOpen()
+    val Login: ImageVector get() = getSymbolLogin()
+    val Logout: ImageVector get() = getSymbolLogout()
+    val Mail: ImageVector get() = getSymbolMail()
     val Memory: ImageVector get() = getSymbolMemory()
     val Menu: ImageVector get() = getSymbolMenu()
     val MenuBook: ImageVector get() = getSymbolMenuBook()
@@ -311,27 +361,37 @@ object AperireIcons {
     val MoreHoriz: ImageVector get() = getSymbolMoreHoriz()
     val MoreVert: ImageVector get() = getSymbolMoreVert()
     val MyLocation: ImageVector get() = getSymbolMyLocation()
-    val Navigation: ImageVector get() = getSymbolNavigation()
     val NewReleases: ImageVector get() = getSymbolNewReleases()
+    val NoAccounts: ImageVector get() = getSymbolNoAccounts()
     val Notifications: ImageVector get() = getSymbolNotifications()
+    val Numbers: ImageVector get() = getSymbolNumbers()
     val OpenInNew: ImageVector get() = getSymbolOpenInNew()
+    val Output: ImageVector get() = getSymbolOutput()
     val Palette: ImageVector get() = getSymbolPalette()
+    val PanToolAlt: ImageVector get() = getSymbolPanToolAlt()
+    val PanToolAltFilled: ImageVector get() = getSymbolPanToolAltFilled()
     val Pause: ImageVector get() = getSymbolPause()
+    val Percent: ImageVector get() = getSymbolPercent()
     val PermMedia: ImageVector get() = getSymbolPermMedia()
     val Person: ImageVector get() = getSymbolPerson()
     val PhotoLibrary: ImageVector get() = getSymbolPhotoLibrary()
+    val Pin: ImageVector get() = getSymbolPin()
     val PlayArrow: ImageVector get() = getSymbolPlayArrow()
     val Policy: ImageVector get() = getSymbolPolicy()
+    val PowerSettingsNew: ImageVector get() = getSymbolPowerSettingsNew()
     val PriorityHigh: ImageVector get() = getSymbolPriorityHigh()
     val Public: ImageVector get() = getSymbolPublic()
     val QueryStats: ImageVector get() = getSymbolQueryStats()
     val RadioButtonUnchecked: ImageVector get() = getSymbolRadioButtonUnchecked()
+    val ReceiptLong: ImageVector get() = getSymbolReceiptLong()
     val RecordVoiceOver: ImageVector get() = getSymbolRecordVoiceOver()
     val Refresh: ImageVector get() = getSymbolRefresh()
     val Remove: ImageVector get() = getSymbolRemove()
     val RestartAlt: ImageVector get() = getSymbolRestartAlt()
     val Restore: ImageVector get() = getSymbolRestore()
+    val RocketLaunch: ImageVector get() = getSymbolRocketLaunch()
     val Routine: ImageVector get() = getSymbolRoutine()
+    val Rule: ImageVector get() = getSymbolRule()
     val Save: ImageVector get() = getSymbolSave()
     val SaveAlt: ImageVector get() = getSymbolSaveAlt()
     val Schedule: ImageVector get() = getSymbolSchedule()
@@ -342,6 +402,7 @@ object AperireIcons {
     val SearchOff: ImageVector get() = getSymbolSearchOff()
     val SelectAll: ImageVector get() = getSymbolSelectAll()
     val Settings: ImageVector get() = getSymbolSettings()
+    val SettingsBackupRestore: ImageVector get() = getSymbolSettingsBackupRestore()
     val SettingsBrightness: ImageVector get() = getSymbolSettingsBrightness()
     val Share: ImageVector get() = getSymbolShare()
     val SkipNext: ImageVector get() = getSymbolSkipNext()
@@ -353,18 +414,22 @@ object AperireIcons {
     val StayCurrentPortrait: ImageVector get() = getSymbolStayCurrentPortrait()
     val Stop: ImageVector get() = getSymbolStop()
     val Storage: ImageVector get() = getSymbolStorage()
+    val Straighten: ImageVector get() = getSymbolStraighten()
     val Style: ImageVector get() = getSymbolStyle()
-    val Subject: ImageVector get() = getSymbolSubject()
+    val StyleFilled: ImageVector get() = getSymbolStyleFilled()
     val SwapVert: ImageVector get() = getSymbolSwapVert()
-    val Swipe: ImageVector get() = getSymbolSwipe()
-    val SwipeVertical: ImageVector get() = getSymbolSwipeVertical()
     val Sync: ImageVector get() = getSymbolSync()
     val SystemUpdate: ImageVector get() = getSymbolSystemUpdate()
     val Tag: ImageVector get() = getSymbolTag()
+    val Terminal: ImageVector get() = getSymbolTerminal()
+    val TextFields: ImageVector get() = getSymbolTextFields()
     val Timer: ImageVector get() = getSymbolTimer()
     val Toc: ImageVector get() = getSymbolToc()
+    val Today: ImageVector get() = getSymbolToday()
     val TouchApp: ImageVector get() = getSymbolTouchApp()
     val Translate: ImageVector get() = getSymbolTranslate()
+    val TravelExplore: ImageVector get() = getSymbolTravelExplore()
+    val Troubleshoot: ImageVector get() = getSymbolTroubleshoot()
     val Tune: ImageVector get() = getSymbolTune()
     val Undo: ImageVector get() = getSymbolUndo()
     val UnfoldMore: ImageVector get() = getSymbolUnfoldMore()
@@ -374,6 +439,7 @@ object AperireIcons {
     val ViewCarousel: ImageVector get() = getSymbolViewCarousel()
     val ViewDay: ImageVector get() = getSymbolViewDay()
     val ViewList: ImageVector get() = getSymbolViewList()
+    val ViewStream: ImageVector get() = getSymbolViewStream()
     val Visibility: ImageVector get() = getSymbolVisibility()
     val VisibilityOff: ImageVector get() = getSymbolVisibilityOff()
     val VolumeUp: ImageVector get() = getSymbolVolumeUp()

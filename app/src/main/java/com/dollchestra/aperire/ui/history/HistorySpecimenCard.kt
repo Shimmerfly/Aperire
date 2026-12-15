@@ -841,7 +841,7 @@ private fun MilestoneSealPill(
             .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         Icon(
-            imageVector = AperireIcons.AutoAwesome,
+            imageVector = AperireIcons.WorkspacePremium,
             contentDescription = null,
             tint = accentPair.onContainer,
             modifier = Modifier.size(12.dp),
@@ -869,7 +869,7 @@ private fun BloomStageGlyphPill(
             .padding(horizontal = 8.dp, vertical = 2.5.dp),
     ) {
         Icon(
-            imageVector = AperireIcons.Schedule,
+            imageVector = AperireIcons.Timer,
             contentDescription = null,
             tint = accentPair.onContainer,
             modifier = Modifier.size(11.dp),

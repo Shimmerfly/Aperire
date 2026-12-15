@@ -368,7 +368,7 @@ fun AboutSettingsContent(
                         AboutAccentedListItem(
                             title = stringResource(R.string.about_nightly_builds),
                             subtitle = stringResource(R.string.about_nightly_builds_desc),
-                            icon = AperireIcons.SystemUpdate,
+                            icon = AperireIcons.Bolt,
                             accent = accents[ExpressiveAccent.Teal],
                             trailingIcon = AperireIcons.OpenInNew,
                             onClick = { onAction(AboutAction.OpenUrl(AppUpdateRepository.GITHUB_NIGHTLY_RELEASE)) },
@@ -393,7 +393,7 @@ fun AboutSettingsContent(
                     AboutAccentedListItem(
                         title = stringResource(R.string.about_changelog),
                         subtitle = stringResource(R.string.about_changelog_desc),
-                        icon = AperireIcons.NewReleases,
+                        icon = AperireIcons.ReceiptLong,
                         accent = accents[ExpressiveAccent.Amber],
                         trailingIcon = AperireIcons.KeyboardArrowRight,
                         onClick = { onAction(AboutAction.OpenChangelog) },
@@ -942,7 +942,7 @@ private fun AboutUpdateChannelListItem(
     val leadingBadge: @Composable () -> Unit = {
         AboutLeadingBadge(containerColor = accent.container, contentColor = accent.onContainer) {
             Icon(
-                imageVector = AperireIcons.NewReleases,
+                imageVector = AperireIcons.AltRoute,
                 contentDescription = null,
                 modifier = Modifier.size(AboutSettingsDefaults.LeadingIconSize),
             )

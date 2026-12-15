@@ -354,7 +354,7 @@ fun ReaderTtsMiniBar(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            imageVector = AperireIcons.Close,
+                            imageVector = AperireIcons.Stop,
                             contentDescription = stringResource(R.string.reader_tts_stop),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)

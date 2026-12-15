@@ -335,7 +335,7 @@ fun ReaderProgressPanel(
                 .padding(bottom = 10.dp)
         ) {
             ChapterStepButton(
-                icon = AperireIcons.ArrowBack,
+                icon = AperireIcons.SkipPrevious,
                 contentDescription = stringResource(R.string.reader_prev_chapter),
                 enabled = canPrevChapter,
                 onClick = {
@@ -550,7 +550,7 @@ fun ReaderProgressPanel(
             }
 
             ChapterStepButton(
-                icon = AperireIcons.ArrowForward,
+                icon = AperireIcons.SkipNext,
                 contentDescription = stringResource(R.string.reader_next_chapter),
                 enabled = canNextChapter,
                 onClick = {

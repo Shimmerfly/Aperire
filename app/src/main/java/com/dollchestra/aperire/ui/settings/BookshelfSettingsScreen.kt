@@ -443,7 +443,7 @@ fun BookshelfSettingsContent(
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_count),
                                 subtitle = stringResource(R.string.bookshelf_settings_show_count_desc),
-                                icon = AperireIcons.Tag,
+                                icon = AperireIcons.Numbers,
                                 checked = settings.showCategoryCount,
                                 onCheckedChange = { onAction(BookshelfSettingsAction.ToggleShowCategoryCount(it)) },
                             )
@@ -465,7 +465,7 @@ fun BookshelfSettingsContent(
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.bookshelf_view_options_remember_per_category),
                                 subtitle = stringResource(R.string.bookshelf_view_options_remember_per_category_desc),
-                                icon = AperireIcons.Bookmarks,
+                                icon = AperireIcons.Tune,
                                 checked = settings.rememberCategoryView,
                                 onCheckedChange = { onAction(BookshelfSettingsAction.ToggleRememberCategoryView(it)) },
                             )
@@ -638,15 +638,15 @@ private fun gridTitleDisplayIcon(display: BookshelfGridTitleDisplay) = when (dis
 private fun gridProgressStyleIcon(style: BookshelfGridProgressStyle) = when (style) {
     BookshelfGridProgressStyle.Hidden -> AperireIcons.VisibilityOff
     BookshelfGridProgressStyle.Ring -> AperireIcons.RadioButtonUnchecked
-    BookshelfGridProgressStyle.BottomBar -> AperireIcons.Remove
-    BookshelfGridProgressStyle.Badge -> AperireIcons.QueryStats
+    BookshelfGridProgressStyle.BottomBar -> AperireIcons.HorizontalRule
+    BookshelfGridProgressStyle.Badge -> AperireIcons.Percent
 }
 
 private fun listProgressStyleIcon(style: BookshelfListProgressStyle) = when (style) {
     BookshelfListProgressStyle.Hidden -> AperireIcons.VisibilityOff
-    BookshelfListProgressStyle.LinearBar -> AperireIcons.Remove
+    BookshelfListProgressStyle.LinearBar -> AperireIcons.HorizontalRule
     BookshelfListProgressStyle.Ring -> AperireIcons.RadioButtonUnchecked
-    BookshelfListProgressStyle.Badge -> AperireIcons.QueryStats
+    BookshelfListProgressStyle.Badge -> AperireIcons.Percent
 }
 
 private fun startupCategoryOptionIcon(option: StartupCategoryOption) = when {
@@ -657,7 +657,7 @@ private fun startupCategoryOptionIcon(option: StartupCategoryOption) = when {
 
 private fun listDensityIcon(density: BookshelfListDensity) = when (density) {
     BookshelfListDensity.Standard -> AperireIcons.ViewAgenda
-    BookshelfListDensity.Compact -> AperireIcons.ViewList
+    BookshelfListDensity.Compact -> AperireIcons.DensitySmall
 }
 
 private fun listStyleIcon(style: BookshelfListStyle) = when (style) {

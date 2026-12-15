@@ -152,7 +152,7 @@ fun ViewOptionsBottomSheet(
                         } else {
                             stringResource(R.string.bookshelf_view_options_remember_per_category_desc)
                         },
-                        icon = AperireIcons.Bookmarks,
+                        icon = AperireIcons.Tune,
                         checked = rememberCategoryView,
                         onCheckedChange = onRememberCategoryViewChange,
                     )
@@ -214,7 +214,7 @@ private fun GroupByDropdownItem(
 }
 
 private fun groupByIcon(groupBy: BookshelfGroupBy): ImageVector = when (groupBy) {
-    BookshelfGroupBy.None -> AperireIcons.GridView
+    BookshelfGroupBy.None -> AperireIcons.ViewStream
     BookshelfGroupBy.Author -> AperireIcons.Person
     BookshelfGroupBy.Series -> AperireIcons.LibraryBooks
     BookshelfGroupBy.Directory -> AperireIcons.Folder

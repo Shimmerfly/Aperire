@@ -1222,7 +1222,7 @@ private fun WorkDetailTocHeader(
             modifier = Modifier.weight(1f),
         )
         if (!isSelectionMode && episodeCount > 0) {
-            val cacheIcon = if (hasUnreadUpdate || isAllCachedOffline) AperireIcons.Sync else AperireIcons.Download
+            val cacheIcon = if (isAllCachedOffline && !hasUnreadUpdate) AperireIcons.Sync else AperireIcons.Download
             val cacheLabel = stringResource(
                 when {
                     hasUnreadUpdate -> R.string.discover_work_update_book
@@ -1249,7 +1249,7 @@ private fun WorkDetailTocHeader(
         if (episodeCount > 0) {
             TocHeaderIconToggleButton(
                 checked = isSelectionMode,
-                icon = if (isSelectionMode) AperireIcons.Close else AperireIcons.SelectAll,
+                icon = if (isSelectionMode) AperireIcons.Check else AperireIcons.Checklist,
                 label = stringResource(
                     if (isSelectionMode) R.string.discover_work_done_selection
                     else R.string.discover_work_select_chapters
@@ -1446,7 +1446,7 @@ private fun TocEpisodeSegmentedRow(
                 ) {
                     if (isCached) {
                         Icon(
-                            imageVector = AperireIcons.CheckCircle,
+                            imageVector = AperireIcons.DownloadDone,
                             contentDescription = stringResource(R.string.discover_work_chapter_cached),
                             tint = colors.primary.copy(alpha = 0.8f),
                             modifier = Modifier.size(15.dp),

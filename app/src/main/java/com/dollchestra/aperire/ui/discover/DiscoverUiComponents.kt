@@ -178,7 +178,7 @@ fun ExtensionAvatar(
                 )
             } else {
                 Icon(
-                    imageVector = AperireIcons.Explore,
+                    imageVector = AperireIcons.Extension,
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier.size(size * 0.52f),
@@ -246,7 +246,7 @@ fun DiscoverSortMenuChip(
             label = currentOption?.label ?: spec.label,
             selected = false,
             onClick = { expanded = !expanded },
-            leadingIcon = AperireIcons.SwapVert,
+            leadingIcon = AperireIcons.Sort,
             showSelectedCheck = false,
             surfaceStyle = surfaceStyle,
             tone = AperireChipTone.Primary,
@@ -555,7 +555,7 @@ fun RemoteWorkSegmentedRow(
                                     text = stringResource(R.string.discover_in_library),
                                     containerColor = colors.secondaryContainer,
                                     contentColor = colors.onSecondaryContainer,
-                                    leadingIcon = AperireIcons.CheckCircle,
+                                    leadingIcon = AperireIcons.BookmarkAdded,
                                 )
                             }
                         }

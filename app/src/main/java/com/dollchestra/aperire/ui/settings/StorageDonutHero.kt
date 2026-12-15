@@ -129,7 +129,7 @@ internal fun StorageBreakdown.toThemedStorageCategories(
         bytes = temporaryCacheBytes,
         color = accentColors.coral.onContainer,
         containerColor = accentColors.coral.container,
-        icon = AperireIcons.DeleteSweep,
+        icon = AperireIcons.Cached,
     ),
 )
 

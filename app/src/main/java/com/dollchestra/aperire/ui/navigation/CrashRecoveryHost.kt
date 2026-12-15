@@ -83,7 +83,7 @@ internal fun CrashRecoveryDialog(
     AperireConfirmDialog(
         title = stringResource(R.string.crash_recovery_dialog_title),
         message = stringResource(R.string.crash_recovery_dialog_message),
-        icon = AperireIcons.BugReport,
+        icon = AperireIcons.Warning,
         confirmText = stringResource(R.string.crash_recovery_action_review),
         dismissText = stringResource(R.string.crash_recovery_action_dismiss),
         onConfirm = onInspectLogs,

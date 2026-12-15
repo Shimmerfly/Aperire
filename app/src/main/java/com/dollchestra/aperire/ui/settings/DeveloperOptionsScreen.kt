@@ -213,7 +213,7 @@ fun DeveloperOptionsContent(
                     SegmentedSwitchItem(
                         title = stringResource(R.string.developer_verbose_logging),
                         subtitle = stringResource(R.string.developer_verbose_logging_desc),
-                        icon = AperireIcons.BugReport,
+                        icon = AperireIcons.Terminal,
                         checked = uiState.settings.verboseLoggingEnabled,
                         onCheckedChange = { onAction(DeveloperOptionsAction.SetVerboseLogging(it)) },
                     )
@@ -239,7 +239,7 @@ fun DeveloperOptionsContent(
                     SegmentedSwitchItem(
                         title = stringResource(R.string.developer_book_parse_diagnostics),
                         subtitle = stringResource(R.string.developer_book_parse_diagnostics_desc),
-                        icon = AperireIcons.Info,
+                        icon = AperireIcons.Troubleshoot,
                         checked = uiState.settings.showBookParseDiagnostics,
                         onCheckedChange = { onAction(DeveloperOptionsAction.SetShowBookParseDiagnostics(it)) },
                     )
@@ -301,7 +301,7 @@ fun DeveloperOptionsContent(
                     SegmentedNavigationItem(
                         title = stringResource(R.string.developer_open_onboarding),
                         subtitle = stringResource(R.string.developer_open_onboarding_desc),
-                        icon = AperireIcons.AutoAwesome,
+                        icon = AperireIcons.RocketLaunch,
                         onClick = { onAction(DeveloperOptionsAction.OpenOnboarding) },
                     )
                 }

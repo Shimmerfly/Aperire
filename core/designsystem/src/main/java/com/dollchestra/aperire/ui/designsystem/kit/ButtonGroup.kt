@@ -866,7 +866,7 @@ private fun ConnectedButtonGroupPreview() {
                 variant = ButtonGroupVariant.Connected,
                 itemIcon = {
                     when (it) {
-                        DarkModePreference.System -> AperireIcons.SettingsBrightness
+                        DarkModePreference.System -> AperireIcons.Routine
                         DarkModePreference.Light -> AperireIcons.LightMode
                         DarkModePreference.Dark -> AperireIcons.DarkMode
                     }

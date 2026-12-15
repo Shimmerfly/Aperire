@@ -279,7 +279,7 @@ internal fun BookCoverCustomizerSheet(
                             enabled = !isApplyingCover && searchQuery.isNotBlank()
                         ) {
                             Icon(
-                                imageVector = AperireIcons.Refresh,
+                                imageVector = AperireIcons.ArrowForward,
                                 contentDescription = stringResource(R.string.reader_cover_search_action)
                             )
                         }

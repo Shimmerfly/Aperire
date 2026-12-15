@@ -486,7 +486,7 @@ private fun BookshelfCategoryEmptyState(
                 stringResource(R.string.search_filter_not_found)
             }
             AperireEmptyState(
-                icon = AperireIcons.Search,
+                icon = AperireIcons.SearchOff,
                 title = emptyTitle,
                 decoration = AperireEmptyStateDecoration.Catalog,
                 compact = true,
@@ -510,7 +510,7 @@ private fun BookshelfCategoryEmptyState(
             )
         } else {
             AperireEmptyState(
-                icon = AperireIcons.Explore,
+                icon = AperireIcons.MenuBook,
                 title = stringResource(R.string.bookshelf_empty_title),
                 description = stringResource(R.string.bookshelf_empty_desc),
                 decoration = AperireEmptyStateDecoration.Sparkles,

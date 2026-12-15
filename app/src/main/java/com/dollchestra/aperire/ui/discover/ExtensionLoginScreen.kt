@@ -503,7 +503,7 @@ private fun ExtensionLoginBottomBar(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
-                            imageVector = AperireIcons.CheckCircle,
+                            imageVector = AperireIcons.Person,
                             contentDescription = null,
                             tint = colors.primary,
                             modifier = Modifier.size(20.dp),
@@ -627,7 +627,7 @@ private fun ExtensionLoginContentBody(
                 AperireEmptyState(
                     title = stringResource(R.string.discover_login_unsupported),
                     description = state.extensionName,
-                    icon = AperireIcons.AccountCircle,
+                    icon = AperireIcons.NoAccounts,
                     decoration = AperireEmptyStateDecoration.Interrupted,
                 )
             }

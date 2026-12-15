@@ -254,7 +254,7 @@ fun CloudDirectoryPickerSheet(
                                     .padding(20.dp)
                             ) {
                                 Icon(
-                                    imageVector = AperireIcons.LockOpen,
+                                    imageVector = AperireIcons.Lock,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(32.dp)

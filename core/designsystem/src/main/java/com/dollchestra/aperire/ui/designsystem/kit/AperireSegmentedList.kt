@@ -1705,7 +1705,7 @@ private fun SegmentedGroupPreview() {
                     SegmentedRadioItem(
                         title = "跟随系统语言",
                         selected = selectedRadio == "系统",
-                        icon = AperireIcons.Translate,
+                        icon = AperireIcons.Language,
                         onClick = { selectedRadio = "系统" }
                     )
                 }

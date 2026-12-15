@@ -147,7 +147,11 @@ fun DirectoryListSection(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = if (isExcluded || isRevoked) AperireIcons.FolderOff else AperireIcons.Folder,
+                                        imageVector = when {
+                                            isRevoked -> AperireIcons.Lock
+                                            isExcluded -> AperireIcons.FolderOff
+                                            else -> AperireIcons.Folder
+                                        },
                                         contentDescription = null,
                                         tint = if (isExcluded || isRevoked) {
                                             MaterialTheme.colorScheme.onErrorContainer

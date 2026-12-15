@@ -343,7 +343,7 @@ internal fun BookshelfTopBarActions(
                     onClick = onOpenViewOptions,
                 )
                 BookshelfTooltipIconButton(
-                    icon = AperireIcons.Add,
+                    icon = AperireIcons.LibraryAdd,
                     label = stringResource(R.string.bookshelf_import_cd),
                     onClick = onNavigateToImport,
                 )

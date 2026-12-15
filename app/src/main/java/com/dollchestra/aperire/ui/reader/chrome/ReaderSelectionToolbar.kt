@@ -224,7 +224,7 @@ fun ReaderSelectionToolbar(
                                 text = stringResource(R.string.reader_selection_web_search),
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = AperireIcons.Language,
+                                        imageVector = AperireIcons.TravelExplore,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -293,7 +293,7 @@ private fun ProcessTextActionIcon(
         )
     } else {
         Icon(
-            imageVector = AperireIcons.Translate,
+            imageVector = AperireIcons.OpenInNew,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(fallbackIconSize)

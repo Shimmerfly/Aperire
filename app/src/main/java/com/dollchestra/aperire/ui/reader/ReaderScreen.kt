@@ -805,9 +805,9 @@ fun ReaderScreen(
                     ) {
                         Icon(
                             imageVector = if (settings.usesContinuousAutoScroll) {
-                                AperireIcons.SwipeVertical
+                                AperireIcons.Autoplay
                             } else {
-                                AperireIcons.PlayArrow
+                                AperireIcons.Autoplay
                             },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -1635,7 +1635,7 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.AutoTurn to DockActionItem.PanelLauncher(
             action = ReaderDockAction.AutoTurn,
-            icon = if (autoTurnRunning) AperireIcons.AutoReadPause else AperireIcons.AutoReadPlay,
+            icon = if (autoTurnRunning) AperireIcons.AutoplayFilled else AperireIcons.Autoplay,
             contentDescription = autoTurnDesc,
             label = autoTurnDesc,
             isPanelOpen = isAutoTurnPanelOpen,
@@ -1675,7 +1675,7 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.Brightness to DockActionItem.PanelLauncher(
             action = ReaderDockAction.Brightness,
-            icon = if (brightnessPreview.followSystem) AperireIcons.BrightnessAuto else AperireIcons.Brightness7,
+            icon = if (brightnessPreview.followSystem) AperireIcons.BrightnessAuto else AperireIcons.BrightnessHigh,
             contentDescription = brightnessDesc,
             label = brightnessDesc,
             isPanelOpen = isBrightnessPanelOpen,
@@ -1709,8 +1709,8 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.BookStyle to DockActionItem.ToggleShortcut(
             action = ReaderDockAction.BookStyle,
-            inactiveIcon = AperireIcons.AutoStories,
-            activeIcon = AperireIcons.AutoStoriesFilled,
+            inactiveIcon = AperireIcons.Style,
+            activeIcon = AperireIcons.StyleFilled,
             contentDescription = bookStyleDesc,
             label = bookStyleDesc,
             isActive = !settings.overrideBookFont && !settings.overrideBookLayout,
@@ -1727,8 +1727,8 @@ private fun buildReaderDockActions(
         ),
         ReaderDockAction.OneHandedMode to DockActionItem.ToggleShortcut(
             action = ReaderDockAction.OneHandedMode,
-            inactiveIcon = AperireIcons.EdgesensorHigh,
-            activeIcon = AperireIcons.EdgesensorHighFilled,
+            inactiveIcon = AperireIcons.PanToolAlt,
+            activeIcon = AperireIcons.PanToolAltFilled,
             contentDescription = oneHandedModeDesc,
             label = oneHandedModeDesc,
             isActive = settings.oneHandedMode,
@@ -1806,7 +1806,7 @@ private fun ScreenOrientation.dockLabelRes(isSystemAutoRotateEnabled: Boolean): 
 }
 
 private fun WritingMode.dockIcon(): ImageVector = when (this) {
-    WritingMode.Auto -> AperireIcons.Subject
+    WritingMode.Auto -> AperireIcons.MenuBook
     WritingMode.Horizontal -> AperireIcons.FormatTextdirectionLToR
     WritingMode.VerticalRtl -> AperireIcons.FormatTextdirectionVertical
 }
@@ -2430,7 +2430,7 @@ private fun OnlineChapterErrorOverlay(
             R.string.reader_online_error_auth_desc,
         )
         ReaderOnlineErrorKind.RATE_LIMITED -> Triple(
-            AperireIcons.ErrorOutline,
+            AperireIcons.HourglassBottom,
             R.string.reader_online_error_rate_limit_title,
             R.string.reader_online_error_rate_limit_desc,
         )

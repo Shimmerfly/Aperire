@@ -243,7 +243,7 @@ fun DiagnosticLogsContent(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.developer_logs_action_email)) },
                         leadingIcon = {
-                            Icon(imageVector = AperireIcons.OpenInNew, contentDescription = null)
+                            Icon(imageVector = AperireIcons.Mail, contentDescription = null)
                         },
                         enabled = !uiState.isBusy,
                         onClick = {

@@ -568,7 +568,7 @@ fun ExtensionDetailContent(
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.extensions_detail_enable_title),
                                 subtitle = stringResource(R.string.extensions_detail_enable_desc),
-                                icon = AperireIcons.Bolt,
+                                icon = AperireIcons.PowerSettingsNew,
                                 checked = record.enabled,
                                 onCheckedChange = onEnabledChange,
                             )
@@ -579,7 +579,7 @@ fun ExtensionDetailContent(
                                     ExtensionMetadataRow(
                                         title = stringResource(R.string.extensions_detail_domains_title),
                                         subtitle = manifest.domains.first(),
-                                        icon = AperireIcons.Public,
+                                        icon = AperireIcons.Policy,
                                     )
                                 } else {
                                     SegmentedNavigationItem(
@@ -590,7 +590,7 @@ fun ExtensionDetailContent(
                                             manifest.domains.first(),
                                             manifest.domains.size,
                                         ),
-                                        icon = AperireIcons.Public,
+                                        icon = AperireIcons.Policy,
                                         onClick = onShowAllowedDomains,
                                     )
                                 }
@@ -601,7 +601,7 @@ fun ExtensionDetailContent(
                                 ExtensionMetadataRow(
                                     title = stringResource(R.string.extensions_detail_source_title),
                                     subtitle = repoDisplayHost(record.sourceRepoUrl),
-                                    icon = AperireIcons.Link,
+                                    icon = AperireIcons.Inventory2,
                                 )
                             }
                         }
@@ -610,7 +610,7 @@ fun ExtensionDetailContent(
                                 SegmentedNavigationItem(
                                     title = stringResource(R.string.extensions_detail_homepage_title),
                                     subtitle = url,
-                                    icon = AperireIcons.Language,
+                                    icon = AperireIcons.Home,
                                     trailingIcon = AperireIcons.OpenInNew,
                                     onClick = { onOpenHomepage(url) },
                                 )
@@ -753,7 +753,7 @@ private fun ExtensionDetailHero(
                 if (showSignInAction) {
                     Button(onClick = onOpenLogin, shape = PillShape) {
                         Icon(
-                            imageVector = AperireIcons.AccountCircle,
+                            imageVector = AperireIcons.Login,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -920,7 +920,7 @@ private fun ExtensionAllowedDomainsSheet(
                                 },
                                 leadingContent = {
                                     ExtensionSettingLeadingIcon(
-                                        icon = AperireIcons.Public,
+                                        icon = AperireIcons.Policy,
                                         containerColor = colors.surfaceContainerHigh,
                                         contentColor = colors.onSurfaceVariant,
                                     )

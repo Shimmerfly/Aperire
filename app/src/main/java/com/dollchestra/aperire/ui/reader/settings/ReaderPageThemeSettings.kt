@@ -950,7 +950,7 @@ internal fun PageThemeSettingsContent(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = AperireIcons.Refresh,
+                                imageVector = AperireIcons.RestartAlt,
                                 contentDescription = stringResource(R.string.status_bar_editor_reset),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
@@ -1698,7 +1698,7 @@ private fun SideEdgeBrightnessMiniPreview(
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Icon(
-            imageVector = AperireIcons.Brightness6,
+            imageVector = AperireIcons.SettingsBrightness,
             contentDescription = null,
             tint = foreground.copy(alpha = 0.78f),
             modifier = Modifier.size(11.dp)
@@ -1789,7 +1789,7 @@ private fun SideEdgeSlotPickerMenu(
                     text = stringResource(R.string.status_bar_editor_clear_slot),
                     leadingIcon = {
                         Icon(
-                            imageVector = AperireIcons.Close,
+                            imageVector = AperireIcons.Delete,
                             contentDescription = null
                         )
                     },
@@ -1993,7 +1993,7 @@ private fun SlotPickerMenu(
                     text = stringResource(R.string.status_bar_editor_clear_slot),
                     leadingIcon = {
                         Icon(
-                            imageVector = AperireIcons.Close,
+                            imageVector = AperireIcons.Delete,
                             contentDescription = null
                         )
                     },
@@ -2072,8 +2072,8 @@ private fun StatusBarComponent.displayName(): String = when (this) {
 private fun StatusBarComponent.icon(): ImageVector = when (this) {
     StatusBarComponent.BookTitle -> AperireIcons.Book
     StatusBarComponent.ChapterTitle -> AperireIcons.MenuBook
-    StatusBarComponent.ChapterPages -> AperireIcons.FormatListNumbered
-    StatusBarComponent.ReadingProgress -> AperireIcons.QueryStats
+    StatusBarComponent.ChapterPages -> AperireIcons.Pin
+    StatusBarComponent.ReadingProgress -> AperireIcons.Percent
     StatusBarComponent.TimeRemaining -> AperireIcons.HourglassBottom
     StatusBarComponent.ReadingTimer -> AperireIcons.Timer
     StatusBarComponent.Time -> AperireIcons.Schedule
@@ -2095,7 +2095,7 @@ private fun SideEdgeComponent.displayName(): String = when (this) {
 
 private fun SideEdgeComponent.icon(): ImageVector = when (this) {
     SideEdgeComponent.EdgeBrightness -> AperireIcons.SettingsBrightness
-    SideEdgeComponent.ChapterEdgeRail -> AperireIcons.SwipeVertical
+    SideEdgeComponent.ChapterEdgeRail -> AperireIcons.DockToRight
     SideEdgeComponent.JumpTrail -> AperireIcons.History
 }
 

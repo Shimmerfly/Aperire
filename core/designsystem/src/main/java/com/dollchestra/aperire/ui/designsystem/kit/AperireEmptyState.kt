@@ -1459,7 +1459,7 @@ private fun AperireEmptyStateReadingPreview() {
             AperireEmptyState(
                 title = "暂无阅读记录",
                 description = "打开任意书籍开始阅读，历史将自动保存在这里",
-                icon = AperireIcons.BookmarkBorder,
+                icon = AperireIcons.History,
                 decoration = AperireEmptyStateDecoration.Reading,
             )
         }
@@ -1525,7 +1525,7 @@ private fun AperireEmptyStateCatalogCompactDarkPreview() {
             AperireEmptyState(
                 title = "未找到匹配书籍",
                 description = "请检查搜索关键词或尝试其他书名",
-                icon = AperireIcons.Search,
+                icon = AperireIcons.SearchOff,
                 decoration = AperireEmptyStateDecoration.Catalog,
                 compact = true,
             )
@@ -1542,7 +1542,7 @@ private fun AperireEmptySectionCardPreview() {
                 AperireEmptySectionCard(
                     title = "尚未安装扩展",
                     description = "添加扩展仓库后即可在此浏览并安装阅读源",
-                    icon = AperireIcons.Explore,
+                    icon = AperireIcons.Extension,
                 )
             }
         }

@@ -56,7 +56,7 @@ val DarkModePreference.labelRes: Int
 
 val DarkModePreference.icon: ImageVector
     get() = when (this) {
-        DarkModePreference.System -> AperireIcons.BrightnessAuto
+        DarkModePreference.System -> AperireIcons.Routine
         DarkModePreference.Light -> AperireIcons.LightMode
         DarkModePreference.Dark -> AperireIcons.DarkMode
     }

@@ -238,7 +238,7 @@ private fun AperireConfirmDialogPreview() {
         AperireConfirmDialog(
             title = "清除缓存",
             message = "是否确认清除临时解压文件？清除后不影响书籍元数据。",
-            icon = AperireIcons.Info,
+            icon = AperireIcons.DeleteSweep,
             onConfirm = {},
             onDismiss = {}
         )
@@ -268,7 +268,7 @@ private fun AperireConfirmDialogDarkPreview() {
         AperireConfirmDialog(
             title = "重置设置",
             message = "所有自定义排版与外观偏好将恢复为初始值。",
-            icon = AperireIcons.Info,
+            icon = AperireIcons.RestartAlt,
             onConfirm = {},
             onDismiss = {}
         )

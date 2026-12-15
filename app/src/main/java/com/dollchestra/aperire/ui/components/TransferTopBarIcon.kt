@@ -333,7 +333,7 @@ fun TransferTopBarIcon(
                                 tint = ringColor,
                             )
                             TransferTopBarIndicatorState.Importing -> Icon(
-                                imageVector = AperireIcons.MenuBook,
+                                imageVector = AperireIcons.LibraryAdd,
                                 contentDescription = contentDescription,
                                 tint = ringColor,
                                 modifier = Modifier.size(CENTER_ICON_SIZE)

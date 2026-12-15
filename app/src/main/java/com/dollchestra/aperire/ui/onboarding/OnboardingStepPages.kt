@@ -344,7 +344,7 @@ internal fun OnboardingWelcomeStep(
                         .background(colorScheme.primary.copy(alpha = 0.75f)),
                 )
                 Icon(
-                    imageVector = AperireIcons.Restore,
+                    imageVector = AperireIcons.SettingsBackupRestore,
                     contentDescription = null,
                     tint = colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(19.dp),
@@ -618,7 +618,7 @@ internal fun OnboardingCloudSyncStep(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Icon(
-                        imageVector = if (isConnected) AperireIcons.CheckCircle else AperireIcons.CloudOff,
+                        imageVector = if (isConnected) AperireIcons.CloudDone else AperireIcons.CloudOff,
                         contentDescription = null,
                         tint = if (isConnected) greenAccent.onContainer else colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(13.dp),

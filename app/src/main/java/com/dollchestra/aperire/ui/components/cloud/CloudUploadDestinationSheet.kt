@@ -489,7 +489,7 @@ fun CloudUploadDestinationSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = AperireIcons.CreateNewFolder,
+                                        imageVector = AperireIcons.FolderOpen,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(20.dp)

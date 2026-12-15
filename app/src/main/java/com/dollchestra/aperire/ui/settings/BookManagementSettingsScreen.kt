@@ -265,7 +265,7 @@ fun BookManagementSettingsContent(
                             SegmentedDropdownItem(
                                 title = stringResource(R.string.book_management_min_size_title),
                                 subtitle = stringResource(R.string.book_management_min_size_desc),
-                                icon = AperireIcons.FilterAlt,
+                                icon = AperireIcons.Straighten,
                                 selectedValue = settings.minFileSizeKb,
                                 options = FileSizeOption.PRESET_SIZES_KB,
                                 onOptionSelected = { onAction(BookManagementAction.SetMinFileSizeKb(it)) },
@@ -284,7 +284,7 @@ fun BookManagementSettingsContent(
                             SegmentedNavigationItem(
                                 title = stringResource(R.string.extensions_management_title),
                                 subtitle = stringResource(R.string.extensions_management_desc),
-                                icon = AperireIcons.Explore,
+                                icon = AperireIcons.Extension,
                                 onClick = { onAction(BookManagementAction.NavigateToExtensions) },
                             )
                         }
@@ -347,7 +347,7 @@ fun BookManagementSettingsContent(
                                 .height(BookManagementDefaults.ImportButtonHeight),
                         ) {
                             Icon(
-                                imageVector = AperireIcons.FileOpen,
+                                imageVector = AperireIcons.LibraryAdd,
                                 contentDescription = null,
                                 modifier = Modifier.size(BookManagementDefaults.ImportButtonIconSize),
                             )

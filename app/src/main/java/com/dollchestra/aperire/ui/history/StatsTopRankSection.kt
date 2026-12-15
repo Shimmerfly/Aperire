@@ -492,7 +492,7 @@ private fun GroupRankHeaderRow(
                 }
 
                 Icon(
-                    imageVector = AperireIcons.KeyboardArrowDown,
+                    imageVector = AperireIcons.ExpandMore,
                     contentDescription = null,
                     tint = colorScheme.outline,
                     modifier = Modifier

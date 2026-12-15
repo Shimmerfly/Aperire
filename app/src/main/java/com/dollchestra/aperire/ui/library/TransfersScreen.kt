@@ -323,9 +323,9 @@ fun TransfersContent(
                             Icon(
                                 imageVector = when (filter) {
                                     TransferFilter.All -> AperireIcons.SwapVert
-                                    TransferFilter.LocalImports -> AperireIcons.MenuBook
-                                    TransferFilter.Downloads -> AperireIcons.Download
-                                    TransferFilter.Uploads -> AperireIcons.Upload
+                                    TransferFilter.LocalImports -> AperireIcons.LibraryAdd
+                                    TransferFilter.Downloads -> AperireIcons.CloudDownload
+                                    TransferFilter.Uploads -> AperireIcons.CloudUpload
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
@@ -357,7 +357,7 @@ fun TransfersContent(
                         },
                         description = stringResource(R.string.transfers_empty_subtitle),
                         icon = when (effectiveFilter) {
-                            TransferFilter.LocalImports -> AperireIcons.MenuBook
+                            TransferFilter.LocalImports -> AperireIcons.LibraryAdd
                             TransferFilter.Downloads -> AperireIcons.CloudDownload
                             TransferFilter.Uploads -> AperireIcons.CloudUpload
                             TransferFilter.All -> AperireIcons.SwapVert
@@ -899,7 +899,7 @@ private fun TransferNetworkPolicyMenu(
             selected = !wifiOnly,
             leadingIcon = {
                 Icon(
-                    imageVector = AperireIcons.Public,
+                    imageVector = AperireIcons.CellWifi,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -1061,9 +1061,9 @@ private fun resolveSummaryMode(snapshot: TransferSnapshot): TransferSummaryMode?
 private fun resolveSummaryIcon(snapshot: TransferSnapshot, mode: TransferSummaryMode): ImageVector = when (mode) {
     TransferSummaryMode.Running -> when {
         snapshot.activeDirectionCount > 1 -> AperireIcons.SwapVert
-        snapshot.hasRunningUploads -> AperireIcons.Upload
-        snapshot.hasRunningLocalImports -> AperireIcons.MenuBook
-        else -> AperireIcons.Download
+        snapshot.hasRunningUploads -> AperireIcons.CloudUpload
+        snapshot.hasRunningLocalImports -> AperireIcons.LibraryAdd
+        else -> AperireIcons.CloudDownload
     }
     TransferSummaryMode.WaitingForWifi -> AperireIcons.Wifi
     TransferSummaryMode.Paused -> AperireIcons.Pause
@@ -1294,12 +1294,12 @@ private fun TransferTaskRow(
         TransferStatus.Failed -> AperireIcons.ErrorOutline
         TransferStatus.Paused -> AperireIcons.Pause
         TransferStatus.Queued -> AperireIcons.Schedule
-        TransferStatus.Importing -> AperireIcons.MenuBook
+        TransferStatus.Importing -> AperireIcons.LibraryAdd
         TransferStatus.Downloading -> AperireIcons.CloudDownload
         TransferStatus.Uploading -> AperireIcons.CloudUpload
         TransferStatus.Cancelled -> when (task.direction) {
             TransferDirection.Upload -> AperireIcons.CloudUpload
-            TransferDirection.LocalImport -> AperireIcons.Folder
+            TransferDirection.LocalImport -> AperireIcons.LibraryAdd
             TransferDirection.Download -> AperireIcons.CloudDownload
         }
     }

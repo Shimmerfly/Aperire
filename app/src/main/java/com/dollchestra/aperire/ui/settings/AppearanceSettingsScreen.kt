@@ -378,7 +378,7 @@ fun AppearanceSettingsContent(
                         SegmentedNavigationItem(
                             title = stringResource(R.string.appearance_palette_preview_entry),
                             subtitle = stringResource(R.string.appearance_palette_preview_entry_desc),
-                            icon = AperireIcons.Palette,
+                            icon = AperireIcons.Gradient,
                             onClick = { onAction(AppearanceAction.NavigateToPalettePreview) },
                         )
                     }
@@ -451,7 +451,7 @@ internal fun LazyListScope.colorStyleSegmentedGroup(
                 selectedValue = selectedSpec,
                 options = ColorSpecVersion.entries,
                 onOptionSelected = onSpecSelected,
-                icon = AperireIcons.AutoAwesome,
+                icon = AperireIcons.Tune,
                 labelProvider = { stringResource(it.labelRes) },
             )
         }

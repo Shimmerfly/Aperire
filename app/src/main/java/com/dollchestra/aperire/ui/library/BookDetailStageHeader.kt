@@ -1914,7 +1914,7 @@ private fun BookDetailMoreDropdownMenu(
                         variant = AperireMenuItemVariant.Destructive,
                         leadingIcon = {
                             Icon(
-                                imageVector = AperireIcons.Delete,
+                                imageVector = AperireIcons.FolderDelete,
                                 contentDescription = null
                             )
                         },
@@ -1946,7 +1946,7 @@ private fun BookDetailMoreDropdownMenu(
                         variant = AperireMenuItemVariant.Destructive,
                         leadingIcon = {
                             Icon(
-                                imageVector = AperireIcons.Delete,
+                                imageVector = AperireIcons.DeleteForever,
                                 contentDescription = null
                             )
                         },
@@ -1994,7 +1994,7 @@ private fun BookDetailMoreDropdownMenu(
                 text = stringResource(R.string.book_detail_export_file),
                 leadingIcon = {
                     Icon(
-                        imageVector = AperireIcons.SaveAlt,
+                        imageVector = AperireIcons.Output,
                         contentDescription = null
                     )
                 },
@@ -2062,7 +2062,7 @@ private fun BookDetailMoreDropdownMenu(
                 text = stringResource(R.string.book_detail_reset_progress),
                 leadingIcon = {
                     Icon(
-                        imageVector = AperireIcons.Restore,
+                        imageVector = AperireIcons.RestartAlt,
                         contentDescription = null
                     )
                 },

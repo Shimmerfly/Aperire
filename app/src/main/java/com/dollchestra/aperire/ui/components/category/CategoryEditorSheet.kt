@@ -288,7 +288,7 @@ fun CategoryEditorSheet(
                             selectedValue = matchMode,
                             options = CategoryRuleMatchMode.entries,
                             onOptionSelected = { matchMode = it },
-                            icon = AperireIcons.FilterAlt,
+                            icon = AperireIcons.Rule,
                             labelProvider = { stringResource(it.labelRes) },
                         )
                     }
@@ -489,7 +489,7 @@ private fun ConditionEditorSegmentedRow(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = AperireIcons.Delete,
+                        imageVector = AperireIcons.Close,
                         contentDescription = stringResource(R.string.bookshelf_category_rule_remove_condition),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)

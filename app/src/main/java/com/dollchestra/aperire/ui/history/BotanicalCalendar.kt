@@ -265,7 +265,7 @@ fun BotanicalCalendarJumpPill(
             modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         ) {
             Icon(
-                imageVector = AperireIcons.MyLocation,
+                imageVector = AperireIcons.Today,
                 contentDescription = null,
                 tint = accentPair.onContainer,
                 modifier = Modifier.size(13.dp),
@@ -388,7 +388,7 @@ private fun ZineCalendarMasthead(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Icon(
-                                imageVector = AperireIcons.KeyboardArrowDown,
+                                imageVector = AperireIcons.ArrowDropDown,
                                 contentDescription = null,
                                 tint = colorScheme.onSurfaceVariant,
                                 modifier = Modifier

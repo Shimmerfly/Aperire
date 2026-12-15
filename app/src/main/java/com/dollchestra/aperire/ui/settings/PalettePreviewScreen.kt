@@ -607,7 +607,7 @@ private fun PalettePreviewControlsPopoverMenu(
                         PreviewMenuCategoryItem(
                             title = stringResource(R.string.appearance_color_spec),
                             valueLabel = stringResource(selectedSpec.labelRes),
-                            leadingIcon = { Icon(AperireIcons.AutoAwesome, contentDescription = null) },
+                            leadingIcon = { Icon(AperireIcons.Tune, contentDescription = null) },
                             onClick = { onPageChange(PreviewMenuPage.Spec) },
                         )
                         PreviewMenuCategoryItem(

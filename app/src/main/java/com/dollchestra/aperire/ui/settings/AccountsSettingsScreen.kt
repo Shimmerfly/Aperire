@@ -632,7 +632,7 @@ private fun AccountProfileHero(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 text = currentServiceState.message,
-                icon = if (selectedService == CloudServiceType.WebDAV) AperireIcons.Cloud else null
+                icon = AperireIcons.ErrorOutline
             )
             !isCurrentServiceConfigured -> AccountStatusBadge(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -1044,7 +1044,7 @@ internal fun WebDavConfigurationContent(
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     Icon(
-                        imageVector = if (passwordVisible) AperireIcons.Visibility else AperireIcons.VisibilityOff,
+                        imageVector = if (passwordVisible) AperireIcons.VisibilityOff else AperireIcons.Visibility,
                         contentDescription = stringResource(
                             if (passwordVisible) R.string.accounts_password_hide else R.string.accounts_password_show
                         )
@@ -1227,7 +1227,7 @@ internal fun S3ConfigurationContent(
             onValueChange = onBucketChange,
             label = { Text(stringResource(R.string.accounts_s3_bucket)) },
             placeholder = { Text(stringResource(R.string.accounts_s3_bucket_hint)) },
-            leadingIcon = { Icon(AperireIcons.Dns, contentDescription = null) },
+            leadingIcon = { Icon(AperireIcons.Inventory2, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1247,7 +1247,7 @@ internal fun S3ConfigurationContent(
             onValueChange = onAccessKeyChange,
             label = { Text(stringResource(R.string.accounts_s3_access_key)) },
             placeholder = { Text(stringResource(R.string.accounts_s3_access_key_hint)) },
-            leadingIcon = { Icon(AperireIcons.Person, contentDescription = null) },
+            leadingIcon = { Icon(AperireIcons.Badge, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1261,7 +1261,7 @@ internal fun S3ConfigurationContent(
             trailingIcon = {
                 IconButton(onClick = { secretVisible = !secretVisible }) {
                     Icon(
-                        imageVector = if (secretVisible) AperireIcons.Visibility else AperireIcons.VisibilityOff,
+                        imageVector = if (secretVisible) AperireIcons.VisibilityOff else AperireIcons.Visibility,
                         contentDescription = stringResource(
                             if (secretVisible) R.string.accounts_password_hide else R.string.accounts_password_show
                         )

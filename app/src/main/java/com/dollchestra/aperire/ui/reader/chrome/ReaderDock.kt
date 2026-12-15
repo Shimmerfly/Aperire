@@ -1842,7 +1842,7 @@ private fun ReaderDockPreview() {
             actions = listOf(
                 DockActionItem.SheetLauncher(
                     action = ReaderDockAction.Toc,
-                    icon = AperireIcons.Menu,
+                    icon = AperireIcons.Toc,
                     contentDescription = stringResource(R.string.reader_drawer_tab_toc),
                     onClick = {}
                 )

@@ -416,7 +416,7 @@ private fun DiscoverAccountAction(
                         text = stringResource(R.string.discover_manage_extensions),
                         leadingIcon = {
                             Icon(
-                                imageVector = AperireIcons.Explore,
+                                imageVector = AperireIcons.Extension,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -451,7 +451,7 @@ private fun DiscoverAccountAction(
                             text = stringResource(R.string.discover_account_sign_in),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = AperireIcons.AccountCircle,
+                                    imageVector = AperireIcons.Login,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -464,7 +464,7 @@ private fun DiscoverAccountAction(
                     text = stringResource(R.string.discover_open_extension_detail),
                     leadingIcon = {
                         Icon(
-                            imageVector = AperireIcons.Tune,
+                            imageVector = AperireIcons.Settings,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -476,7 +476,7 @@ private fun DiscoverAccountAction(
                         text = stringResource(R.string.discover_account_sign_out),
                         leadingIcon = {
                             Icon(
-                                imageVector = AperireIcons.Close,
+                                imageVector = AperireIcons.Logout,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -490,7 +490,7 @@ private fun DiscoverAccountAction(
                     text = stringResource(R.string.discover_manage_extensions),
                     leadingIcon = {
                         Icon(
-                            imageVector = AperireIcons.Explore,
+                            imageVector = AperireIcons.Extension,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -729,7 +729,7 @@ private fun DiscoverMainContent(
             AperireEmptyState(
                 title = stringResource(R.string.discover_empty_extensions_title),
                 description = stringResource(R.string.discover_empty_extensions_desc),
-                icon = AperireIcons.Explore,
+                icon = AperireIcons.Extension,
                 decoration = AperireEmptyStateDecoration.Catalog,
                 action = {
                     FilledTonalButton(
@@ -1019,7 +1019,7 @@ private fun DiscoverFilterChipsRow(
                     },
                     selected = activeCount > 0,
                     onClick = onOpenFilterSheet,
-                    leadingIcon = AperireIcons.Tune,
+                    leadingIcon = AperireIcons.FilterAlt,
                     showSelectedCheck = false,
                     tone = AperireChipTone.Primary,
                 )
@@ -1035,7 +1035,7 @@ private fun DiscoverFilterChipsRow(
                     ),
                     selected = state.isSelectionMode,
                     onClick = onToggleSelectionMode,
-                    leadingIcon = if (state.isSelectionMode) AperireIcons.Check else AperireIcons.SelectAll,
+                    leadingIcon = if (state.isSelectionMode) AperireIcons.Check else AperireIcons.Checklist,
                     showSelectedCheck = false,
                     tone = AperireChipTone.Primary,
                 )
@@ -1069,7 +1069,7 @@ private fun DiscoverBatchDownloadBar(
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = AperireIcons.Close,
+                    imageVector = AperireIcons.Check,
                     contentDescription = stringResource(R.string.discover_work_done_selection),
                     modifier = Modifier.size(20.dp),
                 )

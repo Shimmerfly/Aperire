@@ -393,7 +393,7 @@ private fun BookmarkItemCard(
                 Spacer(modifier = Modifier.weight(1f))
 
                 Icon(
-                    imageVector = AperireIcons.BookmarkBorder,
+                    imageVector = AperireIcons.Bookmark,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(14.dp)
@@ -408,7 +408,7 @@ private fun BookmarkItemCard(
             ) {
                 AperireMenuItem(
                     text = stringResource(R.string.reader_bookmark_jump),
-                    leadingIcon = { Icon(AperireIcons.Navigation, contentDescription = null) },
+                    leadingIcon = { Icon(AperireIcons.MyLocation, contentDescription = null) },
                     onClick = {
                         menuExpanded = false
                         onClick()

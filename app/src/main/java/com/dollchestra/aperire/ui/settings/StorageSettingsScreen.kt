@@ -220,7 +220,7 @@ fun StorageSettingsContent(
                     SegmentedNavigationItem(
                         title = stringResource(R.string.data_backup_export_title),
                         subtitle = stringResource(R.string.data_backup_export_desc),
-                        icon = AperireIcons.CloudUpload,
+                        icon = AperireIcons.SaveAlt,
                         enabled = isActionEnabled,
                         onClick = {
                             activeModal = openStorageSettingsModal(
@@ -236,7 +236,7 @@ fun StorageSettingsContent(
                     SegmentedNavigationItem(
                         title = stringResource(R.string.data_backup_restore_title),
                         subtitle = stringResource(R.string.data_backup_restore_desc),
-                        icon = AperireIcons.FileOpen,
+                        icon = AperireIcons.SettingsBackupRestore,
                         enabled = isActionEnabled,
                         onClick = {
                             if (isOperationIdle && effectiveModal == StorageSettingsModal.None) {
@@ -391,7 +391,7 @@ fun StorageSettingsContent(
                     SegmentedNavigationItem(
                         title = stringResource(R.string.data_backup_clear_online_cache_title),
                         subtitle = stringResource(R.string.data_backup_clear_online_cache_desc, onlineCacheLabel),
-                        icon = AperireIcons.CloudOff,
+                        icon = AperireIcons.CleaningServices,
                         enabled = isActionEnabled,
                         onClick = {
                             activeModal = openStorageSettingsModal(
@@ -407,7 +407,7 @@ fun StorageSettingsContent(
                     SegmentedNavigationItem(
                         title = stringResource(R.string.data_backup_clean_orphan_covers_title),
                         subtitle = stringResource(R.string.data_backup_clean_orphan_covers_desc),
-                        icon = AperireIcons.Image,
+                        icon = AperireIcons.ImageNotSupported,
                         enabled = isActionEnabled,
                         onClick = {
                             activeModal = openStorageSettingsModal(

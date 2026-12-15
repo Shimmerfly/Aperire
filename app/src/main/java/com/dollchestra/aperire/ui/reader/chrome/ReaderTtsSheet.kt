@@ -389,7 +389,7 @@ private fun TtsSheetMainPage(
                             SegmentedNavigationItem(
                                 title = stringResource(R.string.reader_tts_engine),
                                 subtitle = currentEngineLabel,
-                                icon = AperireIcons.Tune,
+                                icon = AperireIcons.Memory,
                                 onClick = onOpenEnginePicker
                             )
                         }

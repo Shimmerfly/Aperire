@@ -332,7 +332,7 @@ internal fun RowScope.HistorySearchAccessoryContent(
     if (locatorState.isActive) {
         AperireSuggestionChip(
             label = stringResource(R.string.search_clear_filters),
-            leadingIcon = AperireIcons.Close,
+            leadingIcon = AperireIcons.FilterAltOff,
             surfaceStyle = AperireChipSurfaceStyle.Floating,
             onClick = onClearLocator,
         )
@@ -416,7 +416,7 @@ internal fun RowScope.DiscoverSearchAccessoryContent(
             },
             selected = activeFilterCount > 0,
             onClick = { onOpenFilterSheet(null) },
-            leadingIcon = AperireIcons.Tune,
+            leadingIcon = AperireIcons.FilterAlt,
             showSelectedCheck = false,
             surfaceStyle = AperireChipSurfaceStyle.Floating,
             tone = AperireChipTone.Primary,
@@ -667,7 +667,7 @@ private fun <T> mergeActiveOption(
 private fun BookshelfSearchSuggestionKind.chipIcon(): ImageVector = when (this) {
     BookshelfSearchSuggestionKind.Author -> AperireIcons.Person
     BookshelfSearchSuggestionKind.Illustrator -> AperireIcons.Brush
-    BookshelfSearchSuggestionKind.Series -> AperireIcons.MenuBook
+    BookshelfSearchSuggestionKind.Series -> AperireIcons.LibraryBooks
     BookshelfSearchSuggestionKind.Subject -> AperireIcons.Tag
 }
 

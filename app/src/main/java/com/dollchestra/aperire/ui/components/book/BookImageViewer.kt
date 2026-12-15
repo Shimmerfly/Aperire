@@ -889,7 +889,7 @@ fun BookImageViewer(
                     )
                 ) {
                     Icon(
-                        imageVector = AperireIcons.CollectionsBookmark,
+                        imageVector = AperireIcons.AddPhotoAlternate,
                         contentDescription = stringResource(R.string.reader_cover_set_as_cover)
                     )
                 }
@@ -957,7 +957,7 @@ fun BookImageViewer(
                 )
             ) {
                 Icon(
-                    imageVector = AperireIcons.FileDownload,
+                    imageVector = AperireIcons.Download,
                     contentDescription = stringResource(R.string.reader_image_save)
                 )
             }

@@ -365,7 +365,7 @@ internal fun AboutChangelogSheet(
                 SheetLoadState.Loading -> AboutSheetLoading(label = stringResource(R.string.about_changelog_loading))
                 SheetLoadState.Error -> {
                     AperireEmptyState(
-                        icon = AperireIcons.NewReleases,
+                        icon = AperireIcons.ErrorOutline,
                         title = stringResource(R.string.about_changelog_error),
                         decoration = AperireEmptyStateDecoration.Interrupted,
                         tone = AperireEmptyStateTone.Error,

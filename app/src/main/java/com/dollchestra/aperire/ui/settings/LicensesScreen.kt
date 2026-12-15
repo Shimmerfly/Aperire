@@ -553,7 +553,7 @@ private fun ExpandableLibrarySegmentItem(
                                     contentPadding = LicensesDefaults.ActionButtonPadding,
                                 ) {
                                     Icon(
-                                        imageVector = AperireIcons.Description,
+                                        imageVector = AperireIcons.OpenInNew,
                                         contentDescription = null,
                                         modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
                                     )

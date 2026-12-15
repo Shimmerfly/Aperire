@@ -325,7 +325,7 @@ private fun AutoTurnSheetHeader(
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         Icon(
-            imageVector = AperireIcons.PlayArrow,
+            imageVector = AperireIcons.Autoplay,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(22.dp)

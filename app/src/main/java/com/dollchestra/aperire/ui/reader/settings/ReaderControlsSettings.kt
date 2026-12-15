@@ -237,8 +237,8 @@ internal fun ControlsSettingsContent(
                         },
                         itemIcon = { mode ->
                             when (mode) {
-                                PageMode.Paged -> AperireIcons.Swipe
-                                PageMode.Scroll -> AperireIcons.SwipeVertical
+                                PageMode.Paged -> AperireIcons.ViewCarousel
+                                PageMode.Scroll -> AperireIcons.ViewDay
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1953,7 +1953,7 @@ private fun GridEditorHeaderRow(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Icon(
-                imageVector = AperireIcons.Refresh,
+                imageVector = AperireIcons.RestartAlt,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
@@ -2513,8 +2513,8 @@ private fun ReaderTapAction.displayIcon(): ImageVector = when (this) {
     ReaderTapAction.ToggleControls -> AperireIcons.Menu
     ReaderTapAction.ToggleBookmark -> AperireIcons.Bookmark
     ReaderTapAction.ToggleTheme -> AperireIcons.Contrast
-    ReaderTapAction.ToggleTts -> AperireIcons.RecordVoiceOver
-    ReaderTapAction.ToggleAutoTurn -> AperireIcons.PlayArrow
+    ReaderTapAction.ToggleTts -> AperireIcons.Headphones
+    ReaderTapAction.ToggleAutoTurn -> AperireIcons.Autoplay
 }
 
 @Preview(name = "Controls Settings Content Preview", showBackground = true, heightDp = 960)
