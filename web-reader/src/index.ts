@@ -8,7 +8,34 @@ import {
     Bridge,
     type ReaderInboundCommand
 } from './bridge';
-import { readerStore, getMetadata } from './store';
+import { DEFAULT_MEMORY_BUDGET, readerStore, getMetadata } from './store';
+import type { ReaderMemoryBudget, ReaderPreloadScope } from './types';
+
+function normalizeMemoryBudget(raw?: Partial<ReaderMemoryBudget>): ReaderMemoryBudget {
+    if (!raw) return DEFAULT_MEMORY_BUDGET;
+    const scope: ReaderPreloadScope = raw.preloadScope === 'off' ||
+        raw.preloadScope === 'next_only' ||
+        raw.preloadScope === 'standard' ||
+        raw.preloadScope === 'expanded'
+        ? raw.preloadScope
+        : DEFAULT_MEMORY_BUDGET.preloadScope;
+    const maxCachedChapters = typeof raw.maxCachedChapters === 'number' && Number.isFinite(raw.maxCachedChapters)
+        ? Math.max(1, Math.min(24, Math.round(raw.maxCachedChapters)))
+        : DEFAULT_MEMORY_BUDGET.maxCachedChapters;
+    const maxCacheBytes = typeof raw.maxCacheBytes === 'number' && Number.isFinite(raw.maxCacheBytes)
+        ? Math.max(256 * 1024, Math.round(raw.maxCacheBytes))
+        : DEFAULT_MEMORY_BUDGET.maxCacheBytes;
+    const maxPreparedSections = typeof raw.maxPreparedSections === 'number' && Number.isFinite(raw.maxPreparedSections)
+        ? Math.max(0, Math.min(2, Math.round(raw.maxPreparedSections)))
+        : DEFAULT_MEMORY_BUDGET.maxPreparedSections;
+    return {
+        maxCachedChapters,
+        maxCacheBytes,
+        maxPreparedSections,
+        preloadScope: scope,
+        prewarmImages: raw.prewarmImages ?? DEFAULT_MEMORY_BUDGET.prewarmImages,
+    };
+}
 
 export function handleReaderCommand(cmd: ReaderInboundCommand): void {
     switch (cmd.type) {
@@ -23,12 +50,16 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 totalChapters: cmd.totalChapters,
                 minChapterIndex: cmd.minChapterIndex,
                 chapterUrls: cmd.chapterUrls,
-                expandedPreloadWindow: Boolean(cmd.expandedPreloadWindow),
+                memoryBudget: normalizeMemoryBudget(cmd.memoryBudget),
                 conservativePreload: Boolean(cmd.conservativePreload),
                 ...(isBookChanged ? { canPullPrevBook: false, canPullNextBook: false } : {}),
             });
+            stageManager.applyMemoryPolicy();
             break;
         }
+        case 'TRIM_MEMORY':
+            stageManager.trimMemory();
+            break;
         case 'SET_BOOK_BOUNDARIES':
             readerStore.update('metadata', {
                 canPullPrevBook: Boolean(cmd.canPullPrevBook),

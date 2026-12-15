@@ -8,10 +8,12 @@ import com.dollchestra.aperire.domain.reader.HapticFeedbackType
 import com.dollchestra.aperire.domain.reader.NavigationDirection
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderInboundCommand
+import com.dollchestra.aperire.domain.reader.ReaderMemoryBudgetPayload
 import com.dollchestra.aperire.domain.reader.ReaderOutboundEvent
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ResolvedWritingLayout
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
 import com.dollchestra.aperire.domain.reader.parseReaderTapActionToken
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,7 +164,7 @@ class WebEngineController : ReaderEngineHandle {
     private var lastSettingsInput: PendingSettingsInput? = null
     private var configuredBookUuid: String? = null
     private var configuredChapterCount: Int = -1
-    private var configuredExpandedPreload: Boolean = false
+    private var configuredMemoryConfig: ReaderMemoryConfig? = null
     private var configuredConservativePreload: Boolean = false
 
     internal val lastPaletteCommand: ReaderInboundCommand.ApplyPalette? get() = appliedStyleSnapshot?.paletteCommand
@@ -187,6 +189,13 @@ class WebEngineController : ReaderEngineHandle {
         val activeTransport = transport ?: return
         if (_phase.value is WebEnginePhase.Ready) {
             activeTransport.sendCommand(ReaderInboundCommand.ClearSelection)
+        }
+    }
+
+    fun trimMemory() {
+        val activeTransport = transport ?: return
+        if (_phase.value is WebEnginePhase.Ready) {
+            activeTransport.sendCommand(ReaderInboundCommand.TrimMemory)
         }
     }
 
@@ -777,7 +786,7 @@ class WebEngineController : ReaderEngineHandle {
         nextGeneration++
         configuredBookUuid = null
         configuredChapterCount = -1
-        configuredExpandedPreload = false
+        configuredMemoryConfig = null
         configuredConservativePreload = false
     }
 
@@ -794,23 +803,23 @@ class WebEngineController : ReaderEngineHandle {
         minIdx: Int,
         conservativePreload: Boolean = false,
     ): ReaderInboundCommand.ConfigureBook? {
-        val expandedPreload = !conservativePreload && BookAssetProvider.expandedPreloadWindowEnabled
+        val memoryConfig = BookAssetProvider.memoryConfig
         val isSameBook = configuredBookUuid == bookUuid && configuredChapterCount == chapters.size
-        val isSamePreload = configuredExpandedPreload == expandedPreload &&
+        val isSameConfig = configuredMemoryConfig == memoryConfig &&
             configuredConservativePreload == conservativePreload
-        if (isSameBook && isSamePreload) {
+        if (isSameBook && isSameConfig) {
             return null
         }
         configuredBookUuid = bookUuid
         configuredChapterCount = chapters.size
-        configuredExpandedPreload = expandedPreload
+        configuredMemoryConfig = memoryConfig
         configuredConservativePreload = conservativePreload
         return ReaderInboundCommand.ConfigureBook(
             bookUuid = bookUuid,
             totalChapters = chapters.size,
             minChapterIndex = minIdx,
             chapterUrls = BookAssetProvider.resolveChapterUrls(bookUuid, chapters),
-            expandedPreloadWindow = expandedPreload,
+            memoryBudget = ReaderMemoryBudgetPayload.from(memoryConfig),
             conservativePreload = conservativePreload,
         )
     }
@@ -846,7 +855,8 @@ class WebEngineController : ReaderEngineHandle {
                 it is ReaderInboundCommand.TurnPage ||
                 it is ReaderInboundCommand.SeekInChapter ||
                 it is ReaderInboundCommand.ClearSelection ||
-                it is ReaderInboundCommand.SetAutoScroll
+                it is ReaderInboundCommand.SetAutoScroll ||
+                it is ReaderInboundCommand.TrimMemory
         }
 
     private fun clearPendingDispatches() {
@@ -876,7 +886,8 @@ class WebEngineController : ReaderEngineHandle {
         is ReaderInboundCommand.TurnPage,
         is ReaderInboundCommand.SeekInChapter,
         is ReaderInboundCommand.ClearSelection,
-        is ReaderInboundCommand.SetAutoScroll -> 4
+        is ReaderInboundCommand.SetAutoScroll,
+        is ReaderInboundCommand.TrimMemory -> 4
     }
 
     private fun dispatchNavigationAck(requestId: Long, chapterIndex: Int, success: Boolean, error: String?) {

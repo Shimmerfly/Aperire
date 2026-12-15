@@ -54,6 +54,15 @@ export const THEME_MANAGED_CLASSES: ReadonlySet<string> = new Set([
 ]);
 
 export type DarkImageMode = 'original' | 'dimmed' | 'deep_dimmed' | 'invert';
+export type ReaderPreloadScope = 'off' | 'next_only' | 'standard' | 'expanded';
+
+export interface ReaderMemoryBudget {
+    readonly maxCachedChapters: number;
+    readonly maxCacheBytes: number;
+    readonly maxPreparedSections: number;
+    readonly preloadScope: ReaderPreloadScope;
+    readonly prewarmImages: boolean;
+}
 
 export interface PaletteState {
     bgHex: string;
@@ -109,7 +118,7 @@ export interface MetadataState {
     chapterUrls: (string | null)[];
     canPullPrevBook?: boolean;
     canPullNextBook?: boolean;
-    expandedPreloadWindow?: boolean;
+    memoryBudget?: ReaderMemoryBudget;
     conservativePreload?: boolean;
 }
 

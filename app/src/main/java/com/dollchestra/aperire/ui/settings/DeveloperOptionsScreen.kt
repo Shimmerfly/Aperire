@@ -6,6 +6,7 @@ import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -32,6 +33,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.diagnostics.AppLog
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
+import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
@@ -55,11 +58,11 @@ sealed interface DeveloperOptionsAction {
     data class SetReaderDebugHud(val enabled: Boolean) : DeveloperOptionsAction
     data class SetShowBookParseDiagnostics(val enabled: Boolean) : DeveloperOptionsAction
     data class SetWebViewDebugging(val enabled: Boolean) : DeveloperOptionsAction
-    data class SetDisableWebViewPrewarm(val disabled: Boolean) : DeveloperOptionsAction
+    data class SetReaderMemoryPolicy(val policy: ReaderMemoryPolicy) : DeveloperOptionsAction
+    data class UpdateCustomMemoryConfig(val config: ReaderMemoryConfig) : DeveloperOptionsAction
     data object ResetReaderEngine : DeveloperOptionsAction
     data object ResetAppPreferences : DeveloperOptionsAction
     data object OpenOnboarding : DeveloperOptionsAction
-    data class SetExpandedChapterPreload(val enabled: Boolean) : DeveloperOptionsAction
     data object CopyEngineSummary : DeveloperOptionsAction
     data object TriggerTestCrash : DeveloperOptionsAction
 }
@@ -125,17 +128,17 @@ fun DeveloperOptionsScreen(
                 }
 
                 is DeveloperOptionsAction.SetWebViewDebugging -> viewModel.setWebViewDebuggingEnabled(action.enabled)
-                is DeveloperOptionsAction.SetDisableWebViewPrewarm -> {
-                    viewModel.setDisableWebViewPrewarm(action.disabled)
+                is DeveloperOptionsAction.SetReaderMemoryPolicy -> {
+                    viewModel.setReaderMemoryPolicy(action.policy)
+                }
+
+                is DeveloperOptionsAction.UpdateCustomMemoryConfig -> {
+                    viewModel.updateCustomMemoryConfig(action.config)
                 }
 
                 DeveloperOptionsAction.ResetReaderEngine -> viewModel.resetReaderEngine()
                 DeveloperOptionsAction.ResetAppPreferences -> viewModel.resetAppPreferences()
                 DeveloperOptionsAction.OpenOnboarding -> onNavigateToOnboarding()
-                is DeveloperOptionsAction.SetExpandedChapterPreload -> {
-                    viewModel.setExpandedChapterPreload(action.enabled)
-                }
-
                 DeveloperOptionsAction.CopyEngineSummary -> viewModel.copyEngineSummary()
                 DeveloperOptionsAction.TriggerTestCrash -> {
                     throw IllegalStateException("Manual diagnostic test crash triggered from Developer Options")
@@ -172,7 +175,7 @@ fun DeveloperOptionsContent(
         crashSummaryText,
     )
     val poolStateText = when {
-        uiState.isWebViewPoolDisabled || uiState.settings.disableWebViewPrewarm -> {
+        uiState.isWebViewPoolDisabled || !uiState.settings.effectiveMemoryConfig.enableWebViewPrewarm -> {
             stringResource(R.string.developer_engine_pool_disabled)
         }
 
@@ -271,15 +274,6 @@ fun DeveloperOptionsContent(
                         onCheckedChange = { onAction(DeveloperOptionsAction.SetWebViewDebugging(it)) },
                     )
                 }
-                item(key = "disable_webview_prewarm") {
-                    SegmentedSwitchItem(
-                        title = stringResource(R.string.developer_disable_webview_prewarm),
-                        subtitle = stringResource(R.string.developer_disable_webview_prewarm_desc),
-                        icon = AperireIcons.Memory,
-                        checked = uiState.settings.disableWebViewPrewarm,
-                        onCheckedChange = { onAction(DeveloperOptionsAction.SetDisableWebViewPrewarm(it)) },
-                    )
-                }
                 item(key = "reset_engine") {
                     SegmentedNavigationItem(
                         title = stringResource(R.string.developer_reset_engine),
@@ -307,26 +301,23 @@ fun DeveloperOptionsContent(
                 }
             }
 
-            item(key = "header_experimental") {
-                SectionHeader(title = stringResource(R.string.developer_section_experimental))
+            item(key = "header_memory_policy") {
+                SectionHeader(title = stringResource(R.string.developer_section_memory_policy))
             }
-            segmentedGroup(
-                keyPrefix = "dev_experimental",
-                bottomSpacing = if (uiState.isDebugBuild) {
-                    DeveloperOptionsDefaults.SectionSpacing
-                } else {
-                    DeveloperOptionsDefaults.BottomSpacing
-                },
-            ) {
-                item(key = "expanded_chapter_preload") {
-                    SegmentedSwitchItem(
-                        title = stringResource(R.string.developer_expanded_chapter_preload),
-                        subtitle = stringResource(R.string.developer_expanded_chapter_preload_desc),
-                        icon = AperireIcons.Bolt,
-                        checked = uiState.settings.expandedChapterPreload,
-                        onCheckedChange = { onAction(DeveloperOptionsAction.SetExpandedChapterPreload(it)) },
-                    )
-                }
+            item(key = "dev_memory_policy_cards") {
+                DeveloperMemoryPolicySection(
+                    selectedPolicy = uiState.settings.readerMemoryPolicy,
+                    customConfig = uiState.settings.customMemoryConfig,
+                    onSelectPolicy = { onAction(DeveloperOptionsAction.SetReaderMemoryPolicy(it)) },
+                    onUpdateCustomConfig = { onAction(DeveloperOptionsAction.UpdateCustomMemoryConfig(it)) },
+                    modifier = Modifier.padding(
+                        bottom = if (uiState.isDebugBuild) {
+                            DeveloperOptionsDefaults.SectionSpacing
+                        } else {
+                            DeveloperOptionsDefaults.BottomSpacing
+                        },
+                    ),
+                )
             }
 
             if (uiState.isDebugBuild) {

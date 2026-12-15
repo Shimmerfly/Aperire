@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.domain.reader
 
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -212,6 +213,27 @@ data class ChapterBundlePayload(
     val viewportHeight: Int = 0
 )
 
+@Serializable
+data class ReaderMemoryBudgetPayload(
+    val maxCachedChapters: Int,
+    val maxCacheBytes: Int,
+    val maxPreparedSections: Int,
+    val preloadScope: String,
+    val prewarmImages: Boolean,
+) {
+    companion object {
+        fun from(config: ReaderMemoryConfig): ReaderMemoryBudgetPayload = ReaderMemoryBudgetPayload(
+            maxCachedChapters = config.maxCachedChapters,
+            maxCacheBytes = config.maxCacheBytes,
+            maxPreparedSections = config.maxPreparedSections,
+            preloadScope = config.preloadScope.wireValue,
+            prewarmImages = config.enableImagePrewarm,
+        )
+
+        val STANDARD: ReaderMemoryBudgetPayload = from(ReaderMemoryConfig.STANDARD)
+    }
+}
+
 /**
  * Native 宿主发送给 Web Reader 的强类型入站指令集 (Inbound Commands)。
  */
@@ -225,9 +247,13 @@ sealed class ReaderInboundCommand {
         val totalChapters: Int,
         val minChapterIndex: Int,
         val chapterUrls: List<String?>,
-        val expandedPreloadWindow: Boolean = false,
+        val memoryBudget: ReaderMemoryBudgetPayload = ReaderMemoryBudgetPayload.STANDARD,
         val conservativePreload: Boolean = false,
     ) : ReaderInboundCommand()
+
+    @Serializable
+    @SerialName("TRIM_MEMORY")
+    data object TrimMemory : ReaderInboundCommand()
 
     @Serializable
     @SerialName("SET_BOOK_BOUNDARIES")

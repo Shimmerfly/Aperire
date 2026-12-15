@@ -42,10 +42,13 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ResolvedWritingLayout
 import com.dollchestra.aperire.domain.reader.WritingDirection
 import com.dollchestra.aperire.domain.reader.WritingMode
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
+import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.reader.resolveColors
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
@@ -317,6 +320,8 @@ data class ReaderEngineDiagnosticSnapshot(
     val isPoolWarmed: Boolean,
     val isPoolInitReady: Boolean,
     val isPoolDisabled: Boolean,
+    val memoryPolicy: ReaderMemoryPolicy,
+    val memoryConfig: ReaderMemoryConfig,
     val renderProcessCrashCount: Int,
 )
 
@@ -352,13 +357,18 @@ object ReaderEngineWarmup {
     private val isStaticWarmed = AtomicBoolean(false)
     private val inFlightDataPrewarms = ConcurrentHashMap<Long, Job>()
     private val renderProcessCrashes = AtomicInteger(0)
+    private val activeTrimHandlers = CopyOnWriteArraySet<(Int) -> Unit>()
 
     @Volatile private var isIdleShellScheduled = false
     @Volatile private var isAppInBackground = false
     @Volatile private var pooledShell: PooledShellEntry? = null
-    @Volatile private var poolWarmupDisabled = false
+    @Volatile private var memoryPolicy: ReaderMemoryPolicy = ReaderMemoryPolicy.Standard
+    @Volatile private var memoryConfig: ReaderMemoryConfig = ReaderMemoryConfig.STANDARD
     @Volatile private var webViewDebuggingRequested = false
     @Volatile private var hasAppliedWebViewDebugging = false
+
+    private val poolWarmupDisabled: Boolean
+        get() = !memoryConfig.enableWebViewPrewarm
 
     fun warmupStaticAssets(context: Context) {
         val appContext = context.applicationContext
@@ -548,6 +558,9 @@ object ReaderEngineWarmup {
                 onEvaluated = { parkPooledEntry(entry) },
             )
         } else {
+            if (memoryConfig.aggressiveTrim || poolWarmupDisabled) {
+                clearWebViewRamCache(webView)
+            }
             destroyWebView(webView, acquired.bridgeRouter)
             if (!poolWarmupDisabled && pooledShell == null) {
                 schedulePooledWebViewCreation(appContext)
@@ -555,10 +568,38 @@ object ReaderEngineWarmup {
         }
     }
 
+    fun registerActiveTrimHandler(handler: (Int) -> Unit) {
+        activeTrimHandlers.add(handler)
+    }
+
+    fun unregisterActiveTrimHandler(handler: (Int) -> Unit) {
+        activeTrimHandlers.remove(handler)
+    }
+
+    fun currentMemoryConfig(): ReaderMemoryConfig = memoryConfig
+
+    internal fun clearWebViewRamCache(webView: WebView) {
+        runWebViewOp("clearRamCache") { webView.clearCache(false) }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun shouldTrimActiveWebView(level: Int): Boolean =
+        if (memoryConfig.aggressiveTrim) {
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        } else {
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        }
+
     fun trimMemory(level: Int) {
         BookSessionPool.trimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             EngineMainLooper.runOnMain { disposePooledShell(clearCache = false) }
+        }
+        if (shouldTrimActiveWebView(level) && activeTrimHandlers.isNotEmpty()) {
+            EngineMainLooper.runOnMain {
+                activeTrimHandlers.forEach { it(level) }
+            }
         }
     }
 
@@ -572,16 +613,23 @@ object ReaderEngineWarmup {
             isPoolWarmed = entry != null,
             isPoolInitReady = entry?.isInitReady == true,
             isPoolDisabled = poolWarmupDisabled,
+            memoryPolicy = memoryPolicy,
+            memoryConfig = memoryConfig,
             renderProcessCrashCount = renderProcessCrashes.get(),
         )
     }
 
-    fun setPoolWarmupDisabled(context: Context, disabled: Boolean) {
-        val changed = poolWarmupDisabled != disabled
-        poolWarmupDisabled = disabled
-        if (disabled) {
+    fun setMemoryPolicy(
+        context: Context,
+        policy: ReaderMemoryPolicy,
+        config: ReaderMemoryConfig = policy.resolveConfig(),
+    ) {
+        val prevDisabled = poolWarmupDisabled
+        memoryPolicy = policy
+        memoryConfig = config.normalized()
+        if (poolWarmupDisabled) {
             EngineMainLooper.runOnMain { disposePooledShell(clearCache = false) }
-        } else if (changed) {
+        } else if (prevDisabled) {
             ensurePoolWarmedOnIdle(context.applicationContext)
         }
     }

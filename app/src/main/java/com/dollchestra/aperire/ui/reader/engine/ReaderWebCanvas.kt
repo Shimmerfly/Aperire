@@ -57,6 +57,8 @@ import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
+import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
@@ -284,6 +286,17 @@ fun ReaderWebCanvas(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(controller, activeWebViewHolder) {
+        val trimHandler: (Int) -> Unit = {
+            controller.trimMemory()
+            if (ReaderEngineWarmup.currentMemoryConfig().aggressiveTrim) {
+                activeWebViewHolder.value?.webView?.let(ReaderEngineWarmup::clearWebViewRamCache)
+            }
+        }
+        ReaderEngineWarmup.registerActiveTrimHandler(trimHandler)
+        onDispose { ReaderEngineWarmup.unregisterActiveTrimHandler(trimHandler) }
     }
 
     LaunchedEffect(controller) {
@@ -752,8 +765,8 @@ fun ReaderWebCanvas(
                 isVertical = resolvedLayout.isVertical,
                 isRtl = resolvedLayout.isRtl,
                 acquiredFromPool = acquiredFromPool,
-                poolDisabled = developerSettings.disableWebViewPrewarm,
-                expandedPreload = developerSettings.expandedChapterPreload,
+                memoryPolicy = developerSettings.readerMemoryPolicy,
+                memoryConfig = developerSettings.effectiveMemoryConfig,
                 renderCrashCount = ReaderEngineWarmup.diagnosticSnapshot().renderProcessCrashCount,
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -835,8 +848,8 @@ private fun ReaderDebugHudOverlay(
     isVertical: Boolean,
     isRtl: Boolean,
     acquiredFromPool: Boolean,
-    poolDisabled: Boolean,
-    expandedPreload: Boolean,
+    memoryPolicy: ReaderMemoryPolicy,
+    memoryConfig: ReaderMemoryConfig,
     renderCrashCount: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -853,15 +866,20 @@ private fun ReaderDebugHudOverlay(
         else -> "H-LTR"
     }
     val poolLabel = when {
-        poolDisabled -> "off"
+        !memoryConfig.enableWebViewPrewarm -> "off"
         acquiredFromPool -> "hit"
         else -> "cold"
     }
-    val preloadLabel = if (expandedPreload) "wide" else "std"
+    val policyLabel = when (memoryPolicy) {
+        ReaderMemoryPolicy.Conservative -> "low"
+        ReaderMemoryPolicy.Standard -> "std"
+        ReaderMemoryPolicy.Performance -> "high"
+        ReaderMemoryPolicy.Custom -> "cst(${memoryConfig.maxCachedChapters})"
+    }
     val percent = (chapterProgress * 100f).toInt().coerceIn(0, 100)
     val line1 = "$phaseLabel · ch ${chapterIndex + 1}/$totalChapters · char $charOffset ($percent%)"
     val line2 = buildString {
-        append("$modeLabel $dirLabel · pool:$poolLabel · preload:$preloadLabel")
+        append("$modeLabel $dirLabel · pool:$poolLabel · mem:$policyLabel")
         if (renderCrashCount > 0) append(" · crash:$renderCrashCount")
     }
 

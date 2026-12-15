@@ -66,9 +66,10 @@ object AppWarmupCoordinator {
             val developerStore = AppDataRegistry.developerSettingsStore(appContext)
             developerStore.warmup()
             developerStore.settingsFlow.collect { devSettings ->
+                val effectiveConfig = devSettings.effectiveMemoryConfig
                 DiagnosticLogManager.verboseLoggingEnabled = devSettings.verboseLoggingEnabled
-                BookAssetProvider.expandedPreloadWindowEnabled = devSettings.expandedChapterPreload
-                ReaderEngineWarmup.setPoolWarmupDisabled(appContext, devSettings.disableWebViewPrewarm)
+                BookAssetProvider.memoryConfig = effectiveConfig
+                ReaderEngineWarmup.setMemoryPolicy(appContext, devSettings.readerMemoryPolicy, effectiveConfig)
                 ReaderEngineWarmup.applyWebViewDebugging(appContext, devSettings.webViewDebuggingEnabled)
             }
         }

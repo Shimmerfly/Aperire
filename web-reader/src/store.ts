@@ -7,9 +7,18 @@ import {
     type ChapterTurnMode,
     type PagedColumnMode,
     type PagedColumnTurnStep,
+    type ReaderMemoryBudget,
     type TapConfig,
     type TapAction
 } from './types';
+
+export const DEFAULT_MEMORY_BUDGET: Readonly<ReaderMemoryBudget> = Object.freeze({
+    maxCachedChapters: 10,
+    maxCacheBytes: 2 * 1024 * 1024,
+    maxPreparedSections: 2,
+    preloadScope: 'standard',
+    prewarmImages: true,
+});
 
 export const AUTO_DOUBLE_COLUMN_MIN_WIDTH_PX = 600;
 export const MIN_SCROLL_STEP_FRACTION = 0.5;
@@ -66,6 +75,7 @@ export const DEFAULT_READER_STATE: Readonly<ReaderState> = Object.freeze({
         chapterUrls: [],
         canPullPrevBook: false,
         canPullNextBook: false,
+        memoryBudget: DEFAULT_MEMORY_BUDGET,
         conservativePreload: false,
     }),
 });

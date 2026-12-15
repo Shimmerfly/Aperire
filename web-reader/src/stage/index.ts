@@ -749,7 +749,7 @@ export class StageManager {
             if (hasExplicitTarget || this.userInteractionEpoch !== epoch) {
                 activeEngine.scrollToChapter(section, toEnd, initialProgress, initialCharOffset, targetImagePath, this.activeSearchAnchor, targetAnchor);
             }
-        } else {
+        } else if (getMetadata().memoryBudget?.prewarmImages !== false) {
             warmSizedImagesAsync(section);
         }
 
@@ -1091,6 +1091,14 @@ export class StageManager {
             this.stageEpoch += 1;
             this.phase = { kind: 'uninitialized' };
         }
+    }
+
+    applyMemoryPolicy(): void {
+        this.cache.applyPolicyBudget(this.currentChapterIndex);
+    }
+
+    trimMemory(): void {
+        this.cache.trimToAnchor(this.currentChapterIndex);
     }
 
     resetStage(preserveCache: boolean = false): void {

@@ -13,6 +13,8 @@ import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import com.dollchestra.aperire.data.preferences.DeveloperSettingsStore
 import com.dollchestra.aperire.data.storage.ReaderResourceStorage
 import com.dollchestra.aperire.domain.system.DeveloperSettings
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
+import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.reader.engine.BookAssetProvider
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
 import kotlinx.coroutines.Dispatchers
@@ -134,20 +136,30 @@ class DeveloperOptionsViewModel(
         }
     }
 
-    fun setDisableWebViewPrewarm(disabled: Boolean) {
+    fun setReaderMemoryPolicy(policy: ReaderMemoryPolicy) {
         viewModelScope.launch {
-            settingsStore.updateDisableWebViewPrewarm(disabled)
-            ReaderEngineWarmup.setPoolWarmupDisabled(getApplication(), disabled)
-            AppLog.i(TAG, "WebView pool prewarm disabled=$disabled")
+            val effective = policy.resolveConfig(_uiState.value.settings.customMemoryConfig)
+            settingsStore.updateReaderMemoryPolicy(policy)
+            BookAssetProvider.memoryConfig = effective
+            ReaderEngineWarmup.setMemoryPolicy(getApplication(), policy, effective)
+            AppLog.i(TAG, "Reader WebView memory policy set to ${policy.wireValue}")
             refreshDiagnostics()
         }
     }
 
-    fun setExpandedChapterPreload(enabled: Boolean) {
+    fun updateCustomMemoryConfig(config: ReaderMemoryConfig) {
         viewModelScope.launch {
-            settingsStore.updateExpandedChapterPreload(enabled)
-            BookAssetProvider.expandedPreloadWindowEnabled = enabled
-            AppLog.i(TAG, "Expanded chapter preload window set to $enabled")
+            val normalized = config.normalized()
+            settingsStore.updateCustomMemoryConfig(normalized)
+            BookAssetProvider.memoryConfig = normalized
+            ReaderEngineWarmup.setMemoryPolicy(getApplication(), ReaderMemoryPolicy.Custom, normalized)
+            AppLog.i(
+                TAG,
+                "Reader WebView custom memory config updated: prewarm=${normalized.enableWebViewPrewarm}, " +
+                    "chapters=${normalized.maxCachedChapters}, preload=${normalized.preloadScope.wireValue}, " +
+                    "dom=${normalized.enablePreparedDom}, img=${normalized.enableImagePrewarm}, trim=${normalized.aggressiveTrim}",
+            )
+            refreshDiagnostics()
         }
     }
 
@@ -162,7 +174,11 @@ class DeveloperOptionsViewModel(
                     AppDataRegistry.bookRepository(app).getAllBooks().first().size
                 }.getOrDefault(0)
                 val engine = ReaderEngineWarmup.diagnosticSnapshot()
-                val engineSummary = "poolDisabled=${engine.isPoolDisabled}, " +
+                val cfg = engine.memoryConfig
+                val engineSummary = "memoryPolicy=${engine.memoryPolicy.wireValue}" +
+                    "(prewarm=${cfg.enableWebViewPrewarm},chapters=${cfg.maxCachedChapters}," +
+                    "preload=${cfg.preloadScope.wireValue},dom=${cfg.enablePreparedDom}," +
+                    "img=${cfg.enableImagePrewarm},trim=${cfg.aggressiveTrim}), " +
                     "poolWarmed=${engine.isPoolWarmed}, " +
                     "poolReady=${engine.isPoolInitReady}, " +
                     "renderCrashes=${engine.renderProcessCrashCount}"

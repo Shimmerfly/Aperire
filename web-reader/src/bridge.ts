@@ -8,7 +8,8 @@ import type {
     ChapterTurnMode,
     PagedColumnMode,
     PagedColumnTurnStep,
-    CustomFontDto
+    CustomFontDto,
+    ReaderMemoryBudget
 } from './types';
 import { scheduleFrame, cancelFrame, type FrameHandle } from './utils';
 
@@ -86,8 +87,12 @@ export interface InboundConfigureBookCommand {
     totalChapters: number;
     minChapterIndex: number;
     chapterUrls: (string | null)[];
-    expandedPreloadWindow?: boolean;
+    memoryBudget?: Partial<ReaderMemoryBudget>;
     conservativePreload?: boolean;
+}
+
+export interface InboundTrimMemoryCommand {
+    type: 'TRIM_MEMORY';
 }
 
 export interface InboundSetBookBoundariesCommand {
@@ -214,6 +219,7 @@ export interface InboundSetAutoScrollCommand {
 
 export type ReaderInboundCommand =
     | InboundConfigureBookCommand
+    | InboundTrimMemoryCommand
     | InboundSetBookBoundariesCommand
     | InboundResetStageCommand
     | InboundApplyPaletteCommand
@@ -456,6 +462,7 @@ export function validateInboundCommand(cmd: any): boolean {
                 typeof cmd.canPullNextBook === 'boolean'
             );
         case 'RESET_STAGE':
+        case 'TRIM_MEMORY':
             return true;
         case 'NAVIGATE':
             return (

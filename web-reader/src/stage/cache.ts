@@ -1,18 +1,24 @@
-import type { ChapterBundlePayload } from '../types';
-import { getMetadata, readerStore } from '../store';
+import type { ChapterBundlePayload, ReaderMemoryBudget, ReaderPreloadScope } from '../types';
+import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore } from '../store';
 import { annotateSectionIfEnabled } from './blank-lines';
 
 const IMG_SRC_GLOBAL_REGEX = /<img\b[^>]*?\bsrc=["']([^"']+)["']/gi;
-const DEFAULT_MAX_CACHED_CHAPTERS = 10;
-const EXPANDED_MAX_CACHED_CHAPTERS = 20;
-const DEFAULT_MAX_CACHE_BYTES = 2 * 1024 * 1024;
-const EXPANDED_MAX_CACHE_BYTES = 4 * 1024 * 1024;
 const MAX_PREPARED_SECTION_CHARS = 96 * 1024;
 const MAX_PREPARED_SECTION_CHILDREN = 600;
 const MAX_PREWARM_IMAGES_PER_CHAPTER = 3;
 const MAX_PREPARED_IMAGES_PER_CHAPTER = 8;
-const MAX_PREPARED_SECTIONS = 2;
 const MAX_WARMED_RESOURCE_URLS = 256;
+
+const PRELOAD_OFFSETS: Readonly<Record<ReaderPreloadScope, readonly number[]>> = {
+    off: [],
+    next_only: [1],
+    standard: [1, -1, 2],
+    expanded: [1, -1, 2, 3, -2, 4],
+};
+
+function resolveBudget(): ReaderMemoryBudget {
+    return getMetadata().memoryBudget ?? DEFAULT_MEMORY_BUDGET;
+}
 
 function estimateBundleBytes(bundle: ChapterBundlePayload): number {
     return (bundle.sectionHtml.length + (bundle.inlineCss?.length ?? 0)) * 2;
@@ -159,6 +165,11 @@ export class ChapterCache {
             section.style.opacity = '';
             section.style.willChange = '';
         }
+        const budget = resolveBudget();
+        if (budget.maxPreparedSections <= 0) {
+            this.preparedSections.clear();
+            return;
+        }
         const cachedBundle = this.bundleCache.get(chapterIndex);
         const childCount = typeof section.childElementCount === 'number' ? section.childElementCount : 0;
         if (
@@ -181,9 +192,11 @@ export class ChapterCache {
         const meta = getMetadata();
         const total = meta.totalChapters;
         const minIdx = meta.minChapterIndex;
-        const conservative = Boolean(meta.conservativePreload);
-        const expanded = !conservative && Boolean(meta.expandedPreloadWindow);
-        const offsets = conservative ? [1] : (expanded ? [1, -1, 2, 3, -2, 4] : [1, -1, 2]);
+        const budget = resolveBudget();
+        const effectiveScope: ReaderPreloadScope = meta.conservativePreload
+            ? (budget.preloadScope === 'off' ? 'off' : 'next_only')
+            : budget.preloadScope;
+        const offsets = PRELOAD_OFFSETS[effectiveScope] ?? PRELOAD_OFFSETS.standard;
         const queue = offsets
             .map((offset) => centerIndex + offset)
             .filter((idx) => idx >= minIdx && idx < total);
@@ -199,11 +212,13 @@ export class ChapterCache {
                 return;
             }
             const idx = queue[cursor++];
-            const shouldWarmAssets = conservative
-                ? (idx === centerIndex + 1)
-                : expanded
-                    ? (idx === centerIndex + 1 || idx === centerIndex - 1 || idx === centerIndex + 2)
-                    : (idx === centerIndex + 1 || idx === centerIndex - 1);
+            const shouldWarmAssets = budget.prewarmImages && (
+                effectiveScope === 'next_only'
+                    ? (idx === centerIndex + 1)
+                    : effectiveScope === 'expanded'
+                        ? (idx === centerIndex + 1 || idx === centerIndex - 1 || idx === centerIndex + 2)
+                        : (idx === centerIndex + 1 || idx === centerIndex - 1)
+            );
             const cached = this.bundleCache.get(idx);
 
             const scheduleStep = () => {
@@ -244,6 +259,7 @@ export class ChapterCache {
     }
 
     schedulePrepareNextChapter(chapterIndex: number): void {
+        if (resolveBudget().maxPreparedSections <= 0) return;
         if (this.preparedSections.has(chapterIndex)) return;
         const meta = getMetadata();
         if (chapterIndex < meta.minChapterIndex || chapterIndex >= meta.totalChapters) return;
@@ -253,6 +269,7 @@ export class ChapterCache {
         this.pendingPrepareHandle = scheduleIdleTask(() => {
             this.pendingPrepareHandle = null;
             if (generation !== this.preloadGeneration) return;
+            if (resolveBudget().maxPreparedSections <= 0) return;
             const cached = this.bundleCache.get(chapterIndex);
             if (cached) {
                 this.buildPreparedSection(chapterIndex, cached);
@@ -269,8 +286,12 @@ export class ChapterCache {
     }
 
     private buildPreparedSection(chapterIndex: number, bundle: ChapterBundlePayload): void {
+        const budget = resolveBudget();
+        if (budget.maxPreparedSections <= 0) return;
         if (this.preparedSections.has(chapterIndex)) return;
-        this.prewarmBundleAssets(bundle, MAX_PREPARED_IMAGES_PER_CHAPTER);
+        if (budget.prewarmImages) {
+            this.prewarmBundleAssets(bundle, MAX_PREPARED_IMAGES_PER_CHAPTER);
+        }
         if (bundle.sectionHtml.length > MAX_PREPARED_SECTION_CHARS) return;
         const section = parseChapterSection(bundle, chapterIndex);
         if (!section) return;
@@ -280,10 +301,38 @@ export class ChapterCache {
     }
 
     private trimPreparedSections(protectedChapterIndex: number): void {
-        while (this.preparedSections.size > MAX_PREPARED_SECTIONS) {
+        const maxPrepared = resolveBudget().maxPreparedSections;
+        if (maxPrepared <= 0) {
+            this.preparedSections.clear();
+            return;
+        }
+        while (this.preparedSections.size > maxPrepared) {
             const oldestKey = this.preparedSections.keys().next().value;
             if (oldestKey === undefined || oldestKey === protectedChapterIndex) break;
             this.preparedSections.delete(oldestKey);
+        }
+    }
+
+    applyPolicyBudget(anchorIndex?: number): void {
+        const anchor = anchorIndex !== undefined && anchorIndex >= 0 ? anchorIndex : this.lastAnchorIndex;
+        if (resolveBudget().maxPreparedSections <= 0) {
+            this.preparedSections.clear();
+        } else {
+            this.trimPreparedSections(anchor);
+        }
+        this.evictFarthestIfNeeded(anchor);
+    }
+
+    trimToAnchor(anchorIndex: number): void {
+        this.cancelScheduledPreload();
+        this.preparedSections.clear();
+        this.warmedResourceUrls.clear();
+        const keys = Array.from(this.bundleCache.keys());
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i];
+            if (key !== anchorIndex) {
+                this.deleteBundle(key);
+            }
         }
     }
 
@@ -300,9 +349,9 @@ export class ChapterCache {
     }
 
     private evictFarthestIfNeeded(protectedIndex: number): void {
-        const expanded = Boolean(getMetadata().expandedPreloadWindow);
-        const maxCached = expanded ? EXPANDED_MAX_CACHED_CHAPTERS : DEFAULT_MAX_CACHED_CHAPTERS;
-        const maxBytes = expanded ? EXPANDED_MAX_CACHE_BYTES : DEFAULT_MAX_CACHE_BYTES;
+        const budget = resolveBudget();
+        const maxCached = budget.maxCachedChapters;
+        const maxBytes = budget.maxCacheBytes;
         while (this.bundleCache.size > maxCached || this.totalBundleBytes > maxBytes) {
             let victimKey: number | null = null;
             let maxDistance = -1;

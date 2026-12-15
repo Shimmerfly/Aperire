@@ -23,6 +23,7 @@ import com.dollchestra.aperire.domain.reader.READER_FONTS_PREFIX
 import com.dollchestra.aperire.domain.reader.READER_INTERNAL_PREFIX
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
+import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import java.io.ByteArrayInputStream
 import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicBoolean
@@ -231,26 +232,10 @@ class BookAssetProvider(
     }
 
     private fun buildWindowIndices(centerChapterIndex: Int, validRange: IntRange): List<Int> = buildList {
-        val candidates = if (expandedPreloadWindowEnabled) {
-            intArrayOf(
-                centerChapterIndex,
-                centerChapterIndex + 1,
-                centerChapterIndex - 1,
-                centerChapterIndex + 2,
-                centerChapterIndex + 3,
-                centerChapterIndex - 2,
-                centerChapterIndex + 4,
-            )
-        } else {
-            intArrayOf(
-                centerChapterIndex,
-                centerChapterIndex + 1,
-                centerChapterIndex - 1,
-                centerChapterIndex + 2,
-            )
-        }
-        for (c in candidates) {
-            if (c in validRange && !contains(c)) add(c)
+        if (centerChapterIndex in validRange) add(centerChapterIndex)
+        for (offset in memoryConfig.preloadScope.chapterOffsets()) {
+            val idx = centerChapterIndex + offset
+            if (idx in validRange && !contains(idx)) add(idx)
         }
     }
 
@@ -527,7 +512,7 @@ class BookAssetProvider(
 
     companion object {
         @Volatile
-        var expandedPreloadWindowEnabled: Boolean = false
+        var memoryConfig: ReaderMemoryConfig = ReaderMemoryConfig.STANDARD
 
         private const val MEDIA_CACHE_CONTROL = "public, max-age=86400, immutable"
         private const val DEFAULT_HARVEST_START_DELAY_MS = 1_500L

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -14,12 +15,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.domain.system.DeveloperSettings
+import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
+import com.dollchestra.aperire.domain.system.ReaderPreloadScope
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -73,15 +78,18 @@ class DeveloperOptionsUiTest {
                                 )
                             }
 
-                            is DeveloperOptionsAction.SetDisableWebViewPrewarm -> {
+                            is DeveloperOptionsAction.SetReaderMemoryPolicy -> {
                                 state = state.copy(
-                                    settings = state.settings.copy(disableWebViewPrewarm = action.disabled),
+                                    settings = state.settings.copy(readerMemoryPolicy = action.policy),
                                 )
                             }
 
-                            is DeveloperOptionsAction.SetExpandedChapterPreload -> {
+                            is DeveloperOptionsAction.UpdateCustomMemoryConfig -> {
                                 state = state.copy(
-                                    settings = state.settings.copy(expandedChapterPreload = action.enabled),
+                                    settings = state.settings.copy(
+                                        readerMemoryPolicy = ReaderMemoryPolicy.Custom,
+                                        customMemoryConfig = action.config,
+                                    ),
                                 )
                             }
 
@@ -99,9 +107,12 @@ class DeveloperOptionsUiTest {
         val logsTitle = context.getString(R.string.developer_logs_title)
         val hudTitle = context.getString(R.string.developer_reader_debug_hud)
         val parseDiagTitle = context.getString(R.string.developer_book_parse_diagnostics)
-        val disablePrewarmTitle = context.getString(R.string.developer_disable_webview_prewarm)
         val resetPrefsTitle = context.getString(R.string.developer_reset_preferences)
-        val expandedPreloadTitle = context.getString(R.string.developer_expanded_chapter_preload)
+        val conservativePolicyTitle = context.getString(R.string.developer_memory_policy_conservative)
+        val customPolicyTitle = context.getString(R.string.developer_memory_policy_custom)
+        val customPrewarmTitle = context.getString(R.string.developer_memory_custom_prewarm)
+        val preloadScopeTitle = context.getString(R.string.developer_memory_custom_preload_scope)
+        val preloadOffLabel = context.getString(R.string.developer_memory_preload_off)
         val testCrashTitle = context.getString(R.string.developer_test_crash)
 
         composeRule.onNodeWithText(verboseTitle).performClick()
@@ -109,26 +120,42 @@ class DeveloperOptionsUiTest {
         composeRule.onNodeWithText(hudTitle).performClick()
         composeRule.onNodeWithText(parseDiagTitle).performClick()
 
-        listNode.performScrollToNode(hasText(disablePrewarmTitle))
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(disablePrewarmTitle).performClick()
-
         listNode.performScrollToNode(hasText(resetPrefsTitle))
         composeRule.waitForIdle()
         composeRule.onNodeWithText(resetPrefsTitle).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.developer_action_reset)).performClick()
 
-        listNode.performScrollToNode(hasText(expandedPreloadTitle))
+        listNode.performScrollToNode(hasText(conservativePolicyTitle))
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(expandedPreloadTitle).performClick()
+        composeRule.onNodeWithText(conservativePolicyTitle)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(ReaderMemoryPolicy.Conservative, state.settings.readerMemoryPolicy)
+
+        composeRule.onNodeWithText(customPolicyTitle)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(ReaderMemoryPolicy.Custom, state.settings.readerMemoryPolicy)
+
+        composeRule.onNodeWithText(customPrewarmTitle)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(preloadScopeTitle)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(preloadOffLabel)
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         assertTrue(state.settings.verboseLoggingEnabled)
         assertTrue(state.settings.readerDebugHudEnabled)
         assertTrue(state.settings.showBookParseDiagnostics)
-        assertTrue(state.settings.disableWebViewPrewarm)
-        assertTrue(state.settings.expandedChapterPreload)
+        assertEquals(ReaderMemoryPolicy.Custom, state.settings.readerMemoryPolicy)
+        assertFalse(state.settings.customMemoryConfig.enableWebViewPrewarm)
+        assertEquals(ReaderPreloadScope.Off, state.settings.customMemoryConfig.preloadScope)
         assertEquals(1, openLogsClicks)
         assertEquals(1, resetPrefsClicks)
         composeRule.onNodeWithText(testCrashTitle).assertDoesNotExist()
