@@ -503,6 +503,7 @@ private fun GridBookCard(
         isInSelectionMode = isInSelectionMode,
         style = style,
         title = book.title,
+        preserveVolumeSuffix = true,
         modifier = modifier,
         titleFontWeight = FontWeight.Medium,
         coverContent = {
@@ -669,11 +670,11 @@ private fun ListBookCard(
                         .weight(1f)
                         .padding(end = badgeEndInset)
                 ) {
-                    Text(
-                        text = book.title,
+                    BookTitleText(
+                        title = book.title,
                         style = BookCardTokens.ListTitleStyle,
                         maxLines = if (isCompact) 1 else 2,
-                        overflow = TextOverflow.Ellipsis
+                        preserveVolumeSuffix = true,
                     )
 
                     val author = book.author
@@ -1177,6 +1178,7 @@ private fun GridCardShell(
     titleFontWeight: FontWeight,
     coverFaceOverlay: (@Composable BoxScope.() -> Unit)?,
     modifier: Modifier = Modifier,
+    preserveVolumeSuffix: Boolean = false,
     subtitleContent: @Composable RowScope.() -> Unit
 ) {
     val coverShape = bookCoverShape(style.skeuomorphicCover)
@@ -1208,12 +1210,12 @@ private fun GridCardShell(
             Spacer(modifier = Modifier.height(6.dp))
 
             Column(modifier = Modifier.padding(horizontal = 2.dp)) {
-                Text(
-                    text = title,
+                BookTitleText(
+                    title = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = titleFontWeight,
                     maxLines = if (style.gridTitleDisplay == BookshelfGridTitleDisplay.TwoLines) 2 else 1,
-                    overflow = TextOverflow.Ellipsis
+                    preserveVolumeSuffix = preserveVolumeSuffix,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
