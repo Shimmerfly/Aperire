@@ -612,7 +612,7 @@ fun OnboardingContent(
             }
         }
 
-        // Layer 2: 全流程唯一共享的精装实体文库本（触控穿透给下方热区）
+        // Layer 2: 全流程唯一共享的精装实体文库本（触控穿透给下方热区，仅吊坠热区响应物理把玩）
         OnboardingSharedMonograph(
             stageProgress = { stageProgressState.value },
             scrollForStepPx = scrollForStep,
@@ -620,6 +620,18 @@ fun OnboardingContent(
             appearanceSlotCenterYInStage = { appearanceSlotBaseCenterY.value },
             skeuomorphicCover = uiState.skeuomorphicCover,
             topSystemInset = statusBarTop,
+            onCharmImpulse = { impulseDeg ->
+                coroutineScope.launch {
+                    monographNudgeAnim.animateTo(
+                        targetValue = 0f,
+                        initialVelocity = impulseDeg * 14f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessLow,
+                        ),
+                    )
+                }
+            },
         )
     }
 }

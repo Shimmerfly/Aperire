@@ -1,9 +1,14 @@
 package com.dollchestra.aperire.ui.onboarding
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,15 +28,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -39,10 +48,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -50,21 +63,34 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
+import com.dollchestra.aperire.domain.system.AppearanceSettings
+import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import com.dollchestra.aperire.ui.designsystem.theme.bookCoverShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
-import com.dollchestra.aperire.ui.designsystem.kit.AperireBrandFlowerEmblem
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.sign
 import kotlin.math.sin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 // region 1. Stage Keyframes & Bookbinding Proportions
 
@@ -74,7 +100,16 @@ private const val BOOK_CAMERA_DISTANCE_MULTIPLIER = 16f
 
 private val MONOGRAPH_BASE_WIDTH = 156.dp
 private val MONOGRAPH_BASE_HEIGHT = 224.dp
-private val RIBBON_EXTRA_HEIGHT = 22.dp
+private val RIBBON_EXTRA_HEIGHT = 36.dp
+private val CHARM_RIBBON_REST_LENGTH = 10.dp
+private val CHARM_FLOWER_SIZE = 20.dp
+private val CHARM_HIT_TARGET_SIZE = 48.dp
+private val CHARM_MAX_PULL_X = 46.dp
+private val CHARM_MAX_PULL_DOWN = 48.dp
+private val CHARM_HAPTIC_THRESHOLD = 22.dp
+private val BOOK_MAX_SLIDE_X = 28.dp
+private val BOOK_MAX_SLIDE_Y = 24.dp
+private val BOOK_HAPTIC_THRESHOLD = 16.dp
 // Reserves margin inside the offscreen graphicsLayer for cast shadow overflow and swaying ribbon tips.
 private val MONOGRAPH_LAYER_BLEED = 16.dp
 private val DEBOSS_FLOWER_SIZE = 304.dp
@@ -150,7 +185,7 @@ private val MONOGRAPH_KEYFRAMES = listOf(
     // 0: Welcome — Sculptural bunkobon resting on upper-right tinted spread
     MonographPoseKeyframe(
         anchorXRatioInContent = 0.68f,
-        fallbackTopOffsetDp = 196f,
+        fallbackTopOffsetDp = 186f,
         scale = 1.00f,
         rotationZDeg = -4.2f,
         rotationYDeg = -13f,
@@ -412,6 +447,7 @@ internal fun OnboardingSharedMonograph(
     skeuomorphicCover: Boolean,
     topSystemInset: Dp,
     modifier: Modifier = Modifier,
+    onCharmImpulse: (Float) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val maxContentWidthPx = with(density) { AdaptiveBreakpoints.EditorialContentMaxWidth.toPx() }
@@ -487,7 +523,11 @@ internal fun OnboardingSharedMonograph(
                     // 视觉中心与缩放/旋转锚点均以书本本体（不含下方丝带与外圈出血）为基准
                     val bleedPx = MONOGRAPH_LAYER_BLEED.toPx()
                     val bookVisualCenterOffsetY = bleedPx + MONOGRAPH_BASE_HEIGHT.toPx() * 0.5f
-                    compositingStrategy = CompositingStrategy.Offscreen
+                    compositingStrategy = if (pose.alpha < 0.99f) {
+                        CompositingStrategy.Offscreen
+                    } else {
+                        CompositingStrategy.Auto
+                    }
                     transformOrigin = TransformOrigin(
                         pivotFractionX = 0.5f,
                         pivotFractionY = bookVisualCenterOffsetY / size.height,
@@ -506,8 +546,10 @@ internal fun OnboardingSharedMonograph(
                 skeuomorphic = skeuomorphicCover,
                 ribbonSwayProvider = {
                     val progress = stageProgress().coerceIn(0f, MAX_STAGE_PROGRESS)
-                    sampleRibbonSway(progress) + tapNudgeDeg() * 0.35f
+                    sampleRibbonSway(progress) + tapNudgeDeg() * 0.45f
                 },
+                charmInteractiveProvider = { stageProgress() < 1.5f },
+                onCharmImpulse = onCharmImpulse,
                 modifier = Modifier.padding(MONOGRAPH_LAYER_BLEED),
             )
         }
@@ -518,16 +560,82 @@ internal fun OnboardingSharedMonograph(
 
 // region 3. Luxury Bookbinding Craft (Ribbon, Obi, Cloth, Spine & Shelf)
 
+@Immutable
+private data class MonographBookPalette(
+    val clothTop: Color,
+    val clothBottom: Color,
+    val foilInk: Color,
+    val obiSurface: Color,
+    val pageBlockBase: Color,
+    val pageEdgeLine: Color,
+    val coverBorder: Color,
+    val frameColor: Color,
+    val debossFlowerAlpha: Float,
+    val ribbonColor: Color,
+    val spineDark: Color,
+    val spineLight: Color,
+    val castShadowColor: Color,
+    val contactShadowColor: Color,
+)
+
+@Composable
+private fun rememberMonographBookPalette(isDark: Boolean): MonographBookPalette {
+    val colorScheme = MaterialTheme.colorScheme
+    val coralPair = MaterialTheme.accentColors[ExpressiveAccent.Coral]
+    val foilInk = lerp(colorScheme.onPrimaryContainer, colorScheme.primary, 0.28f)
+    return if (isDark) {
+        val clothTop = lerp(colorScheme.surfaceContainerHighest, colorScheme.primaryContainer, 0.52f)
+        MonographBookPalette(
+            clothTop = clothTop,
+            clothBottom = lerp(clothTop, colorScheme.primary, 0.22f),
+            foilInk = foilInk,
+            obiSurface = lerp(colorScheme.surfaceContainerLow, colorScheme.surfaceBright, 0.05f),
+            pageBlockBase = lerp(colorScheme.surfaceContainerHigh, Color.White, 0.10f),
+            pageEdgeLine = colorScheme.outlineVariant.copy(alpha = 0.28f),
+            coverBorder = colorScheme.outlineVariant.copy(alpha = 0.36f),
+            frameColor = foilInk.copy(alpha = 0.28f),
+            debossFlowerAlpha = 0.09f,
+            ribbonColor = lerp(colorScheme.primaryContainer, coralPair.container, 0.36f),
+            spineDark = colorScheme.scrim.copy(alpha = 0.42f),
+            spineLight = Color.White.copy(alpha = 0.14f),
+            castShadowColor = colorScheme.scrim.copy(alpha = 0.44f),
+            contactShadowColor = colorScheme.scrim.copy(alpha = 0.56f),
+        )
+    } else {
+        val clothTop = lerp(colorScheme.surfaceContainerHighest, colorScheme.primaryContainer, 0.64f)
+        MonographBookPalette(
+            clothTop = clothTop,
+            clothBottom = lerp(clothTop, colorScheme.primary, 0.16f),
+            foilInk = foilInk,
+            obiSurface = colorScheme.surfaceContainerLowest,
+            pageBlockBase = lerp(colorScheme.surfaceContainerLowest, colorScheme.surfaceContainerHigh, 0.30f),
+            pageEdgeLine = colorScheme.outlineVariant.copy(alpha = 0.46f),
+            coverBorder = colorScheme.outlineVariant.copy(alpha = 0.32f),
+            frameColor = foilInk.copy(alpha = 0.24f),
+            debossFlowerAlpha = 0.075f,
+            ribbonColor = lerp(colorScheme.primary, coralPair.onContainer, 0.35f),
+            spineDark = colorScheme.scrim.copy(alpha = 0.20f),
+            spineLight = Color.White.copy(alpha = 0.55f),
+            castShadowColor = colorScheme.scrim.copy(alpha = 0.16f),
+            contactShadowColor = colorScheme.scrim.copy(alpha = 0.22f),
+        )
+    }
+}
+
 @Composable
 private fun PhysicalMonographBook(
     skeuomorphic: Boolean,
     ribbonSwayProvider: () -> Float,
     modifier: Modifier = Modifier,
+    charmInteractiveProvider: () -> Boolean = { true },
+    onCharmImpulse: (Float) -> Unit = {},
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.isDark
-    val coralPair = MaterialTheme.accentColors[ExpressiveAccent.Coral]
+    val isDark = MaterialTheme.colorScheme.isDark
+    val palette = rememberMonographBookPalette(isDark = isDark)
     val coverShape = bookCoverShape(skeuomorphic)
+    val scope = rememberCoroutineScope()
+    val haptics = AperireHaptics.current
+    val density = LocalDensity.current
 
     val pageBlockOffset by animateDpAsState(
         targetValue = if (skeuomorphic) 5.dp else 0.dp,
@@ -535,225 +643,971 @@ private fun PhysicalMonographBook(
         label = "monograph_page_block_offset",
     )
 
-    val clothTop = lerp(
-        colorScheme.surfaceContainerHighest,
-        colorScheme.primaryContainer,
-        if (isDark) 0.52f else 0.64f,
-    )
-    val clothBottom = lerp(clothTop, colorScheme.primary, if (isDark) 0.22f else 0.16f)
-    val foilInk = lerp(colorScheme.onPrimaryContainer, colorScheme.primary, 0.28f)
-    val obiSurface = if (isDark) {
-        lerp(colorScheme.surfaceContainerLow, colorScheme.surfaceBright, 0.05f)
-    } else {
-        colorScheme.surfaceContainerLowest
+    val bookPhysics = remember(scope, haptics) {
+        MonographBookPhysics(scope = scope, haptics = haptics)
     }
-    val pageBlockBase = if (isDark) {
-        lerp(colorScheme.surfaceContainerHigh, Color.White, 0.10f)
-    } else {
-        lerp(colorScheme.surfaceContainerLowest, colorScheme.surfaceContainerHigh, 0.30f)
+    val charmPhysics = remember(scope, haptics, onCharmImpulse, bookPhysics) {
+        BookmarkCharmPhysics(
+            scope = scope,
+            haptics = haptics,
+            onImpulse = { dirDeg ->
+                bookPhysics.onCharmPullReaction(dirDeg)
+                onCharmImpulse(dirDeg)
+            },
+        )
     }
-    val ribbonColor = lerp(colorScheme.primary, coralPair.onContainer, 0.35f)
-    val spineDark = colorScheme.scrim.copy(alpha = if (isDark) 0.42f else 0.20f)
-    val spineLight = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f)
-    val castShadowColor = colorScheme.scrim.copy(alpha = if (isDark) 0.44f else 0.16f)
-    val contactShadowColor = colorScheme.scrim.copy(alpha = if (isDark) 0.56f else 0.22f)
+    val maxSlideXPx = with(density) { BOOK_MAX_SLIDE_X.toPx() }
 
     Box(modifier = modifier.fillMaxSize()) {
-        MonographSilkRibbon(
-            ribbonColor = ribbonColor,
-            shadowColor = castShadowColor,
-            swayDegProvider = ribbonSwayProvider,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 34.dp, top = MONOGRAPH_BASE_HEIGHT - 12.dp),
-        )
-
+        // Stationary hit-test wrapper prevents local coordinate oscillation while the inner book translates in 3D.
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .size(width = MONOGRAPH_BASE_WIDTH, height = MONOGRAPH_BASE_HEIGHT)
-                .drawBehind {
-                    val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-                    val spreadOffsetX = if (skeuomorphic) 8.dp.toPx() else 4.dp.toPx()
-                    val spreadOffsetY = if (skeuomorphic) 14.dp.toPx() else 8.dp.toPx()
-                    drawRoundRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(castShadowColor, Color.Transparent),
-                            center = Offset(size.width * 0.54f + spreadOffsetX, size.height * 0.54f + spreadOffsetY),
-                            radius = size.maxDimension * 0.72f,
-                        ),
-                        topLeft = Offset(spreadOffsetX * 0.4f, spreadOffsetY * 0.55f),
-                        size = Size(size.width * 1.02f, size.height * 0.98f),
-                        cornerRadius = radius,
-                    )
-                    drawRoundRect(
-                        color = contactShadowColor.copy(alpha = contactShadowColor.alpha * 0.42f),
-                        topLeft = Offset(3.dp.toPx(), 5.dp.toPx()),
-                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
-                        cornerRadius = radius,
-                    )
-                },
-        ) {
-            if (pageBlockOffset > 0.5.dp) {
-                MonographPageBlock(
-                    pageBlockBase = pageBlockBase,
-                    edgeLineColor = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.28f else 0.46f),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = pageBlockOffset, top = pageBlockOffset),
-                )
-            }
-
-            Surface(
-                shape = coverShape,
-                color = clothTop,
-                border = BorderStroke(
-                    width = 0.75.dp,
-                    color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.32f),
+                .monographBookGestures(
+                    interactiveProvider = charmInteractiveProvider,
+                    bookPhysics = bookPhysics,
+                    charmPhysics = charmPhysics,
+                    haptics = haptics,
                 ),
+        ) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(end = pageBlockOffset, bottom = pageBlockOffset)
-                    .clip(coverShape),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(clothTop, clothBottom),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, size.height),
-                                ),
-                            )
-
-                            val frameLeft = if (skeuomorphic) 20.dp.toPx() else 12.dp.toPx()
-                            val frameRight = size.width - 11.dp.toPx()
-                            val frameTop = 12.dp.toPx()
-                            val frameBottom = size.height - 12.dp.toPx()
-                            val frameColor = foilInk.copy(alpha = if (isDark) 0.28f else 0.24f)
-                            drawRect(
-                                color = frameColor,
-                                topLeft = Offset(frameLeft, frameTop),
-                                size = Size(frameRight - frameLeft, frameBottom - frameTop),
-                                style = Stroke(width = 0.8.dp.toPx()),
-                            )
-                            val inset = 3.dp.toPx()
-                            drawRect(
-                                color = frameColor.copy(alpha = frameColor.alpha * 0.55f),
-                                topLeft = Offset(frameLeft + inset, frameTop + inset),
-                                size = Size(frameRight - frameLeft - inset * 2, frameBottom - frameTop - inset * 2),
-                                style = Stroke(width = 0.6.dp.toPx()),
-                            )
-
-                            if (skeuomorphic) {
-                                val grooveX = 12.dp.toPx()
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        0.0f to spineDark,
-                                        0.38f to spineLight.copy(alpha = spineLight.alpha * 0.30f),
-                                        0.85f to Color.Transparent,
-                                        startX = 0f,
-                                        endX = grooveX,
-                                    ),
-                                    topLeft = Offset.Zero,
-                                    size = Size(grooveX, size.height),
-                                )
-                                drawLine(
-                                    color = spineDark,
-                                    start = Offset(grooveX, 0f),
-                                    end = Offset(grooveX, size.height),
-                                    strokeWidth = 1.1.dp.toPx(),
-                                )
-                                drawLine(
-                                    color = spineLight,
-                                    start = Offset(grooveX + 1.1.dp.toPx(), 0f),
-                                    end = Offset(grooveX + 1.1.dp.toPx(), size.height),
-                                    strokeWidth = 0.85.dp.toPx(),
-                                )
-                            }
-                        },
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.60f)
-                            .padding(
-                                start = if (skeuomorphic) 18.dp else 10.dp,
-                                end = 10.dp,
-                                top = 16.dp,
-                            ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_name).uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
-                                letterSpacing = 2.6.sp,
-                                fontFamily = FontFamily.Serif,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = foilInk.copy(alpha = 0.78f),
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        AperireBrandFlowerEmblem(
-                            isDark = isDark,
-                            modifier = Modifier.size(56.dp),
-                        )
+                    .graphicsLayer {
+                        cameraDistance = BOOK_CAMERA_DISTANCE_MULTIPLIER * this.density
+                        translationX = bookPhysics.offsetX.value
+                        translationY = bookPhysics.offsetY.value
+                        rotationX = bookPhysics.tiltXDeg.value
+                        rotationY = bookPhysics.tiltYDeg.value
+                        rotationZ = bookPhysics.tiltZDeg.value
+                        scaleX = bookPhysics.pressScale.value
+                        scaleY = bookPhysics.pressScale.value
                     }
+                    .drawBehind {
+                        val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                        val lift = bookPhysics.liftRatio(maxSlideXPx)
+                        val tiltShiftX = -bookPhysics.tiltYDeg.value * 0.26f.dp.toPx()
+                        val tiltShiftY = bookPhysics.tiltXDeg.value * 0.22f.dp.toPx()
+                        val spreadOffsetX = (if (skeuomorphic) 8.dp.toPx() else 4.dp.toPx()) + lift * 7.dp.toPx() + tiltShiftX
+                        val spreadOffsetY = (if (skeuomorphic) 14.dp.toPx() else 8.dp.toPx()) + lift * 10.dp.toPx() + tiltShiftY
+                        val castAlphaScale = (1f - lift * 0.22f).coerceIn(0.65f, 1f)
+                        val contactAlphaScale = (1f - lift * 0.45f).coerceIn(0.35f, 1.15f)
 
-                    MonographObiBand(
-                        obiSurface = obiSurface,
-                        spineDark = spineDark,
-                        skeuomorphic = skeuomorphic,
+                        drawRoundRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.castShadowColor.copy(alpha = palette.castShadowColor.alpha * castAlphaScale),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.54f + spreadOffsetX, size.height * 0.54f + spreadOffsetY),
+                                radius = size.maxDimension * (0.72f + lift * 0.10f),
+                            ),
+                            topLeft = Offset(spreadOffsetX * 0.4f, spreadOffsetY * 0.55f),
+                            size = Size(size.width * 1.02f, size.height * 0.98f),
+                            cornerRadius = radius,
+                        )
+                        drawRoundRect(
+                            color = palette.contactShadowColor.copy(alpha = palette.contactShadowColor.alpha * 0.42f * contactAlphaScale),
+                            topLeft = Offset(3.dp.toPx() + tiltShiftX * 0.35f, 5.dp.toPx() + lift * 4.dp.toPx() + tiltShiftY * 0.35f),
+                            size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                            cornerRadius = radius,
+                        )
+                    },
+            ) {
+                if (pageBlockOffset > 0.5.dp) {
+                    MonographPageBlock(
+                        pageBlockBase = palette.pageBlockBase,
+                        edgeLineColor = palette.pageEdgeLine,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 10.dp),
+                            .fillMaxSize()
+                            .padding(start = pageBlockOffset, top = pageBlockOffset),
                     )
                 }
+
+                Surface(
+                    shape = coverShape,
+                    color = palette.clothTop,
+                    border = BorderStroke(width = 0.75.dp, color = palette.coverBorder),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(end = pageBlockOffset, bottom = pageBlockOffset)
+                        .clip(coverShape),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                drawContent()
+                                drawCoverTiltSheen(
+                                    tiltXDeg = bookPhysics.tiltXDeg.value,
+                                    tiltYDeg = bookPhysics.tiltYDeg.value,
+                                    isDark = isDark,
+                                )
+                            }
+                            .drawBehind {
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(palette.clothTop, palette.clothBottom),
+                                        start = Offset(0f, 0f),
+                                        end = Offset(size.width, size.height),
+                                    ),
+                                )
+
+                                val frameLeft = if (skeuomorphic) 20.dp.toPx() else 12.dp.toPx()
+                                val frameRight = size.width - 11.dp.toPx()
+                                val frameTop = 12.dp.toPx()
+                                val frameBottom = size.height - 12.dp.toPx()
+                                drawRect(
+                                    color = palette.frameColor,
+                                    topLeft = Offset(frameLeft, frameTop),
+                                    size = Size(frameRight - frameLeft, frameBottom - frameTop),
+                                    style = Stroke(width = 0.8.dp.toPx()),
+                                )
+                                val inset = 3.dp.toPx()
+                                drawRect(
+                                    color = palette.frameColor.copy(alpha = palette.frameColor.alpha * 0.55f),
+                                    topLeft = Offset(frameLeft + inset, frameTop + inset),
+                                    size = Size(frameRight - frameLeft - inset * 2, frameBottom - frameTop - inset * 2),
+                                    style = Stroke(width = 0.6.dp.toPx()),
+                                )
+
+                                if (skeuomorphic) {
+                                    val grooveX = 12.dp.toPx()
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            0.0f to palette.spineDark,
+                                            0.38f to palette.spineLight.copy(alpha = palette.spineLight.alpha * 0.30f),
+                                            0.85f to Color.Transparent,
+                                            startX = 0f,
+                                            endX = grooveX,
+                                        ),
+                                        topLeft = Offset.Zero,
+                                        size = Size(grooveX, size.height),
+                                    )
+                                    drawLine(
+                                        color = palette.spineDark,
+                                        start = Offset(grooveX, 0f),
+                                        end = Offset(grooveX, size.height),
+                                        strokeWidth = 1.1.dp.toPx(),
+                                    )
+                                    drawLine(
+                                        color = palette.spineLight,
+                                        start = Offset(grooveX + 1.1.dp.toPx(), 0f),
+                                        end = Offset(grooveX + 1.1.dp.toPx(), size.height),
+                                        strokeWidth = 0.85.dp.toPx(),
+                                    )
+                                }
+                            },
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.60f)
+                                .padding(
+                                    start = if (skeuomorphic) 18.dp else 10.dp,
+                                    end = 10.dp,
+                                    top = 14.dp,
+                                ),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_aperire_flower_silhouette),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(
+                                    palette.foilInk.copy(alpha = palette.debossFlowerAlpha),
+                                ),
+                                modifier = Modifier.size(60.dp),
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.app_name).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        letterSpacing = 2.8.sp,
+                                        fontFamily = FontFamily.Serif,
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.foilInk.copy(alpha = 0.84f),
+                                    maxLines = 1,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(18.dp)
+                                        .height(0.8.dp)
+                                        .background(palette.foilInk.copy(alpha = 0.36f)),
+                                )
+                            }
+                        }
+
+                        MonographObiBand(
+                            obiSurface = palette.obiSurface,
+                            spineDark = palette.spineDark,
+                            skeuomorphic = skeuomorphic,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Drawn above the book body so the interactive flower charm can freely swing and bounce in front.
+        MonographSilkRibbonCharm(
+            ribbonColor = palette.ribbonColor,
+            shadowColor = palette.castShadowColor,
+            isDark = isDark,
+            physics = charmPhysics,
+            bookOffsetProvider = { Offset(bookPhysics.offsetX.value, bookPhysics.offsetY.value) },
+            swayDegProvider = {
+                ribbonSwayProvider() - bookPhysics.tiltZDeg.value * 1.4f - bookPhysics.tiltYDeg.value * 0.45f
+            },
+            interactiveProvider = charmInteractiveProvider,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 18.dp, top = MONOGRAPH_BASE_HEIGHT - 10.dp),
+        )
+    }
+}
+
+@Stable
+private class MonographBookPhysics(
+    private val scope: CoroutineScope,
+    private val haptics: AperireHaptics,
+) {
+    val offsetX = Animatable(0f)
+    val offsetY = Animatable(0f)
+    val tiltXDeg = Animatable(0f)
+    val tiltYDeg = Animatable(0f)
+    val tiltZDeg = Animatable(0f)
+    val pressScale = Animatable(1f)
+
+    fun liftRatio(maxSlidePx: Float): Float {
+        val travel = hypot(offsetX.value, offsetY.value) / maxSlidePx.coerceAtLeast(1f)
+        val tiltEnergy = (abs(tiltYDeg.value) + abs(tiltXDeg.value)) / 36f
+        return (travel * 0.72f + tiltEnergy * 0.28f).coerceIn(0f, 1f)
+    }
+
+    fun onPressDown(normX: Float, normY: Float) {
+        haptics.subtleTick()
+        scope.launch { pressScale.animateTo(0.976f, MotionTokens.snappyToggle()) }
+        scope.launch { tiltYDeg.animateTo(normX * 9.5f, MotionTokens.bouncyInteractive()) }
+        scope.launch { tiltXDeg.animateTo(-normY * 7.5f, MotionTokens.bouncyInteractive()) }
+    }
+
+    fun onDragUpdate(dampedX: Float, dampedY: Float, maxSlideXPx: Float, maxSlideYPx: Float) {
+        val ratioX = (dampedX / maxSlideXPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+        val ratioY = (dampedY / maxSlideYPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+        val lift = hypot(ratioX, ratioY).coerceIn(0f, 1f)
+        scope.launch {
+            offsetX.snapTo(dampedX)
+            offsetY.snapTo(dampedY)
+            tiltYDeg.snapTo(ratioX * 20f)
+            tiltXDeg.snapTo(-ratioY * 14f)
+            tiltZDeg.snapTo(ratioX * 5.2f)
+            pressScale.snapTo(lerp(0.976f, 1.035f, lift))
+        }
+    }
+
+    fun onTapDirectional(normX: Float, normY: Float) {
+        haptics.click()
+        val rockY = (if (abs(normX) < 0.16f) 1f else sign(normX)) * (13f + abs(normX) * 8f)
+        val rockX = -normY * 10f
+        val rockZ = normX * 3.4f
+
+        scope.launch {
+            pressScale.snapTo(0.968f)
+            pressScale.animateTo(1f, MotionTokens.bouncyInteractive())
+        }
+        scope.launch {
+            tiltYDeg.snapTo(rockY)
+            tiltYDeg.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessLow),
+            )
+        }
+        scope.launch {
+            tiltXDeg.snapTo(rockX)
+            tiltXDeg.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.46f, stiffness = Spring.StiffnessLow),
+            )
+        }
+        scope.launch {
+            tiltZDeg.snapTo(rockZ)
+            tiltZDeg.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow),
+            )
+        }
+    }
+
+    fun onDragRelease(velocityX: Float, velocityY: Float, fastFling: Boolean) {
+        if (fastFling) haptics.click()
+        val settleSpring = spring<Float>(dampingRatio = 0.48f, stiffness = 175f)
+        val tiltSpring = spring<Float>(dampingRatio = 0.40f, stiffness = 145f)
+
+        scope.launch { pressScale.animateTo(1f, MotionTokens.bouncyInteractive()) }
+        scope.launch {
+            offsetX.animateTo(0f, initialVelocity = velocityX.coerceIn(-1600f, 1600f) * 0.25f, animationSpec = settleSpring)
+        }
+        scope.launch {
+            offsetY.animateTo(0f, initialVelocity = velocityY.coerceIn(-1600f, 1600f) * 0.25f, animationSpec = settleSpring)
+        }
+        scope.launch {
+            tiltYDeg.animateTo(0f, initialVelocity = (velocityX / 12f).coerceIn(-220f, 220f), animationSpec = tiltSpring)
+        }
+        scope.launch {
+            tiltXDeg.animateTo(0f, initialVelocity = (-velocityY / 14f).coerceIn(-180f, 180f), animationSpec = tiltSpring)
+        }
+        scope.launch {
+            tiltZDeg.animateTo(0f, initialVelocity = (velocityX / 36f).coerceIn(-80f, 80f), animationSpec = tiltSpring)
+        }
+    }
+
+    fun onCharmPullReaction(dirDeg: Float) {
+        scope.launch {
+            tiltXDeg.animateTo(
+                targetValue = 0f,
+                initialVelocity = -48f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+            )
+        }
+        scope.launch {
+            tiltZDeg.animateTo(
+                targetValue = 0f,
+                initialVelocity = dirDeg * 4.5f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+            )
+        }
+    }
+}
+
+private fun Modifier.monographBookGestures(
+    interactiveProvider: () -> Boolean,
+    bookPhysics: MonographBookPhysics,
+    charmPhysics: BookmarkCharmPhysics,
+    haptics: AperireHaptics,
+): Modifier = pointerInput(interactiveProvider, bookPhysics, charmPhysics) {
+    val maxSlideXPx = BOOK_MAX_SLIDE_X.toPx()
+    val maxSlideYPx = BOOK_MAX_SLIDE_Y.toPx()
+    val thresholdPx = BOOK_HAPTIC_THRESHOLD.toPx()
+    val flingSpeedPx = 460.dp.toPx()
+    val tapImpulsePx = 12.dp.toPx()
+
+    awaitEachGesture {
+        if (!interactiveProvider()) return@awaitEachGesture
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val halfW = (size.width * 0.5f).coerceAtLeast(1f)
+        val halfH = (size.height * 0.5f).coerceAtLeast(1f)
+        val normX = ((down.position.x - halfW) / halfW).coerceIn(-1f, 1f)
+        val normY = ((down.position.y - halfH) / halfH).coerceIn(-1f, 1f)
+        bookPhysics.onPressDown(normX, normY)
+
+        val velocityTracker = VelocityTracker()
+        velocityTracker.addPosition(down.uptimeMillis, down.position)
+        var rawDelta = Offset.Zero
+        var dragging = false
+        var crossedThreshold = false
+        val touchSlop = viewConfiguration.touchSlop
+
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (change == null || !change.pressed) break
+
+            val delta = change.positionChange()
+            rawDelta += delta
+            if (!dragging && rawDelta.getDistance() > touchSlop) {
+                dragging = true
+            }
+            if (dragging) {
+                change.consume()
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                val dampedX = saturateDrag(rawDelta.x, maxSlideXPx)
+                val dampedY = saturateDrag(rawDelta.y, maxSlideYPx)
+                if (!crossedThreshold && hypot(dampedX, dampedY) >= thresholdPx) {
+                    crossedThreshold = true
+                    haptics.threshold()
+                }
+                bookPhysics.onDragUpdate(dampedX, dampedY, maxSlideXPx, maxSlideYPx)
+                charmPhysics.snapCoupledLag(-dampedX * 0.42f, (dampedY * 0.14f).coerceAtLeast(0f))
+            }
+        }
+
+        if (dragging) {
+            val velocity = velocityTracker.calculateVelocity()
+            val speed = hypot(velocity.x, velocity.y)
+            val fastFling = speed > flingSpeedPx
+            bookPhysics.onDragRelease(velocity.x, velocity.y, fastFling = fastFling)
+            charmPhysics.onBookCoupledRelease(
+                bookVelocityX = velocity.x,
+                strongShake = fastFling || crossedThreshold,
+            )
+        } else {
+            bookPhysics.onTapDirectional(normX, normY)
+            val kickDir = if (abs(normX) < 0.16f) -1f else -sign(normX)
+            charmPhysics.onBookCoupledKick(kickDir * tapImpulsePx)
+        }
+    }
+}
+
+private fun DrawScope.drawCoverTiltSheen(
+    tiltXDeg: Float,
+    tiltYDeg: Float,
+    isDark: Boolean,
+) {
+    val energy = ((abs(tiltYDeg) + abs(tiltXDeg)) / 24f).coerceIn(0f, 1f)
+    if (energy <= 0.02f) return
+    val shiftX = (-tiltYDeg / 24f) * size.width * 0.42f
+    val shiftY = (tiltXDeg / 20f) * size.height * 0.28f
+    val peakAlpha = (if (isDark) 0.14f else 0.24f) * energy
+
+    drawRect(
+        brush = Brush.linearGradient(
+            0.0f to Color.Transparent,
+            0.44f to Color.White.copy(alpha = peakAlpha),
+            0.58f to Color.Transparent,
+            start = Offset(shiftX, -size.height * 0.12f + shiftY),
+            end = Offset(size.width + shiftX, size.height * 0.88f + shiftY),
+        ),
+    )
+}
+
+@Immutable
+private data class BookmarkCharmPalette(
+    val charmFill: Color,
+    val charmLine: Color,
+    val charmCenter: Color,
+    val jumpRing: Color,
+    val jumpRingShadow: Color,
+    val charmShadow: Color,
+    val sheenAlpha: Float,
+)
+
+@Stable
+private class BookmarkCharmPhysics(
+    private val scope: CoroutineScope,
+    private val haptics: AperireHaptics,
+    private val onImpulse: (Float) -> Unit,
+) {
+    val pullX = Animatable(0f)
+    val pullY = Animatable(0f)
+    val spinYDeg = Animatable(0f)
+    val grabScale = Animatable(1f)
+    private var tapDirection = 1f
+
+    fun onGrabDown() {
+        haptics.subtleTick()
+        scope.launch {
+            grabScale.animateTo(
+                targetValue = 1.12f,
+                animationSpec = MotionTokens.snappyToggle(),
+            )
+        }
+    }
+
+    fun snapDrag(dampedX: Float, dampedY: Float) {
+        scope.launch {
+            pullX.snapTo(dampedX)
+            pullY.snapTo(dampedY)
+        }
+    }
+
+    fun onTapFlick(flickDistancePx: Float, bounceYPx: Float) {
+        val dir = tapDirection
+        tapDirection = -tapDirection
+        haptics.click()
+        onImpulse(dir * 5.5f)
+
+        scope.launch {
+            grabScale.animateTo(1f, MotionTokens.bouncyInteractive())
+        }
+        scope.launch {
+            pullX.snapTo(dir * flickDistancePx)
+            pullX.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.28f, stiffness = 125f),
+            )
+        }
+        scope.launch {
+            pullY.snapTo(bounceYPx)
+            pullY.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+        scope.launch {
+            spinYDeg.animateTo(
+                targetValue = spinYDeg.value + dir * 360f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = 95f,
+                ),
+            )
+        }
+    }
+
+    fun onDragRelease(
+        velocityX: Float,
+        velocityY: Float,
+        crossedThreshold: Boolean,
+        spinSpeedThresholdPx: Float,
+    ) {
+        val speed = hypot(velocityX, velocityY)
+        val shouldSpin = crossedThreshold || speed > spinSpeedThresholdPx
+        if (shouldSpin) {
+            haptics.click()
+            val dir = when {
+                abs(velocityX) > 40f -> sign(velocityX)
+                abs(pullX.value) > 4f -> -sign(pullX.value)
+                else -> tapDirection
+            }
+            onImpulse(dir * 6.5f)
+            scope.launch {
+                spinYDeg.animateTo(
+                    targetValue = spinYDeg.value + dir * 360f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = 90f,
+                    ),
+                )
+            }
+        }
+
+        scope.launch {
+            grabScale.animateTo(1f, MotionTokens.bouncyInteractive())
+        }
+        scope.launch {
+            pullX.animateTo(
+                targetValue = 0f,
+                initialVelocity = velocityX.coerceIn(-2200f, 2200f) * 0.45f,
+                animationSpec = spring(dampingRatio = 0.26f, stiffness = 115f),
+            )
+        }
+        scope.launch {
+            pullY.animateTo(
+                targetValue = 0f,
+                initialVelocity = velocityY.coerceIn(-1800f, 1800f) * 0.35f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow,
+                ),
+            )
+        }
+    }
+
+    fun snapCoupledLag(lagX: Float, lagY: Float) {
+        scope.launch {
+            pullX.snapTo(lagX)
+            pullY.snapTo(lagY)
+        }
+    }
+
+    fun onBookCoupledKick(kickPx: Float) {
+        scope.launch {
+            pullX.animateTo(
+                targetValue = 0f,
+                initialVelocity = kickPx * 18f,
+                animationSpec = spring(dampingRatio = 0.28f, stiffness = 118f),
+            )
+        }
+    }
+
+    fun onBookCoupledRelease(bookVelocityX: Float, strongShake: Boolean) {
+        scope.launch {
+            pullX.animateTo(
+                targetValue = 0f,
+                initialVelocity = (-bookVelocityX).coerceIn(-1800f, 1800f) * 0.38f,
+                animationSpec = spring(dampingRatio = 0.25f, stiffness = 110f),
+            )
+        }
+        scope.launch {
+            pullY.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow,
+                ),
+            )
+        }
+        if (strongShake) {
+            val spinDir = if (abs(bookVelocityX) > 40f) -sign(bookVelocityX) else tapDirection
+            scope.launch {
+                spinYDeg.animateTo(
+                    targetValue = spinYDeg.value + spinDir * 360f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 90f),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MonographSilkRibbon(
+private fun rememberBookmarkCharmPalette(
+    isDark: Boolean,
+): BookmarkCharmPalette {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = MaterialTheme.accentColors
+    val amberPair = accents[ExpressiveAccent.Amber]
+    val coralPair = accents[ExpressiveAccent.Coral]
+    return if (isDark) {
+        val champagneGold = lerp(amberPair.container, Color.White, 0.42f)
+        BookmarkCharmPalette(
+            charmFill = lerp(champagneGold, coralPair.container, 0.14f),
+            charmLine = lerp(amberPair.onContainer, colorScheme.scrim, 0.16f).copy(alpha = 0.36f),
+            charmCenter = lerp(champagneGold, Color.White, 0.50f),
+            jumpRing = lerp(champagneGold, Color.White, 0.24f),
+            jumpRingShadow = colorScheme.scrim.copy(alpha = 0.48f),
+            charmShadow = colorScheme.scrim.copy(alpha = 0.42f),
+            sheenAlpha = 0.38f,
+        )
+    } else {
+        val softGold = lerp(amberPair.container, coralPair.container, 0.28f)
+        BookmarkCharmPalette(
+            charmFill = lerp(softGold, Color.White, 0.22f),
+            charmLine = lerp(amberPair.onContainer, coralPair.onContainer, 0.38f).copy(alpha = 0.38f),
+            charmCenter = lerp(amberPair.container, Color.White, 0.64f),
+            jumpRing = lerp(amberPair.onContainer, amberPair.container, 0.62f),
+            jumpRingShadow = colorScheme.scrim.copy(alpha = 0.18f),
+            charmShadow = colorScheme.scrim.copy(alpha = 0.18f),
+            sheenAlpha = 0.44f,
+        )
+    }
+}
+
+@Composable
+private fun MonographSilkRibbonCharm(
     ribbonColor: Color,
     shadowColor: Color,
+    isDark: Boolean,
+    physics: BookmarkCharmPhysics,
+    bookOffsetProvider: () -> Offset,
     swayDegProvider: () -> Float,
+    interactiveProvider: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = AperireHaptics.current
+    val density = LocalDensity.current
+    val palette = rememberBookmarkCharmPalette(isDark = isDark)
     val ribbonPath = remember { Path() }
-    Spacer(
-        modifier = modifier
-            .size(width = 16.dp, height = RIBBON_EXTRA_HEIGHT + 12.dp)
-            .graphicsLayer { rotationZ = swayDegProvider() }
-            .drawBehind {
-                val w = size.width
-                val h = size.height
-                val notchDepth = 6.dp.toPx()
-                ribbonPath.reset()
-                ribbonPath.moveTo(0f, 0f)
-                ribbonPath.lineTo(w, 0f)
-                ribbonPath.lineTo(w, h)
-                ribbonPath.lineTo(w * 0.5f, h - notchDepth)
-                ribbonPath.lineTo(0f, h)
-                ribbonPath.close()
+    val shadowPath = remember { Path() }
 
-                drawPath(path = ribbonPath, color = shadowColor.copy(alpha = shadowColor.alpha * 0.55f))
-                drawPath(
-                    path = ribbonPath,
-                    brush = Brush.horizontalGradient(
-                        0.0f to lerp(ribbonColor, Color.Black, 0.18f),
-                        0.42f to lerp(ribbonColor, Color.White, 0.12f),
-                        1.0f to lerp(ribbonColor, Color.Black, 0.12f),
-                    ),
+    val restLengthPx = with(density) { CHARM_RIBBON_REST_LENGTH.toPx() }
+    val anchorTopPx = with(density) { 10.dp.toPx() }
+    val maxPullDownPx = with(density) { CHARM_MAX_PULL_DOWN.toPx() }
+
+    fun resolveTipOffset(): Offset {
+        val swayRad = (swayDegProvider() * PI / 180.0).toFloat()
+        val passiveX = -sin(swayRad) * restLengthPx
+        val passiveY = (cos(swayRad) - 1f) * restLengthPx
+        return Offset(
+            x = passiveX + physics.pullX.value,
+            y = passiveY + physics.pullY.value,
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = CHARM_HIT_TARGET_SIZE, height = RIBBON_EXTRA_HEIGHT + 10.dp)
+            .bookmarkCharmGestures(
+                interactiveProvider = interactiveProvider,
+                physics = physics,
+                haptics = haptics,
+            )
+            .drawBehind {
+                val bookOffset = bookOffsetProvider()
+                val anchor = Offset(size.width * 0.5f + bookOffset.x, anchorTopPx + bookOffset.y)
+                val tipOffset = resolveTipOffset()
+                val ringPos = Offset(anchor.x + tipOffset.x, anchor.y + restLengthPx + tipOffset.y)
+                drawSilkRibbonAndRing(
+                    anchor = anchor,
+                    ringPos = ringPos,
+                    ribbonColor = ribbonColor,
+                    shadowColor = shadowColor,
+                    palette = palette,
+                    ribbonPath = ribbonPath,
+                    shadowPath = shadowPath,
                 )
             },
+    ) {
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(CHARM_HIT_TARGET_SIZE)
+                .graphicsLayer {
+                    val bookOffset = bookOffsetProvider()
+                    val tipOffset = resolveTipOffset()
+                    val ringY = anchorTopPx + bookOffset.y + restLengthPx + tipOffset.y
+                    val dx = tipOffset.x
+                    val dy = (restLengthPx + tipOffset.y).coerceAtLeast(6.dp.toPx())
+                    val ribbonAngleDeg = (-atan2(dx, dy) * 180.0 / PI).toFloat()
+
+                    transformOrigin = TransformOrigin(0.5f, 0.06f)
+                    translationX = bookOffset.x + tipOffset.x
+                    translationY = ringY + 1.2.dp.toPx()
+                    rotationZ = ribbonAngleDeg * 1.12f
+                    scaleX = physics.grabScale.value
+                    scaleY = physics.grabScale.value
+                },
+        ) {
+            MonographFlowerCharmBody(
+                palette = palette,
+                spinYDegProvider = { physics.spinYDeg.value },
+                swayDegProvider = {
+                    val tipOffset = resolveTipOffset()
+                    (-atan2(tipOffset.x, (restLengthPx + tipOffset.y).coerceAtLeast(6f)) * 180.0 / PI).toFloat()
+                },
+                liftRatioProvider = {
+                    (hypot(physics.pullX.value, physics.pullY.value.coerceAtLeast(0f)) / maxPullDownPx)
+                        .coerceIn(0f, 1f)
+                },
+                modifier = Modifier
+                    .padding(top = 1.5.dp)
+                    .size(CHARM_FLOWER_SIZE),
+            )
+        }
+    }
+}
+
+private fun Modifier.bookmarkCharmGestures(
+    interactiveProvider: () -> Boolean,
+    physics: BookmarkCharmPhysics,
+    haptics: AperireHaptics,
+): Modifier = pointerInput(interactiveProvider, physics) {
+    val maxPullXPx = CHARM_MAX_PULL_X.toPx()
+    val maxPullDownPx = CHARM_MAX_PULL_DOWN.toPx()
+    val maxPullUpPx = 6.dp.toPx()
+    val thresholdPx = CHARM_HAPTIC_THRESHOLD.toPx()
+    val tapFlickPx = 16.dp.toPx()
+    val tapBounceYPx = 4.5.dp.toPx()
+    val spinSpeedThresholdPx = 520.dp.toPx()
+
+    awaitEachGesture {
+        if (!interactiveProvider()) return@awaitEachGesture
+        val down = awaitFirstDown(requireUnconsumed = false)
+        physics.onGrabDown()
+
+        val velocityTracker = VelocityTracker()
+        velocityTracker.addPosition(down.uptimeMillis, down.position)
+        var rawDelta = Offset.Zero
+        var dragging = false
+        var crossedThreshold = false
+        val touchSlop = viewConfiguration.touchSlop
+
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (change == null || !change.pressed) break
+
+            val delta = change.positionChange()
+            rawDelta += delta
+            if (!dragging && rawDelta.getDistance() > touchSlop) {
+                dragging = true
+            }
+            if (dragging) {
+                change.consume()
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                val dampedX = saturateDrag(rawDelta.x, maxPullXPx)
+                val dampedY = if (rawDelta.y >= 0f) {
+                    saturateDrag(rawDelta.y, maxPullDownPx)
+                } else {
+                    -saturateDrag(-rawDelta.y, maxPullUpPx)
+                }
+                if (!crossedThreshold && hypot(dampedX, dampedY) >= thresholdPx) {
+                    crossedThreshold = true
+                    haptics.threshold()
+                }
+                physics.snapDrag(dampedX, dampedY)
+            }
+        }
+
+        if (dragging) {
+            val velocity = velocityTracker.calculateVelocity()
+            physics.onDragRelease(
+                velocityX = velocity.x,
+                velocityY = velocity.y,
+                crossedThreshold = crossedThreshold,
+                spinSpeedThresholdPx = spinSpeedThresholdPx,
+            )
+        } else {
+            physics.onTapFlick(
+                flickDistancePx = tapFlickPx,
+                bounceYPx = tapBounceYPx,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonographFlowerCharmBody(
+    palette: BookmarkCharmPalette,
+    spinYDegProvider: () -> Float,
+    swayDegProvider: () -> Float,
+    liftRatioProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val petalsPainter = painterResource(DesignSystemR.drawable.ic_aperire_flower_petals)
+    val stamenPainter = painterResource(DesignSystemR.drawable.ic_aperire_flower_stamen)
+    val inkPainter = painterResource(DesignSystemR.drawable.ic_aperire_flower_ink)
+    val silhouettePainter = painterResource(R.drawable.ic_aperire_flower_silhouette)
+
+    Box(modifier = modifier) {
+        Image(
+            painter = silhouettePainter,
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(palette.charmShadow),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val lift = liftRatioProvider()
+                    cameraDistance = 10f * density
+                    rotationY = spinYDegProvider()
+                    translationX = (1.1f + lift * 2.2f).dp.toPx()
+                    translationY = (1.9f + lift * 3.4f).dp.toPx()
+                    alpha = (1f - lift * 0.35f).coerceIn(0.45f, 1f)
+                },
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    cameraDistance = 10f * density
+                    rotationY = spinYDegProvider()
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    val phase = ((swayDegProvider() + spinYDegProvider()) / 45f)
+                    val sheenOffset = sin(phase) * size.width * 0.32f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            0.0f to Color.Transparent,
+                            0.42f to Color.White.copy(alpha = palette.sheenAlpha),
+                            0.58f to Color.Transparent,
+                            start = Offset(sheenOffset, -size.height * 0.1f),
+                            end = Offset(size.width + sheenOffset, size.height * 0.9f),
+                        ),
+                        blendMode = BlendMode.SrcAtop,
+                    )
+                },
+        ) {
+            Image(
+                painter = petalsPainter,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(palette.charmFill),
+                modifier = Modifier.fillMaxSize(),
+            )
+            Image(
+                painter = stamenPainter,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(palette.charmCenter),
+                modifier = Modifier.fillMaxSize(),
+            )
+            Image(
+                painter = inkPainter,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(palette.charmLine),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawSilkRibbonAndRing(
+    anchor: Offset,
+    ringPos: Offset,
+    ribbonColor: Color,
+    shadowColor: Color,
+    palette: BookmarkCharmPalette,
+    ribbonPath: Path,
+    shadowPath: Path,
+) {
+    val dx = ringPos.x - anchor.x
+    val dy = (ringPos.y - anchor.y).coerceAtLeast(6.dp.toPx())
+    val len = hypot(dx, dy).coerceAtLeast(1f)
+    val nx = -dy / len
+    val ny = dx / len
+    val halfTop = 4.6.dp.toPx()
+    val halfTip = 2.6.dp.toPx()
+    val midX = (anchor.x + ringPos.x) * 0.5f - dx * 0.08f
+    val midY = (anchor.y + ringPos.y) * 0.5f
+    val shadowShift = Offset(1.2.dp.toPx(), 1.8.dp.toPx())
+
+    ribbonPath.reset()
+    ribbonPath.moveTo(anchor.x - halfTop, anchor.y)
+    ribbonPath.quadraticTo(midX - halfTop * 0.8f, midY, ringPos.x + nx * halfTip, ringPos.y + ny * halfTip)
+    ribbonPath.lineTo(ringPos.x - nx * halfTip, ringPos.y - ny * halfTip)
+    ribbonPath.quadraticTo(midX + halfTop * 0.8f, midY, anchor.x + halfTop, anchor.y)
+    ribbonPath.close()
+
+    shadowPath.reset()
+    shadowPath.moveTo(anchor.x - halfTop + shadowShift.x, anchor.y + shadowShift.y)
+    shadowPath.quadraticTo(
+        midX - halfTop * 0.8f + shadowShift.x,
+        midY + shadowShift.y,
+        ringPos.x + nx * halfTip + shadowShift.x,
+        ringPos.y + ny * halfTip + shadowShift.y,
     )
+    shadowPath.lineTo(ringPos.x - nx * halfTip + shadowShift.x, ringPos.y - ny * halfTip + shadowShift.y)
+    shadowPath.quadraticTo(
+        midX + halfTop * 0.8f + shadowShift.x,
+        midY + shadowShift.y,
+        anchor.x + halfTop + shadowShift.x,
+        anchor.y + shadowShift.y,
+    )
+    shadowPath.close()
+
+    drawPath(path = shadowPath, color = shadowColor.copy(alpha = shadowColor.alpha * 0.50f))
+    drawPath(
+        path = ribbonPath,
+        brush = Brush.horizontalGradient(
+            0.0f to lerp(ribbonColor, Color.Black, 0.16f),
+            0.44f to lerp(ribbonColor, Color.White, 0.14f),
+            1.0f to lerp(ribbonColor, Color.Black, 0.14f),
+            startX = minOf(anchor.x, ringPos.x) - halfTop,
+            endX = maxOf(anchor.x, ringPos.x) + halfTop,
+        ),
+    )
+    drawPath(
+        path = ribbonPath,
+        brush = Brush.verticalGradient(
+            0.0f to shadowColor.copy(alpha = shadowColor.alpha * 0.85f),
+            1.0f to Color.Transparent,
+            startY = anchor.y,
+            endY = anchor.y + 4.dp.toPx(),
+        ),
+    )
+
+    val ringRadius = 2.0.dp.toPx()
+    val ringCenter = Offset(ringPos.x, ringPos.y + 0.8.dp.toPx())
+    drawCircle(
+        color = palette.jumpRingShadow,
+        radius = ringRadius,
+        center = ringCenter + Offset(0.5.dp.toPx(), 1.0.dp.toPx()),
+        style = Stroke(width = 1.0.dp.toPx()),
+    )
+    drawCircle(
+        color = palette.jumpRing,
+        radius = ringRadius,
+        center = ringCenter,
+        style = Stroke(width = 1.0.dp.toPx()),
+    )
+}
+
+private fun saturateDrag(rawDistance: Float, maxLimit: Float): Float {
+    val magnitude = abs(rawDistance)
+    if (magnitude <= 0.001f) return 0f
+    return sign(rawDistance) * maxLimit * (1f - exp(-magnitude / maxLimit))
 }
 
 @Composable
@@ -1138,6 +1992,62 @@ private fun sampleRibbonSway(progress: Float): Float {
     val idx = progress.toInt().coerceIn(0, MONOGRAPH_KEYFRAMES.lastIndex - 1)
     val t = (progress - idx).coerceIn(0f, 1f)
     return lerp(MONOGRAPH_KEYFRAMES[idx].ribbonSwayDeg, MONOGRAPH_KEYFRAMES[idx + 1].ribbonSwayDeg, t)
+}
+
+@Preview(name = "Monograph Ribbon Charm - Light & Dark", showBackground = true, widthDp = 380, heightDp = 620)
+@Composable
+private fun MonographRibbonCharmPreview() {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.padding(16.dp),
+    ) {
+        AperireTheme(
+            appearanceSettings = AppearanceSettings(darkMode = DarkModePreference.Light),
+        ) {
+            Surface(color = MaterialTheme.colorScheme.canvasContainer, shape = RoundedCornerShape(16.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Box(modifier = Modifier.size(width = MONOGRAPH_BASE_WIDTH, height = MONOGRAPH_BASE_HEIGHT + RIBBON_EXTRA_HEIGHT)) {
+                        PhysicalMonographBook(
+                            skeuomorphic = true,
+                            ribbonSwayProvider = { 4.5f },
+                        )
+                    }
+                    Box(modifier = Modifier.size(width = MONOGRAPH_BASE_WIDTH, height = MONOGRAPH_BASE_HEIGHT + RIBBON_EXTRA_HEIGHT)) {
+                        PhysicalMonographBook(
+                            skeuomorphic = false,
+                            ribbonSwayProvider = { -2.0f },
+                        )
+                    }
+                }
+            }
+        }
+        AperireTheme(
+            appearanceSettings = AppearanceSettings(darkMode = DarkModePreference.Dark),
+        ) {
+            Surface(color = MaterialTheme.colorScheme.canvasContainer, shape = RoundedCornerShape(16.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Box(modifier = Modifier.size(width = MONOGRAPH_BASE_WIDTH, height = MONOGRAPH_BASE_HEIGHT + RIBBON_EXTRA_HEIGHT)) {
+                        PhysicalMonographBook(
+                            skeuomorphic = true,
+                            ribbonSwayProvider = { 4.5f },
+                        )
+                    }
+                    Box(modifier = Modifier.size(width = MONOGRAPH_BASE_WIDTH, height = MONOGRAPH_BASE_HEIGHT + RIBBON_EXTRA_HEIGHT)) {
+                        PhysicalMonographBook(
+                            skeuomorphic = false,
+                            ribbonSwayProvider = { -2.0f },
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 // endregion
