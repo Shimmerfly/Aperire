@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FloatingActionButton
@@ -225,10 +226,17 @@ fun TocPane(
     Box(modifier = modifier) {
         LazyColumn(
             state = navigationState.listState,
-            overscrollEffect = listOverscrollEffect,
+            overscrollEffect = if (isolateNestedScroll) null else listOverscrollEffect,
             contentPadding = contentPadding,
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (isolateNestedScroll && listOverscrollEffect != null) {
+                        Modifier.overscroll(listOverscrollEffect)
+                    } else {
+                        Modifier
+                    }
+                )
                 .nestedScroll(listNestedScrollConnection)
         ) {
             items(flatItems, key = { it.node.id }) { item ->

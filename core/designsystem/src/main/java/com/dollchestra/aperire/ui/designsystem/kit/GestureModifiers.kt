@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 
 private const val SCROLL_GUARD_PREWARM_WINDOW_MS = 32L
 private const val CARD_PRESS_GUARD_MS = 32L
-const val CARD_LONG_PRESS_HOLD_MS = 228L
+private const val CARD_LONG_PRESS_HOLD_MS = 228L
 
 // 下压蓄力曲线与 CARD_LONG_PRESS_HOLD_MS 严格等长，后段保持下沉速度直至触底瞬间触发选中并弹起。
 private val CardLongPressHoldSpec = tween<Float>(
@@ -76,7 +76,6 @@ fun Modifier.selectableCardGesture(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    onPressedChange: ((Boolean) -> Unit)? = null,
     pressedScale: Float = 1f,
     useLongPressCharge: Boolean = false,
 ): Modifier = this
@@ -96,7 +95,6 @@ fun Modifier.selectableCardGesture(
     .then(
         SelectableCardGestureElement(
             interactionSource = interactionSource,
-            onPressedChange = onPressedChange,
             onClick = onClick,
             onLongClick = onLongClick,
             pressedScale = pressedScale,
@@ -106,7 +104,6 @@ fun Modifier.selectableCardGesture(
 
 private class SelectableCardGestureElement(
     private val interactionSource: MutableInteractionSource,
-    private val onPressedChange: ((Boolean) -> Unit)?,
     private val onClick: () -> Unit,
     private val onLongClick: (() -> Unit)?,
     private val pressedScale: Float,
@@ -115,7 +112,6 @@ private class SelectableCardGestureElement(
 
     override fun create(): SelectableCardGestureNode = SelectableCardGestureNode(
         interactionSource = interactionSource,
-        onPressedChange = onPressedChange,
         onClick = onClick,
         onLongClick = onLongClick,
         pressedScale = pressedScale,
@@ -125,7 +121,6 @@ private class SelectableCardGestureElement(
     override fun update(node: SelectableCardGestureNode) {
         node.updateState(
             interactionSource = interactionSource,
-            onPressedChange = onPressedChange,
             onClick = onClick,
             onLongClick = onLongClick,
             pressedScale = pressedScale,
@@ -143,7 +138,6 @@ private class SelectableCardGestureElement(
         if (this === other) return true
         if (other !is SelectableCardGestureElement) return false
         return interactionSource === other.interactionSource &&
-            onPressedChange === other.onPressedChange &&
             onClick === other.onClick &&
             onLongClick === other.onLongClick &&
             pressedScale == other.pressedScale &&
@@ -152,7 +146,6 @@ private class SelectableCardGestureElement(
 
     override fun hashCode(): Int {
         var result = System.identityHashCode(interactionSource)
-        result = 31 * result + System.identityHashCode(onPressedChange)
         result = 31 * result + System.identityHashCode(onClick)
         result = 31 * result + System.identityHashCode(onLongClick)
         result = 31 * result + pressedScale.hashCode()
@@ -163,7 +156,6 @@ private class SelectableCardGestureElement(
 
 private class SelectableCardGestureNode(
     private var interactionSource: MutableInteractionSource,
-    private var onPressedChange: ((Boolean) -> Unit)?,
     private var onClick: () -> Unit,
     private var onLongClick: (() -> Unit)?,
     private var pressedScale: Float,
@@ -172,11 +164,11 @@ private class SelectableCardGestureNode(
 
     private var activePress: PressInteraction.Press? = null
     private var scaleAnimatable: Animatable<Float, AnimationVector1D>? = null
+    private var isScaleLayerActive = false
     private var scaleJob: Job? = null
 
     fun updateState(
         interactionSource: MutableInteractionSource,
-        onPressedChange: ((Boolean) -> Unit)?,
         onClick: () -> Unit,
         onLongClick: (() -> Unit)?,
         pressedScale: Float,
@@ -186,7 +178,6 @@ private class SelectableCardGestureNode(
             releaseActivePress(cancelled = true)
         }
         this.interactionSource = interactionSource
-        this.onPressedChange = onPressedChange
         this.onClick = onClick
         this.onLongClick = onLongClick
         this.pressedScale = pressedScale
@@ -194,10 +185,10 @@ private class SelectableCardGestureNode(
     }
 
     override fun onDetach() {
-        releaseActivePress(cancelled = true)
+        releaseActivePress(cancelled = true, animate = false)
         scaleJob?.cancel()
         scaleJob = null
-        scaleAnimatable = null
+        isScaleLayerActive = false
         super.onDetach()
     }
 
@@ -208,7 +199,7 @@ private class SelectableCardGestureNode(
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             val anim = scaleAnimatable
-            if (anim == null) {
+            if (!isScaleLayerActive || anim == null) {
                 placeable.place(0, 0)
             } else {
                 placeable.placeWithLayer(0, 0) {
@@ -222,10 +213,11 @@ private class SelectableCardGestureNode(
 
     private fun animatePressScale(pressed: Boolean) {
         if (!isAttached) return
-        if (pressed && pressedScale == 1f && scaleAnimatable == null) return
-        if (!pressed && scaleAnimatable == null) return
-        val anim = scaleAnimatable ?: Animatable(1f).also {
-            scaleAnimatable = it
+        if (pressed && pressedScale == 1f && !isScaleLayerActive) return
+        if (!pressed && !isScaleLayerActive) return
+        val anim = scaleAnimatable ?: Animatable(1f).also { scaleAnimatable = it }
+        if (!isScaleLayerActive) {
+            isScaleLayerActive = true
             invalidatePlacement()
         }
         val target = if (pressed) pressedScale else 1f
@@ -237,8 +229,8 @@ private class SelectableCardGestureNode(
         scaleJob?.cancel()
         scaleJob = coroutineScope.launch {
             anim.animateTo(targetValue = target, animationSpec = spec)
-            if (activePress == null && scaleAnimatable === anim) {
-                scaleAnimatable = null
+            if (activePress == null && isScaleLayerActive) {
+                isScaleLayerActive = false
                 invalidatePlacement()
             }
         }
@@ -248,18 +240,18 @@ private class SelectableCardGestureNode(
         val press = PressInteraction.Press(down.position)
         activePress = press
         interactionSource.tryEmit(press)
-        onPressedChange?.invoke(true)
         animatePressScale(pressed = true)
     }
 
-    private fun releaseActivePress(cancelled: Boolean) {
+    private fun releaseActivePress(cancelled: Boolean, animate: Boolean = true) {
         val press = activePress ?: return
         activePress = null
         interactionSource.tryEmit(
             if (cancelled) PressInteraction.Cancel(press) else PressInteraction.Release(press)
         )
-        onPressedChange?.invoke(false)
-        animatePressScale(pressed = false)
+        if (animate) {
+            animatePressScale(pressed = false)
+        }
     }
 
     private fun dispatchClick() {
@@ -270,8 +262,8 @@ private class SelectableCardGestureNode(
     init {
         delegate(
             SuspendingPointerInputModifierNode {
-                val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
                 awaitEachGesture {
+                    val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
                     val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Main)
                     // 消费初始按下隔离父子卡片（如分组卡与内嵌画廊封面）；滚动容器以 requireUnconsumed=false 仍可接管拖拽。
                     down.consume()
@@ -298,8 +290,7 @@ private class SelectableCardGestureNode(
 
                         startPress(down)
 
-                        val longClickHandler = onLongClick
-                        if (longClickHandler == null) {
+                        if (onLongClick == null) {
                             val outcome = awaitCardPointerTermination(down.id, downPos, touchSlopSq, consumeUp = true)
                             releaseActivePress(cancelled = outcome != CardGestureOutcome.Lifted)
                             if (outcome == CardGestureOutcome.Lifted) {
@@ -320,10 +311,17 @@ private class SelectableCardGestureNode(
                                 releaseActivePress(cancelled = true)
                             }
                             null -> {
-                                // 命中长按立刻释放按压并弹起确认，无需等待手指离开屏幕。
-                                releaseActivePress(cancelled = false)
-                                longClickHandler()
-                                consumeUntilAllPointersUp()
+                                val stillActive = currentEvent.changes.any {
+                                    it.id == down.id && it.pressed
+                                }
+                                val latestLongClick = onLongClick
+                                if (stillActive && latestLongClick != null) {
+                                    releaseActivePress(cancelled = false)
+                                    latestLongClick()
+                                    consumeUntilAllPointersUp()
+                                } else {
+                                    releaseActivePress(cancelled = true)
+                                }
                             }
                         }
                     } finally {
@@ -432,8 +430,8 @@ private class PressDownPrewarmNode(
     init {
         delegate(
             SuspendingPointerInputModifierNode {
-                val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
                 awaitEachGesture {
+                    val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     if (down.isConsumed) return@awaitEachGesture
                     if (!guardScroll) {
@@ -470,7 +468,7 @@ private suspend fun AwaitPointerEventScope.awaitScrollGuardOutcome(
             return ScrollGuardOutcome.Lifted
         }
         val movedBeyondSlop = (pointer.position - downPos).getDistanceSquared() > touchSlopSq
-        if (pointer.isConsumed || movedBeyondSlop) {
+        if (pointer.isConsumed || movedBeyondSlop || event.changes.count { it.pressed } > 1) {
             return ScrollGuardOutcome.Scrolled
         }
     }

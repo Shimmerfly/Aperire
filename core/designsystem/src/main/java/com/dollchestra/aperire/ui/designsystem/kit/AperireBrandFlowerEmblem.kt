@@ -1,11 +1,11 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
@@ -38,24 +38,18 @@ fun AperireBrandFlowerEmblem(
     val inkTint = lerp(brandPair.onContainer, colorScheme.primary, 0.35f)
         .copy(alpha = if (isDark) 0.88f else 0.90f)
 
-    Box(modifier = modifier) {
-        Image(
-            painter = painterResource(R.drawable.ic_aperire_flower_petals),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(petalTint),
-            modifier = Modifier.fillMaxSize(),
-        )
-        Image(
-            painter = painterResource(R.drawable.ic_aperire_flower_stamen),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(stamenTint),
-            modifier = Modifier.fillMaxSize(),
-        )
-        Image(
-            painter = painterResource(R.drawable.ic_aperire_flower_ink),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(inkTint),
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    val petalsPainter = painterResource(R.drawable.ic_aperire_flower_petals)
+    val stamenPainter = painterResource(R.drawable.ic_aperire_flower_stamen)
+    val inkPainter = painterResource(R.drawable.ic_aperire_flower_ink)
+    val petalFilter = remember(petalTint) { ColorFilter.tint(petalTint) }
+    val stamenFilter = remember(stamenTint) { ColorFilter.tint(stamenTint) }
+    val inkFilter = remember(inkTint) { ColorFilter.tint(inkTint) }
+
+    Spacer(
+        modifier = modifier.drawBehind {
+            with(petalsPainter) { draw(size = size, colorFilter = petalFilter) }
+            with(stamenPainter) { draw(size = size, colorFilter = stamenFilter) }
+            with(inkPainter) { draw(size = size, colorFilter = inkFilter) }
+        }
+    )
 }

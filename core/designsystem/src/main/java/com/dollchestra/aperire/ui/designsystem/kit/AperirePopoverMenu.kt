@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,12 +26,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +42,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -76,7 +78,8 @@ private val PopoverExitSpring = spring<Float>(
     stiffness = 700f
 )
 
-private val LocalPopoverInteractive = compositionLocalOf { true }
+private val AlwaysInteractive: () -> Boolean = { true }
+private val LocalPopoverInteractive = staticCompositionLocalOf { AlwaysInteractive }
 
 enum class AperireMenuItemVariant {
     Default,
@@ -122,22 +125,20 @@ fun AperirePopoverMenu(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
-    var isMounted by remember { mutableStateOf(expanded) }
-    var hasAnimatedEntrance by remember { mutableStateOf(inspectionMode && expanded) }
+    var isMounted by remember { mutableStateOf(inspectionMode && expanded) }
     val progressAnim = remember { Animatable(if (inspectionMode && expanded) 1f else 0f) }
 
     LaunchedEffect(expanded) {
         if (expanded) {
-            val needsFirstFrame = !isMounted || !hasAnimatedEntrance
+            val needsFirstFrame = !isMounted
             isMounted = true
-            hasAnimatedEntrance = true
             // 仅在全新挂载 PopupWindow 时等待首帧完成布局，避免开场动效在窗口上屏前被吞掉。
             if (needsFirstFrame) {
                 withFrameNanos {}
             }
             progressAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = MotionTokens.bouncyInteractive()
+                animationSpec = MotionTokens.BouncyInteractiveFloat
             )
         } else if (isMounted) {
             progressAnim.animateTo(
@@ -150,6 +151,8 @@ fun AperirePopoverMenu(
 
     if (!expanded && !isMounted) return
 
+    val latestExpanded by rememberUpdatedState(expanded)
+    val interactiveProvider = remember { { latestExpanded } }
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val shadowLevel = AperireShadowLevel.Panel
     val positionProvider = remember(direction, alignment, gap, density) {
@@ -209,7 +212,7 @@ fun AperirePopoverMenu(
                 }
                 .padding(shadowLevel.bleedInsets)
         ) {
-            CompositionLocalProvider(LocalPopoverInteractive provides expanded) {
+            CompositionLocalProvider(LocalPopoverInteractive provides interactiveProvider) {
                 Surface(
                     shape = ExpressiveShapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -293,7 +296,7 @@ fun AperireMenuItem(
     enabled: Boolean = true
 ) {
     val haptics = AperireHaptics.current
-    val interactive = LocalPopoverInteractive.current
+    val isInteractive = LocalPopoverInteractive.current
     val containerColor = if (selected) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent
     val contentColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = DisabledContentAlpha)
@@ -311,7 +314,9 @@ fun AperireMenuItem(
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clip(ExpressiveShapes.medium)
             .background(containerColor)
-            .clickable(enabled = enabled && interactive) {
+            .semantics { semanticsSelected = selected }
+            .clickable(enabled = enabled, role = Role.Button) {
+                if (!isInteractive()) return@clickable
                 haptics.click()
                 onClick()
             }
@@ -345,27 +350,25 @@ fun AperireMenuAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
-    trailingContent: (@Composable () -> Unit)? = null,
-    tint: Color = MaterialTheme.colorScheme.primary,
-    enabled: Boolean = true
 ) {
     val haptics = AperireHaptics.current
-    val interactive = LocalPopoverInteractive.current
-    val contentColor = if (enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha = DisabledContentAlpha)
+    val isInteractive = LocalPopoverInteractive.current
+    val contentColor = MaterialTheme.colorScheme.primary
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
-            .height(PopoverActionHeight)
+            .heightIn(min = PopoverActionHeight)
             .padding(horizontal = 6.dp)
             .clip(ExpressiveShapes.small)
-            .clickable(enabled = enabled && interactive) {
+            .clickable(role = Role.Button) {
+                if (!isInteractive()) return@clickable
                 haptics.click()
                 onClick()
             }
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         if (leadingIcon != null) {
             CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -382,10 +385,6 @@ fun AperireMenuAction(
             color = contentColor,
             modifier = Modifier.weight(1f)
         )
-
-        if (trailingContent != null) {
-            trailingContent()
-        }
     }
 }
 
@@ -397,9 +396,9 @@ private class AperireAnchorPositionProvider(
     private val bleedTopPx: Int,
     private val bleedBottomPx: Int
 ) : PopupPositionProvider {
-    @Volatile
-    var resolvedPlacement: ResolvedPopoverPlacement =
+    var resolvedPlacement by mutableStateOf(
         if (direction == PopoverDirection.Above) ResolvedPopoverPlacement.Above else ResolvedPopoverPlacement.Below
+    )
         private set
 
     override fun calculatePosition(
@@ -454,7 +453,9 @@ private class AperireAnchorPositionProvider(
             }
         }
 
-        resolvedPlacement = placement
+        if (resolvedPlacement != placement) {
+            resolvedPlacement = placement
+        }
 
         val desiredCardY = when (placement) {
             ResolvedPopoverPlacement.Above -> anchorBounds.top - cardHeight - gapPx

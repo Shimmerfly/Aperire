@@ -25,13 +25,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,6 +39,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -47,14 +50,15 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -192,11 +196,10 @@ private class FastScrollerController {
     var isDragging by mutableStateOf(false)
     var dragFraction by mutableFloatStateOf(0f)
     var frozenHitAnchorY by mutableIntStateOf(0)
-    var lastPlacedHitAnchorY: Int = 0
     var containerSize by mutableStateOf(IntSize.Zero)
-    var cachedBubbleLabel by mutableStateOf("")
-    var lastBucketLabel by mutableStateOf<String?>(null)
-    var lastHapticTimeMs by mutableLongStateOf(0L)
+    var cachedBubbleLabel: String = ""
+    private var lastBucketLabel: String? = null
+    private var lastHapticTimeMs: Long = 0L
 
     fun startDrag(startFraction: Float, hitAnchorY: Int) {
         frozenHitAnchorY = hitAnchorY
@@ -247,36 +250,38 @@ private class FastScrollerController {
 }
 
 @Stable
-private data class FastScrollerMotionProgress(
-    val visibility: Float,
-    val drag: Float,
-    val bubble: Float,
+private class FastScrollerMotionStates(
+    val visibility: State<Float>,
+    val drag: State<Float>,
+    val bubble: State<Float>,
 )
 
 @Composable
-private fun rememberFastScrollerMotionProgress(
+private fun rememberFastScrollerMotionStates(
     canShow: Boolean,
     isVisible: Boolean,
     isDragging: Boolean,
     hasActiveLabel: Boolean,
-): FastScrollerMotionProgress {
-    val visibility by animateFloatAsState(
+): FastScrollerMotionStates {
+    val visibility = animateFloatAsState(
         targetValue = if (isVisible && canShow) 1f else 0f,
         animationSpec = MotionTokens.SnappyNoBounceFloat,
         label = "fast_scroller_visibility",
     )
-    val drag by animateFloatAsState(
+    val drag = animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
         animationSpec = if (isDragging) MotionTokens.BouncyInteractiveFloat else MotionTokens.SnappyNoBounceFloat,
         label = "fast_scroller_drag_morph",
     )
     val showBubble = isDragging && hasActiveLabel
-    val bubble by animateFloatAsState(
+    val bubble = animateFloatAsState(
         targetValue = if (showBubble) 1f else 0f,
         animationSpec = if (showBubble) MotionTokens.BouncyInteractiveFloat else MotionTokens.SnappyNoBounceFloat,
         label = "fast_scroller_bubble",
     )
-    return FastScrollerMotionProgress(visibility = visibility, drag = drag, bubble = bubble)
+    return remember(visibility, drag, bubble) {
+        FastScrollerMotionStates(visibility = visibility, drag = drag, bubble = bubble)
+    }
 }
 
 /**
@@ -299,6 +304,7 @@ fun AperireFastScrollerOverlay(
     val controller = remember { FastScrollerController() }
     val currentState by rememberUpdatedState(state)
     val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
+    val currentHaptics by rememberUpdatedState(haptics)
     val canShow = enabled && state.canShow
 
     FastScrollerLifecycleEffects(
@@ -308,23 +314,34 @@ fun AperireFastScrollerOverlay(
         onDraggingChange = { currentOnDraggingChange(it) },
     )
 
-    val rawLabel = resolveActiveBubbleLabel(
+    val rawLabelState = rememberActiveBubbleLabelState(
         state = state,
         controller = controller,
         canShow = canShow,
         labelForIndex = labelForIndex,
     )
+    val rawLabel = rawLabelState.value
+    if (!rawLabel.isNullOrBlank()) {
+        controller.cachedBubbleLabel = rawLabel
+    }
     val displayBubbleLabel = rawLabel ?: controller.cachedBubbleLabel
-    val motion = rememberFastScrollerMotionProgress(
+    val motion = rememberFastScrollerMotionStates(
         canShow = canShow,
         isVisible = controller.isVisible,
         isDragging = controller.isDragging,
         hasActiveLabel = !rawLabel.isNullOrBlank(),
     )
+    val isOverlayMounted by remember(controller, canShow, motion) {
+        derivedStateOf { controller.isInteractive(canShow, motion.visibility.value) }
+    }
+    val isBubbleMounted by remember(motion) {
+        derivedStateOf { motion.bubble.value > VISIBILITY_EPSILON }
+    }
 
     val trackTopPx = with(density) { (trackPadding.calculateTopPadding() + TrackVerticalInset).toPx() }
     val trackBottomInsetPx = with(density) { (trackPadding.calculateBottomPadding() + TrackVerticalInset).toPx() }
     val activeThumbHeightPx = with(density) { ActiveThumbHeight.toPx() }
+    val halfHitPx = with(density) { (ActiveThumbHeight * 0.5f + ThumbHitVerticalSlop).toPx() }
 
     val currentTrackTopPx by rememberUpdatedState(trackTopPx)
     val currentTrackBottomInsetPx by rememberUpdatedState(trackBottomInsetPx)
@@ -349,13 +366,12 @@ fun AperireFastScrollerOverlay(
                 }
             }
     ) {
-        if (!controller.isInteractive(canShow, motion.visibility)) return@Box
+        if (!isOverlayMounted) return@Box
 
         FastScrollerHitAnchor(
             excludeSystemGesture = controller.isVisible || controller.isDragging,
             isDragging = controller.isDragging,
             frozenHitAnchorY = controller.frozenHitAnchorY,
-            onPlacedHitAnchorY = { controller.lastPlacedHitAnchorY = it },
             containerHeightPxProvider = { controller.containerSize.height.toFloat() },
             trackTopPxProvider = { currentTrackTopPx },
             trackBottomInsetPxProvider = { currentTrackBottomInsetPx },
@@ -363,10 +379,11 @@ fun AperireFastScrollerOverlay(
             thumbHeightPx = activeThumbHeightPx,
             thumbCenterYPxProvider = thumbCenterYPxProvider,
             onDragStart = { startFraction ->
+                val anchorY = (thumbCenterYPxProvider() - halfHitPx).roundToInt().coerceAtLeast(0)
                 currentState.beginDragSession(startFraction)
-                controller.startDrag(startFraction = startFraction, hitAnchorY = controller.lastPlacedHitAnchorY)
+                controller.startDrag(startFraction = startFraction, hitAnchorY = anchorY)
                 currentOnDraggingChange(true)
-                haptics.click()
+                currentHaptics.click()
             },
             onDragFractionChange = { controller.dragFraction = it },
             onDragEnd = {
@@ -378,19 +395,21 @@ fun AperireFastScrollerOverlay(
         )
 
         FastScrollerThumb(
-            visibilityProgress = motion.visibility,
-            dragProgress = motion.drag,
+            visibilityProvider = { motion.visibility.value },
+            dragProvider = { motion.drag.value },
             isDark = isDark,
             thumbCenterYPxProvider = thumbCenterYPxProvider,
         )
 
-        if (motion.bubble > VISIBILITY_EPSILON && displayBubbleLabel.isNotEmpty()) {
+        if (isBubbleMounted && displayBubbleLabel.isNotEmpty()) {
             FastScrollerBubble(
                 label = displayBubbleLabel,
-                bubbleProgress = motion.bubble,
+                bubbleProgressProvider = { motion.bubble.value },
                 isDark = isDark,
                 trackTopPx = trackTopPx,
-                trackBottomPx = (controller.containerSize.height - trackBottomInsetPx).coerceAtLeast(trackTopPx),
+                trackBottomPxProvider = {
+                    (controller.containerSize.height - currentTrackBottomInsetPx).coerceAtLeast(currentTrackTopPx)
+                },
                 thumbCenterYPxProvider = thumbCenterYPxProvider,
             )
         }
@@ -410,19 +429,13 @@ private fun FastScrollerLifecycleEffects(
 ) {
     val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
 
-    LaunchedEffect(canShow, controller) {
+    LaunchedEffect(canShow, state, controller) {
         if (!canShow) {
             controller.isVisible = false
             state.endDragSession()
             if (controller.endDrag()) {
                 currentOnDraggingChange(false)
             }
-        }
-    }
-
-    LaunchedEffect(canShow, state, controller) {
-        if (!canShow) {
-            controller.isVisible = false
             return@LaunchedEffect
         }
         var lastFraction = state.scrollFraction
@@ -465,16 +478,17 @@ private fun FastScrollerLifecycleEffects(
 }
 
 @Composable
-private fun resolveActiveBubbleLabel(
+private fun rememberActiveBubbleLabelState(
     state: AperireFastScrollState,
     controller: FastScrollerController,
     canShow: Boolean,
     labelForIndex: ((dataIndex: Int) -> String?)?,
-): String? {
+): State<String?> {
     val haptics = AperireHaptics.current
+    val currentHaptics by rememberUpdatedState(haptics)
     val currentCanShow by rememberUpdatedState(canShow)
     val currentLabelForIndex by rememberUpdatedState(labelForIndex)
-    val rawLabel by remember(state, controller) {
+    val rawLabelState = remember(state, controller) {
         derivedStateOf {
             if (!currentCanShow || !controller.isDragging) return@derivedStateOf null
             val activeDataIndex = state.resolveAnchorDataIndex(controller.dragFraction)
@@ -482,18 +496,16 @@ private fun resolveActiveBubbleLabel(
             currentLabelForIndex?.invoke(activeDataIndex)?.takeIf { it.isNotBlank() }
         }
     }
-    SideEffect {
-        val currentLabel = rawLabel
-        if (!currentLabel.isNullOrBlank()) {
-            controller.cachedBubbleLabel = currentLabel
-        }
+    LaunchedEffect(controller, rawLabelState) {
+        snapshotFlow { controller.isDragging to rawLabelState.value }
+            .distinctUntilChanged()
+            .collect { (_, label) ->
+                if (controller.shouldTriggerBucketHaptic(label)) {
+                    currentHaptics.subtleTick()
+                }
+            }
     }
-    LaunchedEffect(controller.isDragging, rawLabel, controller) {
-        if (controller.shouldTriggerBucketHaptic(rawLabel)) {
-            haptics.subtleTick()
-        }
-    }
-    return rawLabel
+    return rawLabelState
 }
 
 @Composable
@@ -501,7 +513,6 @@ private fun BoxScope.FastScrollerHitAnchor(
     excludeSystemGesture: Boolean,
     isDragging: Boolean,
     frozenHitAnchorY: Int,
-    onPlacedHitAnchorY: (Int) -> Unit,
     containerHeightPxProvider: () -> Float,
     trackTopPxProvider: () -> Float,
     trackBottomInsetPxProvider: () -> Float,
@@ -523,7 +534,6 @@ private fun BoxScope.FastScrollerHitAnchor(
                 } else {
                     val halfHitPx = (ActiveThumbHeight * 0.5f + ThumbHitVerticalSlop).toPx()
                     (thumbCenterYPxProvider() - halfHitPx).roundToInt().coerceAtLeast(0)
-                        .also(onPlacedHitAnchorY)
                 }
                 IntOffset(0, y)
             }
@@ -545,23 +555,17 @@ private fun BoxScope.FastScrollerHitAnchor(
 
 @Composable
 private fun BoxScope.FastScrollerThumb(
-    visibilityProgress: Float,
-    dragProgress: Float,
+    visibilityProvider: () -> Float,
+    dragProvider: () -> Float,
     isDark: Boolean,
     thumbCenterYPxProvider: () -> Float,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rtlSign = if (isRtl) -1f else 1f
     val thumbShadow = AperireShadowLevel.Floating
-    val clampedDrag = dragProgress.coerceIn(0f, 1f)
-    val thumbWidthDp = lerp(IdleThumbWidth, ActiveThumbWidth, clampedDrag)
-    val thumbHeightDp = lerp(IdleThumbHeight, ActiveThumbHeight, clampedDrag)
-    val thumbEndMarginDp = lerp(IdleThumbEndMargin, ActiveThumbEndMargin, clampedDrag)
-    val thumbColor = lerp(
-        colors.onSurfaceVariant.copy(alpha = IDLE_THUMB_ALPHA),
-        colors.primary,
-        clampedDrag,
-    )
-    val iconAlpha = ((dragProgress - ICON_REVEAL_THRESHOLD) / (1f - ICON_REVEAL_THRESHOLD)).coerceIn(0f, 1f)
+    val idleColor = colors.onSurfaceVariant.copy(alpha = IDLE_THUMB_ALPHA)
+    val activeColor = colors.primary
 
     Box(
         modifier = Modifier
@@ -569,30 +573,53 @@ private fun BoxScope.FastScrollerThumb(
             .graphicsLayer {
                 val bleedTopPx = thumbShadow.bleedTop.toPx()
                 val bleedEndPx = thumbShadow.bleedHorizontal.toPx()
-                val clampedVis = visibilityProgress.coerceIn(0f, 1f)
+                val clampedVis = visibilityProvider().coerceIn(0f, 1f)
+                val clampedDrag = dragProvider().coerceIn(0f, 1f)
                 val slideOutPx = HideSlideDistance.toPx() * (1f - clampedVis)
-                val thumbTopPx = thumbCenterYPxProvider() - thumbHeightDp.toPx() * 0.5f
-                translationX = bleedEndPx - thumbEndMarginDp.toPx() + slideOutPx
+                val thumbEndMarginPx = lerp(IdleThumbEndMargin.toPx(), ActiveThumbEndMargin.toPx(), clampedDrag)
+                val thumbTopPx = thumbCenterYPxProvider() - ActiveThumbHeight.toPx() * 0.5f
+                translationX = (bleedEndPx - thumbEndMarginPx + slideOutPx) * rtlSign
                 translationY = thumbTopPx - bleedTopPx
                 alpha = clampedVis
             }
             .padding(thumbShadow.bleedInsets),
     ) {
+        // 固定按终态尺寸（ActiveThumbWidth × ActiveThumbHeight）一次性测量，拖拽展宽/收起全在 Draw/GPU 阶段零重排完成。
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .width(thumbWidthDp)
-                .height(thumbHeightDp)
-                .aperireDropShadow(
-                    shape = PillShape,
-                    level = thumbShadow,
-                    isDark = isDark,
-                    alpha = clampedDrag,
-                )
-                .clip(PillShape)
-                .background(thumbColor),
+                .width(ActiveThumbWidth)
+                .height(ActiveThumbHeight),
         ) {
-            if (iconAlpha > VISIBILITY_EPSILON) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = dragProvider().coerceIn(0f, 1f) }
+                    .aperireDropShadow(
+                        shape = PillShape,
+                        level = thumbShadow,
+                        isDark = isDark,
+                    ),
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val clampedDrag = dragProvider().coerceIn(0f, 1f)
+                        val pillW = lerp(IdleThumbWidth.toPx(), size.width, clampedDrag)
+                        val pillH = lerp(IdleThumbHeight.toPx(), size.height, clampedDrag)
+                        val left = if (isRtl) 0f else size.width - pillW
+                        val top = (size.height - pillH) * 0.5f
+                        val radius = minOf(pillW, pillH) * 0.5f
+                        drawRoundRect(
+                            color = lerp(idleColor, activeColor, clampedDrag),
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    },
+            ) {
                 Icon(
                     imageVector = AperireIcons.UnfoldMore,
                     contentDescription = null,
@@ -600,6 +627,8 @@ private fun BoxScope.FastScrollerThumb(
                     modifier = Modifier
                         .size(ThumbIconSize)
                         .graphicsLayer {
+                            val iconAlpha = ((dragProvider() - ICON_REVEAL_THRESHOLD) / (1f - ICON_REVEAL_THRESHOLD))
+                                .coerceIn(0f, 1f)
                             alpha = iconAlpha
                             val scale = lerp(0.6f, 1f, iconAlpha)
                             scaleX = scale
@@ -614,13 +643,15 @@ private fun BoxScope.FastScrollerThumb(
 @Composable
 private fun BoxScope.FastScrollerBubble(
     label: String,
-    bubbleProgress: Float,
+    bubbleProgressProvider: () -> Float,
     isDark: Boolean,
     trackTopPx: Float,
-    trackBottomPx: Float,
+    trackBottomPxProvider: () -> Float,
     thumbCenterYPxProvider: () -> Float,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rtlSign = if (isRtl) -1f else 1f
     val bubbleShadow = AperireShadowLevel.Panel
     val isSingleGlyph = label.length <= 2
 
@@ -628,7 +659,9 @@ private fun BoxScope.FastScrollerBubble(
         modifier = Modifier
             .align(Alignment.TopEnd)
             .graphicsLayer {
+                val bubbleProgress = bubbleProgressProvider()
                 val thumbCenterY = thumbCenterYPxProvider()
+                val trackBottomPx = trackBottomPxProvider()
                 val bubbleH = size.height
                 val bleedTopPx = bubbleShadow.bleedTop.toPx()
                 val bleedBottomPx = bubbleShadow.bleedBottom.toPx()
@@ -644,13 +677,13 @@ private fun BoxScope.FastScrollerBubble(
                     bubbleShadow.bleedHorizontal.toPx()
                 val enterShiftPx = BubbleEnterOffset.toPx() * (1f - clampedProgress)
 
-                translationX = -endAnchorPx + enterShiftPx
+                translationX = (-endAnchorPx + enterShiftPx) * rtlSign
                 translationY = desiredY
                 val scale = lerp(BUBBLE_MIN_SCALE, 1f, bubbleProgress)
                 scaleX = scale
                 scaleY = scale
                 alpha = clampedProgress
-                transformOrigin = TransformOrigin(1f, 0.5f)
+                transformOrigin = if (isRtl) TransformOrigin(0f, 0.5f) else TransformOrigin(1f, 0.5f)
             }
             .padding(bubbleShadow.bleedInsets)
             .semantics(mergeDescendants = true) {}
@@ -686,6 +719,7 @@ private fun BoxScope.FastScrollerBubble(
     }
 }
 
+@Composable
 private fun Modifier.fastScrollerThumbDragGesture(
     containerHeightPxProvider: () -> Float,
     trackTopPxProvider: () -> Float,
@@ -695,37 +729,47 @@ private fun Modifier.fastScrollerThumbDragGesture(
     onDragStart: (startFraction: Float) -> Unit,
     onDragFractionChange: (Float) -> Unit,
     onDragEnd: () -> Unit,
-): Modifier = pointerInput(thumbHeightPx) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        down.consume()
+): Modifier {
+    val latestContainerHeightPx by rememberUpdatedState(containerHeightPxProvider)
+    val latestTrackTopPx by rememberUpdatedState(trackTopPxProvider)
+    val latestTrackBottomInsetPx by rememberUpdatedState(trackBottomInsetPxProvider)
+    val latestCurrentFraction by rememberUpdatedState(currentFractionProvider)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragFractionChange by rememberUpdatedState(onDragFractionChange)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
 
-        val startFraction = currentFractionProvider().coerceIn(0f, 1f)
-        val downLocalY = down.position.y
-        onDragStart(startFraction)
+    return pointerInput(thumbHeightPx) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            down.consume()
 
-        try {
-            val pointerId = down.id
-            var tracking = true
-            while (tracking) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == pointerId }
-                    ?: event.changes.firstOrNull()
-                if (change == null || !change.pressed) {
-                    change?.consume()
-                    tracking = false
-                } else {
-                    change.consume()
-                    val containerH = containerHeightPxProvider()
-                    val topBound = trackTopPxProvider()
-                    val bottomBound = (containerH - trackBottomInsetPxProvider()).coerceAtLeast(topBound)
-                    val spanPx = (bottomBound - topBound - thumbHeightPx).coerceAtLeast(1f)
-                    val dragDeltaY = change.position.y - downLocalY
-                    onDragFractionChange((startFraction + dragDeltaY / spanPx).coerceIn(0f, 1f))
+            val startFraction = latestCurrentFraction().coerceIn(0f, 1f)
+            val downLocalY = down.position.y
+            latestOnDragStart(startFraction)
+
+            try {
+                val pointerId = down.id
+                var tracking = true
+                while (tracking) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId }
+                        ?: event.changes.firstOrNull()
+                    if (change == null || !change.pressed) {
+                        change?.consume()
+                        tracking = false
+                    } else {
+                        change.consume()
+                        val containerH = latestContainerHeightPx()
+                        val topBound = latestTrackTopPx()
+                        val bottomBound = (containerH - latestTrackBottomInsetPx()).coerceAtLeast(topBound)
+                        val spanPx = (bottomBound - topBound - thumbHeightPx).coerceAtLeast(1f)
+                        val dragDeltaY = change.position.y - downLocalY
+                        latestOnDragFractionChange((startFraction + dragDeltaY / spanPx).coerceIn(0f, 1f))
+                    }
                 }
+            } finally {
+                latestOnDragEnd()
             }
-        } finally {
-            onDragEnd()
         }
     }
 }
@@ -976,6 +1020,125 @@ private data class ScrollSnapshotMetrics(
     val firstRowOffsetY: Int,
 )
 
+private class VisibleLayoutSample {
+    var viewportHeightPx: Float = 1f
+    var spacingPx: Float = 0f
+    var beforePaddingPx: Float = 0f
+    var afterPaddingPx: Float = 0f
+    var hasHeader: Boolean = false
+    var measuredTopAnchorStepPx: Float = -1f
+    var firstDataRow: Int = -1
+    var firstRowOffsetY: Int = 0
+    var standardSum: Float = 0f
+    var standardCount: Int = 0
+    var sectionSum: Float = 0f
+    var sectionCount: Int = 0
+    var groupSum: Float = 0f
+    var groupCount: Int = 0
+
+    fun reset(
+        viewportHeightPx: Float,
+        spacingPx: Float,
+        beforePaddingPx: Float,
+        afterPaddingPx: Float,
+    ) {
+        this.viewportHeightPx = viewportHeightPx
+        this.spacingPx = spacingPx
+        this.beforePaddingPx = beforePaddingPx
+        this.afterPaddingPx = afterPaddingPx
+        hasHeader = false
+        measuredTopAnchorStepPx = -1f
+        firstDataRow = -1
+        firstRowOffsetY = 0
+        standardSum = 0f
+        standardCount = 0
+        sectionSum = 0f
+        sectionCount = 0
+        groupSum = 0f
+        groupCount = 0
+    }
+}
+
+private class CachedGeometryHolder {
+    private var lastTopAnchorStepPx = Float.NaN
+    private var lastStandardStepPx = Float.NaN
+    private var lastSectionStepPx = Float.NaN
+    private var lastGroupStepPx = Float.NaN
+    private var lastSpacingPx = Float.NaN
+    private var lastBeforePaddingPx = Float.NaN
+    private var lastAfterPaddingPx = Float.NaN
+    private var lastViewportHeightPx = Float.NaN
+    private var cached: LockedDragGeometry? = null
+
+    private fun matchesCache(
+        topAnchorStepPx: Float,
+        standardStepPx: Float,
+        sectionStepPx: Float,
+        groupStepPx: Float,
+        spacingPx: Float,
+        beforePaddingPx: Float,
+        afterPaddingPx: Float,
+        viewportHeightPx: Float,
+    ): Boolean {
+        if (lastTopAnchorStepPx != topAnchorStepPx) return false
+        if (lastStandardStepPx != standardStepPx) return false
+        if (lastSectionStepPx != sectionStepPx) return false
+        if (lastGroupStepPx != groupStepPx) return false
+        if (lastSpacingPx != spacingPx) return false
+        if (lastBeforePaddingPx != beforePaddingPx) return false
+        if (lastAfterPaddingPx != afterPaddingPx) return false
+        return lastViewportHeightPx == viewportHeightPx
+    }
+
+    fun resolve(
+        rowMap: FastScrollRowMap,
+        topAnchorStepPx: Float,
+        standardStepPx: Float,
+        sectionStepPx: Float,
+        groupStepPx: Float,
+        spacingPx: Float,
+        beforePaddingPx: Float,
+        afterPaddingPx: Float,
+        viewportHeightPx: Float,
+    ): LockedDragGeometry {
+        val existing = cached
+        if (existing != null && matchesCache(
+                topAnchorStepPx = topAnchorStepPx,
+                standardStepPx = standardStepPx,
+                sectionStepPx = sectionStepPx,
+                groupStepPx = groupStepPx,
+                spacingPx = spacingPx,
+                beforePaddingPx = beforePaddingPx,
+                afterPaddingPx = afterPaddingPx,
+                viewportHeightPx = viewportHeightPx,
+            )
+        ) {
+            return existing
+        }
+        val built = buildLockedDragGeometry(
+            rowMap = rowMap,
+            topAnchorStepPx = topAnchorStepPx,
+            standardRowStepPx = standardStepPx,
+            sectionRowStepPx = sectionStepPx,
+            expandedGroupRowStepPx = groupStepPx,
+            mainAxisSpacingPx = spacingPx,
+            beforePaddingPx = beforePaddingPx,
+            afterPaddingPx = afterPaddingPx,
+            viewportHeightPx = viewportHeightPx,
+        )
+        lastTopAnchorStepPx = topAnchorStepPx
+        lastStandardStepPx = standardStepPx
+        lastSectionStepPx = sectionStepPx
+        lastGroupStepPx = groupStepPx
+        lastSpacingPx = spacingPx
+        lastBeforePaddingPx = beforePaddingPx
+        lastAfterPaddingPx = afterPaddingPx
+        lastViewportHeightPx = viewportHeightPx
+        cached = built
+        return built
+    }
+}
+
 private class StepHeightEstimateCache {
     var topAnchorStepPx: Float = -1f
     var standardStepPx: Float = 0f
@@ -994,57 +1157,48 @@ private class StepHeightEstimateCache {
         else -> explicitTopAnchorHeightPx + spacing
     }
 
-    fun resolveSteps(
-        standardSum: Float,
-        standardCount: Int,
-        sectionSum: Float,
-        sectionCount: Int,
-        groupSum: Float,
-        groupCount: Int,
-    ): Triple<Float, Float, Float> {
-        val standard = if (standardCount > 0) {
-            (standardSum / standardCount).also { standardStepPx = it }
-        } else if (standardStepPx > 0f) {
-            standardStepPx
-        } else if (groupCount > 0) {
-            (groupSum / groupCount / EXPANDED_GROUP_DEFAULT_HEIGHT_RATIO).coerceAtLeast(1f)
-        } else {
-            1f
-        }
-        val section = if (sectionCount > 0) {
-            (sectionSum / sectionCount).also { sectionStepPx = it }
-        } else if (sectionStepPx > 0f) {
-            sectionStepPx
-        } else {
-            standard * SECTION_HEADER_DEFAULT_HEIGHT_RATIO
-        }
-        val group = if (groupCount > 0) {
-            (groupSum / groupCount).also { expandedGroupStepPx = it }
-        } else if (expandedGroupStepPx > 0f) {
-            expandedGroupStepPx
-        } else {
-            standard * EXPANDED_GROUP_DEFAULT_HEIGHT_RATIO
-        }
-        return Triple(standard.coerceAtLeast(1f), section.coerceAtLeast(1f), group.coerceAtLeast(1f))
-    }
+    fun resolveStandardStep(standardSum: Float, standardCount: Int, groupSum: Float, groupCount: Int): Float =
+        when {
+            standardCount > 0 -> (standardSum / standardCount).also { standardStepPx = it }
+            standardStepPx > 0f -> standardStepPx
+            groupCount > 0 -> (groupSum / groupCount / EXPANDED_GROUP_DEFAULT_HEIGHT_RATIO).coerceAtLeast(1f)
+            else -> 1f
+        }.coerceAtLeast(1f)
+
+    fun resolveSectionStep(sectionSum: Float, sectionCount: Int, standardStep: Float): Float =
+        when {
+            sectionCount > 0 -> (sectionSum / sectionCount).also { sectionStepPx = it }
+            sectionStepPx > 0f -> sectionStepPx
+            else -> standardStep * SECTION_HEADER_DEFAULT_HEIGHT_RATIO
+        }.coerceAtLeast(1f)
+
+    fun resolveGroupStep(groupSum: Float, groupCount: Int, standardStep: Float): Float =
+        when {
+            groupCount > 0 -> (groupSum / groupCount).also { expandedGroupStepPx = it }
+            expandedGroupStepPx > 0f -> expandedGroupStepPx
+            else -> standardStep * EXPANDED_GROUP_DEFAULT_HEIGHT_RATIO
+        }.coerceAtLeast(1f)
 }
 
 @Stable
-private class LazyListFastScrollState(
-    private val listState: LazyListState,
-    private val rowMap: FastScrollRowMap,
-    private val headerItemCount: Int,
+private abstract class BaseLazyFastScrollState(
+    protected val rowMap: FastScrollRowMap,
+    protected val headerItemCount: Int,
     private val explicitTopAnchorHeightPx: Float,
 ) : AperireFastScrollState {
 
     private val stepCache = StepHeightEstimateCache()
-    private var lockedGeometry: LockedDragGeometry? = null
+    private val geometryCache = CachedGeometryHolder()
+    private val sampleScratch = VisibleLayoutSample()
+    private var lockedGeometry by mutableStateOf<LockedDragGeometry?>(null)
+
+    protected abstract val canScrollForward: Boolean
+    protected abstract val canScrollBackward: Boolean
+    protected abstract fun sampleVisibleLayout(out: VisibleLayoutSample)
+    protected abstract suspend fun scrollContainerToItem(index: Int, scrollOffset: Int)
 
     private val metrics by derivedStateOf {
-        val layoutInfo = listState.layoutInfo
-        val viewportHeight = layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat()
-        val canScroll = listState.canScrollForward || listState.canScrollBackward
-
+        val canScroll = canScrollForward || canScrollBackward
         if (rowMap.rowCount == 0 || !canScroll) {
             return@derivedStateOf ScrollSnapshotMetrics(
                 canShow = false,
@@ -1055,47 +1209,9 @@ private class LazyListFastScrollState(
             )
         }
 
-        val spacing = layoutInfo.mainAxisItemSpacing.coerceAtLeast(0).toFloat()
-        var measuredTopAnchorStep = -1f
-        var firstDataRow = -1
-        var firstRowOffsetY = 0
-        var standardSum = 0f
-        var standardCount = 0
-        var sectionSum = 0f
-        var sectionCount = 0
-        var groupSum = 0f
-        var groupCount = 0
-
-        for (info in layoutInfo.visibleItemsInfo) {
-            if (info.index < headerItemCount) {
-                measuredTopAnchorStep = (info.size + spacing).coerceAtLeast(0f)
-            } else {
-                val dataIdx = info.index - headerItemCount
-                if (dataIdx in 0 until rowMap.itemCount) {
-                    val itemStep = info.size.coerceAtLeast(1) + spacing
-                    if (firstDataRow == -1) {
-                        firstDataRow = dataIdx
-                        firstRowOffsetY = info.offset
-                    }
-                    when (rowMap.rowKind[dataIdx]) {
-                        FastScrollItemKind.Standard -> {
-                            standardSum += itemStep
-                            standardCount++
-                        }
-                        FastScrollItemKind.SectionHeader -> {
-                            sectionSum += itemStep
-                            sectionCount++
-                        }
-                        FastScrollItemKind.ExpandedGroup -> {
-                            groupSum += itemStep
-                            groupCount++
-                        }
-                    }
-                }
-            }
-        }
-
-        if (firstDataRow == -1) {
+        sampleVisibleLayout(sampleScratch)
+        val hasVisibleData = sampleScratch.firstDataRow != -1
+        if (!hasVisibleData && !sampleScratch.hasHeader) {
             return@derivedStateOf ScrollSnapshotMetrics(
                 canShow = false,
                 fraction = 0f,
@@ -1107,35 +1223,49 @@ private class LazyListFastScrollState(
 
         val topAnchorStep = stepCache.resolveTopAnchorStep(
             headerItemCount = headerItemCount,
-            measuredTopAnchorStep = measuredTopAnchorStep,
+            measuredTopAnchorStep = sampleScratch.measuredTopAnchorStepPx,
             explicitTopAnchorHeightPx = explicitTopAnchorHeightPx,
-            spacing = spacing,
+            spacing = sampleScratch.spacingPx,
         )
-        val (standardStep, sectionStep, groupStep) = stepCache.resolveSteps(
-            standardSum = standardSum,
-            standardCount = standardCount,
-            sectionSum = sectionSum,
-            sectionCount = sectionCount,
-            groupSum = groupSum,
-            groupCount = groupCount,
+        val standardStep = stepCache.resolveStandardStep(
+            standardSum = sampleScratch.standardSum,
+            standardCount = sampleScratch.standardCount,
+            groupSum = sampleScratch.groupSum,
+            groupCount = sampleScratch.groupCount,
+        )
+        val sectionStep = stepCache.resolveSectionStep(
+            sectionSum = sampleScratch.sectionSum,
+            sectionCount = sampleScratch.sectionCount,
+            standardStep = standardStep,
+        )
+        val groupStep = stepCache.resolveGroupStep(
+            groupSum = sampleScratch.groupSum,
+            groupCount = sampleScratch.groupCount,
+            standardStep = standardStep,
         )
 
-        val geometry = lockedGeometry ?: buildLockedDragGeometry(
+        val geometry = lockedGeometry ?: geometryCache.resolve(
             rowMap = rowMap,
             topAnchorStepPx = topAnchorStep,
-            standardRowStepPx = standardStep,
-            sectionRowStepPx = sectionStep,
-            expandedGroupRowStepPx = groupStep,
-            mainAxisSpacingPx = spacing,
-            beforePaddingPx = layoutInfo.beforeContentPadding.toFloat(),
-            afterPaddingPx = layoutInfo.afterContentPadding.toFloat(),
-            viewportHeightPx = viewportHeight,
+            standardStepPx = standardStep,
+            sectionStepPx = sectionStep,
+            groupStepPx = groupStep,
+            spacingPx = sampleScratch.spacingPx,
+            beforePaddingPx = sampleScratch.beforePaddingPx,
+            afterPaddingPx = sampleScratch.afterPaddingPx,
+            viewportHeightPx = sampleScratch.viewportHeightPx,
         )
 
-        val currentScrollPx = (geometry.rowTopOffsetsPx[firstDataRow] - firstRowOffsetY).coerceIn(0f, geometry.maxScrollPx)
+        val effectiveFirstRow = if (hasVisibleData) sampleScratch.firstDataRow else 0
+        val effectiveOffsetY = if (hasVisibleData) sampleScratch.firstRowOffsetY else 0
+        val currentScrollPx = if (hasVisibleData) {
+            (geometry.rowTopOffsetsPx[effectiveFirstRow] - effectiveOffsetY).coerceIn(0f, geometry.maxScrollPx)
+        } else {
+            0f
+        }
         val fraction = computePixelScrollFraction(
-            canScrollBackward = listState.canScrollBackward,
-            canScrollForward = listState.canScrollForward,
+            canScrollBackward = canScrollBackward,
+            canScrollForward = canScrollForward,
             currentScrollPx = currentScrollPx,
             maxScrollPx = geometry.maxScrollPx,
         )
@@ -1146,16 +1276,16 @@ private class LazyListFastScrollState(
             canShow = canShow,
             fraction = fraction,
             geometry = geometry,
-            firstDataRow = firstDataRow,
-            firstRowOffsetY = firstRowOffsetY,
+            firstDataRow = effectiveFirstRow,
+            firstRowOffsetY = effectiveOffsetY,
         )
     }
 
-    override val isScrollInProgress: Boolean
-        get() = listState.isScrollInProgress
+    // 独立 derivedStateOf<Boolean> 阻断像素滚动时的上游组合失效：仅在可显性布尔值翻转时触发 Overlay 重组。
+    private val canShowState by derivedStateOf { metrics.canShow }
 
     override val canShow: Boolean
-        get() = metrics.canShow
+        get() = canShowState
 
     override val scrollFraction: Float
         get() = metrics.fraction
@@ -1167,13 +1297,15 @@ private class LazyListFastScrollState(
         lockedGeometry = geom.withDragAnchor(
             startFraction = startFraction,
             rawCurrentScrollPx = rawCurrentScrollPx,
-            canScrollBackward = listState.canScrollBackward,
-            canScrollForward = listState.canScrollForward,
+            canScrollBackward = canScrollBackward,
+            canScrollForward = canScrollForward,
         )
     }
 
     override fun endDragSession() {
-        lockedGeometry = null
+        if (lockedGeometry != null) {
+            lockedGeometry = null
+        }
     }
 
     override fun resolveAnchorDataIndex(fraction: Float): Int {
@@ -1182,10 +1314,7 @@ private class LazyListFastScrollState(
         if (clamped <= BOUNDARY_EPSILON) return 0
         if (clamped >= 1f - BOUNDARY_EPSILON) return rowMap.itemCount - 1
 
-        lockedGeometry?.let { geom ->
-            return resolveDataIndexForPixelFraction(rowMap, geom, clamped)
-        }
-        val geom = metrics.geometry ?: return 0
+        val geom = lockedGeometry ?: metrics.geometry ?: return 0
         return resolveDataIndexForPixelFraction(rowMap, geom, clamped)
     }
 
@@ -1196,22 +1325,22 @@ private class LazyListFastScrollState(
 
         when {
             clamped <= BOUNDARY_EPSILON -> {
-                if (listState.canScrollBackward) {
-                    listState.scrollToItem(0, 0)
+                if (canScrollBackward) {
+                    scrollContainerToItem(0, 0)
                 }
             }
             clamped >= 1f - BOUNDARY_EPSILON -> {
-                if (listState.canScrollForward) {
-                    listState.scrollToItem(headerItemCount + rowMap.itemCount - 1, END_SNAP_CLAMP_OFFSET_PX)
+                if (canScrollForward) {
+                    scrollContainerToItem(headerItemCount + rowMap.itemCount - 1, END_SNAP_CLAMP_OFFSET_PX)
                 }
             }
             else -> {
                 val targetScrollPx = geom.targetScrollPxForFraction(clamped)
                 if (headerItemCount > 0 && targetScrollPx < geom.topAnchorHeightPx) {
-                    listState.scrollToItem(0, targetScrollPx.roundToInt().coerceAtLeast(0))
+                    scrollContainerToItem(0, targetScrollPx.roundToInt().coerceAtLeast(0))
                 } else {
                     val (targetRow, inRowOffset) = geom.locateRowForScrollPx(targetScrollPx)
-                    listState.scrollToItem(headerItemCount + rowMap.rowFirstDataIndex[targetRow], inRowOffset)
+                    scrollContainerToItem(headerItemCount + rowMap.rowFirstDataIndex[targetRow], inRowOffset)
                 }
             }
         }
@@ -1219,63 +1348,119 @@ private class LazyListFastScrollState(
 }
 
 @Stable
+private class LazyListFastScrollState(
+    private val listState: LazyListState,
+    rowMap: FastScrollRowMap,
+    headerItemCount: Int,
+    explicitTopAnchorHeightPx: Float,
+) : BaseLazyFastScrollState(rowMap, headerItemCount, explicitTopAnchorHeightPx) {
+
+    override val isScrollInProgress: Boolean get() = listState.isScrollInProgress
+    override val canScrollForward: Boolean get() = listState.canScrollForward
+    override val canScrollBackward: Boolean get() = listState.canScrollBackward
+
+    override fun sampleVisibleLayout(out: VisibleLayoutSample) {
+        val layoutInfo = listState.layoutInfo
+        val spacing = layoutInfo.mainAxisItemSpacing.coerceAtLeast(0).toFloat()
+        out.reset(
+            viewportHeightPx = layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat(),
+            spacingPx = spacing,
+            beforePaddingPx = layoutInfo.beforeContentPadding.toFloat(),
+            afterPaddingPx = layoutInfo.afterContentPadding.toFloat(),
+        )
+        var headerSum = 0f
+        var headerVisible = false
+        val visible = layoutInfo.visibleItemsInfo
+        for (i in visible.indices) {
+            val info = visible[i]
+            if (info.index < headerItemCount) {
+                headerVisible = true
+                headerSum += (info.size + spacing).coerceAtLeast(0f)
+            } else {
+                val dataIdx = info.index - headerItemCount
+                if (dataIdx in 0 until rowMap.itemCount) {
+                    val itemStep = info.size.coerceAtLeast(1) + spacing
+                    if (out.firstDataRow == -1) {
+                        out.firstDataRow = dataIdx
+                        out.firstRowOffsetY = info.offset
+                    }
+                    when (rowMap.rowKind[dataIdx]) {
+                        FastScrollItemKind.Standard -> {
+                            out.standardSum += itemStep
+                            out.standardCount++
+                        }
+                        FastScrollItemKind.SectionHeader -> {
+                            out.sectionSum += itemStep
+                            out.sectionCount++
+                        }
+                        FastScrollItemKind.ExpandedGroup -> {
+                            out.groupSum += itemStep
+                            out.groupCount++
+                        }
+                    }
+                }
+            }
+        }
+        out.hasHeader = headerVisible
+        if (headerVisible) {
+            out.measuredTopAnchorStepPx = headerSum
+        }
+    }
+
+    override suspend fun scrollContainerToItem(index: Int, scrollOffset: Int) {
+        listState.scrollToItem(index, scrollOffset)
+    }
+}
+
+@Stable
 private class LazyGridFastScrollState(
     private val gridState: LazyGridState,
-    private val rowMap: FastScrollRowMap,
-    private val headerItemCount: Int,
-    private val explicitTopAnchorHeightPx: Float,
-) : AperireFastScrollState {
+    rowMap: FastScrollRowMap,
+    headerItemCount: Int,
+    explicitTopAnchorHeightPx: Float,
+) : BaseLazyFastScrollState(rowMap, headerItemCount, explicitTopAnchorHeightPx) {
 
-    private val stepCache = StepHeightEstimateCache()
-    private var lockedGeometry: LockedDragGeometry? = null
+    override val isScrollInProgress: Boolean get() = gridState.isScrollInProgress
+    override val canScrollForward: Boolean get() = gridState.canScrollForward
+    override val canScrollBackward: Boolean get() = gridState.canScrollBackward
 
-    private val metrics by derivedStateOf {
+    override fun sampleVisibleLayout(out: VisibleLayoutSample) {
         val layoutInfo = gridState.layoutInfo
-        val viewportHeight = layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat()
-        val canScroll = gridState.canScrollForward || gridState.canScrollBackward
-
-        if (rowMap.rowCount == 0 || !canScroll) {
-            return@derivedStateOf ScrollSnapshotMetrics(
-                canShow = false,
-                fraction = 0f,
-                geometry = null,
-                firstDataRow = 0,
-                firstRowOffsetY = 0,
-            )
-        }
-
         val spacing = layoutInfo.mainAxisItemSpacing.coerceAtLeast(0).toFloat()
-        var measuredTopAnchorStep = -1f
-        var firstDataRow = -1
-        var firstRowOffsetY = 0
-
+        out.reset(
+            viewportHeightPx = layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat(),
+            spacingPx = spacing,
+            beforePaddingPx = layoutInfo.beforeContentPadding.toFloat(),
+            afterPaddingPx = layoutInfo.afterContentPadding.toFloat(),
+        )
+        var headerSum = 0f
+        var headerVisible = false
         var currentRowAcc = -1
         var rowTopAcc = Int.MAX_VALUE
         var rowBottomAcc = Int.MIN_VALUE
-        var standardSum = 0f
-        var standardCount = 0
-        var sectionSum = 0f
-        var sectionCount = 0
 
         fun flushRow() {
             if (currentRowAcc == -1) return
             val rowStep = (rowBottomAcc - rowTopAcc).coerceAtLeast(1) + spacing
-            if (firstDataRow == -1) {
-                firstDataRow = currentRowAcc
-                firstRowOffsetY = rowTopAcc
+            if (out.firstDataRow == -1) {
+                out.firstDataRow = currentRowAcc
+                out.firstRowOffsetY = rowTopAcc
             }
             if (rowMap.rowKind[currentRowAcc] == FastScrollItemKind.SectionHeader) {
-                sectionSum += rowStep
-                sectionCount++
+                out.sectionSum += rowStep
+                out.sectionCount++
             } else {
-                standardSum += rowStep
-                standardCount++
+                out.standardSum += rowStep
+                out.standardCount++
             }
         }
 
-        for (info in layoutInfo.visibleItemsInfo) {
+        val visible = layoutInfo.visibleItemsInfo
+        for (i in visible.indices) {
+            val info = visible[i]
             if (info.index < headerItemCount) {
-                measuredTopAnchorStep = (info.size.height + spacing).coerceAtLeast(0f)
+                headerVisible = true
+                headerSum += (info.size.height + spacing).coerceAtLeast(0f)
             } else {
                 val dataIdx = info.index - headerItemCount
                 if (dataIdx in 0 until rowMap.itemCount) {
@@ -1295,126 +1480,14 @@ private class LazyGridFastScrollState(
             }
         }
         flushRow()
-
-        if (firstDataRow == -1) {
-            return@derivedStateOf ScrollSnapshotMetrics(
-                canShow = false,
-                fraction = 0f,
-                geometry = null,
-                firstDataRow = 0,
-                firstRowOffsetY = 0,
-            )
+        out.hasHeader = headerVisible
+        if (headerVisible) {
+            out.measuredTopAnchorStepPx = headerSum
         }
-
-        val topAnchorStep = stepCache.resolveTopAnchorStep(
-            headerItemCount = headerItemCount,
-            measuredTopAnchorStep = measuredTopAnchorStep,
-            explicitTopAnchorHeightPx = explicitTopAnchorHeightPx,
-            spacing = spacing,
-        )
-        val (standardStep, sectionStep, _) = stepCache.resolveSteps(
-            standardSum = standardSum,
-            standardCount = standardCount,
-            sectionSum = sectionSum,
-            sectionCount = sectionCount,
-            groupSum = 0f,
-            groupCount = 0,
-        )
-
-        val geometry = lockedGeometry ?: buildLockedDragGeometry(
-            rowMap = rowMap,
-            topAnchorStepPx = topAnchorStep,
-            standardRowStepPx = standardStep,
-            sectionRowStepPx = sectionStep,
-            mainAxisSpacingPx = spacing,
-            beforePaddingPx = layoutInfo.beforeContentPadding.toFloat(),
-            afterPaddingPx = layoutInfo.afterContentPadding.toFloat(),
-            viewportHeightPx = viewportHeight,
-        )
-
-        val currentScrollPx = (geometry.rowTopOffsetsPx[firstDataRow] - firstRowOffsetY).coerceIn(0f, geometry.maxScrollPx)
-        val fraction = computePixelScrollFraction(
-            canScrollBackward = gridState.canScrollBackward,
-            canScrollForward = gridState.canScrollForward,
-            currentScrollPx = currentScrollPx,
-            maxScrollPx = geometry.maxScrollPx,
-        )
-        val canShow = rowMap.rowCount >= MIN_ROWS_TO_ENABLE &&
-            geometry.totalContentPx >= geometry.viewportHeightPx * MIN_SCREENS_TO_ENABLE
-
-        ScrollSnapshotMetrics(
-            canShow = canShow,
-            fraction = fraction,
-            geometry = geometry,
-            firstDataRow = firstDataRow,
-            firstRowOffsetY = firstRowOffsetY,
-        )
     }
 
-    override val isScrollInProgress: Boolean
-        get() = gridState.isScrollInProgress
-
-    override val canShow: Boolean
-        get() = metrics.canShow
-
-    override val scrollFraction: Float
-        get() = metrics.fraction
-
-    override fun beginDragSession(startFraction: Float) {
-        val snap = metrics
-        val geom = snap.geometry ?: return
-        val rawCurrentScrollPx = (geom.rowTopOffsetsPx[snap.firstDataRow] - snap.firstRowOffsetY).coerceAtLeast(0f)
-        lockedGeometry = geom.withDragAnchor(
-            startFraction = startFraction,
-            rawCurrentScrollPx = rawCurrentScrollPx,
-            canScrollBackward = gridState.canScrollBackward,
-            canScrollForward = gridState.canScrollForward,
-        )
-    }
-
-    override fun endDragSession() {
-        lockedGeometry = null
-    }
-
-    override fun resolveAnchorDataIndex(fraction: Float): Int {
-        if (rowMap.itemCount <= 0) return 0
-        val clamped = fraction.coerceIn(0f, 1f)
-        if (clamped <= BOUNDARY_EPSILON) return 0
-        if (clamped >= 1f - BOUNDARY_EPSILON) return rowMap.itemCount - 1
-
-        lockedGeometry?.let { geom ->
-            return resolveDataIndexForPixelFraction(rowMap, geom, clamped)
-        }
-        val geom = metrics.geometry ?: return 0
-        return resolveDataIndexForPixelFraction(rowMap, geom, clamped)
-    }
-
-    override suspend fun scrollToFraction(fraction: Float) {
-        if (rowMap.itemCount == 0) return
-        val geom = lockedGeometry ?: metrics.geometry ?: return
-        val clamped = fraction.coerceIn(0f, 1f)
-
-        when {
-            clamped <= BOUNDARY_EPSILON -> {
-                if (gridState.canScrollBackward) {
-                    gridState.scrollToItem(0, 0)
-                }
-            }
-            clamped >= 1f - BOUNDARY_EPSILON -> {
-                if (gridState.canScrollForward) {
-                    gridState.scrollToItem(headerItemCount + rowMap.itemCount - 1, END_SNAP_CLAMP_OFFSET_PX)
-                }
-            }
-            else -> {
-                val targetScrollPx = geom.targetScrollPxForFraction(clamped)
-                if (headerItemCount > 0 && targetScrollPx < geom.topAnchorHeightPx) {
-                    gridState.scrollToItem(0, targetScrollPx.roundToInt().coerceAtLeast(0))
-                } else {
-                    val (targetRow, inRowOffset) = geom.locateRowForScrollPx(targetScrollPx)
-                    gridState.scrollToItem(headerItemCount + rowMap.rowFirstDataIndex[targetRow], inRowOffset)
-                }
-            }
-        }
+    override suspend fun scrollContainerToItem(index: Int, scrollOffset: Int) {
+        gridState.scrollToItem(index, scrollOffset)
     }
 }
 

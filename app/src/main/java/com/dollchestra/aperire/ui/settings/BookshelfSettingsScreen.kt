@@ -712,7 +712,7 @@ private fun GridColumnsSliderItem(
         },
         valueRange = 0f..GRID_COLUMN_OPTIONS.lastIndex.toFloat(),
         defaultValue = defaultIndex,
-        steps = (GRID_COLUMN_OPTIONS.size - 2).coerceAtLeast(0),
+        step = 1f,
         minLabel = stringResource(R.string.bookshelf_settings_columns_adaptive),
         maxLabel = pluralStringResource(
             R.plurals.bookshelf_settings_columns_count_format,

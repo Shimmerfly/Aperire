@@ -24,9 +24,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -124,7 +127,6 @@ fun AperireNumberTicker(
     fontWeight: FontWeight? = null,
     tabularFigures: Boolean = true,
     motion: AperireTickerMotion = AperireTickerMotion.Standard,
-    label: String = "aperire_number_ticker",
 ) {
     AperireNumberTicker(
         value = value.toLong(),
@@ -134,7 +136,6 @@ fun AperireNumberTicker(
         fontWeight = fontWeight,
         tabularFigures = tabularFigures,
         motion = motion,
-        label = label,
     )
 }
 
@@ -147,10 +148,9 @@ fun AperireNumberTicker(
     fontWeight: FontWeight? = null,
     tabularFigures: Boolean = true,
     motion: AperireTickerMotion = AperireTickerMotion.Standard,
-    label: String = "aperire_number_ticker",
 ) {
     val parts = remember(value) { decomposeTickerNumber(value) }
-    val tracker = remember { DirectionTracker(value) }
+    val tracker = remember { LongDirectionTracker(value) }
     val direction = tracker.peek(value)
 
     SideEffect { tracker.commit(value, direction) }
@@ -195,7 +195,7 @@ fun AperireTickerText(
 ) {
     val parsed = remember(text) { parseTickerTextFrame(text) }
     val motionSpec = motion.toSpec()
-    val anchorTracker = remember { DirectionTracker<Double?>(numericAnchor) }
+    val anchorTracker = remember { DoubleDirectionTracker(numericAnchor) }
     val anchorDirection = numericAnchor?.let { anchorTracker.peek(it) }
 
     SideEffect { anchorTracker.commit(numericAnchor, anchorDirection) }
@@ -281,7 +281,7 @@ private fun TickerSegmentedRow(
                 }
                 is TickerTextSegment.Number -> key("n_${numberOrdinal++}") {
                     val parts = segment.parts
-                    val tracker = remember { DirectionTracker(parts.numericValue) }
+                    val tracker = remember { DoubleDirectionTracker(parts.numericValue) }
                     val segmentDirection = forcedDirection ?: tracker.peek(parts.numericValue)
                     SideEffect { tracker.commit(parts.numericValue, segmentDirection) }
 
@@ -317,7 +317,7 @@ internal fun TickerNumericRun(
 ) {
     val localTextStyle = LocalTextStyle.current
     val localContentColor = LocalContentColor.current
-    val textMeasurer = rememberTextMeasurer()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
 
     // 剥离颜色后再测量字形图集，颜色动画仅在 Draw 阶段覆盖着色，零重测开销。
     val measureStyle = remember(localTextStyle, style, fontWeight, tabularFigures) {
@@ -356,7 +356,7 @@ internal fun TickerNumericRun(
             .coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = atlas.lineHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
         val alignmentLines: Map<AlignmentLine, Int> = if (exposeBaseline) {
-            mapOf(FirstBaseline to atlas.firstBaselinePx)
+            atlas.baselineAlignmentLines
         } else {
             emptyMap()
         }
@@ -379,6 +379,9 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
     // 索引即小数位序（0 = 十分位，1 = 百分位...），精度增减时高位小数原地稳定。
     val fracSlots = mutableListOf<DigitDrumSlot>()
 
+    private var slotStructureVersion by mutableIntStateOf(0)
+    private var lastSyncedParts: TickerNumberParts = initialParts
+
     init {
         val intDigits = initialParts.integerDigits
         for (place in 0 until intDigits.length) {
@@ -395,6 +398,9 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
         motionSpec: TickerMotionSpec,
         scope: CoroutineScope,
     ) {
+        if (parts == lastSyncedParts) return
+        lastSyncedParts = parts
+
         signSlot.update(parts.sign, direction, motionSpec, scope)
         dotSlot.update(if (parts.fractionDigits != null) '.' else null, direction, motionSpec, scope)
 
@@ -419,6 +425,8 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
     }
 
     fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Int {
+        @Suppress("UNUSED_VARIABLE")
+        val structureVersion = slotStructureVersion
         var total = signSlot.measureWidthPx(atlas)
         for (place in intSlots.lastIndex downTo 0) {
             total += intSlots[place].measureWidthPx(atlas, tabularFigures)
@@ -436,6 +444,8 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
         color: Color,
         tabularFigures: Boolean,
     ) {
+        @Suppress("UNUSED_VARIABLE")
+        val structureVersion = slotStructureVersion
         val stepHeight = atlas.lineHeightPx.toFloat()
         var x = 0f
         x += signSlot.draw(scope, atlas, color, x, stepHeight)
@@ -456,6 +466,7 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
         motionSpec: TickerMotionSpec,
         scope: CoroutineScope,
     ) {
+        var structureChanged = false
         for (index in 0 until activeCount) {
             val digit = digitAt(index)
             if (index < slots.size) {
@@ -463,20 +474,34 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
             } else {
                 val slot = DigitDrumSlot(digit, initiallyVisible = false)
                 slots += slot
+                structureChanged = true
                 slot.updateVisible(digit, direction, motionSpec, scope)
             }
         }
         for (index in activeCount until slots.size) {
-            slots[index].updateHidden(direction, motionSpec, scope)
+            slots[index].updateHidden(direction, motionSpec, scope) {
+                if (trimTrailingHiddenSlots(slots)) {
+                    slotStructureVersion++
+                }
+            }
         }
-        while (slots.size > activeCount) {
+        if (trimTrailingHiddenSlots(slots) || structureChanged) {
+            slotStructureVersion++
+        }
+    }
+
+    private fun trimTrailingHiddenSlots(slots: MutableList<DigitDrumSlot>): Boolean {
+        var removed = false
+        while (slots.isNotEmpty()) {
             val last = slots.last()
             if (!last.isTargetVisible && !last.presenceAnim.isRunning && last.presenceAnim.value <= PRESENCE_EPSILON) {
                 slots.removeAt(slots.lastIndex)
+                removed = true
             } else {
                 break
             }
         }
+        return removed
     }
 }
 
@@ -515,11 +540,21 @@ internal class DigitDrumSlot(
         }
     }
 
-    fun updateHidden(direction: Int, motionSpec: TickerMotionSpec, scope: CoroutineScope) {
+    fun updateHidden(
+        direction: Int,
+        motionSpec: TickerMotionSpec,
+        scope: CoroutineScope,
+        onSettledHidden: () -> Unit,
+    ) {
         if (!isTargetVisible) return
         isTargetVisible = false
         presenceDirection = direction
-        scope.launch { presenceAnim.animateTo(0f, motionSpec.presenceSpec) }
+        scope.launch {
+            presenceAnim.animateTo(0f, motionSpec.presenceSpec)
+            if (!isTargetVisible && presenceAnim.value <= PRESENCE_EPSILON) {
+                onSettledHidden()
+            }
+        }
     }
 
     fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Float {
@@ -636,7 +671,15 @@ internal class StaticGlyphSlot(
 
     fun measureWidthPx(atlas: TickerGlyphAtlas): Float {
         val presence = presenceAnim.value
-        return if (presence > PRESENCE_EPSILON) atlas.symbolGlyph(activeChar).size.width * presence else 0f
+        if (presence <= PRESENCE_EPSILON) return 0f
+        val flip = flipAnim.value
+        val activeWidth = atlas.symbolGlyph(activeChar).size.width.toFloat()
+        val width = if (flip < 1f - PRESENCE_EPSILON) {
+            lerp(atlas.symbolGlyph(previousChar).size.width.toFloat(), activeWidth, flip)
+        } else {
+            activeWidth
+        }
+        return width * presence
     }
 
     fun draw(
@@ -683,6 +726,7 @@ internal class StaticGlyphSlot(
     }
 }
 
+@Immutable
 internal class TickerGlyphAtlas(
     val digits: Array<TextLayoutResult>,
     private val minus: TextLayoutResult,
@@ -692,6 +736,8 @@ internal class TickerGlyphAtlas(
     val lineHeightPx: Int,
     val firstBaselinePx: Int,
 ) {
+    val baselineAlignmentLines: Map<AlignmentLine, Int> = mapOf(FirstBaseline to firstBaselinePx)
+
     fun symbolGlyph(symbol: Char): TextLayoutResult = when (symbol) {
         '+' -> plus
         '.' -> dot
@@ -944,19 +990,34 @@ internal fun resolveTickerDirection(
 
 private class Ref<T>(var value: T)
 
-private class DirectionTracker<T>(initialValue: T) {
-    private var previousValue: T = initialValue
+private class LongDirectionTracker(initialValue: Long) {
+    private var previousValue: Long = initialValue
     var lastDirection: Int = 1
         private set
 
     fun peek(currentValue: Long): Int =
-        resolveTickerDirection((previousValue as? Long) ?: currentValue, currentValue, lastDirection)
+        resolveTickerDirection(previousValue, currentValue, lastDirection)
 
-    fun peek(currentValue: Double): Int =
-        resolveTickerDirection((previousValue as? Double) ?: currentValue, currentValue, lastDirection)
-
-    fun commit(currentValue: T, direction: Int?) {
+    fun commit(currentValue: Long, direction: Int) {
         previousValue = currentValue
+        lastDirection = direction
+    }
+}
+
+private class DoubleDirectionTracker(initialValue: Double?) {
+    private var previousValue: Double? = initialValue?.takeIf { it.isFinite() }
+    var lastDirection: Int = 1
+        private set
+
+    fun peek(currentValue: Double): Int {
+        if (!currentValue.isFinite()) return lastDirection
+        return resolveTickerDirection(previousValue ?: currentValue, currentValue, lastDirection)
+    }
+
+    fun commit(currentValue: Double?, direction: Int?) {
+        if (currentValue == null || currentValue.isFinite()) {
+            previousValue = currentValue
+        }
         if (direction != null) lastDirection = direction
     }
 }

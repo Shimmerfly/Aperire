@@ -25,7 +25,9 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,6 +43,24 @@ private const val TOGGLE_ICON_SWAP_MIN_SCALE = 0.62f
 private const val TOGGLE_ICON_SWAP_ROTATION_DEG = 72f
 private const val TOGGLE_ICON_ENTER_FADE_MS = 150
 private const val TOGGLE_ICON_EXIT_MS = 120
+
+private val ToggleIconExitTween = tween<Float>(
+    durationMillis = TOGGLE_ICON_EXIT_MS,
+    easing = MotionTokens.M3AccelerateEasing,
+)
+
+private val ToggleIconTransitionSpec =
+    (fadeIn(tween(TOGGLE_ICON_ENTER_FADE_MS, easing = MotionTokens.M3DecelerateEasing)) +
+        scaleIn(
+            animationSpec = MotionTokens.IconPlayfulFloat,
+            initialScale = TOGGLE_ICON_SWAP_MIN_SCALE,
+        )).togetherWith(
+        fadeOut(ToggleIconExitTween) +
+            scaleOut(
+                animationSpec = ToggleIconExitTween,
+                targetScale = TOGGLE_ICON_SWAP_MIN_SCALE,
+            )
+    )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,61 +80,54 @@ fun ExpressiveToggleIconButton(
         animationSpec = MotionTokens.SnappyNoBounceFloat,
         label = "expressive_toggle_icon_press",
     )
+    val latestIcon by rememberUpdatedState(icon)
+    val latestDescription by rememberUpdatedState(contentDescription)
+    val latestOnClick by rememberUpdatedState(onClick)
+    val latestEnabled by rememberUpdatedState(enabled)
 
-    val buttonContent: @Composable (Modifier) -> Unit = { buttonModifier ->
-        IconButton(
-            onClick = {
-                haptics.click()
-                onClick()
-            },
-            enabled = enabled,
-            interactionSource = interactionSource,
-            modifier = buttonModifier
-        ) {
-            AnimatedContent(
-                targetState = icon to contentDescription,
-                contentKey = { it.first },
-                transitionSpec = {
-                    (fadeIn(tween(TOGGLE_ICON_ENTER_FADE_MS, easing = MotionTokens.M3DecelerateEasing)) +
-                        scaleIn(
-                            animationSpec = MotionTokens.iconPlayful(),
-                            initialScale = TOGGLE_ICON_SWAP_MIN_SCALE,
-                        )).togetherWith(
-                        fadeOut(tween(TOGGLE_ICON_EXIT_MS, easing = MotionTokens.M3AccelerateEasing)) +
-                            scaleOut(
-                                animationSpec = tween(TOGGLE_ICON_EXIT_MS, easing = MotionTokens.M3AccelerateEasing),
-                                targetScale = TOGGLE_ICON_SWAP_MIN_SCALE,
-                            )
-                    )
+    val buttonContent = remember(interactionSource, pressScaleState) {
+        movableContentOf<Modifier> { buttonModifier ->
+            IconButton(
+                onClick = {
+                    haptics.click()
+                    latestOnClick()
                 },
-                label = "expressive_toggle_icon"
-            ) { (targetIcon, targetDescription) ->
-                val rotationState = transition.animateFloat(
-                    transitionSpec = {
-                        if (EnterExitState.Visible isTransitioningTo EnterExitState.PostExit) {
-                            tween(TOGGLE_ICON_EXIT_MS, easing = MotionTokens.M3AccelerateEasing)
-                        } else {
-                            MotionTokens.IconPlayfulFloat
+                enabled = latestEnabled,
+                interactionSource = interactionSource,
+                modifier = buttonModifier,
+            ) {
+                AnimatedContent(
+                    targetState = latestIcon,
+                    transitionSpec = { ToggleIconTransitionSpec },
+                    label = "expressive_toggle_icon",
+                ) { targetIcon ->
+                    val rotationState = transition.animateFloat(
+                        transitionSpec = {
+                            if (EnterExitState.Visible isTransitioningTo EnterExitState.PostExit) {
+                                ToggleIconExitTween
+                            } else {
+                                MotionTokens.IconPlayfulFloat
+                            }
+                        },
+                        label = "expressive_toggle_icon_rotation",
+                    ) { enterExit ->
+                        when (enterExit) {
+                            EnterExitState.PreEnter -> -TOGGLE_ICON_SWAP_ROTATION_DEG
+                            EnterExitState.Visible -> 0f
+                            EnterExitState.PostExit -> TOGGLE_ICON_SWAP_ROTATION_DEG
                         }
-                    },
-                    label = "expressive_toggle_icon_rotation",
-                ) { enterExit ->
-                    when (enterExit) {
-                        EnterExitState.PreEnter -> -TOGGLE_ICON_SWAP_ROTATION_DEG
-                        EnterExitState.Visible -> 0f
-                        EnterExitState.PostExit -> TOGGLE_ICON_SWAP_ROTATION_DEG
                     }
+                    Icon(
+                        imageVector = targetIcon,
+                        contentDescription = if (targetIcon == latestIcon) latestDescription else null,
+                        modifier = Modifier.graphicsLayer {
+                            val scale = pressScaleState.value
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotationState.value
+                        },
+                    )
                 }
-                Icon(
-                    imageVector = targetIcon,
-                    contentDescription = targetDescription,
-                    modifier = Modifier.graphicsLayer {
-                        val scale = pressScaleState.value
-                        scaleX = scale
-                        scaleY = scale
-                        rotationZ = rotationState.value
-                    }
-                )
             }
         }
     }
@@ -128,7 +141,7 @@ fun ExpressiveToggleIconButton(
                 }
             },
             state = rememberTooltipState(),
-            modifier = modifier
+            modifier = modifier,
         ) {
             buttonContent(Modifier)
         }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -129,10 +130,18 @@ fun BookmarkPane(
 
     LazyColumn(
         state = listState,
-        overscrollEffect = listOverscrollEffect,
+        overscrollEffect = if (isolateNestedScroll) null else listOverscrollEffect,
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = modifier.nestedScroll(nestedScrollConnection)
+        modifier = modifier
+            .then(
+                if (isolateNestedScroll && listOverscrollEffect != null) {
+                    Modifier.overscroll(listOverscrollEffect)
+                } else {
+                    Modifier
+                }
+            )
+            .nestedScroll(nestedScrollConnection)
     ) {
         itemsIndexed(
             items = bookmarks,

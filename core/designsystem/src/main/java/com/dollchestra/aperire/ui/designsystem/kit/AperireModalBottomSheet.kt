@@ -43,7 +43,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +63,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -100,6 +102,8 @@ private const val SHEET_EXIT_DURATION_MS = 180
 private const val SHEET_DISMISS_VELOCITY_THRESHOLD = 900f
 private const val SHEET_DEFAULT_MAX_HEIGHT_FRACTION = 0.75f
 private val ZERO_PEEK_PROGRESS: () -> Float = { 0f }
+@OptIn(ExperimentalMaterial3Api::class)
+private val EXPANDED_ONLY_SHEET_VALUES = setOf(SheetValue.Hidden, SheetValue.Expanded)
 
 enum class AdaptiveSheetEdge {
     Start,
@@ -133,7 +137,7 @@ class SliderPeekController {
 }
 
 val LocalSliderPeekController = staticCompositionLocalOf<SliderPeekController?> { null }
-val LocalSliderPeekProgress = compositionLocalOf<() -> Float> { { 0f } }
+val LocalSliderPeekProgress = staticCompositionLocalOf { ZERO_PEEK_PROGRESS }
 
 @Composable
 fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modifier {
@@ -165,7 +169,6 @@ fun AperireModalBottomSheet(
     modifier: Modifier = Modifier,
     dismissible: Boolean = true,
     dismissOnBackPress: Boolean = dismissible,
-    skipPartiallyExpanded: Boolean = true,
     maxHeightFraction: Float = SHEET_DEFAULT_MAX_HEIGHT_FRACTION,
     fixedHeightFraction: Float? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -202,7 +205,6 @@ fun AperireModalBottomSheet(
             onDismissRequest = onDismissRequest,
             dismissible = dismissible,
             dismissOnBackPress = dismissOnBackPress,
-            skipPartiallyExpanded = skipPartiallyExpanded,
             maxHeightFraction = maxHeightFraction,
             fixedHeightFraction = fixedHeightFraction,
             containerColor = containerColor,
@@ -220,7 +222,6 @@ private fun StandardModalBottomSheet(
     onDismissRequest: () -> Unit,
     dismissible: Boolean,
     dismissOnBackPress: Boolean,
-    skipPartiallyExpanded: Boolean,
     maxHeightFraction: Float,
     fixedHeightFraction: Float?,
     containerColor: Color,
@@ -230,13 +231,10 @@ private fun StandardModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val currentDismissible by rememberUpdatedState(dismissible)
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
-        enabledValues = if (skipPartiallyExpanded) {
-            setOf(SheetValue.Hidden, SheetValue.Expanded)
-        } else {
-            setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
-        },
+        enabledValues = EXPANDED_ONLY_SHEET_VALUES,
         confirmValueChange = { targetValue ->
             currentDismissible || targetValue != SheetValue.Hidden
         },
@@ -260,30 +258,19 @@ private fun StandardModalBottomSheet(
         peekController = peekController,
         label = "modal_sheet_slider_peek",
     )
-    val surfaceVisibility = if (peekController != null) {
-        (1f - peekProgressProvider()).coerceIn(0f, 1f)
-    } else {
-        1f
-    }
-    val effectiveContainerColor = containerColor.copy(alpha = containerColor.alpha * surfaceVisibility)
-    val baseScrimColor = BottomSheetDefaults.ScrimColor
-    val effectiveScrimColor = baseScrimColor.copy(alpha = baseScrimColor.alpha * surfaceVisibility)
-
-    ModalBottomSheet(
-        onDismissRequest = {
+    val handleDismiss = remember(peekController) {
+        {
             if (currentDismissible) {
                 peekController?.clear()
-                onDismissRequest()
+                currentOnDismissRequest()
             }
-        },
-        modifier = modifier,
-        sheetState = sheetState,
-        sheetMaxWidth = AdaptiveBreakpoints.ModalSheetMaxWidth,
-        shape = SheetShape,
-        containerColor = effectiveContainerColor,
-        contentColor = resolvedContentColor,
-        scrimColor = effectiveScrimColor,
-        dragHandle = {
+        }
+    }
+    val properties = remember(dismissOnBackPress) {
+        ModalBottomSheetProperties(shouldDismissOnBackPress = dismissOnBackPress)
+    }
+    val dragHandleContent: @Composable () -> Unit = remember(peekController, peekProgressProvider) {
+        {
             if (peekController != null) {
                 Box(
                     modifier = Modifier.graphicsLayer {
@@ -295,15 +282,13 @@ private fun StandardModalBottomSheet(
             } else {
                 BottomSheetDefaults.DragHandle()
             }
-        },
-        properties = ModalBottomSheetProperties(
-            shouldDismissOnBackPress = dismissOnBackPress,
-        ),
-    ) {
+        }
+    }
+    val sheetBodyContent: @Composable ColumnScope.() -> Unit = {
         if (immersiveSystemBars) {
             SyncDialogImmersiveSystemBars()
         }
-        val bodyContent: @Composable () -> Unit = {
+        val body: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -315,12 +300,58 @@ private fun StandardModalBottomSheet(
             CompositionLocalProvider(
                 LocalSliderPeekController provides peekController,
                 LocalSliderPeekProgress provides peekProgressProvider,
-                content = bodyContent,
+                content = body,
             )
         } else {
-            bodyContent()
+            body()
         }
     }
+
+    ModalBottomSheetHost(
+        onDismissRequest = handleDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+        containerColor = containerColor,
+        contentColor = resolvedContentColor,
+        scrimColor = BottomSheetDefaults.ScrimColor,
+        peekEnabled = peekController != null,
+        peekProgressProvider = peekProgressProvider,
+        dragHandle = dragHandleContent,
+        properties = properties,
+        content = sheetBodyContent,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModalBottomSheetHost(
+    onDismissRequest: () -> Unit,
+    sheetState: androidx.compose.material3.SheetState,
+    containerColor: Color,
+    contentColor: Color,
+    scrimColor: Color,
+    peekEnabled: Boolean,
+    peekProgressProvider: () -> Float,
+    dragHandle: @Composable () -> Unit,
+    properties: ModalBottomSheetProperties,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // 将 peekProgressProvider() 的组合期读取隔离在最小宿主层，使外层 StandardModalBottomSheet 与内容子树在 120Hz 预览动画期免于重组。
+    val surfaceVisibility = if (peekEnabled) (1f - peekProgressProvider()).coerceIn(0f, 1f) else 1f
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        sheetMaxWidth = AdaptiveBreakpoints.ModalSheetMaxWidth,
+        shape = SheetShape,
+        containerColor = containerColor.copy(alpha = containerColor.alpha * surfaceVisibility),
+        contentColor = contentColor,
+        scrimColor = scrimColor.copy(alpha = scrimColor.alpha * surfaceVisibility),
+        dragHandle = dragHandle,
+        properties = properties,
+        content = content,
+    )
 }
 
 private fun resolveSheetContentHeightModifier(
@@ -360,15 +391,18 @@ private fun rememberSliderPeekProgressProvider(
 @Composable
 private fun SyncDialogImmersiveSystemBars() {
     val view = LocalView.current
-    DisposableEffect(view) {
+    LaunchedEffect(view) {
         val dialogWindow = (view.parent as? DialogWindowProvider)?.window
         val controller = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
         controller?.apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        onDispose {}
     }
+}
+
+private class SideSheetJobHolder {
+    var snapBackJob: Job? = null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -401,7 +435,7 @@ private fun AdaptiveModalSideSheet(
     // 0f = 完全展开，1f = 位于屏外；单一进度源驱动进出场与遮罩透明度
     val revealProgress = remember { Animatable(1f) }
     val dragOffsetPxState = remember { mutableFloatStateOf(0f) }
-    var snapBackJob by remember { mutableStateOf<Job?>(null) }
+    val jobHolder = remember { SideSheetJobHolder() }
     var isDismissing by remember { mutableStateOf(false) }
     val backProgressState = rememberPredictiveBackProgressState()
     val backProgressProvider = rememberLatchedBackProgress(
@@ -422,7 +456,7 @@ private fun AdaptiveModalSideSheet(
 
     DisposableEffect(Unit) {
         onDispose {
-            snapBackJob?.cancel()
+            jobHolder.snapBackJob?.cancel()
             currentPeekController?.clear()
         }
     }
@@ -431,7 +465,7 @@ private fun AdaptiveModalSideSheet(
         {
             if (currentDismissible && !isDismissing) {
                 isDismissing = true
-                snapBackJob?.cancel()
+                jobHolder.snapBackJob?.cancel()
                 currentPeekController?.clear()
                 focusManager.clearFocus(force = true)
                 keyboardController?.hide()
@@ -451,7 +485,7 @@ private fun AdaptiveModalSideSheet(
 
     ScopedNavigationBackHandler(
         progressState = backProgressState,
-        isBackEnabled = dismissOnBackPress && !isDismissing,
+        isBackEnabled = dismissible && dismissOnBackPress && !isDismissing,
         onBackComplete = animateDismiss,
     )
 
@@ -461,8 +495,8 @@ private fun AdaptiveModalSideSheet(
         ) {
             animateDismiss()
         } else {
-            snapBackJob?.cancel()
-            snapBackJob = scope.launch {
+            jobHolder.snapBackJob?.cancel()
+            jobHolder.snapBackJob = scope.launch {
                 animate(
                     initialValue = dragOffsetPxState.floatValue,
                     targetValue = 0f,
@@ -485,7 +519,11 @@ private fun AdaptiveModalSideSheet(
         LocalSliderPeekController provides peekController,
         LocalSliderPeekProgress provides peekProgressProvider,
     ) {
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .semantics { isTraversalGroup = true },
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -496,6 +534,18 @@ private fun AdaptiveModalSideSheet(
                         val peekFactor = 1f - peekProgressProvider()
                         alpha = (revealAlpha * backFactor * peekFactor).coerceIn(0f, 1f)
                     }
+                    .then(
+                        if (dismissible) {
+                            Modifier.semantics {
+                                onClick {
+                                    animateDismiss()
+                                    true
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
                     .pointerInput(animateDismiss) {
                         detectTapGestures { animateDismiss() }
                     },
@@ -508,6 +558,7 @@ private fun AdaptiveModalSideSheet(
                     .widthIn(max = sideSheetWidth)
                     .fillMaxWidth()
                     .fillMaxHeight()
+                    .semantics { isTraversalGroup = true }
                     .graphicsLayer {
                         val slidePx = revealProgress.value * size.width
                         val totalShift = slidePx + dragOffsetPxState.floatValue + backProgressProvider() * backShiftMaxPx
@@ -520,7 +571,7 @@ private fun AdaptiveModalSideSheet(
                             dragOffsetPxState.floatValue =
                                 (dragOffsetPxState.floatValue + delta * sideDismissSign).coerceAtLeast(0f)
                         },
-                        onDragStarted = { snapBackJob?.cancel() },
+                        onDragStarted = { jobHolder.snapBackJob?.cancel() },
                         onDragStopped = { velocity -> handleDragStopped(velocity * sideDismissSign) },
                     )
                     .pointerInput(Unit) {

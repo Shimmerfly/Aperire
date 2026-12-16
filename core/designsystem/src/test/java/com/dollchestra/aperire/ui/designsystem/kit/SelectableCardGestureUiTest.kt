@@ -3,11 +3,15 @@ package com.dollchestra.aperire.ui.designsystem.kit
 import android.view.SoundEffectConstants
 import android.view.View
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +21,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,13 +51,13 @@ class SelectableCardGestureUiTest {
 
         setCardContent(soundEffects) {
             val interactionSource = remember { MutableInteractionSource() }
+            ObservePressedSync(interactionSource) { pressed = it }
             Box(
                 modifier = Modifier
                     .size(120.dp)
                     .testTag("card")
                     .selectableCardGesture(
                         interactionSource = interactionSource,
-                        onPressedChange = { pressed = it },
                         onClick = { clickCount++ },
                         onLongClick = { longClickCount++ },
                     )
@@ -81,7 +90,6 @@ class SelectableCardGestureUiTest {
                     .testTag("card")
                     .selectableCardGesture(
                         interactionSource = interactionSource,
-                        onPressedChange = {},
                         onClick = { clickCount++ },
                         onLongClick = null,
                     )
@@ -113,7 +121,6 @@ class SelectableCardGestureUiTest {
                     .testTag("card")
                     .selectableCardGesture(
                         interactionSource = interactionSource,
-                        onPressedChange = {},
                         onClick = { clickCount++ },
                         onLongClick = { longClickCount++ },
                     )
@@ -143,13 +150,13 @@ class SelectableCardGestureUiTest {
 
         setCardContent(soundEffects) {
             val interactionSource = remember { MutableInteractionSource() }
+            ObservePressedSync(interactionSource) { pressed = it }
             Box(
                 modifier = Modifier
                     .size(120.dp)
                     .testTag("card")
                     .selectableCardGesture(
                         interactionSource = interactionSource,
-                        onPressedChange = { pressed = it },
                         onClick = { clickCount++ },
                         onLongClick = {
                             longClickCount++
@@ -196,13 +203,13 @@ class SelectableCardGestureUiTest {
 
         composeRule.setContent {
             val interactionSource = remember { MutableInteractionSource() }
+            ObservePressedSync(interactionSource) { pressed = it }
             Box(
                 modifier = Modifier
                     .size(200.dp)
                     .testTag("card")
                     .selectableCardGesture(
                         interactionSource = interactionSource,
-                        onPressedChange = { pressed = it },
                         onClick = { clickCount++ },
                         onLongClick = { longClickCount++ },
                     )
@@ -237,7 +244,6 @@ class SelectableCardGestureUiTest {
                     .testTag("parent")
                     .selectableCardGesture(
                         interactionSource = parentInteraction,
-                        onPressedChange = {},
                         onClick = {},
                         onLongClick = { parentLongClicks++ },
                     )
@@ -248,7 +254,6 @@ class SelectableCardGestureUiTest {
                         .testTag("child")
                         .selectableCardGesture(
                             interactionSource = childInteraction,
-                            onPressedChange = {},
                             onClick = {},
                             onLongClick = { childLongClicks++ },
                         )
@@ -325,6 +330,33 @@ class SelectableCardGestureUiTest {
             CompositionLocalProvider(LocalView provides hostView) {
                 content()
             }
+        }
+    }
+
+    @Composable
+    private fun ObservePressedSync(
+        interactionSource: MutableInteractionSource,
+        onPressedChange: (Boolean) -> Unit,
+    ) {
+        val latestOnPressedChange by rememberUpdatedState(onPressedChange)
+        DisposableEffect(interactionSource) {
+            val scope = CoroutineScope(Dispatchers.Unconfined)
+            var activeCount = 0
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                interactionSource.interactions.collect { interaction ->
+                    when (interaction) {
+                        is PressInteraction.Press -> {
+                            activeCount++
+                            latestOnPressedChange(true)
+                        }
+                        is PressInteraction.Release, is PressInteraction.Cancel -> {
+                            activeCount = (activeCount - 1).coerceAtLeast(0)
+                            latestOnPressedChange(activeCount > 0)
+                        }
+                    }
+                }
+            }
+            onDispose { scope.cancel() }
         }
     }
 }

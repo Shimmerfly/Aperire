@@ -40,10 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.core.designsystem.R
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -71,21 +71,17 @@ fun <T> SortOptionsSection(
     } else {
         stringResource(R.string.bookshelf_settings_sort_descending)
     },
-    orderItemTitle: String = stringResource(R.string.bookshelf_settings_sort_order),
     groupContainerColor: Color = defaultSegmentedContainerColor(),
-    spacing: Dp = DefaultSectionSpacing,
-    enabled: Boolean = true
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(spacing)
+        verticalArrangement = Arrangement.spacedBy(DefaultSectionSpacing)
     ) {
         SegmentedSortOrderItem(
             isAscending = isAscending,
             onClick = onToggleOrder,
-            title = orderItemTitle,
+            title = stringResource(R.string.bookshelf_settings_sort_order),
             orderLabel = orderLabel,
-            enabled = enabled
         )
 
         SegmentedGroup(
@@ -100,7 +96,6 @@ fun <T> SortOptionsSection(
                     title = sortByLabel(option),
                     selected = option == selectedSortBy,
                     onClick = { onSortByChange(option) },
-                    enabled = enabled
                 )
             }
         }
@@ -114,7 +109,6 @@ private fun SegmentedSortOrderItem(
     title: String,
     orderLabel: String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val haptics = AperireHaptics.current
@@ -126,20 +120,14 @@ private fun SegmentedSortOrderItem(
         label = "sortOrderProgress"
     )
 
-    val leadingAlphaState = animateFloatAsState(
-        targetValue = if (enabled) 1f else SegmentedDisabledAlpha,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "sortOrderLeadingAlpha"
-    )
-
     val activeContainerColor = if (isAscending) colorScheme.primaryContainer else colorScheme.tertiaryContainer
     val activeContentColor = if (isAscending) colorScheme.onPrimaryContainer else colorScheme.onTertiaryContainer
-    val iconContainerColor = activeContentColor.copy(alpha = if (enabled) 0.16f else 0.08f)
-    val shapes = currentSegmentedShapes()
+    val iconContainerColor = activeContentColor.copy(alpha = 0.16f)
+    val shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1)
     val pressFeedback = rememberSegmentedPressFeedback(
         interactionSource = interactionSource,
         shapes = shapes,
-        enabled = enabled,
+        enabled = true,
         rippleColor = activeContentColor,
     )
 
@@ -166,7 +154,6 @@ private fun SegmentedSortOrderItem(
                             val pressScale = 1f - SortOrderPressScaleDelta * pressFeedback.pressProgress.value
                             scaleX = pressScale
                             scaleY = pressScale
-                            alpha = leadingAlphaState.value
                         }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -196,7 +183,7 @@ private fun SegmentedSortOrderItem(
                         text = title,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
-                        color = activeContentColor.copy(alpha = if (enabled) 0.80f else SegmentedDisabledAlpha)
+                        color = activeContentColor.copy(alpha = 0.80f)
                     )
 
                     AnimatedContent(
@@ -216,17 +203,14 @@ private fun SegmentedSortOrderItem(
                             )
                         },
                         contentAlignment = Alignment.CenterStart,
-                        label = "sortOrderTextTransition"
+                        label = "sortOrderTextTransition",
+                        modifier = Modifier.clearAndSetSemantics {}
                     ) { (_, label) ->
                         Text(
                             text = label,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (enabled) {
-                                activeContentColor
-                            } else {
-                                activeContentColor.copy(alpha = SegmentedDisabledAlpha)
-                            },
+                            color = activeContentColor,
                             maxLines = 1
                         )
                     }
@@ -237,7 +221,6 @@ private fun SegmentedSortOrderItem(
                 .fillMaxWidth()
                 .indication(interactionSource, pressFeedback.ripple)
                 .semantics { stateDescription = orderLabel },
-            enabled = enabled
         )
     }
 }

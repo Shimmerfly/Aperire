@@ -3,9 +3,11 @@ package com.dollchestra.aperire.ui.designsystem.kit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,6 +29,15 @@ private data class WindowNavigationBackScope(
 
 private val LocalWindowNavigationBackScope = compositionLocalOf<WindowNavigationBackScope?> { null }
 
+private val ZeroBackProgress: () -> Float = { 0f }
+
+@Composable
+private fun rememberCurrentWindowNavigationOwner(): NavigationEventDispatcherOwner? {
+    val view = LocalView.current
+    return remember(view) { view.findViewTreeNavigationEventDispatcherOwner() }
+        ?: view.findViewTreeNavigationEventDispatcherOwner()
+}
+
 /**
  * 为舞台槽位或标签页建立同窗口返回作用域；[enabled] 为 `false` 时自动级联禁用同窗口子树内的返回处理器。
  *
@@ -39,7 +50,7 @@ fun NavigationBackScope(
     enabled: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val currentWindowOwner = LocalView.current.findViewTreeNavigationEventDispatcherOwner()
+    val currentWindowOwner = rememberCurrentWindowNavigationOwner()
     val parentScope = LocalWindowNavigationBackScope.current
     val parentEnabled = if (parentScope != null && parentScope.hostWindowOwner === currentWindowOwner) {
         parentScope.enabled
@@ -61,7 +72,7 @@ fun NavigationBackScope(
 @Composable
 fun isNavigationBackScopeEnabled(): Boolean {
     val scope = LocalWindowNavigationBackScope.current ?: return true
-    val currentWindowOwner = LocalView.current.findViewTreeNavigationEventDispatcherOwner()
+    val currentWindowOwner = rememberCurrentWindowNavigationOwner()
     return if (scope.hostWindowOwner === currentWindowOwner) scope.enabled else true
 }
 
@@ -69,14 +80,12 @@ fun isNavigationBackScopeEnabled(): Boolean {
 fun ScopedNavigationBackHandler(
     state: NavigationEventState<out NavigationEventInfo>,
     isBackEnabled: Boolean = true,
-    onBackCancel: () -> Unit = {},
     onBackComplete: () -> Unit,
 ) {
     val effectiveEnabled = isBackEnabled && isNavigationBackScopeEnabled()
     NavigationBackHandler(
         state = state,
         isBackEnabled = effectiveEnabled,
-        onBackCancelled = onBackCancel,
         onBackCompleted = onBackComplete,
     )
 }
@@ -103,24 +112,22 @@ class PredictiveBackProgressState internal constructor(
 }
 
 @Composable
-fun rememberPredictiveBackProgressState(
-    navigationState: NavigationEventState<out NavigationEventInfo> =
-        rememberNavigationEventState(NavigationEventInfo.None),
-): PredictiveBackProgressState = remember(navigationState) {
-    PredictiveBackProgressState(navigationState)
+fun rememberPredictiveBackProgressState(): PredictiveBackProgressState {
+    val navigationState = rememberNavigationEventState(NavigationEventInfo.None)
+    return remember(navigationState) {
+        PredictiveBackProgressState(navigationState)
+    }
 }
 
 @Composable
 fun ScopedNavigationBackHandler(
     progressState: PredictiveBackProgressState,
     isBackEnabled: Boolean = true,
-    onBackCancel: () -> Unit = {},
     onBackComplete: () -> Unit,
 ) {
     ScopedNavigationBackHandler(
         state = progressState.navigationState,
         isBackEnabled = isBackEnabled,
-        onBackCancel = onBackCancel,
         onBackComplete = {
             progressState.onBackCommitted()
             onBackComplete()
@@ -132,9 +139,9 @@ private class LatchedBackProgressHolder {
     var lastDrawnProgress = 0f
     var lastLiveGeneration = -1L
     var lockedProgress: Float? = null
-    var reopenGeneration = 0
+    var reopenGeneration by mutableIntStateOf(0)
 
-    fun onReopen() {
+    fun reset() {
         lastDrawnProgress = 0f
         lastLiveGeneration = -1L
         lockedProgress = null
@@ -147,7 +154,7 @@ private class LatchedBackProgressHolder {
  * - [isActiveTarget] 为 `true` 且手势进行中时，实时透传并记录最后一次绘制的进度及对应提交代际；
  * - 手势提交（`commitGeneration` 推进）时锁定该绘制进度贯穿退场，消除闪回原位后再重播退场动画；
  * - 手势取消（代际不变且进度归零）时自然恢复为 `0f`；
- * - 退场中途重新打开（[visible] 恢复为 `true` 且存在已锁存进度）时同帧解锁复位。
+ * - 退场中途重新打开（[visible] 恢复为 `true` 且存在已锁存进度）时在提交后同帧解锁复位。
  */
 @Composable
 fun rememberLatchedBackProgress(
@@ -155,36 +162,36 @@ fun rememberLatchedBackProgress(
     visible: Boolean,
     isActiveTarget: () -> Boolean = { true },
 ): () -> Float {
+    if (progressState == null) return ZeroBackProgress
     val holder = remember(progressState) { LatchedBackProgressHolder() }
-    if (visible && holder.lockedProgress != null) {
-        holder.onReopen()
+    SideEffect {
+        if (visible && holder.lockedProgress != null) {
+            holder.reset()
+        }
     }
-
     val latestIsActive by rememberUpdatedState(isActiveTarget)
-    return remember(progressState, holder, holder.reopenGeneration) {
+
+    return remember(progressState, holder) {
         {
-            if (progressState == null) {
-                0f
-            } else {
-                holder.lockedProgress ?: run {
-                    val commitGen = progressState.commitGeneration
-                    if (holder.lastLiveGeneration >= 0L && commitGen != holder.lastLiveGeneration) {
-                        holder.lastDrawnProgress.also { holder.lockedProgress = it }
-                    } else if (latestIsActive()) {
-                        val live = progressState.liveProgress()
-                        if (live > 0f) {
-                            holder.lastDrawnProgress = live
-                            holder.lastLiveGeneration = commitGen
-                        } else {
-                            holder.lastDrawnProgress = 0f
-                            holder.lastLiveGeneration = -1L
-                        }
-                        live
+            holder.reopenGeneration
+            holder.lockedProgress ?: run {
+                val commitGen = progressState.commitGeneration
+                if (holder.lastLiveGeneration >= 0L && commitGen != holder.lastLiveGeneration) {
+                    holder.lastDrawnProgress.also { holder.lockedProgress = it }
+                } else if (latestIsActive()) {
+                    val live = progressState.liveProgress()
+                    if (live > 0f) {
+                        holder.lastDrawnProgress = live
+                        holder.lastLiveGeneration = commitGen
                     } else {
                         holder.lastDrawnProgress = 0f
                         holder.lastLiveGeneration = -1L
-                        0f
                     }
+                    live
+                } else {
+                    holder.lastDrawnProgress = 0f
+                    holder.lastLiveGeneration = -1L
+                    0f
                 }
             }
         }

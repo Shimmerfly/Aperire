@@ -33,15 +33,18 @@ import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -74,6 +77,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // region 1. 入口与契约
@@ -84,6 +88,8 @@ private val IdealStartPaddingWithIcon: Dp = 16.dp
 private val MinHorizontalPadding: Dp = 6.dp
 private val ScrollableEdgeFadeWidth: Dp = 18.dp
 private val ZeroContentPadding = PaddingValues(0.dp)
+private val EdgeFadeOutColors = listOf(Color.Black, Color.Transparent)
+private val EdgeFadeInColors = listOf(Color.Transparent, Color.Black)
 
 enum class ButtonGroupVariant {
     Connected,
@@ -124,10 +130,8 @@ fun <T> ButtonGroup(
     selectedItem: T?,
     onItemSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = null,
     variant: ButtonGroupVariant = ButtonGroupVariant.Connected,
     enabled: Boolean = true,
-    itemEnabled: (T) -> Boolean = { true },
     minItemWidth: Dp? = null,
     maxItemWidth: Dp? = null,
     scrollState: ScrollState? = null,
@@ -139,70 +143,56 @@ fun <T> ButtonGroup(
 ) {
     if (items.isEmpty()) return
 
-    val itemDataList = items.map { item ->
-        ButtonGroupItemData(
-            label = itemLabel(item),
-            selected = item == selectedItem,
-            onClick = { onItemSelected(item) },
-            icon = itemIcon?.invoke(item),
-            customIcon = customIcon?.let { iconContent -> { iconContent(item) } },
-            enabled = enabled && itemEnabled(item),
-            key = item,
-        )
-    }
-
-    val groupRow: @Composable (Modifier) -> Unit = { rowModifier ->
-        when (variant) {
-            ButtonGroupVariant.Connected -> {
-                ConnectedButtonGroupRow(
-                    items = itemDataList,
-                    minItemWidth = minItemWidth,
-                    containerColor = containerColor,
-                    modifier = rowModifier,
-                )
-            }
-            ButtonGroupVariant.Standard -> {
-                StandardButtonGroupRow(
-                    items = itemDataList,
-                    scrollable = false,
-                    minItemWidth = minItemWidth,
-                    maxItemWidth = maxItemWidth,
-                    scrollState = null,
-                    containerColor = containerColor,
-                    modifier = rowModifier,
-                )
-            }
-            ButtonGroupVariant.Scrollable -> {
-                StandardButtonGroupRow(
-                    items = itemDataList,
-                    scrollable = true,
-                    minItemWidth = minItemWidth,
-                    maxItemWidth = maxItemWidth,
-                    scrollState = scrollState,
-                    recenterSignal = recenterSignal,
-                    containerColor = containerColor,
-                    modifier = rowModifier,
-                )
-            }
-        }
-    }
-
-    if (!title.isNullOrEmpty()) {
-        Column(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+    when (variant) {
+        ButtonGroupVariant.Connected -> {
+            ConnectedButtonGroupRow(
+                items = items,
+                selectedItem = selectedItem,
+                onItemSelected = onItemSelected,
+                enabled = enabled,
+                minItemWidth = minItemWidth,
+                itemIcon = itemIcon,
+                customIcon = customIcon,
+                containerColor = containerColor,
+                itemLabel = itemLabel,
+                modifier = modifier,
             )
-            groupRow(Modifier)
         }
-    } else {
-        groupRow(modifier)
+        ButtonGroupVariant.Standard -> {
+            StandardButtonGroupRow(
+                items = items,
+                selectedItem = selectedItem,
+                onItemSelected = onItemSelected,
+                enabled = enabled,
+                scrollable = false,
+                minItemWidth = minItemWidth,
+                maxItemWidth = maxItemWidth,
+                scrollState = null,
+                itemIcon = itemIcon,
+                customIcon = customIcon,
+                containerColor = containerColor,
+                itemLabel = itemLabel,
+                modifier = modifier,
+            )
+        }
+        ButtonGroupVariant.Scrollable -> {
+            StandardButtonGroupRow(
+                items = items,
+                selectedItem = selectedItem,
+                onItemSelected = onItemSelected,
+                enabled = enabled,
+                scrollable = true,
+                minItemWidth = minItemWidth,
+                maxItemWidth = maxItemWidth,
+                scrollState = scrollState,
+                recenterSignal = recenterSignal,
+                itemIcon = itemIcon,
+                customIcon = customIcon,
+                containerColor = containerColor,
+                itemLabel = itemLabel,
+                modifier = modifier,
+            )
+        }
     }
 }
 
@@ -261,19 +251,10 @@ fun <T> ButtonGroupSwitcher(
     selectedItem: T,
     onItemSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = null,
     variant: ButtonGroupVariant = ButtonGroupVariant.Connected,
-    enabled: Boolean = true,
-    itemEnabled: (T) -> Boolean = { true },
-    minItemWidth: Dp? = null,
     contentSpacing: Dp = AperireListSpacing.BlockGap,
-    transition: SwitchTransition = SwitchTransition.SharedAxis(),
     buttonGroupModifier: Modifier = Modifier.fillMaxWidth(),
-    contentModifier: Modifier = Modifier.fillMaxWidth(),
-    itemIcon: ((T) -> ImageVector?)? = null,
-    customIcon: (@Composable (T) -> Unit)? = null,
     itemLabel: @Composable (T) -> String = { it.toString() },
-    contentKey: (T) -> Any = { it ?: Unit },
     content: @Composable (T) -> Unit,
 ) {
     Column(
@@ -284,22 +265,14 @@ fun <T> ButtonGroupSwitcher(
             items = items,
             selectedItem = selectedItem,
             onItemSelected = onItemSelected,
-            title = title,
             variant = variant,
-            enabled = enabled,
-            itemEnabled = itemEnabled,
-            minItemWidth = minItemWidth,
-            itemIcon = itemIcon,
-            customIcon = customIcon,
             itemLabel = itemLabel,
             modifier = buttonGroupModifier,
         )
         DirectionalSwitchContent(
             targetState = selectedItem,
             orderedItems = items,
-            transition = transition,
-            contentKey = contentKey,
-            modifier = contentModifier,
+            modifier = Modifier.fillMaxWidth(),
             content = content,
         )
     }
@@ -311,11 +284,17 @@ fun <T> ButtonGroupSwitcher(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConnectedButtonGroupRow(
-    items: List<ButtonGroupItemData>,
+private fun <T> ConnectedButtonGroupRow(
+    items: List<T>,
+    selectedItem: T?,
+    onItemSelected: (T) -> Unit,
+    enabled: Boolean,
+    minItemWidth: Dp?,
+    itemIcon: ((T) -> ImageVector?)?,
+    customIcon: (@Composable (T) -> Unit)?,
+    containerColor: Color,
+    itemLabel: @Composable (T) -> String,
     modifier: Modifier = Modifier,
-    minItemWidth: Dp? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
 ) {
     val count = items.size
     val toggleColors = defaultButtonGroupColors(containerColor)
@@ -325,34 +304,58 @@ private fun ConnectedButtonGroupRow(
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         items.forEachIndexed { index, item ->
-            val stableKey = item.key ?: index
-            val interactionSource = remember(stableKey) { MutableInteractionSource() }
-            ButtonGroupToggleItem(
-                item = item,
-                interactionSource = interactionSource,
-                colors = toggleColors,
-                shapes = connectedButtonShapes(index, count),
-                softWrap = true,
-                modifier = Modifier
-                    .then(if (minItemWidth != null) Modifier.defaultMinSize(minWidth = minItemWidth) else Modifier)
-                    .weight(1f)
-                    .height(ButtonItemHeight),
-            )
+            val stableKey: Any = item ?: index
+            key(stableKey) {
+                val interactionSource = remember { MutableInteractionSource() }
+                ButtonGroupToggleItem(
+                    label = itemLabel(item),
+                    selected = item == selectedItem,
+                    enabled = enabled,
+                    icon = itemIcon?.invoke(item),
+                    customIcon = customIcon?.let { iconSlot -> { iconSlot(item) } },
+                    onClick = { onItemSelected(item) },
+                    interactionSource = interactionSource,
+                    colors = toggleColors,
+                    shapes = connectedButtonShapes(index, count),
+                    softWrap = true,
+                    modifier = Modifier
+                        .then(if (minItemWidth != null) Modifier.defaultMinSize(minWidth = minItemWidth) else Modifier)
+                        .weight(1f)
+                        .height(ButtonItemHeight),
+                )
+            }
         }
     }
 }
 
+private class RecenterSignalTracker(var lastSignal: Int)
+
+@Stable
+private class ScrollableButtonGroupLayoutState {
+    var viewportWidth by mutableIntStateOf(0)
+    var contentWidth by mutableIntStateOf(0)
+    var placedBoundsVersion by mutableIntStateOf(0)
+    var explicitAlignNonce by mutableIntStateOf(0)
+    val physicalBoundsByIndex = mutableMapOf<Int, ButtonGroupItemBounds>()
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StandardButtonGroupRow(
-    items: List<ButtonGroupItemData>,
+private fun <T> StandardButtonGroupRow(
+    items: List<T>,
+    selectedItem: T?,
+    onItemSelected: (T) -> Unit,
+    enabled: Boolean,
+    scrollable: Boolean,
+    minItemWidth: Dp?,
+    maxItemWidth: Dp?,
+    scrollState: ScrollState?,
+    itemIcon: ((T) -> ImageVector?)?,
+    customIcon: (@Composable (T) -> Unit)?,
+    containerColor: Color,
+    itemLabel: @Composable (T) -> String,
     modifier: Modifier = Modifier,
-    scrollable: Boolean = false,
-    minItemWidth: Dp? = null,
-    maxItemWidth: Dp? = null,
-    scrollState: ScrollState? = null,
     recenterSignal: Int = 0,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
 ) {
     val toggleColors = defaultButtonGroupColors(containerColor)
 
@@ -361,74 +364,117 @@ private fun StandardButtonGroupRow(
         Box(modifier = modifier) {
             StandardButtonGroupContent(
                 items = items,
+                selectedItem = selectedItem,
+                onItemSelected = onItemSelected,
+                enabled = enabled,
                 toggleColors = toggleColors,
                 minItemWidth = minItemWidth,
                 maxItemWidth = maxItemWidth,
+                itemIcon = itemIcon,
+                customIcon = customIcon,
+                itemLabel = itemLabel,
             )
         }
         return
     }
 
     val resolvedScrollState = scrollState ?: rememberScrollState()
+    val selectedIndex = items.indexOf(selectedItem)
+    val layoutState = remember(items) { ScrollableButtonGroupLayoutState() }
+    val recenterTracker = remember { RecenterSignalTracker(recenterSignal) }
+    if (recenterSignal != recenterTracker.lastSignal) {
+        recenterTracker.lastSignal = recenterSignal
+        layoutState.explicitAlignNonce++
+    }
+
+    ScrollableButtonGroupAutoAlignEffect(
+        scrollState = resolvedScrollState,
+        itemsKey = items,
+        selectedIndex = selectedIndex,
+        layoutState = layoutState,
+    )
+
+    Box(
+        modifier = modifier
+            .onSizeChanged { layoutState.viewportWidth = it.width }
+            .buttonGroupHorizontalEdgeFade(
+                scrollState = resolvedScrollState,
+                fadeWidth = ScrollableEdgeFadeWidth,
+            )
+            .horizontalScroll(resolvedScrollState),
+    ) {
+        StandardButtonGroupContent(
+            items = items,
+            selectedItem = selectedItem,
+            onItemSelected = onItemSelected,
+            enabled = enabled,
+            toggleColors = toggleColors,
+            minItemWidth = minItemWidth,
+            maxItemWidth = maxItemWidth,
+            itemIcon = itemIcon,
+            customIcon = customIcon,
+            itemLabel = itemLabel,
+            onItemClick = { layoutState.explicitAlignNonce++ },
+            onItemPlace = { index, left, right ->
+                val existing = layoutState.physicalBoundsByIndex[index]
+                if (existing == null) {
+                    layoutState.physicalBoundsByIndex[index] = ButtonGroupItemBounds(left = left, right = right)
+                    layoutState.placedBoundsVersion++
+                } else if (existing.left != left || existing.right != right) {
+                    layoutState.physicalBoundsByIndex[index] = ButtonGroupItemBounds(left = left, right = right)
+                }
+            },
+            modifier = Modifier.onSizeChanged { layoutState.contentWidth = it.width },
+        )
+    }
+}
+
+@Composable
+private fun ScrollableButtonGroupAutoAlignEffect(
+    scrollState: ScrollState,
+    itemsKey: Any,
+    selectedIndex: Int,
+    layoutState: ScrollableButtonGroupLayoutState,
+) {
     val layoutDirection = LocalLayoutDirection.current
-    val selectedIndex = items.indexOfFirst { it.selected }
-    val itemKeysSignature = remember(items) { items.map { it.key } }
+    val latestSelectedIndexState = rememberUpdatedState(selectedIndex)
+    LaunchedEffect(scrollState, itemsKey, layoutState, layoutDirection) {
+        var isUserDragging = false
+        var lastHandledNonce = layoutState.explicitAlignNonce
+        var hasAlignedOnce = false
 
-    var viewportWidth by remember { mutableIntStateOf(0) }
-    var contentWidth by remember { mutableIntStateOf(0) }
-    val physicalBoundsByIndex = remember(itemKeysSignature) { mutableMapOf<Int, ButtonGroupItemBounds>() }
-    var placedBoundsVersion by remember(itemKeysSignature) { mutableIntStateOf(0) }
-    var alignTargetIndex by remember(itemKeysSignature) { mutableIntStateOf(selectedIndex) }
-    var explicitAlignNonce by remember { mutableIntStateOf(0) }
-    var lastHandledNonce by remember { mutableIntStateOf(0) }
-    var lastRecenterSignal by remember(itemKeysSignature) { mutableIntStateOf(recenterSignal) }
-    var hasAlignedOnce by remember(resolvedScrollState, itemKeysSignature) { mutableStateOf(false) }
-    var isUserDragging by remember { mutableStateOf(false) }
-
-    LaunchedEffect(itemKeysSignature, selectedIndex) {
-        alignTargetIndex = selectedIndex
-    }
-
-    LaunchedEffect(recenterSignal) {
-        if (recenterSignal != lastRecenterSignal) {
-            lastRecenterSignal = recenterSignal
-            alignTargetIndex = selectedIndex
-            explicitAlignNonce++
-        }
-    }
-
-    LaunchedEffect(resolvedScrollState) {
-        resolvedScrollState.interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is DragInteraction.Start -> isUserDragging = true
-                is DragInteraction.Stop, is DragInteraction.Cancel -> isUserDragging = false
+        launch {
+            scrollState.interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is DragInteraction.Start -> isUserDragging = true
+                    is DragInteraction.Stop, is DragInteraction.Cancel -> isUserDragging = false
+                }
             }
         }
-    }
 
-    LaunchedEffect(resolvedScrollState, itemKeysSignature, layoutDirection) {
         snapshotFlow {
             // 读取首次落位版本号以在初次布局完成后唤醒对齐，但不追踪按压 animateWidth 引起的后续坐标抖动
-            val version = placedBoundsVersion
-            val targetIdx = alignTargetIndex
+            val version = layoutState.placedBoundsVersion
+            val targetIdx = latestSelectedIndexState.value
             if (version <= 0 || targetIdx < 0) return@snapshotFlow null
-            if (physicalBoundsByIndex[targetIdx] == null) return@snapshotFlow null
-            val maxScroll = resolvedScrollState.maxValue
-            if (viewportWidth <= 0 || contentWidth <= 0 || maxScroll == Int.MAX_VALUE) {
-                return@snapshotFlow null
-            }
+            if (layoutState.physicalBoundsByIndex[targetIdx] == null) return@snapshotFlow null
+            val viewportWidth = layoutState.viewportWidth
+            val contentWidth = layoutState.contentWidth
+            if (viewportWidth <= 0 || contentWidth <= 0) return@snapshotFlow null
+            val maxScroll = scrollState.maxValue
+            if (maxScroll == Int.MAX_VALUE) return@snapshotFlow null
             ScrollableAlignRequest(
                 targetIndex = targetIdx,
                 viewportWidth = viewportWidth,
                 contentWidth = contentWidth,
                 maxScroll = maxScroll,
-                nonce = explicitAlignNonce,
+                nonce = layoutState.explicitAlignNonce,
             )
         }
             .distinctUntilChanged()
             .collectLatest { request ->
                 if (request == null) return@collectLatest
-                val bounds = physicalBoundsByIndex[request.targetIndex] ?: return@collectLatest
+                val bounds = layoutState.physicalBoundsByIndex[request.targetIndex] ?: return@collectLatest
                 val isExplicitRequest = request.nonce != lastHandledNonce
                 lastHandledNonce = request.nonce
                 if (isUserDragging && !isExplicitRequest) return@collectLatest
@@ -443,58 +489,35 @@ private fun StandardButtonGroupRow(
                 val shouldAnimate = hasAlignedOnce
                 hasAlignedOnce = true
 
-                if (resolvedScrollState.value == targetScroll) return@collectLatest
+                if (scrollState.value == targetScroll) return@collectLatest
                 if (shouldAnimate) {
-                    resolvedScrollState.animateScrollTo(
+                    scrollState.animateScrollTo(
                         value = targetScroll,
                         animationSpec = MotionTokens.SmoothPlacementFloat,
                     )
                 } else {
-                    resolvedScrollState.scrollTo(targetScroll)
+                    scrollState.scrollTo(targetScroll)
                 }
             }
-    }
-
-    Box(
-        modifier = modifier
-            .onSizeChanged { viewportWidth = it.width }
-            .buttonGroupHorizontalEdgeFade(
-                scrollState = resolvedScrollState,
-                fadeWidth = ScrollableEdgeFadeWidth,
-            )
-            .horizontalScroll(resolvedScrollState),
-    ) {
-        StandardButtonGroupContent(
-            items = items,
-            toggleColors = toggleColors,
-            minItemWidth = minItemWidth,
-            maxItemWidth = maxItemWidth,
-            onItemClick = { clickedIndex ->
-                alignTargetIndex = clickedIndex
-                explicitAlignNonce++
-            },
-            onItemPlace = { index, bounds ->
-                val isFirstRecord = !physicalBoundsByIndex.containsKey(index)
-                physicalBoundsByIndex[index] = bounds
-                if (isFirstRecord) {
-                    placedBoundsVersion++
-                }
-            },
-            modifier = Modifier.onSizeChanged { contentWidth = it.width },
-        )
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StandardButtonGroupContent(
-    items: List<ButtonGroupItemData>,
+private fun <T> StandardButtonGroupContent(
+    items: List<T>,
+    selectedItem: T?,
+    onItemSelected: (T) -> Unit,
+    enabled: Boolean,
     toggleColors: ToggleButtonColors,
     minItemWidth: Dp?,
     maxItemWidth: Dp?,
+    itemIcon: ((T) -> ImageVector?)?,
+    customIcon: (@Composable (T) -> Unit)?,
+    itemLabel: @Composable (T) -> String,
     modifier: Modifier = Modifier,
-    onItemClick: ((index: Int) -> Unit)? = null,
-    onItemPlace: ((index: Int, bounds: ButtonGroupItemBounds) -> Unit)? = null,
+    onItemClick: (() -> Unit)? = null,
+    onItemPlace: ((index: Int, left: Int, right: Int) -> Unit)? = null,
 ) {
     M3ButtonGroup(
         overflowIndicator = {},
@@ -505,64 +528,59 @@ private fun StandardButtonGroupContent(
         items.forEachIndexed { index, item ->
             customItem(
                 buttonGroupContent = {
-                    val stableKey = item.key ?: index
-                    val interactionSource = remember(stableKey) { MutableInteractionSource() }
-                    val hasAnyIcon = item.icon != null || item.customIcon != null
-                    val idealStart = if (hasAnyIcon) IdealStartPaddingWithIcon else IdealHorizontalPadding
-                    // 将压缩预算对齐到可弹性收缩的留白余量，保证相邻挤压时先吸收留白而不截断文本
-                    val compressionLimit =
-                        (idealStart - MinHorizontalPadding).coerceAtLeast(0.dp) +
-                            (IdealHorizontalPadding - MinHorizontalPadding).coerceAtLeast(0.dp)
-                    val wrappedItem = if (onItemClick != null) {
-                        item.copy(
+                    val stableKey: Any = item ?: index
+                    key(stableKey) {
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val resolvedIcon = itemIcon?.invoke(item)
+                        val hasAnyIcon = resolvedIcon != null || customIcon != null
+                        val idealStart = if (hasAnyIcon) IdealStartPaddingWithIcon else IdealHorizontalPadding
+                        // 将压缩预算对齐到可弹性收缩的留白余量，保证相邻挤压时先吸收留白而不截断文本
+                        val compressionLimit =
+                            (idealStart - MinHorizontalPadding).coerceAtLeast(0.dp) +
+                                (IdealHorizontalPadding - MinHorizontalPadding).coerceAtLeast(0.dp)
+                        ButtonGroupToggleItem(
+                            label = itemLabel(item),
+                            selected = item == selectedItem,
+                            enabled = enabled,
+                            icon = resolvedIcon,
+                            customIcon = customIcon?.let { iconSlot -> { iconSlot(item) } },
                             onClick = {
-                                onItemClick(index)
-                                item.onClick()
+                                onItemClick?.invoke()
+                                onItemSelected(item)
                             },
+                            interactionSource = interactionSource,
+                            colors = toggleColors,
+                            shapes = null,
+                            softWrap = false,
+                            modifier = Modifier
+                                .animateWidth(interactionSource = interactionSource, compressionLimit = compressionLimit)
+                                .then(
+                                    if (onItemPlace != null) {
+                                        Modifier.onPlaced { coordinates ->
+                                            val left = coordinates.positionInParent().x.roundToInt()
+                                            onItemPlace(index, left, left + coordinates.size.width)
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .then(
+                                    if (minItemWidth != null) {
+                                        Modifier.defaultMinSize(minWidth = minItemWidth)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .then(
+                                    if (maxItemWidth != null) {
+                                        Modifier.widthIn(max = maxItemWidth)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .height(ButtonItemHeight),
                         )
-                    } else {
-                        item
                     }
-                    ButtonGroupToggleItem(
-                        item = wrappedItem,
-                        interactionSource = interactionSource,
-                        colors = toggleColors,
-                        shapes = null,
-                        softWrap = false,
-                        modifier = Modifier
-                            .animateWidth(interactionSource = interactionSource, compressionLimit = compressionLimit)
-                            .then(
-                                if (onItemPlace != null) {
-                                    Modifier.onPlaced { coordinates ->
-                                        val left = coordinates.positionInParent().x.roundToInt()
-                                        onItemPlace(
-                                            index,
-                                            ButtonGroupItemBounds(
-                                                left = left,
-                                                right = left + coordinates.size.width,
-                                            ),
-                                        )
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .then(
-                                if (minItemWidth != null) {
-                                    Modifier.defaultMinSize(minWidth = minItemWidth)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .then(
-                                if (maxItemWidth != null) {
-                                    Modifier.widthIn(max = maxItemWidth)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .height(ButtonItemHeight),
-                    )
                 },
                 menuContent = {},
             )
@@ -573,7 +591,12 @@ private fun StandardButtonGroupContent(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ButtonGroupToggleItem(
-    item: ButtonGroupItemData,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    icon: ImageVector?,
+    customIcon: (@Composable () -> Unit)?,
+    onClick: () -> Unit,
     interactionSource: MutableInteractionSource,
     colors: ToggleButtonColors,
     shapes: ToggleButtonShapes?,
@@ -583,21 +606,27 @@ private fun ButtonGroupToggleItem(
     val haptics = AperireHaptics.current
     val resolvedShapes = shapes ?: ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.size)
     ToggleButton(
-        checked = item.selected,
+        checked = selected,
         onCheckedChange = {
-            if (item.enabled) {
+            if (enabled) {
                 haptics.click()
-                item.onClick()
+                onClick()
             }
         },
         shapes = resolvedShapes,
         interactionSource = interactionSource,
-        enabled = item.enabled,
+        enabled = enabled,
         contentPadding = ZeroContentPadding,
         colors = colors,
         modifier = modifier,
     ) {
-        ButtonGroupItemContent(item = item, softWrap = softWrap)
+        ButtonGroupItemContent(
+            label = label,
+            selected = selected,
+            icon = icon,
+            customIcon = customIcon,
+            softWrap = softWrap,
+        )
     }
 }
 
@@ -621,10 +650,13 @@ private fun defaultButtonGroupColors(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ButtonGroupItemContent(
-    item: ButtonGroupItemData,
+    label: String,
+    selected: Boolean,
+    icon: ImageVector?,
+    customIcon: (@Composable () -> Unit)?,
     softWrap: Boolean,
 ) {
-    val hasAnyIcon = item.icon != null || item.customIcon != null
+    val hasAnyIcon = icon != null || customIcon != null
     val idealStart = if (hasAnyIcon) IdealStartPaddingWithIcon else IdealHorizontalPadding
     FlexiblePaddingContent(
         idealStartPadding = idealStart,
@@ -632,26 +664,26 @@ private fun ButtonGroupItemContent(
         minHorizontalPadding = MinHorizontalPadding,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (item.customIcon != null) {
+            if (customIcon != null) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(ToggleButtonDefaults.IconSize),
                 ) {
-                    item.customIcon.invoke()
+                    customIcon()
                 }
                 Spacer(modifier = Modifier.width(ToggleButtonDefaults.IconSpacing))
-            } else if (item.icon != null) {
+            } else if (icon != null) {
                 Icon(
-                    imageVector = item.icon,
+                    imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(ToggleButtonDefaults.IconSize),
                 )
                 Spacer(modifier = Modifier.width(ToggleButtonDefaults.IconSpacing))
             }
             Text(
-                text = item.label,
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = softWrap,
                 overflow = TextOverflow.Ellipsis,
@@ -719,51 +751,62 @@ private fun Modifier.buttonGroupHorizontalEdgeFade(
             CompositingStrategy.Auto
         }
     }
-    .drawWithContent {
-        drawContent()
-        val maxScroll = scrollState.maxValue
-        if (maxScroll == Int.MAX_VALUE || maxScroll <= 0) return@drawWithContent
-
-        val fadeWidthPx = fadeWidth.toPx()
-        val scrollVal = scrollState.value
-        val startFade = if (scrollVal > 0) minOf(scrollVal.toFloat(), fadeWidthPx) else 0f
-        val endFade = if (maxScroll > scrollVal) minOf((maxScroll - scrollVal).toFloat(), fadeWidthPx) else 0f
-        val isRtl = layoutDirection == LayoutDirection.Rtl
-        val leftFade = if (isRtl) endFade else startFade
-        val rightFade = if (isRtl) startFade else endFade
-
-        if (leftFade > 0f) {
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Black, Color.Transparent),
-                    startX = 0f,
-                    endX = leftFade,
-                ),
-                topLeft = Offset.Zero,
-                size = Size(leftFade, size.height),
-                blendMode = BlendMode.DstOut,
-            )
+    .drawWithCache {
+        val fadeWidthPx = fadeWidth.toPx().coerceAtMost(size.width / 2f)
+        if (fadeWidthPx <= 0f || size.height <= 0f) {
+            return@drawWithCache onDrawWithContent { drawContent() }
         }
-        if (rightFade > 0f) {
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Transparent, Color.Black),
-                    startX = size.width - rightFade,
-                    endX = size.width,
-                ),
-                topLeft = Offset(size.width - rightFade, 0f),
-                size = Size(rightFade, size.height),
-                blendMode = BlendMode.DstOut,
-            )
+        val leftBrush = Brush.horizontalGradient(
+            colors = EdgeFadeOutColors,
+            startX = 0f,
+            endX = fadeWidthPx,
+        )
+        val rightStartX = size.width - fadeWidthPx
+        val rightBrush = Brush.horizontalGradient(
+            colors = EdgeFadeInColors,
+            startX = rightStartX,
+            endX = size.width,
+        )
+        val edgeSize = Size(fadeWidthPx, size.height)
+        val rightTopLeft = Offset(rightStartX, 0f)
+
+        onDrawWithContent {
+            drawContent()
+            val maxScroll = scrollState.maxValue
+            if (maxScroll == Int.MAX_VALUE || maxScroll <= 0) return@onDrawWithContent
+
+            val scrollVal = scrollState.value
+            val startRatio = if (scrollVal > 0) (scrollVal / fadeWidthPx).coerceIn(0f, 1f) else 0f
+            val endRatio = if (maxScroll > scrollVal) ((maxScroll - scrollVal) / fadeWidthPx).coerceIn(0f, 1f) else 0f
+            val isRtl = layoutDirection == LayoutDirection.Rtl
+            val leftAlpha = if (isRtl) endRatio else startRatio
+            val rightAlpha = if (isRtl) startRatio else endRatio
+
+            if (leftAlpha > 0.001f) {
+                drawRect(
+                    brush = leftBrush,
+                    topLeft = Offset.Zero,
+                    size = edgeSize,
+                    alpha = leftAlpha,
+                    blendMode = BlendMode.DstOut,
+                )
+            }
+            if (rightAlpha > 0.001f) {
+                drawRect(
+                    brush = rightBrush,
+                    topLeft = rightTopLeft,
+                    size = edgeSize,
+                    alpha = rightAlpha,
+                    blendMode = BlendMode.DstOut,
+                )
+            }
         }
     }
 
 internal data class ButtonGroupItemBounds(
     val left: Int,
     val right: Int,
-) {
-    val width: Int get() = right - left
-}
+)
 
 internal fun resolveScrollableButtonGroupTargetPx(
     physicalBounds: ButtonGroupItemBounds,
@@ -840,16 +883,6 @@ private fun connectedButtonShapes(index: Int, count: Int): ToggleButtonShapes = 
     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
 }
 
-private data class ButtonGroupItemData(
-    val label: String,
-    val selected: Boolean,
-    val onClick: () -> Unit,
-    val icon: ImageVector? = null,
-    val customIcon: (@Composable () -> Unit)? = null,
-    val enabled: Boolean = true,
-    val key: Any? = null,
-)
-
 // endregion
 
 @Preview(name = "Connected Button Group - Normal", showBackground = true)
@@ -862,7 +895,6 @@ private fun ConnectedButtonGroupPreview() {
                 items = DarkModePreference.entries,
                 selectedItem = selectedMode,
                 onItemSelected = { selectedMode = it },
-                title = "显示模式",
                 variant = ButtonGroupVariant.Connected,
                 itemIcon = {
                     when (it) {
@@ -894,7 +926,6 @@ private fun StandardButtonGroupDarkPreview() {
                 items = options,
                 selectedItem = selected,
                 onItemSelected = { selected = it },
-                title = "阅读排版",
                 variant = ButtonGroupVariant.Standard,
             )
         }

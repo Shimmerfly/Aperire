@@ -691,7 +691,6 @@ private fun BookOverviewCard(
                 style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif),
                 fontWeight = FontWeight.Bold,
                 color = colorScheme.onSurface,
-                label = "stats_overview_count_ticker",
             )
         }
     }

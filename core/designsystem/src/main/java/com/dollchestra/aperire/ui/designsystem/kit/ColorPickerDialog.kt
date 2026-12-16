@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -152,8 +153,8 @@ private class ColorPickerState(
     val currentHex: String
         get() = currentColor.toHex()
 
-    val displayedHex: String
-        get() = hexDraft ?: currentHex
+    val displayedHexDigits: String
+        get() = hexDraft ?: currentHex.removePrefix("#")
 
     val isHexError: Boolean
         get() = hexDraft != null
@@ -180,8 +181,7 @@ private class ColorPickerState(
     }
 
     fun updateHexInput(rawInput: String) {
-        val sanitized = sanitizeHexInput(rawInput)
-        val hexBody = sanitized.removePrefix("#")
+        val hexBody = sanitizeHexDigits(rawInput)
         val parsed = if (hexBody.length == 6) parseOptionalHexColor(hexBody) else null
         if (parsed != null) {
             val hsv = colorToHsv(parsed)
@@ -190,7 +190,7 @@ private class ColorPickerState(
             value = hsv[2]
             hexDraft = null
         } else {
-            hexDraft = sanitized
+            hexDraft = hexBody
         }
     }
 
@@ -301,15 +301,18 @@ private fun SaturationValuePanel(state: ColorPickerState) {
             .fillMaxWidth()
             .height(175.dp)
             .clip(ExpressiveShapes.large)
+            .clearAndSetSemantics {}
             .pointerInput(state) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
                     state.updateSaturationAndValue(
                         newSaturation = (down.position.x / size.width).coerceIn(0f, 1f),
                         newValue = (1f - (down.position.y / size.height)).coerceIn(0f, 1f),
                     )
                     drag(down.id) { change ->
                         change.consume()
+                        if (size.width <= 0 || size.height <= 0) return@drag
                         state.updateSaturationAndValue(
                             newSaturation = (change.position.x / size.width).coerceIn(0f, 1f),
                             newValue = (1f - (change.position.y / size.height)).coerceIn(0f, 1f),
@@ -353,13 +356,14 @@ private fun SaturationValuePanel(state: ColorPickerState) {
 @Composable
 private fun HueSliderRow(state: ColorPickerState) {
     val hue = state.hue
-    val interactionSource = remember { MutableInteractionSource() }
     val sliderState = rememberSliderState(value = hue, trackRange = 0f..360f)
     SideEffect {
         if (sliderState.value != hue) {
             sliderState.value = hue
         }
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val thumbColors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary)
 
     SliderRowLayout(
         label = stringResource(R.string.color_picker_hue),
@@ -368,9 +372,9 @@ private fun HueSliderRow(state: ColorPickerState) {
     ) {
         Slider(
             state = sliderState,
-            onValueChange = { newHue ->
-                sliderState.value = newHue
-                state.updateHue(newHue)
+            onValueChange = { newValue ->
+                sliderState.value = newValue
+                state.updateHue(newValue)
             },
             interactionSource = interactionSource,
             track = {
@@ -385,7 +389,7 @@ private fun HueSliderRow(state: ColorPickerState) {
             thumb = {
                 SliderDefaults.Thumb(
                     interactionSource = interactionSource,
-                    colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary),
+                    colors = thumbColors,
                 )
             },
             modifier = Modifier.fillMaxWidth(),
@@ -468,9 +472,20 @@ private fun SliderRowLayout(
 @Composable
 private fun HexInputField(state: ColorPickerState) {
     OutlinedTextField(
-        value = state.displayedHex,
+        value = state.displayedHexDigits,
         onValueChange = state::updateHexInput,
         label = { Text("#RRGGBB") },
+        prefix = {
+            Text(
+                text = "#",
+                style = TextStyle(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+        },
         isError = state.isHexError,
         singleLine = true,
         textStyle = TextStyle(
@@ -508,12 +523,10 @@ private val RainbowBrush = Brush.horizontalGradient(
 
 private val CursorShadowColor = Color.Black.copy(alpha = 0.5f)
 
-private fun sanitizeHexInput(raw: String): String {
-    val hexDigits = raw.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
+private fun sanitizeHexDigits(raw: String): String =
+    raw.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
         .take(6)
         .uppercase(Locale.US)
-    return if (hexDigits.isEmpty()) "" else "#$hexDigits"
-}
 
 internal fun colorToHsv(color: Color): FloatArray {
     val r = color.red

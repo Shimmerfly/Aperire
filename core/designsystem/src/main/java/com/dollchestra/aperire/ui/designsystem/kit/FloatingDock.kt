@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.MutatePriority
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,8 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -81,10 +78,10 @@ object DockMetrics {
 
 private val DockTabHeight = 40.dp
 private val DockTabHorizontalPadding = 12.dp
-private val DockTabIconSize = 22.dp
 private val DockTabLabelStartPadding = 7.dp
 
 private const val SCROLL_TO_TOP_SPRING_OMEGA = 13.5f
+private const val SCROLL_TO_TOP_INITIAL_FRAME_DT_SEC = 1f / 60f
 private const val SCROLL_TO_TOP_MAX_FRAME_DT_SEC = 0.033f
 private const val SCROLL_TO_TOP_MIN_LANDING_STEP_PX = 1.5f
 private const val SCROLL_TO_TOP_CONTINUOUS_VIEWPORT_LIMIT = 4.5f
@@ -120,48 +117,16 @@ fun FloatingDockSurface(
     modifier: Modifier = Modifier,
     shape: Shape = DockShape,
     color: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    shadowLevel: AperireShadowLevel? = AperireShadowLevel.Floating,
     content: @Composable () -> Unit
 ) {
-    val shadowModifier = if (shadowLevel != null) {
-        Modifier.aperireDropShadow(shape = shape, level = shadowLevel)
-    } else {
-        Modifier
-    }
     Surface(
         shape = shape,
         color = color,
         modifier = modifier
             .height(DockMetrics.Height)
-            .then(shadowModifier)
+            .aperireDropShadow(shape = shape, level = AperireShadowLevel.Floating)
     ) {
         content()
-    }
-}
-
-@Composable
-fun ExpressiveDockTabItem(
-    icon: ImageVector,
-    title: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onPressDown: (() -> Unit)? = null,
-) {
-    val painter = rememberVectorPainter(icon)
-    ExpressiveDockTabItem(
-        title = title,
-        isSelected = isSelected,
-        onClick = onClick,
-        modifier = modifier,
-        onPressDown = onPressDown,
-    ) { tintProvider, _ ->
-        Icon(
-            painter = painter,
-            contentDescription = title,
-            tint = { tintProvider() },
-            modifier = Modifier.size(DockTabIconSize),
-        )
     }
 }
 
@@ -204,9 +169,11 @@ fun ExpressiveDockTabItem(
                 }
             }
             .onPressDownPrewarm(onPressDown)
-            .clickable(
+            .selectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = rememberPressStateIndication(color = activeContent),
+                role = Role.Tab,
                 onClick = {
                     haptics.click()
                     if (isSelected) {
@@ -325,18 +292,12 @@ suspend fun LazyListState.scrollToTopSmoothly(
     topAnchorHeightPx: Float? = null,
     onRemainingDistancePx: (Float) -> Unit = {},
 ) {
-    runScrollToTopWithGuard(
-        isAtTop = { firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 },
+    runSmoothScrollToTop(
+        viewportHeightProvider = { layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat() },
+        remainingDistanceProvider = { estimateDistanceToTopPx(topAnchorHeightPx) },
+        isAtTopProvider = { firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 },
         jumpToTop = { scrollToItem(0, 0) },
-        onRemainingDistancePx = onRemainingDistancePx,
-    ) {
-        val viewportHeight = layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat()
-        val estimatedDistance = estimateDistanceToTopPx(topAnchorHeightPx)
-        val frameTracker = FrameDeltaTracker()
-        var initialVelocity = 0f
-
-        if (estimatedDistance > viewportHeight * SCROLL_TO_TOP_CONTINUOUS_VIEWPORT_LIMIT) {
-            initialVelocity = runUpwardLaunch(viewportHeight, frameTracker)
+        prePositionNearTop = { viewportHeight ->
             val avgStride = resolveAverageItemStridePx()
             val keepItems = ((viewportHeight * SCROLL_TO_TOP_PRE_POSITION_VIEWPORTS) / avgStride)
                 .roundToInt()
@@ -344,36 +305,25 @@ suspend fun LazyListState.scrollToTopSmoothly(
             val prePositionIndex = keepItems.coerceAtMost((firstVisibleItemIndex - 1).coerceAtLeast(0))
             if (prePositionIndex > 0 && prePositionIndex < firstVisibleItemIndex) {
                 scrollToItem(prePositionIndex, 0)
-                frameTracker.syncAfterJump()
+                true
+            } else {
+                false
             }
-        }
-
-        animateSpringToTop(
-            remainingDistanceProvider = { estimateDistanceToTopPx(topAnchorHeightPx) },
-            isAtTopProvider = { firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 },
-            initialVelocityPxPerSec = initialVelocity,
-            frameTracker = frameTracker,
-            onRemainingDistancePx = onRemainingDistancePx,
-        )
-    }
+        },
+        onRemainingDistancePx = onRemainingDistancePx,
+    )
 }
 
 suspend fun LazyGridState.scrollToTopSmoothly(
     hasZeroHeightTopAnchor: Boolean = false,
     onRemainingDistancePx: (Float) -> Unit = {},
 ) {
-    runScrollToTopWithGuard(
-        isAtTop = { firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 },
+    runSmoothScrollToTop(
+        viewportHeightProvider = { layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat() },
+        remainingDistanceProvider = { estimateDistanceToTopPx(hasZeroHeightTopAnchor) },
+        isAtTopProvider = { firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 },
         jumpToTop = { scrollToItem(0, 0) },
-        onRemainingDistancePx = onRemainingDistancePx,
-    ) {
-        val viewportHeight = layoutInfo.viewportSize.height.coerceAtLeast(1).toFloat()
-        val estimatedDistance = estimateDistanceToTopPx(hasZeroHeightTopAnchor)
-        val frameTracker = FrameDeltaTracker()
-        var initialVelocity = 0f
-
-        if (estimatedDistance > viewportHeight * SCROLL_TO_TOP_CONTINUOUS_VIEWPORT_LIMIT) {
-            initialVelocity = runUpwardLaunch(viewportHeight, frameTracker)
+        prePositionNearTop = { viewportHeight ->
             val metrics = resolveGridRowMetrics()
             val leadingOffset = if (hasZeroHeightTopAnchor) 1 else 0
             val keepRows = ((viewportHeight * SCROLL_TO_TOP_PRE_POSITION_VIEWPORTS) / metrics.rowStridePx)
@@ -383,27 +333,24 @@ suspend fun LazyGridState.scrollToTopSmoothly(
                 .coerceAtMost((firstVisibleItemIndex - metrics.slotsPerLine).coerceAtLeast(leadingOffset))
             if (alignedIndex > leadingOffset && alignedIndex < firstVisibleItemIndex) {
                 scrollToItem(alignedIndex, 0)
-                frameTracker.syncAfterJump()
+                true
+            } else {
+                false
             }
-        }
-
-        animateSpringToTop(
-            remainingDistanceProvider = { estimateDistanceToTopPx(hasZeroHeightTopAnchor) },
-            isAtTopProvider = { firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 },
-            initialVelocityPxPerSec = initialVelocity,
-            frameTracker = frameTracker,
-            onRemainingDistancePx = onRemainingDistancePx,
-        )
-    }
+        },
+        onRemainingDistancePx = onRemainingDistancePx,
+    )
 }
 
-private suspend inline fun runScrollToTopWithGuard(
-    isAtTop: () -> Boolean,
+private suspend fun ScrollableState.runSmoothScrollToTop(
+    viewportHeightProvider: () -> Float,
+    remainingDistanceProvider: () -> Float,
+    isAtTopProvider: () -> Boolean,
     jumpToTop: suspend () -> Unit,
+    prePositionNearTop: suspend (viewportHeight: Float) -> Boolean,
     onRemainingDistancePx: (Float) -> Unit,
-    runSmooth: suspend () -> Unit,
 ) {
-    if (isAtTop()) {
+    if (isAtTopProvider()) {
         onRemainingDistancePx(0f)
         return
     }
@@ -413,7 +360,27 @@ private suspend inline fun runScrollToTopWithGuard(
         onRemainingDistancePx(0f)
         return
     }
-    runSmooth()
+
+    val viewportHeight = viewportHeightProvider()
+    val estimatedDistance = remainingDistanceProvider()
+    val frameTracker = FrameDeltaTracker()
+    var initialVelocity = 0f
+
+    if (estimatedDistance > viewportHeight * SCROLL_TO_TOP_CONTINUOUS_VIEWPORT_LIMIT) {
+        initialVelocity = runUpwardLaunch(viewportHeight, frameTracker)
+        if (prePositionNearTop(viewportHeight)) {
+            frameTracker.resetAfterJump()
+        }
+    }
+
+    animateSpringToTop(
+        remainingDistanceProvider = remainingDistanceProvider,
+        isAtTopProvider = isAtTopProvider,
+        jumpToTop = jumpToTop,
+        initialVelocityPxPerSec = initialVelocity,
+        frameTracker = frameTracker,
+        onRemainingDistancePx = onRemainingDistancePx,
+    )
 }
 
 private class GridRowMetrics(
@@ -426,29 +393,35 @@ private class FrameDeltaTracker {
     private var lastFrameNanos: Long = 0L
 
     suspend fun awaitDeltaSec(): Float = withFrameNanos { frameNanos ->
-        if (lastFrameNanos == 0L) {
-            lastFrameNanos = frameNanos
-            0f
+        val previous = lastFrameNanos
+        lastFrameNanos = frameNanos
+        if (previous == 0L) {
+            SCROLL_TO_TOP_INITIAL_FRAME_DT_SEC
         } else {
-            val deltaSec = ((frameNanos - lastFrameNanos) / NANOS_PER_SECOND)
+            ((frameNanos - previous) / NANOS_PER_SECOND)
                 .coerceIn(0f, SCROLL_TO_TOP_MAX_FRAME_DT_SEC)
-            lastFrameNanos = frameNanos
-            deltaSec
         }
     }
 
-    suspend fun syncAfterJump() {
-        withFrameNanos { frameNanos ->
-            lastFrameNanos = frameNanos
-        }
+    fun resetAfterJump() {
+        lastFrameNanos = 0L
     }
 }
 
 private fun LazyListState.resolveAverageItemStridePx(): Float {
     val layout = layoutInfo
-    val nonEmpty = layout.visibleItemsInfo.filter { it.size > 0 }
-    if (nonEmpty.isEmpty()) return SCROLL_TO_TOP_DEFAULT_LIST_STRIDE_PX
-    return (nonEmpty.sumOf { it.size }.toFloat() / nonEmpty.size + layout.mainAxisItemSpacing).coerceAtLeast(1f)
+    val visible = layout.visibleItemsInfo
+    var sizeSum = 0L
+    var count = 0
+    for (i in visible.indices) {
+        val itemSize = visible[i].size
+        if (itemSize > 0) {
+            sizeSum += itemSize
+            count++
+        }
+    }
+    if (count == 0) return SCROLL_TO_TOP_DEFAULT_LIST_STRIDE_PX
+    return (sizeSum.toFloat() / count + layout.mainAxisItemSpacing).coerceAtLeast(1f)
 }
 
 private fun LazyListState.estimateDistanceToTopPx(topAnchorHeightPx: Float?): Float {
@@ -456,32 +429,65 @@ private fun LazyListState.estimateDistanceToTopPx(topAnchorHeightPx: Float?): Fl
         return firstVisibleItemScrollOffset.toFloat()
     }
     val layout = layoutInfo
-    val itemZero = layout.visibleItemsInfo.firstOrNull { it.index == 0 }
-    if (itemZero != null) {
-        return (-itemZero.offset).coerceAtLeast(0).toFloat()
+    val visible = layout.visibleItemsInfo
+    for (i in visible.indices) {
+        val item = visible[i]
+        if (item.index == 0) {
+            return (-item.offset).coerceAtLeast(0).toFloat()
+        }
     }
     val avgStride = resolveAverageItemStridePx()
     return if (topAnchorHeightPx != null) {
-        (firstVisibleItemIndex - 1) * avgStride + topAnchorHeightPx + layout.mainAxisItemSpacing + firstVisibleItemScrollOffset
+        ((firstVisibleItemIndex - 1) * avgStride + topAnchorHeightPx + layout.mainAxisItemSpacing + firstVisibleItemScrollOffset)
+            .coerceAtLeast(1f)
     } else {
-        firstVisibleItemIndex * avgStride + firstVisibleItemScrollOffset
+        (firstVisibleItemIndex * avgStride + firstVisibleItemScrollOffset).coerceAtLeast(1f)
     }
 }
 
 private fun LazyGridState.resolveGridRowMetrics(): GridRowMetrics {
     val layout = layoutInfo
-    val visibleRows = layout.visibleItemsInfo
-        .filter { it.row >= 0 && it.size.height > 0 }
-        .groupBy { it.row }
-    val slotsPerLine = visibleRows.values.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
-    val avgRowHeight = if (visibleRows.isNotEmpty()) {
-        visibleRows.values.map { rowItems -> rowItems.maxOf { it.size.height } }.average().toFloat()
+    val visible = layout.visibleItemsInfo
+    var maxSlotsPerLine = 1
+    var rowCount = 0
+    var rowHeightSum = 0L
+    var currentRow = Int.MIN_VALUE
+    var currentRowSlots = 0
+    var currentRowMaxHeight = 0
+
+    for (i in visible.indices) {
+        val item = visible[i]
+        val row = item.row
+        val height = item.size.height
+        if (row < 0 || height <= 0) continue
+        if (row != currentRow) {
+            if (currentRow != Int.MIN_VALUE) {
+                if (currentRowSlots > maxSlotsPerLine) maxSlotsPerLine = currentRowSlots
+                rowHeightSum += currentRowMaxHeight
+                rowCount++
+            }
+            currentRow = row
+            currentRowSlots = 1
+            currentRowMaxHeight = height
+        } else {
+            currentRowSlots++
+            if (height > currentRowMaxHeight) currentRowMaxHeight = height
+        }
+    }
+    if (currentRow != Int.MIN_VALUE) {
+        if (currentRowSlots > maxSlotsPerLine) maxSlotsPerLine = currentRowSlots
+        rowHeightSum += currentRowMaxHeight
+        rowCount++
+    }
+
+    val avgRowHeight = if (rowCount > 0) {
+        rowHeightSum.toFloat() / rowCount
     } else {
         SCROLL_TO_TOP_DEFAULT_GRID_ROW_HEIGHT_PX
     }
     val spacing = layout.mainAxisItemSpacing
     return GridRowMetrics(
-        slotsPerLine = slotsPerLine,
+        slotsPerLine = maxSlotsPerLine,
         rowStridePx = (avgRowHeight + spacing).coerceAtLeast(1f),
         mainAxisItemSpacing = spacing,
     )
@@ -492,21 +498,27 @@ private fun LazyGridState.estimateDistanceToTopPx(hasZeroHeightTopAnchor: Boolea
         return firstVisibleItemScrollOffset.toFloat()
     }
     val visibleItems = layoutInfo.visibleItemsInfo
-    val itemZero = visibleItems.firstOrNull { it.index == 0 }
-    if (itemZero != null) {
-        return (-itemZero.offset.y).coerceAtLeast(0).toFloat()
+    var firstRowItem = if (visibleItems.isNotEmpty()) visibleItems[0] else null
+    for (i in visibleItems.indices) {
+        val item = visibleItems[i]
+        if (item.index == 0) {
+            return (-item.offset.y).coerceAtLeast(0).toFloat()
+        }
+        if (item.index == firstVisibleItemIndex) {
+            firstRowItem = item
+        }
     }
     val metrics = resolveGridRowMetrics()
-    if (visibleItems.isEmpty()) {
-        return firstVisibleItemIndex * metrics.rowStridePx + firstVisibleItemScrollOffset
+    if (firstRowItem == null) {
+        return (firstVisibleItemIndex * metrics.rowStridePx + firstVisibleItemScrollOffset).coerceAtLeast(1f)
     }
-    val firstRowItem = visibleItems.firstOrNull { it.index == firstVisibleItemIndex } ?: visibleItems.first()
     val firstRow = firstRowItem.row.coerceAtLeast(1)
-    return if (hasZeroHeightTopAnchor) {
+    val rawDistance = if (hasZeroHeightTopAnchor) {
         (firstRow - 1) * metrics.rowStridePx + metrics.mainAxisItemSpacing + firstVisibleItemScrollOffset
     } else {
         firstRow * metrics.rowStridePx + firstVisibleItemScrollOffset
     }
+    return rawDistance.coerceAtLeast(1f)
 }
 
 private suspend fun ScrollableState.runUpwardLaunch(
@@ -543,19 +555,22 @@ private suspend fun ScrollableState.runUpwardLaunch(
 private suspend fun ScrollableState.animateSpringToTop(
     remainingDistanceProvider: () -> Float,
     isAtTopProvider: () -> Boolean,
+    jumpToTop: suspend () -> Unit,
     initialVelocityPxPerSec: Float,
     frameTracker: FrameDeltaTracker,
     onRemainingDistancePx: (Float) -> Unit,
 ) {
+    var stoppedNearTop = false
     scroll(MutatePriority.Default) {
         val stiffness = SCROLL_TO_TOP_SPRING_OMEGA * SCROLL_TO_TOP_SPRING_OMEGA
         val damping = 2f * SCROLL_TO_TOP_SPRING_OMEGA
         var velocity = initialVelocityPxPerSec.coerceAtMost(0f)
+        var remaining = remainingDistanceProvider()
 
         while (!isAtTopProvider()) {
-            val remaining = remainingDistanceProvider()
             if (remaining <= 1f) {
                 if (remaining > 0f) scrollBy(-remaining.coerceAtLeast(1f))
+                stoppedNearTop = true
                 break
             }
             val dt = frameTracker.awaitDeltaSec()
@@ -567,9 +582,13 @@ private suspend fun ScrollableState.animateSpringToTop(
                 .coerceAtLeast(minOf(remaining, SCROLL_TO_TOP_MIN_LANDING_STEP_PX))
                 .coerceAtMost(remaining)
             val consumed = scrollBy(-stepPx)
-            onRemainingDistancePx(remainingDistanceProvider())
+            remaining = remainingDistanceProvider()
+            onRemainingDistancePx(remaining)
             if (abs(consumed) < SCROLL_TO_TOP_CONSUMED_EPSILON_PX) break
         }
+    }
+    if (stoppedNearTop && !isAtTopProvider()) {
+        jumpToTop()
     }
     if (isAtTopProvider()) {
         onRemainingDistancePx(0f)

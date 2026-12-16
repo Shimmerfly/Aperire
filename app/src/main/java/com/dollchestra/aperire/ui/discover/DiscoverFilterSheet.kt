@@ -370,7 +370,6 @@ private fun CollapsibleFilterGroupHeader(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onPrimaryContainer,
-                    label = "filter_group_active_count_ticker",
                 )
             }
         }

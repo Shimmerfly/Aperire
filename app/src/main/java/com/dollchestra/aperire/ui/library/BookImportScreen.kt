@@ -1900,7 +1900,6 @@ private fun ImportSplitButton(
                     value = selectedBookCount,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    label = "split_confirm_number_ticker"
                 )
             }
         },
@@ -1981,7 +1980,6 @@ private fun ImportSplitButton(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                label = "category_count_ticker"
                             )
                         }
                     }

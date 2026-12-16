@@ -6,8 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,12 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,8 +52,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -66,6 +65,7 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
+import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -172,7 +172,6 @@ fun AperireEmptySectionCard(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     description: String? = null,
-    action: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         shape = StandaloneSegmentShape,
@@ -221,10 +220,6 @@ fun AperireEmptySectionCard(
                     )
                 }
             }
-
-            if (action != null) {
-                action()
-            }
         }
     }
 }
@@ -232,6 +227,15 @@ fun AperireEmptySectionCard(
 // endregion
 
 // region 2. Hero 动效与绘制宿主
+
+private class BounceJobHolder {
+    var job: Job? = null
+}
+
+private val HeroSquashDownSpec = tween<Float>(durationMillis = 70, easing = EaseOutQuad)
+private val HeroKickSpec = tween<Float>(durationMillis = 50, easing = EaseOutQuad)
+private val HeroImpulseDecaySpec = tween<Float>(durationMillis = 700, easing = EaseOutQuad)
+private const val MIN_STAGGER_SCALE = 0.02f
 
 @Composable
 private fun EmptyStateHero(
@@ -241,21 +245,23 @@ private fun EmptyStateHero(
     compact: Boolean,
 ) {
     val isInspection = LocalInspectionMode.current
-    val animatorsEnabled = remember(isInspection) { !isInspection && ValueAnimator.areAnimatorsEnabled() }
+    val powerSaveMode = LocalPowerSaveMode.current
+    val animatorsEnabled = remember(isInspection, powerSaveMode) {
+        !isInspection && !powerSaveMode && ValueAnimator.areAnimatorsEnabled()
+    }
     val coroutineScope = rememberCoroutineScope()
 
     val enterProgress = remember { Animatable(if (animatorsEnabled) 0f else 1f) }
-    val bounceScale = remember { Animatable(1f) }
+    val pressSquash = remember { Animatable(0f) }
     val iconKickAngle = remember { Animatable(0f) }
-    val shockwavePush = remember { Animatable(0f) }
     val clickImpulse = remember { Animatable(0f) }
-    var bounceJob by remember { mutableStateOf<Job?>(null) }
+    val jobHolder = remember { BounceJobHolder() }
 
     LaunchedEffect(animatorsEnabled) {
         if (animatorsEnabled) {
             enterProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = MotionTokens.bouncyInteractive(),
+                animationSpec = MotionTokens.BouncyInteractiveFloat,
             )
         } else {
             enterProgress.snapTo(1f)
@@ -265,26 +271,19 @@ private fun EmptyStateHero(
     val triggerBounce = remember(coroutineScope, animatorsEnabled) {
         {
             if (animatorsEnabled) {
-                bounceJob?.cancel()
-                bounceJob = coroutineScope.launch {
+                jobHolder.job?.cancel()
+                jobHolder.job = coroutineScope.launch {
                     launch {
-                        bounceScale.animateTo(0.92f, tween(durationMillis = 70, easing = EaseOutQuad))
-                        bounceScale.animateTo(1f, MotionTokens.bouncyInteractive())
+                        pressSquash.animateTo(1f, HeroSquashDownSpec)
+                        pressSquash.animateTo(0f, MotionTokens.BouncyInteractiveFloat)
                     }
                     launch {
-                        iconKickAngle.animateTo(12f, tween(durationMillis = 50, easing = EaseOutQuad))
-                        iconKickAngle.animateTo(0f, MotionTokens.snappyToggle())
-                    }
-                    launch {
-                        shockwavePush.animateTo(6f, tween(durationMillis = 70, easing = EaseOutQuad))
-                        shockwavePush.animateTo(0f, MotionTokens.bouncyInteractive())
+                        iconKickAngle.animateTo(12f, HeroKickSpec)
+                        iconKickAngle.animateTo(0f, MotionTokens.SnappyToggleFloat)
                     }
                     launch {
                         clickImpulse.snapTo(1f)
-                        clickImpulse.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 700, easing = EaseOutQuad),
-                        )
+                        clickImpulse.animateTo(targetValue = 0f, animationSpec = HeroImpulseDecaySpec)
                     }
                 }
             }
@@ -296,7 +295,6 @@ private fun EmptyStateHero(
 
     val colors = MaterialTheme.colorScheme
     val palette = remember(colors, tone) { resolveDecorPalette(colors, tone) }
-    val (heroColor, heroIconTint) = resolveHeroColors(colors, tone)
     val heroShape = heroShapeFor(decoration)
     val reusableFrame = remember { DecorFrame() }
     val canvasSize = if (compact) CompactCanvasSize else FullCanvasSize
@@ -311,6 +309,9 @@ private fun EmptyStateHero(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
+                    if (size.minDimension <= 0f) {
+                        return@drawWithCache onDrawBehind {}
+                    }
                     // 按 124dp 基准画布归一化，使 compact 尺寸下所有装饰几何自动等比缩放
                     val u = size.minDimension / CanvasReferenceDimension
                     val center = Offset(size.width / 2f, size.height / 2f)
@@ -333,7 +334,7 @@ private fun EmptyStateHero(
                             scale = enter.coerceAtLeast(0f),
                             alpha = ((enter - 0.2f) / 0.8f).coerceIn(0f, 1f),
                             burst = enter,
-                            push = shockwavePush.value * u,
+                            push = 6f * pressSquash.value * u,
                             sine = sinePhase,
                             spin = slowSpinAngle,
                             impulse = clickImpulse.value,
@@ -345,21 +346,25 @@ private fun EmptyStateHero(
 
         Surface(
             shape = heroShape,
-            color = heroColor,
+            color = palette.heroContainer,
             modifier = Modifier
                 .size(badgeSize)
                 .graphicsLayer {
                     val enter = enterProgress.value
                     val base = 0.65f + 0.35f * enter
-                    val currentScale = base * bounceScale.value
+                    val currentScale = base * (1f - 0.08f * pressSquash.value)
                     scaleX = currentScale
                     scaleY = currentScale
                     alpha = enter.coerceIn(0f, 1f)
                 }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = triggerBounce,
+                .then(
+                    if (animatorsEnabled) {
+                        Modifier.pointerInput(triggerBounce) {
+                            detectTapGestures { triggerBounce() }
+                        }
+                    } else {
+                        Modifier
+                    }
                 ),
         ) {
             Box(
@@ -374,7 +379,7 @@ private fun EmptyStateHero(
                         .graphicsLayer {
                             rotationZ = iconKickAngle.value
                         },
-                    tint = heroIconTint,
+                    tint = palette.heroIconTint,
                 )
             }
         }
@@ -398,6 +403,8 @@ private fun resolveDecorPalette(
         tertiaryContainer = colors.tertiaryContainer,
         onPrimaryContainer = colors.onPrimaryContainer,
         surface = colors.surface,
+        heroContainer = colors.secondaryContainer,
+        heroIconTint = colors.onSecondaryContainer,
     )
     AperireEmptyStateTone.Error -> DecorPalette(
         primary = colors.error,
@@ -407,15 +414,9 @@ private fun resolveDecorPalette(
         tertiaryContainer = colors.errorContainer,
         onPrimaryContainer = colors.onErrorContainer,
         surface = colors.surface,
+        heroContainer = colors.errorContainer,
+        heroIconTint = colors.onErrorContainer,
     )
-}
-
-private fun resolveHeroColors(
-    colors: ColorScheme,
-    tone: AperireEmptyStateTone,
-): Pair<Color, Color> = when (tone) {
-    AperireEmptyStateTone.Neutral -> colors.secondaryContainer to colors.onSecondaryContainer
-    AperireEmptyStateTone.Error -> colors.errorContainer to colors.onErrorContainer
 }
 
 private fun DrawScope.drawEmptyStateDecoration(
@@ -433,6 +434,7 @@ private fun DrawScope.drawEmptyStateDecoration(
     }
 }
 
+@Immutable
 private class DecorPalette(
     val primary: Color,
     val secondary: Color,
@@ -441,7 +443,22 @@ private class DecorPalette(
     val tertiaryContainer: Color,
     val onPrimaryContainer: Color,
     val surface: Color,
+    val heroContainer: Color,
+    val heroIconTint: Color,
 )
+
+private val UnitSparklePath: Path by lazy(LazyThreadSafetyMode.NONE) {
+    val k = 0.16f
+    Path().apply {
+        moveTo(0f, -1f)
+        quadraticTo(k, -k, 1f, 0f)
+        quadraticTo(k, k, 0f, 1f)
+        quadraticTo(-k, k, -1f, 0f)
+        quadraticTo(-k, -k, 0f, -1f)
+        close()
+    }
+}
+private val UnitSparkleStroke = Stroke(width = 0.18f, join = StrokeJoin.Round)
 
 private class DecorDrawCache(
     val center: Offset,
@@ -449,13 +466,16 @@ private class DecorDrawCache(
     palette: DecorPalette,
     decoration: AperireEmptyStateDecoration,
 ) {
-    val scratchPath = Path()
+    val scratchPath: Path by lazy(LazyThreadSafetyMode.NONE) { Path() }
     val haloRadiusPx: Float = when (decoration) {
         AperireEmptyStateDecoration.Stacked -> 46f * u
         AperireEmptyStateDecoration.Interrupted -> 54f * u
         else -> 60f * u
     }
-    val haloBrush: Brush? = if (decoration == AperireEmptyStateDecoration.Sparkles) {
+    val haloBrush: Brush? = if (
+        decoration == AperireEmptyStateDecoration.Sparkles ||
+        decoration == AperireEmptyStateDecoration.Catalog
+    ) {
         null
     } else {
         Brush.radialGradient(
@@ -480,11 +500,15 @@ private class DecorDrawCache(
     } else {
         null
     }
-    val stroke09 = Stroke(width = 0.9f * u)
-    val stroke10 = Stroke(width = 1f * u)
-    val stroke11Round = Stroke(width = 1.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val stroke12Round = Stroke(width = 1.2f * u, cap = StrokeCap.Round)
-    val stroke105 = Stroke(width = 1.05f * u)
+    val stroke09: Stroke by lazy(LazyThreadSafetyMode.NONE) { Stroke(width = 0.9f * u) }
+    val stroke10: Stroke by lazy(LazyThreadSafetyMode.NONE) { Stroke(width = 1f * u) }
+    val stroke11Round: Stroke by lazy(LazyThreadSafetyMode.NONE) {
+        Stroke(width = 1.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
+    val stroke12Round: Stroke by lazy(LazyThreadSafetyMode.NONE) {
+        Stroke(width = 1.2f * u, cap = StrokeCap.Round)
+    }
+    val stroke105: Stroke by lazy(LazyThreadSafetyMode.NONE) { Stroke(width = 1.05f * u) }
     val clockFullScaleDashStroke: Stroke? = if (decoration == AperireEmptyStateDecoration.Reading) {
         Stroke(
             width = 0.9f * u,
@@ -538,7 +562,7 @@ private class DecorFrame(
 private fun heroShapeFor(decoration: AperireEmptyStateDecoration): Shape = when (decoration) {
     AperireEmptyStateDecoration.Sparkles -> MaterialShapes.Sunny.toShape()
     AperireEmptyStateDecoration.Reading -> MaterialShapes.Arch.toShape()
-    AperireEmptyStateDecoration.Catalog -> MaterialShapes.Circle.toShape()
+    AperireEmptyStateDecoration.Catalog -> CircleShape
     AperireEmptyStateDecoration.Stacked -> CardShape
     AperireEmptyStateDecoration.Interrupted -> MaterialShapes.Cookie9Sided.toShape()
 }
@@ -603,31 +627,33 @@ private fun DrawScope.drawCachedHalo(cache: DecorDrawCache, scaleFactor: Float, 
     }
 }
 
+private fun DrawScope.drawFilledStrokedRoundRect(
+    fillColor: Color,
+    strokeColor: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    stroke: Stroke,
+) {
+    drawRoundRect(color = fillColor, topLeft = topLeft, size = size, cornerRadius = cornerRadius)
+    drawRoundRect(color = strokeColor, topLeft = topLeft, size = size, cornerRadius = cornerRadius, style = stroke)
+}
+
 private fun DrawScope.drawSparkle(
     center: Offset,
     radius: Float,
     rotationDeg: Float,
     color: Color,
-    path: Path,
 ) {
     if (radius <= 0.5f) return
-    rotate(rotationDeg, pivot = center) {
-        val updated = updateSparklePath(path, center.x, center.y, radius)
-        drawPath(updated, color = color)
-        drawPath(updated, color = color, style = Stroke(width = radius * 0.18f, join = StrokeJoin.Round))
+    translate(left = center.x, top = center.y) {
+        rotate(rotationDeg, pivot = Offset.Zero) {
+            scale(radius, pivot = Offset.Zero) {
+                drawPath(UnitSparklePath, color = color)
+                drawPath(UnitSparklePath, color = color, style = UnitSparkleStroke)
+            }
+        }
     }
-}
-
-private fun updateSparklePath(path: Path, cx: Float, cy: Float, radius: Float): Path {
-    val k = radius * 0.16f
-    path.rewind()
-    path.moveTo(cx, cy - radius)
-    path.quadraticTo(cx + k, cy - k, cx + radius, cy)
-    path.quadraticTo(cx + k, cy + k, cx, cy + radius)
-    path.quadraticTo(cx - k, cy + k, cx - radius, cy)
-    path.quadraticTo(cx - k, cy - k, cx, cy - radius)
-    path.close()
-    return path
 }
 
 private fun DrawScope.drawSparklesDecoration(p: DecorPalette, f: DecorFrame, cache: DecorDrawCache) {
@@ -658,7 +684,6 @@ private fun DrawScope.drawSparklesDecoration(p: DecorPalette, f: DecorFrame, cac
             radius = r,
             rotationDeg = rotation + f.impulse * 120f,
             color = color.copy(alpha = (0.72f + 0.20f * pulse) * f.alpha),
-            path = cache.scratchPath,
         )
     }
 
@@ -676,7 +701,7 @@ private fun DrawScope.drawSparklesDecoration(p: DecorPalette, f: DecorFrame, cac
             val sparkPos = center + Offset(cos(angRad) * burstDist, sin(angRad) * burstDist)
             val sparkColor = if (i % 2 == 0) p.tertiary else p.primary
             if (i % 2 == 0) {
-                drawSparkle(sparkPos, sparkR, st * 90f + i * 30f, sparkColor.copy(alpha = sparkAlpha), cache.scratchPath)
+                drawSparkle(sparkPos, sparkR, st * 90f + i * 30f, sparkColor.copy(alpha = sparkAlpha))
             } else {
                 drawCircle(color = sparkColor.copy(alpha = sparkAlpha), radius = sparkR * 0.65f, center = sparkPos)
             }
@@ -684,51 +709,54 @@ private fun DrawScope.drawSparklesDecoration(p: DecorPalette, f: DecorFrame, cac
     }
 
     val crossB = stagger(f.burst, 3)
-    val crossPos = particlePos(center, Offset(w * 0.90f, h * 0.74f), crossB, f.push)
-    val crossPulse = twinkle(f.spin, 2, 60f)
     val crossS = f.scale * crossB.coerceAtMost(1.2f)
-    val crossArm = (3.0f + 0.5f * crossPulse) * u * crossS
-    val crossAlpha = (0.58f + 0.24f * crossPulse) * f.alpha
+    if (crossS > MIN_STAGGER_SCALE) {
+        val crossPos = particlePos(center, Offset(w * 0.90f, h * 0.74f), crossB, f.push)
+        val crossPulse = twinkle(f.spin, 2, 60f)
+        val crossArm = (3.0f + 0.5f * crossPulse) * u * crossS
+        val crossAlpha = (0.58f + 0.24f * crossPulse) * f.alpha
 
-    rotate(f.spin * 0.5f + 15f, pivot = crossPos) {
-        drawLine(
-            color = p.tertiary.copy(alpha = crossAlpha),
-            start = Offset(crossPos.x - crossArm, crossPos.y),
-            end = Offset(crossPos.x + crossArm, crossPos.y),
-            strokeWidth = 1.05f * u,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = p.tertiary.copy(alpha = crossAlpha),
-            start = Offset(crossPos.x, crossPos.y - crossArm),
-            end = Offset(crossPos.x, crossPos.y + crossArm),
-            strokeWidth = 1.05f * u,
-            cap = StrokeCap.Round,
-        )
+        rotate(f.spin * 0.5f + 15f, pivot = crossPos) {
+            drawLine(
+                color = p.tertiary.copy(alpha = crossAlpha),
+                start = Offset(crossPos.x - crossArm, crossPos.y),
+                end = Offset(crossPos.x + crossArm, crossPos.y),
+                strokeWidth = 1.05f * u,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = p.tertiary.copy(alpha = crossAlpha),
+                start = Offset(crossPos.x, crossPos.y - crossArm),
+                end = Offset(crossPos.x, crossPos.y + crossArm),
+                strokeWidth = 1.05f * u,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 
     val twinB = stagger(f.burst, 4)
-    val twinPos = particlePos(center, Offset(w * 0.08f, h * 0.50f), twinB, f.push)
-    val twinPulse = twinkle(f.spin, 3, 200f)
     val twinS = f.scale * twinB.coerceAtMost(1.2f)
+    if (twinS > MIN_STAGGER_SCALE) {
+        val twinPos = particlePos(center, Offset(w * 0.08f, h * 0.50f), twinB, f.push)
+        val twinPulse = twinkle(f.spin, 3, 200f)
 
-    val star1Pos = twinPos + Offset(1.5f * u * twinS, -1.8f * u * twinS)
-    val star1R = (2.1f + 0.4f * twinPulse) * u * twinS
-    drawSparkle(
-        center = star1Pos,
-        radius = star1R,
-        rotationDeg = -f.spin * 0.45f,
-        color = p.primary.copy(alpha = (0.65f + 0.20f * twinPulse) * f.alpha),
-        path = cache.scratchPath,
-    )
+        val star1Pos = twinPos + Offset(1.5f * u * twinS, -1.8f * u * twinS)
+        val star1R = (2.1f + 0.4f * twinPulse) * u * twinS
+        drawSparkle(
+            center = star1Pos,
+            radius = star1R,
+            rotationDeg = -f.spin * 0.45f,
+            color = p.primary.copy(alpha = (0.65f + 0.20f * twinPulse) * f.alpha),
+        )
 
-    val star2Pos = twinPos + Offset(-2.2f * u * twinS, 2.5f * u * twinS)
-    val star2R = 1.15f * u * twinS * (0.88f + 0.20f * twinPulse)
-    drawCircle(
-        color = p.tertiary.copy(alpha = (0.55f + 0.25f * twinPulse) * f.alpha),
-        radius = star2R,
-        center = star2Pos,
-    )
+        val star2Pos = twinPos + Offset(-2.2f * u * twinS, 2.5f * u * twinS)
+        val star2R = 1.15f * u * twinS * (0.88f + 0.20f * twinPulse)
+        drawCircle(
+            color = p.tertiary.copy(alpha = (0.55f + 0.25f * twinPulse) * f.alpha),
+            radius = star2R,
+            center = star2Pos,
+        )
+    }
 }
 
 private fun DrawScope.drawReadingDecoration(p: DecorPalette, f: DecorFrame, cache: DecorDrawCache) {
@@ -778,83 +806,82 @@ private fun DrawScope.drawReadingDecoration(p: DecorPalette, f: DecorFrame, cach
     }
 
     val ribbonB = stagger(f.burst, 2)
-    val ribbonPos = particlePos(center, Offset(w * 0.16f, h * 0.17f), ribbonB, f.push)
     val rs = f.scale * ribbonB.coerceAtMost(1.2f)
-    val ribbonW = 9f * u * rs
-    val ribbonH = 15f * u * rs
-    val ribbonFlutter = sin((1f - f.impulse) * PI.toFloat() * 3f) * 14f * f.impulse
-    rotate(10f - f.sine * 3f + ribbonFlutter, pivot = ribbonPos) {
-        val left = ribbonPos.x - ribbonW / 2
-        val right = ribbonPos.x + ribbonW / 2
-        val top = ribbonPos.y - ribbonH / 2
-        val bottom = ribbonPos.y + ribbonH / 2
-        val ribbonPath = cache.scratchPath.apply {
-            rewind()
-            moveTo(left, top)
-            lineTo(right, top)
-            lineTo(right, bottom)
-            lineTo(ribbonPos.x, bottom - 3.5f * u * rs)
-            lineTo(left, bottom)
-            close()
+    if (rs > MIN_STAGGER_SCALE) {
+        val ribbonPos = particlePos(center, Offset(w * 0.16f, h * 0.17f), ribbonB, f.push)
+        val ribbonW = 9f * u * rs
+        val ribbonH = 15f * u * rs
+        val ribbonFlutter = sin((1f - f.impulse) * PI.toFloat() * 3f) * 14f * f.impulse
+        rotate(10f - f.sine * 3f + ribbonFlutter, pivot = ribbonPos) {
+            val left = ribbonPos.x - ribbonW / 2
+            val right = ribbonPos.x + ribbonW / 2
+            val top = ribbonPos.y - ribbonH / 2
+            val bottom = ribbonPos.y + ribbonH / 2
+            val ribbonPath = cache.scratchPath.apply {
+                rewind()
+                moveTo(left, top)
+                lineTo(right, top)
+                lineTo(right, bottom)
+                lineTo(ribbonPos.x, bottom - 3.5f * u * rs)
+                lineTo(left, bottom)
+                close()
+            }
+            drawPath(ribbonPath, color = p.primary.copy(alpha = 0.84f * f.alpha))
         }
-        drawPath(ribbonPath, color = p.primary.copy(alpha = 0.84f * f.alpha))
     }
 
     val clockB = stagger(f.burst, 3)
-    val clockPos = particlePos(center, Offset(w * 0.64f, h * 0.09f), clockB, f.push)
     val cs = f.scale * clockB.coerceAtMost(1.2f)
-    val dialR = 7.5f * u * cs
-    val pulse = twinkle(f.spin, 2, 90f)
-    val clockAlpha = (0.72f + 0.18f * pulse) * f.alpha
+    if (cs > MIN_STAGGER_SCALE) {
+        val clockPos = particlePos(center, Offset(w * 0.64f, h * 0.09f), clockB, f.push)
+        val pulse = twinkle(f.spin, 2, 90f)
+        val clockAlpha = (0.72f + 0.18f * pulse) * f.alpha
 
-    val dashStroke = if (abs(cs - 1f) < 0.01f && cache.clockFullScaleDashStroke != null) {
-        cache.clockFullScaleDashStroke
-    } else {
-        Stroke(
-            width = 0.9f * u,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5f * u * cs, 3f * u * cs)),
+        cache.clockFullScaleDashStroke?.let { dashStroke ->
+            scale(cs, pivot = clockPos) {
+                drawCircle(
+                    color = p.secondary.copy(alpha = 0.26f * clockAlpha),
+                    radius = 7.5f * u,
+                    center = clockPos,
+                    style = dashStroke,
+                )
+            }
+        }
+
+        val timeSpin = (1f - f.impulse) * 360f
+        val minLen = 5.6f * u * cs
+        val minAngle = (-52f + f.sine * 2.5f + timeSpin) * DegToRad
+        val minEnd = clockPos + Offset(cos(minAngle) * minLen, sin(minAngle) * minLen)
+        drawLine(
+            color = p.secondary.copy(alpha = clockAlpha),
+            start = clockPos,
+            end = minEnd,
+            strokeWidth = 1.15f * u,
+            cap = StrokeCap.Round,
+        )
+
+        val hourLen = 3.9f * u * cs
+        val hourAngle = (-142f + f.sine * 1.2f + timeSpin / 6f) * DegToRad
+        val hourEnd = clockPos + Offset(cos(hourAngle) * hourLen, sin(hourAngle) * hourLen)
+        drawLine(
+            color = p.secondary.copy(alpha = clockAlpha),
+            start = clockPos,
+            end = hourEnd,
+            strokeWidth = 1.35f * u,
+            cap = StrokeCap.Round,
+        )
+
+        drawCircle(
+            color = p.secondary.copy(alpha = clockAlpha),
+            radius = 1.25f * u * cs,
+            center = clockPos,
+        )
+        drawCircle(
+            color = p.surface.copy(alpha = 0.85f * clockAlpha),
+            radius = 0.6f * u * cs,
+            center = clockPos,
         )
     }
-    drawCircle(
-        color = p.secondary.copy(alpha = 0.26f * clockAlpha),
-        radius = dialR,
-        center = clockPos,
-        style = dashStroke,
-    )
-
-    val timeSpin = (1f - f.impulse) * 360f
-    val minLen = 5.6f * u * cs
-    val minAngle = (-52f + f.sine * 2.5f + timeSpin) * DegToRad
-    val minEnd = clockPos + Offset(cos(minAngle) * minLen, sin(minAngle) * minLen)
-    drawLine(
-        color = p.secondary.copy(alpha = clockAlpha),
-        start = clockPos,
-        end = minEnd,
-        strokeWidth = 1.15f * u,
-        cap = StrokeCap.Round,
-    )
-
-    val hourLen = 3.9f * u * cs
-    val hourAngle = (-142f + f.sine * 1.2f + timeSpin / 6f) * DegToRad
-    val hourEnd = clockPos + Offset(cos(hourAngle) * hourLen, sin(hourAngle) * hourLen)
-    drawLine(
-        color = p.secondary.copy(alpha = clockAlpha),
-        start = clockPos,
-        end = hourEnd,
-        strokeWidth = 1.35f * u,
-        cap = StrokeCap.Round,
-    )
-
-    drawCircle(
-        color = p.secondary.copy(alpha = clockAlpha),
-        radius = 1.25f * u * cs,
-        center = clockPos,
-    )
-    drawCircle(
-        color = p.surface.copy(alpha = 0.85f * clockAlpha),
-        radius = 0.6f * u * cs,
-        center = clockPos,
-    )
 }
 
 private fun DrawScope.drawCatalogDecoration(p: DecorPalette, f: DecorFrame, cache: DecorDrawCache) {
@@ -881,190 +908,179 @@ private fun DrawScope.drawCatalogDecoration(p: DecorPalette, f: DecorFrame, cach
 
     // 右上：带顶部索引耳标的主馆藏卡
     val c1B = stagger(f.burst, 0)
-    val c1Target = Offset(w * 0.84f, h * 0.20f + f.sine * 1.4f * u)
-    val c1Pos = particlePos(center, c1Target, c1B, f.push)
     val c1S = f.scale * c1B.coerceAtMost(1.2f)
-    val c1W = 19f * u * c1S
-    val c1H = 13.5f * u * c1S
-    val tabW = 7.2f * u * c1S
-    val tabH = 2.8f * u * c1S
-    val cardR = 2.2f * u * c1S
+    if (c1S > MIN_STAGGER_SCALE) {
+        val c1Target = Offset(w * 0.84f, h * 0.20f + f.sine * 1.4f * u)
+        val c1Pos = particlePos(center, c1Target, c1B, f.push)
+        val c1W = 19f * u * c1S
+        val c1H = 13.5f * u * c1S
+        val tabW = 7.2f * u * c1S
+        val tabH = 2.8f * u * c1S
+        val cardR = 2.2f * u * c1S
 
-    rotate(11f + f.sine * 2.2f + flutter * 11f, pivot = c1Pos) {
-        val left = c1Pos.x - c1W / 2
-        val top = c1Pos.y - c1H / 2
-        drawRoundRect(
-            color = p.tertiaryContainer.copy(alpha = 0.94f * f.alpha),
-            topLeft = Offset(left + 1.2f * u * c1S, top - tabH + 0.8f * u * c1S),
-            size = Size(tabW, tabH + 1.2f * u * c1S),
-            cornerRadius = CornerRadius(1.4f * u * c1S),
-        )
-        drawRoundRect(
-            color = p.tertiary.copy(alpha = 0.52f * f.alpha),
-            topLeft = Offset(left + 1.2f * u * c1S, top - tabH + 0.8f * u * c1S),
-            size = Size(tabW, tabH + 1.2f * u * c1S),
-            cornerRadius = CornerRadius(1.4f * u * c1S),
-            style = cache.stroke09,
-        )
-        drawRoundRect(
-            color = p.tertiaryContainer.copy(alpha = 0.96f * f.alpha),
-            topLeft = Offset(left, top),
-            size = Size(c1W, c1H),
-            cornerRadius = CornerRadius(cardR),
-        )
-        drawRoundRect(
-            color = p.tertiary.copy(alpha = 0.55f * f.alpha),
-            topLeft = Offset(left, top),
-            size = Size(c1W, c1H),
-            cornerRadius = CornerRadius(cardR),
-            style = cache.stroke09,
-        )
-        drawCircle(
-            color = p.tertiary.copy(alpha = 0.72f * f.alpha),
-            radius = 1.25f * u * c1S,
-            center = Offset(left + 3.6f * u * c1S, top + 4.4f * u * c1S),
-        )
-        drawLine(
-            color = p.tertiary.copy(alpha = 0.62f * f.alpha),
-            start = Offset(left + 6.4f * u * c1S, top + 4.4f * u * c1S),
-            end = Offset(left + c1W - 3.0f * u * c1S, top + 4.4f * u * c1S),
-            strokeWidth = 1.15f * u,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = p.tertiary.copy(alpha = 0.38f * f.alpha),
-            start = Offset(left + 3.0f * u * c1S, top + 8.6f * u * c1S),
-            end = Offset(left + c1W - 5.2f * u * c1S, top + 8.6f * u * c1S),
-            strokeWidth = 1.0f * u,
-            cap = StrokeCap.Round,
-        )
+        rotate(11f + f.sine * 2.2f + flutter * 11f, pivot = c1Pos) {
+            val left = c1Pos.x - c1W / 2
+            val top = c1Pos.y - c1H / 2
+            drawFilledStrokedRoundRect(
+                fillColor = p.tertiaryContainer.copy(alpha = 0.94f * f.alpha),
+                strokeColor = p.tertiary.copy(alpha = 0.52f * f.alpha),
+                topLeft = Offset(left + 1.2f * u * c1S, top - tabH + 0.8f * u * c1S),
+                size = Size(tabW, tabH + 1.2f * u * c1S),
+                cornerRadius = CornerRadius(1.4f * u * c1S),
+                stroke = cache.stroke09,
+            )
+            drawFilledStrokedRoundRect(
+                fillColor = p.tertiaryContainer.copy(alpha = 0.96f * f.alpha),
+                strokeColor = p.tertiary.copy(alpha = 0.55f * f.alpha),
+                topLeft = Offset(left, top),
+                size = Size(c1W, c1H),
+                cornerRadius = CornerRadius(cardR),
+                stroke = cache.stroke09,
+            )
+            drawCircle(
+                color = p.tertiary.copy(alpha = 0.72f * f.alpha),
+                radius = 1.25f * u * c1S,
+                center = Offset(left + 3.6f * u * c1S, top + 4.4f * u * c1S),
+            )
+            drawLine(
+                color = p.tertiary.copy(alpha = 0.62f * f.alpha),
+                start = Offset(left + 6.4f * u * c1S, top + 4.4f * u * c1S),
+                end = Offset(left + c1W - 3.0f * u * c1S, top + 4.4f * u * c1S),
+                strokeWidth = 1.15f * u,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = p.tertiary.copy(alpha = 0.38f * f.alpha),
+                start = Offset(left + 3.0f * u * c1S, top + 8.6f * u * c1S),
+                end = Offset(left + c1W - 5.2f * u * c1S, top + 8.6f * u * c1S),
+                strokeWidth = 1.0f * u,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 
     // 左下：带底部圆孔的经典图书馆目录卡
     val c2B = stagger(f.burst, 1)
-    val c2Target = Offset(w * 0.16f, h * 0.78f - f.sine * 1.3f * u)
-    val c2Pos = particlePos(center, c2Target, c2B, f.push)
     val c2S = f.scale * c2B.coerceAtMost(1.2f)
-    val c2W = 17.5f * u * c2S
-    val c2H = 12.2f * u * c2S
-    val c2R = 2.0f * u * c2S
+    if (c2S > MIN_STAGGER_SCALE) {
+        val c2Target = Offset(w * 0.16f, h * 0.78f - f.sine * 1.3f * u)
+        val c2Pos = particlePos(center, c2Target, c2B, f.push)
+        val c2W = 17.5f * u * c2S
+        val c2H = 12.2f * u * c2S
+        val c2R = 2.0f * u * c2S
 
-    rotate(-10f - f.sine * 2.0f - flutter * 10f, pivot = c2Pos) {
-        val left = c2Pos.x - c2W / 2
-        val top = c2Pos.y - c2H / 2
-        drawRoundRect(
-            color = p.primaryContainer.copy(alpha = 0.92f * f.alpha),
-            topLeft = Offset(left, top),
-            size = Size(c2W, c2H),
-            cornerRadius = CornerRadius(c2R),
-        )
-        drawRoundRect(
-            color = p.primary.copy(alpha = 0.50f * f.alpha),
-            topLeft = Offset(left, top),
-            size = Size(c2W, c2H),
-            cornerRadius = CornerRadius(c2R),
-            style = cache.stroke09,
-        )
-        drawLine(
-            color = p.tertiary.copy(alpha = 0.55f * f.alpha),
-            start = Offset(left + 2.6f * u * c2S, top + 3.4f * u * c2S),
-            end = Offset(left + c2W - 2.6f * u * c2S, top + 3.4f * u * c2S),
-            strokeWidth = 1.0f * u,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = p.onPrimaryContainer.copy(alpha = 0.45f * f.alpha),
-            start = Offset(left + 2.6f * u * c2S, top + 6.4f * u * c2S),
-            end = Offset(left + c2W - 5.6f * u * c2S, top + 6.4f * u * c2S),
-            strokeWidth = 0.95f * u,
-            cap = StrokeCap.Round,
-        )
-        drawCircle(
-            color = p.surface.copy(alpha = 0.95f * f.alpha),
-            radius = 1.25f * u * c2S,
-            center = Offset(c2Pos.x, top + c2H - 2.5f * u * c2S),
-        )
-        drawCircle(
-            color = p.primary.copy(alpha = 0.45f * f.alpha),
-            radius = 1.25f * u * c2S,
-            center = Offset(c2Pos.x, top + c2H - 2.5f * u * c2S),
-            style = cache.stroke09,
-        )
+        rotate(-10f - f.sine * 2.0f - flutter * 10f, pivot = c2Pos) {
+            val left = c2Pos.x - c2W / 2
+            val top = c2Pos.y - c2H / 2
+            drawFilledStrokedRoundRect(
+                fillColor = p.primaryContainer.copy(alpha = 0.92f * f.alpha),
+                strokeColor = p.primary.copy(alpha = 0.50f * f.alpha),
+                topLeft = Offset(left, top),
+                size = Size(c2W, c2H),
+                cornerRadius = CornerRadius(c2R),
+                stroke = cache.stroke09,
+            )
+            drawLine(
+                color = p.tertiary.copy(alpha = 0.55f * f.alpha),
+                start = Offset(left + 2.6f * u * c2S, top + 3.4f * u * c2S),
+                end = Offset(left + c2W - 2.6f * u * c2S, top + 3.4f * u * c2S),
+                strokeWidth = 1.0f * u,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = p.onPrimaryContainer.copy(alpha = 0.45f * f.alpha),
+                start = Offset(left + 2.6f * u * c2S, top + 6.4f * u * c2S),
+                end = Offset(left + c2W - 5.6f * u * c2S, top + 6.4f * u * c2S),
+                strokeWidth = 0.95f * u,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(
+                color = p.surface.copy(alpha = 0.95f * f.alpha),
+                radius = 1.25f * u * c2S,
+                center = Offset(c2Pos.x, top + c2H - 2.5f * u * c2S),
+            )
+            drawCircle(
+                color = p.primary.copy(alpha = 0.45f * f.alpha),
+                radius = 1.25f * u * c2S,
+                center = Offset(c2Pos.x, top + c2H - 2.5f * u * c2S),
+                style = cache.stroke09,
+            )
+        }
     }
 
     // 左上：轻量索书号小签
     val c3B = stagger(f.burst, 2)
-    val c3Target = Offset(w * 0.15f, h * 0.21f + f.sine * 1.1f * u)
-    val c3Pos = particlePos(center, c3Target, c3B, f.push)
     val c3S = f.scale * c3B.coerceAtMost(1.2f)
-    val c3W = 12.2f * u * c3S
-    val c3H = 8.6f * u * c3S
-    val c3R = 1.8f * u * c3S
+    if (c3S > MIN_STAGGER_SCALE) {
+        val c3Target = Offset(w * 0.15f, h * 0.21f + f.sine * 1.1f * u)
+        val c3Pos = particlePos(center, c3Target, c3B, f.push)
+        val c3W = 12.2f * u * c3S
+        val c3H = 8.6f * u * c3S
+        val c3R = 1.8f * u * c3S
 
-    rotate(-14f + f.sine * 1.8f + flutter * 8f, pivot = c3Pos) {
-        val left = c3Pos.x - c3W / 2
-        val top = c3Pos.y - c3H / 2
-        drawRoundRect(
-            color = p.secondary.copy(alpha = 0.16f * f.alpha),
-            topLeft = Offset(left, top),
-            size = Size(c3W, c3H),
-            cornerRadius = CornerRadius(c3R),
-        )
-        drawRoundRect(
-            color = p.secondary.copy(alpha = 0.52f * f.alpha),
-            topLeft = Offset(left, top),
-            size = Size(c3W, c3H),
-            cornerRadius = CornerRadius(c3R),
-            style = cache.stroke09,
-        )
-        drawLine(
-            color = p.secondary.copy(alpha = 0.65f * f.alpha),
-            start = Offset(left + 2.4f * u * c3S, top + 3.2f * u * c3S),
-            end = Offset(left + c3W - 2.4f * u * c3S, top + 3.2f * u * c3S),
-            strokeWidth = 1.0f * u,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = p.secondary.copy(alpha = 0.42f * f.alpha),
-            start = Offset(left + 2.4f * u * c3S, top + 5.8f * u * c3S),
-            end = Offset(left + c3W - 4.8f * u * c3S, top + 5.8f * u * c3S),
-            strokeWidth = 0.9f * u,
-            cap = StrokeCap.Round,
-        )
+        rotate(-14f + f.sine * 1.8f + flutter * 8f, pivot = c3Pos) {
+            val left = c3Pos.x - c3W / 2
+            val top = c3Pos.y - c3H / 2
+            drawFilledStrokedRoundRect(
+                fillColor = p.secondary.copy(alpha = 0.16f * f.alpha),
+                strokeColor = p.secondary.copy(alpha = 0.52f * f.alpha),
+                topLeft = Offset(left, top),
+                size = Size(c3W, c3H),
+                cornerRadius = CornerRadius(c3R),
+                stroke = cache.stroke09,
+            )
+            drawLine(
+                color = p.secondary.copy(alpha = 0.65f * f.alpha),
+                start = Offset(left + 2.4f * u * c3S, top + 3.2f * u * c3S),
+                end = Offset(left + c3W - 2.4f * u * c3S, top + 3.2f * u * c3S),
+                strokeWidth = 1.0f * u,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = p.secondary.copy(alpha = 0.42f * f.alpha),
+                start = Offset(left + 2.4f * u * c3S, top + 5.8f * u * c3S),
+                end = Offset(left + c3W - 4.8f * u * c3S, top + 5.8f * u * c3S),
+                strokeWidth = 0.9f * u,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 
     // 右下与顶部：书灯浮尘微光
     val moteB = stagger(f.burst, 3)
-    val motePos = particlePos(center, Offset(w * 0.85f, h * 0.78f - f.sine * 1.2f * u), moteB, f.push)
-    val motePulse = twinkle(f.spin, 2, 40f)
     val moteS = f.scale * moteB.coerceAtMost(1.2f)
-    drawSparkle(
-        center = motePos,
-        radius = (3.8f + 0.6f * motePulse) * u * moteS,
-        rotationDeg = f.spin * 0.35f + f.impulse * 90f,
-        color = p.tertiary.copy(alpha = (0.64f + 0.24f * motePulse) * f.alpha),
-        path = cache.scratchPath,
-    )
-    drawCircle(
-        color = p.primary.copy(alpha = (0.48f + 0.24f * (1f - motePulse)) * f.alpha),
-        radius = 1.55f * u * moteS,
-        center = motePos + Offset(-5.5f * u * moteS, 4.4f * u * moteS),
-    )
-    drawCircle(
-        color = p.secondary.copy(alpha = (0.42f + 0.20f * motePulse) * f.alpha),
-        radius = 1.15f * u * moteS,
-        center = motePos + Offset(5.2f * u * moteS, -4.6f * u * moteS),
-    )
+    if (moteS > MIN_STAGGER_SCALE) {
+        val motePos = particlePos(center, Offset(w * 0.85f, h * 0.78f - f.sine * 1.2f * u), moteB, f.push)
+        val motePulse = twinkle(f.spin, 2, 40f)
+        drawSparkle(
+            center = motePos,
+            radius = (3.8f + 0.6f * motePulse) * u * moteS,
+            rotationDeg = f.spin * 0.35f + f.impulse * 90f,
+            color = p.tertiary.copy(alpha = (0.64f + 0.24f * motePulse) * f.alpha),
+        )
+        drawCircle(
+            color = p.primary.copy(alpha = (0.48f + 0.24f * (1f - motePulse)) * f.alpha),
+            radius = 1.55f * u * moteS,
+            center = motePos + Offset(-5.5f * u * moteS, 4.4f * u * moteS),
+        )
+        drawCircle(
+            color = p.secondary.copy(alpha = (0.42f + 0.20f * motePulse) * f.alpha),
+            radius = 1.15f * u * moteS,
+            center = motePos + Offset(5.2f * u * moteS, -4.6f * u * moteS),
+        )
+    }
 
     val topDustB = stagger(f.burst, 4)
-    val topDustPos = particlePos(center, Offset(w * 0.50f + f.sine * 1.6f * u, h * 0.08f), topDustB, f.push)
-    val topDustPulse = twinkle(f.spin, 2, 180f)
     val topDustS = f.scale * topDustB.coerceAtMost(1.2f)
-    drawCircle(
-        color = p.primary.copy(alpha = (0.40f + 0.22f * topDustPulse) * f.alpha),
-        radius = 1.4f * u * topDustS,
-        center = topDustPos,
-    )
+    if (topDustS > MIN_STAGGER_SCALE) {
+        val topDustPos = particlePos(center, Offset(w * 0.50f + f.sine * 1.6f * u, h * 0.08f), topDustB, f.push)
+        val topDustPulse = twinkle(f.spin, 2, 180f)
+        drawCircle(
+            color = p.primary.copy(alpha = (0.40f + 0.22f * topDustPulse) * f.alpha),
+            radius = 1.4f * u * topDustS,
+            center = topDustPos,
+        )
+    }
 
     if (f.impulse > 0.01f) {
         val t = 1f - f.impulse
@@ -1090,223 +1106,209 @@ private fun DrawScope.drawStackedDecoration(p: DecorPalette, f: DecorFrame, cach
     drawCachedHalo(cache, f.scale, f.alpha * 0.65f)
 
     val booksB = stagger(f.burst, 0)
-    val clusterTarget = Offset(w * 0.78f, h * 0.22f)
-    val clusterCenter = particlePos(center, clusterTarget, booksB, f.push)
     val s = f.scale * booksB.coerceAtMost(1.2f)
-    val shelfY = clusterCenter.y + 11f * u * s
+    if (s > MIN_STAGGER_SCALE) {
+        val clusterTarget = Offset(w * 0.78f, h * 0.22f)
+        val clusterCenter = particlePos(center, clusterTarget, booksB, f.push)
+        val shelfY = clusterCenter.y + 11f * u * s
 
-    drawLine(
-        color = p.primary.copy(alpha = 0.35f * f.alpha),
-        start = Offset(clusterCenter.x - 14f * u * s, shelfY),
-        end = Offset(clusterCenter.x + 14f * u * s, shelfY),
-        strokeWidth = 1.2f * u,
-        cap = StrokeCap.Round,
-    )
-
-    val cornerR = 1.6f * u * s
-
-    val b1X = clusterCenter.x - 11f * u * s
-    val b1W = 5.5f * u * s
-    val b1H = 18f * u * s
-    val b1Jiggle = sin((1f - f.impulse) * PI.toFloat() * 2f) * 1.8f * u * f.impulse
-    val b1Y = shelfY - b1H + b1Jiggle
-
-    drawRoundRect(
-        color = p.primaryContainer.copy(alpha = 0.88f * f.alpha),
-        topLeft = Offset(b1X, b1Y),
-        size = Size(b1W, b1H),
-        cornerRadius = CornerRadius(cornerR),
-    )
-    drawRoundRect(
-        color = p.primary.copy(alpha = 0.50f * f.alpha),
-        topLeft = Offset(b1X, b1Y),
-        size = Size(b1W, b1H),
-        cornerRadius = CornerRadius(cornerR),
-        style = cache.stroke10,
-    )
-    for (i in 0..1) {
-        val ribY = b1Y + (5f + i * 4f) * u * s
         drawLine(
-            color = p.primary.copy(alpha = 0.65f * f.alpha),
-            start = Offset(b1X + 1.2f * u * s, ribY),
-            end = Offset(b1X + b1W - 1.2f * u * s, ribY),
-            strokeWidth = 0.9f * u,
+            color = p.primary.copy(alpha = 0.35f * f.alpha),
+            start = Offset(clusterCenter.x - 14f * u * s, shelfY),
+            end = Offset(clusterCenter.x + 14f * u * s, shelfY),
+            strokeWidth = 1.2f * u,
             cap = StrokeCap.Round,
         )
-    }
 
-    val b2X = clusterCenter.x - 4f * u * s
-    val b2W = 6.5f * u * s
-    val b2H = 23f * u * s
-    val b2Jiggle = -sin((1f - f.impulse) * PI.toFloat() * 2f) * 2.2f * u * f.impulse
-    val b2Y = shelfY - b2H + b2Jiggle
+        val cornerR = 1.6f * u * s
 
-    drawRoundRect(
-        color = p.tertiaryContainer.copy(alpha = 0.95f * f.alpha),
-        topLeft = Offset(b2X, b2Y),
-        size = Size(b2W, b2H),
-        cornerRadius = CornerRadius(cornerR),
-    )
-    drawRoundRect(
-        color = p.tertiary.copy(alpha = 0.65f * f.alpha),
-        topLeft = Offset(b2X, b2Y),
-        size = Size(b2W, b2H),
-        cornerRadius = CornerRadius(cornerR),
-        style = cache.stroke10,
-    )
-    val ribbonX = b2X + b2W * 0.45f
-    drawLine(
-        color = p.tertiary.copy(alpha = 0.85f * f.alpha),
-        start = Offset(ribbonX, b2Y),
-        end = Offset(ribbonX + f.sine * 0.7f * u * s, b2Y + 6.5f * u * s),
-        strokeWidth = 1.4f * u,
-        cap = StrokeCap.Round,
-    )
+        val b1X = clusterCenter.x - 11f * u * s
+        val b1W = 5.5f * u * s
+        val b1H = 18f * u * s
+        val b1Jiggle = sin((1f - f.impulse) * PI.toFloat() * 2f) * 1.8f * u * f.impulse
+        val b1Y = shelfY - b1H + b1Jiggle
 
-    val b3W = 5.5f * u * s
-    val b3H = 19f * u * s
-    val b2Right = b2X + b2W
-    val b3PivotX = b2Right + 4.6f * u * s
-    val b3Jiggle = sin((1f - f.impulse) * PI.toFloat() * 3f) * 6.5f * f.impulse
-    val tiltAngle = -13.5f + f.sine * 1.0f + b3Jiggle
-
-    rotate(tiltAngle, pivot = Offset(b3PivotX, shelfY)) {
-        val b3TopLeft = Offset(b3PivotX, shelfY - b3H)
-        drawRoundRect(
-            color = p.secondary.copy(alpha = 0.32f * f.alpha),
-            topLeft = b3TopLeft,
-            size = Size(b3W, b3H),
+        drawFilledStrokedRoundRect(
+            fillColor = p.primaryContainer.copy(alpha = 0.88f * f.alpha),
+            strokeColor = p.primary.copy(alpha = 0.50f * f.alpha),
+            topLeft = Offset(b1X, b1Y),
+            size = Size(b1W, b1H),
             cornerRadius = CornerRadius(cornerR),
+            stroke = cache.stroke10,
         )
-        drawRoundRect(
-            color = p.secondary.copy(alpha = 0.65f * f.alpha),
-            topLeft = b3TopLeft,
-            size = Size(b3W, b3H),
-            cornerRadius = CornerRadius(cornerR),
-            style = cache.stroke10,
-        )
-    }
+        for (i in 0..1) {
+            val ribY = b1Y + (5f + i * 4f) * u * s
+            drawLine(
+                color = p.primary.copy(alpha = 0.65f * f.alpha),
+                start = Offset(b1X + 1.2f * u * s, ribY),
+                end = Offset(b1X + b1W - 1.2f * u * s, ribY),
+                strokeWidth = 0.9f * u,
+                cap = StrokeCap.Round,
+            )
+        }
 
-    val tabB = stagger(f.burst, 1)
-    val tabPos = particlePos(center, Offset(w * 0.17f, h * 0.78f), tabB, f.push)
-    val ts = f.scale * tabB.coerceAtMost(1.2f)
-    val tabW = 12f * u * ts
-    val tabH = 8.5f * u * ts
-    rotate(-10f + f.sine * 1.6f, pivot = tabPos) {
-        val tabTopLeft = Offset(tabPos.x - tabW / 2, tabPos.y - tabH / 2)
-        drawRoundRect(
-            color = p.primaryContainer.copy(alpha = 0.85f * f.alpha),
-            topLeft = tabTopLeft,
-            size = Size(tabW, tabH),
-            cornerRadius = CornerRadius(2f * u),
+        val b2X = clusterCenter.x - 4f * u * s
+        val b2W = 6.5f * u * s
+        val b2H = 23f * u * s
+        val b2Jiggle = -sin((1f - f.impulse) * PI.toFloat() * 2f) * 2.2f * u * f.impulse
+        val b2Y = shelfY - b2H + b2Jiggle
+
+        drawFilledStrokedRoundRect(
+            fillColor = p.tertiaryContainer.copy(alpha = 0.95f * f.alpha),
+            strokeColor = p.tertiary.copy(alpha = 0.65f * f.alpha),
+            topLeft = Offset(b2X, b2Y),
+            size = Size(b2W, b2H),
+            cornerRadius = CornerRadius(cornerR),
+            stroke = cache.stroke10,
         )
-        drawRoundRect(
-            color = p.primary.copy(alpha = 0.45f * f.alpha),
-            topLeft = tabTopLeft,
-            size = Size(tabW, tabH),
-            cornerRadius = CornerRadius(2f * u),
-            style = cache.stroke10,
+        val ribbonX = b2X + b2W * 0.45f
+        drawLine(
+            color = p.tertiary.copy(alpha = 0.85f * f.alpha),
+            start = Offset(ribbonX, b2Y),
+            end = Offset(ribbonX + f.sine * 0.7f * u * s, b2Y + 6.5f * u * s),
+            strokeWidth = 1.4f * u,
+            cap = StrokeCap.Round,
         )
-        val lineW = tabW * 0.55f
-        for (k in 0..1) {
-            drawRoundRect(
-                color = p.onPrimaryContainer.copy(alpha = 0.65f * f.alpha),
-                topLeft = Offset(tabPos.x - lineW / 2, tabPos.y - tabH * 0.18f + k * tabH * 0.32f),
-                size = Size(lineW, 1.1f * u * ts),
-                cornerRadius = CornerRadius(0.5f * u),
+
+        val b3W = 5.5f * u * s
+        val b3H = 19f * u * s
+        val b2Right = b2X + b2W
+        val b3PivotX = b2Right + 4.6f * u * s
+        val b3Jiggle = sin((1f - f.impulse) * PI.toFloat() * 3f) * 6.5f * f.impulse
+        val tiltAngle = -13.5f + f.sine * 1.0f + b3Jiggle
+
+        rotate(tiltAngle, pivot = Offset(b3PivotX, shelfY)) {
+            drawFilledStrokedRoundRect(
+                fillColor = p.secondary.copy(alpha = 0.32f * f.alpha),
+                strokeColor = p.secondary.copy(alpha = 0.65f * f.alpha),
+                topLeft = Offset(b3PivotX, shelfY - b3H),
+                size = Size(b3W, b3H),
+                cornerRadius = CornerRadius(cornerR),
+                stroke = cache.stroke10,
             )
         }
     }
 
+    val tabB = stagger(f.burst, 1)
+    val ts = f.scale * tabB.coerceAtMost(1.2f)
+    if (ts > MIN_STAGGER_SCALE) {
+        val tabPos = particlePos(center, Offset(w * 0.17f, h * 0.78f), tabB, f.push)
+        val tabW = 12f * u * ts
+        val tabH = 8.5f * u * ts
+        rotate(-10f + f.sine * 1.6f, pivot = tabPos) {
+            drawFilledStrokedRoundRect(
+                fillColor = p.primaryContainer.copy(alpha = 0.85f * f.alpha),
+                strokeColor = p.primary.copy(alpha = 0.45f * f.alpha),
+                topLeft = Offset(tabPos.x - tabW / 2, tabPos.y - tabH / 2),
+                size = Size(tabW, tabH),
+                cornerRadius = CornerRadius(2f * u),
+                stroke = cache.stroke10,
+            )
+            val lineW = tabW * 0.55f
+            for (k in 0..1) {
+                drawRoundRect(
+                    color = p.onPrimaryContainer.copy(alpha = 0.65f * f.alpha),
+                    topLeft = Offset(tabPos.x - lineW / 2, tabPos.y - tabH * 0.18f + k * tabH * 0.32f),
+                    size = Size(lineW, 1.1f * u * ts),
+                    cornerRadius = CornerRadius(0.5f * u),
+                )
+            }
+        }
+    }
+
     val noteB = stagger(f.burst, 2)
-    val notePos = particlePos(center, Offset(w * 0.17f, h * 0.20f), noteB, f.push)
     val ns = f.scale * noteB.coerceAtMost(1.2f)
-    val nSize = 10f * u * ns
-    val fold = 3f * u * ns
-    val noteFlutter = sin((1f - f.impulse) * PI.toFloat() * 3f) * 8f * f.impulse
+    if (ns > MIN_STAGGER_SCALE) {
+        val notePos = particlePos(center, Offset(w * 0.17f, h * 0.20f), noteB, f.push)
+        val nSize = 10f * u * ns
+        val fold = 3f * u * ns
+        val noteFlutter = sin((1f - f.impulse) * PI.toFloat() * 3f) * 8f * f.impulse
 
-    rotate(12f + f.sine * 2.2f + noteFlutter, pivot = notePos) {
-        val nL = notePos.x - nSize / 2
-        val nT = notePos.y - nSize / 2
-        val nR = notePos.x + nSize / 2
-        val nB = notePos.y + nSize / 2
+        rotate(12f + f.sine * 2.2f + noteFlutter, pivot = notePos) {
+            val nL = notePos.x - nSize / 2
+            val nT = notePos.y - nSize / 2
+            val nR = notePos.x + nSize / 2
+            val nB = notePos.y + nSize / 2
 
-        val notePath = cache.scratchPath.apply {
-            rewind()
-            moveTo(nL, nT)
-            lineTo(nR, nT)
-            lineTo(nR, nB - fold)
-            lineTo(nR - fold, nB)
-            lineTo(nL, nB)
-            close()
+            val notePath = cache.scratchPath.apply {
+                rewind()
+                moveTo(nL, nT)
+                lineTo(nR, nT)
+                lineTo(nR, nB - fold)
+                lineTo(nR - fold, nB)
+                lineTo(nL, nB)
+                close()
+            }
+            drawPath(notePath, color = p.tertiaryContainer.copy(alpha = 0.90f * f.alpha))
+            drawPath(
+                notePath,
+                color = p.tertiary.copy(alpha = 0.55f * f.alpha),
+                style = cache.stroke09,
+            )
+
+            val flapPath = cache.scratchPath.apply {
+                rewind()
+                moveTo(nR - fold, nB)
+                lineTo(nR - fold, nB - fold)
+                lineTo(nR, nB - fold)
+                close()
+            }
+            drawPath(flapPath, color = p.tertiary.copy(alpha = 0.35f * f.alpha))
+            drawPath(
+                flapPath,
+                color = p.tertiary.copy(alpha = 0.70f * f.alpha),
+                style = cache.stroke09,
+            )
+
+            drawLine(
+                color = p.tertiary.copy(alpha = 0.50f * f.alpha),
+                start = Offset(nL + 2.2f * u * ns, nT + 3.5f * u * ns),
+                end = Offset(nR - 2.2f * u * ns, nT + 3.5f * u * ns),
+                strokeWidth = 0.8f * u,
+                cap = StrokeCap.Round,
+            )
         }
-        drawPath(notePath, color = p.tertiaryContainer.copy(alpha = 0.90f * f.alpha))
-        drawPath(
-            notePath,
-            color = p.tertiary.copy(alpha = 0.55f * f.alpha),
-            style = cache.stroke09,
-        )
-
-        val flapPath = cache.scratchPath.apply {
-            rewind()
-            moveTo(nR - fold, nB)
-            lineTo(nR - fold, nB - fold)
-            lineTo(nR, nB - fold)
-            close()
-        }
-        drawPath(flapPath, color = p.tertiary.copy(alpha = 0.35f * f.alpha))
-        drawPath(
-            flapPath,
-            color = p.tertiary.copy(alpha = 0.70f * f.alpha),
-            style = cache.stroke09,
-        )
-
-        drawLine(
-            color = p.tertiary.copy(alpha = 0.50f * f.alpha),
-            start = Offset(nL + 2.2f * u * ns, nT + 3.5f * u * ns),
-            end = Offset(nR - 2.2f * u * ns, nT + 3.5f * u * ns),
-            strokeWidth = 0.8f * u,
-            cap = StrokeCap.Round,
-        )
     }
 
     val clipB = stagger(f.burst, 3)
-    val clipPos = particlePos(center, Offset(w * 0.86f, h * 0.82f), clipB, f.push)
     val cs = f.scale * clipB.coerceAtMost(1.2f)
-    val cw = 6.5f * u * cs
-    val ch = 13f * u * cs
-    val cr1 = cw * 0.5f
-    val cr2 = cw * 0.30f
-    val clipRattle = sin((1f - f.impulse) * PI.toFloat() * 4f) * 12f * f.impulse
+    if (cs > MIN_STAGGER_SCALE) {
+        val clipPos = particlePos(center, Offset(w * 0.86f, h * 0.82f), clipB, f.push)
+        val cw = 6.5f * u * cs
+        val ch = 13f * u * cs
+        val cr1 = cw * 0.5f
+        val cr2 = cw * 0.30f
+        val clipRattle = sin((1f - f.impulse) * PI.toFloat() * 4f) * 12f * f.impulse
 
-    rotate(-26f + f.sine * 2.2f + clipRattle, pivot = clipPos) {
-        val yT = clipPos.y - ch / 2 + cr1
-        val yB = clipPos.y + ch / 2 - cr1
-        val xRightOut = clipPos.x + cw / 2
-        val xLeftOut = clipPos.x - cw / 2
-        val xRightIn = clipPos.x + 0.6f * u * cs
-        val xLeftIn = clipPos.x - cr2
+        rotate(-26f + f.sine * 2.2f + clipRattle, pivot = clipPos) {
+            val yT = clipPos.y - ch / 2 + cr1
+            val yB = clipPos.y + ch / 2 - cr1
+            val xRightOut = clipPos.x + cw / 2
+            val xLeftOut = clipPos.x - cw / 2
+            val xRightIn = clipPos.x + 0.6f * u * cs
+            val xLeftIn = clipPos.x - cr2
 
-        val clipPath = cache.scratchPath.apply {
-            rewind()
-            moveTo(xRightIn, clipPos.y + 1f * u * cs)
-            lineTo(xRightIn, yB - 1f * u * cs)
-            quadraticTo(xRightIn, yB, (xRightIn + xLeftIn) / 2, yB)
-            quadraticTo(xLeftIn, yB, xLeftIn, yB - 1f * u * cs)
-            lineTo(xLeftIn, yT)
-            quadraticTo(xLeftIn, yT - cr1, (xLeftIn + xRightOut) / 2, yT - cr1)
-            quadraticTo(xRightOut, yT - cr1, xRightOut, yT)
-            lineTo(xRightOut, yB)
-            quadraticTo(xRightOut, yB + cr1, (xRightOut + xLeftOut) / 2, yB + cr1)
-            quadraticTo(xLeftOut, yB + cr1, xLeftOut, yB)
-            lineTo(xLeftOut, clipPos.y - 1.5f * u * cs)
+            val clipPath = cache.scratchPath.apply {
+                rewind()
+                moveTo(xRightIn, clipPos.y + 1f * u * cs)
+                lineTo(xRightIn, yB - 1f * u * cs)
+                quadraticTo(xRightIn, yB, (xRightIn + xLeftIn) / 2, yB)
+                quadraticTo(xLeftIn, yB, xLeftIn, yB - 1f * u * cs)
+                lineTo(xLeftIn, yT)
+                quadraticTo(xLeftIn, yT - cr1, (xLeftIn + xRightOut) / 2, yT - cr1)
+                quadraticTo(xRightOut, yT - cr1, xRightOut, yT)
+                lineTo(xRightOut, yB)
+                quadraticTo(xRightOut, yB + cr1, (xRightOut + xLeftOut) / 2, yB + cr1)
+                quadraticTo(xLeftOut, yB + cr1, xLeftOut, yB)
+                lineTo(xLeftOut, clipPos.y - 1.5f * u * cs)
+            }
+
+            drawPath(
+                path = clipPath,
+                color = p.secondary.copy(alpha = 0.85f * f.alpha),
+                style = cache.stroke11Round,
+            )
         }
-
-        drawPath(
-            path = clipPath,
-            color = p.secondary.copy(alpha = 0.85f * f.alpha),
-            style = cache.stroke11Round,
-        )
     }
 }
 
@@ -1373,48 +1375,54 @@ private fun DrawScope.drawInterruptedDecoration(p: DecorPalette, f: DecorFrame, 
     val breath = 0.5f + 0.5f * f.sine
 
     val node1B = stagger(f.burst, 0)
-    val node1Pos = particlePos(center, Offset(w * 0.84f, h * 0.18f), node1B, f.push)
     val node1S = f.scale * node1B.coerceAtMost(1.2f)
-    drawCircle(
-        color = p.primary.copy(alpha = (0.46f + 0.18f * breath) * f.alpha),
-        radius = 3.2f * u * node1S,
-        center = node1Pos,
-        style = cache.stroke11Round,
-    )
-    drawCircle(
-        color = p.tertiary.copy(alpha = (0.36f + 0.16f * (1f - breath)) * f.alpha),
-        radius = 1.4f * u * node1S,
-        center = node1Pos + Offset(5.2f * u * node1S, 4.2f * u * node1S),
-    )
-
-    val node2B = stagger(f.burst, 1)
-    val node2Pos = particlePos(center, Offset(w * 0.16f, h * 0.80f), node2B, f.push)
-    val node2S = f.scale * node2B.coerceAtMost(1.2f)
-    val tickHalf = 3.2f * u * node2S
-    rotate(-38f + f.sine * 3f, pivot = node2Pos) {
-        drawLine(
-            color = p.secondary.copy(alpha = (0.38f + 0.16f * breath) * f.alpha),
-            start = Offset(node2Pos.x - tickHalf, node2Pos.y),
-            end = Offset(node2Pos.x + tickHalf, node2Pos.y),
-            strokeWidth = 1.2f * u,
-            cap = StrokeCap.Round,
+    if (node1S > MIN_STAGGER_SCALE) {
+        val node1Pos = particlePos(center, Offset(w * 0.84f, h * 0.18f), node1B, f.push)
+        drawCircle(
+            color = p.primary.copy(alpha = (0.46f + 0.18f * breath) * f.alpha),
+            radius = 3.2f * u * node1S,
+            center = node1Pos,
+            style = cache.stroke11Round,
+        )
+        drawCircle(
+            color = p.tertiary.copy(alpha = (0.36f + 0.16f * (1f - breath)) * f.alpha),
+            radius = 1.4f * u * node1S,
+            center = node1Pos + Offset(5.2f * u * node1S, 4.2f * u * node1S),
         )
     }
-    drawCircle(
-        color = p.primary.copy(alpha = (0.34f + 0.16f * (1f - breath)) * f.alpha),
-        radius = 1.5f * u * node2S,
-        center = node2Pos + Offset(-4.5f * u * node2S, -4.0f * u * node2S),
-    )
+
+    val node2B = stagger(f.burst, 1)
+    val node2S = f.scale * node2B.coerceAtMost(1.2f)
+    if (node2S > MIN_STAGGER_SCALE) {
+        val node2Pos = particlePos(center, Offset(w * 0.16f, h * 0.80f), node2B, f.push)
+        val tickHalf = 3.2f * u * node2S
+        rotate(-38f + f.sine * 3f, pivot = node2Pos) {
+            drawLine(
+                color = p.secondary.copy(alpha = (0.38f + 0.16f * breath) * f.alpha),
+                start = Offset(node2Pos.x - tickHalf, node2Pos.y),
+                end = Offset(node2Pos.x + tickHalf, node2Pos.y),
+                strokeWidth = 1.2f * u,
+                cap = StrokeCap.Round,
+            )
+        }
+        drawCircle(
+            color = p.primary.copy(alpha = (0.34f + 0.16f * (1f - breath)) * f.alpha),
+            radius = 1.5f * u * node2S,
+            center = node2Pos + Offset(-4.5f * u * node2S, -4.0f * u * node2S),
+        )
+    }
 
     val node3B = stagger(f.burst, 2)
-    val node3Pos = particlePos(center, Offset(w * 0.15f, h * 0.24f), node3B, f.push)
     val node3S = f.scale * node3B.coerceAtMost(1.2f)
-    drawCircle(
-        color = p.tertiary.copy(alpha = (0.34f + 0.16f * breath) * f.alpha),
-        radius = 2.0f * u * node3S,
-        center = node3Pos,
-        style = cache.stroke10,
-    )
+    if (node3S > MIN_STAGGER_SCALE) {
+        val node3Pos = particlePos(center, Offset(w * 0.15f, h * 0.24f), node3B, f.push)
+        drawCircle(
+            color = p.tertiary.copy(alpha = (0.34f + 0.16f * breath) * f.alpha),
+            radius = 2.0f * u * node3S,
+            center = node3Pos,
+            style = cache.stroke10,
+        )
+    }
 
     if (f.impulse > 0.01f) {
         val t = 1f - f.impulse

@@ -1,12 +1,15 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import android.animation.ValueAnimator
 import android.content.res.Configuration
 import android.graphics.Matrix
 import android.graphics.Path as AndroidPath
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,10 +40,13 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription as semanticsContentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,7 +60,7 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.domain.system.UserAvatar
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import kotlinx.coroutines.isActive
+import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import java.io.File
 
 private const val AVATAR_ICON_RATIO = 0.62f
@@ -107,42 +112,49 @@ fun ExpressiveUserAvatar(
 
     val clickableModifier = if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
-        Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(bounded = false, radius = size / 2),
-            role = Role.Button,
-            onClickLabel = contentDescription,
-            onClick = onClick
-        )
+        Modifier
+            .semantics {
+                if (contentDescription != null) {
+                    semanticsContentDescription = contentDescription
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = size / 2),
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick
+            )
     } else {
         Modifier
     }
 
-    val clipModifier = if (isHeartbeating) {
-        val animProgress = remember { Animatable(0f) }
+    val shouldAnimateHeartbeat = isHeartbeating &&
+        !LocalPowerSaveMode.current &&
+        ValueAnimator.areAnimatorsEnabled()
+
+    val clipModifier = if (shouldAnimateHeartbeat) {
+        val infiniteTransition = rememberInfiniteTransition(label = "avatar_heartbeat")
+        val animProgressState = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = HEARTBEAT_DURATION_MS, easing = LinearEasing)
+            ),
+            label = "avatar_heartbeat_progress",
+        )
         val clipScratch = remember { CookieClipScratch(AvatarCookieMorph, AvatarRotationEasing) }
-        LaunchedEffect(Unit) {
-            while (isActive) {
-                animProgress.snapTo(0f)
-                animProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = HEARTBEAT_DURATION_MS, easing = LinearEasing)
-                )
+        Modifier
+            .graphicsLayer {
+                val scale = resolveHeartbeatScale(animProgressState.value)
+                scaleX = scale
+                scaleY = scale
             }
-        }
-        Modifier.drawWithContent {
-            val t = animProgress.value
-            val drawSize = this@drawWithContent.size
-            if (t in 0.001f..0.999f) {
-                clipPath(clipScratch.updatePath(drawSize, t)) {
-                    this@drawWithContent.drawContent()
-                }
-            } else {
-                clipPath(clipScratch.circlePath(drawSize)) {
+            .drawWithContent {
+                clipPath(clipScratch.updatePath(this@drawWithContent.size, animProgressState.value)) {
                     this@drawWithContent.drawContent()
                 }
             }
-        }
     } else {
         Modifier.clip(CircleShape)
     }
@@ -208,6 +220,13 @@ fun ExpressiveUserAvatar(
     }
 }
 
+private fun resolveHeartbeatScale(t: Float): Float = when {
+    t < 0.25f -> 1.0f + 0.10f * (t / 0.25f)
+    t < 0.60f -> 1.10f - 0.16f * ((t - 0.25f) / 0.35f)
+    t < 0.85f -> 0.94f + 0.09f * ((t - 0.60f) / 0.25f)
+    else -> 1.03f - 0.03f * ((t - 0.85f) / 0.15f)
+}
+
 private class CookieClipScratch(
     private val morph: Morph,
     private val rotationEasing: CubicBezierEasing,
@@ -215,36 +234,20 @@ private class CookieClipScratch(
     private val androidPath = AndroidPath()
     private val matrix = Matrix()
     private val composePath = androidPath.asComposePath()
-    private val circleComposePath = Path()
-    private var lastCircleSize = Size.Unspecified
-
-    fun circlePath(size: Size): Path {
-        if (lastCircleSize != size) {
-            lastCircleSize = size
-            circleComposePath.rewind()
-            circleComposePath.addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
-        }
-        return circleComposePath
-    }
 
     fun updatePath(size: Size, t: Float): Path {
         val morphProgress = when {
+            t <= 0.001f || t >= 0.999f -> 0f
             t < 0.2f -> FastOutSlowInEasing.transform(t / 0.2f)
             t < 0.8f -> 1f
             else -> 1f - FastOutSlowInEasing.transform((t - 0.8f) / 0.2f)
         }
         val rotationAngle = 184f * (1f - rotationEasing.transform(t))
-        val scaleFactor = when {
-            t < 0.25f -> 1.0f + 0.10f * (t / 0.25f)
-            t < 0.60f -> 1.10f - 0.16f * ((t - 0.25f) / 0.35f)
-            t < 0.85f -> 0.94f + 0.09f * ((t - 0.60f) / 0.25f)
-            else -> 1.03f - 0.03f * ((t - 0.85f) / 0.15f)
-        }
 
         androidPath.rewind()
         morph.toPath(morphProgress, androidPath)
         matrix.reset()
-        val baseScale = minOf(size.width, size.height) * scaleFactor
+        val baseScale = minOf(size.width, size.height)
         matrix.postTranslate(-0.5f, -0.5f)
         matrix.postRotate(rotationAngle)
         matrix.postScale(baseScale, baseScale)

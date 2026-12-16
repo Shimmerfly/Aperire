@@ -115,7 +115,6 @@ fun SegmentedSliderItem(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     step: Float? = null,
-    steps: Int = 0,
     minLabel: String = "",
     maxLabel: String = "",
     enabled: Boolean = true,
@@ -143,23 +142,21 @@ fun SegmentedSliderItem(
     val effectiveShape = if (isPeekOwner) StandaloneSegmentShape else shape
 
     // 使用连续轨道避免离散 steps 导致的归巢跳帧与大量 tick 重绘，步进吸附由 snapSliderValue 统一保证
-    val clampedInitial = value.coerceIn(valueRange.start, valueRange.endInclusive)
-    val sliderState = rememberSliderState(value = clampedInitial, steps = 0, trackRange = valueRange)
-    val tracker = remember { SliderHomingTracker(clampedInitial) }
+    val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
+    val snappedDefault = snapSliderValue(defaultValue, valueRange, step)
+    val sliderState = rememberSliderState(value = clampedValue, steps = 0, trackRange = valueRange)
+    val tracker = remember { SliderHomingTracker(clampedValue) }
 
     SyncSliderExternalValue(
-        value = value,
+        value = clampedValue,
         valueRange = valueRange,
         sliderState = sliderState,
         tracker = tracker,
-        onValueChangeFinished = onValueChangeFinished,
     )
 
     val handleReset = rememberSliderResetHandler(
-        defaultValue = defaultValue,
+        snappedDefault = snappedDefault,
         valueRange = valueRange,
-        step = step,
-        steps = steps,
         sliderState = sliderState,
         tracker = tracker,
         onValueChange = onValueChange,
@@ -167,8 +164,7 @@ fun SegmentedSliderItem(
         onResetToDefault = onResetToDefault,
     )
 
-    val clampedDefault = defaultValue.coerceIn(valueRange.start, valueRange.endInclusive)
-    val showReset = enabled && abs(value - defaultValue) > SliderValueEpsilon
+    val showReset = enabled && abs(clampedValue - snappedDefault) > SliderValueEpsilon
     val sliderColors = SliderDefaults.colors(
         thumbColor = MaterialTheme.colorScheme.primary,
         activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -219,10 +215,10 @@ fun SegmentedSliderItem(
             interactionSource = sliderInteractionSource,
             onValueChange = { raw ->
                 tracker.cancelHoming()
-                val snapped = snapSliderValue(raw, valueRange, step, steps)
+                val snapped = snapSliderValue(raw, valueRange, step)
                 val crossedIntoDefault =
-                    abs(tracker.lastSnapped - clampedDefault) > SliderValueEpsilon &&
-                        abs(snapped - clampedDefault) <= SliderValueEpsilon
+                    abs(tracker.lastSnapped - snappedDefault) > SliderValueEpsilon &&
+                        abs(snapped - snappedDefault) <= SliderValueEpsilon
                 tracker.lastSnapped = snapped
                 sliderState.value = snapped
                 if (crossedIntoDefault) {
@@ -237,7 +233,7 @@ fun SegmentedSliderItem(
                 SliderDefaultAnchorTrack(
                     sliderState = state,
                     valueRange = valueRange,
-                    clampedDefault = clampedDefault,
+                    clampedDefault = snappedDefault,
                     enabled = enabled,
                     sliderColors = sliderColors,
                     containerColor = containerColor,
@@ -297,39 +293,24 @@ private fun SyncSliderExternalValue(
     valueRange: ClosedFloatingPointRange<Float>,
     sliderState: SliderState,
     tracker: SliderHomingTracker,
-    onValueChangeFinished: (() -> Unit)?,
 ) {
-    val latestOnFinished = rememberUpdatedState(onValueChangeFinished)
-    DisposableEffect(tracker) {
-        onDispose {
-            val shouldFinish = tracker.pendingResetFinish
-            tracker.cancelHoming()
-            if (shouldFinish) {
-                latestOnFinished.value?.invoke()
-            }
-        }
-    }
-
     LaunchedEffect(value, valueRange) {
-        val coerced = value.coerceIn(valueRange.start, valueRange.endInclusive)
-        tracker.lastSnapped = coerced
+        tracker.lastSnapped = value
         val activeTarget = tracker.target
-        if (activeTarget != null && abs(coerced - activeTarget) <= SliderValueEpsilon) {
+        if (activeTarget != null && abs(value - activeTarget) <= SliderValueEpsilon) {
             return@LaunchedEffect
         }
         tracker.cancelHoming()
-        if (abs(sliderState.value - coerced) > SliderValueEpsilon) {
-            sliderState.value = coerced
+        if (abs(sliderState.value - value) > SliderValueEpsilon) {
+            sliderState.value = value
         }
     }
 }
 
 @Composable
 private fun rememberSliderResetHandler(
-    defaultValue: Float,
+    snappedDefault: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    step: Float?,
-    steps: Int,
     sliderState: SliderState,
     tracker: SliderHomingTracker,
     onValueChange: (Float) -> Unit,
@@ -342,15 +323,13 @@ private fun rememberSliderResetHandler(
     val latestOnValueChangeFinished = rememberUpdatedState(onValueChangeFinished)
     val latestOnResetToDefault = rememberUpdatedState(onResetToDefault)
 
-    return remember(defaultValue, valueRange, step, steps, sliderState) {
+    return remember(snappedDefault, valueRange, sliderState) {
         {
             haptics.confirm()
-            val snappedDefault = snapSliderValue(defaultValue, valueRange, step, steps)
             val visualStart = sliderState.value
             tracker.lastSnapped = snappedDefault
             tracker.job?.cancel()
             tracker.target = snappedDefault
-            tracker.pendingResetFinish = true
             val span = valueRange.endInclusive - valueRange.start
             val threshold = (span * SliderHomingThresholdFraction).coerceAtLeast(SliderHomingMinThreshold)
             val homingSpec = spring(
@@ -359,7 +338,7 @@ private fun rememberSliderResetHandler(
                 visibilityThreshold = threshold
             )
             tracker.job = coroutineScope.launch {
-                var completed = false
+                val self = coroutineContext[Job]
                 try {
                     val animatable = Animatable(visualStart, visibilityThreshold = threshold)
                     animatable.animateTo(
@@ -369,13 +348,10 @@ private fun rememberSliderResetHandler(
                         sliderState.value = this.value.coerceIn(valueRange.start, valueRange.endInclusive)
                     }
                     sliderState.value = snappedDefault
-                    completed = true
                 } finally {
-                    tracker.target = null
-                    tracker.job = null
-                    if (completed && tracker.pendingResetFinish) {
-                        tracker.pendingResetFinish = false
-                        latestOnValueChangeFinished.value?.invoke()
+                    if (tracker.job === self) {
+                        tracker.target = null
+                        tracker.job = null
                     }
                 }
             }
@@ -384,6 +360,7 @@ private fun rememberSliderResetHandler(
                 customReset()
             } else {
                 latestOnValueChange.value(snappedDefault)
+                latestOnValueChangeFinished.value?.invoke()
             }
         }
     }
@@ -500,33 +477,22 @@ private fun snapSliderValue(
     raw: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     step: Float?,
-    steps: Int,
-): Float {
-    val rangeSpan = valueRange.endInclusive - valueRange.start
-    val effectiveStep = when {
-        step != null && step > 0f -> step
-        steps > 0 && rangeSpan > 0f -> rangeSpan / (steps + 1)
-        else -> null
-    }
-    return if (effectiveStep != null && effectiveStep > 0f) {
-        val count = ((raw - valueRange.start) / effectiveStep).roundToInt()
-        (valueRange.start + count * effectiveStep).coerceIn(valueRange.start, valueRange.endInclusive)
-    } else {
-        raw.coerceIn(valueRange.start, valueRange.endInclusive)
-    }
+): Float = if (step != null && step > 0f) {
+    val count = ((raw - valueRange.start) / step).roundToInt()
+    (valueRange.start + count * step).coerceIn(valueRange.start, valueRange.endInclusive)
+} else {
+    raw.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
 private class SliderHomingTracker(initialValue: Float) {
     var job: Job? = null
     var target: Float? = null
     var lastSnapped: Float = initialValue
-    var pendingResetFinish: Boolean = false
 
     fun cancelHoming() {
         job?.cancel()
         job = null
         target = null
-        pendingResetFinish = false
     }
 }
 
@@ -607,11 +573,13 @@ private fun SliderResetPillButton(
     showReset: Boolean,
     onReset: () -> Unit,
 ) {
-    val iconRotationState = animateFloatAsState(
-        targetValue = if (showReset) 0f else -180f,
-        animationSpec = MotionTokens.SnappyToggleFloat,
-        label = "slider_reset_icon_rotation"
-    )
+    val iconRotation = remember { Animatable(-180f) }
+    LaunchedEffect(showReset) {
+        iconRotation.animateTo(
+            targetValue = if (showReset) 0f else -180f,
+            animationSpec = MotionTokens.SnappyToggleFloat,
+        )
+    }
     val resetInteractionSource = remember { MutableInteractionSource() }
     val isResetPressed by resetInteractionSource.collectIsPressedAsState()
     val resetPressProgressState = animateFloatAsState(
@@ -629,7 +597,6 @@ private fun SliderResetPillButton(
                     interactionSource = resetInteractionSource,
                     indication = null,
                     role = Role.Button,
-                    onClickLabel = resetContentDescription,
                     onClick = onReset
                 )
                 .padding(start = 6.dp, top = SliderHeaderTopPadding, bottom = SliderHeaderBottomPadding)
@@ -657,7 +624,7 @@ private fun SliderResetPillButton(
                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier
                         .size(SliderResetIconSize)
-                        .graphicsLayer { rotationZ = iconRotationState.value }
+                        .graphicsLayer { rotationZ = iconRotation.value }
                 )
             }
         }

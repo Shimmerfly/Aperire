@@ -550,7 +550,6 @@ private fun DockSearchCountBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = colors.onSurfaceVariant,
-                label = "dock_search_count_ticker",
             )
         }
     }

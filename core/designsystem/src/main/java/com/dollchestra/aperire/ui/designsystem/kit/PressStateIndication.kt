@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import kotlin.math.min
 import kotlinx.coroutines.Job
@@ -38,11 +40,8 @@ private const val PRESS_FADE_OUT_MS = 75
 private const val CANCEL_FADE_OUT_MS = 60
 private const val STATE_TRANSITION_MS = 100
 private const val ALPHA_EPSILON = 0.001f
-
-object PressStateDefaults {
-    const val PressedAlpha: Float = 0.08f
-    const val HoverFocusAlpha: Float = 0.06f
-}
+private const val PRESSED_ALPHA = 0.08f
+private const val HOVER_FOCUS_ALPHA = 0.06f
 
 /**
  * 无扩散尾韵的轻量按压态层指示器，专用于形态切换或高速位移载体（悬浮药丸、可展开搜索栏、动态圆角胶囊等）。
@@ -51,19 +50,15 @@ object PressStateDefaults {
 @Composable
 fun rememberPressStateIndication(
     color: Color = MaterialTheme.colorScheme.onSurface,
-    pressedAlpha: Float = PressStateDefaults.PressedAlpha,
-    hoverFocusAlpha: Float = PressStateDefaults.HoverFocusAlpha,
     shape: Shape = RectangleShape,
     overlaySizeProvider: (DrawScope.() -> Size)? = null,
 ): IndicationNodeFactory {
     val latestColor by rememberUpdatedState(color)
     val latestShape by rememberUpdatedState(shape)
     val latestOverlaySizeProvider by rememberUpdatedState(overlaySizeProvider)
-    return remember(pressedAlpha, hoverFocusAlpha) {
+    return remember {
         PressStateIndication(
             colorProducer = ColorProducer { latestColor },
-            pressedAlpha = pressedAlpha,
-            hoverFocusAlpha = hoverFocusAlpha,
             shapeProvider = { latestShape },
             overlaySizeProvider = { latestOverlaySizeProvider },
         )
@@ -73,8 +68,6 @@ fun rememberPressStateIndication(
 @Stable
 private class PressStateIndication(
     private val colorProducer: ColorProducer,
-    private val pressedAlpha: Float,
-    private val hoverFocusAlpha: Float,
     private val shapeProvider: () -> Shape,
     private val overlaySizeProvider: () -> (DrawScope.() -> Size)?,
 ) : IndicationNodeFactory {
@@ -83,8 +76,6 @@ private class PressStateIndication(
         PressStateNode(
             interactionSource = interactionSource,
             colorProducer = colorProducer,
-            pressedAlpha = pressedAlpha,
-            hoverFocusAlpha = hoverFocusAlpha,
             shapeProvider = shapeProvider,
             overlaySizeProvider = overlaySizeProvider,
         )
@@ -93,16 +84,12 @@ private class PressStateIndication(
         if (this === other) return true
         if (other !is PressStateIndication) return false
         return colorProducer == other.colorProducer &&
-            pressedAlpha == other.pressedAlpha &&
-            hoverFocusAlpha == other.hoverFocusAlpha &&
             shapeProvider == other.shapeProvider &&
             overlaySizeProvider == other.overlaySizeProvider
     }
 
     override fun hashCode(): Int {
         var result = colorProducer.hashCode()
-        result = 31 * result + pressedAlpha.hashCode()
-        result = 31 * result + hoverFocusAlpha.hashCode()
         result = 31 * result + shapeProvider.hashCode()
         result = 31 * result + overlaySizeProvider.hashCode()
         return result
@@ -112,13 +99,12 @@ private class PressStateIndication(
 private class PressStateNode(
     private val interactionSource: InteractionSource,
     private val colorProducer: ColorProducer,
-    private val pressedAlpha: Float,
-    private val hoverFocusAlpha: Float,
     private val shapeProvider: () -> Shape,
     private val overlaySizeProvider: () -> (DrawScope.() -> Size)?,
 ) : Modifier.Node(), DrawModifierNode {
 
     private val layerAlpha = Animatable(0f)
+    private val outlineCache = LuminousRippleOutlineCache()
     private var alphaJob: Job? = null
     private var pressCount = 0
     private var hoverCount = 0
@@ -130,6 +116,7 @@ private class PressStateNode(
             if (resetOnAttach) {
                 layerAlpha.snapTo(0f)
                 resetOnAttach = false
+                invalidateDraw()
             }
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
@@ -173,14 +160,15 @@ private class PressStateNode(
         hoverCount = 0
         focusCount = 0
         resetOnAttach = true
+        outlineCache.reset()
     }
 
     private fun animateStateLayer(reason: TransitionReason) {
         val target = when {
-            pressCount > 0 -> pressedAlpha
-            hoverCount > 0 || focusCount > 0 -> hoverFocusAlpha
+            pressCount > 0 -> PRESSED_ALPHA
+            hoverCount > 0 || focusCount > 0 -> HOVER_FOCUS_ALPHA
             else -> 0f
-        }.coerceIn(0f, 1f)
+        }
 
         val (durationMs, easing) = when {
             pressCount > 0 && reason == TransitionReason.Press -> PRESS_FADE_IN_MS to LinearEasing
@@ -200,7 +188,8 @@ private class PressStateNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        val alpha = layerAlpha.value
+        val rawAlpha = layerAlpha.value
+        val alpha = if (resetOnAttach) 0f else rawAlpha
         if (alpha <= ALPHA_EPSILON) return
 
         val targetSize = overlaySizeProvider()?.invoke(this) ?: size
@@ -221,14 +210,18 @@ private class PressStateNode(
                 topLeft = topLeft,
                 size = targetSize,
             )
-            CircleShape -> drawCircle(
-                color = resolvedColor,
-                radius = min(targetSize.width, targetSize.height) / 2f,
-                center = Offset(size.width / 2f, size.height / 2f),
-            )
+            CircleShape -> {
+                val radius = min(targetSize.width, targetSize.height) / 2f
+                drawRoundRect(
+                    color = resolvedColor,
+                    topLeft = topLeft,
+                    size = targetSize,
+                    cornerRadius = CornerRadius(radius, radius),
+                )
+            }
             else -> translate(left = topLeft.x, top = topLeft.y) {
                 drawOutline(
-                    outline = shape.createOutline(targetSize, layoutDirection, this),
+                    outline = outlineCache.resolve(shape, targetSize, layoutDirection, this),
                     color = resolvedColor,
                 )
             }

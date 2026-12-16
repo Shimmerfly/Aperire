@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.math.max
@@ -93,7 +95,7 @@ internal fun rememberMorphingCornerShape(
     pressedShape: Shape,
     progress: State<Float>,
 ): Shape = remember(restShape, pressedShape, progress) {
-    if (restShape == pressedShape || restShape !is CornerBasedShape || pressedShape !is CornerBasedShape) {
+    if (restShape == pressedShape || restShape !is RoundedCornerShape || pressedShape !is RoundedCornerShape) {
         restShape
     } else {
         MorphingCornerShape(
@@ -106,43 +108,63 @@ internal fun rememberMorphingCornerShape(
 
 @Stable
 internal class MorphingCornerShape(
-    val start: CornerBasedShape,
-    val end: CornerBasedShape,
+    val start: RoundedCornerShape,
+    val end: RoundedCornerShape,
     private val progress: State<Float>,
 ) : Shape {
     fun currentProgress(): Float = progress.value.coerceIn(0f, 1f)
+
+    inline fun resolveCornersPx(
+        size: Size,
+        density: Density,
+        block: (topStart: Float, topEnd: Float, bottomEnd: Float, bottomStart: Float) -> Unit,
+    ) {
+        val p = currentProgress()
+        when {
+            p <= 0.001f -> block(
+                start.topStart.toPx(size, density),
+                start.topEnd.toPx(size, density),
+                start.bottomEnd.toPx(size, density),
+                start.bottomStart.toPx(size, density),
+            )
+            p >= 0.999f -> block(
+                end.topStart.toPx(size, density),
+                end.topEnd.toPx(size, density),
+                end.bottomEnd.toPx(size, density),
+                end.bottomStart.toPx(size, density),
+            )
+            else -> block(
+                lerp(start.topStart.toPx(size, density), end.topStart.toPx(size, density), p),
+                lerp(start.topEnd.toPx(size, density), end.topEnd.toPx(size, density), p),
+                lerp(start.bottomEnd.toPx(size, density), end.bottomEnd.toPx(size, density), p),
+                lerp(start.bottomStart.toPx(size, density), end.bottomStart.toPx(size, density), p),
+            )
+        }
+    }
 
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val p = currentProgress()
-        val ts: Float
-        val te: Float
-        val be: Float
-        val bs: Float
-        when {
-            p <= 0.001f -> {
-                ts = start.topStart.toPx(size, density)
-                te = start.topEnd.toPx(size, density)
-                be = start.bottomEnd.toPx(size, density)
-                bs = start.bottomStart.toPx(size, density)
-            }
-            p >= 0.999f -> {
-                ts = end.topStart.toPx(size, density)
-                te = end.topEnd.toPx(size, density)
-                be = end.bottomEnd.toPx(size, density)
-                bs = end.bottomStart.toPx(size, density)
-            }
-            else -> {
-                ts = lerp(start.topStart.toPx(size, density), end.topStart.toPx(size, density), p)
-                te = lerp(start.topEnd.toPx(size, density), end.topEnd.toPx(size, density), p)
-                be = lerp(start.bottomEnd.toPx(size, density), end.bottomEnd.toPx(size, density), p)
-                bs = lerp(start.bottomStart.toPx(size, density), end.bottomStart.toPx(size, density), p)
-            }
+        var outline: Outline? = null
+        resolveCornersPx(size, density) { ts, te, be, bs ->
+            outline = createRoundedOutline(size, layoutDirection, ts, te, be, bs)
         }
-        return createRoundedOutline(size, layoutDirection, ts, te, be, bs)
+        return requireNotNull(outline)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MorphingCornerShape) return false
+        return start == other.start && end == other.end && progress === other.progress
+    }
+
+    override fun hashCode(): Int {
+        var result = start.hashCode()
+        result = 31 * result + end.hashCode()
+        result = 31 * result + System.identityHashCode(progress)
+        return result
     }
 }
 
@@ -150,6 +172,8 @@ internal class LuminousRippleOutlineCache {
     private var cachedSize = Size.Unspecified
     private var cachedLayoutDirection: LayoutDirection? = null
     private var cachedShape: Shape? = null
+    private var cachedDensity = Float.NaN
+    private var cachedFontScale = Float.NaN
     private var cachedTopStartPx = Float.NaN
     private var cachedTopEndPx = Float.NaN
     private var cachedBottomEndPx = Float.NaN
@@ -161,6 +185,8 @@ internal class LuminousRippleOutlineCache {
         cachedShape = null
         cachedSize = Size.Unspecified
         cachedLayoutDirection = null
+        cachedDensity = Float.NaN
+        cachedFontScale = Float.NaN
         cachedTopStartPx = Float.NaN
         cachedTopEndPx = Float.NaN
         cachedBottomEndPx = Float.NaN
@@ -174,36 +200,19 @@ internal class LuminousRippleOutlineCache {
         density: Density,
         onRoundedOutlineRebuilt: (Outline.Rounded) -> Unit = {},
     ): Outline {
-        // 对 CornerBasedShape / MorphingCornerShape 在绘制期直接求值实时圆角半径，
-        // 以订阅动态 CornerSize 中的动画 State，同时在 4 角未变时零分配复用 Outline 与 clipPath。
-        val topStartPx: Float
-        val topEndPx: Float
-        val bottomEndPx: Float
-        val bottomStartPx: Float
+        var topStartPx = Float.NaN
+        var topEndPx = Float.NaN
+        var bottomEndPx = Float.NaN
+        var bottomStartPx = Float.NaN
         val hasResolvedCorners: Boolean
 
         when (shape) {
             is MorphingCornerShape -> {
-                val p = shape.currentProgress()
-                when {
-                    p <= 0.001f -> {
-                        topStartPx = shape.start.topStart.toPx(size, density)
-                        topEndPx = shape.start.topEnd.toPx(size, density)
-                        bottomEndPx = shape.start.bottomEnd.toPx(size, density)
-                        bottomStartPx = shape.start.bottomStart.toPx(size, density)
-                    }
-                    p >= 0.999f -> {
-                        topStartPx = shape.end.topStart.toPx(size, density)
-                        topEndPx = shape.end.topEnd.toPx(size, density)
-                        bottomEndPx = shape.end.bottomEnd.toPx(size, density)
-                        bottomStartPx = shape.end.bottomStart.toPx(size, density)
-                    }
-                    else -> {
-                        topStartPx = lerp(shape.start.topStart.toPx(size, density), shape.end.topStart.toPx(size, density), p)
-                        topEndPx = lerp(shape.start.topEnd.toPx(size, density), shape.end.topEnd.toPx(size, density), p)
-                        bottomEndPx = lerp(shape.start.bottomEnd.toPx(size, density), shape.end.bottomEnd.toPx(size, density), p)
-                        bottomStartPx = lerp(shape.start.bottomStart.toPx(size, density), shape.end.bottomStart.toPx(size, density), p)
-                    }
+                shape.resolveCornersPx(size, density) { ts, te, be, bs ->
+                    topStartPx = ts
+                    topEndPx = te
+                    bottomEndPx = be
+                    bottomStartPx = bs
                 }
                 hasResolvedCorners = true
             }
@@ -215,10 +224,6 @@ internal class LuminousRippleOutlineCache {
                 hasResolvedCorners = true
             }
             else -> {
-                topStartPx = Float.NaN
-                topEndPx = Float.NaN
-                bottomEndPx = Float.NaN
-                bottomStartPx = Float.NaN
                 hasResolvedCorners = false
             }
         }
@@ -226,7 +231,7 @@ internal class LuminousRippleOutlineCache {
         val existing = cachedOutline
         if (
             existing != null &&
-            matchesBaseCache(size, layoutDirection, shape) &&
+            matchesBaseCache(size, layoutDirection, shape, density) &&
             matchesCachedCorners(hasResolvedCorners, topStartPx, topEndPx, bottomEndPx, bottomStartPx)
         ) {
             return existing
@@ -243,6 +248,8 @@ internal class LuminousRippleOutlineCache {
         cachedSize = size
         cachedLayoutDirection = layoutDirection
         cachedShape = shape
+        cachedDensity = density.density
+        cachedFontScale = density.fontScale
         cachedTopStartPx = topStartPx
         cachedTopEndPx = topEndPx
         cachedBottomEndPx = bottomEndPx
@@ -255,7 +262,12 @@ internal class LuminousRippleOutlineCache {
         size: Size,
         layoutDirection: LayoutDirection,
         shape: Shape,
-    ): Boolean = cachedSize == size && cachedLayoutDirection == layoutDirection && cachedShape == shape
+        density: Density,
+    ): Boolean = cachedSize == size &&
+        cachedLayoutDirection == layoutDirection &&
+        cachedShape == shape &&
+        cachedDensity == density.density &&
+        cachedFontScale == density.fontScale
 
     private fun matchesCachedCorners(
         hasResolvedCorners: Boolean,
@@ -332,6 +344,7 @@ private class LuminousRippleNode(
         clipPath.rewind()
         clipPath.addRoundRect(rounded.roundRect)
     }
+    private var stateLayerJob: Job? = null
     private var hoverCount = 0
     private var focusCount = 0
     private var resetStateLayerOnAttach = false
@@ -341,6 +354,7 @@ private class LuminousRippleNode(
             if (resetStateLayerOnAttach) {
                 stateLayerAlpha.snapTo(0f)
                 resetStateLayerOnAttach = false
+                invalidateDraw()
             }
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
@@ -369,10 +383,13 @@ private class LuminousRippleNode(
     }
 
     override fun onDetach() {
+        stateLayerJob?.cancel()
+        stateLayerJob = null
         activeRipples.clear()
         hoverCount = 0
         focusCount = 0
         resetStateLayerOnAttach = true
+        clipPath.rewind()
         outlineCache.reset()
     }
 
@@ -465,7 +482,8 @@ private class LuminousRippleNode(
 
     private fun updateStateLayer() {
         val target = if (hoverCount > 0 || focusCount > 0) HOVER_FOCUS_ALPHA else 0f
-        coroutineScope.launch {
+        stateLayerJob?.cancel()
+        stateLayerJob = coroutineScope.launch {
             stateLayerAlpha.animateTo(
                 targetValue = target,
                 animationSpec = tween(durationMillis = STATE_LAYER_DURATION_MS, easing = LinearEasing),
@@ -476,7 +494,9 @@ private class LuminousRippleNode(
     override fun ContentDrawScope.draw() {
         drawContent()
 
-        val hoverAlpha = if (resetStateLayerOnAttach) 0f else stateLayerAlpha.value
+        val rawHoverAlpha = stateLayerAlpha.value
+        if (size.isEmpty()) return
+        val hoverAlpha = if (resetStateLayerOnAttach) 0f else rawHoverAlpha
         if (activeRipples.isEmpty() && hoverAlpha <= 0f) return
 
         val outline = outlineCache.resolve(
@@ -545,32 +565,19 @@ private class LuminousRippleNode(
         val currentRadius = startRadius + (targetRadius - startRadius) * progress
         if (currentRadius <= 0.5f) return
 
-        val ringWidth = (currentRadius * 0.34f).coerceIn(ringMinPx, ringMaxPx)
-        val ringInnerStop = ((currentRadius - ringWidth) / currentRadius).coerceIn(0f, 0.92f)
-        val ringPeakStop = ((currentRadius - ringWidth * 0.26f) / currentRadius).coerceIn(ringInnerStop, 0.96f)
-        val ringShoulderStop = ((currentRadius - ringWidth * 0.08f) / currentRadius).coerceIn(ringPeakStop, 0.99f)
-
-        // 波前逼近远端边界时自然衰减融入按压底色，避免在角隅处生硬定格
         val tailRatio = ((progress - CREST_ATTENUATION_START) / (1f - CREST_ATTENUATION_START)).coerceIn(0f, 1f)
-        val crestBoost = WAVE_CREST_BOOST_ALPHA * (1f - tailRatio * 0.65f)
-
-        val bodyAlpha = WAVE_BODY_ALPHA * alphaFactor
-        val crestAlpha = (WAVE_BODY_ALPHA + crestBoost) * alphaFactor
-        val shoulderAlpha = crestAlpha * 0.48f
-
-        val brush = Brush.radialGradient(
-            0f to wave.color.copy(alpha = bodyAlpha),
-            ringInnerStop to wave.color.copy(alpha = bodyAlpha),
-            ringPeakStop to wave.color.copy(alpha = crestAlpha),
-            ringShoulderStop to wave.color.copy(alpha = shoulderAlpha),
-            1f to Color.Transparent,
-            center = origin,
-            radius = currentRadius,
+        val brush = wave.resolveBrush(
+            origin = origin,
+            currentRadius = currentRadius,
+            ringMinPx = ringMinPx,
+            ringMaxPx = ringMaxPx,
+            tailRatio = tailRatio,
         )
         drawCircle(
             brush = brush,
             radius = currentRadius,
             center = origin,
+            alpha = alphaFactor,
         )
     }
 }
@@ -582,6 +589,59 @@ private class RippleWave(
     val radiusProgress = Animatable(0f)
     val alpha = Animatable(0f)
     val releaseSignal = CompletableDeferred<Boolean>()
+    private var cachedOrigin = Offset.Unspecified
+    private var cachedRadius = Float.NaN
+    private var cachedRingMinPx = Float.NaN
+    private var cachedTailRatio = Float.NaN
+    private var cachedBrush: Brush? = null
+
+    private fun matchesCache(
+        origin: Offset,
+        currentRadius: Float,
+        ringMinPx: Float,
+        tailRatio: Float,
+    ): Boolean {
+        if (cachedOrigin != origin) return false
+        if (cachedRadius != currentRadius) return false
+        if (cachedRingMinPx != ringMinPx) return false
+        return cachedTailRatio == tailRatio
+    }
+
+    fun resolveBrush(
+        origin: Offset,
+        currentRadius: Float,
+        ringMinPx: Float,
+        ringMaxPx: Float,
+        tailRatio: Float,
+    ): Brush {
+        val existing = cachedBrush
+        if (existing != null && matchesCache(origin, currentRadius, ringMinPx, tailRatio)) {
+            return existing
+        }
+        val ringWidth = (currentRadius * 0.34f).coerceIn(ringMinPx, ringMaxPx)
+        val ringInnerStop = ((currentRadius - ringWidth) / currentRadius).coerceIn(0f, 0.92f)
+        val ringPeakStop = ((currentRadius - ringWidth * 0.26f) / currentRadius).coerceIn(ringInnerStop, 0.96f)
+        val ringShoulderStop = ((currentRadius - ringWidth * 0.08f) / currentRadius).coerceIn(ringPeakStop, 0.99f)
+        val crestBoost = WAVE_CREST_BOOST_ALPHA * (1f - tailRatio * 0.65f)
+        val crestAlpha = WAVE_BODY_ALPHA + crestBoost
+        val shoulderAlpha = crestAlpha * 0.48f
+
+        val brush = Brush.radialGradient(
+            0f to color.copy(alpha = WAVE_BODY_ALPHA),
+            ringInnerStop to color.copy(alpha = WAVE_BODY_ALPHA),
+            ringPeakStop to color.copy(alpha = crestAlpha),
+            ringShoulderStop to color.copy(alpha = shoulderAlpha),
+            1f to Color.Transparent,
+            center = origin,
+            radius = currentRadius,
+        )
+        cachedOrigin = origin
+        cachedRadius = currentRadius
+        cachedRingMinPx = ringMinPx
+        cachedTailRatio = tailRatio
+        cachedBrush = brush
+        return brush
+    }
 }
 
 private fun resolveOrigin(raw: Offset, size: Size): Offset {

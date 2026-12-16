@@ -2,7 +2,6 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,42 +37,6 @@ class ButtonGroupTest {
             -1,
             MotionTokens.resolveSlideDirection(emptyList(), initial = SampleMode.Third, target = SampleMode.Second),
         )
-    }
-
-    @Test
-    fun testModeSegmentedGroupScopeSeparatesCommonAndModeItems() {
-        val rootScope = SegmentedGroupScope()
-        val modeScope = ModeSegmentedGroupScope(
-            selectedMode = SampleMode.First,
-            modes = SampleMode.entries,
-            delegate = rootScope,
-        )
-
-        modeScope.item(key = "common") {}
-        modeScope.modeItems { mode ->
-            when (mode) {
-                SampleMode.First -> {
-                    item(key = "first_a") {}
-                    item(key = "first_b") {}
-                }
-                SampleMode.Second -> {
-                    item(key = "second_a") {}
-                }
-                SampleMode.Third -> Unit
-            }
-        }
-
-        assertEquals(2, rootScope.elements.size)
-        val common = rootScope.elements[0] as SingleSegmentedGroupItem
-        val animated = rootScope.elements[1] as AnimatedSegmentedGroupItems<*>
-        assertTrue(common.hasVisibleItems())
-        assertTrue(animated.hasVisibleItems())
-        assertEquals(2, animated.getTargetItems().size)
-
-        @Suppress("UNCHECKED_CAST")
-        val typedAnimated = animated as AnimatedSegmentedGroupItems<SampleMode>
-        assertEquals(1, typedAnimated.build(SampleMode.Second).visibleItems().size)
-        assertFalse(typedAnimated.build(SampleMode.Third).visibleItems().isNotEmpty())
     }
 
     @Test

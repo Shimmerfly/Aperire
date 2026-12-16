@@ -327,7 +327,6 @@ private fun JumpTrailMenuCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        label = "reader_jump_trail_count_ticker",
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                     )
                 }

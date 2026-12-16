@@ -102,20 +102,12 @@ class AperireSegmentedListTest {
         val scope = SettingsSectionScope().apply {
             block(key = "preview") {}
             block(key = "sliders", fadeDuringSliderPeek = false) {}
-            modeSegmentedGroup(
-                key = "motion",
-                modes = listOf("a", "b"),
-                selectedMode = "a",
-                onSelectMode = {},
-            ) {}
         }
 
         val standaloneBlocks = scope.blocks.filterIsInstance<SettingsSectionBlock.Standalone>()
-        assertEquals(4, standaloneBlocks.size)
+        assertEquals(2, standaloneBlocks.size)
         assertTrue(standaloneBlocks[0].fadeDuringSliderPeek)
         assertFalse(standaloneBlocks[1].fadeDuringSliderPeek)
-        assertTrue(standaloneBlocks[2].fadeDuringSliderPeek)
-        assertFalse(standaloneBlocks[3].fadeDuringSliderPeek)
     }
 
     @Test
