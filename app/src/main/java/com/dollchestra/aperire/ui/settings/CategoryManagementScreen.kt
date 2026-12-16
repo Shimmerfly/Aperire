@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemColors
@@ -78,6 +76,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
@@ -96,7 +96,6 @@ private object CategoryManagementDefaults {
     const val REST_Z_INDEX = 1f
     const val ELEVATION_THRESHOLD = 0.01f
     const val DRAG_SCALE_MAX = 1.02f
-    val FabClearanceHeight = 72.dp
     val RowControlTouchSize = 40.dp
     val RowActionIconSize = 20.dp
     val MergeOptionShape = RoundedCornerShape(10.dp)
@@ -216,20 +215,14 @@ fun CategoryManagementContent(
     AperireScaffold(
         title = stringResource(R.string.bookshelf_settings_manage_categories),
         onBack = { onAction(CategoryManagementAction.NavigateBack) },
+        contentBottomSpacing = AperireFabDefaults.BottomClearance,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            AperireFab(
+                icon = AperireIcons.Add,
+                text = stringResource(R.string.bookshelf_category_add),
                 onClick = { activeDialog = CategoryManagementDialog.Add },
-                icon = {
-                    Icon(
-                        imageVector = AperireIcons.Add,
-                        contentDescription = stringResource(R.string.bookshelf_category_add)
-                    )
-                },
-                text = {
-                    Text(text = stringResource(R.string.bookshelf_category_add))
-                }
             )
         }
     ) { contentPadding ->
@@ -388,10 +381,6 @@ fun CategoryManagementContent(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
-
-                item(key = "fab_spacer") {
-                    Spacer(modifier = Modifier.height(CategoryManagementDefaults.FabClearanceHeight))
                 }
             }
         }

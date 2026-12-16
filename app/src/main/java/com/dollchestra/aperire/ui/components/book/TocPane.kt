@@ -1,11 +1,6 @@
 package com.dollchestra.aperire.ui.components.book
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -16,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,10 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +53,8 @@ import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
@@ -250,28 +243,15 @@ fun TocPane(
         }
 
         if (showLocateFab) {
-            AnimatedVisibility(
+            AnimatedAperireFab(
                 visible = showLocatePill,
-                enter = scaleIn(animationSpec = MotionTokens.snappyToggle()) + fadeIn(),
-                exit = scaleOut(animationSpec = MotionTokens.snappyToggle()) + fadeOut(),
+                icon = AperireIcons.MyLocation,
+                contentDescription = stringResource(R.string.reader_toc_current_reading),
+                onClick = navigationState::locateCurrentChapter,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(bottom = 16.dp, end = 16.dp)
-            ) {
-                FloatingActionButton(
-                    onClick = navigationState::locateCurrentChapter,
-                    shape = PillShape,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.MyLocation,
-                        contentDescription = stringResource(R.string.reader_toc_current_reading),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+                    .padding(bottom = AperireFabDefaults.EdgeSpacing, end = AperireFabDefaults.EdgeSpacing),
+            )
         }
     }
 }

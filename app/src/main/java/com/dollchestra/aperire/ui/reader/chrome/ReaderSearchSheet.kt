@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -95,6 +93,7 @@ import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSearchGroup
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
@@ -1196,42 +1195,17 @@ private fun SearchResultsList(
             }
         }
 
-        AnimatedVisibility(
+        AnimatedAperireFab(
             visible = showLocateFab,
-            enter = fadeIn(MotionTokens.smoothPlacement()) + scaleIn(MotionTokens.bouncyInteractive(), initialScale = 0.85f),
-            exit = fadeOut(MotionTokens.smoothPlacement()) + scaleOut(MotionTokens.smoothPlacement(), targetScale = 0.85f),
+            icon = AperireIcons.MyLocation,
+            contentDescription = stringResource(R.string.reader_search_locate_current),
+            onClick = {
+                if (readingAnchorListIdx >= 0) onLocateAnchor(readingAnchorListIdx)
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = 12.dp, end = 4.dp)
-        ) {
-            Surface(
-                onClick = {
-                    if (readingAnchorListIdx >= 0) onLocateAnchor(readingAnchorListIdx)
-                },
-                shape = PillShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                tonalElevation = 4.dp,
-                modifier = Modifier.aperireDropShadow(shape = PillShape, level = AperireShadowLevel.Panel)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.MyLocation,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.reader_search_locate_current),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
+                .padding(bottom = 10.dp),
+        )
     }
 }
 

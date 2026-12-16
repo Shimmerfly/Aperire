@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -38,6 +37,8 @@ import com.dollchestra.aperire.domain.library.GroupAliasScope
 import com.dollchestra.aperire.ui.components.category.GroupAliasEditorSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
@@ -52,7 +53,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 private object GroupAliasDefaults {
     val HeaderHorizontalPadding = 16.dp
     val HeaderVerticalPadding = 8.dp
-    val FabBottomClearance = 96.dp
     val EmptyHorizontalPadding = 24.dp
 }
 
@@ -107,7 +107,7 @@ fun GroupAliasManagementContent(
     AperireScaffold(
         title = stringResource(R.string.bookshelf_settings_group_aliases),
         onBack = { onAction(GroupAliasManagementAction.NavigateBack) },
-        contentBottomSpacing = GroupAliasDefaults.FabBottomClearance,
+        contentBottomSpacing = AperireFabDefaults.BottomClearance,
         extendedHeader = {
             ButtonGroup(
                 items = GroupAliasScope.entries,
@@ -137,15 +137,10 @@ fun GroupAliasManagementContent(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            AperireFab(
+                icon = AperireIcons.Add,
+                text = stringResource(R.string.bookshelf_alias_add_action),
                 onClick = { activeDialog = GroupAliasDialog.Add },
-                icon = {
-                    Icon(
-                        imageVector = AperireIcons.Add,
-                        contentDescription = stringResource(R.string.bookshelf_alias_add_action)
-                    )
-                },
-                text = { Text(stringResource(R.string.bookshelf_alias_add_action)) }
             )
         },
         modifier = modifier
