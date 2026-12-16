@@ -19,7 +19,6 @@ import com.dollchestra.aperire.data.db.BookWithSource
 import com.dollchestra.aperire.data.db.ReadingHistoryDao
 import com.dollchestra.aperire.data.db.ReadingHistoryEntity
 import com.dollchestra.aperire.data.db.ReadingProgressEntity
-import com.dollchestra.aperire.data.db.RemoteBookDao
 import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatter
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterAssetLoader
 import com.dollchestra.aperire.data.parser.BookArchiveOpener
@@ -51,13 +50,18 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -78,7 +82,6 @@ class BookRepository internal constructor(
     private val db: AppDatabase,
     private val bookDao: BookDao = db.bookDao(),
     private val readingHistoryDao: ReadingHistoryDao = db.readingHistoryDao(),
-    private val remoteBookDao: RemoteBookDao = db.remoteBookDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -98,6 +101,7 @@ class BookRepository internal constructor(
         private const val PROGRESS_MIN_CHAPTER_PROGRESS_DELTA = 0.05f
         private const val PROGRESS_LOCK_STRIPES = 64
         private const val PROGRESS_LOCK_MASK = PROGRESS_LOCK_STRIPES - 1
+        private const val SQLITE_IN_CHUNK_SIZE = 500
         private const val COVER_MEMORY_CACHE_MAX_BYTES = 24 * 1024 * 1024
         private const val BACKDROP_MEMORY_CACHE_MAX_BYTES = 3 * 1024 * 1024
         private const val BACKDROP_MAX_DIMENSION_PX = 96
@@ -130,6 +134,69 @@ class BookRepository internal constructor(
     private val progressMutexStripes = Array(PROGRESS_LOCK_STRIPES) { Mutex() }
     private val progressSequenceCounter = AtomicLong(0L)
     private val latestAppliedProgressSeqs = ConcurrentHashMap<Long, Long>()
+    private val sharedFlowScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    private val sharedAllBooksFlow: Flow<List<Book>> by lazy {
+        bookDao.getAllBooks()
+            .map { list ->
+                val domainBooks = list.map { it.toDomain() }
+                cache.putBooks(domainBooks)
+                domainBooks
+            }
+            .distinctUntilChanged()
+            .shareIn(
+                scope = sharedFlowScope,
+                started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0L, replayExpirationMillis = 0L),
+                replay = 1,
+            )
+    }
+
+    private val sharedAllBooksIncludingArchivedFlow: Flow<List<Book>> by lazy {
+        bookDao.observeAllBooksIncludingArchived()
+            .map { list ->
+                val domainBooks = list.map { it.toDomain() }
+                cache.putBooks(domainBooks)
+                domainBooks
+            }
+            .distinctUntilChanged()
+            .shareIn(
+                scope = sharedFlowScope,
+                started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0L, replayExpirationMillis = 0L),
+                replay = 1,
+            )
+    }
+
+    private val sharedAllProgressFlow: Flow<Map<Long, ReadingProgress>> by lazy {
+        bookDao.getAllProgress()
+            .map { list ->
+                list.associate {
+                    val domain = it.toDomain()
+                    cache.putProgressIfAbsent(domain)
+                    it.bookId to domain
+                }
+            }
+            .distinctUntilChanged()
+            .shareIn(
+                scope = sharedFlowScope,
+                started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0L, replayExpirationMillis = 0L),
+                replay = 1,
+            )
+    }
+
+    private val sharedAllSessionsFlow: Flow<List<ReadingSession>> by lazy {
+        readingHistoryDao.observeAllSessions()
+            .map { list -> list.map { it.toDomain() } }
+            .distinctUntilChanged()
+            .shareIn(
+                scope = sharedFlowScope,
+                started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0L, replayExpirationMillis = 0L),
+                replay = 1,
+            )
+    }
+
+    internal fun close() {
+        sharedFlowScope.cancel()
+    }
 
     private fun progressMutexFor(bookId: Long): Mutex =
         progressMutexStripes[bookId.hashCode() and PROGRESS_LOCK_MASK]
@@ -161,20 +228,16 @@ class BookRepository internal constructor(
         BookSessionPool.readArchiveEntryBytes(context, book, entryPath)
     }
 
-    fun getAllBooks(): Flow<List<Book>> {
-        return bookDao.getAllBooks().map { list ->
-            val domainBooks = list.map { it.toDomain() }
-            cache.putBooks(domainBooks)
-            domainBooks
-        }
+    fun getAllBooks(): Flow<List<Book>> = sharedAllBooksFlow
+
+    fun observeAllBooksIncludingArchived(): Flow<List<Book>> = sharedAllBooksIncludingArchivedFlow
+
+    suspend fun hasAnyBook(): Boolean = withContext(ioDispatcher) {
+        bookDao.hasAnyBook()
     }
 
-    fun observeAllBooksIncludingArchived(): Flow<List<Book>> {
-        return bookDao.observeAllBooksIncludingArchived().map { list ->
-            val domainBooks = list.map { it.toDomain() }
-            cache.putBooks(domainBooks)
-            domainBooks
-        }
+    suspend fun countOnShelfBooks(): Int = withContext(ioDispatcher) {
+        bookDao.countOnShelfBooks()
     }
 
     suspend fun getAllBooksIncludingArchivedSnapshot(): List<Book> = withContext(ioDispatcher) {
@@ -238,6 +301,12 @@ class BookRepository internal constructor(
             .distinctUntilChanged()
     }
 
+    private suspend fun loadBooksByIdsChunked(ids: List<Long>): List<BookWithSource> {
+        if (ids.isEmpty()) return emptyList()
+        if (ids.size <= SQLITE_IN_CHUNK_SIZE) return bookDao.getBooksByIds(ids)
+        return ids.chunked(SQLITE_IN_CHUNK_SIZE).flatMap { chunk -> bookDao.getBooksByIds(chunk) }
+    }
+
     suspend fun releaseLocalFile(bookId: Long) = releaseLocalFiles(listOf(bookId))
 
     /**
@@ -248,20 +317,18 @@ class BookRepository internal constructor(
         if (distinctIds.isEmpty()) return@withContext
 
         val released = db.withTransaction {
-            val existing = distinctIds.mapNotNull { bookDao.getBookById(it) }
+            val existing = loadBooksByIdsChunked(distinctIds)
             if (existing.isEmpty()) return@withTransaction emptyList()
             val existingIds = existing.map { it.book.id }
-            readingHistoryDao.backfillChapterTitlesForBooks(existingIds)
-            bookDao.deleteChaptersByBookIds(existingIds)
-            bookDao.deleteManifestsByBookIds(existingIds)
+            existingIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { chunk ->
+                readingHistoryDao.backfillChapterTitlesForBooks(chunk)
+                bookDao.deleteChaptersByBookIds(chunk)
+                bookDao.deleteManifestsByBookIds(chunk)
+            }
             val remoteIds = existing.filter { it.source?.toDomain()?.isRemoteOrigin == true }.map { it.book.id }
             val localOnlyIds = existing.filter { it.source?.toDomain()?.isRemoteOrigin != true }.map { it.book.id }
-            if (remoteIds.isNotEmpty()) {
-                bookDao.clearLocalFileForBooks(remoteIds)
-            }
-            if (localOnlyIds.isNotEmpty()) {
-                bookDao.deleteSourcesByBookIds(localOnlyIds)
-            }
+            remoteIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { bookDao.clearLocalFileForBooks(it) }
+            localOnlyIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { bookDao.deleteSourcesByBookIds(it) }
             existing
         }
         if (released.isEmpty()) return@withContext
@@ -293,27 +360,25 @@ class BookRepository internal constructor(
 
         val now = clock()
         val archived = db.withTransaction {
-            val existing = distinctIds.mapNotNull { bookDao.getBookById(it) }
+            val existing = loadBooksByIdsChunked(distinctIds)
             if (existing.isEmpty()) return@withTransaction emptyList()
             val existingIds = existing.map { it.book.id }
-            readingHistoryDao.backfillChapterTitlesForBooks(existingIds)
-            bookDao.updateShelfState(existingIds, ShelfState.ARCHIVED, now)
+            existingIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { chunk ->
+                readingHistoryDao.backfillChapterTitlesForBooks(chunk)
+                bookDao.updateShelfState(chunk, ShelfState.ARCHIVED, now)
+            }
             if (releaseLocalFile) {
                 val nonOnlineIds = existing
                     .filter { it.source?.originType != BookSourceOrigin.ONLINE_PLUGIN }
                     .map { it.book.id }
-                if (nonOnlineIds.isNotEmpty()) {
-                    bookDao.deleteChaptersByBookIds(nonOnlineIds)
-                    bookDao.deleteManifestsByBookIds(nonOnlineIds)
+                nonOnlineIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { chunk ->
+                    bookDao.deleteChaptersByBookIds(chunk)
+                    bookDao.deleteManifestsByBookIds(chunk)
                 }
                 val remoteIds = existing.filter { it.source?.toDomain()?.isRemoteOrigin == true }.map { it.book.id }
                 val localOnlyIds = existing.filter { it.source?.toDomain()?.isRemoteOrigin != true }.map { it.book.id }
-                if (remoteIds.isNotEmpty()) {
-                    bookDao.clearLocalFileForBooks(remoteIds)
-                }
-                if (localOnlyIds.isNotEmpty()) {
-                    bookDao.deleteSourcesByBookIds(localOnlyIds)
-                }
+                remoteIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { bookDao.clearLocalFileForBooks(it) }
+                localOnlyIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { bookDao.deleteSourcesByBookIds(it) }
             }
             existing
         }
@@ -339,7 +404,11 @@ class BookRepository internal constructor(
         val distinctIds = bookIds.distinct()
         if (distinctIds.isEmpty()) return@withContext
         val now = clock()
-        bookDao.updateShelfState(distinctIds, ShelfState.ON_SHELF, now)
+        db.withTransaction {
+            distinctIds.chunked(SQLITE_IN_CHUNK_SIZE).forEach { chunk ->
+                bookDao.updateShelfState(chunk, ShelfState.ON_SHELF, now)
+            }
+        }
         for (id in distinctIds) {
             cache.updateBookIfPresent(id) { cached ->
                 cached.copy(shelfState = ShelfState.ON_SHELF, shelfStateUpdatedAt = now)
@@ -350,7 +419,7 @@ class BookRepository internal constructor(
     suspend fun purgeBook(bookId: Long) = purgeBooks(listOf(bookId))
 
     /**
-     * 物理销毁书籍档案并写入删除墓碑，经由外键级联彻底清除其阅读历史、进度、书签、分类归属，并回收无引用的本地文件与封面。
+     * 物理销毁书籍档案并写入删除墓碑，经由外键级联彻底清除其阅读历史、进度、书签、分类归属及远程绑定/缓存，并回收无引用的本地文件与封面。
      */
     suspend fun purgeBooks(bookIds: Collection<Long>) = withContext(ioDispatcher) {
         val distinctIds = bookIds.distinct()
@@ -358,7 +427,7 @@ class BookRepository internal constructor(
 
         val now = clock()
         val (purgedRows, unusedCoverPaths) = db.withTransaction {
-            val existing = distinctIds.mapNotNull { bookDao.getBookById(it) }
+            val existing = loadBooksByIdsChunked(distinctIds)
             if (existing.isEmpty()) return@withTransaction emptyList<BookWithSource>() to emptyList<String>()
             val purgedUuids = existing
                 .mapNotNull { it.book.bookUuid.takeIf(String::isNotBlank) }
@@ -366,10 +435,10 @@ class BookRepository internal constructor(
             val tombstones = purgedUuids.map { uuid -> BookTombstoneEntity(bookUuid = uuid, purgedAt = now) }
             if (tombstones.isNotEmpty()) {
                 bookDao.upsertTombstones(tombstones)
-                remoteBookDao.deleteBindings(purgedUuids)
-                remoteBookDao.deleteChaptersForBooks(purgedUuids)
             }
-            bookDao.deleteBooks(existing.map { it.book.id })
+            existing.map { it.book.id }.chunked(SQLITE_IN_CHUNK_SIZE).forEach { chunk ->
+                bookDao.deleteBooks(chunk)
+            }
             val candidateCovers = existing
                 .mapNotNull { row ->
                     val path = row.book.coverPath?.takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -377,9 +446,17 @@ class BookRepository internal constructor(
                     hash to path
                 }
                 .distinctBy { it.second }
+            val candidateHashes = candidateCovers.mapNotNull { it.first }.distinct()
+            val stillReferencedHashes = if (candidateHashes.isNotEmpty()) {
+                candidateHashes
+                    .chunked(SQLITE_IN_CHUNK_SIZE)
+                    .flatMap { chunk -> bookDao.getExistingCoverHashes(chunk) }
+                    .toHashSet()
+            } else {
+                emptySet()
+            }
             val toDeleteCovers = candidateCovers.mapNotNull { (hash, path) ->
-                val remaining = if (hash != null) bookDao.countBooksByCoverHash(hash) else 0
-                if (remaining == 0) path else null
+                if (hash == null || hash !in stillReferencedHashes) path else null
             }
             existing to toDeleteCovers
         }
@@ -409,15 +486,7 @@ class BookRepository internal constructor(
         }
     }
 
-    fun getAllProgress(): Flow<Map<Long, ReadingProgress>> {
-        return bookDao.getAllProgress().map { list ->
-            list.associate {
-                val domain = it.toDomain()
-                cache.putProgressIfAbsent(domain)
-                it.bookId to domain
-            }
-        }
-    }
+    fun getAllProgress(): Flow<Map<Long, ReadingProgress>> = sharedAllProgressFlow
 
     suspend fun getAllProgressSnapshot(): Map<Long, ReadingProgress> = withContext(ioDispatcher) {
         bookDao.getAllProgressSnapshot().associate { entity ->
@@ -689,22 +758,10 @@ class BookRepository internal constructor(
         backdropBitmapCache.remove(bookId)
     }
 
-    fun observeReadingSessions(): Flow<List<ReadingSession>> {
-        return readingHistoryDao.observeAllSessions().map { list -> list.map { it.toDomain() } }
-    }
+    fun observeReadingSessions(): Flow<List<ReadingSession>> = sharedAllSessionsFlow
 
     fun observeReadingSessionsForBook(bookId: Long): Flow<List<ReadingSession>> {
         return readingHistoryDao.observeSessionsForBook(bookId).map { list -> list.map { it.toDomain() } }
-    }
-
-    fun observeChapterTitleMap(): Flow<Map<Pair<Long, Int>, String>> {
-        return bookDao.observeAllChapterTitles().map { rows ->
-            val result = HashMap<Pair<Long, Int>, String>(rows.size)
-            for (row in rows) {
-                result[row.bookId to row.index] = row.title
-            }
-            result
-        }
     }
 
     suspend fun getAllReadingSessions(): List<ReadingSession> = withContext(ioDispatcher) {
@@ -715,19 +772,7 @@ class BookRepository internal constructor(
         if (sessions.isEmpty()) return@withContext
         val updatedLastReadByBook = db.withTransaction {
             val entities = sessions.map { ReadingHistoryEntity.fromDomain(it) }
-            val results = readingHistoryDao.insertHistories(entities)
-            entities.forEachIndexed { idx, entity ->
-                if (results.getOrNull(idx) == -1L) {
-                    readingHistoryDao.mergeExistingHistory(
-                        bookId = entity.bookId,
-                        startedAt = entity.startedAt,
-                        endedAt = entity.endedAt,
-                        endChapterIndex = entity.endChapterIndex,
-                        startChapterTitle = entity.startChapterTitle,
-                        endChapterTitle = entity.endChapterTitle
-                    )
-                }
-            }
+            readingHistoryDao.upsertHistories(entities)
             buildMap {
                 sessions.groupBy { it.bookId }.forEach { (bookId, list) ->
                     val maxEnd = list.maxOf { it.endedAt }
@@ -761,7 +806,15 @@ class BookRepository internal constructor(
             session
         }
         val updatedLastRead = db.withTransaction {
-            readingHistoryDao.insertHistory(ReadingHistoryEntity.fromDomain(enriched))
+            readingHistoryDao.upsertHistory(
+                bookId = enriched.bookId,
+                startedAt = enriched.startedAt,
+                endedAt = enriched.endedAt,
+                startChapterIndex = enriched.startChapterIndex,
+                endChapterIndex = enriched.endChapterIndex,
+                startChapterTitle = enriched.startChapterTitle,
+                endChapterTitle = enriched.endChapterTitle
+            )
             bookDao.updateLastReadIfNewer(enriched.bookId, enriched.endedAt) > 0
         }
         if (updatedLastRead) {

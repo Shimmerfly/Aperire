@@ -4,9 +4,8 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.dollchestra.aperire.domain.library.ReadingSession
 import kotlinx.coroutines.flow.Flow
 
@@ -22,7 +21,8 @@ import kotlinx.coroutines.flow.Flow
         )
     ],
     indices = [
-        Index(value = ["bookId", "endedAt"])
+        Index(value = ["bookId", "endedAt"]),
+        Index(value = ["endedAt", "startedAt"])
     ]
 )
 data class ReadingHistoryEntity(
@@ -60,41 +60,92 @@ data class ReadingHistoryEntity(
 @Dao
 interface ReadingHistoryDao {
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertHistory(history: ReadingHistoryEntity): Long
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertHistories(histories: List<ReadingHistoryEntity>): List<Long>
-
     @Query(
         """
-        UPDATE reading_history
-        SET endedAt = MAX(endedAt, :endedAt),
-            endChapterIndex = CASE WHEN :endedAt > endedAt THEN :endChapterIndex ELSE endChapterIndex END,
-            startChapterTitle = COALESCE(NULLIF(startChapterTitle, ''), :startChapterTitle),
+        INSERT INTO reading_history (
+            bookId, startedAt, endedAt,
+            startChapterIndex, endChapterIndex,
+            startChapterTitle, endChapterTitle
+        )
+        VALUES (
+            :bookId, :startedAt, :endedAt,
+            :startChapterIndex, :endChapterIndex,
+            :startChapterTitle, :endChapterTitle
+        )
+        ON CONFLICT(bookId, startedAt) DO UPDATE SET
+            endedAt = MAX(reading_history.endedAt, excluded.endedAt),
+            endChapterIndex = CASE
+                WHEN excluded.endedAt > reading_history.endedAt THEN excluded.endChapterIndex
+                ELSE reading_history.endChapterIndex
+            END,
+            startChapterTitle = COALESCE(NULLIF(reading_history.startChapterTitle, ''), excluded.startChapterTitle),
             endChapterTitle = CASE
-                WHEN :endedAt > endedAt THEN COALESCE(NULLIF(:endChapterTitle, ''), endChapterTitle)
-                ELSE COALESCE(NULLIF(endChapterTitle, ''), :endChapterTitle)
+                WHEN excluded.endedAt > reading_history.endedAt THEN COALESCE(NULLIF(excluded.endChapterTitle, ''), reading_history.endChapterTitle)
+                ELSE COALESCE(NULLIF(reading_history.endChapterTitle, ''), excluded.endChapterTitle)
             END
-        WHERE bookId = :bookId AND startedAt = :startedAt
         """
     )
-    suspend fun mergeExistingHistory(
+    suspend fun upsertHistory(
         bookId: Long,
         startedAt: Long,
         endedAt: Long,
+        startChapterIndex: Int,
         endChapterIndex: Int,
         startChapterTitle: String?,
         endChapterTitle: String?
-    ): Int
+    )
+
+    @Transaction
+    suspend fun upsertHistories(histories: List<ReadingHistoryEntity>) {
+        for (h in histories) {
+            upsertHistory(
+                bookId = h.bookId,
+                startedAt = h.startedAt,
+                endedAt = h.endedAt,
+                startChapterIndex = h.startChapterIndex,
+                endChapterIndex = h.endChapterIndex,
+                startChapterTitle = h.startChapterTitle,
+                endChapterTitle = h.endChapterTitle
+            )
+        }
+    }
 
     @Query("SELECT * FROM reading_history ORDER BY startedAt ASC")
     suspend fun getAllHistories(): List<ReadingHistoryEntity>
 
-    @Query("SELECT * FROM reading_history ORDER BY endedAt DESC, startedAt DESC")
+    @Query(
+        """
+        SELECT h.bookId,
+               h.startedAt,
+               h.endedAt,
+               h.startChapterIndex,
+               h.endChapterIndex,
+               COALESCE(NULLIF(cs.title, ''), NULLIF(h.startChapterTitle, '')) AS startChapterTitle,
+               COALESCE(NULLIF(ce.title, ''), NULLIF(h.endChapterTitle, '')) AS endChapterTitle
+        FROM reading_history h
+        LEFT JOIN chapters cs ON cs.bookId = h.bookId AND cs.`index` = h.startChapterIndex
+        LEFT JOIN chapters ce ON ce.bookId = h.bookId AND ce.`index` = h.endChapterIndex
+        ORDER BY h.endedAt DESC, h.startedAt DESC
+        """
+    )
     fun observeAllSessions(): Flow<List<ReadingHistoryEntity>>
 
-    @Query("SELECT * FROM reading_history WHERE bookId = :bookId ORDER BY endedAt DESC, startedAt DESC")
+    @Query(
+        """
+        SELECT h.bookId,
+               h.startedAt,
+               h.endedAt,
+               h.startChapterIndex,
+               h.endChapterIndex,
+               COALESCE(NULLIF(cs.title, ''), NULLIF(h.startChapterTitle, '')) AS startChapterTitle,
+               COALESCE(NULLIF(ce.title, ''), NULLIF(h.endChapterTitle, '')) AS endChapterTitle
+        FROM reading_history h
+        LEFT JOIN chapters cs ON cs.bookId = h.bookId AND cs.`index` = h.startChapterIndex
+        LEFT JOIN chapters ce ON ce.bookId = h.bookId AND ce.`index` = h.endChapterIndex
+        WHERE h.bookId = :bookId
+        ORDER BY h.endedAt DESC, h.startedAt DESC
+        """
+    )
     fun observeSessionsForBook(bookId: Long): Flow<List<ReadingHistoryEntity>>
 
     @Query(

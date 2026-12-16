@@ -77,9 +77,8 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         bookRepository.observeAllBooksIncludingArchived(),
         bookRepository.observeReadingSessions(),
         bookRepository.getAllProgress(),
-        bookRepository.observeChapterTitleMap(),
         bookshelfSettingsStore.settingsFlow,
-    ) { allBooks, sessions, progressMap, chapterTitles, settings ->
+    ) { allBooks, sessions, progressMap, settings ->
         val booksById = allBooks.associateBy { it.id }
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
@@ -88,7 +87,6 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 sessions = sessions,
                 booksById = booksById,
                 progressMap = progressMap,
-                chapterTitles = chapterTitles,
                 zone = zone,
             ),
             statistics = calculateReadingStatistics(

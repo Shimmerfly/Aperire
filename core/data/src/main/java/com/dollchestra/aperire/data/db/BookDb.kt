@@ -6,7 +6,6 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Relation
@@ -28,7 +27,7 @@ import kotlinx.coroutines.flow.Flow
     tableName = "books",
     indices = [
         Index(value = ["bookUuid"], unique = true),
-        Index(value = ["shelfState"]),
+        Index(value = ["shelfState", "lastReadAt"]),
         Index(value = ["lastReadAt"]),
         Index(value = ["coverHash"])
     ]
@@ -459,12 +458,6 @@ data class BookFingerprintProjection(
     val fileHash: String?
 )
 
-data class BookChapterTitleProjection(
-    val bookId: Long,
-    val index: Int,
-    val title: String
-)
-
 @Dao
 interface BookDao {
 
@@ -513,9 +506,19 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE shelfState = 'ON_SHELF' ORDER BY lastReadAt DESC LIMIT :limit")
     suspend fun getInitialBooks(limit: Int = 20): List<BookWithSource>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM books LIMIT 1)")
+    suspend fun hasAnyBook(): Boolean
+
+    @Query("SELECT COUNT(*) FROM books WHERE shelfState = 'ON_SHELF'")
+    suspend fun countOnShelfBooks(): Int
+
     @Transaction
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
     suspend fun getBookById(id: Long): BookWithSource?
+
+    @Transaction
+    @Query("SELECT * FROM books WHERE id IN (:ids)")
+    suspend fun getBooksByIds(ids: Collection<Long>): List<BookWithSource>
 
     @Transaction
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
@@ -552,11 +555,13 @@ interface BookDao {
     @Transaction
     @Query(
         """
-        SELECT b.* FROM books b
-        LEFT JOIN book_sources s ON b.id = s.bookId
-        LEFT JOIN book_fingerprints f ON b.id = f.bookId
-        WHERE s.fileHash = :hash OR f.fileHash = :hash
-        ORDER BY CASE WHEN b.shelfState = 'ON_SHELF' THEN 0 ELSE 1 END, b.id ASC
+        SELECT * FROM books
+        WHERE id IN (
+            SELECT bookId FROM book_sources WHERE fileHash = :hash
+            UNION
+            SELECT bookId FROM book_fingerprints WHERE fileHash = :hash
+        )
+        ORDER BY CASE WHEN shelfState = 'ON_SHELF' THEN 0 ELSE 1 END, id ASC
         LIMIT 1
         """
     )
@@ -600,6 +605,9 @@ interface BookDao {
 
     @Query("SELECT * FROM books WHERE coverHash IN (:coverHashes)")
     suspend fun getBooksByCoverHashes(coverHashes: Collection<String>): List<BookEntity>
+
+    @Query("SELECT DISTINCT coverHash FROM books WHERE coverHash IN (:coverHashes)")
+    suspend fun getExistingCoverHashes(coverHashes: Collection<String>): List<String>
 
     @Query("SELECT COUNT(*) FROM books WHERE coverHash = :coverHash")
     suspend fun countBooksByCoverHash(coverHash: String): Int
@@ -653,7 +661,7 @@ interface BookDao {
     @Query("DELETE FROM book_tombstones WHERE purgedAt < :cutoffTimestamp")
     suspend fun pruneOldTombstones(cutoffTimestamp: Long): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertChapters(chapters: List<ChapterEntity>): List<Long>
 
     @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY `index` ASC")
@@ -676,9 +684,6 @@ interface BookDao {
 
     @Query("SELECT COALESCE(SUM(charCount), 0) FROM chapters WHERE bookId = :bookId")
     suspend fun sumChapterCharCount(bookId: Long): Long
-
-    @Query("SELECT bookId, `index`, title FROM chapters")
-    fun observeAllChapterTitles(): Flow<List<BookChapterTitleProjection>>
 
     @Upsert
     suspend fun upsertProgress(progress: ReadingProgressEntity): Long

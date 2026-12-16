@@ -331,7 +331,7 @@ fun AperireNavigation(
     LaunchedEffect(shouldStartWithOnboarding) {
         if (!shouldStartWithOnboarding) return@LaunchedEffect
         val hasExistingUserData = withContext(Dispatchers.IO) {
-            AppDataRegistry.bookRepository(application).getAllBooksIncludingArchivedSnapshot().isNotEmpty() ||
+            AppDataRegistry.bookRepository(application).hasAnyBook() ||
                 AppDataRegistry.googleAccountStore(application).profileFlow.first().isConfigured ||
                 AppDataRegistry.oneDriveAccountStore(application).profileFlow.first().isConfigured ||
                 AppDataRegistry.webDavConfigStore(application).configFlow.first().isValid ||

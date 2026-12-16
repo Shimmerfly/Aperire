@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.extension.repo
 
 import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.RemoteChapterCacheEntity
 import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatter
@@ -446,12 +447,17 @@ class OnlineChapterAssetLoader(
         bookId: Long,
         charCountsByIndex: Map<Int, Long>,
     ) {
-        for ((index, chars) in charCountsByIndex) {
-            bookDao.updateChapterCharCount(bookId, index, chars)
+        val summedWords = db.withTransaction {
+            for ((index, chars) in charCountsByIndex) {
+                bookDao.updateChapterCharCount(bookId, index, chars)
+            }
+            val total = bookDao.sumChapterCharCount(bookId)
+            if (total > 0L) {
+                bookDao.updateBookWordCount(bookId, total)
+            }
+            total
         }
-        val summedWords = bookDao.sumChapterCharCount(bookId)
         if (summedWords > 0L) {
-            bookDao.updateBookWordCount(bookId, summedWords)
             bookRepository.cache.updateBookIfPresent(bookId) { cached ->
                 cached.copy(wordCount = summedWords)
             }

@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.db
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Query
 import androidx.room.Upsert
@@ -13,6 +14,14 @@ import kotlinx.coroutines.flow.Flow
 @Entity(
     tableName = "remote_book_bindings",
     primaryKeys = ["bookUuid"],
+    foreignKeys = [
+        ForeignKey(
+            entity = BookEntity::class,
+            parentColumns = ["bookUuid"],
+            childColumns = ["bookUuid"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [
         Index(value = ["extensionId", "remoteWorkId"], unique = true),
     ],
@@ -23,7 +32,7 @@ data class RemoteBookBindingEntity(
     val remoteWorkId: String,
     val remoteUrl: String,
     val authorId: String? = null,
-    val workStatus: String = WorkSerialStatus.Unknown.name,
+    val workStatus: WorkSerialStatus = WorkSerialStatus.Unknown,
     val remoteUpdatedAt: String? = null,
     val lastSyncedAt: Long = 0L,
     val latestKnownChapterCount: Int = 0,
@@ -35,7 +44,7 @@ data class RemoteBookBindingEntity(
         remoteWorkId = remoteWorkId,
         remoteUrl = remoteUrl,
         authorId = authorId,
-        workStatus = runCatching { WorkSerialStatus.valueOf(workStatus) }.getOrDefault(WorkSerialStatus.Unknown),
+        workStatus = workStatus,
         remoteUpdatedAt = remoteUpdatedAt,
         lastSyncedAt = lastSyncedAt,
         latestKnownChapterCount = latestKnownChapterCount,
@@ -50,7 +59,7 @@ data class RemoteBookBindingEntity(
                 remoteWorkId = binding.remoteWorkId,
                 remoteUrl = binding.remoteUrl,
                 authorId = binding.authorId,
-                workStatus = binding.workStatus.name,
+                workStatus = binding.workStatus,
                 remoteUpdatedAt = binding.remoteUpdatedAt,
                 lastSyncedAt = binding.lastSyncedAt,
                 latestKnownChapterCount = binding.latestKnownChapterCount,
@@ -62,6 +71,14 @@ data class RemoteBookBindingEntity(
 @Entity(
     tableName = "remote_chapter_cache",
     primaryKeys = ["bookUuid", "chapterId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = BookEntity::class,
+            parentColumns = ["bookUuid"],
+            childColumns = ["bookUuid"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [
         Index(value = ["bookUuid", "orderIndex"]),
     ],

@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -235,7 +234,7 @@ class DiagnosticLogsViewModel(application: Application) : AndroidViewModel(appli
     private suspend fun buildReportContent(app: Application): String {
         val devSettings = AppDataRegistry.developerSettingsStore(app).settingsState.value
         val bookCount = runCatching {
-            AppDataRegistry.bookRepository(app).getAllBooks().first().size
+            AppDataRegistry.bookRepository(app).countOnShelfBooks()
         }.getOrDefault(0)
         val engineSummary = buildEngineSummary()
         return DiagnosticLogManager.buildDiagnosticReport(

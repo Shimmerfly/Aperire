@@ -19,9 +19,9 @@
 
 ---
 
-## 2. 数据库 ER 拓扑图（14 张实体表 · Room v3）
+## 2. 数据库 ER 拓扑图（14 张实体表 · Room v4）
 
-> Schema 导出位于 [`core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/`](../../core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/)，已配置 `AutoMigration(1 → 2)`（新增远程书目/章节缓存表）与 `AutoMigration(2 → 3)`（`chapters` 新增 `remoteChapterId`）。下图中 `books` 共 35 列，完整呈现主结构与出版/排版方向扩展列。
+> Schema 导出位于 [`core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/`](../../core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/)，已配置 `AutoMigration(1 → 2)`（新增远程书目/章节缓存表）、`AutoMigration(2 → 3)`（`chapters` 新增 `remoteChapterId`）与显式无损 `MIGRATION_3_4`（为 `remote_book_bindings` / `remote_chapter_cache` 挂接 `books(bookUuid)` `ON DELETE CASCADE` 外键、将 `books(shelfState)` 升级为复合索引 `books(shelfState, lastReadAt)`、为 `reading_history` 新增全局时间轴复合索引 `(endedAt, startedAt)`）。下图中 `books` 共 35 列，完整呈现主结构与出版/排版方向扩展列。
 
 ```mermaid
 erDiagram
@@ -33,8 +33,8 @@ erDiagram
     books ||--o{ reading_history : "1:N (CASCADE 阅读会话明细)"
     books ||--o{ bookmarks : "1:N (CASCADE 书签)"
     books ||--o{ book_category_cross_ref : "1:N (CASCADE 多对多关联)"
-    books ||--o| remote_book_bindings : "1:0..1 (bookUuid 关联在线书源绑定)"
-    remote_book_bindings ||--o{ remote_chapter_cache : "1:N (bookUuid 在线章节缓存)"
+    books ||--o| remote_book_bindings : "1:0..1 (CASCADE bookUuid 关联在线书源绑定)"
+    books ||--o{ remote_chapter_cache : "1:N (CASCADE bookUuid 在线章节缓存)"
     categories ||--o{ book_category_cross_ref : "1:N (CASCADE)"
     categories ||--o| bookshelf_state : "SET_NULL 当前选中分类"
 
@@ -221,7 +221,7 @@ erDiagram
 
 | 组件 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
-| **Database** | [`AppDatabase.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AppDatabase.kt) | Room v3 数据库（WAL 模式、`AutoMigration` 1→2→3），托管 14 个实体表与 5 个 DAO（Schema 位于 `core/data/schemas/`）。 |
+| **Database** | [`AppDatabase.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AppDatabase.kt) | Room v4 数据库（WAL 模式、`AutoMigration` 1→2→3 + 显式无损 `MIGRATION_3_4`），托管 14 个实体表与 5 个 DAO（Schema 位于 `core/data/schemas/`）。 |
 | **Book DB** | [`BookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookDb.kt) | `books`、`book_sources`、`book_fingerprints`、`book_tombstones`、`book_manifests`、`chapters`、`reading_progress` 与 `BookWithSource` 投影。 |
 | **Category / History / Annotation DB** | [`CategoryDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/CategoryDb.kt) · [`ReadingHistoryDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/ReadingHistoryDb.kt) · [`AnnotationDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AnnotationDb.kt) | 书架分类及自动规则、当前选中分类状态、阅读会话时间轴与书签持久化。 |
 | **Remote Book DB** | [`RemoteBookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/RemoteBookDb.kt) | `remote_book_bindings`（远程作品映射与追更角标）与 `remote_chapter_cache`（章节本地文件缓存与内容哈希）。 |

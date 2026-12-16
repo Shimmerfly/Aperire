@@ -114,7 +114,6 @@ fun buildReadingTimeline(
     sessions: List<ReadingSession>,
     booksById: Map<Long, Book>,
     progressMap: Map<Long, ReadingProgress>,
-    chapterTitles: Map<Pair<Long, Int>, String> = emptyMap(),
     zone: ZoneId
 ): List<ReadingDayCluster> {
     if (sessions.isEmpty() || booksById.isEmpty()) return emptyList()
@@ -194,10 +193,8 @@ fun buildReadingTimeline(
                     sessionCount = ordered.size,
                     startChapterIndex = startChapter,
                     endChapterIndex = endChapter,
-                    startChapterTitle = chapterTitles[bookId to startChapter]?.takeIf { it.isNotBlank() }
-                        ?: firstSlice.startChapterTitle?.takeIf { it.isNotBlank() },
-                    endChapterTitle = chapterTitles[bookId to endChapter]?.takeIf { it.isNotBlank() }
-                        ?: lastSlice.endChapterTitle?.takeIf { it.isNotBlank() },
+                    startChapterTitle = firstSlice.startChapterTitle?.takeIf { it.isNotBlank() },
+                    endChapterTitle = lastSlice.endChapterTitle?.takeIf { it.isNotBlank() },
                     firstStartedAt = firstSlice.sliceStartMs,
                     lastReadAt = lastSlice.sliceEndMs,
                     progressPercent = progressPercent,

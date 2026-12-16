@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -171,7 +170,7 @@ class DeveloperOptionsViewModel(
                     lastEnvironment = it
                 }
                 val bookCount = runCatching {
-                    AppDataRegistry.bookRepository(app).getAllBooks().first().size
+                    AppDataRegistry.bookRepository(app).countOnShelfBooks()
                 }.getOrDefault(0)
                 val engine = ReaderEngineWarmup.diagnosticSnapshot()
                 val cfg = engine.memoryConfig

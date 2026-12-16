@@ -415,7 +415,7 @@ class BookDetailViewModelTest {
         val bookId = seedBook(title = "会话与分类测试", totalChapters = 3)
         val categoryRepository = CategoryRepository(application)
         runBlocking(Dispatchers.IO) {
-            database.readingHistoryDao().insertHistories(
+            database.readingHistoryDao().upsertHistories(
                 listOf(
                     ReadingHistoryEntity(
                         bookId = bookId,

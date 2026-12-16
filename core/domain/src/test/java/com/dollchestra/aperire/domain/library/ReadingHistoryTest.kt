@@ -39,14 +39,18 @@ class ReadingHistoryTest {
                 startedAt = timestamp(2026, 11, 10, 9, 0),
                 endedAt = timestamp(2026, 11, 10, 9, 25),
                 startChapterIndex = 2,
-                endChapterIndex = 4
+                endChapterIndex = 4,
+                startChapterTitle = "Prologue",
+                endChapterTitle = "Chapter 4"
             ),
             ReadingSession(
                 bookId = 1L,
                 startedAt = timestamp(2026, 11, 10, 21, 0),
                 endedAt = timestamp(2026, 11, 10, 21, 35),
                 startChapterIndex = 4,
-                endChapterIndex = 8
+                endChapterIndex = 8,
+                startChapterTitle = "Chapter 4",
+                endChapterTitle = "Journey"
             ),
             ReadingSession(
                 bookId = 2L,
@@ -61,7 +65,6 @@ class ReadingHistoryTest {
             sessions = sessions,
             booksById = books,
             progressMap = emptyMap(),
-            chapterTitles = mapOf((1L to 2) to "Prologue", (1L to 8) to "Journey"),
             zone = zone
         )
 

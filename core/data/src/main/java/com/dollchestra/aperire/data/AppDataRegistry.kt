@@ -75,15 +75,24 @@ object AppDataRegistry {
      */
     @androidx.annotation.VisibleForTesting
     fun resetForTest() {
+        val previous = instance
         instance = null
+        previous?.close()
     }
 
     private class Holder(context: Context) {
         val sharedOkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             OkHttpClient.Builder().build()
         }
-        val bookRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        private val bookRepositoryLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             BookRepository(context = context)
+        }
+        val bookRepository: BookRepository by bookRepositoryLazy
+
+        fun close() {
+            if (bookRepositoryLazy.isInitialized()) {
+                bookRepositoryLazy.value.close()
+            }
         }
         val categoryRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { CategoryRepository(context) }
         val annotationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AnnotationRepository(context) }
