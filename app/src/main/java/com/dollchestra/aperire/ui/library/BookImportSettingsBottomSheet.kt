@@ -226,20 +226,6 @@ private fun ImportSettingsOverviewPage(
                 .padding(bottom = ContentBottomPadding),
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),
         ) {
-            SegmentedGroup(
-                containerColor = MaterialTheme.colorScheme.surfaceBright,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                item(key = "directories") {
-                    SegmentedNavigationItem(
-                        title = stringResource(R.string.book_import_directories_title),
-                        subtitle = directoriesSummary,
-                        icon = AperireIcons.Folder,
-                        onClick = onOpenDirectories,
-                    )
-                }
-            }
-
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
@@ -306,6 +292,22 @@ private fun ImportSettingsOverviewPage(
                             labelProvider = { formatFileSizeLabel(it) },
                         )
                     }
+                }
+            }
+
+            SegmentedGroup(
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = SectionItemSpacing),
+            ) {
+                item(key = "directories") {
+                    SegmentedNavigationItem(
+                        title = stringResource(R.string.book_import_directories_title),
+                        subtitle = directoriesSummary,
+                        icon = AperireIcons.Folder,
+                        onClick = onOpenDirectories,
+                    )
                 }
             }
         }
