@@ -7,6 +7,7 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import android.content.res.Configuration
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.IndicationNodeFactory
@@ -85,6 +86,8 @@ internal const val SegmentedDisabledAlpha = 0.38f
 private const val LeadingIconPressScaleDelta = 0.08f
 private const val DropdownPillPressScaleDelta = 0.05f
 private const val RadioPressScaleDelta = 0.06f
+private const val ExpandedChevronRotation = 180f
+private val DefaultExpandChevronSize = 20.dp
 private val NavigationArrowPressNudge = 2.5.dp
 private val PressedInnerCorner = 12.dp
 private val PressedOuterCornerDelta = 2.dp
@@ -159,6 +162,29 @@ private fun SectionHeaderText(
             modifier = modifier,
         )
     }
+}
+
+@Composable
+fun SegmentedExpandChevron(
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    size: Dp = DefaultExpandChevronSize,
+) {
+    val rotationState = animateFloatAsState(
+        targetValue = if (expanded) ExpandedChevronRotation else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "segmented_expand_chevron",
+    )
+    Icon(
+        imageVector = AperireIcons.ExpandMore,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { rotationZ = rotationState.value },
+    )
 }
 
 @Composable
@@ -633,7 +659,7 @@ fun SegmentedGroup(
     val scope = SegmentedGroupScope().apply(content)
     // 动态块即便当前目标态为空也必须保持挂载，避免直接卸载丢失退场收缩动画；保留声明序索引作为无 key 项的稳定兜底键
     val mountedElements = scope.elements.mapIndexedNotNull { originalIndex, element ->
-        if (element is AnimatedSegmentedGroupItems<*> || element.hasVisibleItems()) {
+        if (element.isDynamicElement() || element.hasVisibleItems()) {
             originalIndex to element
         } else {
             null
@@ -641,7 +667,7 @@ fun SegmentedGroup(
     }
     if (mountedElements.isEmpty()) return
 
-    val hasAnimatedBlocks = mountedElements.any { it.second is AnimatedSegmentedGroupItems<*> }
+    val hasAnimatedBlocks = mountedElements.any { it.second.isDynamicElement() }
     val activeFlags = mountedElements.map { it.second.hasVisibleItems() }
 
     Column(modifier = modifier) {
@@ -669,6 +695,15 @@ fun SegmentedGroup(
                 }
 
                 is AnimatedSegmentedGroupItems<*> -> RenderAnimatedSegmentedItems(
+                    element = element,
+                    hasActivePrior = hasActivePrior,
+                    hasActiveSubsequent = hasActiveSubsequent,
+                    outerCorner = outerCorner,
+                    innerCorner = innerCorner,
+                    containerColor = containerColor,
+                )
+
+                is ExpandableSegmentedGroupItems -> RenderExpandableSegmentedItems(
                     element = element,
                     hasActivePrior = hasActivePrior,
                     hasActiveSubsequent = hasActiveSubsequent,
@@ -1231,16 +1266,43 @@ class SegmentedGroupScope {
             )
         )
     }
+
+    fun expandableItems(
+        expanded: Boolean,
+        content: SegmentedGroupScope.() -> Unit,
+    ) {
+        elements.add(
+            ExpandableSegmentedGroupItems(
+                expanded = expanded,
+                content = content,
+            )
+        )
+    }
 }
 
 internal sealed interface SegmentedGroupElement {
     fun hasVisibleItems(): Boolean
 }
 
+private fun SegmentedGroupElement.isDynamicElement(): Boolean =
+    this is AnimatedSegmentedGroupItems<*> || this is ExpandableSegmentedGroupItems
+
 internal data class SingleSegmentedGroupItem(
     val data: SegmentedGroupItemData
 ) : SegmentedGroupElement {
     override fun hasVisibleItems(): Boolean = data.visible
+}
+
+internal class ExpandableSegmentedGroupItems(
+    val expanded: Boolean,
+    val content: SegmentedGroupScope.() -> Unit,
+) : SegmentedGroupElement {
+    private var cachedItems: List<SegmentedGroupItemData>? = null
+
+    fun getItems(): List<SegmentedGroupItemData> =
+        cachedItems ?: SegmentedGroupScope().apply(content).visibleItems().also { cachedItems = it }
+
+    override fun hasVisibleItems(): Boolean = expanded && getItems().isNotEmpty()
 }
 
 internal class AnimatedSegmentedGroupItems<S>(
@@ -1327,6 +1389,64 @@ private fun <S> RenderAnimatedSegmentedItems(
                             outerCorner = outerCorner,
                             innerCorner = innerCorner,
                             groupContainerColor = containerColor,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderExpandableSegmentedItems(
+    element: ExpandableSegmentedGroupItems,
+    hasActivePrior: Boolean,
+    hasActiveSubsequent: Boolean,
+    outerCorner: Dp,
+    innerCorner: Dp,
+    containerColor: Color,
+) {
+    val subItems = element.getItems()
+    val isVisible = element.expanded && subItems.isNotEmpty()
+    val blockClipShape = rememberAnimatedVerticalCornersShape(
+        topCorner = if (hasActivePrior) 0.dp else outerCorner,
+        bottomCorner = if (hasActiveSubsequent) innerCorner else outerCorner,
+        labelPrefix = "segmented_expandable_clip",
+    )
+
+    AnimatedVisibility(
+        visible = isVisible,
+        enter = MotionTokens.verticalExpandEnter(),
+        exit = MotionTokens.verticalExpandExit(),
+        label = "segmented_expandable_items",
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(blockClipShape),
+    ) {
+        if (subItems.isNotEmpty()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SegmentedItemGap),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (hasActivePrior) {
+                            Modifier.padding(top = AperireListSpacing.SegmentedItemGap)
+                        } else {
+                            Modifier
+                        }
+                    ),
+            ) {
+                val lastIndex = subItems.lastIndex
+                subItems.forEachIndexed { subIndex, itemData ->
+                    key(itemData.key ?: subIndex) {
+                        SegmentedItemHost(
+                            itemData = itemData,
+                            isTop = !hasActivePrior && subIndex == 0,
+                            isBottom = !hasActiveSubsequent && subIndex == lastIndex,
+                            outerCorner = outerCorner,
+                            innerCorner = innerCorner,
+                            groupContainerColor = containerColor,
+                            animateCorners = true,
                         )
                     }
                 }
@@ -1498,10 +1618,10 @@ private fun SegmentedPressLeadingIcon(
 }
 
 @Composable
-private fun rememberAnimatedVerticalCornersShape(
+fun rememberAnimatedVerticalCornersShape(
     topCorner: Dp,
     bottomCorner: Dp,
-    labelPrefix: String,
+    labelPrefix: String = "segmented_vertical_corners",
 ): CornerBasedShape {
     val topCornerState = animateDpAsState(
         targetValue = topCorner,

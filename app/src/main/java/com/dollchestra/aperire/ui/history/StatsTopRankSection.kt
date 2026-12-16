@@ -1,12 +1,6 @@
 package com.dollchestra.aperire.ui.history
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,15 +22,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -61,8 +50,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -313,14 +304,8 @@ private fun GroupRankList(
                     // 由 AnimatedVisibility 在父级 Column 内逐帧收缩真实高度，避免 LazyColumn 增删项引发的滚回与图层遮盖
                     AnimatedVisibility(
                         visible = isExpanded,
-                        enter = expandVertically(
-                            animationSpec = MotionTokens.smoothPlacement(),
-                            expandFrom = Alignment.Top,
-                        ) + fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat),
-                        exit = shrinkVertically(
-                            animationSpec = MotionTokens.smoothPlacement(),
-                            shrinkTowards = Alignment.Top,
-                        ) + fadeOut(animationSpec = MotionTokens.SmoothPlacementFloat),
+                        enter = MotionTokens.verticalExpandEnter(),
+                        exit = MotionTokens.verticalExpandExit(),
                     ) {
                         val segmentCount = 1 + group.books.size
                         Column(
@@ -413,23 +398,11 @@ private fun GroupRankHeaderRow(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val coverBooks = remember(group.books) { group.books.map { it.book } }
-
-    val topCornerDp by animateDpAsState(
-        targetValue = if (isSegmentTop) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "group_rank_top_corner",
-    )
-    val bottomCornerDp by animateDpAsState(
-        targetValue = if (isSegmentBottom) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "group_rank_bottom_corner",
-    )
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "group_rank_arrow_rotation",
+    val headerShape = rememberAnimatedVerticalCornersShape(
+        topCorner = if (isSegmentTop) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
+        bottomCorner = if (isSegmentBottom) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
+        labelPrefix = "group_rank_header",
     )
 
     val allSeriesCompleted = isSeries &&
@@ -437,8 +410,7 @@ private fun GroupRankHeaderRow(
         group.completedBookCount >= group.libraryBookCount
 
     RankRowSurface(
-        // 底层交付直角并在 Draw 阶段执行动态圆角裁剪，避免动态分组切换时产生重组闪烁
-        shape = RectangleShape,
+        shape = headerShape,
         contentPadding = StatsTopRankDefaults.MainRowPadding,
         onClick = onClick,
         leading = {
@@ -491,27 +463,13 @@ private fun GroupRankHeaderRow(
                     )
                 }
 
-                Icon(
-                    imageVector = AperireIcons.ExpandMore,
-                    contentDescription = null,
+                SegmentedExpandChevron(
+                    expanded = isExpanded,
                     tint = colorScheme.outline,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { rotationZ = arrowRotation },
                 )
             }
         },
-        modifier = modifier.graphicsLayer {
-            val topPx = with(density) { topCornerDp.toPx().coerceAtLeast(0f) }
-            val bottomPx = with(density) { bottomCornerDp.toPx().coerceAtLeast(0f) }
-            shape = RoundedCornerShape(
-                topStart = topPx,
-                topEnd = topPx,
-                bottomStart = bottomPx,
-                bottomEnd = bottomPx,
-            )
-            clip = true
-        },
+        modifier = modifier,
     )
 }
 

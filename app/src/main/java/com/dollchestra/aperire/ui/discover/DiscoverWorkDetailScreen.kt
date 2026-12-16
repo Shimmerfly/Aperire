@@ -106,6 +106,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -1011,7 +1012,7 @@ private fun WorkDetailSynopsisRow(description: String) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize()
+                    .animateContentSize(animationSpec = MotionTokens.SmoothPlacementIntSize)
                     .padding(vertical = 4.dp),
             ) {
                 Text(
@@ -1042,11 +1043,10 @@ private fun WorkDetailSynopsisRow(description: String) {
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Icon(
-                            imageVector = if (expanded) AperireIcons.ExpandLess else AperireIcons.ExpandMore,
-                            contentDescription = null,
+                        SegmentedExpandChevron(
+                            expanded = expanded,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
+                            size = 16.dp,
                         )
                     }
                 }

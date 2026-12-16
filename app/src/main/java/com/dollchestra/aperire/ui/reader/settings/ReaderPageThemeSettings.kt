@@ -6,7 +6,6 @@ import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.reader.chrome.StatusBarSlotPreview
 import com.dollchestra.aperire.ui.reader.chrome.rememberStatusBarFontFamily
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +64,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
@@ -109,6 +107,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
@@ -116,7 +115,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.SwitchSizeMode
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.toHex
@@ -342,12 +340,6 @@ internal fun PageThemeSettingsContent(
                 }
 
                 block(key = "details", fadeDuringSliderPeek = false) {
-                    val expandArrowRotation by animateFloatAsState(
-                        targetValue = if (isThemeDetailsExpanded) 180f else 0f,
-                        animationSpec = MotionTokens.SmoothPlacementFloat,
-                        label = "theme_details_expand_arrow"
-                    )
-
                     SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "themeName") {
                             val currentTheme = rememberSetting(settingsProvider) {
@@ -487,13 +479,9 @@ internal fun PageThemeSettingsContent(
                                                     )
                                                 }
                                             }
-                                            Icon(
-                                                imageVector = AperireIcons.ExpandMore,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .graphicsLayer { rotationZ = expandArrowRotation }
+                                            SegmentedExpandChevron(
+                                                expanded = isThemeDetailsExpanded,
+                                                size = 22.dp,
                                             )
                                         }
                                     }
@@ -502,121 +490,112 @@ internal fun PageThemeSettingsContent(
                             )
                         }
 
-                        animatedItems(
-                            targetState = isThemeDetailsExpanded,
-                            orderedStates = listOf(false, true),
-                            transition = SwitchTransition.Crossfade(
-                                sizeMode = SwitchSizeMode.Smooth,
-                                clip = false
-                            )
-                        ) { expanded ->
-                            if (expanded) {
-                                item(key = "lightBg") {
-                                    val currentTheme = rememberSetting(settingsProvider) {
-                                        resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                    }
-                                    ColorSettingSegmentedItem(
-                                        title = stringResource(R.string.reader_settings_color_light_bg),
-                                        themeId = currentTheme.id,
-                                        hexColor = currentTheme.lightBgHex,
-                                        onHexColorChange = {
-                                            if (!currentTheme.isBuiltIn) {
-                                                onAction(
-                                                    PageThemeAction.UpdateThemeColors(
-                                                        themeId = currentTheme.id,
-                                                        lightBg = it,
-                                                        lightText = currentTheme.lightTextHex,
-                                                        darkBg = currentTheme.darkBgHex,
-                                                        darkText = currentTheme.darkTextHex
-                                                    )
+                        expandableItems(expanded = isThemeDetailsExpanded) {
+                            item(key = "lightBg") {
+                                val currentTheme = rememberSetting(settingsProvider) {
+                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                                }
+                                ColorSettingSegmentedItem(
+                                    title = stringResource(R.string.reader_settings_color_light_bg),
+                                    themeId = currentTheme.id,
+                                    hexColor = currentTheme.lightBgHex,
+                                    onHexColorChange = {
+                                        if (!currentTheme.isBuiltIn) {
+                                            onAction(
+                                                PageThemeAction.UpdateThemeColors(
+                                                    themeId = currentTheme.id,
+                                                    lightBg = it,
+                                                    lightText = currentTheme.lightTextHex,
+                                                    darkBg = currentTheme.darkBgHex,
+                                                    darkText = currentTheme.darkTextHex
                                                 )
-                                            }
-                                        },
-                                        enabled = !currentTheme.isBuiltIn
-                                    )
-                                }
+                                            )
+                                        }
+                                    },
+                                    enabled = !currentTheme.isBuiltIn
+                                )
+                            }
 
-                                item(key = "lightText") {
-                                    val currentTheme = rememberSetting(settingsProvider) {
-                                        resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                    }
-                                    ColorSettingSegmentedItem(
-                                        title = stringResource(R.string.reader_settings_color_light_text),
-                                        themeId = currentTheme.id,
-                                        hexColor = currentTheme.lightTextHex,
-                                        onHexColorChange = {
-                                            if (!currentTheme.isBuiltIn) {
-                                                onAction(
-                                                    PageThemeAction.UpdateThemeColors(
-                                                        themeId = currentTheme.id,
-                                                        lightBg = currentTheme.lightBgHex,
-                                                        lightText = it,
-                                                        darkBg = currentTheme.darkBgHex,
-                                                        darkText = currentTheme.darkTextHex
-                                                    )
+                            item(key = "lightText") {
+                                val currentTheme = rememberSetting(settingsProvider) {
+                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                                }
+                                ColorSettingSegmentedItem(
+                                    title = stringResource(R.string.reader_settings_color_light_text),
+                                    themeId = currentTheme.id,
+                                    hexColor = currentTheme.lightTextHex,
+                                    onHexColorChange = {
+                                        if (!currentTheme.isBuiltIn) {
+                                            onAction(
+                                                PageThemeAction.UpdateThemeColors(
+                                                    themeId = currentTheme.id,
+                                                    lightBg = currentTheme.lightBgHex,
+                                                    lightText = it,
+                                                    darkBg = currentTheme.darkBgHex,
+                                                    darkText = currentTheme.darkTextHex
                                                 )
-                                            }
-                                        },
-                                        enabled = !currentTheme.isBuiltIn
-                                    )
-                                }
+                                            )
+                                        }
+                                    },
+                                    enabled = !currentTheme.isBuiltIn
+                                )
+                            }
 
-                                item(key = "darkBg") {
-                                    val currentTheme = rememberSetting(settingsProvider) {
-                                        resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                    }
-                                    ColorSettingSegmentedItem(
-                                        title = stringResource(R.string.reader_settings_color_dark_bg),
-                                        themeId = currentTheme.id,
-                                        hexColor = currentTheme.darkBgHex,
-                                        onHexColorChange = {
-                                            if (!currentTheme.isBuiltIn) {
-                                                onAction(
-                                                    PageThemeAction.UpdateThemeColors(
-                                                        themeId = currentTheme.id,
-                                                        lightBg = currentTheme.lightBgHex,
-                                                        lightText = currentTheme.lightTextHex,
-                                                        darkBg = it,
-                                                        darkText = currentTheme.darkTextHex
-                                                    )
+                            item(key = "darkBg") {
+                                val currentTheme = rememberSetting(settingsProvider) {
+                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                                }
+                                ColorSettingSegmentedItem(
+                                    title = stringResource(R.string.reader_settings_color_dark_bg),
+                                    themeId = currentTheme.id,
+                                    hexColor = currentTheme.darkBgHex,
+                                    onHexColorChange = {
+                                        if (!currentTheme.isBuiltIn) {
+                                            onAction(
+                                                PageThemeAction.UpdateThemeColors(
+                                                    themeId = currentTheme.id,
+                                                    lightBg = currentTheme.lightBgHex,
+                                                    lightText = currentTheme.lightTextHex,
+                                                    darkBg = it,
+                                                    darkText = currentTheme.darkTextHex
                                                 )
-                                            }
-                                        },
-                                        enabled = !currentTheme.isBuiltIn
-                                    )
-                                }
+                                            )
+                                        }
+                                    },
+                                    enabled = !currentTheme.isBuiltIn
+                                )
+                            }
 
-                                item(key = "darkText") {
-                                    val currentTheme = rememberSetting(settingsProvider) {
-                                        resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                    }
-                                    ColorSettingSegmentedItem(
-                                        title = stringResource(R.string.reader_settings_color_dark_text),
-                                        themeId = currentTheme.id,
-                                        hexColor = currentTheme.darkTextHex,
-                                        onHexColorChange = {
-                                            if (!currentTheme.isBuiltIn) {
-                                                onAction(
-                                                    PageThemeAction.UpdateThemeColors(
-                                                        themeId = currentTheme.id,
-                                                        lightBg = currentTheme.lightBgHex,
-                                                        lightText = currentTheme.lightTextHex,
-                                                        darkBg = currentTheme.darkBgHex,
-                                                        darkText = it
-                                                    )
+                            item(key = "darkText") {
+                                val currentTheme = rememberSetting(settingsProvider) {
+                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                                }
+                                ColorSettingSegmentedItem(
+                                    title = stringResource(R.string.reader_settings_color_dark_text),
+                                    themeId = currentTheme.id,
+                                    hexColor = currentTheme.darkTextHex,
+                                    onHexColorChange = {
+                                        if (!currentTheme.isBuiltIn) {
+                                            onAction(
+                                                PageThemeAction.UpdateThemeColors(
+                                                    themeId = currentTheme.id,
+                                                    lightBg = currentTheme.lightBgHex,
+                                                    lightText = currentTheme.lightTextHex,
+                                                    darkBg = currentTheme.darkBgHex,
+                                                    darkText = it
                                                 )
-                                            }
-                                        },
-                                        enabled = !currentTheme.isBuiltIn
-                                    )
-                                }
+                                            )
+                                        }
+                                    },
+                                    enabled = !currentTheme.isBuiltIn
+                                )
+                            }
 
-                                item(key = "contrastCheck") {
-                                    val currentTheme = rememberSetting(settingsProvider) {
-                                        resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                    }
-                                    ThemeContrastCheckRow(theme = currentTheme)
+                            item(key = "contrastCheck") {
+                                val currentTheme = rememberSetting(settingsProvider) {
+                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
                                 }
+                                ThemeContrastCheckRow(theme = currentTheme)
                             }
                         }
                     }
@@ -802,7 +781,11 @@ internal fun PageThemeSettingsContent(
 
                         animatedItems(
                             targetState = linkSymmetricMargins,
-                            orderedStates = listOf(true, false)
+                            orderedStates = listOf(true, false),
+                            transition = SwitchTransition.Crossfade(
+                                sizeMode = SwitchSizeMode.Smooth,
+                                clip = false,
+                            ),
                         ) { symmetric ->
                             if (symmetric) {
                                 item(key = "marginVertical") {

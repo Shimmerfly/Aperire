@@ -35,7 +35,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.SortOptionsSection
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 
 @Composable
 fun ViewOptionsBottomSheet(
@@ -99,45 +98,35 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                animatedItems(
-                    targetState = subGroupOptions.isNotEmpty(),
-                    transition = SwitchTransition.Crossfade(clip = false),
-                ) { visible ->
-                    if (visible) {
-                        item(key = "sub_group_by") {
-                            GroupByDropdownItem(
-                                title = stringResource(R.string.bookshelf_subgroup_by_title),
-                                selectedValue = effectiveSubGroupBy,
-                                options = subGroupOptions,
-                                onSelect = onSubGroupByChange,
-                            )
-                        }
+                expandableItems(expanded = subGroupOptions.isNotEmpty()) {
+                    item(key = "sub_group_by") {
+                        GroupByDropdownItem(
+                            title = stringResource(R.string.bookshelf_subgroup_by_title),
+                            selectedValue = effectiveSubGroupBy,
+                            options = subGroupOptions,
+                            onSelect = onSubGroupByChange,
+                        )
                     }
                 }
 
-                animatedItems(
-                    targetState = effectiveSubGroupBy != BookshelfGroupBy.None,
-                    transition = SwitchTransition.Crossfade(clip = false),
-                ) { visible ->
-                    if (visible) {
-                        item(key = "sub_group_style") {
-                            SegmentedDropdownItem(
-                                title = stringResource(R.string.bookshelf_subgroup_style_title),
-                                selectedValue = subGroupStyle,
-                                options = BookshelfSubGroupStyle.entries,
-                                onOptionSelected = onSubGroupStyleChange,
-                                icon = subGroupStyleIcon(subGroupStyle),
-                                labelProvider = { stringResource(it.labelRes) },
-                                itemLeadingContent = { option ->
-                                    Icon(
-                                        imageVector = subGroupStyleIcon(option),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
-                                modifier = Modifier.heightIn(min = 68.dp),
-                            )
-                        }
+                expandableItems(expanded = effectiveSubGroupBy != BookshelfGroupBy.None) {
+                    item(key = "sub_group_style") {
+                        SegmentedDropdownItem(
+                            title = stringResource(R.string.bookshelf_subgroup_style_title),
+                            selectedValue = subGroupStyle,
+                            options = BookshelfSubGroupStyle.entries,
+                            onOptionSelected = onSubGroupStyleChange,
+                            icon = subGroupStyleIcon(subGroupStyle),
+                            labelProvider = { stringResource(it.labelRes) },
+                            itemLeadingContent = { option ->
+                                Icon(
+                                    imageVector = subGroupStyleIcon(option),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            modifier = Modifier.heightIn(min = 68.dp),
+                        )
                     }
                 }
 

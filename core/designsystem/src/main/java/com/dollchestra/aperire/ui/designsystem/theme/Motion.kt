@@ -2,6 +2,8 @@ package com.dollchestra.aperire.ui.designsystem.theme
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -9,8 +11,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
@@ -23,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
@@ -196,6 +201,20 @@ object MotionTokens {
             )
         },
     )
+
+    fun verticalExpandEnter(
+        expandFrom: Alignment.Vertical = Alignment.Top,
+    ): EnterTransition = expandVertically(
+        animationSpec = SmoothPlacementIntSize,
+        expandFrom = expandFrom,
+    ) + fadeIn(animationSpec = SmoothPlacementFloat)
+
+    fun verticalExpandExit(
+        shrinkTowards: Alignment.Vertical = Alignment.Top,
+    ): ExitTransition = shrinkVertically(
+        animationSpec = SmoothPlacementIntSize,
+        shrinkTowards = shrinkTowards,
+    ) + fadeOut(animationSpec = SmoothPlacementFloat)
 }
 
 private const val DEFAULT_AMBIENT_FPS = 24

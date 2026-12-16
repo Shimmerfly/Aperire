@@ -3,11 +3,6 @@ package com.dollchestra.aperire.ui.settings
 import android.content.res.Configuration
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +62,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
@@ -86,7 +81,6 @@ import kotlinx.coroutines.withContext
 private object LicensesDefaults {
     const val TAG = "LicensesScreen"
     const val ASSET_PATH = "legal/THIRD_PARTY_NOTICES.md"
-    const val EXPANDED_ARROW_ROTATION = 180f
 
     val HeaderHorizontalPadding = 4.dp
     val ItemHorizontalPadding = 16.dp
@@ -414,11 +408,6 @@ private fun ExpandableLibrarySegmentItem(
     val colorScheme = MaterialTheme.colorScheme
     val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
     val containerColor = defaultSegmentedContainerColor()
-    val arrowRotationState = animateFloatAsState(
-        targetValue = if (expanded) LicensesDefaults.EXPANDED_ARROW_ROTATION else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "license_item_arrow",
-    )
     val matchedReferences = remember(library.licenses, references) {
         library.licenses.mapNotNull { token -> resolveLicenseReference(token, references) }.distinctBy { it.id }
     }
@@ -478,21 +467,17 @@ private fun ExpandableLibrarySegmentItem(
                     library.licenses.forEach { license ->
                         LicenseBadgePill(license = license)
                     }
-                    Icon(
-                        imageVector = AperireIcons.KeyboardArrowDown,
-                        contentDescription = null,
+                    SegmentedExpandChevron(
+                        expanded = expanded,
                         tint = colorScheme.outline,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .graphicsLayer { rotationZ = arrowRotationState.value },
                     )
                 }
             }
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(animationSpec = MotionTokens.SmoothPlacementIntSize) + fadeIn(),
-                exit = shrinkVertically(animationSpec = MotionTokens.SmoothPlacementIntSize) + fadeOut(),
+                enter = MotionTokens.verticalExpandEnter(),
+                exit = MotionTokens.verticalExpandExit(),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -583,11 +568,6 @@ private fun ExpandableLicenseReferenceItem(
     val colorScheme = MaterialTheme.colorScheme
     val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
     val containerColor = defaultSegmentedContainerColor()
-    val arrowRotationState = animateFloatAsState(
-        targetValue = if (expanded) LicensesDefaults.EXPANDED_ARROW_ROTATION else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "license_ref_arrow",
-    )
 
     Surface(
         shape = shape,
@@ -623,20 +603,16 @@ private fun ExpandableLicenseReferenceItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Icon(
-                    imageVector = AperireIcons.KeyboardArrowDown,
-                    contentDescription = null,
+                SegmentedExpandChevron(
+                    expanded = expanded,
                     tint = colorScheme.outline,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { rotationZ = arrowRotationState.value },
                 )
             }
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(animationSpec = MotionTokens.SmoothPlacementIntSize) + fadeIn(),
-                exit = shrinkVertically(animationSpec = MotionTokens.SmoothPlacementIntSize) + fadeOut(),
+                enter = MotionTokens.verticalExpandEnter(),
+                exit = MotionTokens.verticalExpandExit(),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),

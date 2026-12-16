@@ -185,4 +185,35 @@ class AperireSegmentedListTest {
         assertEquals(8f, midOutline.roundRect.bottomLeftCornerRadius.x, 0.01f)
         assertEquals(3, rebuildCount)
     }
+
+    @Test
+    fun testExpandableSegmentedGroupItemsVisibilityContract() {
+        val collapsedScope = SegmentedGroupScope().apply {
+            expandableItems(expanded = false) {
+                item(key = "a") {}
+                item(key = "b") {}
+            }
+        }
+        val collapsedElement = collapsedScope.elements.single() as ExpandableSegmentedGroupItems
+        assertFalse(collapsedElement.hasVisibleItems())
+        assertEquals(2, collapsedElement.getItems().size)
+
+        val expandedScope = SegmentedGroupScope().apply {
+            expandableItems(expanded = true) {
+                item(key = "a") {}
+                item(key = "hidden", visible = false) {}
+            }
+        }
+        val expandedElement = expandedScope.elements.single() as ExpandableSegmentedGroupItems
+        assertTrue(expandedElement.hasVisibleItems())
+        assertEquals(1, expandedElement.getItems().size)
+
+        val emptyExpandedScope = SegmentedGroupScope().apply {
+            expandableItems(expanded = true) {
+                item(key = "hidden", visible = false) {}
+            }
+        }
+        val emptyExpandedElement = emptyExpandedScope.elements.single() as ExpandableSegmentedGroupItems
+        assertFalse(emptyExpandedElement.hasVisibleItems())
+    }
 }

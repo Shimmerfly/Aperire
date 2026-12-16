@@ -133,7 +133,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -143,6 +145,8 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
 
 private val SECTION_GROUP_GAP = 8.dp
+private val IMPORT_SEGMENT_OUTER_CORNER = 16.dp
+private val IMPORT_SEGMENT_INNER_CORNER = 4.dp
 private val IMPORT_ROW_MIN_HEIGHT = 56.dp
 private val IMPORT_LEADING_SLOT_SIZE = 24.dp
 private val IMPORT_CHECKBOX_SIZE = 18.dp
@@ -1008,6 +1012,11 @@ private fun ImportCandidateList(
                 key = { row -> row.key },
                 contentType = { row -> row.contentType },
             ) { row ->
+                val animatedModifier = Modifier.animateItem(
+                    fadeInSpec = MotionTokens.SmoothPlacementFloat,
+                    placementSpec = MotionTokens.SmoothPlacementIntOffset,
+                    fadeOutSpec = MotionTokens.SmoothPlacementFloat,
+                )
                 when (row) {
                     is ImportDisplayRow.FolderHeader -> {
                         val selectedCount = if (selectedUris.isEmpty()) {
@@ -1028,10 +1037,10 @@ private fun ImportCandidateList(
                             onToggleExpand = { onToggleExpandGroup(row.sectionKey, row.isExpanded) },
                             onToggleAll = { selectAll -> onToggleGroup(row.selectableUris, selectAll) },
                             modifier = if (row.addBottomGap) {
-                                Modifier.padding(bottom = SECTION_GROUP_GAP)
+                                animatedModifier.padding(bottom = SECTION_GROUP_GAP)
                             } else {
-                                Modifier
-                            }
+                                animatedModifier
+                            },
                         )
                     }
                     is ImportDisplayRow.BookItem -> {
@@ -1058,10 +1067,10 @@ private fun ImportCandidateList(
                             onToggle = { checked -> onToggleBook(row.book.uriString, checked) },
                             onOpenTransfers = onOpenTransfers,
                             modifier = if (row.addBottomGap) {
-                                Modifier.padding(bottom = SECTION_GROUP_GAP)
+                                animatedModifier.padding(bottom = SECTION_GROUP_GAP)
                             } else {
-                                Modifier
-                            }
+                                animatedModifier
+                            },
                         )
                     }
                 }
@@ -1304,7 +1313,11 @@ private fun ImportFolderHeaderItem(
     val canToggle = selectableCount > 0
     val toggleFolder = { onToggleAll(toggleState != ToggleableState.On) }
     val subtitleText = headerDisplay.parentPath ?: serviceLabel
-    val headerShape = if (isExpanded && totalBookCount > 0) segmentedShape(index = 0, count = 2) else segmentedShape(index = 0, count = 1)
+    val headerShape = rememberAnimatedVerticalCornersShape(
+        topCorner = IMPORT_SEGMENT_OUTER_CORNER,
+        bottomCorner = if (isExpanded && totalBookCount > 0) IMPORT_SEGMENT_INNER_CORNER else IMPORT_SEGMENT_OUTER_CORNER,
+        labelPrefix = "import_folder_header",
+    )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1391,11 +1404,9 @@ private fun ImportFolderHeaderItem(
                 totalBookCount = totalBookCount
             )
 
-            Icon(
-                imageVector = if (isExpanded) AperireIcons.KeyboardArrowUp else AperireIcons.KeyboardArrowDown,
-                contentDescription = null,
+            SegmentedExpandChevron(
+                expanded = isExpanded,
                 tint = colors.outline,
-                modifier = Modifier.size(20.dp)
             )
         }
     }

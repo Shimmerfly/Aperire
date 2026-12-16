@@ -91,6 +91,7 @@ import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.data.storage.BitmapScaleMode
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.ui.components.labelRes
@@ -121,12 +122,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
+import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -219,8 +222,11 @@ internal fun BookDetailSheet(
     val showIllustrationsSection = galleryIllustrations.isNotEmpty() && book.hasLocalSource
     val paneDescExpanded = if (!isLightweightPreview) isDescriptionExpanded else false
     val paneBookmarksExpanded = if (!isLightweightPreview) isBookmarksExpanded else false
-    val visibleBookmarks = remember(animatedLoadState.bookmarks, paneBookmarksExpanded) {
-        if (paneBookmarksExpanded) animatedLoadState.bookmarks else animatedLoadState.bookmarks.take(3)
+    val previewBookmarks = remember(animatedLoadState.bookmarks) {
+        animatedLoadState.bookmarks.take(3)
+    }
+    val overflowBookmarks = remember(animatedLoadState.bookmarks) {
+        if (animatedLoadState.bookmarks.size > 3) animatedLoadState.bookmarks.drop(3) else emptyList()
     }
 
     Surface(
@@ -655,7 +661,7 @@ internal fun BookDetailSheet(
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .animateContentSize()
+                                                        .animateContentSize(animationSpec = MotionTokens.SmoothPlacementIntSize)
                                                         .padding(vertical = 4.dp)
                                                 ) {
                                                     Text(
@@ -681,15 +687,10 @@ internal fun BookDetailSheet(
                                                             color = MaterialTheme.colorScheme.primary,
                                                             fontWeight = FontWeight.SemiBold
                                                         )
-                                                        Icon(
-                                                            imageVector = if (paneDescExpanded) {
-                                                                AperireIcons.ExpandLess
-                                                            } else {
-                                                                AperireIcons.ExpandMore
-                                                            },
-                                                            contentDescription = null,
+                                                        SegmentedExpandChevron(
+                                                            expanded = paneDescExpanded,
                                                             tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(16.dp)
+                                                            size = 16.dp,
                                                         )
                                                     }
                                                 }
@@ -845,75 +846,39 @@ internal fun BookDetailSheet(
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
                                 ) {
-                                    items(visibleBookmarks, key = { it.id }) { bookmark ->
+                                    items(previewBookmarks, key = { it.id }) { bookmark ->
                                         val chapterTitle = animatedLoadState.chapters
                                             .getOrNull(bookmark.chapterIndex)
                                             ?.title
                                             ?.takeIf(String::isNotBlank)
                                             ?: bookmark.chapterTitle.orEmpty()
-                                        ExpressiveSegmentedListItem(
-                                            selected = false,
-                                            onClick = if (!book.isReadable) null else {
-                                                { onSelectChapter(bookmark.chapterIndex) }
-                                            },
-                                            leadingContent = {
-                                                Icon(
-                                                    imageVector = AperireIcons.Bookmark,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            },
-                                            content = {
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(
-                                                        text = bookmark.title.ifBlank { chapterTitle },
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Medium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    if (bookmark.snippet.isNotBlank()) {
-                                                        Text(
-                                                            text = bookmark.snippet,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    val metaSuffix = formatRelativeTime(bookmark.createdAt)
-                                                    val metaText = if (chapterTitle.isNotEmpty() && bookmark.title != chapterTitle) {
-                                                        "$chapterTitle · $metaSuffix"
-                                                    } else {
-                                                        metaSuffix
-                                                    }
-                                                    Text(
-                                                        text = metaText,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.outline,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            },
-                                            trailingContent = {
-                                                IconButton(
-                                                    onClick = { onDeleteBookmark(bookmark.id) },
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = AperireIcons.Delete,
-                                                        contentDescription = stringResource(R.string.action_delete),
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
+                                        BookmarkSegmentedRow(
+                                            bookmark = bookmark,
+                                            chapterTitle = chapterTitle,
+                                            isReadable = book.isReadable,
+                                            onSelectChapter = onSelectChapter,
+                                            onDeleteBookmark = onDeleteBookmark,
                                         )
                                     }
 
-                                    if (animatedLoadState.bookmarks.size > 3) {
+                                    if (overflowBookmarks.isNotEmpty()) {
+                                        expandableItems(expanded = paneBookmarksExpanded) {
+                                            items(overflowBookmarks, key = { it.id }) { bookmark ->
+                                                val chapterTitle = animatedLoadState.chapters
+                                                    .getOrNull(bookmark.chapterIndex)
+                                                    ?.title
+                                                    ?.takeIf(String::isNotBlank)
+                                                    ?: bookmark.chapterTitle.orEmpty()
+                                                BookmarkSegmentedRow(
+                                                    bookmark = bookmark,
+                                                    chapterTitle = chapterTitle,
+                                                    isReadable = book.isReadable,
+                                                    onSelectChapter = onSelectChapter,
+                                                    onDeleteBookmark = onDeleteBookmark,
+                                                )
+                                            }
+                                        }
+
                                         item(key = "bookmarks_toggle") {
                                             ExpressiveSegmentedListItem(
                                                 selected = false,
@@ -939,15 +904,10 @@ internal fun BookDetailSheet(
                                                             fontWeight = FontWeight.SemiBold
                                                         )
                                                         Spacer(modifier = Modifier.width(4.dp))
-                                                        Icon(
-                                                            imageVector = if (paneBookmarksExpanded) {
-                                                                AperireIcons.ExpandLess
-                                                            } else {
-                                                                AperireIcons.ExpandMore
-                                                            },
-                                                            contentDescription = null,
+                                                        SegmentedExpandChevron(
+                                                            expanded = paneBookmarksExpanded,
                                                             tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(18.dp)
+                                                            size = 18.dp,
                                                         )
                                                     }
                                                 }
@@ -1360,6 +1320,76 @@ private fun rememberLinkifiedText(
             }
         }
     }
+}
+
+@Composable
+private fun BookmarkSegmentedRow(
+    bookmark: Bookmark,
+    chapterTitle: String,
+    isReadable: Boolean,
+    onSelectChapter: (Int) -> Unit,
+    onDeleteBookmark: (Long) -> Unit,
+) {
+    ExpressiveSegmentedListItem(
+        selected = false,
+        onClick = if (!isReadable) null else {
+            { onSelectChapter(bookmark.chapterIndex) }
+        },
+        leadingContent = {
+            Icon(
+                imageVector = AperireIcons.Bookmark,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = bookmark.title.ifBlank { chapterTitle },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (bookmark.snippet.isNotBlank()) {
+                    Text(
+                        text = bookmark.snippet,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val metaSuffix = formatRelativeTime(bookmark.createdAt)
+                val metaText = if (chapterTitle.isNotEmpty() && bookmark.title != chapterTitle) {
+                    "$chapterTitle · $metaSuffix"
+                } else {
+                    metaSuffix
+                }
+                Text(
+                    text = metaText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        trailingContent = {
+            IconButton(
+                onClick = { onDeleteBookmark(bookmark.id) },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = AperireIcons.Delete,
+                    contentDescription = stringResource(R.string.action_delete),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

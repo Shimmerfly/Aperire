@@ -8,10 +8,6 @@ package com.dollchestra.aperire.ui.components.category
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -282,65 +278,66 @@ fun CategoryEditorSheet(
                         )
                     }
 
-                    item(key = "match_mode", visible = ruleEnabled) {
-                        SegmentedDropdownItem(
-                            title = stringResource(R.string.bookshelf_category_rule_match_title),
-                            selectedValue = matchMode,
-                            options = CategoryRuleMatchMode.entries,
-                            onOptionSelected = { matchMode = it },
-                            icon = AperireIcons.Rule,
-                            labelProvider = { stringResource(it.labelRes) },
-                        )
-                    }
+                    expandableItems(expanded = ruleEnabled) {
+                        item(key = "match_mode") {
+                            SegmentedDropdownItem(
+                                title = stringResource(R.string.bookshelf_category_rule_match_title),
+                                selectedValue = matchMode,
+                                options = CategoryRuleMatchMode.entries,
+                                onOptionSelected = { matchMode = it },
+                                icon = AperireIcons.Rule,
+                                labelProvider = { stringResource(it.labelRes) },
+                            )
+                        }
 
-                    items(
-                        items = conditionRows,
-                        key = { it.rowId },
-                        visible = { ruleEnabled }
-                    ) { row ->
-                        ConditionEditorSegmentedRow(
-                            condition = row.condition,
-                            suggestions = suggestions.forField(row.condition.field),
-                            canRemove = conditionRows.size > 1,
-                            onConditionChange = { updated ->
-                                conditionRows = conditionRows.map {
-                                    if (it.rowId == row.rowId) it.copy(condition = updated) else it
+                        items(
+                            items = conditionRows,
+                            key = { it.rowId },
+                        ) { row ->
+                            ConditionEditorSegmentedRow(
+                                condition = row.condition,
+                                suggestions = suggestions.forField(row.condition.field),
+                                canRemove = conditionRows.size > 1,
+                                onConditionChange = { updated ->
+                                    conditionRows = conditionRows.map {
+                                        if (it.rowId == row.rowId) it.copy(condition = updated) else it
+                                    }
+                                },
+                                onRemove = {
+                                    conditionRows = conditionRows.filterNot { it.rowId == row.rowId }
                                 }
-                            },
-                            onRemove = {
-                                conditionRows = conditionRows.filterNot { it.rowId == row.rowId }
-                            }
-                        )
-                    }
+                            )
+                        }
 
-                    item(key = "add_condition", visible = ruleEnabled) {
-                        ExpressiveSegmentedListItem(
-                            onClick = {
-                                val id = ++nextRowId
-                                conditionRows = conditionRows + ConditionDraftRow(id, CategoryRuleCondition())
-                            },
-                            leadingContent = {
-                                Icon(
-                                    imageVector = AperireIcons.Add,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                        item(key = "add_condition") {
+                            ExpressiveSegmentedListItem(
+                                onClick = {
+                                    val id = ++nextRowId
+                                    conditionRows = conditionRows + ConditionDraftRow(id, CategoryRuleCondition())
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = AperireIcons.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.bookshelf_category_rule_add_condition),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                        ) {
-                            Text(
-                                text = stringResource(R.string.bookshelf_category_rule_add_condition),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
                         }
                     }
                 }
 
                 AnimatedVisibility(
                     visible = ruleEnabled && normalizedRule != null,
-                    enter = fadeIn(MotionTokens.SmoothPlacementFloat) + expandVertically(MotionTokens.SmoothPlacementIntSize),
-                    exit = fadeOut(MotionTokens.SmoothPlacementFloat) + shrinkVertically(MotionTokens.SmoothPlacementIntSize)
+                    enter = MotionTokens.verticalExpandEnter(),
+                    exit = MotionTokens.verticalExpandExit(),
                 ) {
                     RuleMatchPreviewSection(matchedBookCount = matchedBookCount)
                 }

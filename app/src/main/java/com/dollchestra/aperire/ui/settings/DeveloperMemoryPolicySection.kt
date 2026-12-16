@@ -6,10 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -150,14 +146,8 @@ internal fun DeveloperMemoryPolicySection(
 
         AnimatedVisibility(
             visible = selectedPolicy == ReaderMemoryPolicy.Custom,
-            enter = expandVertically(
-                animationSpec = MotionTokens.SmoothPlacementIntSize,
-                expandFrom = Alignment.Top,
-            ) + fadeIn(animationSpec = MotionTokens.SnappyNoBounceFloat),
-            exit = shrinkVertically(
-                animationSpec = MotionTokens.SmoothPlacementIntSize,
-                shrinkTowards = Alignment.Top,
-            ) + fadeOut(animationSpec = MotionTokens.SnappyNoBounceFloat),
+            enter = MotionTokens.verticalExpandEnter(),
+            exit = MotionTokens.verticalExpandExit(),
         ) {
             CustomMemoryTuningPanel(
                 config = customConfig.normalized(),

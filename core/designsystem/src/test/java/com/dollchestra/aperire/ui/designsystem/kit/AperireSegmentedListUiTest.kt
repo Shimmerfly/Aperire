@@ -9,11 +9,15 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
@@ -91,5 +95,46 @@ class AperireSegmentedListUiTest {
         composeRule.onNodeWithText("Static row").assertIsDisplayed()
         composeRule.onNodeWithText("Static subtitle").assertIsDisplayed()
         composeRule.onNodeWithText("Custom surface slot").assertIsDisplayed()
+    }
+
+    @Test
+    fun segmentedGroupExpandableItemsTogglesVisibilityWithHeader() {
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            AperireTheme {
+                SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "header") {
+                        ExpressiveSegmentedListItem(
+                            onClick = { expanded = !expanded },
+                            trailingContent = { SegmentedExpandChevron(expanded = expanded) },
+                            content = { Text("Expand Header") },
+                        )
+                    }
+                    expandableItems(expanded = expanded) {
+                        item(key = "detail_1") {
+                            ExpressiveSegmentedListItem(content = { Text("Detail Row 1") })
+                        }
+                        item(key = "detail_2") {
+                            ExpressiveSegmentedListItem(content = { Text("Detail Row 2") })
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Expand Header").assertIsDisplayed()
+        composeRule.onNodeWithText("Detail Row 1").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Expand Header").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Detail Row 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Detail Row 2").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Expand Header").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Expand Header").assertIsDisplayed()
+        composeRule.onNodeWithText("Detail Row 1").assertDoesNotExist()
     }
 }
