@@ -156,6 +156,7 @@ class ReaderViewModelTest {
         watchdogTimeoutMs: Long = 80L,
         sessionGraceMs: Long = 80L,
         minSessionDurationMs: Long = 10_000L,
+        sessionIdleTimeoutMs: Long = ReaderViewModel.SESSION_IDLE_TIMEOUT_MS,
         clockMillis: () -> Long = System::currentTimeMillis,
         ensureBook: suspend (Long) -> Book? = bookLibraryService::ensureFreshBook,
         waitForTerminalOrReady: Boolean = true
@@ -175,6 +176,7 @@ class ReaderViewModelTest {
             navigationWatchdogTimeoutMs = watchdogTimeoutMs,
             sessionPauseGraceMs = sessionGraceMs,
             minSessionDurationMs = minSessionDurationMs,
+            sessionIdleTimeoutMs = sessionIdleTimeoutMs,
             clockMillis = clockMillis,
             ensureBook = ensureBook
         )
@@ -521,6 +523,107 @@ class ReaderViewModelTest {
     fun testWatchdogTimeoutConstantIsFiveSeconds() {
         assertEquals(5000L, ReaderViewModel.NAVIGATION_WATCHDOG_TIMEOUT_MS)
         assertEquals(500L, ReaderViewModel.SESSION_PAUSE_GRACE_MS)
+        assertEquals(15L * 60_000L, ReaderViewModel.SESSION_IDLE_TIMEOUT_MS)
+    }
+
+    @Test
+    fun testReadingSessionIdleTimeoutAutoSettlesAtLastActivityAndResumesOnNextProgress() {
+        val bookId = seedBookWithChapters()
+        var nowMs = 1_000_000L
+        val (vm, store, bgJob) = createViewModel(
+            bookId = bookId,
+            initialChapterIndex = 1,
+            sessionGraceMs = 80L,
+            minSessionDurationMs = 10_000L,
+            sessionIdleTimeoutMs = 80L,
+            clockMillis = { nowMs }
+        )
+
+        vm.resumeReadingSession()
+        nowMs += 20_000L
+        vm.updateProgress(chapterIndex = 1, charOffset = 200, chapterProgress = 0.4f, immediate = false)
+
+        // 模拟用户睡着忘关屏 3 小时后空闲看门狗触发：仅记录到最后有效翻页时刻
+        nowMs += 3L * 60L * 60_000L
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        drainMainUntil {
+            runBlocking(Dispatchers.IO) { database.readingHistoryDao().getAllHistories().size == 1 }
+        }
+        val firstBatch = runBlocking(Dispatchers.IO) { database.readingHistoryDao().getAllHistories() }
+        assertEquals(1_000_000L, firstBatch[0].startedAt)
+        assertEquals(1_020_000L, firstBatch[0].endedAt)
+
+        // 醒来继续翻页：自动开启新会话，不再叠加空白时段
+        nowMs += 60L * 60_000L
+        val secondStart = nowMs
+        vm.updateProgress(chapterIndex = 1, charOffset = 350, chapterProgress = 0.7f, immediate = false)
+        nowMs += 15_000L
+        vm.updateProgress(chapterIndex = 1, charOffset = 420, chapterProgress = 0.85f, immediate = false)
+        store.clear()
+        runBlocking { bgJob.join() }
+
+        val allHistories = runBlocking(Dispatchers.IO) { database.readingHistoryDao().getAllHistories() }
+        assertEquals(2, allHistories.size)
+        assertEquals(secondStart, allHistories[1].startedAt)
+        assertEquals(secondStart + 15_000L, allHistories[1].endedAt)
+    }
+
+    @Test
+    fun testReadingSessionAutoTurnExemptsFromIdleSettlement() {
+        val bookId = seedBookWithChapters()
+        var nowMs = 5_000_000L
+        val (vm, store, bgJob) = createViewModel(
+            bookId = bookId,
+            initialChapterIndex = 1,
+            sessionGraceMs = 80L,
+            minSessionDurationMs = 10_000L,
+            sessionIdleTimeoutMs = 80L,
+            clockMillis = { nowMs }
+        )
+
+        vm.resumeReadingSession()
+        vm.setAutoTurnRunning(true)
+        nowMs += 25_000L
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+
+        val duringAutoTurn = runBlocking(Dispatchers.IO) { database.readingHistoryDao().getAllHistories() }
+        assertTrue(duringAutoTurn.isEmpty())
+
+        store.clear()
+        runBlocking { bgJob.join() }
+
+        val settled = runBlocking(Dispatchers.IO) { database.readingHistoryDao().getAllHistories() }
+        assertEquals(1, settled.size)
+        assertEquals(5_000_000L, settled[0].startedAt)
+        assertEquals(5_025_000L, settled[0].endedAt)
+    }
+
+    @Test
+    fun testReadingSessionClearClampsDozeIdleGapToLastActivity() {
+        val bookId = seedBookWithChapters()
+        var nowMs = 8_000_000L
+        val (vm, store, bgJob) = createViewModel(
+            bookId = bookId,
+            initialChapterIndex = 1,
+            sessionGraceMs = 80L,
+            minSessionDurationMs = 10_000L,
+            sessionIdleTimeoutMs = 15L * 60_000L,
+            clockMillis = { nowMs }
+        )
+
+        vm.resumeReadingSession()
+        nowMs += 25_000L
+        vm.updateProgress(chapterIndex = 1, charOffset = 180, chapterProgress = 0.35f, immediate = false)
+
+        // 模拟 Doze 冻结协程计时器 6 小时后直接关闭页面：同步回退到 lastActivityAt
+        nowMs += 6L * 60L * 60_000L
+        store.clear()
+        runBlocking { bgJob.join() }
+
+        val settled = runBlocking(Dispatchers.IO) { database.readingHistoryDao().getAllHistories() }
+        assertEquals(1, settled.size)
+        assertEquals(8_000_000L, settled[0].startedAt)
+        assertEquals(8_025_000L, settled[0].endedAt)
     }
 
     @Test
