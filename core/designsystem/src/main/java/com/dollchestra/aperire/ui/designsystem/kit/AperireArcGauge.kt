@@ -3,8 +3,9 @@ package com.dollchestra.aperire.ui.designsystem.kit
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,6 +17,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -28,10 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -50,15 +54,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+
+// region 1. 公开契约与主组件
 
 object AperireArcGaugeDefaults {
     val Diameter: Dp = 152.dp
@@ -72,25 +81,65 @@ object AperireArcGaugeDefaults {
     const val InnerHitRadiusFactor: Float = 1.3f
     const val DotSweepDeg: Float = 0.1f
 
-    internal const val EmptyTrackFadeOutFraction: Float = 0.55f
     internal const val MinVisibleAlpha: Float = 0.001f
-    internal const val CenterExitFadeMs: Int = 90
-    internal const val CenterExitMotionMs: Int = 120
-    internal const val CenterEnterFadeDelayMs: Int = 55
-    internal const val CenterEnterFadeMs: Int = 180
-    internal const val CenterEnterSlideRatio: Float = 0.11f
-    internal const val CenterExitSlideRatio: Float = 0.09f
+    internal const val FocusedStrokeBoostRatio: Float = 0.16f
+    internal const val DimmedStrokeShrinkRatio: Float = 0.10f
+    internal const val PressedStrokeShrinkRatio: Float = 0.09f
+    internal const val FocusedRadialLiftRatio: Float = 0.08f
+    internal const val PressedRadialDropRatio: Float = 0.05f
+    internal const val RevealInitialStrokeScale: Float = 0.76f
+    internal const val TransitionEdgeStrokeScale: Float = 0.68f
+    internal const val CenterPressedScale: Float = 0.93f
+
+    internal const val CenterExitFadeMs: Int = 105
+    internal const val CenterExitMotionMs: Int = 130
+    internal const val CenterEnterFadeMs: Int = 190
+    internal const val CenterEnterSlideRatio: Float = 0.12f
+    internal const val CenterExitSlideRatio: Float = 0.10f
     internal const val CenterEnterInitialScale: Float = 0.90f
     internal const val CenterExitTargetScale: Float = 0.92f
-    internal val RevealAnimationSpec = spring(
+
+    private const val RevealDurationMs: Int = 680
+    private const val RetractDurationMs: Int = 340
+    private val RevealEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+    internal val RevealAnimationSpec = tween<Float>(
+        durationMillis = RevealDurationMs,
+        easing = RevealEasing,
+    )
+    internal val RetractAnimationSpec = tween<Float>(
+        durationMillis = RetractDurationMs,
+        easing = MotionTokens.M3AccelerateEasing,
+    )
+    internal val MorphAnimationSpec = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 260f,
+        stiffness = 380f,
         visibilityThreshold = 0.001f,
     )
-    internal val SweepUpdateAnimationSpec = spring(
+    internal val FocusAnimationSpec = spring(
+        dampingRatio = 0.64f,
+        stiffness = 460f,
+        visibilityThreshold = 0.001f,
+    )
+    internal val PressDownAnimationSpec = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = 0.25f,
+        stiffness = 950f,
+        visibilityThreshold = 0.002f,
+    )
+    internal val PressReleaseAnimationSpec = spring(
+        dampingRatio = 0.56f,
+        stiffness = 520f,
+        visibilityThreshold = 0.002f,
+    )
+    internal val CenterEnterSlideSpec = spring(
+        dampingRatio = 0.84f,
+        stiffness = 480f,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    )
+    internal val CenterEnterScaleSpec = spring(
+        dampingRatio = 0.78f,
+        stiffness = 480f,
+        visibilityThreshold = 0.001f,
     )
 
     fun startAngleDeg(totalSweepDeg: Float = TotalSweepDeg): Float =
@@ -102,7 +151,6 @@ data class ArcGaugeSlice(
     val key: String,
     val fraction: Float,
     val color: Color,
-    val alpha: Float = 1f,
 )
 
 @Composable
@@ -110,6 +158,7 @@ fun <T> AperireArcGauge(
     slices: List<ArcGaugeSlice>,
     centerState: T,
     modifier: Modifier = Modifier,
+    focusedSliceKey: String? = null,
     diameter: Dp = AperireArcGaugeDefaults.Diameter,
     strokeWidth: Dp = AperireArcGaugeDefaults.StrokeWidth,
     gapWidth: Dp = AperireArcGaugeDefaults.GapWidth,
@@ -125,13 +174,14 @@ fun <T> AperireArcGauge(
     val density = LocalDensity.current
     val haptics = AperireHaptics.current
     val isInspection = LocalInspectionMode.current
+    val scope = rememberCoroutineScope()
 
     val targetSweeps = remember(slices, diameter, strokeWidth, gapWidth, totalSweepDeg, density) {
         val diameterPx = with(density) { diameter.toPx() }
         val strokePx = with(density) { strokeWidth.toPx() }
         val gapPx = with(density) { gapWidth.toPx() }
         val (capAngleDeg, gapAngleDeg) = computeArcAngularMetrics(
-            sizePx = diameterPx,
+            sizePx = effectiveArcDiameter(diameterPx, strokePx),
             strokePx = strokePx,
             gapPx = gapPx,
         )
@@ -146,53 +196,40 @@ fun <T> AperireArcGauge(
         targetSweeps.any { it > AperireArcGaugeDefaults.MinVisibleSweepDeg }
     }
 
-    val revealAnim = remember { Animatable(if (isInspection && hasData) 1f else 0f) }
-    LaunchedEffect(hasData) {
-        if (hasData) {
-            revealAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = AperireArcGaugeDefaults.RevealAnimationSpec,
-            )
-        } else {
-            revealAnim.snapTo(0f)
-        }
+    val animator = remember {
+        ArcGaugeAnimator(
+            initialSlices = slices,
+            initialSweeps = targetSweeps,
+            initialFocusedKey = focusedSliceKey,
+            initialReveal = if (isInspection && hasData) 1f else 0f,
+            initialHasData = hasData,
+        )
     }
 
-    // 空态切有效态时重置组合键，使扇区角度直接就位并由单源 revealAnim 独占驱动进场扫过；
-    // 有效态内比例变更则由无过冲弹簧平滑重分配，总角度恒等于 totalSweepDeg。
-    val animatedSweepStates: List<State<Float>> = key(hasData) {
-        if (hasData) {
-            slices.mapIndexed { index, slice ->
-                key(slice.key) {
-                    animateFloatAsState(
-                        targetValue = targetSweeps[index],
-                        animationSpec = AperireArcGaugeDefaults.SweepUpdateAnimationSpec,
-                        label = "arc_gauge_sweep_${slice.key}",
-                    )
-                }
-            }
-        } else {
-            emptyList()
-        }
+    LaunchedEffect(slices, targetSweeps, hasData) {
+        animator.animateGeometry(
+            slices = slices,
+            targetSweeps = targetSweeps,
+            focusedKey = focusedSliceKey,
+            hasData = hasData,
+        )
     }
-    val animatedAlphaStates: List<State<Float>> = slices.map { slice ->
-        key(slice.key) {
-            animateFloatAsState(
-                targetValue = slice.alpha.coerceIn(0f, 1f),
-                animationSpec = MotionTokens.SmoothPlacementFloat,
-                label = "arc_gauge_alpha_${slice.key}",
-            )
-        }
+    LaunchedEffect(focusedSliceKey) {
+        animator.animateFocus(focusedSliceKey)
     }
 
-    val currentSlices by rememberUpdatedState(slices)
-    val currentSweepStates by rememberUpdatedState(animatedSweepStates)
-    val currentAlphaStates by rememberUpdatedState(animatedAlphaStates)
-    val currentOnSliceClick by rememberUpdatedState(onSliceClick)
-    val currentOnCenterClick by rememberUpdatedState(onCenterClick)
-    val currentCenterClickEnabled by rememberUpdatedState(centerClickEnabled)
+    val centerInteractionSource = remember { MutableInteractionSource() }
+    val centerPressScale = rememberCenterPressScale(centerInteractionSource)
+
     val currentEmptyTrackColor by rememberUpdatedState(emptyTrackColor)
-    val currentHaptics by rememberUpdatedState(haptics)
+    val callbacks by rememberUpdatedState(
+        ArcGaugeCallbacks(
+            onSliceClick = onSliceClick,
+            onCenterClick = onCenterClick,
+            centerClickEnabled = centerClickEnabled,
+            haptics = haptics,
+        ),
+    )
 
     val startAngleDeg = AperireArcGaugeDefaults.startAngleDeg(totalSweepDeg)
     val innerDiameter = (diameter - strokeWidth * 2 - AperireArcGaugeDefaults.CenterContentInset)
@@ -208,65 +245,53 @@ fun <T> AperireArcGauge(
                 .fillMaxSize()
                 .pointerInput(density, strokeWidth, totalSweepDeg) {
                     val strokePx = with(density) { strokeWidth.toPx() }
-                    detectTapGestures { offset ->
-                        val slicesSnapshot = currentSlices
-                        val sweepsSnapshot = currentSweepStates
-                        val hitCount = minOf(slicesSnapshot.size, sweepsSnapshot.size)
-                        when (
-                            val hit = resolveArcGaugeHit(
+                    detectTapGestures(
+                        onPress = { offset ->
+                            val hit = animator.resolveLiveHit(
                                 offset = offset,
                                 canvasSize = size,
                                 strokePx = strokePx,
                                 startAngleDeg = startAngleDeg,
                                 totalSweepDeg = totalSweepDeg,
-                                count = hitCount,
-                                sweepAt = { sweepsSnapshot[it].value },
                             )
-                        ) {
-                            ArcGaugeHit.Center -> {
-                                if (currentCenterClickEnabled && currentOnCenterClick != null) {
-                                    currentHaptics.click()
-                                    currentOnCenterClick?.invoke()
+                            val pressedKey = (hit as? ArcGaugeHit.Slice)
+                                ?.takeIf { callbacks.onSliceClick != null }
+                                ?.let { animator.activeKeyAt(it.index) }
+                            if (pressedKey != null) {
+                                scope.launch { animator.pressSlice(pressedKey) }
+                            }
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                if (pressedKey != null) {
+                                    scope.launch { animator.releaseSlice() }
                                 }
                             }
-                            is ArcGaugeHit.Slice -> {
-                                val callback = currentOnSliceClick
-                                if (callback != null) {
-                                    currentHaptics.click()
-                                    callback(slicesSnapshot[hit.index].key)
-                                }
-                            }
-                            null -> Unit
-                        }
-                    }
+                        },
+                        onTap = { offset ->
+                            val hit = animator.resolveLiveHit(
+                                offset = offset,
+                                canvasSize = size,
+                                strokePx = strokePx,
+                                startAngleDeg = startAngleDeg,
+                                totalSweepDeg = totalSweepDeg,
+                            )
+                            dispatchArcGaugeTap(hit, animator, callbacks)
+                        },
+                    )
                 }
                 .drawWithCache {
-                    val sizePx = size.minDimension
-                    val strokePx = strokeWidth.toPx()
-                    val gapPx = gapWidth.toPx()
-                    val (capAngleDeg, gapAngleDeg) = computeArcAngularMetrics(
-                        sizePx = sizePx,
-                        strokePx = strokePx,
-                        gapPx = gapPx,
+                    val geometry = ArcGaugeGeometry.from(
+                        sizePx = size.minDimension,
+                        strokePx = strokeWidth.toPx(),
+                        gapPx = gapWidth.toPx(),
+                        startAngleDeg = startAngleDeg,
+                        totalSweepDeg = totalSweepDeg,
                     )
-                    val boundaryHalfInset = capAngleDeg + gapAngleDeg / 2f
-                    val arcTopLeft = Offset(strokePx / 2f, strokePx / 2f)
-                    val arcSize = Size(sizePx - strokePx, sizePx - strokePx)
-                    val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-
                     onDrawBehind {
-                        drawArcGaugeSlices(
-                            slices = currentSlices,
-                            sweepStates = currentSweepStates,
-                            alphaStates = currentAlphaStates,
-                            revealProgress = revealAnim.value.coerceIn(0f, 1f),
-                            startAngleDeg = startAngleDeg,
-                            totalSweepDeg = totalSweepDeg,
-                            capAngleDeg = capAngleDeg,
-                            boundaryHalfInset = boundaryHalfInset,
-                            arcTopLeft = arcTopLeft,
-                            arcSize = arcSize,
-                            arcStroke = arcStroke,
+                        drawArcGauge(
+                            animator = animator,
+                            geometry = geometry,
                             emptyTrackColor = currentEmptyTrackColor,
                         )
                     }
@@ -277,10 +302,15 @@ fun <T> AperireArcGauge(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(innerDiameter)
+                .graphicsLayer {
+                    val scale = centerPressScale.value
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .clip(CircleShape)
                 .clickable(
                     enabled = canClickCenter,
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = centerInteractionSource,
                     indication = null,
                     onClick = {
                         haptics.click()
@@ -303,8 +333,6 @@ fun <T> AperireArcGauge(
                 label = "arc_gauge_center_content",
                 contentKey = centerContentKey,
             ) { state ->
-                // 固定铺满内圆并居中，使新旧内容无论文本宽度如何变化始终锁死在同一几何中心，
-                // 避免默认 TopStart 对齐与容器宽窄跳变导致横向抖动。
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
@@ -316,18 +344,66 @@ fun <T> AperireArcGauge(
     }
 }
 
+private fun dispatchArcGaugeTap(
+    hit: ArcGaugeHit?,
+    animator: ArcGaugeAnimator,
+    callbacks: ArcGaugeCallbacks,
+) {
+    when (hit) {
+        ArcGaugeHit.Center -> {
+            val centerCallback = callbacks.onCenterClick
+            if (callbacks.centerClickEnabled && centerCallback != null) {
+                callbacks.haptics.click()
+                centerCallback()
+            }
+        }
+        is ArcGaugeHit.Slice -> {
+            val key = animator.activeKeyAt(hit.index)
+            val sliceCallback = callbacks.onSliceClick
+            if (key != null && sliceCallback != null) {
+                callbacks.haptics.click()
+                sliceCallback(key)
+            }
+        }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun rememberCenterPressScale(interactionSource: MutableInteractionSource): Animatable<Float, *> {
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> launch {
+                    scale.animateTo(
+                        targetValue = AperireArcGaugeDefaults.CenterPressedScale,
+                        animationSpec = AperireArcGaugeDefaults.PressDownAnimationSpec,
+                    )
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> launch {
+                    scale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = AperireArcGaugeDefaults.PressReleaseAnimationSpec,
+                    )
+                }
+            }
+        }
+    }
+    return scale
+}
+
 private fun arcGaugeCenterTransition(direction: Int): ContentTransform = ContentTransform(
     targetContentEnter = fadeIn(
         animationSpec = tween(
             durationMillis = AperireArcGaugeDefaults.CenterEnterFadeMs,
-            delayMillis = AperireArcGaugeDefaults.CenterEnterFadeDelayMs,
             easing = MotionTokens.M3DecelerateEasing,
         ),
     ) + slideInVertically(
-        animationSpec = MotionTokens.SmoothPlacementIntOffset,
+        animationSpec = AperireArcGaugeDefaults.CenterEnterSlideSpec,
         initialOffsetY = { (it * AperireArcGaugeDefaults.CenterEnterSlideRatio * direction).roundToInt() },
     ) + scaleIn(
-        animationSpec = MotionTokens.SmoothPlacementFloat,
+        animationSpec = AperireArcGaugeDefaults.CenterEnterScaleSpec,
         initialScale = AperireArcGaugeDefaults.CenterEnterInitialScale,
     ),
     initialContentExit = fadeOut(
@@ -351,6 +427,443 @@ private fun arcGaugeCenterTransition(direction: Int): ContentTransform = Content
     targetContentZIndex = 1f,
     sizeTransform = null,
 )
+
+// endregion
+
+// region 2. 单源动画状态机与几何缓存
+
+private class ArcGaugeCallbacks(
+    val onSliceClick: ((String) -> Unit)?,
+    val onCenterClick: (() -> Unit)?,
+    val centerClickEnabled: Boolean,
+    val haptics: AperireHaptics,
+)
+
+internal data class ArcSliceTrack(
+    val key: String,
+    val fromSweep: Float,
+    val toSweep: Float,
+    val fromColor: Color,
+    val toColor: Color,
+    val fromEmphasis: Float,
+    val toEmphasis: Float,
+    val isActive: Boolean,
+) {
+    fun sweepAt(morphT: Float): Float = lerpFloat(fromSweep, toSweep, morphT).coerceAtLeast(0f)
+
+    fun colorAt(morphT: Float): Color = if (fromColor == toColor) {
+        toColor
+    } else {
+        lerpColor(fromColor, toColor, morphT.coerceIn(0f, 1f))
+    }
+
+    fun emphasisAt(focusT: Float): Float = lerpFloat(fromEmphasis, toEmphasis, focusT)
+}
+
+@Stable
+private class ArcGaugeAnimator(
+    initialSlices: List<ArcGaugeSlice>,
+    initialSweeps: List<Float>,
+    initialFocusedKey: String?,
+    initialReveal: Float,
+    initialHasData: Boolean,
+) {
+    val revealAnim = Animatable(initialReveal)
+    val morphAnim = Animatable(1f)
+    val focusAnim = Animatable(1f)
+    val slicePressAnim = Animatable(0f)
+
+    var pressedSliceKey: String? = null
+        private set
+
+    var tracks: List<ArcSliceTrack> = buildStaticTracks(initialSlices, initialSweeps, initialFocusedKey)
+        private set
+
+    private var hasCommittedFirstGeometry: Boolean = false
+    private var lastHasData: Boolean = initialHasData
+
+    suspend fun animateGeometry(
+        slices: List<ArcGaugeSlice>,
+        targetSweeps: List<Float>,
+        focusedKey: String?,
+        hasData: Boolean,
+    ) {
+        if (!hasCommittedFirstGeometry) {
+            hasCommittedFirstGeometry = true
+            lastHasData = hasData
+            tracks = buildStaticTracks(slices, targetSweeps, focusedKey)
+            if (hasData) {
+                revealAnim.animateTo(1f, AperireArcGaugeDefaults.RevealAnimationSpec)
+            } else {
+                revealAnim.snapTo(0f)
+            }
+            return
+        }
+
+        val wasHasData = lastHasData
+        lastHasData = hasData
+
+        when {
+            !wasHasData && hasData -> {
+                tracks = buildStaticTracks(slices, targetSweeps, focusedKey)
+                morphAnim.snapTo(1f)
+                focusAnim.snapTo(1f)
+                revealAnim.animateTo(1f, AperireArcGaugeDefaults.RevealAnimationSpec)
+            }
+            wasHasData && !hasData -> {
+                revealAnim.animateTo(0f, AperireArcGaugeDefaults.RetractAnimationSpec)
+                tracks = emptyList()
+                morphAnim.snapTo(1f)
+            }
+            hasData -> {
+                val morphT = morphAnim.value
+                val focusT = focusAnim.value
+                val merged = mergeArcSliceTracks(
+                    currentTracks = tracks,
+                    newSlices = slices,
+                    targetSweeps = targetSweeps,
+                    focusedKey = focusedKey,
+                    morphT = morphT,
+                    focusT = focusT,
+                )
+                val needsMorph = merged.any {
+                    !it.isActive ||
+                        abs(it.fromSweep - it.toSweep) > AperireArcGaugeDefaults.MinVisibleSweepDeg / 10f ||
+                        it.fromColor != it.toColor
+                }
+                if (needsMorph) {
+                    tracks = merged
+                    morphAnim.snapTo(0f)
+                    morphAnim.animateTo(1f, AperireArcGaugeDefaults.MorphAnimationSpec)
+                    tracks = tracks.filter { it.isActive }
+                } else {
+                    tracks = merged
+                }
+            }
+        }
+    }
+
+    suspend fun animateFocus(focusedKey: String?) {
+        if (tracks.isEmpty()) return
+        val focusT = focusAnim.value
+        var changed = false
+        val updated = tracks.map { track ->
+            val currentEmphasis = track.emphasisAt(focusT)
+            val targetEmphasis = resolveEmphasis(track.key, focusedKey)
+            if (abs(currentEmphasis - targetEmphasis) > AperireArcGaugeDefaults.MinVisibleAlpha) {
+                changed = true
+            }
+            track.copy(fromEmphasis = currentEmphasis, toEmphasis = targetEmphasis)
+        }
+        if (!changed) return
+        tracks = updated
+        focusAnim.snapTo(0f)
+        focusAnim.animateTo(1f, AperireArcGaugeDefaults.FocusAnimationSpec)
+    }
+
+    suspend fun pressSlice(key: String) {
+        pressedSliceKey = key
+        slicePressAnim.animateTo(1f, AperireArcGaugeDefaults.PressDownAnimationSpec)
+    }
+
+    suspend fun releaseSlice() {
+        slicePressAnim.animateTo(0f, AperireArcGaugeDefaults.PressReleaseAnimationSpec)
+        if (slicePressAnim.value <= AperireArcGaugeDefaults.MinVisibleAlpha) {
+            pressedSliceKey = null
+        }
+    }
+
+    fun resolveLiveHit(
+        offset: Offset,
+        canvasSize: IntSize,
+        strokePx: Float,
+        startAngleDeg: Float,
+        totalSweepDeg: Float,
+    ): ArcGaugeHit? {
+        val current = tracks
+        val morphT = morphAnim.value
+        return resolveArcGaugeHit(
+            offset = offset,
+            canvasSize = canvasSize,
+            strokePx = strokePx,
+            startAngleDeg = startAngleDeg,
+            totalSweepDeg = totalSweepDeg,
+            count = current.size,
+            sweepAt = { current[it].sweepAt(morphT) },
+        )
+    }
+
+    fun activeKeyAt(index: Int): String? = tracks.getOrNull(index)?.takeIf { it.isActive }?.key
+
+    private fun buildStaticTracks(
+        slices: List<ArcGaugeSlice>,
+        sweeps: List<Float>,
+        focusedKey: String?,
+    ): List<ArcSliceTrack> = slices.mapIndexed { index, slice ->
+        val sweep = sweeps.getOrElse(index) { 0f }
+        val emphasis = resolveEmphasis(slice.key, focusedKey)
+        ArcSliceTrack(
+            key = slice.key,
+            fromSweep = sweep,
+            toSweep = sweep,
+            fromColor = slice.color,
+            toColor = slice.color,
+            fromEmphasis = emphasis,
+            toEmphasis = emphasis,
+            isActive = true,
+        )
+    }
+}
+
+private data class ArcGaugeGeometry(
+    val sizePx: Float,
+    val baseStrokePx: Float,
+    val capAngleDeg: Float,
+    val gapAngleDeg: Float,
+    val boundaryHalfInset: Float,
+    val startAngleDeg: Float,
+    val totalSweepDeg: Float,
+    val baseArcInset: Float,
+    val baseStroke: Stroke,
+) {
+    companion object {
+        fun from(
+            sizePx: Float,
+            strokePx: Float,
+            gapPx: Float,
+            startAngleDeg: Float,
+            totalSweepDeg: Float,
+        ): ArcGaugeGeometry {
+            val focusHeadroom = focusRadialHeadroom(strokePx)
+            val baseArcInset = strokePx / 2f + focusHeadroom
+            val (capAngleDeg, gapAngleDeg) = computeArcAngularMetrics(
+                sizePx = effectiveArcDiameter(sizePx, strokePx),
+                strokePx = strokePx,
+                gapPx = gapPx,
+            )
+            return ArcGaugeGeometry(
+                sizePx = sizePx,
+                baseStrokePx = strokePx,
+                capAngleDeg = capAngleDeg,
+                gapAngleDeg = gapAngleDeg,
+                boundaryHalfInset = capAngleDeg + gapAngleDeg / 2f,
+                startAngleDeg = startAngleDeg,
+                totalSweepDeg = totalSweepDeg,
+                baseArcInset = baseArcInset,
+                baseStroke = Stroke(width = strokePx, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+// endregion
+
+// region 3. 绘制管线
+
+private fun DrawScope.drawArcGauge(
+    animator: ArcGaugeAnimator,
+    geometry: ArcGaugeGeometry,
+    emptyTrackColor: Color,
+) {
+    val tracks = animator.tracks
+    val revealProgress = animator.revealAnim.value.coerceIn(0f, 1f)
+    val morphT = animator.morphAnim.value
+    val focusT = animator.focusAnim.value
+    val pressT = animator.slicePressAnim.value
+    val pressedKey = animator.pressedSliceKey
+
+    var totalSweep = 0f
+    for (i in tracks.indices) {
+        totalSweep += tracks[i].sweepAt(morphT)
+    }
+
+    if (totalSweep <= AperireArcGaugeDefaults.MinVisibleSweepDeg || revealProgress <= 0f) {
+        drawArcTrack(
+            color = emptyTrackColor,
+            startAngle = geometry.startAngleDeg + geometry.capAngleDeg,
+            sweepAngle = (geometry.totalSweepDeg - geometry.capAngleDeg * 2f)
+                .coerceAtLeast(AperireArcGaugeDefaults.DotSweepDeg),
+            inset = geometry.baseArcInset,
+            sizePx = geometry.sizePx,
+            stroke = geometry.baseStroke,
+        )
+        return
+    }
+
+    val scale = if (totalSweep > geometry.totalSweepDeg) geometry.totalSweepDeg / totalSweep else 1f
+    val effectiveTotalSweep = totalSweep * scale
+    val headRelDeg = effectiveTotalSweep * revealProgress
+
+    if (revealProgress < 1f) {
+        drawRetractingEmptyTrack(
+            color = emptyTrackColor,
+            headRelDeg = headRelDeg,
+            geometry = geometry,
+        )
+    }
+
+    var visibleCount = 0
+    var firstVisibleIndex = -1
+    var lastVisibleIndex = -1
+    for (i in tracks.indices) {
+        if (tracks[i].sweepAt(morphT) * scale > AperireArcGaugeDefaults.MinVisibleSweepDeg) {
+            visibleCount++
+            if (firstVisibleIndex < 0) firstVisibleIndex = i
+            lastVisibleIndex = i
+        }
+    }
+
+    var cursorRelDeg = 0f
+    for (i in tracks.indices) {
+        val track = tracks[i]
+        val rawSweep = track.sweepAt(morphT) * scale
+        if (rawSweep > AperireArcGaugeDefaults.MinVisibleSweepDeg) {
+            val startInset = if (visibleCount > 1 && i != firstVisibleIndex) {
+                geometry.boundaryHalfInset
+            } else {
+                geometry.capAngleDeg
+            }
+            val endInset = if (visibleCount > 1 && i != lastVisibleIndex) {
+                geometry.boundaryHalfInset
+            } else {
+                geometry.capAngleDeg
+            }
+            val segment = resolveRevealedSliceSegment(
+                cursorRelDeg = cursorRelDeg,
+                rawSweepDeg = rawSweep,
+                startInsetDeg = startInset,
+                endInsetDeg = endInset,
+                capAngleDeg = geometry.capAngleDeg,
+                headRelDeg = headRelDeg,
+                revealProgress = revealProgress,
+            ) ?: break
+
+            drawSliceTrack(
+                track = track,
+                segment = segment,
+                rawSweep = rawSweep,
+                morphT = morphT,
+                focusT = focusT,
+                revealProgress = revealProgress,
+                pressAmount = if (pressedKey == track.key) pressT else 0f,
+                geometry = geometry,
+            )
+        }
+        cursorRelDeg += rawSweep
+    }
+}
+
+private fun DrawScope.drawSliceTrack(
+    track: ArcSliceTrack,
+    segment: ArcSliceDrawSegment,
+    rawSweep: Float,
+    morphT: Float,
+    focusT: Float,
+    revealProgress: Float,
+    pressAmount: Float,
+    geometry: ArcGaugeGeometry,
+) {
+    val emphasis = track.emphasisAt(focusT)
+    val dimT = (-emphasis).coerceIn(0f, 1f)
+    val focusAlpha = lerpFloat(1f, AperireArcGaugeDefaults.DimmedSliceAlpha, dimT)
+
+    val isEnteringOrExiting = (!track.isActive || track.fromSweep == 0f) && morphT < 1f
+    val edgeT = if (isEnteringOrExiting) {
+        smoothstep((rawSweep / (geometry.capAngleDeg * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f))
+    } else {
+        1f
+    }
+
+    val finalAlpha = (focusAlpha * segment.revealAlpha * edgeT).coerceIn(0f, 1f)
+    if (finalAlpha <= AperireArcGaugeDefaults.MinVisibleAlpha) return
+
+    val emphasisStrokeScale = if (emphasis >= 0f) {
+        1f + emphasis * AperireArcGaugeDefaults.FocusedStrokeBoostRatio
+    } else {
+        1f + emphasis * AperireArcGaugeDefaults.DimmedStrokeShrinkRatio
+    }
+    val revealStrokeScale = if (revealProgress < 1f) {
+        lerpFloat(AperireArcGaugeDefaults.RevealInitialStrokeScale, 1f, segment.revealAlpha)
+    } else {
+        1f
+    }
+    val edgeStrokeScale = if (isEnteringOrExiting) {
+        lerpFloat(AperireArcGaugeDefaults.TransitionEdgeStrokeScale, 1f, edgeT)
+    } else {
+        1f
+    }
+    val pressStrokeScale = 1f - pressAmount * AperireArcGaugeDefaults.PressedStrokeShrinkRatio
+    val totalStrokeScale = (emphasisStrokeScale * revealStrokeScale * edgeStrokeScale * pressStrokeScale)
+        .coerceAtLeast(0.4f)
+
+    val stroke = if (abs(totalStrokeScale - 1f) <= AperireArcGaugeDefaults.MinVisibleAlpha) {
+        geometry.baseStroke
+    } else {
+        Stroke(width = geometry.baseStrokePx * totalStrokeScale, cap = StrokeCap.Round)
+    }
+
+    val radialShiftPx = geometry.baseStrokePx * (
+        emphasis.coerceAtLeast(0f) * AperireArcGaugeDefaults.FocusedRadialLiftRatio -
+            pressAmount * AperireArcGaugeDefaults.PressedRadialDropRatio
+        )
+    val effectiveInset = (geometry.baseArcInset - radialShiftPx)
+        .coerceAtLeast(stroke.width / 2f)
+
+    drawArcTrack(
+        color = track.colorAt(morphT).copy(alpha = finalAlpha),
+        startAngle = geometry.startAngleDeg + segment.relStartDeg,
+        sweepAngle = segment.sweepDeg,
+        inset = effectiveInset,
+        sizePx = geometry.sizePx,
+        stroke = stroke,
+    )
+}
+
+private fun DrawScope.drawRetractingEmptyTrack(
+    color: Color,
+    headRelDeg: Float,
+    geometry: ArcGaugeGeometry,
+) {
+    val segment = resolveRetractingEmptyTrack(
+        headRelDeg = headRelDeg,
+        totalSweepDeg = geometry.totalSweepDeg,
+        capAngleDeg = geometry.capAngleDeg,
+        gapAngleDeg = geometry.gapAngleDeg,
+    ) ?: return
+
+    drawArcTrack(
+        color = color.copy(alpha = color.alpha * segment.revealAlpha),
+        startAngle = geometry.startAngleDeg + segment.relStartDeg,
+        sweepAngle = segment.sweepDeg,
+        inset = geometry.baseArcInset,
+        sizePx = geometry.sizePx,
+        stroke = geometry.baseStroke,
+    )
+}
+
+private fun DrawScope.drawArcTrack(
+    color: Color,
+    startAngle: Float,
+    sweepAngle: Float,
+    inset: Float,
+    sizePx: Float,
+    stroke: Stroke,
+) {
+    val arcSpan = (sizePx - inset * 2f).coerceAtLeast(1f)
+    drawArc(
+        color = color,
+        startAngle = startAngle,
+        sweepAngle = sweepAngle,
+        useCenter = false,
+        topLeft = Offset(inset, inset),
+        size = Size(arcSpan, arcSpan),
+        style = stroke,
+    )
+}
+
+// endregion
+
+// region 4. 几何分配与命中算法
 
 internal sealed interface ArcGaugeHit {
     data object Center : ArcGaugeHit
@@ -379,8 +892,6 @@ internal fun resolveRevealedSliceSegment(
         arcRelStart = cursorRelDeg + startInsetDeg
         arcRelEnd = arcRelStart + availableSweep
     } else {
-        // 当槽位正好等于 startInset + endInset 时，圆点中心严格落在 cursorRel + startInset，
-        // 保证首末段贴齐起止角且相邻段保留完整 gapWidth
         val dotCenter = cursorRelDeg + startInsetDeg + availableSweep / 2f
         arcRelStart = dotCenter - AperireArcGaugeDefaults.DotSweepDeg / 2f
         arcRelEnd = dotCenter + AperireArcGaugeDefaults.DotSweepDeg / 2f
@@ -398,7 +909,7 @@ internal fun resolveRevealedSliceSegment(
     val visibleEnd = minOf(arcRelEnd, headRelDeg)
     val drawSweep = (visibleEnd - arcRelStart).coerceAtLeast(AperireArcGaugeDefaults.DotSweepDeg)
     val fadeSpan = capAngleDeg.coerceAtLeast(AperireArcGaugeDefaults.DotSweepDeg)
-    val revealAlpha = ((headRelDeg - arcRelStart) / fadeSpan).coerceIn(0f, 1f)
+    val revealAlpha = smoothstep(((headRelDeg - arcRelStart) / fadeSpan).coerceIn(0f, 1f))
     return ArcSliceDrawSegment(
         relStartDeg = arcRelStart,
         sweepDeg = drawSweep,
@@ -520,14 +1031,6 @@ private fun sumFreeFractions(
     return sum
 }
 
-private fun sumSweeps(sweepStates: List<State<Float>>, count: Int): Float {
-    var sum = 0f
-    for (i in 0 until count) {
-        sum += sweepStates[i].value.coerceAtLeast(0f)
-    }
-    return sum
-}
-
 internal fun resolveArcGaugeHit(
     offset: Offset,
     canvasSize: IntSize,
@@ -572,129 +1075,130 @@ internal fun resolveArcGaugeHit(
     return null
 }
 
-private fun DrawScope.drawArcGaugeSlices(
-    slices: List<ArcGaugeSlice>,
-    sweepStates: List<State<Float>>,
-    alphaStates: List<State<Float>>,
-    revealProgress: Float,
-    startAngleDeg: Float,
+internal fun resolveRetractingEmptyTrack(
+    headRelDeg: Float,
     totalSweepDeg: Float,
     capAngleDeg: Float,
-    boundaryHalfInset: Float,
-    arcTopLeft: Offset,
-    arcSize: Size,
-    arcStroke: Stroke,
-    emptyTrackColor: Color,
-) {
-    val count = minOf(slices.size, sweepStates.size, alphaStates.size)
-    val totalSweep = if (count > 0) sumSweeps(sweepStates, count) else 0f
-    if (totalSweep <= AperireArcGaugeDefaults.MinVisibleSweepDeg || revealProgress <= 0f) {
-        drawEmptyArcTrack(
-            color = emptyTrackColor,
-            startAngleDeg = startAngleDeg,
-            totalSweepDeg = totalSweepDeg,
-            capAngleDeg = capAngleDeg,
-            arcTopLeft = arcTopLeft,
-            arcSize = arcSize,
-            arcStroke = arcStroke,
-        )
-        return
+    gapAngleDeg: Float,
+): ArcSliceDrawSegment? {
+    val gapOpenT = smoothstep((headRelDeg / (capAngleDeg * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f))
+    val trackStartRel = capAngleDeg + headRelDeg + (capAngleDeg + gapAngleDeg) * gapOpenT
+    val trackEndRel = totalSweepDeg - capAngleDeg
+    val remainingSweep = trackEndRel - trackStartRel
+    if (remainingSweep <= 0f) return null
+
+    val tailFadeSpan = (capAngleDeg * 2f).coerceAtLeast(1f)
+    val tailAlpha = smoothstep((remainingSweep / tailFadeSpan).coerceIn(0f, 1f))
+    if (tailAlpha <= AperireArcGaugeDefaults.MinVisibleAlpha) return null
+
+    return ArcSliceDrawSegment(
+        relStartDeg = trackStartRel,
+        sweepDeg = remainingSweep.coerceAtLeast(AperireArcGaugeDefaults.DotSweepDeg),
+        revealAlpha = tailAlpha,
+    )
+}
+
+internal fun mergeArcSliceTracks(
+    currentTracks: List<ArcSliceTrack>,
+    newSlices: List<ArcGaugeSlice>,
+    targetSweeps: List<Float>,
+    focusedKey: String?,
+    morphT: Float,
+    focusT: Float,
+): List<ArcSliceTrack> {
+    val oldIndexByKey = HashMap<String, Int>(currentTracks.size)
+    currentTracks.forEachIndexed { index, track -> oldIndexByKey[track.key] = index }
+    val newKeySet = HashSet<String>(newSlices.size).apply {
+        newSlices.forEach { add(it.key) }
     }
 
-    if (revealProgress < 1f) {
-        val emptyTrackAlpha = (1f - revealProgress / AperireArcGaugeDefaults.EmptyTrackFadeOutFraction)
-            .coerceIn(0f, 1f)
-        if (emptyTrackAlpha > AperireArcGaugeDefaults.MinVisibleAlpha) {
-            drawEmptyArcTrack(
-                color = emptyTrackColor.copy(alpha = emptyTrackColor.alpha * emptyTrackAlpha),
-                startAngleDeg = startAngleDeg,
-                totalSweepDeg = totalSweepDeg,
-                capAngleDeg = capAngleDeg,
-                arcTopLeft = arcTopLeft,
-                arcSize = arcSize,
-                arcStroke = arcStroke,
+    val result = ArrayList<ArcSliceTrack>(currentTracks.size + newSlices.size)
+    var oldCursor = 0
+
+    fun emitRemovedBefore(limitExclusive: Int) {
+        while (oldCursor < limitExclusive && oldCursor < currentTracks.size) {
+            val old = currentTracks[oldCursor++]
+            if (old.key !in newKeySet) {
+                val liveSweep = old.sweepAt(morphT)
+                if (liveSweep > AperireArcGaugeDefaults.MinVisibleSweepDeg) {
+                    val liveColor = old.colorAt(morphT)
+                    val liveEmphasis = old.emphasisAt(focusT)
+                    result.add(
+                        ArcSliceTrack(
+                            key = old.key,
+                            fromSweep = liveSweep,
+                            toSweep = 0f,
+                            fromColor = liveColor,
+                            toColor = liveColor,
+                            fromEmphasis = liveEmphasis,
+                            toEmphasis = liveEmphasis,
+                            isActive = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    newSlices.forEachIndexed { index, slice ->
+        val oldIndex = oldIndexByKey[slice.key]
+        val targetSweep = targetSweeps.getOrElse(index) { 0f }
+        val targetEmphasis = resolveEmphasis(slice.key, focusedKey)
+        if (oldIndex != null) {
+            emitRemovedBefore(oldIndex)
+            val old = currentTracks[oldIndex]
+            result.add(
+                ArcSliceTrack(
+                    key = slice.key,
+                    fromSweep = old.sweepAt(morphT),
+                    toSweep = targetSweep,
+                    fromColor = old.colorAt(morphT),
+                    toColor = slice.color,
+                    fromEmphasis = old.emphasisAt(focusT),
+                    toEmphasis = targetEmphasis,
+                    isActive = true,
+                ),
+            )
+            if (oldIndex >= oldCursor) oldCursor = oldIndex + 1
+        } else {
+            result.add(
+                ArcSliceTrack(
+                    key = slice.key,
+                    fromSweep = 0f,
+                    toSweep = targetSweep,
+                    fromColor = slice.color,
+                    toColor = slice.color,
+                    fromEmphasis = targetEmphasis,
+                    toEmphasis = targetEmphasis,
+                    isActive = true,
+                ),
             )
         }
     }
-
-    val scale = if (totalSweep > totalSweepDeg) totalSweepDeg / totalSweep else 1f
-    val effectiveTotalSweep = totalSweep * scale
-    val headRelDeg = effectiveTotalSweep * revealProgress
-
-    var visibleCount = 0
-    var firstVisibleIndex = -1
-    var lastVisibleIndex = -1
-    for (i in 0 until count) {
-        val rawSweep = sweepStates[i].value.coerceAtLeast(0f) * scale
-        if (rawSweep > AperireArcGaugeDefaults.MinVisibleSweepDeg) {
-            visibleCount++
-            if (firstVisibleIndex < 0) firstVisibleIndex = i
-            lastVisibleIndex = i
-        }
-    }
-
-    var cursorRelDeg = 0f
-    for (i in 0 until count) {
-        val rawSweep = sweepStates[i].value.coerceAtLeast(0f) * scale
-        if (rawSweep > AperireArcGaugeDefaults.MinVisibleSweepDeg) {
-            val startInset = if (visibleCount > 1 && i != firstVisibleIndex) {
-                boundaryHalfInset
-            } else {
-                capAngleDeg
-            }
-            val endInset = if (visibleCount > 1 && i != lastVisibleIndex) {
-                boundaryHalfInset
-            } else {
-                capAngleDeg
-            }
-            val segment = resolveRevealedSliceSegment(
-                cursorRelDeg = cursorRelDeg,
-                rawSweepDeg = rawSweep,
-                startInsetDeg = startInset,
-                endInsetDeg = endInset,
-                capAngleDeg = capAngleDeg,
-                headRelDeg = headRelDeg,
-                revealProgress = revealProgress,
-            ) ?: break
-
-            val finalAlpha = (alphaStates[i].value * segment.revealAlpha).coerceIn(0f, 1f)
-            if (finalAlpha > AperireArcGaugeDefaults.MinVisibleAlpha) {
-                drawArc(
-                    color = slices[i].color.copy(alpha = finalAlpha),
-                    startAngle = startAngleDeg + segment.relStartDeg,
-                    sweepAngle = segment.sweepDeg,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = arcStroke,
-                )
-            }
-        }
-        cursorRelDeg += rawSweep
-    }
+    emitRemovedBefore(currentTracks.size)
+    return result
 }
 
-private fun DrawScope.drawEmptyArcTrack(
-    color: Color,
-    startAngleDeg: Float,
-    totalSweepDeg: Float,
-    capAngleDeg: Float,
-    arcTopLeft: Offset,
-    arcSize: Size,
-    arcStroke: Stroke,
-) {
-    val emptySweep = (totalSweepDeg - capAngleDeg * 2f)
-        .coerceAtLeast(AperireArcGaugeDefaults.DotSweepDeg)
-    drawArc(
-        color = color,
-        startAngle = startAngleDeg + capAngleDeg,
-        sweepAngle = emptySweep,
-        useCenter = false,
-        topLeft = arcTopLeft,
-        size = arcSize,
-        style = arcStroke,
+private fun focusRadialHeadroom(strokePx: Float): Float = strokePx * (
+    AperireArcGaugeDefaults.FocusedStrokeBoostRatio / 2f +
+        AperireArcGaugeDefaults.FocusedRadialLiftRatio
     )
+
+private fun effectiveArcDiameter(sizePx: Float, strokePx: Float): Float =
+    (sizePx - focusRadialHeadroom(strokePx) * 2f).coerceAtLeast(strokePx + 1f)
+
+private fun resolveEmphasis(key: String, focusedKey: String?): Float = when {
+    focusedKey == null -> 0f
+    key == focusedKey -> 1f
+    else -> -1f
 }
+
+private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction
+
+private fun smoothstep(t: Float): Float = t * t * (3f - 2f * t)
+
+// endregion
 
 @Preview(name = "Aperire Arc Gauge Preview", showBackground = true)
 @Composable

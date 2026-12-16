@@ -42,7 +42,6 @@ import com.dollchestra.aperire.domain.book.formatFileSize
 import com.dollchestra.aperire.domain.system.StorageBreakdown
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGauge
-import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
@@ -151,18 +150,13 @@ fun StorageDonutHero(
         focusedId?.let { id -> items.indexOfFirst { it.id == id } } ?: -1
     }
     val focusedItem = items.getOrNull(focusedIndex)
-    val gaugeSlices = remember(items, totalBytes, focusedId) {
+    val gaugeSlices = remember(items, totalBytes) {
         items.map { item ->
             val fraction = if (totalBytes > 0L) item.bytes.toFloat() / totalBytes else 0f
             ArcGaugeSlice(
                 key = item.id,
                 fraction = fraction,
                 color = item.color,
-                alpha = if (focusedId == null || focusedId == item.id) {
-                    1f
-                } else {
-                    AperireArcGaugeDefaults.DimmedSliceAlpha
-                },
             )
         }
     }
@@ -192,6 +186,7 @@ fun StorageDonutHero(
         AperireArcGauge(
             slices = gaugeSlices,
             centerState = centerState,
+            focusedSliceKey = focusedId,
             diameter = StorageDonutDefaults.ChartDiameter,
             strokeWidth = StorageDonutDefaults.StrokeWidth,
             gapWidth = StorageDonutDefaults.GapWidth,

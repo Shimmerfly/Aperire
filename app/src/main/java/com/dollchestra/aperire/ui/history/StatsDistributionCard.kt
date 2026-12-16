@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +45,6 @@ import com.dollchestra.aperire.domain.stats.StatsDistributionDimension
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGauge
-import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupSwitcher
@@ -188,17 +188,12 @@ private fun StatsDistributionDimensionContent(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                val gaugeSlices = remember(slices, sliceColors, focusedKey) {
+                val gaugeSlices = remember(slices, sliceColors) {
                     slices.mapIndexed { index, slice ->
                         ArcGaugeSlice(
                             key = slice.key,
                             fraction = slice.shareRatio,
                             color = sliceColors[index],
-                            alpha = if (focusedKey == null || focusedKey == slice.key) {
-                                1f
-                            } else {
-                                AperireArcGaugeDefaults.DimmedSliceAlpha
-                            },
                         )
                     }
                 }
@@ -212,6 +207,7 @@ private fun StatsDistributionDimensionContent(
                 AperireArcGauge(
                     slices = gaugeSlices,
                     centerState = centerState,
+                    focusedSliceKey = focusedKey,
                     onSliceClick = toggleFocus,
                     onCenterClick = { focusedKey = null },
                     centerClickEnabled = focusedKey != null,
@@ -378,7 +374,7 @@ private fun DistributionLegendRow(
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val contentAlpha by animateFloatAsState(
+    val contentAlpha = animateFloatAsState(
         targetValue = if (isDimmed) 0.45f else 1f,
         animationSpec = MotionTokens.SmoothPlacementFloat,
         label = "dist_legend_alpha",
@@ -399,20 +395,21 @@ private fun DistributionLegendRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = contentAlpha.value }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Box(
                 modifier = Modifier
                     .size(StatsDistributionDefaults.LegendDotSize)
                     .clip(CircleShape)
-                    .background(dotColor.copy(alpha = contentAlpha)),
+                    .background(dotColor),
             )
 
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurface.copy(alpha = contentAlpha),
+                color = colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -426,12 +423,12 @@ private fun DistributionLegendRow(
                     text = stringResource(R.string.stats_dist_share_percent, percent),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface.copy(alpha = contentAlpha),
+                    color = colorScheme.onSurface,
                 )
                 Text(
                     text = formatReadingDuration(durationMs),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                    color = colorScheme.onSurfaceVariant,
                 )
             }
         }
