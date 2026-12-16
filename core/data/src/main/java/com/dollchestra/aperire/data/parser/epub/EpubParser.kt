@@ -1,11 +1,14 @@
 package com.dollchestra.aperire.data.parser.epub
 
 import com.dollchestra.aperire.data.parser.BookArchive
+import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.ParsedBook
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
+import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import org.jsoup.Jsoup
@@ -109,40 +112,97 @@ object EpubParser {
         return blocks
     }
 
-    fun searchChapter(
+    fun extractSearchBlocks(
         archive: BookArchive,
         chapter: Chapter,
-        query: String,
-        maxMatches: Int
-    ): List<BookSearchMatch> {
-        if (query.isEmpty() || maxMatches <= 0 || chapter.isCover) return emptyList()
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
+    ): List<String> {
+        if (chapter.isCover) return emptyList()
         val rawPaths = chapter.resourcePaths.ifEmpty { listOfNotNull(chapter.primaryResourcePath) }
         if (rawPaths.isEmpty()) return emptyList()
+
+        val blocks = ArrayList<String>()
+        for (path in rawPaths) {
+            val entryName = archive.extractEntryPath(path)
+            if (!archive.hasEntry(entryName)) continue
+            extractBlocksFromHtml(archive.readTextLenient(entryName), blocks)
+        }
+        return convertSearchBlocks(blocks, conversionMode)
+    }
+
+    fun extractSearchBlocksIfCandidate(
+        archive: BookArchive,
+        chapter: Chapter,
+        effectiveQuery: String,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
+    ): List<String>? {
+        if (effectiveQuery.isEmpty() || chapter.isCover) return null
+        val rawPaths = chapter.resourcePaths.ifEmpty { listOfNotNull(chapter.primaryResourcePath) }
+        if (rawPaths.isEmpty()) return null
 
         val entryHtmls = ArrayList<String>(rawPaths.size)
         var anyCandidateHit = false
         for (path in rawPaths) {
             val entryName = archive.extractEntryPath(path)
             if (!archive.hasEntry(entryName)) continue
-            val html = archive.readTextLenient(entryName)
-            entryHtmls.add(html)
-            if (!anyCandidateHit && mayContainQuery(html, query)) {
+            val rawHtml = archive.readTextLenient(entryName)
+            val prefilterHtml = if (conversionMode == ChineseConversionMode.None) {
+                rawHtml
+            } else {
+                ChineseScriptConverter.convertText(rawHtml, conversionMode)
+            }
+            entryHtmls.add(rawHtml)
+            if (!anyCandidateHit && mayContainQuery(prefilterHtml, effectiveQuery, options.matchCase)) {
                 anyCandidateHit = true
             }
         }
-        if (!anyCandidateHit) return emptyList()
+        if (!anyCandidateHit) return null
 
         val blocks = ArrayList<String>()
         for (html in entryHtmls) {
             extractBlocksFromHtml(html, blocks)
         }
+        return convertSearchBlocks(blocks, conversionMode)
+    }
+
+    fun searchChapter(
+        archive: BookArchive,
+        chapter: Chapter,
+        query: String,
+        maxMatches: Int = Int.MAX_VALUE,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
+    ): List<BookSearchMatch> {
+        if (query.isEmpty() || maxMatches <= 0 || chapter.isCover) return emptyList()
+        val effectiveQuery = ChineseScriptConverter.convertText(query, conversionMode)
+        val blocks = extractSearchBlocksIfCandidate(
+            archive = archive,
+            chapter = chapter,
+            effectiveQuery = effectiveQuery,
+            options = options,
+            conversionMode = conversionMode
+        ) ?: return emptyList()
+        val displayTitle = ChineseScriptConverter.convertText(chapter.title, conversionMode)
         return BookSearchSnippetExtractor.findMatchesInBlocks(
             chapterIndex = chapter.index,
-            chapterTitle = chapter.title,
+            chapterTitle = displayTitle,
             blocks = blocks,
-            query = query,
-            maxMatches = maxMatches
+            query = effectiveQuery,
+            maxMatches = maxMatches,
+            options = options
         )
+    }
+
+    private fun convertSearchBlocks(
+        blocks: MutableList<String>,
+        conversionMode: ChineseConversionMode
+    ): List<String> {
+        if (conversionMode == ChineseConversionMode.None || blocks.isEmpty()) return blocks
+        for (i in blocks.indices) {
+            blocks[i] = ChineseScriptConverter.convertText(blocks[i], conversionMode)
+        }
+        return blocks
     }
 
     private fun extractFirstVisibleText(prefix: String, maxLength: Int): String {
@@ -217,14 +277,15 @@ object EpubParser {
         }
     }
 
-    private fun mayContainQuery(html: String, query: String): Boolean {
-        if (html.indexOf(query, ignoreCase = true) >= 0) return true
-        if (query.length <= 1 || html.indexOf(query[0], ignoreCase = true) < 0) return false
-        return containsQueryIgnoringTags(html, query)
+    private fun mayContainQuery(html: String, query: String, matchCase: Boolean): Boolean {
+        val ignoreCase = !matchCase
+        if (html.indexOf(query, ignoreCase = ignoreCase) >= 0) return true
+        if (query.length <= 1 || html.indexOf(query[0], ignoreCase = ignoreCase) < 0) return false
+        return containsQueryIgnoringTags(html, query, ignoreCase)
     }
 
     /** 零分配流式跳过 HTML 标签匹配跨标签词组（如 `<b>foo</b>bar`），避免为全书每章分配去标签整串。 */
-    private fun containsQueryIgnoringTags(html: String, query: String): Boolean {
+    private fun containsQueryIgnoringTags(html: String, query: String, ignoreCase: Boolean): Boolean {
         val len = html.length
         val firstChar = query[0]
         var i = findBodyStartOffset(html)
@@ -235,7 +296,7 @@ object EpubParser {
                 inTag = true
             } else if (inTag) {
                 if (c == '>') inTag = false
-            } else if (c.equals(firstChar, ignoreCase = true) && matchesQueryIgnoringTagsAt(html, i + 1, query)) {
+            } else if (c.equals(firstChar, ignoreCase = ignoreCase) && matchesQueryIgnoringTagsAt(html, i + 1, query, ignoreCase)) {
                 return true
             }
             i++
@@ -250,7 +311,7 @@ object EpubParser {
         return if (gt >= 0) gt + 1 else 0
     }
 
-    private fun matchesQueryIgnoringTagsAt(html: String, startIndex: Int, query: String): Boolean {
+    private fun matchesQueryIgnoringTagsAt(html: String, startIndex: Int, query: String, ignoreCase: Boolean): Boolean {
         val len = html.length
         val qLen = query.length
         var hi = startIndex
@@ -263,7 +324,7 @@ object EpubParser {
             } else if (inTag) {
                 if (hc == '>') inTag = false
             } else {
-                if (!hc.equals(query[qi], ignoreCase = true)) return false
+                if (!hc.equals(query[qi], ignoreCase = ignoreCase)) return false
                 qi++
             }
         }

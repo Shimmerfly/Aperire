@@ -194,6 +194,9 @@ export interface InboundSetSearchHighlightsCommand {
     activeBlockIndex?: number;
     activeOccurrenceInBlock?: number;
     activeOccurrenceInChapter?: number;
+    matchCase?: boolean;
+    wholeWord?: boolean;
+    locateActive?: boolean;
 }
 
 export interface InboundSetTtsHighlightCommand {

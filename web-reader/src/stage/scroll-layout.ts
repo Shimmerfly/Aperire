@@ -589,16 +589,17 @@ export class ScrollLayout extends BaseLayoutEngine {
         this.reportProgress(clamped, maxScroll, blockIndex, this.currentSection);
     }
 
-    ensureRectVisible(rect: DOMRect, blockIndex: number, chapterIndex: number): void {
+    ensureRectVisible(rect: DOMRect, blockIndex: number, chapterIndex: number, instant: boolean = false): void {
         const { maxScroll, viewportWidth, viewportHeight } = this.getMetrics();
         const vertical = isVerticalWriting();
         const currentOffset = this.readLogicalOffset();
         const extent = vertical ? viewportWidth : viewportHeight;
         if (extent <= 0) return;
 
+        const bottomBound = instant ? 0.80 : 0.85;
         const inSafeZone = vertical
             ? (rect.left >= extent * 0.15 && rect.right <= extent * 0.88)
-            : (rect.top >= extent * 0.12 && rect.bottom <= extent * 0.85);
+            : (rect.top >= extent * 0.12 && rect.bottom <= extent * bottomBound);
         if (inSafeZone) return;
 
         const targetOffset = Math.min(
@@ -606,7 +607,15 @@ export class ScrollLayout extends BaseLayoutEngine {
             Math.max(0, this.resolveRectLogicalOffset(rect, currentOffset, viewportWidth) - extent * 0.3)
         );
         this.lastVisibleBlockIndex = blockIndex;
-        this.triggerSmoothScroll(targetOffset);
+        const shouldSnap = instant || Math.abs(targetOffset - currentOffset) > extent * 1.5;
+        if (shouldSnap) {
+            this.stopAutoScroll();
+            this.stopSmoothScroll();
+            this.clearScrollGuide();
+            this.scrollToLogicalOffsetInstant(targetOffset);
+        } else {
+            this.triggerSmoothScroll(targetOffset);
+        }
         this.reportProgress(targetOffset, maxScroll, blockIndex, this.currentSection, chapterIndex);
     }
 

@@ -1,6 +1,8 @@
 package com.dollchestra.aperire.domain.reader
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,6 +17,17 @@ class BookSearchSnippetExtractorTest {
         assertTrue(window.text.startsWith("\u2026"))
         assertTrue(window.text.endsWith("\u2026"))
         assertEquals("Magic", window.text.substring(window.matchStart, window.matchEnd))
+    }
+
+    @Test
+    fun extractWindowSnapsLeadingBoundaryToClauseAndKeepsKeywordCloseToStart() {
+        val source = "前面有一大段铺垫文字用来说明背景，然而，既然是来自学生的提问，作为老师就不能置之不理。于是我开始认真思索。"
+        val start = source.indexOf("老师")
+        val window = BookSearchSnippetExtractor.extractWindow(source, start, "老师".length)
+
+        assertEquals("老师", window.text.substring(window.matchStart, window.matchEnd))
+        assertTrue("Keyword should start early enough to stay within 2 lines", window.matchStart <= 16)
+        assertTrue("Should snap cleanly after clause punctuation", window.text.startsWith("\u2026既然是来自学生的提问"))
     }
 
     @Test
@@ -56,5 +69,58 @@ class BookSearchSnippetExtractorTest {
             maxMatches = 2
         )
         assertEquals(2, limited.size)
+    }
+
+    @Test
+    fun matcherRespectsCaseSensitivityAndWholeWordForLatinAndCjk() {
+        val blocks = listOf(
+            "Cat category cat's 这只cat很可爱 这只category不行",
+            "远处的星光再次闪烁。"
+        )
+
+        val caseSensitive = BookSearchMatcher.countMatchesInBlocks(
+            blocks = blocks,
+            query = "Cat",
+            options = BookSearchOptions(matchCase = true, wholeWord = false)
+        )
+        assertEquals(1, caseSensitive)
+
+        val wholeWordEnglish = BookSearchMatcher.countMatchesInBlocks(
+            blocks = blocks,
+            query = "cat",
+            options = BookSearchOptions(matchCase = false, wholeWord = true)
+        )
+        assertEquals(3, wholeWordEnglish)
+
+        val wholeWordCjk = BookSearchMatcher.countMatchesInBlocks(
+            blocks = blocks,
+            query = "星光",
+            options = BookSearchOptions(matchCase = false, wholeWord = true)
+        )
+        assertEquals(1, wholeWordCjk)
+    }
+
+    @Test
+    fun navigatorComputesPrefixSumsGlobalResolutionAndDefaultExpansion() {
+        val rawGroups = listOf(
+            ChapterSearchGroup(chapterIndex = 10, chapterTitle = "Ch10", matchCount = 120),
+            ChapterSearchGroup(chapterIndex = 2, chapterTitle = "Ch2", matchCount = 50),
+            ChapterSearchGroup(chapterIndex = 6, chapterTitle = "Ch6", matchCount = 80),
+            ChapterSearchGroup(chapterIndex = 20, chapterTitle = "Ch20", matchCount = 40)
+        )
+
+        val (groups, total) = BookSearchNavigator.withPrefixSums(rawGroups)
+        assertEquals(290, total)
+        assertEquals(listOf(2, 6, 10, 20), groups.map { it.chapterIndex })
+        assertEquals(listOf(0, 50, 130, 250), groups.map { it.globalStartIndex })
+
+        val resolved = BookSearchNavigator.resolveLocationForGlobalIndex(groups, 135)
+        assertNotNull(resolved)
+        assertEquals(10, resolved!!.first.chapterIndex)
+        assertEquals(5, resolved.second)
+
+        assertEquals(289, BookSearchNavigator.wrapStepGlobalIndex(0, -1, total))
+        assertEquals(0, BookSearchNavigator.wrapStepGlobalIndex(289, 1, total))
+        assertEquals(2, BookSearchNavigator.findNearestGroupIndex(groups, targetChapterIndex = 9))
     }
 }

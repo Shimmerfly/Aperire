@@ -13,6 +13,7 @@ import com.dollchestra.aperire.data.preferences.GoogleAccountStore
 import com.dollchestra.aperire.data.preferences.LocalBackupSettingsStore
 import com.dollchestra.aperire.data.preferences.OnboardingSettingsStore
 import com.dollchestra.aperire.data.preferences.OneDriveAccountStore
+import com.dollchestra.aperire.data.preferences.ReaderSearchHistoryStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.preferences.S3ConfigStore
 import com.dollchestra.aperire.data.preferences.SyncSettingsStore
@@ -104,6 +105,7 @@ object AppDataRegistry {
             )
         }
         val readingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { ReadingSettingsStore(context) }
+        val readerSearchHistoryStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { ReaderSearchHistoryStore(context) }
         val bookshelfSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { BookshelfSettingsStore(context) }
         val appearanceSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppearanceSettingsStore(context) }
         val appLanguageStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppLanguageStore(context) }
@@ -317,6 +319,8 @@ object AppDataRegistry {
     fun bookLibraryService(context: Context): BookLibraryService = holder(context).bookLibraryService
 
     fun readingSettingsStore(context: Context): ReadingSettingsStore = holder(context).readingSettingsStore
+
+    fun readerSearchHistoryStore(context: Context): ReaderSearchHistoryStore = holder(context).readerSearchHistoryStore
 
     fun bookshelfSettingsStore(context: Context): BookshelfSettingsStore = holder(context).bookshelfSettingsStore
 

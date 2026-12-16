@@ -6,8 +6,10 @@ import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.domain.book.WordCounter
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
+import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import com.dollchestra.aperire.domain.reader.ReaderJson
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -119,24 +121,43 @@ object TxtParser {
         return splitNonBlankLines(rawText)
     }
 
+    fun extractSearchBlocks(
+        channel: FileChannel,
+        charsetName: String,
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
+    ): List<String> {
+        if (chapter.byteLength <= 0L) return emptyList()
+        val rawText = readChannelText(channel, charsetName, chapter.startByteOffset, chapter.byteLength)
+            .removePrefix(UTF8_BOM)
+        val normalized = ChineseScriptConverter.convertText(rawText, conversionMode)
+        return splitNonBlankLines(normalized)
+    }
+
     fun searchChapter(
         channel: FileChannel,
         charsetName: String,
         chapter: Chapter,
         query: String,
-        maxMatches: Int
+        maxMatches: Int = Int.MAX_VALUE,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
     ): List<BookSearchMatch> {
         if (query.isEmpty() || maxMatches <= 0 || chapter.byteLength <= 0L) return emptyList()
+        val effectiveQuery = ChineseScriptConverter.convertText(query, conversionMode)
         val rawText = readChannelText(channel, charsetName, chapter.startByteOffset, chapter.byteLength)
             .removePrefix(UTF8_BOM)
-        if (rawText.indexOf(query, ignoreCase = true) < 0) return emptyList()
+        val normalized = ChineseScriptConverter.convertText(rawText, conversionMode)
+        if (normalized.indexOf(effectiveQuery, ignoreCase = !options.matchCase) < 0) return emptyList()
 
+        val displayTitle = ChineseScriptConverter.convertText(chapter.title, conversionMode)
         return BookSearchSnippetExtractor.findMatchesInBlocks(
             chapterIndex = chapter.index,
-            chapterTitle = chapter.title,
-            blocks = splitNonBlankLines(rawText),
-            query = query,
-            maxMatches = maxMatches
+            chapterTitle = displayTitle,
+            blocks = splitNonBlankLines(normalized),
+            query = effectiveQuery,
+            maxMatches = maxMatches,
+            options = options
         )
     }
 

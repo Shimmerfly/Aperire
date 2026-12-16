@@ -6,6 +6,9 @@ export interface SearchHighlightTarget {
     activeBlockIndex: number;
     activeOccurrenceInBlock: number;
     activeOccurrenceInChapter: number;
+    matchCase?: boolean;
+    wholeWord?: boolean;
+    locateActive?: boolean;
 }
 
 export interface SearchMatchAnchor {
@@ -35,10 +38,20 @@ interface FoundMatch {
     range: Range;
 }
 
+interface SectionHighlightCache {
+    section: HTMLElement;
+    chapterIndex: number;
+    query: string;
+    matchCase: boolean;
+    wholeWord: boolean;
+    matches: FoundMatch[];
+}
+
 const HIGHLIGHT_HIT_NAME = 'mr-search-hit';
 const HIGHLIGHT_ACTIVE_NAME = 'mr-search-active';
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'RT', 'RP']);
 const WHITESPACE_NEEDS_NORM_REGEX = /^\s|\s$|[\r\n\t]|\s{2,}/;
+let cachedSectionHighlights: SectionHighlightCache | null = null;
 
 export function supportsCustomHighlightApi(): boolean {
     return (
@@ -49,10 +62,15 @@ export function supportsCustomHighlightApi(): boolean {
     );
 }
 
-export function clearSearchHighlights(): void {
+function clearHighlightRegistry(): void {
     if (!supportsCustomHighlightApi()) return;
     CSS.highlights.delete(HIGHLIGHT_HIT_NAME);
     CSS.highlights.delete(HIGHLIGHT_ACTIVE_NAME);
+}
+
+export function clearSearchHighlights(): void {
+    cachedSectionHighlights = null;
+    clearHighlightRegistry();
 }
 
 function collectBlockSegments(
@@ -80,17 +98,45 @@ function collectBlockSegments(
     }
 }
 
-function containsAllTokens(lowerHaystack: string, tokens: readonly string[]): boolean {
+function containsAllTokens(haystack: string, tokens: readonly string[]): boolean {
     for (let i = 0; i < tokens.length; i++) {
-        if (lowerHaystack.indexOf(tokens[i]) < 0) return false;
+        if (haystack.indexOf(tokens[i]) < 0) return false;
     }
+    return true;
+}
+
+function isCjkOrIdeographCode(code: number): boolean {
+    return (
+        (code >= 0x3040 && code <= 0x30FF) ||
+        (code >= 0x3400 && code <= 0x4DBF) ||
+        (code >= 0x4E00 && code <= 0x9FFF) ||
+        (code >= 0xAC00 && code <= 0xD7AF) ||
+        (code >= 0xF900 && code <= 0xFAFF) ||
+        (code >= 0xFF66 && code <= 0xFF9F)
+    );
+}
+
+function isWordChar(ch: string): boolean {
+    if (ch === '_') return true;
+    const code = ch.charCodeAt(0);
+    if (code >= 48 && code <= 57) return true;
+    if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) return true;
+    if (isCjkOrIdeographCode(code)) return false;
+    return /[\p{L}\p{N}]/u.test(ch);
+}
+
+function hasWholeWordBoundaries(text: string, start: number, end: number): boolean {
+    if (start < 0 || end <= start || end > text.length) return false;
+    if (isWordChar(text[start]) && start > 0 && isWordChar(text[start - 1])) return false;
+    if (isWordChar(text[end - 1]) && end < text.length && isWordChar(text[end])) return false;
     return true;
 }
 
 export function buildBlockTextModel(
     block: HTMLElement,
     blockSet: Set<HTMLElement>,
-    prefilterTokens?: readonly string[]
+    prefilterTokens?: readonly string[],
+    matchCase: boolean = false
 ): BlockTextModel | null {
     if (typeof document === 'undefined' || typeof document.createRange !== 'function') {
         return null;
@@ -106,8 +152,11 @@ export function buildBlockTextModel(
     }
     if (!rawTotal) return null;
 
-    if (prefilterTokens && prefilterTokens.length > 0 && !containsAllTokens(rawTotal.toLowerCase(), prefilterTokens)) {
-        return null;
+    if (prefilterTokens && prefilterTokens.length > 0) {
+        const prefilterHaystack = matchCase ? rawTotal : rawTotal.toLowerCase();
+        if (!containsAllTokens(prefilterHaystack, prefilterTokens)) {
+            return null;
+        }
     }
 
     if (!WHITESPACE_NEEDS_NORM_REGEX.test(rawTotal)) {
@@ -226,49 +275,77 @@ export function applySearchHighlightsToSection(
     target: SearchHighlightTarget | null | undefined,
     cachedBlocks?: readonly HTMLElement[]
 ): SearchHighlightResult {
-    clearSearchHighlights();
+    clearHighlightRegistry();
 
     if (!section || !target || !supportsCustomHighlightApi()) {
+        cachedSectionHighlights = null;
         return { totalMatches: 0, activeAnchor: null };
     }
     const query = target.query.trim();
-    if (!query) return { totalMatches: 0, activeAnchor: null };
+    if (!query) {
+        cachedSectionHighlights = null;
+        return { totalMatches: 0, activeAnchor: null };
+    }
 
-    const blocks = cachedBlocks && cachedBlocks.length > 0
-        ? cachedBlocks
-        : (typeof section.querySelectorAll === 'function'
-            ? Array.from(section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR))
-            : []);
-    if (blocks.length === 0) return { totalMatches: 0, activeAnchor: null };
+    const matchCase = target.matchCase === true;
+    const wholeWord = target.wholeWord === true;
+    const canReuseCache = cachedSectionHighlights != null &&
+        cachedSectionHighlights.section === section &&
+        cachedSectionHighlights.chapterIndex === chapterIndex &&
+        cachedSectionHighlights.query === query &&
+        cachedSectionHighlights.matchCase === matchCase &&
+        cachedSectionHighlights.wholeWord === wholeWord &&
+        (cachedSectionHighlights.matches.length === 0 ||
+            cachedSectionHighlights.matches[0].range.startContainer?.isConnected !== false);
 
-    const blockSet = new Set(blocks);
-    const lowerQuery = query.toLowerCase();
-    const prefilterTokens = lowerQuery.split(/\s+/).filter(Boolean);
-    const matches: FoundMatch[] = [];
-    let occurrenceInChapter = 0;
-
-    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-        const model = buildBlockTextModel(blocks[blockIndex], blockSet, prefilterTokens);
-        if (!model) continue;
-
-        const lowerText = model.normalized.toLowerCase();
-        let searchFrom = 0;
-        let occurrenceInBlock = 0;
-
-        while (searchFrom <= lowerText.length - lowerQuery.length) {
-            const found = lowerText.indexOf(lowerQuery, searchFrom);
-            if (found < 0) break;
-            const range = model.locateRange(found, found + lowerQuery.length);
-            if (range) {
-                matches.push({
-                    blockIndex,
-                    occurrenceInBlock: occurrenceInBlock++,
-                    occurrenceInChapter: occurrenceInChapter++,
-                    range
-                });
-            }
-            searchFrom = found + lowerQuery.length;
+    let matches: FoundMatch[];
+    if (canReuseCache && cachedSectionHighlights) {
+        matches = cachedSectionHighlights.matches;
+    } else {
+        const blocks = cachedBlocks && cachedBlocks.length > 0
+            ? cachedBlocks
+            : (typeof section.querySelectorAll === 'function'
+                ? Array.from(section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR))
+                : []);
+        if (blocks.length === 0) {
+            cachedSectionHighlights = { section, chapterIndex, query, matchCase, wholeWord, matches: [] };
+            return { totalMatches: 0, activeAnchor: null };
         }
+
+        const blockSet = new Set(blocks);
+        const needle = matchCase ? query : query.toLowerCase();
+        const prefilterTokens = needle.split(/\s+/).filter(Boolean);
+        matches = [];
+        let occurrenceInChapter = 0;
+
+        for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+            const model = buildBlockTextModel(blocks[blockIndex], blockSet, prefilterTokens, matchCase);
+            if (!model) continue;
+
+            const haystack = matchCase ? model.normalized : model.normalized.toLowerCase();
+            let searchFrom = 0;
+            let occurrenceInBlock = 0;
+
+            while (searchFrom <= haystack.length - needle.length) {
+                const found = haystack.indexOf(needle, searchFrom);
+                if (found < 0) break;
+                if (wholeWord && !hasWholeWordBoundaries(model.normalized, found, found + needle.length)) {
+                    searchFrom = found + 1;
+                    continue;
+                }
+                const range = model.locateRange(found, found + needle.length);
+                if (range) {
+                    matches.push({
+                        blockIndex,
+                        occurrenceInBlock: occurrenceInBlock++,
+                        occurrenceInChapter: occurrenceInChapter++,
+                        range
+                    });
+                }
+                searchFrom = found + needle.length;
+            }
+        }
+        cachedSectionHighlights = { section, chapterIndex, query, matchCase, wholeWord, matches };
     }
 
     if (matches.length === 0) return { totalMatches: 0, activeAnchor: null };

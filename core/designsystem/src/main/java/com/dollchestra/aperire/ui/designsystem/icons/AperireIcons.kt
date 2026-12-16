@@ -83,7 +83,6 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadFo
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragHandle
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdit
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolErrorOutline
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandLess
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandMore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExplore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExtension
@@ -134,6 +133,8 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLockOpen
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLogin
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolLogout
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMail
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMatchCase
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMatchWord
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMemory
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMenu
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMenuBook
@@ -303,7 +304,6 @@ object AperireIcons {
     val DragHandle: ImageVector get() = getSymbolDragHandle()
     val Edit: ImageVector get() = getSymbolEdit()
     val ErrorOutline: ImageVector get() = getSymbolErrorOutline()
-    val ExpandLess: ImageVector get() = getSymbolExpandLess()
     val ExpandMore: ImageVector get() = getSymbolExpandMore()
     val Explore: ImageVector get() = getSymbolExplore()
     val Extension: ImageVector get() = getSymbolExtension()
@@ -354,6 +354,8 @@ object AperireIcons {
     val Login: ImageVector get() = getSymbolLogin()
     val Logout: ImageVector get() = getSymbolLogout()
     val Mail: ImageVector get() = getSymbolMail()
+    val MatchCase: ImageVector get() = getSymbolMatchCase()
+    val MatchWord: ImageVector get() = getSymbolMatchWord()
     val Memory: ImageVector get() = getSymbolMemory()
     val Menu: ImageVector get() = getSymbolMenu()
     val MenuBook: ImageVector get() = getSymbolMenuBook()

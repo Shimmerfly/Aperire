@@ -480,17 +480,26 @@
     <!-- 書內全文搜尋 (In-Book Full-Text Search) -->
     <string name="reader_search_placeholder">搜尋書中內容…</string>
     <string name="reader_search_clear">清除</string>
-    <plurals name="reader_search_progress">
-        <item quantity="other">正在搜尋第 %1$d / %2$d 章…</item>
-    </plurals>
+    <string name="reader_search_scope_whole_book">全書</string>
+    <string name="reader_search_scope_current_chapter">目前章節</string>
+    <string name="reader_search_match_case">區分大小寫</string>
+    <string name="reader_search_whole_word">全字拼寫須相符</string>
+    <string name="reader_search_recent_title">最近搜尋</string>
+    <string name="reader_search_clear_history">清除紀錄</string>
+    <string name="reader_search_remove_history_item">移除</string>
+    <string name="reader_search_locate_current">回到目前位置</string>
+    <string name="reader_search_reading_position_divider">目前閱讀位置</string>
+    <string name="reader_search_prev_match">上一筆</string>
+    <string name="reader_search_next_match">下一筆</string>
+    <string name="reader_search_open_results">展開搜尋結果</string>
+    <string name="reader_search_exit">結束搜尋</string>
+    <string name="reader_search_counter_position">%1$d / %2$d</string>
+    <string name="reader_search_cached_progress">已快取 %1$d / %2$d 章</string>
+    <string name="reader_search_try_whole_book">搜尋全書</string>
+    <string name="reader_search_empty_hint">輸入人物、關鍵字或片段，快速檢索全書</string>
+    <string name="reader_search_searching">正在搜尋…</string>
     <plurals name="reader_search_results_count">
-        <item quantity="other">共找到 %1$d 筆結果</item>
-    </plurals>
-    <plurals name="reader_search_active_position">
-        <item quantity="other">第 %1$d / %2$d 筆結果</item>
-    </plurals>
-    <plurals name="reader_search_results_truncated">
-        <item quantity="other">僅顯示前 %1$d 筆結果</item>
+        <item quantity="other">%1$d 筆</item>
     </plurals>
     <string name="reader_search_no_results_title">找不到相符結果</string>
     <string name="reader_search_no_results_desc">請嘗試其他關鍵字</string>
@@ -600,7 +609,4 @@
     <string name="reader_online_error_network_desc">請檢查網路連線後重試</string>
     <string name="reader_online_action_retry">重試</string>
     <string name="reader_online_action_login">前往登入</string>
-    <plurals name="reader_search_cached_only_hint">
-        <item quantity="other">僅搜尋已快取章節（略過 %1$d 章未快取）</item>
-    </plurals>
 </resources>

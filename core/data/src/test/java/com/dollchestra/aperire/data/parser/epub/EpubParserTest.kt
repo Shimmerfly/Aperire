@@ -255,6 +255,61 @@ class EpubParserTest {
             assertTrue(misses.isEmpty())
         }
     }
+
+    @Test
+    fun testSearchChapterSupportsOptionsAndChineseScriptConversion() {
+        val tempZip = File.createTempFile("test_search_options_conv_", ".epub").apply { deleteOnExit() }
+        val html = """
+            <html><body>
+                <p>Cat category cat's 的故事，黑長直的頭髮在風中飄揚。</p>
+            </body></html>
+        """.trimIndent()
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/ch1.xhtml"))
+            zip.write(html.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = com.dollchestra.aperire.domain.book.Chapter(
+                bookId = 1L,
+                index = 0,
+                title = "第一章 頭髮",
+                resourcePath = "OEBPS/ch1.xhtml"
+            )
+            val wholeWord = EpubParser.searchChapter(
+                archive = archive,
+                chapter = chapter,
+                query = "cat",
+                options = com.dollchestra.aperire.domain.reader.BookSearchOptions(wholeWord = true)
+            )
+            assertEquals(2, wholeWord.size)
+
+            val caseSensitive = EpubParser.searchChapter(
+                archive = archive,
+                chapter = chapter,
+                query = "Cat",
+                options = com.dollchestra.aperire.domain.reader.BookSearchOptions(matchCase = true)
+            )
+            assertEquals(1, caseSensitive.size)
+
+            val icuAvailable = com.dollchestra.aperire.data.parser.ChineseScriptConverter.convertText(
+                "頭髮",
+                com.dollchestra.aperire.domain.reader.ChineseConversionMode.ToSimplified
+            ) == "头发"
+            if (icuAvailable) {
+                val simplifiedFromTraditional = EpubParser.searchChapter(
+                    archive = archive,
+                    chapter = chapter,
+                    query = "头发",
+                    conversionMode = com.dollchestra.aperire.domain.reader.ChineseConversionMode.ToSimplified
+                )
+                assertEquals(1, simplifiedFromTraditional.size)
+                assertTrue(simplifiedFromTraditional[0].snippet.contains("头发"))
+                assertTrue(simplifiedFromTraditional[0].chapterTitle.contains("头发"))
+            }
+        }
+    }
 }
 
 

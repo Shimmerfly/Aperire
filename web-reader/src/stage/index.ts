@@ -521,7 +521,14 @@ export class StageManager {
             return;
         }
         const cachedBlocks = this.getActiveLayoutEngine().getCachedBlocks();
-        this.activeSearchAnchor = applySearchHighlightsToSection(currentSection, chapterIdx, target, cachedBlocks).activeAnchor;
+        const anchor = applySearchHighlightsToSection(currentSection, chapterIdx, target, cachedBlocks).activeAnchor;
+        this.activeSearchAnchor = anchor;
+        if (anchor && target.locateActive && this.isStageSettled()) {
+            const rect = anchor.getClientRect();
+            if (rect) {
+                this.getActiveLayoutEngine().ensureRectVisible?.(rect, anchor.blockIndex, chapterIdx, true);
+            }
+        }
     }
 
     setTtsHighlight(target: TtsHighlightTarget): void {

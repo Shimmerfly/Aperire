@@ -1,5 +1,18 @@
 package com.dollchestra.aperire.domain.reader
 
+import kotlin.math.abs
+
+enum class BookSearchScope {
+    WholeBook,
+    CurrentChapter
+}
+
+data class BookSearchOptions(
+    val scope: BookSearchScope = BookSearchScope.WholeBook,
+    val matchCase: Boolean = false,
+    val wholeWord: Boolean = false
+)
+
 data class BookSearchMatch(
     val chapterIndex: Int,
     val chapterTitle: String,
@@ -12,23 +25,232 @@ data class BookSearchMatch(
     val occurrenceIndexInChapter: Int = 0
 )
 
+data class ChapterSearchGroup(
+    val chapterIndex: Int,
+    val chapterTitle: String,
+    val matchCount: Int,
+    val globalStartIndex: Int = 0,
+    val matches: List<BookSearchMatch>? = null,
+    val isLoadingMatches: Boolean = false
+) {
+    val globalEndExclusive: Int
+        get() = globalStartIndex + matchCount
+}
+
 data class BookSearchState(
     val query: String = "",
+    val effectiveQuery: String = "",
+    val options: BookSearchOptions = BookSearchOptions(),
     val isSearching: Boolean = false,
     val searchedChapters: Int = 0,
     val totalChapters: Int = 0,
-    val results: List<BookSearchMatch> = emptyList(),
-    val hasMoreTruncated: Boolean = false,
+    val totalMatchCount: Int = 0,
+    val chapterGroups: List<ChapterSearchGroup> = emptyList(),
     val activeMatch: BookSearchMatch? = null,
-    val skippedUncachedChapters: Int = 0
-)
+    val activeGlobalIndex: Int = -1,
+    val locateRequestEpoch: Long = 0L,
+    val isInspecting: Boolean = false,
+    val skippedUncachedChapters: Int = 0,
+    val cachedChapterCount: Int = 0,
+    val recentQueries: List<String> = emptyList()
+) {
+    val hasQuery: Boolean
+        get() = query.trim().isNotEmpty()
+
+    val hasResults: Boolean
+        get() = totalMatchCount > 0 && chapterGroups.isNotEmpty()
+}
+
+object BookSearchNavigator {
+    const val EAGER_MATERIALIZE_THRESHOLD = 200
+
+    fun withPrefixSums(groups: List<ChapterSearchGroup>): Pair<List<ChapterSearchGroup>, Int> {
+        if (groups.isEmpty()) return emptyList<ChapterSearchGroup>() to 0
+        val sorted = if (isSortedByChapter(groups)) groups else groups.sortedBy { it.chapterIndex }
+        var running = 0
+        val indexed = ArrayList<ChapterSearchGroup>(sorted.size)
+        for (group in sorted) {
+            if (group.matchCount <= 0) continue
+            indexed.add(
+                if (group.globalStartIndex == running) group else group.copy(globalStartIndex = running)
+            )
+            running += group.matchCount
+        }
+        return indexed to running
+    }
+
+    fun findNearestGroupIndex(groups: List<ChapterSearchGroup>, targetChapterIndex: Int): Int {
+        if (groups.isEmpty()) return -1
+        var low = 0
+        var high = groups.lastIndex
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val midChapter = groups[mid].chapterIndex
+            when {
+                midChapter < targetChapterIndex -> low = mid + 1
+                midChapter > targetChapterIndex -> high = mid - 1
+                else -> return mid
+            }
+        }
+        if (low >= groups.size) return groups.lastIndex
+        if (low == 0) return 0
+        val prevDist = abs(targetChapterIndex - groups[low - 1].chapterIndex)
+        val nextDist = abs(groups[low].chapterIndex - targetChapterIndex)
+        return if (nextDist <= prevDist) low else low - 1
+    }
+
+    fun resolveGlobalIndex(groups: List<ChapterSearchGroup>, match: BookSearchMatch): Int {
+        val groupIdx = binarySearchChapter(groups, match.chapterIndex)
+        if (groupIdx < 0) return -1
+        val group = groups[groupIdx]
+        val localIndex = match.occurrenceIndexInChapter.coerceIn(0, (group.matchCount - 1).coerceAtLeast(0))
+        return group.globalStartIndex + localIndex
+    }
+
+    fun resolveLocationForGlobalIndex(
+        groups: List<ChapterSearchGroup>,
+        globalIndex: Int
+    ): Pair<ChapterSearchGroup, Int>? {
+        if (groups.isEmpty() || globalIndex < 0) return null
+        var low = 0
+        var high = groups.lastIndex
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val group = groups[mid]
+            when {
+                globalIndex < group.globalStartIndex -> high = mid - 1
+                globalIndex >= group.globalEndExclusive -> low = mid + 1
+                else -> return group to (globalIndex - group.globalStartIndex)
+            }
+        }
+        return null
+    }
+
+    fun wrapStepGlobalIndex(currentGlobalIndex: Int, delta: Int, totalMatchCount: Int): Int {
+        if (totalMatchCount <= 0) return -1
+        if (currentGlobalIndex !in 0 until totalMatchCount) {
+            return if (delta >= 0) 0 else totalMatchCount - 1
+        }
+        return Math.floorMod(currentGlobalIndex + delta, totalMatchCount)
+    }
+
+    private fun isSortedByChapter(groups: List<ChapterSearchGroup>): Boolean {
+        for (i in 1 until groups.size) {
+            if (groups[i].chapterIndex < groups[i - 1].chapterIndex) return false
+        }
+        return true
+    }
+
+    private fun binarySearchChapter(groups: List<ChapterSearchGroup>, chapterIndex: Int): Int {
+        var low = 0
+        var high = groups.lastIndex
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val current = groups[mid].chapterIndex
+            when {
+                current < chapterIndex -> low = mid + 1
+                current > chapterIndex -> high = mid - 1
+                else -> return mid
+            }
+        }
+        return -1
+    }
+}
+
+/**
+ * 与 WebView 端 `search-highlight.ts` 保持语义一致的全文匹配器。
+ */
+object BookSearchMatcher {
+    fun isWordChar(c: Char): Boolean {
+        if (c == '_') return true
+        if (c.isDigit()) return true
+        if (!c.isLetter()) return false
+        return !isCjkOrIdeograph(c)
+    }
+
+    fun hasWholeWordBoundaries(text: String, matchStart: Int, matchEnd: Int): Boolean {
+        if (matchStart < 0 || matchEnd <= matchStart || matchEnd > text.length) return false
+        val firstNeedsBoundary = isWordChar(text[matchStart])
+        val lastNeedsBoundary = isWordChar(text[matchEnd - 1])
+        if (firstNeedsBoundary && matchStart > 0 && isWordChar(text[matchStart - 1])) {
+            return false
+        }
+        if (lastNeedsBoundary && matchEnd < text.length && isWordChar(text[matchEnd])) {
+            return false
+        }
+        return true
+    }
+
+    fun indexOfMatch(
+        text: String,
+        query: String,
+        startIndex: Int,
+        options: BookSearchOptions
+    ): Int {
+        if (query.isEmpty() || startIndex > text.length - query.length) return -1
+        val ignoreCase = !options.matchCase
+        var cursor = startIndex.coerceAtLeast(0)
+        while (cursor <= text.length - query.length) {
+            val found = text.indexOf(query, startIndex = cursor, ignoreCase = ignoreCase)
+            if (found < 0) return -1
+            if (!options.wholeWord || hasWholeWordBoundaries(text, found, found + query.length)) {
+                return found
+            }
+            cursor = found + 1
+        }
+        return -1
+    }
+
+    fun countMatchesInText(
+        text: String,
+        query: String,
+        options: BookSearchOptions = BookSearchOptions()
+    ): Int {
+        if (query.isEmpty() || text.length < query.length) return 0
+        var count = 0
+        var searchFrom = 0
+        while (searchFrom <= text.length - query.length) {
+            val found = indexOfMatch(text, query, searchFrom, options)
+            if (found < 0) break
+            count++
+            searchFrom = found + query.length
+        }
+        return count
+    }
+
+    fun countMatchesInBlocks(
+        blocks: List<String>,
+        query: String,
+        options: BookSearchOptions = BookSearchOptions()
+    ): Int {
+        if (query.isEmpty() || blocks.isEmpty()) return 0
+        var total = 0
+        for (i in blocks.indices) {
+            val block = blocks[i]
+            if (block.length < query.length) continue
+            total += countMatchesInText(block, query, options)
+        }
+        return total
+    }
+
+    private fun isCjkOrIdeograph(c: Char): Boolean {
+        val code = c.code
+        return code in 0x3040..0x30FF || // Hiragana & Katakana
+            code in 0x3400..0x4DBF || // CJK Unified Ideographs Extension A
+            code in 0x4E00..0x9FFF || // CJK Unified Ideographs
+            code in 0xAC00..0xD7AF || // Hangul Syllables
+            code in 0xF900..0xFAFF || // CJK Compatibility Ideographs
+            code in 0xFF66..0xFF9F // Halfwidth Katakana
+    }
+}
 
 /**
  * 书内全文搜索的纯文本片段裁剪与关键词定位辅助工具。
  */
 object BookSearchSnippetExtractor {
-    private const val LEADING_CONTEXT_CHARS = 22
-    private const val TRAILING_CONTEXT_CHARS = 46
+    private const val LEADING_CONTEXT_CHARS = 14
+    private const val TRAILING_CONTEXT_CHARS = 48
+    private const val MAX_START_SNAP_ADVANCE = 6
     private const val ELLIPSIS = "\u2026"
 
     data class SnippetWindow(
@@ -50,7 +272,8 @@ object BookSearchSnippetExtractor {
         val safeStart = matchStart.coerceIn(0, source.length)
         val safeEnd = (safeStart + matchLength).coerceIn(safeStart, source.length)
 
-        val windowStart = (safeStart - leadingChars).coerceAtLeast(0)
+        val rawWindowStart = (safeStart - leadingChars).coerceAtLeast(0)
+        val windowStart = resolveSmartWindowStart(source, rawWindowStart, safeStart)
         val windowEnd = (safeEnd + trailingChars).coerceAtMost(source.length)
 
         val rawSlice = source.substring(windowStart, windowEnd)
@@ -87,7 +310,6 @@ object BookSearchSnippetExtractor {
         if (mappedStart == -1) mappedStart = normalized.length
         if (mappedEnd == -1) mappedEnd = normalized.length
 
-        // Trim trailing space before ellipsis without shifting match offsets
         while (normalized.length > mappedEnd && normalized.last() == ' ') {
             normalized.setLength(normalized.length - 1)
         }
@@ -100,12 +322,45 @@ object BookSearchSnippetExtractor {
         )
     }
 
+    private fun resolveSmartWindowStart(source: String, rawStart: Int, matchStart: Int): Int {
+        if (rawStart <= 0 || rawStart >= matchStart) return rawStart
+        val maxSnap = minOf(rawStart + MAX_START_SNAP_ADVANCE, matchStart - 1)
+        if (maxSnap < rawStart) return rawStart
+        for (i in rawStart..maxSnap) {
+            val c = source[i]
+            if (isClauseBoundary(c)) {
+                var next = i + 1
+                while (next < matchStart && source[next].isWhitespace()) next++
+                if (next < matchStart) return next
+            }
+        }
+        if (isLatinWordChar(source[rawStart]) && isLatinWordChar(source[rawStart - 1])) {
+            for (i in rawStart..maxSnap) {
+                if (source[i].isWhitespace()) {
+                    var next = i + 1
+                    while (next < matchStart && source[next].isWhitespace()) next++
+                    if (next < matchStart) return next
+                }
+            }
+        }
+        return rawStart
+    }
+
+    private fun isClauseBoundary(c: Char): Boolean = when (c) {
+        '。', '！', '？', '；', '，', '、', '：', '!', '?', ';', ',', ':', '\n', '\r' -> true
+        else -> false
+    }
+
+    private fun isLatinWordChar(c: Char): Boolean =
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
+
     fun findMatchesInBlocks(
         chapterIndex: Int,
         chapterTitle: String,
         blocks: List<String>,
         query: String,
-        maxMatches: Int
+        maxMatches: Int = Int.MAX_VALUE,
+        options: BookSearchOptions = BookSearchOptions()
     ): List<BookSearchMatch> {
         if (query.isEmpty() || maxMatches <= 0 || blocks.isEmpty()) return emptyList()
         val matches = ArrayList<BookSearchMatch>()
@@ -114,11 +369,11 @@ object BookSearchSnippetExtractor {
         for (blockIndex in blocks.indices) {
             if (matches.size >= maxMatches) break
             val blockText = blocks[blockIndex]
-            if (blockText.isEmpty()) continue
+            if (blockText.length < query.length) continue
             var searchFrom = 0
             var occurrenceInBlock = 0
-            while (matches.size < maxMatches) {
-                val found = blockText.indexOf(query, startIndex = searchFrom, ignoreCase = true)
+            while (matches.size < maxMatches && searchFrom <= blockText.length - query.length) {
+                val found = BookSearchMatcher.indexOfMatch(blockText, query, searchFrom, options)
                 if (found < 0) break
                 val window = extractWindow(blockText, found, query.length)
                 matches.add(

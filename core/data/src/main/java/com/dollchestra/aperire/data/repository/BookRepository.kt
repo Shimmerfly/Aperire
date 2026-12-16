@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.SystemClock
 import androidx.collection.LruCache
 import androidx.room.withTransaction
 import com.dollchestra.aperire.data.AppDataRegistry
@@ -21,8 +22,11 @@ import com.dollchestra.aperire.data.db.ReadingHistoryEntity
 import com.dollchestra.aperire.data.db.ReadingProgressEntity
 import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatter
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterAssetLoader
+import com.dollchestra.aperire.data.parser.BookArchive
 import com.dollchestra.aperire.data.parser.BookArchiveOpener
+import com.dollchestra.aperire.data.parser.BookSession
 import com.dollchestra.aperire.data.parser.BookSessionPool
+import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.epub.EpubArchive
 import com.dollchestra.aperire.data.parser.epub.EpubParser
 import com.dollchestra.aperire.data.parser.mobi.MobiArchive
@@ -43,6 +47,14 @@ import com.dollchestra.aperire.domain.book.ShelfState
 import com.dollchestra.aperire.domain.extension.OnlineTocMapper
 import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
+import com.dollchestra.aperire.domain.reader.BookSearchMatcher
+import com.dollchestra.aperire.domain.reader.BookSearchNavigator
+import com.dollchestra.aperire.domain.reader.BookSearchOptions
+import com.dollchestra.aperire.domain.reader.BookSearchScope
+import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
+import com.dollchestra.aperire.domain.reader.ChapterSearchGroup
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
+import java.nio.channels.FileChannel
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -94,7 +106,7 @@ class BookRepository internal constructor(
     companion object {
         const val DEFAULT_INITIAL_BOOKS_LIMIT = 20
         const val DEFAULT_SNIPPET_MAX_LENGTH = 50
-        const val DEFAULT_SEARCH_MAX_RESULTS = 200
+        private const val SEARCH_PROGRESS_EMIT_INTERVAL_MS = 60L
 
         private const val PROGRESS_THROTTLE_WINDOW_MS = 5000L
         private const val PROGRESS_MIN_CHAR_OFFSET_DELTA = 64
@@ -1235,144 +1247,309 @@ class BookRepository internal constructor(
         }
     }
 
-    data class BookSearchBatch(
+    data class BookSearchIndexBatch(
         val searchedChapters: Int,
         val totalChapters: Int,
-        val matches: List<BookSearchMatch>,
-        val truncated: Boolean,
-        val skippedUncachedChapters: Int = 0
+        val groups: List<ChapterSearchGroup>,
+        val totalMatchCount: Int,
+        val skippedUncachedChapters: Int = 0,
+        val cachedChapterCount: Int = 0
     )
 
-    suspend fun searchBook(
-        bookId: Long,
-        query: String,
-        maxResults: Int = DEFAULT_SEARCH_MAX_RESULTS,
-        onProgress: ((BookSearchBatch) -> Unit)? = null
-    ): BookSearchBatch = withContext(ioDispatcher) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty() || maxResults <= 0) {
-            return@withContext BookSearchBatch(0, 0, emptyList(), false)
-        }
-        val book = getBook(bookId) ?: return@withContext BookSearchBatch(0, 0, emptyList(), false)
-        val chapters = getChapters(bookId)
-        if (chapters.isEmpty()) {
-            return@withContext BookSearchBatch(0, 0, emptyList(), false)
-        }
-
-        val collected = ArrayList<BookSearchMatch>()
-        var truncated = false
+    private class SearchScanAccumulator(
+        val effectiveQuery: String,
+        val options: BookSearchOptions,
+        val conversionMode: ChineseConversionMode,
+        val priorityChapterIndex: Int,
+        val total: Int,
+        private val onProgress: ((BookSearchIndexBatch) -> Unit)?
+    ) {
+        val groups = ArrayList<ChapterSearchGroup>()
+        var runningTotalMatches = 0
         var skippedUncached = 0
-        val total = chapters.size
-        val emitInterval = (total / 12).coerceIn(1, 20)
+        var cachedCount = 0
+        private var lastEmitMs = 0L
 
-        fun reportIfNeeded(scanned: Int, force: Boolean = false) {
-            if (onProgress == null) return
-            if (force || scanned % emitInterval == 0) {
-                onProgress(
-                    BookSearchBatch(
-                        searchedChapters = scanned,
-                        totalChapters = total,
-                        matches = collected.toList(),
-                        truncated = truncated,
-                        skippedUncachedChapters = skippedUncached
-                    )
+        fun shouldMaterialize(scanIdx: Int, chapterIndex: Int): Boolean =
+            (scanIdx == 0 && chapterIndex == priorityChapterIndex) ||
+                runningTotalMatches <= BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD
+
+        fun record(chapter: Chapter, blocks: List<String>?, materializeMatches: Boolean) {
+            if (blocks.isNullOrEmpty()) return
+            val displayTitle = ChineseScriptConverter.convertText(chapter.title, conversionMode)
+            if (materializeMatches) {
+                val matches = BookSearchSnippetExtractor.findMatchesInBlocks(
+                    chapterIndex = chapter.index,
+                    chapterTitle = displayTitle,
+                    blocks = blocks,
+                    query = effectiveQuery,
+                    options = options
                 )
+                if (matches.isNotEmpty()) {
+                    runningTotalMatches += matches.size
+                    groups.add(
+                        ChapterSearchGroup(
+                            chapterIndex = chapter.index,
+                            chapterTitle = displayTitle,
+                            matchCount = matches.size,
+                            matches = matches
+                        )
+                    )
+                }
+            } else {
+                val count = BookSearchMatcher.countMatchesInBlocks(blocks, effectiveQuery, options)
+                if (count > 0) {
+                    runningTotalMatches += count
+                    groups.add(
+                        ChapterSearchGroup(
+                            chapterIndex = chapter.index,
+                            chapterTitle = displayTitle,
+                            matchCount = count,
+                            matches = null
+                        )
+                    )
+                }
             }
         }
 
-        if (!book.hasLocalSource && book.isOnlineStreamable) {
-            val loader = AppDataRegistry.onlineChapterAssetLoader(context)
-            for ((idx, chapter) in chapters.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                val remaining = maxResults - collected.size
-                if (remaining <= 0) {
-                    truncated = true
-                    break
-                }
-                val remoteChapterId = OnlineTocMapper.extractRemoteChapterId(chapter)
-                val cachedContent = remoteChapterId?.let {
-                    loader.readCachedChapterContent(book.bookUuid, it, isEphemeral = false)
-                }
-                if (cachedContent == null) {
-                    skippedUncached++
-                    reportIfNeeded(idx + 1)
-                    continue
-                }
-                val chapterMatches = OnlineChapterBundleFormatter.searchChapter(
-                    chapter = chapter,
-                    content = cachedContent,
-                    query = trimmed,
-                    maxMatches = remaining + 1,
+        fun emitIfDue(scanned: Int, force: Boolean = false) {
+            if (onProgress == null) return
+            val now = SystemClock.elapsedRealtime()
+            if (!force && now - lastEmitMs < SEARCH_PROGRESS_EMIT_INTERVAL_MS) return
+            lastEmitMs = now
+            val (indexed, totalHits) = BookSearchNavigator.withPrefixSums(groups)
+            onProgress.invoke(
+                BookSearchIndexBatch(
+                    searchedChapters = scanned,
+                    totalChapters = total,
+                    groups = indexed,
+                    totalMatchCount = totalHits,
+                    skippedUncachedChapters = skippedUncached,
+                    cachedChapterCount = cachedCount
                 )
-                if (chapterMatches.size > remaining) {
-                    collected.addAll(chapterMatches.take(remaining))
-                    truncated = true
-                    reportIfNeeded(idx + 1, force = true)
-                    break
-                } else if (chapterMatches.isNotEmpty()) {
-                    collected.addAll(chapterMatches)
-                    reportIfNeeded(idx + 1, force = true)
-                } else {
-                    reportIfNeeded(idx + 1)
-                }
+            )
+        }
+
+        fun buildFinal(): BookSearchIndexBatch {
+            val (finalGroups, finalTotalMatches) = BookSearchNavigator.withPrefixSums(groups)
+            return BookSearchIndexBatch(
+                searchedChapters = total,
+                totalChapters = total,
+                groups = finalGroups,
+                totalMatchCount = finalTotalMatches,
+                skippedUncachedChapters = skippedUncached,
+                cachedChapterCount = cachedCount
+            ).also { onProgress?.invoke(it) }
+        }
+    }
+
+    suspend fun searchBookIndex(
+        book: Book,
+        chapters: List<Chapter>,
+        query: String,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+        priorityChapterIndex: Int = 0,
+        isEphemeralOnline: Boolean = false,
+        onProgress: ((BookSearchIndexBatch) -> Unit)? = null
+    ): BookSearchIndexBatch = withContext(ioDispatcher) {
+        val trimmed = query.trim()
+        val scanOrder = if (trimmed.isEmpty() || chapters.isEmpty()) {
+            emptyList()
+        } else {
+            buildSearchScanOrder(chapters, options.scope, priorityChapterIndex)
+        }
+        if (scanOrder.isEmpty()) {
+            return@withContext BookSearchIndexBatch(0, 0, emptyList(), 0)
+        }
+
+        val acc = SearchScanAccumulator(
+            effectiveQuery = ChineseScriptConverter.convertText(trimmed, conversionMode),
+            options = options,
+            conversionMode = conversionMode,
+            priorityChapterIndex = priorityChapterIndex,
+            total = scanOrder.size,
+            onProgress = onProgress
+        )
+
+        when {
+            !book.hasLocalSource && book.isOnlineStreamable ->
+                scanOnlineSearchChapters(book, scanOrder, isEphemeralOnline, acc)
+            BookFormat.isArchiveFormat(book.format) ->
+                scanArchiveSearchChapters(book, scanOrder, acc)
+            else ->
+                scanTxtSearchChapters(book, scanOrder, acc)
+        }
+        acc.buildFinal()
+    }
+
+    private suspend fun scanOnlineSearchChapters(
+        book: Book,
+        scanOrder: List<Chapter>,
+        isEphemeralOnline: Boolean,
+        acc: SearchScanAccumulator
+    ) {
+        val loader = AppDataRegistry.onlineChapterAssetLoader(context)
+        for ((scanIdx, chapter) in scanOrder.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val remoteChapterId = OnlineTocMapper.extractRemoteChapterId(chapter)
+            val cachedContent = remoteChapterId?.let {
+                loader.readCachedChapterContent(book.bookUuid, it, isEphemeral = isEphemeralOnline)
+            }
+            if (cachedContent == null) {
+                acc.skippedUncached++
+            } else {
+                acc.cachedCount++
+                val blocks = OnlineChapterBundleFormatter.extractSearchBlocks(
+                    content = cachedContent,
+                    conversionMode = acc.conversionMode
+                )
+                acc.record(chapter, blocks, acc.shouldMaterialize(scanIdx, chapter.index))
+            }
+            acc.emitIfDue(scanIdx + 1, force = scanIdx == 0)
+        }
+    }
+
+    private suspend fun scanArchiveSearchChapters(
+        book: Book,
+        scanOrder: List<Chapter>,
+        acc: SearchScanAccumulator
+    ) {
+        BookSessionPool.withSession(context, book) { session ->
+            val archive = session.resolveArchive() ?: return@withSession
+            for ((scanIdx, chapter) in scanOrder.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val blocks = resolveArchiveSearchBlocks(
+                    session = session,
+                    archive = archive,
+                    chapter = chapter,
+                    effectiveQuery = acc.effectiveQuery,
+                    options = acc.options,
+                    conversionMode = acc.conversionMode
+                )
+                acc.record(chapter, blocks, acc.shouldMaterialize(scanIdx, chapter.index))
+                acc.emitIfDue(scanIdx + 1, force = scanIdx == 0)
+            }
+        }
+    }
+
+    private suspend fun scanTxtSearchChapters(
+        book: Book,
+        scanOrder: List<Chapter>,
+        acc: SearchScanAccumulator
+    ) {
+        BookSessionPool.withSession(context, book) { session ->
+            val channel = session.resolveTxtChannel() ?: return@withSession
+            for ((scanIdx, chapter) in scanOrder.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val blocks = resolveTxtSearchBlocks(
+                    session = session,
+                    channel = channel,
+                    charsetName = book.charset,
+                    chapter = chapter,
+                    conversionMode = acc.conversionMode
+                )
+                acc.record(chapter, blocks, acc.shouldMaterialize(scanIdx, chapter.index))
+                acc.emitIfDue(scanIdx + 1, force = scanIdx == 0)
+            }
+        }
+    }
+
+    suspend fun loadChapterSearchMatches(
+        book: Book,
+        chapter: Chapter,
+        query: String,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+        isEphemeralOnline: Boolean = false
+    ): List<BookSearchMatch> = withContext(ioDispatcher) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || chapter.isCover) return@withContext emptyList()
+        val effectiveQuery = ChineseScriptConverter.convertText(trimmed, conversionMode)
+        val blocks: List<String>? = if (!book.hasLocalSource && book.isOnlineStreamable) {
+            val loader = AppDataRegistry.onlineChapterAssetLoader(context)
+            val remoteChapterId = OnlineTocMapper.extractRemoteChapterId(chapter)
+            val cachedContent = remoteChapterId?.let {
+                loader.readCachedChapterContent(book.bookUuid, it, isEphemeral = isEphemeralOnline)
+            }
+            cachedContent?.let {
+                OnlineChapterBundleFormatter.extractSearchBlocks(it, conversionMode = conversionMode)
             }
         } else if (BookFormat.isArchiveFormat(book.format)) {
             BookSessionPool.withSession(context, book) { session ->
-                val archive = session.resolveArchive() ?: return@withSession
-                for ((idx, chapter) in chapters.withIndex()) {
-                    currentCoroutineContext().ensureActive()
-                    val remaining = maxResults - collected.size
-                    if (remaining <= 0) {
-                        truncated = true
-                        break
-                    }
-                    val chapterMatches = EpubParser.searchChapter(archive, chapter, trimmed, remaining + 1)
-                    if (chapterMatches.size > remaining) {
-                        collected.addAll(chapterMatches.take(remaining))
-                        truncated = true
-                        reportIfNeeded(idx + 1, force = true)
-                        break
-                    } else if (chapterMatches.isNotEmpty()) {
-                        collected.addAll(chapterMatches)
-                        reportIfNeeded(idx + 1, force = true)
-                    } else {
-                        reportIfNeeded(idx + 1)
-                    }
+                session.getCachedSearchBlocks(chapter.index, conversionMode) ?: run {
+                    val archive = session.resolveArchive() ?: return@withSession null
+                    val extracted = EpubParser.extractSearchBlocks(archive, chapter, conversionMode)
+                    session.putCachedSearchBlocks(chapter.index, conversionMode, extracted)
+                    extracted
                 }
             }
         } else {
             BookSessionPool.withSession(context, book) { session ->
-                val channel = session.resolveTxtChannel() ?: return@withSession
-                for ((idx, chapter) in chapters.withIndex()) {
-                    currentCoroutineContext().ensureActive()
-                    val remaining = maxResults - collected.size
-                    if (remaining <= 0) {
-                        truncated = true
-                        break
-                    }
-                    val chapterMatches = TxtParser.searchChapter(channel, book.charset, chapter, trimmed, remaining + 1)
-                    if (chapterMatches.size > remaining) {
-                        collected.addAll(chapterMatches.take(remaining))
-                        truncated = true
-                        reportIfNeeded(idx + 1, force = true)
-                        break
-                    } else if (chapterMatches.isNotEmpty()) {
-                        collected.addAll(chapterMatches)
-                        reportIfNeeded(idx + 1, force = true)
-                    } else {
-                        reportIfNeeded(idx + 1)
-                    }
-                }
+                val channel = session.resolveTxtChannel() ?: return@withSession null
+                resolveTxtSearchBlocks(session, channel, book.charset, chapter, conversionMode)
             }
         }
+        if (blocks.isNullOrEmpty()) return@withContext emptyList()
+        val displayTitle = ChineseScriptConverter.convertText(chapter.title, conversionMode)
+        BookSearchSnippetExtractor.findMatchesInBlocks(
+            chapterIndex = chapter.index,
+            chapterTitle = displayTitle,
+            blocks = blocks,
+            query = effectiveQuery,
+            options = options
+        )
+    }
 
-        BookSearchBatch(
-            searchedChapters = total,
-            totalChapters = total,
-            matches = collected,
-            truncated = truncated,
-            skippedUncachedChapters = skippedUncached
-        ).also { onProgress?.invoke(it) }
+    private fun buildSearchScanOrder(
+        chapters: List<Chapter>,
+        scope: BookSearchScope,
+        priorityChapterIndex: Int
+    ): List<Chapter> {
+        if (scope == BookSearchScope.CurrentChapter) {
+            val current = chapters.getOrNull(priorityChapterIndex) ?: return emptyList()
+            return listOf(current)
+        }
+        if (priorityChapterIndex !in chapters.indices) return chapters
+        return buildList(chapters.size) {
+            add(chapters[priorityChapterIndex])
+            for (i in chapters.indices) {
+                if (i != priorityChapterIndex) add(chapters[i])
+            }
+        }
+    }
+
+    private fun resolveArchiveSearchBlocks(
+        session: BookSession,
+        archive: BookArchive,
+        chapter: Chapter,
+        effectiveQuery: String,
+        options: BookSearchOptions,
+        conversionMode: ChineseConversionMode
+    ): List<String>? {
+        session.getCachedSearchBlocks(chapter.index, conversionMode)?.let { return it }
+        val extracted = EpubParser.extractSearchBlocksIfCandidate(
+            archive = archive,
+            chapter = chapter,
+            effectiveQuery = effectiveQuery,
+            options = options,
+            conversionMode = conversionMode
+        ) ?: return null
+        session.putCachedSearchBlocks(chapter.index, conversionMode, extracted)
+        return extracted
+    }
+
+    private fun resolveTxtSearchBlocks(
+        session: BookSession,
+        channel: FileChannel,
+        charsetName: String,
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode
+    ): List<String> {
+        session.getCachedSearchBlocks(chapter.index, conversionMode)?.let { return it }
+        val extracted = TxtParser.extractSearchBlocks(channel, charsetName, chapter, conversionMode)
+        session.putCachedSearchBlocks(chapter.index, conversionMode, extracted)
+        return extracted
     }
 
     private fun shouldThrottleProgressPersist(

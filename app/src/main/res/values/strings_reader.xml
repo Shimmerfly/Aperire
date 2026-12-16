@@ -487,21 +487,27 @@
     <!-- In-Book Full-Text Search -->
     <string name="reader_search_placeholder">Search in book…</string>
     <string name="reader_search_clear">Clear</string>
-    <plurals name="reader_search_progress">
-        <item quantity="one">Searching %1$d / %2$d chapter…</item>
-        <item quantity="other">Searching %1$d / %2$d chapters…</item>
-    </plurals>
+    <string name="reader_search_scope_whole_book">Whole book</string>
+    <string name="reader_search_scope_current_chapter">Current chapter</string>
+    <string name="reader_search_match_case">Match case</string>
+    <string name="reader_search_whole_word">Whole word</string>
+    <string name="reader_search_recent_title">Recent searches</string>
+    <string name="reader_search_clear_history">Clear all</string>
+    <string name="reader_search_remove_history_item">Remove</string>
+    <string name="reader_search_locate_current">Jump to current position</string>
+    <string name="reader_search_reading_position_divider">Current reading position</string>
+    <string name="reader_search_prev_match">Previous match</string>
+    <string name="reader_search_next_match">Next match</string>
+    <string name="reader_search_open_results">Show search results</string>
+    <string name="reader_search_exit">Exit search</string>
+    <string name="reader_search_counter_position">%1$d / %2$d</string>
+    <string name="reader_search_cached_progress">Cached %1$d / %2$d</string>
+    <string name="reader_search_try_whole_book">Search whole book</string>
+    <string name="reader_search_empty_hint">Find characters, quotes, or passages across this book</string>
+    <string name="reader_search_searching">Searching…</string>
     <plurals name="reader_search_results_count">
-        <item quantity="one">%1$d result</item>
-        <item quantity="other">%1$d results</item>
-    </plurals>
-    <plurals name="reader_search_active_position">
-        <item quantity="one">%1$d / %2$d result</item>
-        <item quantity="other">%1$d / %2$d results</item>
-    </plurals>
-    <plurals name="reader_search_results_truncated">
-        <item quantity="one">Showing first %1$d result</item>
-        <item quantity="other">Showing first %1$d results</item>
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
     </plurals>
     <string name="reader_search_no_results_title">No results</string>
     <string name="reader_search_no_results_desc">Try a different keyword</string>
@@ -611,8 +617,4 @@
     <string name="reader_online_error_network_desc">Check your connection and try again</string>
     <string name="reader_online_action_retry">Retry</string>
     <string name="reader_online_action_login">Sign in</string>
-    <plurals name="reader_search_cached_only_hint">
-        <item quantity="one">Cached chapters only (%1$d uncached skipped)</item>
-        <item quantity="other">Cached chapters only (%1$d uncached skipped)</item>
-    </plurals>
 </resources>

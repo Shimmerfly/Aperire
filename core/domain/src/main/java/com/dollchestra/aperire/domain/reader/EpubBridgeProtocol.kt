@@ -361,7 +361,10 @@ sealed class ReaderInboundCommand {
         val activeChapterIndex: Int = -1,
         val activeBlockIndex: Int = -1,
         val activeOccurrenceInBlock: Int = 0,
-        val activeOccurrenceInChapter: Int = -1
+        val activeOccurrenceInChapter: Int = -1,
+        val matchCase: Boolean = false,
+        val wholeWord: Boolean = false,
+        val locateActive: Boolean = false
     ) : ReaderInboundCommand()
 
     @Serializable

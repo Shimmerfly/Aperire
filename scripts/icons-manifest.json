@@ -233,9 +233,6 @@
     "ErrorOutline": {
       "symbol": "error"
     },
-    "ExpandLess": {
-      "symbol": "expand_less"
-    },
     "ExpandMore": {
       "symbol": "expand_more"
     },
@@ -392,6 +389,12 @@
     },
     "Mail": {
       "symbol": "mail"
+    },
+    "MatchCase": {
+      "symbol": "match_case"
+    },
+    "MatchWord": {
+      "symbol": "match_word"
     },
     "Memory": {
       "symbol": "memory"

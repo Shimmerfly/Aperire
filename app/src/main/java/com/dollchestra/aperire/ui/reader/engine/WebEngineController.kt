@@ -173,6 +173,7 @@ class WebEngineController : ReaderEngineHandle {
     internal val lastGesturesCommand: ReaderInboundCommand.UpdateGestures? get() = appliedStyleSnapshot?.gesturesCommand
     internal var lastSearchHighlightsCommand: ReaderInboundCommand.SetSearchHighlights? = null
         private set
+    private var lastSearchLocateEpoch: Long = -1L
     internal var lastTtsHighlightCommand: ReaderInboundCommand.SetTtsHighlight? = null
         private set
 
@@ -432,6 +433,10 @@ class WebEngineController : ReaderEngineHandle {
         activeBlockIndex: Int,
         activeOccurrenceInBlock: Int,
         activeOccurrenceInChapter: Int,
+        matchCase: Boolean = false,
+        wholeWord: Boolean = false,
+        locateActive: Boolean = false,
+        locateRequestEpoch: Long = 0L,
     ) {
         if (lastSearchHighlightsCommand == null && query.isEmpty()) return
         val command = ReaderInboundCommand.SetSearchHighlights(
@@ -440,9 +445,15 @@ class WebEngineController : ReaderEngineHandle {
             activeBlockIndex = activeBlockIndex,
             activeOccurrenceInBlock = activeOccurrenceInBlock,
             activeOccurrenceInChapter = activeOccurrenceInChapter,
+            matchCase = matchCase,
+            wholeWord = wholeWord,
+            locateActive = locateActive,
         )
-        if (lastSearchHighlightsCommand == command) return
+        val sameCommand = lastSearchHighlightsCommand == command &&
+            (!locateActive || lastSearchLocateEpoch == locateRequestEpoch)
+        if (sameCommand) return
         lastSearchHighlightsCommand = command
+        lastSearchLocateEpoch = locateRequestEpoch
         refreshVisualStyleSignature()
         sendCommandOrQueue(command)
     }

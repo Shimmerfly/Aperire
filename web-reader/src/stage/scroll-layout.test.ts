@@ -791,4 +791,32 @@ describe('ScrollLayout Continuous Auto-Scroll Specifications', () => {
         expect(scrollLayout.isAutoScrolling()).toBe(false);
         expect(harness.rafQueue.size).toBe(0);
     });
+
+    it('snaps immediately on ensureRectVisible when instant is true or target is far away', () => {
+        harness.scrollHeight = 50000;
+        harness.scrollY = 0;
+        scrollLayout.measureMetrics();
+
+        // Instant search locate jumps immediately without scheduling smooth scroll rAF
+        scrollLayout.ensureRectVisible(
+            { top: 24000, bottom: 24024, left: 0, right: 800, width: 800, height: 24 } as DOMRect,
+            320,
+            5,
+            true
+        );
+        expect(harness.scrollY).toBe(23700);
+        expect(scrollLayout.isScrolling()).toBe(false);
+        expect(harness.rafQueue.size).toBe(0);
+
+        // Non-instant call (e.g. TTS) > 1.5 viewports away also snaps immediately instead of slow crawling
+        harness.scrollY = 0;
+        scrollLayout.ensureRectVisible(
+            { top: 8000, bottom: 8024, left: 0, right: 800, width: 800, height: 24 } as DOMRect,
+            100,
+            5,
+            false
+        );
+        expect(harness.scrollY).toBe(7700);
+        expect(scrollLayout.isScrolling()).toBe(false);
+    });
 });

@@ -11,12 +11,20 @@ import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import java.nio.channels.FileChannel
 import java.nio.charset.Charset
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val SESSION_TAG = "BookSessionPool"
 private const val DEFAULT_TXT_CACHE_BYTES = 4 * 1024 * 1024
+private const val DEFAULT_SEARCH_TEXT_CACHE_BYTES = 8 * 1024 * 1024
+private const val LOW_MEMORY_SEARCH_TEXT_CACHE_BYTES = 1 * 1024 * 1024
+
+private data class SearchBlocksCacheKey(
+    val chapterIndex: Int,
+    val conversionMode: ChineseConversionMode
+)
 
 class BookSession(
     private val context: Context,
@@ -36,6 +44,16 @@ class BookSession(
     }
     private val txtChapterCache = object : LruCache<Int, CachedChapterBundle>(DEFAULT_TXT_CACHE_BYTES) {
         override fun sizeOf(key: Int, value: CachedChapterBundle): Int = value.estimatedByteSize
+    }
+    private val searchBlocksLock = Any()
+    private val searchBlocksCache = object : LruCache<SearchBlocksCacheKey, List<String>>(DEFAULT_SEARCH_TEXT_CACHE_BYTES) {
+        override fun sizeOf(key: SearchBlocksCacheKey, value: List<String>): Int {
+            var bytes = 64
+            for (i in value.indices) {
+                bytes += value[i].length * 2 + 32
+            }
+            return bytes
+        }
     }
 
     @Volatile
@@ -128,6 +146,26 @@ class BookSession(
         return bundle
     }
 
+    fun getCachedSearchBlocks(
+        chapterIndex: Int,
+        conversionMode: ChineseConversionMode
+    ): List<String>? = synchronized(searchBlocksLock) {
+        if (isClosed.get()) null else searchBlocksCache.get(SearchBlocksCacheKey(chapterIndex, conversionMode))
+    }
+
+    fun putCachedSearchBlocks(
+        chapterIndex: Int,
+        conversionMode: ChineseConversionMode,
+        blocks: List<String>
+    ) {
+        if (isClosed.get()) return
+        synchronized(searchBlocksLock) {
+            if (!isClosed.get()) {
+                searchBlocksCache.put(SearchBlocksCacheKey(chapterIndex, conversionMode), blocks)
+            }
+        }
+    }
+
     fun trimCaches(targetEpubBytes: Int, targetTxtBytes: Int, targetArchiveBytes: Int) {
         if (targetEpubBytes <= 0) {
             pipeline.clearCache()
@@ -144,6 +182,13 @@ class BookSession(
                 txtChapterCache.trimToSize(targetTxtBytes)
             }
         }
+        synchronized(searchBlocksLock) {
+            if (targetArchiveBytes <= 0) {
+                searchBlocksCache.evictAll()
+            } else {
+                searchBlocksCache.trimToSize(LOW_MEMORY_SEARCH_TEXT_CACHE_BYTES)
+            }
+        }
     }
 
     override fun close() {
@@ -156,6 +201,9 @@ class BookSession(
             runCatching { txtReadChannel?.close() }
             txtReadChannel = null
             txtChapterCache.evictAll()
+        }
+        synchronized(searchBlocksLock) {
+            searchBlocksCache.evictAll()
         }
         pipeline.clearCache()
     }

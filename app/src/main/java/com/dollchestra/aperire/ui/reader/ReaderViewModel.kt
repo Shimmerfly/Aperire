@@ -11,7 +11,9 @@ import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatt
 import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
 import com.dollchestra.aperire.data.extension.repo.ExtensionRepositoryManager
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterAssetLoader
+import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
+import com.dollchestra.aperire.data.preferences.ReaderSearchHistoryStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.remote.CoverSearchService
 import com.dollchestra.aperire.data.repository.AnnotationRepository
@@ -48,7 +50,11 @@ import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.domain.reader.AutoScrollMode
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
+import com.dollchestra.aperire.domain.reader.BookSearchNavigator
+import com.dollchestra.aperire.domain.reader.BookSearchOptions
+import com.dollchestra.aperire.domain.reader.BookSearchScope
 import com.dollchestra.aperire.domain.reader.BookSearchState
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import com.dollchestra.aperire.domain.reader.DoubleTapAction
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
@@ -129,6 +135,7 @@ class ReaderViewModel(
     private val extensionRepository: ExtensionRepositoryManager? = null,
     private val extensionDownloadExecutor: ExtensionDownloadExecutor? = null,
     private val onlineChapterAssetLoader: OnlineChapterAssetLoader? = null,
+    private val searchHistoryStore: ReaderSearchHistoryStore? = null,
 ) : ViewModel() {
 
     constructor(
@@ -163,6 +170,7 @@ class ReaderViewModel(
         extensionRepository = AppDataRegistry.extensionRepositoryManager(application),
         extensionDownloadExecutor = AppDataRegistry.extensionDownloadExecutor(application),
         onlineChapterAssetLoader = AppDataRegistry.onlineChapterAssetLoader(application),
+        searchHistoryStore = AppDataRegistry.readerSearchHistoryStore(application),
     )
 
     companion object {
@@ -305,6 +313,10 @@ class ReaderViewModel(
     private var autoTurnTimerJob: Job? = null
     private var saveProgressJob: Job? = null
     private var searchJob: Job? = null
+    private var searchStepJob: Job? = null
+    private val chapterSearchLoadJobs = HashMap<Int, Job>()
+    private var searchGeneration: Long = 0L
+    private var hasRecordedSearchOrigin: Boolean = false
     private var loadBookJob: Job? = null
     private var stageTwoJob: Job? = null
     private var lastPersistTime: Long = 0L
@@ -530,7 +542,7 @@ class ReaderViewModel(
 
         cancelTransientJobs(includeLoadAndSearch = true)
         stopAutoTurn(resetStopMode = true)
-        _searchState.value = BookSearchState()
+        resetSearchStateForBookSwitch()
         persistOutgoingState(pendingProgress, settledSession)
 
         chapterPageCounts.clear()
@@ -1093,8 +1105,18 @@ class ReaderViewModel(
     }
 
     fun cycleChineseConversion() {
+        val nextMode = settings.value.chineseConversion.next()
         viewModelScope.launch {
-            settingsStore.updateChineseConversion(settings.value.chineseConversion.next())
+            settingsStore.updateChineseConversion(nextMode)
+        }
+        val activeSearch = _searchState.value
+        if (activeSearch.hasQuery) {
+            executeSearch(
+                query = activeSearch.query,
+                options = activeSearch.options,
+                immediate = true,
+                conversionModeOverride = nextMode
+            )
         }
     }
 
@@ -1165,53 +1187,270 @@ class ReaderViewModel(
 
     fun setTtsSleepTimer(minutes: Int) { ttsController?.setSleepTimer(minutes) }
 
+    fun prepareSearchSheet() {
+        val history = loadCurrentSearchHistory()
+        if (_searchState.value.recentQueries != history) {
+            _searchState.update { it.copy(recentQueries = history) }
+        }
+    }
+
     fun updateSearchQuery(query: String, immediate: Boolean = false) {
-        searchJob?.cancel()
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            _searchState.value = BookSearchState(query = query)
+        executeSearch(
+            query = query,
+            options = _searchState.value.options,
+            immediate = immediate
+        )
+    }
+
+    fun updateSearchOptions(options: BookSearchOptions) {
+        val current = _searchState.value
+        if (current.options == options) return
+        if (!current.hasQuery) {
+            _searchState.update { it.copy(options = options) }
             return
         }
+        executeSearch(
+            query = current.query,
+            options = options,
+            immediate = true
+        )
+    }
+
+    fun requestSearchChapterMatches(chapterIndex: Int) {
+        val state = _searchState.value
+        if (!state.hasQuery) return
+        val group = state.chapterGroups.firstOrNull { it.chapterIndex == chapterIndex } ?: return
+        if (group.matches != null || chapterSearchLoadJobs[chapterIndex]?.isActive == true) return
+        val book = _uiState.value.book ?: return
+        val chapter = _uiState.value.chapters.getOrNull(chapterIndex) ?: return
+        val gen = searchGeneration
+        val conversionMode = settings.value.chineseConversion
+        val ephemeral = isEphemeralActive
+
+        chapterSearchLoadJobs[chapterIndex] = viewModelScope.launch {
+            try {
+                val loaded = repository.loadChapterSearchMatches(
+                    book = book,
+                    chapter = chapter,
+                    query = state.query,
+                    options = state.options,
+                    conversionMode = conversionMode,
+                    isEphemeralOnline = ephemeral
+                )
+                _searchState.update { current ->
+                    if (searchGeneration != gen) return@update current
+                    val updatedGroups = current.chapterGroups.map { item ->
+                        if (item.chapterIndex == chapterIndex) {
+                            item.copy(matches = loaded, isLoadingMatches = false)
+                        } else {
+                            item
+                        }
+                    }
+                    current.copy(chapterGroups = updatedGroups)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to load search matches for chapter $chapterIndex", t)
+            } finally {
+                chapterSearchLoadJobs.remove(chapterIndex)
+            }
+        }
+    }
+
+    fun clearSearch() {
+        cancelSearchJobs()
+        searchGeneration++
+        hasRecordedSearchOrigin = false
+        val currentOptions = _searchState.value.options
+        _searchState.value = BookSearchState(
+            options = currentOptions,
+            recentQueries = loadCurrentSearchHistory()
+        )
+    }
+
+    fun removeSearchHistoryQuery(query: String) {
+        val key = currentSearchBookKey()
+        if (key.isBlank()) return
+        val updated = searchHistoryStore?.removeQuery(key, query).orEmpty()
+        _searchState.update { it.copy(recentQueries = updated) }
+    }
+
+    fun clearSearchHistory() {
+        val key = currentSearchBookKey()
+        if (key.isBlank()) return
+        searchHistoryStore?.clearHistory(key)
+        _searchState.update { it.copy(recentQueries = emptyList()) }
+    }
+
+    fun jumpToSearchMatch(match: BookSearchMatch) {
+        val ui = _uiState.value
+        if (match.chapterIndex !in ui.chapters.indices) return
+        val trimmedQuery = _searchState.value.query.trim()
+        val updatedHistory = if (trimmedQuery.isNotEmpty()) {
+            recordCurrentSearchHistory(trimmedQuery)
+        } else {
+            _searchState.value.recentQueries
+        }
+        val shouldRecordOrigin = !hasRecordedSearchOrigin
+        hasRecordedSearchOrigin = true
+
+        _searchState.update { current ->
+            val globalIndex = BookSearchNavigator.resolveGlobalIndex(current.chapterGroups, match)
+            current.copy(
+                activeMatch = match,
+                activeGlobalIndex = globalIndex,
+                locateRequestEpoch = current.locateRequestEpoch + 1L,
+                isInspecting = true,
+                recentQueries = updatedHistory
+            )
+        }
+
+        if (match.chapterIndex == ui.currentChapterIndex) {
+            if (shouldRecordOrigin) {
+                recordInChapterJumpOrigin()
+            }
+        } else {
+            switchChapter(
+                chapterIndex = match.chapterIndex,
+                targetCharOffset = match.blockIndex,
+                targetChapterProgress = match.chapterProgress,
+                isJump = shouldRecordOrigin
+            )
+        }
+    }
+
+    fun stepSearchMatch(delta: Int) {
+        val state = _searchState.value
+        if (state.totalMatchCount <= 0 || state.chapterGroups.isEmpty()) return
+        val nextGlobal = BookSearchNavigator.wrapStepGlobalIndex(
+            currentGlobalIndex = state.activeGlobalIndex,
+            delta = delta,
+            totalMatchCount = state.totalMatchCount
+        )
+        val (targetGroup, localIndex) = BookSearchNavigator.resolveLocationForGlobalIndex(
+            groups = state.chapterGroups,
+            globalIndex = nextGlobal
+        ) ?: return
+
+        val readyMatches = targetGroup.matches
+        if (readyMatches != null && readyMatches.isNotEmpty()) {
+            jumpToSearchMatch(readyMatches[localIndex.coerceIn(0, readyMatches.lastIndex)])
+            return
+        }
+
+        val book = _uiState.value.book ?: return
+        val chapter = _uiState.value.chapters.getOrNull(targetGroup.chapterIndex) ?: return
+        val gen = searchGeneration
+        val conversionMode = settings.value.chineseConversion
+        val ephemeral = isEphemeralActive
+
+        searchStepJob?.cancel()
+        searchStepJob = viewModelScope.launch {
+            try {
+                val loaded = repository.loadChapterSearchMatches(
+                    book = book,
+                    chapter = chapter,
+                    query = state.query,
+                    options = state.options,
+                    conversionMode = conversionMode,
+                    isEphemeralOnline = ephemeral
+                )
+                if (searchGeneration != gen || loaded.isEmpty()) return@launch
+                _searchState.update { current ->
+                    if (searchGeneration != gen) return@update current
+                    val updatedGroups = current.chapterGroups.map { item ->
+                        if (item.chapterIndex == targetGroup.chapterIndex) {
+                            item.copy(matches = loaded, isLoadingMatches = false)
+                        } else {
+                            item
+                        }
+                    }
+                    current.copy(chapterGroups = updatedGroups)
+                }
+                jumpToSearchMatch(loaded[localIndex.coerceIn(0, loaded.lastIndex)])
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to step to search match in chapter ${targetGroup.chapterIndex}", t)
+            }
+        }
+    }
+
+    private fun executeSearch(
+        query: String,
+        options: BookSearchOptions,
+        immediate: Boolean,
+        conversionModeOverride: ChineseConversionMode? = null
+    ) {
+        cancelSearchJobs()
+        val gen = ++searchGeneration
+        val trimmed = query.trim()
+        val history = loadCurrentSearchHistory()
+        if (trimmed.isEmpty()) {
+            hasRecordedSearchOrigin = false
+            _searchState.value = BookSearchState(
+                query = query,
+                options = options,
+                recentQueries = history
+            )
+            return
+        }
+        val conversionMode = conversionModeOverride ?: settings.value.chineseConversion
+        val effectiveQuery = ChineseScriptConverter.convertText(trimmed, conversionMode)
+        val ui = _uiState.value
+        val totalTargets = if (options.scope == BookSearchScope.CurrentChapter) 1 else ui.chapters.size
+        val nextHistory = if (immediate) recordCurrentSearchHistory(trimmed) else history
+        val priorityChapter = ui.currentChapterIndex
+
         _searchState.value = BookSearchState(
             query = query,
+            effectiveQuery = effectiveQuery,
+            options = options,
             isSearching = true,
             searchedChapters = 0,
-            totalChapters = _uiState.value.chapters.size
+            totalChapters = totalTargets,
+            recentQueries = nextHistory
         )
-        searchJob = viewModelScope.launch {
-            val searchBookId = activeBookId
-            val ephemeralBook = _uiState.value.book?.takeIf { isEphemeralActive }
-            val ephemeralChapters = if (ephemeralBook != null) _uiState.value.chapters else emptyList()
-            if (!immediate) delay(SEARCH_DEBOUNCE_MS)
-            try {
-                if (ephemeralBook != null) {
-                    searchEphemeralOnlineChapters(ephemeralBook, ephemeralChapters, query, trimmed)
-                    return@launch
-                }
 
-                val finalBatch = repository.searchBook(
-                    bookId = searchBookId,
+        searchJob = viewModelScope.launch {
+            if (!immediate) delay(SEARCH_DEBOUNCE_MS)
+            val book = _uiState.value.book ?: return@launch
+            val chapters = _uiState.value.chapters
+            val ephemeral = isEphemeralActive
+            try {
+                val finalBatch = repository.searchBookIndex(
+                    book = book,
+                    chapters = chapters,
                     query = trimmed,
+                    options = options,
+                    conversionMode = conversionMode,
+                    priorityChapterIndex = priorityChapter,
+                    isEphemeralOnline = ephemeral,
                     onProgress = { batch ->
                         _searchState.update { current ->
-                            if (current.query != query || activeBookId != searchBookId) current else current.copy(
+                            if (searchGeneration != gen) return@update current
+                            current.copy(
                                 searchedChapters = batch.searchedChapters,
                                 totalChapters = batch.totalChapters,
-                                results = batch.matches,
-                                hasMoreTruncated = batch.truncated,
+                                totalMatchCount = batch.totalMatchCount,
+                                chapterGroups = batch.groups,
                                 skippedUncachedChapters = batch.skippedUncachedChapters,
+                                cachedChapterCount = batch.cachedChapterCount
                             )
                         }
                     }
                 )
                 _searchState.update { current ->
-                    if (current.query != query || activeBookId != searchBookId) current else current.copy(
+                    if (searchGeneration != gen) return@update current
+                    current.copy(
                         isSearching = false,
                         searchedChapters = finalBatch.searchedChapters,
                         totalChapters = finalBatch.totalChapters,
-                        results = finalBatch.matches,
-                        hasMoreTruncated = finalBatch.truncated,
+                        totalMatchCount = finalBatch.totalMatchCount,
+                        chapterGroups = finalBatch.groups,
                         skippedUncachedChapters = finalBatch.skippedUncachedChapters,
+                        cachedChapterCount = finalBatch.cachedChapterCount
                     )
                 }
             } catch (e: CancellationException) {
@@ -1219,27 +1458,47 @@ class ReaderViewModel(
             } catch (t: Throwable) {
                 Log.e(TAG, "Book search failed for query: $trimmed", t)
                 _searchState.update { current ->
-                    if (current.query != query) current else current.copy(isSearching = false)
+                    if (searchGeneration != gen) current else current.copy(isSearching = false)
                 }
             }
         }
     }
 
-    fun clearSearch() {
-        searchJob?.cancel()
-        searchJob = null
+    private fun resetSearchStateForBookSwitch() {
+        cancelSearchJobs()
+        searchGeneration++
+        hasRecordedSearchOrigin = false
         _searchState.value = BookSearchState()
     }
 
-    fun jumpToSearchMatch(match: BookSearchMatch) {
-        if (match.chapterIndex !in _uiState.value.chapters.indices) return
-        _searchState.update { it.copy(activeMatch = match) }
-        switchChapter(
-            chapterIndex = match.chapterIndex,
-            targetCharOffset = match.blockIndex,
-            targetChapterProgress = match.chapterProgress,
-            isJump = true
-        )
+    private fun cancelSearchJobs() {
+        searchJob?.cancel()
+        searchJob = null
+        searchStepJob?.cancel()
+        searchStepJob = null
+        chapterSearchLoadJobs.values.forEach { it.cancel() }
+        chapterSearchLoadJobs.clear()
+    }
+
+    private fun currentSearchBookKey(): String {
+        val book = _uiState.value.book
+        if (book != null) return book.bookUuid.ifBlank { "book_${book.id}" }
+        if (!onlineExtensionId.isNullOrBlank() && !onlineWorkId.isNullOrBlank()) {
+            return "online_${onlineExtensionId}_${onlineWorkId}"
+        }
+        return if (activeBookId > 0L) "book_$activeBookId" else ""
+    }
+
+    private fun loadCurrentSearchHistory(): List<String> {
+        val key = currentSearchBookKey()
+        if (key.isBlank()) return emptyList()
+        return searchHistoryStore?.getHistory(key).orEmpty()
+    }
+
+    private fun recordCurrentSearchHistory(query: String): List<String> {
+        val key = currentSearchBookKey()
+        if (key.isBlank()) return emptyList()
+        return searchHistoryStore?.recordQuery(key, query).orEmpty()
     }
 
     fun handleDoubleTap() {
@@ -1575,56 +1834,6 @@ class ReaderViewModel(
                     )
                 }
                 resetPendingSessionOnLoadAbort()
-            }
-        }
-    }
-
-    private suspend fun searchEphemeralOnlineChapters(
-        ephemeralBook: Book,
-        ephemeralChapters: List<Chapter>,
-        rawQuery: String,
-        trimmed: String,
-    ) {
-        val loader = onlineChapterAssetLoader
-        val collected = ArrayList<BookSearchMatch>()
-        var skipped = 0
-        var truncated = false
-        var index = 0
-        while (index < ephemeralChapters.size && !truncated) {
-            val remaining = BookRepository.DEFAULT_SEARCH_MAX_RESULTS - collected.size
-            if (remaining <= 0) {
-                truncated = true
-            } else {
-                val chapter = ephemeralChapters[index]
-                val remoteId = OnlineTocMapper.extractRemoteChapterId(chapter)
-                val cached = loader?.takeIf { remoteId != null }
-                    ?.readCachedChapterContent(ephemeralBook.bookUuid, remoteId!!, isEphemeral = true)
-                if (cached == null) {
-                    skipped++
-                } else {
-                    val hits = OnlineChapterBundleFormatter.searchChapter(chapter, cached, trimmed, remaining + 1)
-                    if (hits.size > remaining) {
-                        collected.addAll(hits.take(remaining))
-                        truncated = true
-                    } else {
-                        collected.addAll(hits)
-                    }
-                }
-            }
-            index++
-        }
-        _searchState.update { current ->
-            if (current.query != rawQuery) {
-                current
-            } else {
-                current.copy(
-                    isSearching = false,
-                    searchedChapters = ephemeralChapters.size,
-                    totalChapters = ephemeralChapters.size,
-                    results = collected,
-                    hasMoreTruncated = truncated,
-                    skippedUncachedChapters = skipped,
-                )
             }
         }
     }
@@ -2205,8 +2414,7 @@ class ReaderViewModel(
             loadBookJob = null
             stageTwoJob?.cancel()
             stageTwoJob = null
-            searchJob?.cancel()
-            searchJob = null
+            cancelSearchJobs()
         }
         watchdogJob?.cancel()
         watchdogJob = null

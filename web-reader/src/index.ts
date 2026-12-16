@@ -216,7 +216,10 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 activeChapterIndex: cmd.activeChapterIndex ?? -1,
                 activeBlockIndex: cmd.activeBlockIndex ?? -1,
                 activeOccurrenceInBlock: cmd.activeOccurrenceInBlock ?? 0,
-                activeOccurrenceInChapter: cmd.activeOccurrenceInChapter ?? -1
+                activeOccurrenceInChapter: cmd.activeOccurrenceInChapter ?? -1,
+                matchCase: cmd.matchCase === true,
+                wholeWord: cmd.wholeWord === true,
+                locateActive: cmd.locateActive === true
             });
             break;
         case 'SET_TTS_HIGHLIGHT':

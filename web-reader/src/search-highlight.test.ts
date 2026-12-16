@@ -197,4 +197,79 @@ describe('search-highlight', () => {
         expect(cleared.totalMatches).toBe(0);
         expect(highlightStore.size).toBe(0);
     });
+
+    it('supports matchCase and wholeWord consistently for Latin and CJK text', () => {
+        const block0 = new MockElement('p', [new MockText("Cat category cat's 这只cat很可爱 远处的星光再次闪烁")]);
+        const section = new MockElement('section', [block0]);
+        section.setQueryBlocks([block0]);
+
+        const caseSensitive = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'Cat',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0,
+            matchCase: true,
+            wholeWord: false
+        });
+        expect(caseSensitive.totalMatches).toBe(1);
+
+        const wholeWordLatin = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'cat',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0,
+            matchCase: false,
+            wholeWord: true
+        });
+        expect(wholeWordLatin.totalMatches).toBe(3);
+
+        const wholeWordCjk = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: '星光',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0,
+            matchCase: false,
+            wholeWord: true
+        });
+        expect(wholeWordCjk.totalMatches).toBe(1);
+    });
+
+    it('reuses cached ranges on same-chapter active match step without rescanning DOM', () => {
+        const block0 = new MockElement('p', [new MockText('老师来了，老师又走了')]);
+        const section = new MockElement('section', [block0]);
+        section.setQueryBlocks([block0]);
+
+        let createRangeCalls = 0;
+        const origCreateRange = (globalThis.document as unknown as { createRange: () => Range }).createRange;
+        (globalThis.document as unknown as { createRange: () => Range }).createRange = () => {
+            createRangeCalls++;
+            return origCreateRange();
+        };
+
+        const first = applySearchHighlightsToSection(section as unknown as HTMLElement, 5, {
+            query: '老师',
+            activeChapterIndex: 5,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        });
+        expect(first.totalMatches).toBe(2);
+        const initialCalls = createRangeCalls;
+        expect(initialCalls).toBe(2);
+
+        const second = applySearchHighlightsToSection(section as unknown as HTMLElement, 5, {
+            query: '老师',
+            activeChapterIndex: 5,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 1,
+            activeOccurrenceInChapter: 1
+        });
+        expect(second.totalMatches).toBe(2);
+        expect(createRangeCalls).toBe(initialCalls);
+        const activeRange = highlightStore.get('mr-search-active')?.ranges[0] as unknown as MockRange;
+        expect(activeRange.startOffset).toBe(5);
+    });
 });

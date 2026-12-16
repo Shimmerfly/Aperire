@@ -1,10 +1,13 @@
 package com.dollchestra.aperire.data.extension.builder
 
+import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
+import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import java.security.MessageDigest
 import java.util.Locale
 import org.jsoup.Jsoup
@@ -170,22 +173,37 @@ object OnlineChapterBundleFormatter {
         return sb.toString().trim()
     }
 
+    fun extractSearchBlocks(
+        content: RemoteChapterContent,
+        groupTitle: String? = content.groupTitle,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
+    ): List<String> {
+        val raw = extractBlocks(content, groupTitle)
+        if (conversionMode == ChineseConversionMode.None || raw.isEmpty()) return raw
+        return raw.map { ChineseScriptConverter.convertText(it, conversionMode) }
+    }
+
     fun searchChapter(
         chapter: Chapter,
         content: RemoteChapterContent,
         query: String,
-        maxMatches: Int,
+        maxMatches: Int = Int.MAX_VALUE,
         groupTitle: String? = content.groupTitle,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
     ): List<BookSearchMatch> {
         if (query.isEmpty() || maxMatches <= 0) return emptyList()
-        val blocks = extractBlocks(content, groupTitle)
+        val effectiveQuery = ChineseScriptConverter.convertText(query, conversionMode)
+        val blocks = extractSearchBlocks(content, groupTitle, conversionMode)
         if (blocks.isEmpty()) return emptyList()
+        val displayTitle = ChineseScriptConverter.convertText(chapter.title, conversionMode)
         return BookSearchSnippetExtractor.findMatchesInBlocks(
             chapterIndex = chapter.index,
-            chapterTitle = chapter.title,
+            chapterTitle = displayTitle,
             blocks = blocks,
-            query = query,
+            query = effectiveQuery,
             maxMatches = maxMatches,
+            options = options,
         )
     }
 
