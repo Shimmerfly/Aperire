@@ -555,14 +555,15 @@ fun ExtensionDetailContent(
                     titleRes = R.string.extensions_detail_section_general,
                 ) {
                     segmentedGroup {
-                        if (isSignedIn && record.enabled) {
-                            item(key = "signed_in_account") {
-                                ExtensionAccountRow(
-                                    displayName = state.authStatus.displayName,
-                                    onManageAccount = onOpenLogin,
-                                    onSignOut = onSignOut,
-                                )
-                            }
+                        expandableItem(
+                            key = "signed_in_account",
+                            visible = isSignedIn && record.enabled,
+                        ) {
+                            ExtensionAccountRow(
+                                displayName = state.authStatus?.displayName,
+                                onManageAccount = onOpenLogin,
+                                onSignOut = onSignOut,
+                            )
                         }
                         item(key = "enable_extension") {
                             SegmentedSwitchItem(

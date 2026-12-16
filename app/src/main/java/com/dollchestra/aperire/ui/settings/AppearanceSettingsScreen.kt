@@ -75,7 +75,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedLazyGroupScope
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroupScope
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
@@ -361,16 +361,17 @@ fun AppearanceSettingsContent(
                 onSpecSelected = { onAction(AppearanceAction.SelectSpecVersion(it)) },
                 onStyleSelected = { onAction(AppearanceAction.SelectPaletteStyle(it)) },
                 onContrastSelected = { onAction(AppearanceAction.SelectContrastLevel(it)) },
-                extraItemsAfterStyle = cmfTertiaryDisplayColor?.let { displayColor ->
-                    {
-                        item(key = "cmfTertiarySeed") {
-                            CmfTertiarySeedItem(
-                                tertiarySeedHex = normalizedSettings.tertiarySeedColorHex,
-                                displayColor = displayColor,
-                                onPickColor = { showTertiaryColorDialog = true },
-                                onClearColor = { onAction(AppearanceAction.SelectTertiarySeedColor(null)) },
-                            )
-                        }
+                extraItemsAfterStyle = {
+                    expandableItem(
+                        key = "cmfTertiarySeed",
+                        visible = cmfTertiaryDisplayColor != null,
+                    ) {
+                        CmfTertiarySeedItem(
+                            tertiarySeedHex = normalizedSettings.tertiarySeedColorHex,
+                            displayColor = cmfTertiaryDisplayColor ?: currentSeedColor,
+                            onPickColor = { showTertiaryColorDialog = true },
+                            onClearColor = { onAction(AppearanceAction.SelectTertiarySeedColor(null)) },
+                        )
                     }
                 },
                 extraItemsAtEnd = {
@@ -438,8 +439,8 @@ internal fun LazyListScope.colorStyleSegmentedGroup(
     onSpecSelected: (ColorSpecVersion) -> Unit,
     onStyleSelected: (PaletteStylePreference) -> Unit,
     onContrastSelected: (ContrastLevelPreference) -> Unit,
-    extraItemsAfterStyle: (SegmentedLazyGroupScope.() -> Unit)? = null,
-    extraItemsAtEnd: (SegmentedLazyGroupScope.() -> Unit)? = null,
+    extraItemsAfterStyle: (SegmentedGroupScope.() -> Unit)? = null,
+    extraItemsAtEnd: (SegmentedGroupScope.() -> Unit)? = null,
 ) {
     segmentedGroup(
         keyPrefix = keyPrefix,

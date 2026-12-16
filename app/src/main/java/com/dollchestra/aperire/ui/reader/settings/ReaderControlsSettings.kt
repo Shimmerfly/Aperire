@@ -414,8 +414,14 @@ internal fun ControlsSettingsContent(
                     }
                 }
 
-                if (tapSidesToTurn) {
-                    block(key = "gallery") {
+                expandableBlock(
+                    key = "tap_zone_details",
+                    expanded = tapSidesToTurn,
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         val previewConfig = rememberSetting(settingsProvider) { it.toTapZonePreviewConfig() }
                         val isRtl = isRtlReading ?: (previewConfig.writingMode == WritingMode.VerticalRtl)
                         TapZoneCardGallery(
@@ -424,11 +430,12 @@ internal fun ControlsSettingsContent(
                             onSelectLayout = { onAction(ControlsAction.SelectTapZoneLayout(it)) },
                             onOpenCustomGridEditor = { showCustomGridEditor = true }
                         )
-                    }
 
-                    segmentedGroup(key = "switches") {
-                        if (tapZoneLayout == TapZoneLayout.Custom) {
-                            item(key = "editCustomTapGrid") {
+                        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                            expandableItem(
+                                key = "editCustomTapGrid",
+                                visible = tapZoneLayout == TapZoneLayout.Custom,
+                            ) {
                                 SegmentedNavigationItem(
                                     title = stringResource(R.string.reader_settings_tap_zone_edit_grid),
                                     subtitle = stringResource(R.string.reader_settings_tap_zone_edit_hint),
@@ -436,40 +443,40 @@ internal fun ControlsSettingsContent(
                                     onClick = { showCustomGridEditor = true }
                                 )
                             }
-                        }
 
-                        item(key = "swapTapZones") {
-                            val oneHandedMode = rememberSetting(settingsProvider) { it.oneHandedMode }
-                            val swapTapZones = rememberSetting(settingsProvider) { it.swapTapZones }
-                            val swapTitleRes = when (tapZoneLayout) {
-                                TapZoneLayout.UpDown -> R.string.reader_settings_swap_tap_zones_up_down
-                                TapZoneLayout.LeftRight, TapZoneLayout.EdgeOnly -> R.string.reader_settings_swap_tap_zones
-                                TapZoneLayout.RightHandedL, TapZoneLayout.LeftHandedL, TapZoneLayout.Custom ->
-                                    R.string.reader_settings_swap_tap_zones_generic
+                            item(key = "swapTapZones") {
+                                val oneHandedMode = rememberSetting(settingsProvider) { it.oneHandedMode }
+                                val swapTapZones = rememberSetting(settingsProvider) { it.swapTapZones }
+                                val swapTitleRes = when (tapZoneLayout) {
+                                    TapZoneLayout.UpDown -> R.string.reader_settings_swap_tap_zones_up_down
+                                    TapZoneLayout.LeftRight, TapZoneLayout.EdgeOnly -> R.string.reader_settings_swap_tap_zones
+                                    TapZoneLayout.RightHandedL, TapZoneLayout.LeftHandedL, TapZoneLayout.Custom ->
+                                        R.string.reader_settings_swap_tap_zones_generic
+                                }
+                                SegmentedSwitchItem(
+                                    title = stringResource(swapTitleRes),
+                                    subtitle = stringResource(
+                                        if (oneHandedMode) {
+                                            R.string.reader_settings_swap_tap_zones_disabled_one_handed
+                                        } else {
+                                            R.string.reader_settings_swap_tap_zones_desc
+                                        }
+                                    ),
+                                    checked = swapTapZones,
+                                    enabled = !oneHandedMode,
+                                    onCheckedChange = { onAction(ControlsAction.ToggleSwapTapZones(it)) }
+                                )
                             }
-                            SegmentedSwitchItem(
-                                title = stringResource(swapTitleRes),
-                                subtitle = stringResource(
-                                    if (oneHandedMode) {
-                                        R.string.reader_settings_swap_tap_zones_disabled_one_handed
-                                    } else {
-                                        R.string.reader_settings_swap_tap_zones_desc
-                                    }
-                                ),
-                                checked = swapTapZones,
-                                enabled = !oneHandedMode,
-                                onCheckedChange = { onAction(ControlsAction.ToggleSwapTapZones(it)) }
-                            )
-                        }
 
-                        item(key = "oneHandedMode") {
-                            val oneHandedMode = rememberSetting(settingsProvider) { it.oneHandedMode }
-                            SegmentedSwitchItem(
-                                title = stringResource(R.string.reader_settings_one_handed_mode),
-                                subtitle = stringResource(R.string.reader_settings_one_handed_mode_desc),
-                                checked = oneHandedMode,
-                                onCheckedChange = { onAction(ControlsAction.ToggleOneHandedMode(it)) }
-                            )
+                            item(key = "oneHandedMode") {
+                                val oneHandedMode = rememberSetting(settingsProvider) { it.oneHandedMode }
+                                SegmentedSwitchItem(
+                                    title = stringResource(R.string.reader_settings_one_handed_mode),
+                                    subtitle = stringResource(R.string.reader_settings_one_handed_mode_desc),
+                                    checked = oneHandedMode,
+                                    onCheckedChange = { onAction(ControlsAction.ToggleOneHandedMode(it)) }
+                                )
+                            }
                         }
                     }
                 }
@@ -533,26 +540,24 @@ internal fun ControlsSettingsContent(
                 keyPrefix = "hardware",
                 titleRes = R.string.reader_settings_section_general_controls
             ) {
-                block(key = "volume_keys", fadeDuringSliderPeek = false) {
-                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
-                        item(key = "volumeTurn") {
-                            SegmentedSwitchItem(
-                                title = stringResource(R.string.reader_settings_volume_turn),
-                                subtitle = stringResource(R.string.reader_settings_volume_turn_desc),
-                                checked = volumeKeyTurn,
-                                onCheckedChange = { onAction(ControlsAction.ToggleVolumeKeyTurn(it)) }
-                            )
-                        }
+                segmentedGroup(key = "volume_keys") {
+                    item(key = "volumeTurn") {
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.reader_settings_volume_turn),
+                            subtitle = stringResource(R.string.reader_settings_volume_turn_desc),
+                            checked = volumeKeyTurn,
+                            onCheckedChange = { onAction(ControlsAction.ToggleVolumeKeyTurn(it)) }
+                        )
+                    }
 
-                        item(key = "reverseVolumeKeys", visible = volumeKeyTurn) {
-                            val reverseVolumeKeys = rememberSetting(settingsProvider) { it.reverseVolumeKeys }
-                            SegmentedSwitchItem(
-                                title = stringResource(R.string.reader_settings_reverse_volume_keys),
-                                subtitle = stringResource(R.string.reader_settings_reverse_volume_keys_desc),
-                                checked = reverseVolumeKeys,
-                                onCheckedChange = { onAction(ControlsAction.ToggleReverseVolumeKeys(it)) }
-                            )
-                        }
+                    expandableItem(key = "reverseVolumeKeys", visible = volumeKeyTurn) {
+                        val reverseVolumeKeys = rememberSetting(settingsProvider) { it.reverseVolumeKeys }
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.reader_settings_reverse_volume_keys),
+                            subtitle = stringResource(R.string.reader_settings_reverse_volume_keys_desc),
+                            checked = reverseVolumeKeys,
+                            onCheckedChange = { onAction(ControlsAction.ToggleReverseVolumeKeys(it)) }
+                        )
                     }
                 }
 

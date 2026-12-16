@@ -98,36 +98,32 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                expandableItems(expanded = subGroupOptions.isNotEmpty()) {
-                    item(key = "sub_group_by") {
-                        GroupByDropdownItem(
-                            title = stringResource(R.string.bookshelf_subgroup_by_title),
-                            selectedValue = effectiveSubGroupBy,
-                            options = subGroupOptions,
-                            onSelect = onSubGroupByChange,
-                        )
-                    }
+                expandableItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty()) {
+                    GroupByDropdownItem(
+                        title = stringResource(R.string.bookshelf_subgroup_by_title),
+                        selectedValue = effectiveSubGroupBy,
+                        options = subGroupOptions,
+                        onSelect = onSubGroupByChange,
+                    )
                 }
 
-                expandableItems(expanded = effectiveSubGroupBy != BookshelfGroupBy.None) {
-                    item(key = "sub_group_style") {
-                        SegmentedDropdownItem(
-                            title = stringResource(R.string.bookshelf_subgroup_style_title),
-                            selectedValue = subGroupStyle,
-                            options = BookshelfSubGroupStyle.entries,
-                            onOptionSelected = onSubGroupStyleChange,
-                            icon = subGroupStyleIcon(subGroupStyle),
-                            labelProvider = { stringResource(it.labelRes) },
-                            itemLeadingContent = { option ->
-                                Icon(
-                                    imageVector = subGroupStyleIcon(option),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                            modifier = Modifier.heightIn(min = 68.dp),
-                        )
-                    }
+                expandableItem(key = "sub_group_style", visible = effectiveSubGroupBy != BookshelfGroupBy.None) {
+                    SegmentedDropdownItem(
+                        title = stringResource(R.string.bookshelf_subgroup_style_title),
+                        selectedValue = subGroupStyle,
+                        options = BookshelfSubGroupStyle.entries,
+                        onOptionSelected = onSubGroupStyleChange,
+                        icon = subGroupStyleIcon(subGroupStyle),
+                        labelProvider = { stringResource(it.labelRes) },
+                        itemLeadingContent = { option ->
+                            Icon(
+                                imageVector = subGroupStyleIcon(option),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 68.dp),
+                    )
                 }
 
                 item(key = "remember_per_category") {

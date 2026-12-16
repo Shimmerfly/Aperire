@@ -216,4 +216,102 @@ class AperireSegmentedListTest {
         val emptyExpandedElement = emptyExpandedScope.elements.single() as ExpandableSegmentedGroupItems
         assertFalse(emptyExpandedElement.hasVisibleItems())
     }
+
+    @Test
+    fun testExpandableItemSugarAndDynamicGroupMounting() {
+        val collapsedScope = SegmentedGroupScope().apply {
+            expandableItem(visible = false, key = "detail") {}
+        }
+        assertTrue(collapsedScope.hasMountedElements())
+        val collapsedBlock = SettingsSectionBlock.Segmented(
+            key = "dyn",
+            outerCorner = 16.dp,
+            innerCorner = 4.dp,
+            containerColor = null,
+            elements = collapsedScope.elements,
+        )
+        assertTrue(collapsedBlock.hasMountedElements())
+        val collapsedElement = collapsedScope.elements.single() as ExpandableSegmentedGroupItems
+        assertFalse(collapsedElement.hasVisibleItems())
+
+        val expandedScope = SegmentedGroupScope().apply {
+            expandableItem(visible = true, key = "detail") {}
+        }
+        val expandedElement = expandedScope.elements.single() as ExpandableSegmentedGroupItems
+        assertTrue(expandedElement.hasVisibleItems())
+        assertEquals("detail", expandedElement.getItems().single().key)
+    }
+
+    @Test
+    fun testExpandableBlockSpacingAvoidsCollapseGapJump() {
+        // Non-expandable block followed only by trailing expandable blocks yields 0.dp outer bottom
+        assertEquals(
+            0.dp,
+            resolveSectionBlockBottomSpacing(
+                isLastBlockInSection = false,
+                isLastSection = false,
+                hasFollowingNonExpandable = false,
+            )
+        )
+
+        // Trailing expandable block after a prior block owns inner top BlockGap and outer SectionGap
+        assertEquals(
+            ExpandableBlockSpacing(
+                innerTop = AperireListSpacing.BlockGap,
+                innerBottom = 0.dp,
+                outerBottom = AperireListSpacing.SectionGap,
+            ),
+            resolveExpandableBlockSpacing(
+                hasPriorBlock = true,
+                isLastBlockInSection = true,
+                isLastSection = false,
+                hasFollowingNonExpandable = false,
+            )
+        )
+
+        // Trailing expandable block in the final section adds no trailing SectionGap
+        assertEquals(
+            ExpandableBlockSpacing(
+                innerTop = AperireListSpacing.BlockGap,
+                innerBottom = 0.dp,
+                outerBottom = 0.dp,
+            ),
+            resolveExpandableBlockSpacing(
+                hasPriorBlock = true,
+                isLastBlockInSection = true,
+                isLastSection = true,
+                hasFollowingNonExpandable = false,
+            )
+        )
+
+        // Expandable block followed by a static block owns inner bottom BlockGap and 0.dp outer bottom
+        assertEquals(
+            ExpandableBlockSpacing(
+                innerTop = 0.dp,
+                innerBottom = AperireListSpacing.BlockGap,
+                outerBottom = 0.dp,
+            ),
+            resolveExpandableBlockSpacing(
+                hasPriorBlock = true,
+                isLastBlockInSection = false,
+                isLastSection = false,
+                hasFollowingNonExpandable = true,
+            )
+        )
+
+        // First expandable block in a trailing tail has no inner top padding
+        assertEquals(
+            ExpandableBlockSpacing(
+                innerTop = 0.dp,
+                innerBottom = 0.dp,
+                outerBottom = AperireListSpacing.SectionGap,
+            ),
+            resolveExpandableBlockSpacing(
+                hasPriorBlock = false,
+                isLastBlockInSection = true,
+                isLastSection = false,
+                hasFollowingNonExpandable = false,
+            )
+        )
+    }
 }

@@ -108,7 +108,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchSizeMode
@@ -339,9 +338,8 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                block(key = "details", fadeDuringSliderPeek = false) {
-                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
-                        item(key = "themeName") {
+                segmentedGroup(key = "details") {
+                    item(key = "themeName") {
                             val currentTheme = rememberSetting(settingsProvider) {
                                 resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
                             }
@@ -598,7 +596,6 @@ internal fun PageThemeSettingsContent(
                                 ThemeContrastCheckRow(theme = currentTheme)
                             }
                         }
-                    }
                 }
 
                 segmentedGroup(key = "display_options") {
@@ -752,9 +749,8 @@ internal fun PageThemeSettingsContent(
                     R.string.reader_settings_section_page_margins
                 }
             ) {
-                block(key = "sliders", fadeDuringSliderPeek = false) {
-                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
-                        item(key = "symmetricMargins") {
+                segmentedGroup(key = "sliders") {
+                    item(key = "symmetricMargins") {
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.reader_settings_margin_symmetric),
                                 subtitle = stringResource(R.string.reader_settings_margin_symmetric_desc),
@@ -897,7 +893,6 @@ internal fun PageThemeSettingsContent(
                                 }
                             }
                         }
-                    }
                 }
             }
 
@@ -1034,26 +1029,24 @@ internal fun PageThemeSettingsContent(
                         )
                     }
 
-                    if (isStandardPagesProgress) {
-                        item(key = "standardPageChars") {
-                            val standardPageCharCount = rememberSetting(settingsProvider) { it.standardPageCharCount }
-                            SegmentedSliderItem(
-                                title = stringResource(R.string.status_bar_standard_page_chars),
-                                valueBadgeText = pluralStringResource(
-                                    R.plurals.status_bar_standard_page_chars_val,
-                                    standardPageCharCount,
-                                    standardPageCharCount
-                                ),
-                                value = standardPageCharCount.toFloat(),
-                                onValueChange = { onAction(PageThemeAction.SetStandardPageCharCount(it.toInt())) },
-                                onValueChangeFinished = { onAction(PageThemeAction.CommitStatusBarChanges) },
-                                valueRange = PageThemeSliderDefaults.StandardPageCharsRange,
-                                step = PageThemeSliderDefaults.StandardPageCharsStep,
-                                defaultValue = ReadingSettings.DEFAULT.standardPageCharCount.toFloat(),
-                                minLabel = stringResource(R.string.status_bar_standard_page_chars_min),
-                                maxLabel = stringResource(R.string.status_bar_standard_page_chars_max)
-                            )
-                        }
+                    expandableItem(key = "standardPageChars", visible = isStandardPagesProgress) {
+                        val standardPageCharCount = rememberSetting(settingsProvider) { it.standardPageCharCount }
+                        SegmentedSliderItem(
+                            title = stringResource(R.string.status_bar_standard_page_chars),
+                            valueBadgeText = pluralStringResource(
+                                R.plurals.status_bar_standard_page_chars_val,
+                                standardPageCharCount,
+                                standardPageCharCount
+                            ),
+                            value = standardPageCharCount.toFloat(),
+                            onValueChange = { onAction(PageThemeAction.SetStandardPageCharCount(it.toInt())) },
+                            onValueChangeFinished = { onAction(PageThemeAction.CommitStatusBarChanges) },
+                            valueRange = PageThemeSliderDefaults.StandardPageCharsRange,
+                            step = PageThemeSliderDefaults.StandardPageCharsStep,
+                            defaultValue = ReadingSettings.DEFAULT.standardPageCharCount.toFloat(),
+                            minLabel = stringResource(R.string.status_bar_standard_page_chars_min),
+                            maxLabel = stringResource(R.string.status_bar_standard_page_chars_max)
+                        )
                     }
 
                     item(key = "timeRemainingVariant") {

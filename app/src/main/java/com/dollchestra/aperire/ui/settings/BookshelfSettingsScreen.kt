@@ -471,7 +471,7 @@ fun BookshelfSettingsContent(
                             )
                         }
 
-                        item(key = "clearCategoryViews", visible = savedCategoryViewCount > 0) {
+                        expandableItem(key = "clearCategoryViews", visible = savedCategoryViewCount > 0) {
                             SegmentedNavigationItem(
                                 title = stringResource(R.string.bookshelf_settings_clear_category_views),
                                 subtitle = pluralStringResource(

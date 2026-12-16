@@ -16,7 +16,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +84,33 @@ object MotionTokens {
         stiffness = Spring.StiffnessMedium,
         visibilityThreshold = IntSize.VisibilityThreshold,
     )
+    /** MD3E 垂直展开空间弹簧：轻快微弹（~2% 柔和过冲），兼顾弹性生命力与稳重落位。 */
+    val ExpressiveExpandIntSize = spring(
+        dampingRatio = 0.78f,
+        stiffness = 500f,
+        visibilityThreshold = IntSize.VisibilityThreshold,
+    )
+    /** 垂直收起空间弹簧：无回弹利落归零，避免负高度截断撞墙感。 */
+    val ExpressiveCollapseIntSize = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 560f,
+        visibilityThreshold = IntSize.VisibilityThreshold,
+    )
+    val ExpressiveExpandIntOffset = spring(
+        dampingRatio = 0.78f,
+        stiffness = 500f,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    )
+    val ExpressiveCollapseIntOffset = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 560f,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    )
+    /** 与垂直展开/收起同步的无回弹圆角弹簧，避免圆角过冲至负值。 */
+    fun <T> expressiveCorner(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 520f,
+    )
     /** 列表/网格卡片重排位移：无回弹且刚度略低于 SmoothPlacement，使跨行跨列换位轨迹清晰可感知。 */
     val ItemReorderPlacement = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -123,6 +152,13 @@ object MotionTokens {
     private const val SharedAxisExitSlideMs = 150
     private const val SharedAxisEnterDelayMs = 60
     private const val SharedAxisEnterFadeMs = 210
+    private const val ExpandEnterFadeDelayMs = 35
+    private const val ExpandEnterFadeMs = 180
+    private const val ExpandExitFadeMs = 100
+    private const val ExpandSlideFraction = 0.08f
+    private const val ExpandMaxSlidePx = 32
+    private const val CollapseSlideFraction = 0.05f
+    private const val CollapseMaxSlidePx = 20
 
     /** 按有序项位置解析横向切换方向：目标在右侧返回 +1，左侧返回 -1。 */
     fun <T> resolveSlideDirection(
@@ -204,17 +240,44 @@ object MotionTokens {
 
     fun verticalExpandEnter(
         expandFrom: Alignment.Vertical = Alignment.Top,
-    ): EnterTransition = expandVertically(
-        animationSpec = SmoothPlacementIntSize,
-        expandFrom = expandFrom,
-    ) + fadeIn(animationSpec = SmoothPlacementFloat)
+    ): EnterTransition {
+        val slideSign = if (expandFrom == Alignment.Bottom) 1 else -1
+        return expandVertically(
+            animationSpec = ExpressiveExpandIntSize,
+            expandFrom = expandFrom,
+        ) + slideInVertically(
+            animationSpec = ExpressiveExpandIntOffset,
+            initialOffsetY = { fullHeight ->
+                slideSign * (fullHeight * ExpandSlideFraction).toInt().coerceIn(0, ExpandMaxSlidePx)
+            },
+        ) + fadeIn(
+            animationSpec = tween(
+                durationMillis = ExpandEnterFadeMs,
+                delayMillis = ExpandEnterFadeDelayMs,
+                easing = M3DecelerateEasing,
+            ),
+        )
+    }
 
     fun verticalExpandExit(
         shrinkTowards: Alignment.Vertical = Alignment.Top,
-    ): ExitTransition = shrinkVertically(
-        animationSpec = SmoothPlacementIntSize,
-        shrinkTowards = shrinkTowards,
-    ) + fadeOut(animationSpec = SmoothPlacementFloat)
+    ): ExitTransition {
+        val slideSign = if (shrinkTowards == Alignment.Bottom) 1 else -1
+        return shrinkVertically(
+            animationSpec = ExpressiveCollapseIntSize,
+            shrinkTowards = shrinkTowards,
+        ) + slideOutVertically(
+            animationSpec = ExpressiveCollapseIntOffset,
+            targetOffsetY = { fullHeight ->
+                slideSign * (fullHeight * CollapseSlideFraction).toInt().coerceIn(0, CollapseMaxSlidePx)
+            },
+        ) + fadeOut(
+            animationSpec = tween(
+                durationMillis = ExpandExitFadeMs,
+                easing = M3AccelerateEasing,
+            ),
+        )
+    }
 }
 
 private const val DEFAULT_AMBIENT_FPS = 24

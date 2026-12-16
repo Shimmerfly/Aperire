@@ -657,8 +657,25 @@ fun SegmentedGroup(
     content: SegmentedGroupScope.() -> Unit
 ) {
     val scope = SegmentedGroupScope().apply(content)
+    RenderSegmentedGroupElements(
+        elements = scope.elements,
+        outerCorner = outerCorner,
+        innerCorner = innerCorner,
+        containerColor = containerColor,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun RenderSegmentedGroupElements(
+    elements: List<SegmentedGroupElement>,
+    outerCorner: Dp,
+    innerCorner: Dp,
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+) {
     // 动态块即便当前目标态为空也必须保持挂载，避免直接卸载丢失退场收缩动画；保留声明序索引作为无 key 项的稳定兜底键
-    val mountedElements = scope.elements.mapIndexedNotNull { originalIndex, element ->
+    val mountedElements = elements.mapIndexedNotNull { originalIndex, element ->
         if (element.isDynamicElement() || element.hasVisibleItems()) {
             originalIndex to element
         } else {
@@ -775,15 +792,14 @@ fun LazyListScope.segmentedGroup(
     innerCorner: Dp = 4.dp,
     containerColor: Color? = null,
     bottomSpacing: Dp = 0.dp,
-    content: SegmentedLazyGroupScope.() -> Unit,
+    content: SegmentedGroupScope.() -> Unit,
 ) {
-    val scope = SegmentedLazyGroupScope().apply(content)
-    val visibleEntries = scope.entries.filter { it.data.visible }
-    if (visibleEntries.isEmpty()) return
+    val scope = SegmentedGroupScope().apply(content)
+    if (!scope.hasMountedElements()) return
 
-    emitSegmentedLazyEntries(
+    emitSegmentedGroupInLazyList(
         keyPrefix = keyPrefix,
-        entries = visibleEntries,
+        elements = scope.elements,
         outerCorner = outerCorner,
         innerCorner = innerCorner,
         containerColor = containerColor,
@@ -794,7 +810,8 @@ fun LazyListScope.segmentedGroup(
 /**
  * Declares structured settings sections directly in a [LazyListScope] with automatic,
  * contract-enforced vertical spacing across headers, standalone blocks (cards, button groups,
- * galleries), and segmented groups without sacrificing per-row lazy virtualization.
+ * galleries), expandable blocks, and segmented groups without sacrificing per-row lazy virtualization
+ * for static lists.
  */
 fun LazyListScope.settingsSections(
     headerBottomSpacing: Dp = AperireListSpacing.HeaderBottomGap,
@@ -804,17 +821,17 @@ fun LazyListScope.settingsSections(
 ) {
     val scope = SettingsSectionsScope().apply(content)
     val resolvedSections = scope.sections.mapNotNull { section ->
-        val visibleBlocks = section.blocks.mapNotNull { block ->
+        val mountedBlocks = section.blocks.mapNotNull { block ->
             when (block) {
                 is SettingsSectionBlock.Standalone -> block
+                is SettingsSectionBlock.Expandable -> block
                 is SettingsSectionBlock.Segmented -> {
-                    val visibleEntries = block.entries.filter { it.data.visible }
-                    if (visibleEntries.isEmpty()) null else block.copy(entries = visibleEntries)
+                    if (block.hasMountedElements()) block else null
                 }
             }
         }
-        if (section.header == null && visibleBlocks.isEmpty()) null
-        else section.copy(blocks = visibleBlocks)
+        if (section.header == null && mountedBlocks.isEmpty()) null
+        else section.copy(blocks = mountedBlocks)
     }
 
     resolvedSections.forEachIndexed { sectionIndex, section ->
@@ -844,15 +861,18 @@ fun LazyListScope.settingsSections(
 
         section.blocks.forEachIndexed { blockIndex, block ->
             val isLastBlockInSection = blockIndex == section.blocks.lastIndex
-            val blockBottom = resolveSectionBlockBottomSpacing(
-                isLastBlockInSection = isLastBlockInSection,
-                isLastSection = isLastSection,
-                blockSpacing = blockSpacing,
-                sectionSpacing = sectionSpacing,
-            )
+            val hasFollowingNonExpandable = ((blockIndex + 1) until section.blocks.size)
+                .any { section.blocks[it] !is SettingsSectionBlock.Expandable }
 
             when (block) {
                 is SettingsSectionBlock.Standalone -> {
+                    val blockBottom = resolveSectionBlockBottomSpacing(
+                        isLastBlockInSection = isLastBlockInSection,
+                        isLastSection = isLastSection,
+                        hasFollowingNonExpandable = hasFollowingNonExpandable,
+                        blockSpacing = blockSpacing,
+                        sectionSpacing = sectionSpacing,
+                    )
                     item(
                         key = "${section.keyPrefix}_${block.key}",
                         contentType = block.contentType,
@@ -872,15 +892,70 @@ fun LazyListScope.settingsSections(
                     }
                 }
 
+                is SettingsSectionBlock.Expandable -> {
+                    val spacing = resolveExpandableBlockSpacing(
+                        hasPriorBlock = blockIndex > 0,
+                        isLastBlockInSection = isLastBlockInSection,
+                        isLastSection = isLastSection,
+                        hasFollowingNonExpandable = hasFollowingNonExpandable,
+                        blockSpacing = blockSpacing,
+                        sectionSpacing = sectionSpacing,
+                    )
+                    item(
+                        key = "${section.keyPrefix}_${block.key}",
+                        contentType = block.contentType,
+                    ) {
+                        val peekModifier = if (block.fadeDuringSliderPeek) {
+                            Modifier.fadeDuringSliderPeek()
+                        } else {
+                            Modifier
+                        }
+                        val outerModifier = if (spacing.outerBottom > 0.dp) {
+                            peekModifier
+                                .fillMaxWidth()
+                                .padding(bottom = spacing.outerBottom)
+                        } else {
+                            peekModifier.fillMaxWidth()
+                        }
+                        Box(modifier = outerModifier) {
+                            AnimatedVisibility(
+                                visible = block.expanded,
+                                enter = MotionTokens.verticalExpandEnter(),
+                                exit = MotionTokens.verticalExpandExit(),
+                                label = "settings_expandable_block_${block.key}",
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            top = spacing.innerTop,
+                                            bottom = spacing.innerBottom,
+                                        )
+                                ) {
+                                    block.content()
+                                }
+                            }
+                        }
+                    }
+                }
+
                 is SettingsSectionBlock.Segmented -> {
+                    val blockBottom = resolveSectionBlockBottomSpacing(
+                        isLastBlockInSection = isLastBlockInSection,
+                        isLastSection = isLastSection,
+                        hasFollowingNonExpandable = hasFollowingNonExpandable,
+                        blockSpacing = blockSpacing,
+                        sectionSpacing = sectionSpacing,
+                    )
                     val groupPrefix = if (block.key != null) {
                         "${section.keyPrefix}_${block.key}"
                     } else {
                         section.keyPrefix
                     }
-                    emitSegmentedLazyEntries(
+                    emitSegmentedGroupInLazyList(
                         keyPrefix = groupPrefix,
-                        entries = block.entries,
+                        elements = block.elements,
                         outerCorner = block.outerCorner,
                         innerCorner = block.innerCorner,
                         containerColor = block.containerColor,
@@ -892,19 +967,45 @@ fun LazyListScope.settingsSections(
     }
 }
 
-private fun LazyListScope.emitSegmentedLazyEntries(
+private fun LazyListScope.emitSegmentedGroupInLazyList(
     keyPrefix: String,
-    entries: List<SegmentedLazyEntry>,
+    elements: List<SegmentedGroupElement>,
     outerCorner: Dp,
     innerCorner: Dp,
     containerColor: Color?,
     bottomSpacing: Dp,
 ) {
-    val lastIndex = entries.lastIndex
-    entries.forEachIndexed { index, entry ->
+    if (elements.any { it.isDynamicElement() }) {
+        item(
+            key = "${keyPrefix}_group",
+            contentType = "dynamic_segmented_group",
+        ) {
+            val groupModifier = if (bottomSpacing > 0.dp) {
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = bottomSpacing)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            RenderSegmentedGroupElements(
+                elements = elements,
+                outerCorner = outerCorner,
+                innerCorner = innerCorner,
+                containerColor = containerColor ?: defaultSegmentedContainerColor(),
+                modifier = groupModifier,
+            )
+        }
+        return
+    }
+
+    val visibleItems = elements.mapNotNull { (it as? SingleSegmentedGroupItem)?.data?.takeIf(SegmentedGroupItemData::visible) }
+    if (visibleItems.isEmpty()) return
+
+    val lastIndex = visibleItems.lastIndex
+    visibleItems.forEachIndexed { index, itemData ->
         val isTop = index == 0
         val isBottom = index == lastIndex
-        val resolvedKey = entry.data.key?.let { "${keyPrefix}_$it" } ?: "${keyPrefix}_$index"
+        val resolvedKey = itemData.key?.let { "${keyPrefix}_$it" } ?: "${keyPrefix}_$index"
         val itemBottomPadding = if (isBottom) bottomSpacing else AperireListSpacing.SegmentedItemGap
         val slotModifier = if (itemBottomPadding > 0.dp) {
             Modifier.padding(bottom = itemBottomPadding)
@@ -914,10 +1015,10 @@ private fun LazyListScope.emitSegmentedLazyEntries(
 
         item(
             key = resolvedKey,
-            contentType = entry.contentType,
+            contentType = itemData.contentType,
         ) {
             SegmentedItemHost(
-                itemData = entry.data,
+                itemData = itemData,
                 isTop = isTop,
                 isBottom = isBottom,
                 outerCorner = outerCorner,
@@ -928,6 +1029,12 @@ private fun LazyListScope.emitSegmentedLazyEntries(
         }
     }
 }
+
+internal data class ExpandableBlockSpacing(
+    val innerTop: Dp,
+    val innerBottom: Dp,
+    val outerBottom: Dp,
+)
 
 internal fun resolveSectionHeaderBottomSpacing(
     hasBlocks: Boolean,
@@ -943,12 +1050,35 @@ internal fun resolveSectionHeaderBottomSpacing(
 internal fun resolveSectionBlockBottomSpacing(
     isLastBlockInSection: Boolean,
     isLastSection: Boolean,
+    hasFollowingNonExpandable: Boolean = !isLastBlockInSection,
     blockSpacing: Dp = AperireListSpacing.BlockGap,
     sectionSpacing: Dp = AperireListSpacing.SectionGap,
 ): Dp = when {
-    !isLastBlockInSection -> blockSpacing
+    !isLastBlockInSection && hasFollowingNonExpandable -> blockSpacing
+    !isLastBlockInSection -> 0.dp
     !isLastSection -> sectionSpacing
     else -> 0.dp
+}
+
+internal fun resolveExpandableBlockSpacing(
+    hasPriorBlock: Boolean,
+    isLastBlockInSection: Boolean,
+    isLastSection: Boolean,
+    hasFollowingNonExpandable: Boolean,
+    blockSpacing: Dp = AperireListSpacing.BlockGap,
+    sectionSpacing: Dp = AperireListSpacing.SectionGap,
+): ExpandableBlockSpacing = if (hasFollowingNonExpandable) {
+    ExpandableBlockSpacing(
+        innerTop = 0.dp,
+        innerBottom = blockSpacing,
+        outerBottom = 0.dp,
+    )
+} else {
+    ExpandableBlockSpacing(
+        innerTop = if (hasPriorBlock) blockSpacing else 0.dp,
+        innerBottom = 0.dp,
+        outerBottom = if (isLastBlockInSection && !isLastSection) sectionSpacing else 0.dp,
+    )
 }
 
 @LazyScopeMarker
@@ -1010,21 +1140,39 @@ class SettingsSectionScope {
         )
     }
 
+    fun expandableBlock(
+        key: String,
+        expanded: Boolean,
+        contentType: Any? = "settings_expandable_block",
+        fadeDuringSliderPeek: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
+        blocks.add(
+            SettingsSectionBlock.Expandable(
+                key = key,
+                expanded = expanded,
+                contentType = contentType,
+                fadeDuringSliderPeek = fadeDuringSliderPeek,
+                content = content,
+            )
+        )
+    }
+
     fun segmentedGroup(
         key: String? = null,
         outerCorner: Dp = 16.dp,
         innerCorner: Dp = 4.dp,
         containerColor: Color? = null,
-        content: SegmentedLazyGroupScope.() -> Unit,
+        content: SegmentedGroupScope.() -> Unit,
     ) {
-        val groupScope = SegmentedLazyGroupScope().apply(content)
+        val groupScope = SegmentedGroupScope().apply(content)
         blocks.add(
             SettingsSectionBlock.Segmented(
                 key = key,
                 outerCorner = outerCorner,
                 innerCorner = innerCorner,
                 containerColor = containerColor,
-                entries = groupScope.entries,
+                elements = groupScope.elements,
             )
         )
     }
@@ -1149,73 +1297,37 @@ internal sealed interface SettingsSectionBlock {
         val content: @Composable () -> Unit,
     ) : SettingsSectionBlock
 
+    data class Expandable(
+        val key: String,
+        val expanded: Boolean,
+        val contentType: Any?,
+        val fadeDuringSliderPeek: Boolean,
+        val content: @Composable () -> Unit,
+    ) : SettingsSectionBlock
+
     data class Segmented(
         val key: String?,
         val outerCorner: Dp,
         val innerCorner: Dp,
         val containerColor: Color?,
-        val entries: List<SegmentedLazyEntry>,
-    ) : SettingsSectionBlock
-}
-
-@LazyScopeMarker
-class SegmentedLazyGroupScope {
-    internal val entries = mutableListOf<SegmentedLazyEntry>()
-
-    fun item(
-        key: Any? = null,
-        contentType: Any? = "segmented_item",
-        visible: Boolean = true,
-        containerColor: Color? = null,
-        content: @Composable () -> Unit,
-    ) {
-        entries.add(
-            SegmentedLazyEntry(
-                contentType = contentType,
-                data = SegmentedGroupItemData(
-                    key = key,
-                    visible = visible,
-                    containerColor = containerColor,
-                    content = content,
-                ),
-            )
-        )
-    }
-
-    fun <T> items(
-        items: List<T>,
-        key: ((T) -> Any)? = null,
-        contentType: (T) -> Any? = { "segmented_item" },
-        visible: (T) -> Boolean = { true },
-        containerColor: ((T) -> Color?)? = null,
-        itemContent: @Composable (T) -> Unit,
-    ) {
-        items.forEach { data ->
-            item(
-                key = key?.invoke(data),
-                contentType = contentType(data),
-                visible = visible(data),
-                containerColor = containerColor?.invoke(data),
-                content = { itemContent(data) },
-            )
-        }
+        val elements: List<SegmentedGroupElement>,
+    ) : SettingsSectionBlock {
+        fun hasMountedElements(): Boolean = elements.any { it.isDynamicElement() || it.hasVisibleItems() }
     }
 }
-
-internal data class SegmentedLazyEntry(
-    val contentType: Any?,
-    val data: SegmentedGroupItemData,
-)
 
 @LazyScopeMarker
 class SegmentedGroupScope {
     internal val elements = mutableListOf<SegmentedGroupElement>()
+
+    internal fun hasMountedElements(): Boolean = elements.any { it.isDynamicElement() || it.hasVisibleItems() }
 
     internal fun visibleItems(): List<SegmentedGroupItemData> =
         elements.mapNotNull { (it as? SingleSegmentedGroupItem)?.data?.takeIf { data -> data.visible } }
 
     fun item(
         key: Any? = null,
+        contentType: Any? = "segmented_item",
         visible: Boolean = true,
         containerColor: Color? = null,
         content: @Composable () -> Unit
@@ -1224,6 +1336,7 @@ class SegmentedGroupScope {
             SingleSegmentedGroupItem(
                 SegmentedGroupItemData(
                     key = key,
+                    contentType = contentType,
                     visible = visible,
                     containerColor = containerColor,
                     content = content
@@ -1235,6 +1348,7 @@ class SegmentedGroupScope {
     fun <T> items(
         items: List<T>,
         key: ((T) -> Any)? = null,
+        contentType: (T) -> Any? = { "segmented_item" },
         visible: (T) -> Boolean = { true },
         containerColor: ((T) -> Color?)? = null,
         itemContent: @Composable (T) -> Unit
@@ -1242,6 +1356,7 @@ class SegmentedGroupScope {
         items.forEach { data ->
             item(
                 key = key?.invoke(data),
+                contentType = contentType(data),
                 visible = visible(data),
                 containerColor = containerColor?.invoke(data),
                 content = { itemContent(data) }
@@ -1277,6 +1392,21 @@ class SegmentedGroupScope {
                 content = content,
             )
         )
+    }
+
+    fun expandableItem(
+        visible: Boolean,
+        key: Any? = null,
+        containerColor: Color? = null,
+        content: @Composable () -> Unit,
+    ) {
+        expandableItems(expanded = visible) {
+            item(
+                key = key,
+                containerColor = containerColor,
+                content = content,
+            )
+        }
     }
 }
 
@@ -1324,6 +1454,7 @@ internal class AnimatedSegmentedGroupItems<S>(
 
 internal data class SegmentedGroupItemData(
     val key: Any? = null,
+    val contentType: Any? = "segmented_item",
     val visible: Boolean,
     val containerColor: Color? = null,
     val content: @Composable () -> Unit
@@ -1339,16 +1470,11 @@ private fun <S> RenderAnimatedSegmentedItems(
     containerColor: Color,
 ) {
     // 使用跟随动态尺寸的圆角外框裁切，避免 SizeTransform 默认矩形裁切在高度收缩时把底部圆角削平
-    val topClipCorner = if (hasActivePrior) 0.dp else outerCorner
-    val bottomClipCorner = if (hasActiveSubsequent) innerCorner else outerCorner
-    val blockClipShape = remember(topClipCorner, bottomClipCorner) {
-        RoundedCornerShape(
-            topStart = topClipCorner,
-            topEnd = topClipCorner,
-            bottomStart = bottomClipCorner,
-            bottomEnd = bottomClipCorner,
-        )
-    }
+    val blockClipShape = rememberAnimatedVerticalCornersShape(
+        topCorner = if (hasActivePrior) 0.dp else outerCorner,
+        bottomCorner = if (hasActiveSubsequent) innerCorner else outerCorner,
+        labelPrefix = "segmented_animated_clip",
+    )
 
     DirectionalSwitchContent(
         targetState = element.targetState,
@@ -1389,6 +1515,7 @@ private fun <S> RenderAnimatedSegmentedItems(
                             outerCorner = outerCorner,
                             innerCorner = innerCorner,
                             groupContainerColor = containerColor,
+                            animateCorners = true,
                         )
                     }
                 }
@@ -1625,12 +1752,12 @@ fun rememberAnimatedVerticalCornersShape(
 ): CornerBasedShape {
     val topCornerState = animateDpAsState(
         targetValue = topCorner,
-        animationSpec = MotionTokens.smoothPlacement(),
+        animationSpec = MotionTokens.expressiveCorner(),
         label = "${labelPrefix}_top_corner",
     )
     val bottomCornerState = animateDpAsState(
         targetValue = bottomCorner,
-        animationSpec = MotionTokens.smoothPlacement(),
+        animationSpec = MotionTokens.expressiveCorner(),
         label = "${labelPrefix}_bottom_corner",
     )
     // 通过 CornerSize 将动画 State 读取延迟至 Draw/Outline 阶段，避免圆角过渡期间逐帧穿透重组

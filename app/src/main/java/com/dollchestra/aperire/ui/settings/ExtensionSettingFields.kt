@@ -63,7 +63,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedLazyGroupScope
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroupScope
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedRadioItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
@@ -82,7 +82,7 @@ import kotlin.math.abs
 
 // region 1. Segmented Group Field Emission
 
-internal fun SegmentedLazyGroupScope.extensionSettingItems(
+internal fun SegmentedGroupScope.extensionSettingItems(
     specs: List<SettingFieldSpec>,
     values: Map<String, String>,
     enabled: Boolean,
@@ -106,7 +106,7 @@ internal fun SegmentedLazyGroupScope.extensionSettingItems(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitToggleSettingItem(
+private fun SegmentedGroupScope.emitToggleSettingItem(
     spec: SettingFieldSpec.Toggle,
     values: Map<String, String>,
     enabled: Boolean,
@@ -125,7 +125,7 @@ private fun SegmentedLazyGroupScope.emitToggleSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitMultiSelectSettingItem(
+private fun SegmentedGroupScope.emitMultiSelectSettingItem(
     spec: SettingFieldSpec.MultiSelect,
     values: Map<String, String>,
     enabled: Boolean,
@@ -147,7 +147,7 @@ private fun SegmentedLazyGroupScope.emitMultiSelectSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitSliderSettingItem(
+private fun SegmentedGroupScope.emitSliderSettingItem(
     spec: SettingFieldSpec.Slider,
     values: Map<String, String>,
     enabled: Boolean,
@@ -163,7 +163,7 @@ private fun SegmentedLazyGroupScope.emitSliderSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitTextSettingItem(
+private fun SegmentedGroupScope.emitTextSettingItem(
     spec: SettingFieldSpec.Text,
     values: Map<String, String>,
     enabled: Boolean,
@@ -184,7 +184,7 @@ private fun SegmentedLazyGroupScope.emitTextSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitSecretSettingItem(
+private fun SegmentedGroupScope.emitSecretSettingItem(
     spec: SettingFieldSpec.Secret,
     values: Map<String, String>,
     enabled: Boolean,
@@ -207,7 +207,7 @@ private fun SegmentedLazyGroupScope.emitSecretSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitNumberSettingItem(
+private fun SegmentedGroupScope.emitNumberSettingItem(
     spec: SettingFieldSpec.Number,
     values: Map<String, String>,
     enabled: Boolean,
@@ -230,7 +230,7 @@ private fun SegmentedLazyGroupScope.emitNumberSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitColorSettingItem(
+private fun SegmentedGroupScope.emitColorSettingItem(
     spec: SettingFieldSpec.Color,
     values: Map<String, String>,
     enabled: Boolean,
@@ -246,7 +246,7 @@ private fun SegmentedLazyGroupScope.emitColorSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitFormSettingItem(
+private fun SegmentedGroupScope.emitFormSettingItem(
     spec: SettingFieldSpec.Form,
     values: Map<String, String>,
     enabled: Boolean,
@@ -269,7 +269,7 @@ private fun SegmentedLazyGroupScope.emitFormSettingItem(
     }
 }
 
-private fun SegmentedLazyGroupScope.emitSelectSettingItems(
+private fun SegmentedGroupScope.emitSelectSettingItems(
     spec: SettingFieldSpec.Select,
     values: Map<String, String>,
     enabled: Boolean,

@@ -3,6 +3,7 @@ package com.dollchestra.aperire.ui.designsystem.kit
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.LocalContentColor
@@ -136,5 +137,56 @@ class AperireSegmentedListUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Expand Header").assertIsDisplayed()
         composeRule.onNodeWithText("Detail Row 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsSections_expandableItemAndExpandableBlockToggleSmoothly() {
+        var switchOn by mutableStateOf(false)
+        var blockOpen by mutableStateOf(false)
+
+        composeRule.setContent {
+            AperireTheme {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    settingsSections {
+                        section(keyPrefix = "demo") {
+                            segmentedGroup(key = "toggles") {
+                                item(key = "master") {
+                                    SegmentedSwitchItem(
+                                        title = "Master Switch",
+                                        checked = switchOn,
+                                        onCheckedChange = { switchOn = it },
+                                    )
+                                }
+                                expandableItem(key = "sub", visible = switchOn) {
+                                    ExpressiveSegmentedListItem(content = { Text("Sub Option") })
+                                }
+                            }
+                            expandableBlock(key = "extra", expanded = blockOpen) {
+                                ExpressiveSegmentedListItem(content = { Text("Extra Block") })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Master Switch").assertIsDisplayed()
+        composeRule.onNodeWithText("Sub Option").assertDoesNotExist()
+        composeRule.onNodeWithText("Extra Block").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Master Switch").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Sub Option").assertIsDisplayed()
+
+        composeRule.runOnIdle { blockOpen = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Extra Block").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Master Switch").performClick()
+        composeRule.runOnIdle { blockOpen = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Sub Option").assertDoesNotExist()
+        composeRule.onNodeWithText("Extra Block").assertDoesNotExist()
     }
 }
