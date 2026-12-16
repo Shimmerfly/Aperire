@@ -553,6 +553,9 @@
     "Share": {
       "symbol": "share"
     },
+    "Shuffle": {
+      "symbol": "shuffle"
+    },
     "SkipNext": {
       "symbol": "skip_next"
     },

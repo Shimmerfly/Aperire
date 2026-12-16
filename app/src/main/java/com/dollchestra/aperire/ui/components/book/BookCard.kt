@@ -315,7 +315,8 @@ fun BookCard(
     coverTargetSizePx: IntSize? = null
 ) {
     when (viewMode) {
-        BookshelfViewMode.Grid -> GridBookCard(
+        BookshelfViewMode.Grid,
+        BookshelfViewMode.Roam -> GridBookCard(
             book = book,
             onClick = onClick,
             modifier = modifier,
@@ -371,7 +372,8 @@ fun BookGroupCard(
     coverTargetSizePx: IntSize? = null
 ) {
     when (viewMode) {
-        BookshelfViewMode.Grid -> GridBookGroupCard(
+        BookshelfViewMode.Grid,
+        BookshelfViewMode.Roam -> GridBookGroupCard(
             group = group,
             onClick = onClick,
             modifier = modifier,

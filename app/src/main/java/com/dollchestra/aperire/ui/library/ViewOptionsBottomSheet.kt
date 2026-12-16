@@ -21,11 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.sanitizeSubGroupBy
+import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
@@ -33,6 +35,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.SortOptionsSection
 
@@ -46,7 +49,10 @@ fun ViewOptionsBottomSheet(
     sortOrder: BookshelfSortOrder,
     rememberCategoryView: Boolean,
     currentCategoryLabel: String,
+    roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     onViewModeChange: (BookshelfViewMode) -> Unit,
+    onRoamArrangementChange: (BookshelfRoamArrangement) -> Unit = {},
+    onShuffleRoam: (() -> Unit)? = null,
     onGroupByChange: (BookshelfGroupBy) -> Unit,
     onSubGroupByChange: (BookshelfGroupBy) -> Unit = {},
     onSubGroupStyleChange: (BookshelfSubGroupStyle) -> Unit = {},
@@ -57,6 +63,7 @@ fun ViewOptionsBottomSheet(
 ) {
     val effectiveSubGroupBy = sanitizeSubGroupBy(groupBy, subGroupBy)
     val subGroupOptions = groupBy.availableSubGroups()
+    val isRoamMode = viewMode == BookshelfViewMode.Roam
 
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -78,6 +85,7 @@ fun ViewOptionsBottomSheet(
                     when (mode) {
                         BookshelfViewMode.Grid -> AperireIcons.GridView
                         BookshelfViewMode.List -> AperireIcons.ViewList
+                        BookshelfViewMode.Roam -> AperireIcons.Style
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -89,7 +97,7 @@ fun ViewOptionsBottomSheet(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                item(key = "group_by") {
+                expandableItem(key = "group_by", visible = !isRoamMode) {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_group_by_title),
                         selectedValue = groupBy,
@@ -98,7 +106,7 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                expandableItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty()) {
+                expandableItem(key = "sub_group_by", visible = !isRoamMode && subGroupOptions.isNotEmpty()) {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_by_title),
                         selectedValue = effectiveSubGroupBy,
@@ -107,7 +115,10 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                expandableItem(key = "sub_group_style", visible = effectiveSubGroupBy != BookshelfGroupBy.None) {
+                expandableItem(
+                    key = "sub_group_style",
+                    visible = !isRoamMode && effectiveSubGroupBy != BookshelfGroupBy.None,
+                ) {
                     SegmentedDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_style_title),
                         selectedValue = subGroupStyle,
@@ -123,6 +134,32 @@ fun ViewOptionsBottomSheet(
                             )
                         },
                         modifier = Modifier.heightIn(min = 68.dp),
+                    )
+                }
+
+                expandableItem(key = "roam_arrangement", visible = isRoamMode) {
+                    SegmentedDropdownItem(
+                        title = stringResource(R.string.bookshelf_roam_arrangement),
+                        subtitle = stringResource(roamArrangement.descRes),
+                        selectedValue = roamArrangement,
+                        options = BookshelfRoamArrangement.entries,
+                        onOptionSelected = onRoamArrangementChange,
+                        icon = AperireIcons.Style,
+                        labelProvider = { stringResource(it.labelRes) },
+                        modifier = Modifier.heightIn(min = 68.dp),
+                    )
+                }
+
+                expandableItem(key = "roam_shuffle", visible = isRoamMode && onShuffleRoam != null) {
+                    SegmentedNavigationItem(
+                        title = stringResource(R.string.bookshelf_roam_shuffle),
+                        subtitle = stringResource(R.string.bookshelf_roam_hint),
+                        icon = AperireIcons.Shuffle,
+                        trailingIcon = null,
+                        onClick = {
+                            onShuffleRoam?.invoke()
+                            onDismissRequest()
+                        },
                     )
                 }
 
@@ -144,29 +181,31 @@ fun ViewOptionsBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (!isRoamMode) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = stringResource(R.string.bookshelf_sort_sheet_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
+                Text(
+                    text = stringResource(R.string.bookshelf_sort_sheet_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
 
-            val isAscending = sortOrder == BookshelfSortOrder.Ascending
-            val nextOrder = if (isAscending) BookshelfSortOrder.Descending else BookshelfSortOrder.Ascending
+                val isAscending = sortOrder == BookshelfSortOrder.Ascending
+                val nextOrder = if (isAscending) BookshelfSortOrder.Descending else BookshelfSortOrder.Ascending
 
-            SortOptionsSection(
-                isAscending = isAscending,
-                onToggleOrder = { onSortOrderChange(nextOrder) },
-                selectedSortBy = sortBy,
-                sortByOptions = BookshelfSortBy.entries,
-                onSortByChange = onSortByChange,
-                sortByLabel = { stringResource(it.labelRes) },
-                orderLabel = stringResource(sortOrder.labelRes),
-                groupContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            )
+                SortOptionsSection(
+                    isAscending = isAscending,
+                    onToggleOrder = { onSortOrderChange(nextOrder) },
+                    selectedSortBy = sortBy,
+                    sortByOptions = BookshelfSortBy.entries,
+                    onSortByChange = onSortByChange,
+                    sortByLabel = { stringResource(it.labelRes) },
+                    orderLabel = stringResource(sortOrder.labelRes),
+                    groupContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
         }

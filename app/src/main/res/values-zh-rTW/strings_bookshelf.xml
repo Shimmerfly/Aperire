@@ -244,6 +244,13 @@
     <string name="bookshelf_settings_layout_title">檢視與版面</string>
     <string name="bookshelf_settings_view_grid">格狀</string>
     <string name="bookshelf_settings_view_list">清單</string>
+    <string name="bookshelf_settings_view_roam">漫遊</string>
+    <string name="bookshelf_roam_arrangement">漫遊排布</string>
+    <string name="bookshelf_roam_arrangement_random">隨機</string>
+    <string name="bookshelf_roam_arrangement_random_desc">將全部藏書錯落鋪滿無限畫布，確保每本書都會出現</string>
+    <string name="bookshelf_roam_shuffle">換個排布</string>
+    <string name="bookshelf_roam_serendipity">偶遇一本</string>
+    <string name="bookshelf_roam_hint">向任意方向自由拖動漫遊，輕點空白處切換介面顯隱</string>
     <string name="bookshelf_settings_grid_columns">格狀欄數</string>
     <string name="bookshelf_settings_columns_adaptive">自動調整</string>
     <plurals name="bookshelf_settings_columns_count_format">

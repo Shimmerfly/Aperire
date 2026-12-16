@@ -756,14 +756,18 @@ fun MainScreen(
         { route: RegularRoute -> onAction(MainNavAction.OpenRoute(route)) }
     }
     var isBookshelfSelectionMode by remember { mutableStateOf(false) }
+    var isBookshelfImmersiveChrome by remember { mutableStateOf(false) }
     var isDiscoverSelectionMode by remember { mutableStateOf(false) }
     val onBookshelfSelectionModeChange: (Boolean) -> Unit = remember {
         { inSelection -> isBookshelfSelectionMode = inSelection }
     }
+    val onBookshelfImmersiveChromeChange: (Boolean) -> Unit = remember {
+        { hidden -> isBookshelfImmersiveChrome = hidden }
+    }
     val onDiscoverSelectionModeChange: (Boolean) -> Unit = remember {
         { inSelection -> isDiscoverSelectionMode = inSelection }
     }
-    val isDockHiddenBySelection = (selectedTab == MainNavTab.Bookshelf && isBookshelfSelectionMode) ||
+    val isDockHiddenBySelection = (selectedTab == MainNavTab.Bookshelf && (isBookshelfSelectionMode || isBookshelfImmersiveChrome)) ||
         (selectedTab == MainNavTab.Discover && isDiscoverSelectionMode)
 
     MainScreenContent(
@@ -852,6 +856,7 @@ fun MainScreen(
                                             actions = themeToggleAction,
                                             onInitialRevealComplete = onBookshelfInitialRevealComplete,
                                             onSelectionModeChange = onBookshelfSelectionModeChange,
+                                            onImmersiveChromeChange = onBookshelfImmersiveChromeChange,
                                             scrollToTopController = bookshelfScrollToTopController,
                                         )
                                         MainNavTab.History -> HistoryScreen(

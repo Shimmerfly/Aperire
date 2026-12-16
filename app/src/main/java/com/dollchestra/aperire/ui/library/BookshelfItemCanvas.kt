@@ -105,6 +105,9 @@ import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
+import com.dollchestra.aperire.ui.library.roam.BookshelfRoamCanvas
+import com.dollchestra.aperire.ui.library.roam.BookshelfRoamState
+import com.dollchestra.aperire.ui.library.roam.rememberBookshelfRoamState
 import com.dollchestra.aperire.ui.components.resolveDisplayTitle
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
@@ -316,8 +319,41 @@ internal fun BookshelfCategoryPage(
     onBeforeSelectionMutation: () -> Unit,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    onBookDetail: (Book) -> Unit = {},
+    roamState: BookshelfRoamState = rememberBookshelfRoamState(),
+    onRoamChromeHiddenChange: (Boolean) -> Unit = {},
 ) {
     val pageSettings = pageData.settings
+    val isRoamPage = pageSettings.viewMode == BookshelfViewMode.Roam
+    if (isRoamPage) {
+        BookshelfRoamCanvas(
+            books = pageData.books,
+            readingProgressMap = readingProgressMap,
+            arrangement = pageSettings.roamArrangement,
+            skeuomorphicCover = pageSettings.skeuomorphicCover,
+            roamState = roamState,
+            isActive = isMasterActive && isCurrentPage && !isMasterRevealActive,
+            isSearchActive = isSearchFiltering,
+            onBookClick = onBookClick,
+            onBookLongClick = onBookDetail,
+            onChromeHiddenChange = { hidden ->
+                if (isCurrentPage) onRoamChromeHiddenChange(hidden)
+            },
+            emptyStateContent = {
+                BookshelfCategoryEmptyState(
+                    category = category,
+                    isSearchFiltering = isSearchFiltering,
+                    trimmedSearchQuery = trimmedSearchQuery,
+                    hasActiveSearchFilter = hasActiveSearchFilter,
+                    allMatchedCount = allMatchedCount,
+                    contentPadding = contentPadding,
+                    onSelectAllCategory = onSelectAllCategory,
+                    onClearSearchFilters = onClearSearchFilters,
+                )
+            },
+        )
+        return
+    }
     val pageColumnCount = if (pageSettings.gridColumns in 2..8) {
         pageSettings.gridColumns
     } else {

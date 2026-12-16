@@ -772,7 +772,16 @@ fun sanitizeSubGroupBy(primary: BookshelfGroupBy, sub: BookshelfGroupBy): Booksh
 @Serializable
 enum class BookshelfViewMode {
     Grid,
-    List
+    List,
+    Roam
+}
+
+/**
+ * 漫游视图空间排布策略，预留未来语义偏好扩展位。
+ */
+@Serializable
+enum class BookshelfRoamArrangement {
+    PseudoRandom
 }
 
 /**
@@ -883,6 +892,7 @@ data class BookshelfPinnedGroup(
 @Serializable
 data class BookshelfSettings(
     val viewMode: BookshelfViewMode = BookshelfViewMode.Grid,
+    val roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     val listDensity: BookshelfListDensity = BookshelfListDensity.Standard,
     val listStyle: BookshelfListStyle = BookshelfListStyle.Card,
     val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
@@ -950,6 +960,7 @@ data class BookshelfSettings(
 
     fun hasCustomPreferences(): Boolean =
         viewMode != DEFAULT.viewMode ||
+            roamArrangement != DEFAULT.roamArrangement ||
             listDensity != DEFAULT.listDensity ||
             listStyle != DEFAULT.listStyle ||
             gridTitleDisplay != DEFAULT.gridTitleDisplay ||
@@ -967,6 +978,7 @@ data class BookshelfSettings(
 
     fun withDefaultPreferences(): BookshelfSettings = copy(
         viewMode = DEFAULT.viewMode,
+        roamArrangement = DEFAULT.roamArrangement,
         listDensity = DEFAULT.listDensity,
         listStyle = DEFAULT.listStyle,
         gridTitleDisplay = DEFAULT.gridTitleDisplay,

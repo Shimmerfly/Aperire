@@ -186,6 +186,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSettings
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSettingsBackupRestore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSettingsBrightness
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolShare
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolShuffle
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSkipNext
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSkipPrevious
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolSmartphone
@@ -407,6 +408,7 @@ object AperireIcons {
     val SettingsBackupRestore: ImageVector get() = getSymbolSettingsBackupRestore()
     val SettingsBrightness: ImageVector get() = getSymbolSettingsBrightness()
     val Share: ImageVector get() = getSymbolShare()
+    val Shuffle: ImageVector get() = getSymbolShuffle()
     val SkipNext: ImageVector get() = getSymbolSkipNext()
     val SkipPrevious: ImageVector get() = getSymbolSkipPrevious()
     val Smartphone: ImageVector get() = getSymbolSmartphone()

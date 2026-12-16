@@ -186,6 +186,7 @@ fun AperireScaffold(
     contentHorizontalPadding: Dp = AperireScaffoldDefaults.ContentHorizontalPadding,
     contentTopSpacing: Dp = TopBarContentSpacing,
     contentBottomSpacing: Dp? = null,
+    topBarHideProgressProvider: (() -> Float)? = null,
     content: @Composable (contentPadding: PaddingValues) -> Unit
 ) {
     AperireScaffold(
@@ -207,6 +208,7 @@ fun AperireScaffold(
         contentHorizontalPadding = contentHorizontalPadding,
         contentTopSpacing = contentTopSpacing,
         contentBottomSpacing = contentBottomSpacing,
+        topBarHideProgressProvider = topBarHideProgressProvider,
         content = content
     )
 }
@@ -233,6 +235,7 @@ fun AperireScaffold(
     contentHorizontalPadding: Dp = AperireScaffoldDefaults.ContentHorizontalPadding,
     contentTopSpacing: Dp = TopBarContentSpacing,
     contentBottomSpacing: Dp? = null,
+    topBarHideProgressProvider: (() -> Float)? = null,
     content: @Composable (contentPadding: PaddingValues) -> Unit
 ) {
     val containerColor = AperireScaffoldDefaults.containerColor
@@ -535,7 +538,19 @@ fun AperireScaffold(
                 contentPlaceables.forEach { it.place(0, 0) }
                 extendedHeaderPlaceables.forEach { it.place(0, 0) }
                 morphingTitlePlaceables.forEach { it.place(0, 0) }
-                topBarPlaceables.forEach { it.place(0, 0) }
+                topBarPlaceables.forEach { placeable ->
+                    val hideProgress = topBarHideProgressProvider?.invoke()?.coerceIn(0f, 1f) ?: 0f
+                    if (hideProgress < 0.99f) {
+                        if (hideProgress <= 0.001f) {
+                            placeable.place(0, 0)
+                        } else {
+                            placeable.placeWithLayer(0, 0) {
+                                translationY = -placeable.height * hideProgress
+                                alpha = (1f - hideProgress * 1.15f).coerceIn(0f, 1f)
+                            }
+                        }
+                    }
+                }
                 bottomBarPlaceables.forEach { it.place(0, layoutHeight - bottomBarHeight) }
 
                 if (snackbarHeight > 0) {

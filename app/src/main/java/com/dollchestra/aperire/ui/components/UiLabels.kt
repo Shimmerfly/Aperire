@@ -21,6 +21,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSearchScope
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.ReadingMilestoneKind
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
@@ -99,6 +100,19 @@ val BookshelfViewMode.labelRes: Int
     get() = when (this) {
         BookshelfViewMode.Grid -> R.string.bookshelf_settings_view_grid
         BookshelfViewMode.List -> R.string.bookshelf_settings_view_list
+        BookshelfViewMode.Roam -> R.string.bookshelf_settings_view_roam
+    }
+
+@get:StringRes
+val BookshelfRoamArrangement.labelRes: Int
+    get() = when (this) {
+        BookshelfRoamArrangement.PseudoRandom -> R.string.bookshelf_roam_arrangement_random
+    }
+
+@get:StringRes
+val BookshelfRoamArrangement.descRes: Int
+    get() = when (this) {
+        BookshelfRoamArrangement.PseudoRandom -> R.string.bookshelf_roam_arrangement_random_desc
     }
 
 @get:StringRes

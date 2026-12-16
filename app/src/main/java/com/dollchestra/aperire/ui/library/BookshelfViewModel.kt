@@ -23,6 +23,7 @@ import com.dollchestra.aperire.domain.library.BookshelfInspectionResult
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.BookshelfRefreshSummary
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchScope
@@ -981,10 +982,19 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setViewMode(mode: BookshelfViewMode) {
+        if (mode == BookshelfViewMode.Roam) {
+            _activeGroupPath.value = emptyList()
+        }
         updateActiveViewOption(
             updateGlobal = { settingsStore.updateViewMode(mode) },
             updateCategory = { it.copy(viewMode = mode) }
         )
+    }
+
+    fun setRoamArrangement(arrangement: BookshelfRoamArrangement) {
+        viewModelScope.launch {
+            settingsStore.updateRoamArrangement(arrangement)
+        }
     }
 
     fun setGroupBy(groupBy: BookshelfGroupBy) {

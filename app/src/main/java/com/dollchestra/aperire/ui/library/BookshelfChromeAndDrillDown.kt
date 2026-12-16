@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -93,12 +94,18 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookGroup
+import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import kotlin.math.roundToInt
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -199,10 +206,19 @@ internal fun BookshelfTopBarTitle(
     cachedParentGroupName: String?,
     drillDownGestureProgressProvider: () -> Float,
     selectionBackProgressProvider: () -> Float,
+    isRoamMode: Boolean = false,
+    categories: List<BookshelfCategory> = emptyList(),
+    selectedCategory: BookshelfCategory = BookshelfCategory.All,
+    categoryCounts: Map<String, Int> = emptyMap(),
+    isCategoryMenuExpanded: Boolean = false,
+    onCategoryMenuExpandedChange: (Boolean) -> Unit = {},
+    onSelectCategory: (BookshelfCategory) -> Unit = {},
+    onManageCategories: () -> Unit = {},
 ) {
     val targetState = when {
         isInSelectionMode -> "selection"
         activeGroup != null -> "group:${activeGroup.type.name}:${activeGroup.key}:${parentGroupName.orEmpty()}"
+        isRoamMode && categories.size > 1 -> "roam_category:${selectedCategory.key}"
         else -> "home"
     }
     AnimatedContent(
@@ -267,11 +283,127 @@ internal fun BookshelfTopBarTitle(
                     }
                 }
             }
+            mode.startsWith("roam_category:") -> {
+                RoamCategoryTitleDropdown(
+                    categories = categories,
+                    selectedCategory = selectedCategory,
+                    categoryCounts = categoryCounts,
+                    expanded = isCategoryMenuExpanded,
+                    onExpandedChange = onCategoryMenuExpandedChange,
+                    onSelectCategory = onSelectCategory,
+                    onManageCategories = onManageCategories,
+                )
+            }
             else -> {
                 Text(
                     text = stringResource(R.string.bookshelf_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoamCategoryTitleDropdown(
+    categories: List<BookshelfCategory>,
+    selectedCategory: BookshelfCategory,
+    categoryCounts: Map<String, Int>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectCategory: (BookshelfCategory) -> Unit,
+    onManageCategories: () -> Unit,
+) {
+    val haptics = AperireHaptics.current
+    val titleText = when (selectedCategory) {
+        BookshelfCategory.All -> stringResource(R.string.bookshelf_title)
+        is BookshelfCategory.Custom -> selectedCategory.name
+    }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "roam_category_arrow_rotation",
+    )
+
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button) {
+                    haptics.click()
+                    onExpandedChange(!expanded)
+                }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                imageVector = AperireIcons.ArrowDropDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = arrowRotation },
+            )
+        }
+
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            direction = PopoverDirection.Below,
+            alignment = PopoverAlignment.Start,
+            width = 228.dp,
+            footer = {
+                AperireMenuAction(
+                    text = stringResource(R.string.bookshelf_settings_category_title),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = AperireIcons.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onManageCategories()
+                    },
+                )
+            },
+        ) {
+            categories.forEach { category ->
+                val label = when (category) {
+                    BookshelfCategory.All -> stringResource(R.string.bookshelf_category_all)
+                    is BookshelfCategory.Custom -> category.name
+                }
+                val count = categoryCounts[category.key]
+                AperireMenuItem(
+                    text = label,
+                    selected = category.key == selectedCategory.key,
+                    trailingContent = if (count != null) {
+                        {
+                            Text(
+                                text = count.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        if (category.key != selectedCategory.key) {
+                            onSelectCategory(category)
+                        }
+                    },
                 )
             }
         }
@@ -289,6 +421,10 @@ internal fun BookshelfTopBarActions(
     onOpenViewOptions: () -> Unit,
     onNavigateToImport: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
+    isRoamMode: Boolean = false,
+    hasRoamBooks: Boolean = false,
+    onRoamSerendipity: () -> Unit = {},
+    onRoamShuffle: () -> Unit = {},
 ) {
     AnimatedContent(
         targetState = isInSelectionMode,
@@ -337,6 +473,26 @@ internal fun BookshelfTopBarActions(
                     onClick = { onSelectAllToggle(targetSelectableBooks) },
                 )
             } else {
+                AnimatedVisibility(
+                    visible = isRoamMode && hasRoamBooks,
+                    enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                        expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+                    exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
+                        shrinkHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BookshelfTooltipIconButton(
+                            icon = AperireIcons.AutoAwesome,
+                            label = stringResource(R.string.bookshelf_roam_serendipity),
+                            onClick = onRoamSerendipity,
+                        )
+                        BookshelfTooltipIconButton(
+                            icon = AperireIcons.Shuffle,
+                            label = stringResource(R.string.bookshelf_roam_shuffle),
+                            onClick = onRoamShuffle,
+                        )
+                    }
+                }
                 BookshelfTooltipIconButton(
                     icon = AperireIcons.Sort,
                     label = stringResource(R.string.bookshelf_action_sort),

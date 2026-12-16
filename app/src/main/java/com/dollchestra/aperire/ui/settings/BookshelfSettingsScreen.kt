@@ -54,9 +54,11 @@ import com.dollchestra.aperire.domain.library.BookshelfGridTitleDisplay
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.Category
+import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
@@ -107,6 +109,7 @@ private val PREVIEW_LIST_DESC_FRACTIONS = floatArrayOf(0.78f, 0.66f, 0.72f, 0.56
 
 sealed interface BookshelfSettingsAction {
     data class SelectViewMode(val mode: BookshelfViewMode) : BookshelfSettingsAction
+    data class SelectRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfSettingsAction
     data class SelectListDensity(val density: BookshelfListDensity) : BookshelfSettingsAction
     data class SelectListStyle(val style: BookshelfListStyle) : BookshelfSettingsAction
     data class SelectGridTitleDisplay(val display: BookshelfGridTitleDisplay) : BookshelfSettingsAction
@@ -160,6 +163,7 @@ private fun dispatchBookshelfSettingChange(
 ) {
     when (action) {
         is BookshelfSettingsAction.SelectViewMode -> viewModel.setViewMode(action.mode)
+        is BookshelfSettingsAction.SelectRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
         is BookshelfSettingsAction.SelectListDensity -> viewModel.setListDensity(action.density)
         is BookshelfSettingsAction.SelectListStyle -> viewModel.setListStyle(action.style)
         is BookshelfSettingsAction.SelectGridTitleDisplay -> viewModel.setGridTitleDisplay(action.display)
@@ -393,6 +397,28 @@ fun BookshelfSettingsContent(
                                                     itemLeadingContent = { option ->
                                                         Icon(
                                                             imageVector = listProgressStyleIcon(option),
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+
+                                        BookshelfViewMode.Roam -> {
+                                            item(key = "roamArrangement") {
+                                                SegmentedDropdownItem(
+                                                    title = stringResource(R.string.bookshelf_roam_arrangement),
+                                                    subtitle = stringResource(settings.roamArrangement.descRes),
+                                                    selectedValue = settings.roamArrangement,
+                                                    options = BookshelfRoamArrangement.entries,
+                                                    onOptionSelected = {
+                                                        onAction(BookshelfSettingsAction.SelectRoamArrangement(it))
+                                                    },
+                                                    labelProvider = { stringResource(it.labelRes) },
+                                                    itemLeadingContent = {
+                                                        Icon(
+                                                            imageVector = AperireIcons.Style,
                                                             contentDescription = null,
                                                             modifier = Modifier.size(18.dp),
                                                         )
@@ -886,6 +912,7 @@ private fun BookshelfPreviewHero(
                 when (mode) {
                     BookshelfViewMode.Grid -> AperireIcons.GridView
                     BookshelfViewMode.List -> AperireIcons.ViewList
+                    BookshelfViewMode.Roam -> AperireIcons.Style
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -907,13 +934,26 @@ private fun BookshelfPreviewCanvas(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberPreviewPalette()
-    val modeProgressState = animateFloatAsState(
-        targetValue = if (viewMode == BookshelfViewMode.List) 1f else 0f,
-        animationSpec = tween(
+    val modeTransitionSpec = remember {
+        tween<Float>(
             durationMillis = BookshelfSettingsDefaults.ModeTransitionDurationMs,
             easing = MotionTokens.M3EmphasizedEasing,
-        ),
-        label = "preview_mode_progress",
+        )
+    }
+    val gridVisState = animateFloatAsState(
+        targetValue = if (viewMode == BookshelfViewMode.Grid) 1f else 0f,
+        animationSpec = modeTransitionSpec,
+        label = "preview_grid_vis",
+    )
+    val listVisState = animateFloatAsState(
+        targetValue = if (viewMode == BookshelfViewMode.List) 1f else 0f,
+        animationSpec = modeTransitionSpec,
+        label = "preview_list_vis",
+    )
+    val roamVisState = animateFloatAsState(
+        targetValue = if (viewMode == BookshelfViewMode.Roam) 1f else 0f,
+        animationSpec = modeTransitionSpec,
+        label = "preview_roam_vis",
     )
     val skeuomorphicState = animateFloatAsState(
         targetValue = if (skeuomorphicCover) 1f else 0f,
@@ -979,79 +1019,119 @@ private fun BookshelfPreviewCanvas(
         modifier = modifier.drawWithCache {
             val cache = PreviewDrawCache(this)
             val slideDistance = size.width * BookshelfSettingsDefaults.ModeSlideDistanceRatio
-            val overlapSpan = BookshelfSettingsDefaults.ModeOverlapSpan
-            val listEnterStart = 1f - overlapSpan
 
             onDrawBehind {
-                val p = modeProgressState.value.coerceIn(0f, 1f)
-                val skeuomorphic = skeuomorphicState.value.coerceIn(0f, 1f)
-                val listCompact = listCompactState.value.coerceIn(0f, 1f)
-                val listCardSurfaceAlpha = listCardSurfaceAlphaState.value.coerceIn(0f, 1f)
-                val gridRingAlpha = gridRingAlphaState.value.coerceIn(0f, 1f)
-                val gridBarAlpha = gridBarAlphaState.value.coerceIn(0f, 1f)
-                val gridBadgeAlpha = gridBadgeAlphaState.value.coerceIn(0f, 1f)
-                val listBarAlpha = listBarAlphaState.value.coerceIn(0f, 1f)
-                val listRingAlpha = listRingAlphaState.value.coerceIn(0f, 1f)
-                val listBadgeAlpha = listBadgeAlphaState.value.coerceIn(0f, 1f)
-                val originBadgeAlpha = badgeAlphaState.value.coerceIn(0f, 1f)
-                val titleLines = titleLinesState.value.coerceIn(0f, 2f)
-
-                val rawColumns = gridColumnsProvider()
-                val resolvedColumns = if (rawColumns <= 0) {
-                    BookshelfSettingsDefaults.AdaptivePreviewColumns
-                } else {
-                    rawColumns.coerceIn(
-                        BookshelfSettings.MIN_GRID_COLUMNS,
-                        BookshelfSettings.MAX_GRID_COLUMNS,
-                    )
-                }
-
+                val resolvedColumns = resolvePreviewColumns(gridColumnsProvider())
                 clipRect {
-                    val gridVis = ((overlapSpan - p) / overlapSpan).coerceIn(0f, 1f)
-                    if (gridVis > BookshelfSettingsDefaults.AlphaEpsilon) {
-                        drawModeTransitionLayer(
-                            visibility = gridVis,
-                            offsetX = -slideDistance * (1f - gridVis),
-                        ) {
-                            drawGridPreview(
-                                cache = cache,
-                                palette = palette,
-                                columns = resolvedColumns,
-                                titleLines = titleLines,
-                                skeuomorphic = skeuomorphic,
-                                ringAlpha = gridRingAlpha,
-                                bottomBarAlpha = gridBarAlpha,
-                                progressBadgeAlpha = gridBadgeAlpha,
-                                originBadgeAlpha = originBadgeAlpha,
-                                layerAlpha = gridVis,
-                            )
-                        }
-                    }
-
-                    val listVis = ((p - listEnterStart) / overlapSpan).coerceIn(0f, 1f)
-                    if (listVis > BookshelfSettingsDefaults.AlphaEpsilon) {
-                        drawModeTransitionLayer(
-                            visibility = listVis,
-                            offsetX = slideDistance * (1f - listVis),
-                        ) {
-                            drawListPreview(
-                                cache = cache,
-                                palette = palette,
-                                listCompact = listCompact,
-                                listCardSurfaceAlpha = listCardSurfaceAlpha,
-                                skeuomorphic = skeuomorphic,
-                                ringAlpha = listRingAlpha,
-                                linearBarAlpha = listBarAlpha,
-                                progressBadgeAlpha = listBadgeAlpha,
-                                originBadgeAlpha = originBadgeAlpha,
-                                layerAlpha = listVis,
-                            )
-                        }
-                    }
+                    drawPreviewModeLayers(
+                        cache = cache,
+                        palette = palette,
+                        slideDistance = slideDistance,
+                        gridVis = gridVisState.value.coerceIn(0f, 1f),
+                        listVis = listVisState.value.coerceIn(0f, 1f),
+                        roamVis = roamVisState.value.coerceIn(0f, 1f),
+                        resolvedColumns = resolvedColumns,
+                        titleLines = titleLinesState.value.coerceIn(0f, 2f),
+                        skeuomorphic = skeuomorphicState.value.coerceIn(0f, 1f),
+                        listCompact = listCompactState.value.coerceIn(0f, 1f),
+                        listCardSurfaceAlpha = listCardSurfaceAlphaState.value.coerceIn(0f, 1f),
+                        gridRingAlpha = gridRingAlphaState.value.coerceIn(0f, 1f),
+                        gridBarAlpha = gridBarAlphaState.value.coerceIn(0f, 1f),
+                        gridBadgeAlpha = gridBadgeAlphaState.value.coerceIn(0f, 1f),
+                        listBarAlpha = listBarAlphaState.value.coerceIn(0f, 1f),
+                        listRingAlpha = listRingAlphaState.value.coerceIn(0f, 1f),
+                        listBadgeAlpha = listBadgeAlphaState.value.coerceIn(0f, 1f),
+                        originBadgeAlpha = badgeAlphaState.value.coerceIn(0f, 1f),
+                    )
                 }
             }
         },
     )
+}
+
+private fun resolvePreviewColumns(rawColumns: Int): Int = if (rawColumns <= 0) {
+    BookshelfSettingsDefaults.AdaptivePreviewColumns
+} else {
+    rawColumns.coerceIn(
+        BookshelfSettings.MIN_GRID_COLUMNS,
+        BookshelfSettings.MAX_GRID_COLUMNS,
+    )
+}
+
+@Suppress("LongParameterList")
+private fun DrawScope.drawPreviewModeLayers(
+    cache: PreviewDrawCache,
+    palette: PreviewPalette,
+    slideDistance: Float,
+    gridVis: Float,
+    listVis: Float,
+    roamVis: Float,
+    resolvedColumns: Int,
+    titleLines: Float,
+    skeuomorphic: Float,
+    listCompact: Float,
+    listCardSurfaceAlpha: Float,
+    gridRingAlpha: Float,
+    gridBarAlpha: Float,
+    gridBadgeAlpha: Float,
+    listBarAlpha: Float,
+    listRingAlpha: Float,
+    listBadgeAlpha: Float,
+    originBadgeAlpha: Float,
+) {
+    if (gridVis > BookshelfSettingsDefaults.AlphaEpsilon) {
+        drawModeTransitionLayer(
+            visibility = gridVis,
+            offsetX = -slideDistance * (1f - gridVis),
+        ) {
+            drawGridPreview(
+                cache = cache,
+                palette = palette,
+                columns = resolvedColumns,
+                titleLines = titleLines,
+                skeuomorphic = skeuomorphic,
+                ringAlpha = gridRingAlpha,
+                bottomBarAlpha = gridBarAlpha,
+                progressBadgeAlpha = gridBadgeAlpha,
+                originBadgeAlpha = originBadgeAlpha,
+                layerAlpha = gridVis,
+            )
+        }
+    }
+
+    if (listVis > BookshelfSettingsDefaults.AlphaEpsilon) {
+        drawModeTransitionLayer(
+            visibility = listVis,
+            offsetX = 0f,
+        ) {
+            drawListPreview(
+                cache = cache,
+                palette = palette,
+                listCompact = listCompact,
+                listCardSurfaceAlpha = listCardSurfaceAlpha,
+                skeuomorphic = skeuomorphic,
+                ringAlpha = listRingAlpha,
+                linearBarAlpha = listBarAlpha,
+                progressBadgeAlpha = listBadgeAlpha,
+                originBadgeAlpha = originBadgeAlpha,
+                layerAlpha = listVis,
+            )
+        }
+    }
+
+    if (roamVis > BookshelfSettingsDefaults.AlphaEpsilon) {
+        drawModeTransitionLayer(
+            visibility = roamVis,
+            offsetX = slideDistance * (1f - roamVis),
+        ) {
+            drawRoamPreview(
+                cache = cache,
+                palette = palette,
+                skeuomorphic = skeuomorphic,
+                layerAlpha = roamVis,
+            )
+        }
+    }
 }
 
 private inline fun DrawScope.drawModeTransitionLayer(
@@ -1069,6 +1149,63 @@ private inline fun DrawScope.drawModeTransitionLayer(
         scale(scaleX = scale, scaleY = scale, pivot = center)
     }) {
         drawContent()
+    }
+}
+
+private fun DrawScope.drawRoamPreview(
+    cache: PreviewDrawCache,
+    palette: PreviewPalette,
+    skeuomorphic: Float,
+    layerAlpha: Float,
+) {
+    val dp1 = cache.dp1
+    val dotStep = 18f * dp1
+    val dotColor = palette.authorColor.scaleAlpha(0.24f * layerAlpha)
+    var dy = dotStep * 0.6f
+    while (dy < size.height) {
+        var dx = dotStep * 0.6f
+        while (dx < size.width) {
+            drawCircle(color = dotColor, radius = 0.9f * dp1, center = Offset(dx, dy))
+            dx += dotStep
+        }
+        dy += dotStep
+    }
+
+    val baseWidth = minOf(size.width * 0.21f, 54f * dp1)
+    // (centerXFrac, centerYFrac, scale, rotationDeg, paletteIndex)
+    val slots = arrayOf(
+        floatArrayOf(0.14f, 0.24f, 0.86f, -3.4f, 0f),
+        floatArrayOf(0.38f, 0.19f, 1.06f, 2.2f, 1f),
+        floatArrayOf(0.67f, 0.22f, 0.84f, -2.6f, 2f),
+        floatArrayOf(0.89f, 0.30f, 0.96f, 3.1f, 3f),
+        floatArrayOf(0.24f, 0.78f, 1.12f, 1.6f, 2f),
+        floatArrayOf(0.55f, 0.72f, 0.98f, -2.1f, 0f),
+        floatArrayOf(0.84f, 0.82f, 0.82f, 3.6f, 1f),
+    )
+
+    for (spec in slots) {
+        val w = baseWidth * spec[2]
+        val h = w / BookshelfSettingsDefaults.CoverAspectRatio
+        val cx = size.width * spec[0]
+        val cy = size.height * spec[1]
+        val paletteIndex = spec[4].toInt() % palette.coverContainers.size
+        withTransform({
+            rotate(degrees = spec[3], pivot = Offset(cx, cy))
+        }) {
+            drawPreviewBookCover(
+                cache = cache,
+                topLeft = Offset(cx - w * 0.5f, cy - h * 0.5f),
+                coverSize = Size(w, h),
+                containerColor = palette.coverContainers[paletteIndex],
+                accentColor = palette.coverAccents[paletteIndex],
+                palette = palette,
+                skeuomorphic = skeuomorphic,
+                badgeAlpha = 0f,
+                isCloudOrigin = false,
+                compactBadge = true,
+                layerAlpha = layerAlpha,
+            )
+        }
     }
 }
 

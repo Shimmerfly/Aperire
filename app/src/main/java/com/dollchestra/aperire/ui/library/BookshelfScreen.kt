@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,6 +76,7 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -103,6 +105,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.components.book.BookCardStyle
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.library.roam.rememberBookshelfRoamState
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
@@ -155,6 +159,7 @@ sealed interface BookshelfAction {
     ) : BookshelfAction
     data class DeleteBooks(val bookIds: Set<Long>) : BookshelfAction
     data class SetViewMode(val viewMode: BookshelfViewMode) : BookshelfAction
+    data class SetRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfAction
     data class SetGroupBy(val groupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupBy(val subGroupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupStyle(val style: BookshelfSubGroupStyle) : BookshelfAction
@@ -587,6 +592,7 @@ fun BookshelfScreen(
     actions: @Composable RowScope.() -> Unit = {},
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
+    onImmersiveChromeChange: (Boolean) -> Unit = {},
     scrollToTopController: DockScrollToTopController? = null,
 ) {
     val resources = LocalResources.current
@@ -695,6 +701,7 @@ fun BookshelfScreen(
                     }
                 }
                 is BookshelfAction.SetViewMode -> viewModel.setViewMode(action.viewMode)
+                is BookshelfAction.SetRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
                 is BookshelfAction.SetGroupBy -> viewModel.setGroupBy(action.groupBy)
                 is BookshelfAction.SetSubGroupBy -> viewModel.setSubGroupBy(action.subGroupBy)
                 is BookshelfAction.SetSubGroupStyle -> viewModel.setSubGroupStyle(action.style)
@@ -724,6 +731,7 @@ fun BookshelfScreen(
         onOpenAccounts = onOpenAccounts,
         onInitialRevealComplete = onInitialRevealComplete,
         onSelectionModeChange = onSelectionModeChange,
+        onImmersiveChromeChange = onImmersiveChromeChange,
         scrollToTopController = scrollToTopController,
     )
 }
@@ -753,6 +761,7 @@ fun BookshelfContent(
     onNavigateToCategoryManagement: () -> Unit = {},
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
+    onImmersiveChromeChange: (Boolean) -> Unit = {},
     scrollToTopController: DockScrollToTopController? = null,
 ) {
     val books = uiState.books
@@ -936,11 +945,52 @@ fun BookshelfContent(
     val trimmedSearchQuery = uiState.searchQuery.trim()
     val hasActiveSearchFilter = uiState.searchFilter.isActive
     val isSearchFiltering = trimmedSearchQuery.isNotEmpty() || uiState.searchFilter.hasFacetFilter
-    val showCategoryDock = !isInitialDataLoaded ||
-        uiState.totalBookCount > 0 ||
-        isSearchFiltering ||
-        selectedCategory != BookshelfCategory.All ||
-        allCategories.size > 1
+
+    val roamState = rememberBookshelfRoamState()
+    var isRoamCanvasChromeHidden by remember { mutableStateOf(false) }
+    var isRoamCategoryMenuExpanded by remember { mutableStateOf(false) }
+    val isRoamViewMode = settings.viewMode == BookshelfViewMode.Roam && currentActiveGroup == null
+    val showCategoryDock = !isRoamViewMode && (
+        !isInitialDataLoaded ||
+            uiState.totalBookCount > 0 ||
+            isSearchFiltering ||
+            selectedCategory != BookshelfCategory.All ||
+            allCategories.size > 1
+        )
+    val isRoamChromeImmersive = isRoamViewMode &&
+        !isInSelectionMode &&
+        activeModal == BookshelfModal.None &&
+        !isRoamCategoryMenuExpanded &&
+        isRoamCanvasChromeHidden
+    val currentOnImmersiveChromeChange by rememberUpdatedState(onImmersiveChromeChange)
+    LaunchedEffect(isRoamViewMode) {
+        if (!isRoamViewMode) {
+            isRoamCategoryMenuExpanded = false
+            isRoamCanvasChromeHidden = false
+            roamState.restoreChromeImmediately()
+        }
+    }
+    LaunchedEffect(activeModal) {
+        if (activeModal != BookshelfModal.None) {
+            isRoamCategoryMenuExpanded = false
+            isRoamCanvasChromeHidden = false
+            roamState.restoreChromeImmediately()
+        }
+    }
+    LaunchedEffect(isRoamChromeImmersive) {
+        currentOnImmersiveChromeChange(isRoamChromeImmersive)
+    }
+    DisposableEffect(Unit) {
+        onDispose { currentOnImmersiveChromeChange(false) }
+    }
+    val roamChromeHideProgressState = animateFloatAsState(
+        targetValue = if (isRoamChromeImmersive) 1f else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "bookshelf_roam_chrome_hide",
+    )
+    val roamChromeHideProgressProvider: () -> Float = remember(roamChromeHideProgressState) {
+        { roamChromeHideProgressState.value }
+    }
 
     AperireScaffold(
         title = {
@@ -953,6 +1003,26 @@ fun BookshelfContent(
                 cachedParentGroupName = cachedParentGroupNameRef.value,
                 drillDownGestureProgressProvider = activeDrillDownGestureProgressProvider,
                 selectionBackProgressProvider = selectionBackProgressProvider,
+                isRoamMode = isRoamViewMode,
+                categories = allCategories,
+                selectedCategory = selectedCategory,
+                categoryCounts = if (settings.showCategoryCount) categoryBookCounts else emptyMap(),
+                isCategoryMenuExpanded = isRoamCategoryMenuExpanded,
+                onCategoryMenuExpandedChange = { expanded ->
+                    isRoamCategoryMenuExpanded = expanded
+                    if (expanded) {
+                        focusManager.clearFocus()
+                        roamState.restoreChromeImmediately()
+                    }
+                },
+                onSelectCategory = { clickedCategory ->
+                    focusManager.clearFocus()
+                    onAction(BookshelfAction.SelectCategory(clickedCategory))
+                },
+                onManageCategories = {
+                    focusManager.clearFocus()
+                    onNavigateToCategoryManagement()
+                },
             )
         },
         tier = if (currentActiveGroup != null && !isInSelectionMode) {
@@ -980,6 +1050,18 @@ fun BookshelfContent(
                 onOpenViewOptions = { selection.clearFocusAndUpdate { openViewOptionsBottomSheet() } },
                 onNavigateToImport = onNavigateToImport,
                 actions = actions,
+                isRoamMode = isRoamViewMode,
+                hasRoamBooks = books.isNotEmpty(),
+                onRoamSerendipity = {
+                    focusManager.clearFocus()
+                    haptics.click()
+                    roamState.requestSerendipity()
+                },
+                onRoamShuffle = {
+                    focusManager.clearFocus()
+                    haptics.click()
+                    roamState.shuffle()
+                },
             )
         },
         // 外层仅固定纯顶栏，Master/Detail 各自按真实滚动偏移执行内容顶缘溶解，避免跨层高度耦合。
@@ -988,6 +1070,7 @@ fun BookshelfContent(
         bottomInset = AperireBottomInset.MainFloatingBar,
         contentWidth = AperireContentWidth.FullBleed,
         contentTopSpacing = 0.dp,
+        topBarHideProgressProvider = roamChromeHideProgressProvider,
         modifier = modifier,
     ) { innerPadding ->
         val density = LocalDensity.current
@@ -1152,6 +1235,7 @@ fun BookshelfContent(
                                 )
                                 val canSwipeCategories = allCategories.size > 1 &&
                                     currentPrimaryGroup == null &&
+                                    !isRoamViewMode &&
                                     !isInSelectionMode &&
                                     !isDragSelecting &&
                                     activeModal == BookshelfModal.None
@@ -1287,6 +1371,7 @@ fun BookshelfContent(
                                     onRefresh = { onAction(BookshelfAction.Refresh) },
                                     state = masterPullRefreshState,
                                     enabled = currentActiveGroup == null &&
+                                        !isRoamViewMode &&
                                         !isInSelectionMode &&
                                         !isDragSelecting &&
                                         activeModal == BookshelfModal.None &&
@@ -1389,10 +1474,17 @@ fun BookshelfContent(
                                                 scrollToTopController = scrollToTopController,
                                                 dismissKeyboardOnScroll = dismissKeyboardOnScroll,
                                                 onBookClick = pageOnBookClick,
+                                                onBookDetail = { book ->
+                                                    currentOnAction(BookshelfAction.OpenBookDetail(book.id))
+                                                },
                                                 onGroupClick = pageOnGroupClick,
                                                 onBeforeSelectionMutation = ensurePageSelected,
                                                 onSelectAllCategory = pageOnSelectAllCategory,
                                                 onClearSearchFilters = pageOnClearSearchFilters,
+                                                roamState = roamState,
+                                                onRoamChromeHiddenChange = { hidden ->
+                                                    isRoamCanvasChromeHidden = hidden
+                                                },
                                             )
                                         }
                                     }
@@ -1776,7 +1868,19 @@ fun BookshelfContent(
                 sortOrder = settings.sortOrder,
                 rememberCategoryView = settings.rememberCategoryView,
                 currentCategoryLabel = currentCategoryLabel,
+                roamArrangement = settings.roamArrangement,
                 onViewModeChange = { newMode -> onAction(BookshelfAction.SetViewMode(newMode)) },
+                onRoamArrangementChange = { arrangement ->
+                    onAction(BookshelfAction.SetRoamArrangement(arrangement))
+                },
+                onShuffleRoam = if (books.isNotEmpty()) {
+                    {
+                        haptics.click()
+                        roamState.shuffle()
+                    }
+                } else {
+                    null
+                },
                 onGroupByChange = { newGroupBy -> onAction(BookshelfAction.SetGroupBy(newGroupBy)) },
                 onSubGroupByChange = { newSubGroupBy -> onAction(BookshelfAction.SetSubGroupBy(newSubGroupBy)) },
                 onSubGroupStyleChange = { newStyle -> onAction(BookshelfAction.SetSubGroupStyle(newStyle)) },
