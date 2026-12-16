@@ -399,9 +399,12 @@
     <string name="book_import_badge_selected">%1$d / %2$d 本</string>
     <string name="book_import_badge_all">全選 (%1$d)</string>
     <string name="book_import_badge_imported">已匯入 (%1$d)</string>
-    <string name="book_import_tab_sort">排序</string>
-    <string name="book_import_tab_filter">篩選</string>
-    <string name="book_import_tab_directories">資料夾</string>
+    <string name="book_import_section_sort">排序</string>
+    <string name="book_import_section_filter">篩選</string>
+    <string name="book_import_directories_title">資料夾</string>
+    <string name="book_import_directories_summary_local">%1$d 個本機</string>
+    <string name="book_import_directories_summary_cloud">%1$d 個雲端</string>
+    <string name="book_import_directories_summary_excluded">%1$d 個排除</string>
     <string name="book_import_group_by_dir_title">依資料夾分組顯示</string>
     <string name="book_import_group_by_dir_desc">依所在資料夾分組整理找到的書籍</string>
     <string name="book_import_hide_imported_title">隱藏已匯入書籍</string>

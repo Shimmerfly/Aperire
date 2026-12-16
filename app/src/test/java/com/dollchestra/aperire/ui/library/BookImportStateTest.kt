@@ -362,9 +362,9 @@ class BookImportStateTest {
     fun modal_mutualExclusion_enforcesSingleActiveModal() {
         val settings = openBookImportModal(
             current = BookImportModal.None,
-            target = BookImportModal.Settings(BookImportSettingsTab.Sort)
+            target = BookImportModal.Settings(BookImportSettingsPage.Overview)
         )
-        assertEquals(BookImportModal.Settings(BookImportSettingsTab.Sort), settings)
+        assertEquals(BookImportModal.Settings(BookImportSettingsPage.Overview), settings)
 
         val blockedCategory = openBookImportModal(
             current = settings,
@@ -380,7 +380,7 @@ class BookImportStateTest {
 
         val blockedSettings = openBookImportModal(
             current = category,
-            target = BookImportModal.Settings(BookImportSettingsTab.Filter)
+            target = BookImportModal.Settings(BookImportSettingsPage.Directories)
         )
         assertEquals(BookImportModal.CreateCategory, blockedSettings)
 

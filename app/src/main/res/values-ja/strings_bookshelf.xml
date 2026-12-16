@@ -399,9 +399,12 @@
     <string name="book_import_badge_selected">%1$d / %2$d 冊</string>
     <string name="book_import_badge_all">全選択 (%1$d)</string>
     <string name="book_import_badge_imported">インポート済み (%1$d)</string>
-    <string name="book_import_tab_sort">並び替え</string>
-    <string name="book_import_tab_filter">フィルター</string>
-    <string name="book_import_tab_directories">フォルダ</string>
+    <string name="book_import_section_sort">並び替え</string>
+    <string name="book_import_section_filter">フィルター</string>
+    <string name="book_import_directories_title">フォルダ</string>
+    <string name="book_import_directories_summary_local">ローカル %1$d 件</string>
+    <string name="book_import_directories_summary_cloud">クラウド %1$d 件</string>
+    <string name="book_import_directories_summary_excluded">除外 %1$d 件</string>
     <string name="book_import_group_by_dir_title">フォルダごとにグループ化</string>
     <string name="book_import_group_by_dir_desc">フォルダごとに書籍をまとめて表示します</string>
     <string name="book_import_hide_imported_title">インポート済みの本を非表示</string>

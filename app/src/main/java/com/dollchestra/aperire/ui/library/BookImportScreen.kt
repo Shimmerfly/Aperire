@@ -169,7 +169,7 @@ private val BUILTIN_DRIVE_ROOT_LABELS = setOf(
 internal sealed interface BookImportModal {
     data object None : BookImportModal
     data class Settings(
-        val initialTab: BookImportSettingsTab = BookImportSettingsTab.Sort
+        val initialPage: BookImportSettingsPage = BookImportSettingsPage.Overview
     ) : BookImportModal
     data object CreateCategory : BookImportModal
     data class PickCloudDirectory(
@@ -406,7 +406,7 @@ fun BookImportContent(
                 onOpenSettings = {
                     activeModal = openBookImportModal(
                         current = activeModal,
-                        target = BookImportModal.Settings(BookImportSettingsTab.Sort)
+                        target = BookImportModal.Settings(BookImportSettingsPage.Overview)
                     )
                 }
             )
@@ -473,7 +473,7 @@ fun BookImportContent(
                         onPrimaryClick = {
                             activeModal = openBookImportModal(
                                 current = activeModal,
-                                target = BookImportModal.Settings(BookImportSettingsTab.Directories)
+                                target = BookImportModal.Settings(BookImportSettingsPage.Directories)
                             )
                         },
                         onOpenFilePicker = onOpenFilePicker
@@ -553,7 +553,7 @@ fun BookImportContent(
         is BookImportModal.Settings -> {
             BookImportSettingsBottomSheet(
                 settings = mgmtSettings,
-                initialTab = modal.initialTab,
+                initialPage = modal.initialPage,
                 persistedUris = persistedUrisProvider(),
                 configuredCloudServices = state.configuredCloudServices,
                 onImportGroupByDirectoryChange = onUpdateImportGroupByDirectory,
@@ -839,7 +839,7 @@ private fun resolveEmptyStageSpec(state: BookImportUiState): EmptyStageSpec {
             icon = AperireIcons.SearchOff,
             primaryLabelRes = R.string.bookshelf_import_settings_title,
             primaryIcon = AperireIcons.Tune,
-            action = EmptyStageAction.OpenModal(BookImportModal.Settings(BookImportSettingsTab.Filter))
+            action = EmptyStageAction.OpenModal(BookImportModal.Settings(BookImportSettingsPage.Overview))
         )
     }
 }

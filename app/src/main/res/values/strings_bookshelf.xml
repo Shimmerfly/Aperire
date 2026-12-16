@@ -424,9 +424,12 @@
     <string name="book_import_badge_selected">%1$d / %2$d</string>
     <string name="book_import_badge_all">All (%1$d)</string>
     <string name="book_import_badge_imported">Imported (%1$d)</string>
-    <string name="book_import_tab_sort">Sort</string>
-    <string name="book_import_tab_filter">Filter</string>
-    <string name="book_import_tab_directories">Folders</string>
+    <string name="book_import_section_sort">Sort</string>
+    <string name="book_import_section_filter">Filter</string>
+    <string name="book_import_directories_title">Folders</string>
+    <string name="book_import_directories_summary_local">%1$d local</string>
+    <string name="book_import_directories_summary_cloud">%1$d cloud</string>
+    <string name="book_import_directories_summary_excluded">%1$d excluded</string>
     <string name="book_import_group_by_dir_title">Group by folder</string>
     <string name="book_import_group_by_dir_desc">Organize found books by folder</string>
     <string name="book_import_hide_imported_title">Hide imported books</string>
