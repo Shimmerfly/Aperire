@@ -8,6 +8,7 @@ import coil3.decode.StaticImageDecoder
 import coil3.memory.MemoryCache
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import com.dollchestra.aperire.ai.AiRuntimeBridge
 import com.dollchestra.aperire.data.AppDataConfig
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
@@ -18,6 +19,7 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        if (isIsolatedAiProcess()) return
         AppDataRegistry.configure(
             AppDataConfig(
                 isDebug = BuildConfig.DEBUG,
@@ -45,6 +47,9 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
                 onTtsServiceStateChanged = { appCtx, active ->
                     if (active) TtsPlaybackService.startOrUpdate(appCtx) else TtsPlaybackService.stop(appCtx)
                 },
+                onTtsBackendRegistryCreated = { appCtx, registry ->
+                    AiRuntimeBridge.registerInstalledTtsModels(appCtx, registry)
+                },
                 permissionExpiredMessage = { appCtx ->
                     appCtx.getString(R.string.transfers_error_permission_expired)
                 },
@@ -67,5 +72,12 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
             .allowHardware(true)
             .crossfade(false)
             .build()
+    }
+
+    private fun isIsolatedAiProcess(): Boolean =
+        runCatching { getProcessName().endsWith(AI_PROCESS_SUFFIX) }.getOrDefault(false)
+
+    private companion object {
+        const val AI_PROCESS_SUFFIX = ":ai"
     }
 }

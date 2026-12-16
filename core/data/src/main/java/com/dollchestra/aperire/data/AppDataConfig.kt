@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data
 
 import android.content.Context
+import com.dollchestra.aperire.data.tts.TtsBackendRegistry
 import java.io.File
 
 data class AppDataConfig(
@@ -19,6 +20,7 @@ data class AppDataConfig(
     val onClearImageDiskCache: (Context) -> File? = { null },
     val onTransferForegroundChanged: (Context, Boolean) -> Unit = { _, _ -> },
     val onTtsServiceStateChanged: (Context, Boolean) -> Unit = { _, _ -> },
+    val onTtsBackendRegistryCreated: (Context, TtsBackendRegistry) -> Unit = { _, _ -> },
     val permissionExpiredMessage: (Context) -> String = {
         "File access permission expired. Select the file again."
     },

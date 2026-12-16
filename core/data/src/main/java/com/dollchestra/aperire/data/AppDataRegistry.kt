@@ -228,7 +228,7 @@ object AppDataRegistry {
             CoverSearchService(sharedOkHttpClient)
         }
         val ttsBackendRegistry by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-            TtsBackendRegistry(context)
+            TtsBackendRegistry(context).also { config.onTtsBackendRegistryCreated(context, it) }
         }
         val ttsPlaybackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             TtsPlaybackController(

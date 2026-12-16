@@ -87,6 +87,7 @@ data class TtsEngineInfo(
     val capabilities: TtsBackendCapabilities = TtsBackendCapabilities.SYSTEM_DEFAULT
 )
 
+@Serializable
 data class TtsVoiceInfo(
     val id: String,
     val name: String,

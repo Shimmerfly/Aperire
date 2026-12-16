@@ -28,6 +28,7 @@ kotlinxCollectionsImmutable = "0.5.2"
 profileinstaller = "1.4.1"
 workRuntimeKtx = "2.12.0"
 quickjsKt = "1.1.3"
+sherpaOnnx = "2.0.4"
 detekt = "2.0.0-alpha.7"
 composeRules = "0.6.10"
 
@@ -70,6 +71,7 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
 quickjs-kt = { group = "io.github.dokar3", name = "quickjs-kt", version.ref = "quickjsKt" }
+sherpa-onnx = { group = "com.k2fsa.sherpa.onnx", name = "sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
 compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
 
 [plugins]

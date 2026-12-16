@@ -19,8 +19,21 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        ivy {
+            name = "SherpaOnnxReleases"
+            url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
+            patternLayout {
+                artifact("v[revision]/[artifact]-[revision].[ext]")
+            }
+            metadataSources {
+                artifact()
+            }
+            content {
+                includeGroup("com.k2fsa.sherpa.onnx")
+            }
+        }
     }
 }
 
 rootProject.name = "Aperire"
-include(":app", ":core:domain", ":core:data", ":core:designsystem")
+include(":app", ":core:domain", ":core:data", ":core:designsystem", ":core:ai")
