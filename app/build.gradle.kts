@@ -10,7 +10,11 @@ plugins {
 
 android {
     namespace = "com.dollchestra.aperire"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     val localPropertiesFile = rootProject.file("local.properties")
     val localProperties = Properties()
