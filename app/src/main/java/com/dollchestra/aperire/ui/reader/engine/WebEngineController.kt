@@ -179,6 +179,17 @@ class WebEngineController : ReaderEngineHandle {
     var bridgeHandler = WebBridgeHandler(onEvent = ::handleOutboundEvent)
         private set
 
+    fun prepareActiveBridgeHandler(): WebBridgeHandler {
+        if (!bridgeHandler.isActive) {
+            bridgeHandler = WebBridgeHandler(onEvent = ::handleOutboundEvent)
+        }
+        return bridgeHandler
+    }
+
+    fun deactivateBridge() {
+        bridgeHandler.deactivate()
+    }
+
     fun bindHost(bridge: WebHostBridge) {
         this.hostBridge = bridge
     }
@@ -245,14 +256,19 @@ class WebEngineController : ReaderEngineHandle {
 
     fun attachWebView(
         view: WebView,
+        bridgeRouter: ReaderBridgeRouter? = null,
         isPageFinished: Boolean = false,
         isInitReady: Boolean = false,
         isShellLoading: Boolean = false,
         warmedStyleSnapshot: WarmedShellStyleSnapshot? = null,
     ) {
-        if ((transport as? AndroidWebViewTransport)?.webView === view && _phase.value !is WebEnginePhase.Detached) return
+        if ((transport as? AndroidWebViewTransport)?.webView === view && _phase.value !is WebEnginePhase.Detached) {
+            bridgeRouter?.delegate = prepareActiveBridgeHandler()
+            return
+        }
         attachTransport(
             transport = AndroidWebViewTransport(view),
+            bridgeRouter = bridgeRouter,
             isPageFinished = isPageFinished,
             isInitReady = isInitReady,
             isShellLoading = isShellLoading,
@@ -262,14 +278,14 @@ class WebEngineController : ReaderEngineHandle {
 
     internal fun attachTransport(
         transport: WebViewTransport,
+        bridgeRouter: ReaderBridgeRouter? = null,
         isPageFinished: Boolean = false,
         isInitReady: Boolean = false,
         isShellLoading: Boolean = false,
         warmedStyleSnapshot: WarmedShellStyleSnapshot? = null,
     ) {
-        if (!bridgeHandler.isActive) {
-            bridgeHandler = WebBridgeHandler(onEvent = ::handleOutboundEvent)
-        }
+        val activeBridgeHandler = prepareActiveBridgeHandler()
+        bridgeRouter?.delegate = activeBridgeHandler
         this.transport = transport
         _selectionActive.value = transport.isSelectionActive
 
@@ -332,6 +348,7 @@ class WebEngineController : ReaderEngineHandle {
         if (isReady) appliedStyleSnapshot else null
 
     fun detachWebView() {
+        bridgeHandler.deactivate()
         transport = null
         _selectionActive.value = false
         _paintedBookUuid.value = null

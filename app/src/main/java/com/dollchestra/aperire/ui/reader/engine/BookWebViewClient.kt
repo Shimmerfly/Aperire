@@ -16,12 +16,12 @@ private const val TAG = "BookWebViewClient"
 class BookWebViewClient(
     private val bookVirtualBase: String,
     private val chaptersProvider: () -> List<Chapter>,
-    private val assetProvider: BookAssetProvider,
+    private val assetProviderProvider: () -> BookAssetProvider,
     private val onSelectChapter: ((Int) -> Unit)? = null,
     private val onSelectChapterWithAnchor: ((Int, String?) -> Unit)? = null,
     private val onPageFinished: ((view: WebView?, url: String?) -> Unit)? = null,
     private val onMainFrameError: ((url: String?) -> Unit)? = null,
-    private val onRenderProcessCrashed: ((didCrash: Boolean) -> Unit)? = null
+    private val onRenderProcessCrashed: ((view: WebView?, didCrash: Boolean) -> Unit)? = null
 ) : WebViewClient() {
 
     override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -29,9 +29,9 @@ class BookWebViewClient(
         ReaderEngineWarmup.recordRenderProcessCrash()
         AppLog.e(TAG, "Chromium render process gone (didCrash=$didCrash), self-healing initiated")
         (view?.parent as? ViewGroup)?.removeView(view)
-        view?.destroy()
+        runCatching { view?.destroy() }
         EngineMainLooper.post {
-            onRenderProcessCrashed?.invoke(didCrash)
+            onRenderProcessCrashed?.invoke(view, didCrash)
         }
         return true
     }
@@ -64,7 +64,7 @@ class BookWebViewClient(
         view: WebView?,
         request: WebResourceRequest?
     ): WebResourceResponse {
-        return assetProvider.provideAsset(
+        return assetProviderProvider().provideAsset(
             url = request?.url?.toString(),
             requestHeaders = request?.requestHeaders
         ) ?: ReaderAssetCache.createForbiddenResponse()

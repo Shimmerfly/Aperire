@@ -240,8 +240,15 @@ object ReaderAssetCache {
 class ReaderBridgeRouter(
     @Volatile var delegate: WebBridgeHandler? = null,
 ) {
+    @Volatile
+    var hasSeenInitReady: Boolean = false
+        private set
+
     @JavascriptInterface
     fun onNativeEvent(type: String, payloadJson: String?) {
+        if (type.trim() == WebBridgeHandler.EVENT_INIT_READY) {
+            hasSeenInitReady = true
+        }
         delegate?.onNativeEvent(type, payloadJson)
     }
 }
@@ -314,6 +321,7 @@ data class AcquiredReaderWebView(
     val isShellLoading: Boolean,
     val warmedStyleSnapshot: WarmedShellStyleSnapshot? = null,
     val acquiredFromPool: Boolean = false,
+    @Volatile var isDestroyed: Boolean = false,
 )
 
 data class ReaderEngineDiagnosticSnapshot(
@@ -495,9 +503,13 @@ object ReaderEngineWarmup {
         val entry = pooledShell
         if (entry != null) {
             pooledShell = null
-            val initReady = entry.isInitReady || entry.poolBridgeHandler.hasSeenInitReady
-            entry.poolBridgeHandler.deactivate()
+            // 先切换委托再失活池处理器并读取路由级 hasSeenInitReady，消除跨线程交接窗口内的 INIT_READY 丢失。
             entry.bridgeRouter.delegate = activeHandler
+            entry.poolBridgeHandler.deactivate()
+            val initReady = entry.isInitReady ||
+                entry.bridgeRouter.hasSeenInitReady ||
+                entry.poolBridgeHandler.hasSeenInitReady ||
+                activeHandler.hasSeenInitReady
             (entry.webView.context as? MutableContextWrapper)?.baseContext = context
             wakeWebViewForActiveUse(entry.webView)
             return AcquiredReaderWebView(
@@ -530,9 +542,16 @@ object ReaderEngineWarmup {
         appliedStyleSnapshot: WarmedShellStyleSnapshot? = null,
     ) {
         val webView = acquired.webView
+        val appContext = webView.context.applicationContext
+        if (acquired.isDestroyed) {
+            acquired.bridgeRouter.delegate = null
+            if (!poolWarmupDisabled && pooledShell == null) {
+                schedulePooledWebViewCreation(appContext)
+            }
+            return
+        }
         webView.resetOverscrollState()
         (webView.parent as? ViewGroup)?.removeView(webView)
-        val appContext = webView.context.applicationContext
 
         val canReuseInPool = !poolWarmupDisabled && !crashed && pooledShell == null
         val isReusableShell = shellReadyNow || acquired.isShellLoading
@@ -542,7 +561,7 @@ object ReaderEngineWarmup {
                 bridgeRouter = acquired.bridgeRouter,
                 appContext = appContext,
                 isPageFinished = shellReadyNow || acquired.isPageFinished,
-                isInitReady = shellReadyNow || acquired.isInitReady,
+                isInitReady = shellReadyNow || acquired.isInitReady || acquired.bridgeRouter.hasSeenInitReady,
                 warmedStyleSnapshot = appliedStyleSnapshot ?: acquired.warmedStyleSnapshot,
             )
             acquired.bridgeRouter.delegate = entry.poolBridgeHandler
@@ -561,6 +580,7 @@ object ReaderEngineWarmup {
             if (memoryConfig.aggressiveTrim || poolWarmupDisabled) {
                 clearWebViewRamCache(webView)
             }
+            acquired.isDestroyed = true
             destroyWebView(webView, acquired.bridgeRouter)
             if (!poolWarmupDisabled && pooledShell == null) {
                 schedulePooledWebViewCreation(appContext)
@@ -734,11 +754,13 @@ object ReaderEngineWarmup {
 
     private fun destroyWebView(webView: ReaderWebView, bridgeRouter: ReaderBridgeRouter) {
         bridgeRouter.delegate = null
-        webView.stopLoading()
-        webView.webChromeClient = null
-        webView.webViewClient = blankWebViewClient
-        webView.removeAllViews()
-        webView.destroy()
+        runWebViewOp("destroyWebView") {
+            webView.stopLoading()
+            webView.webChromeClient = null
+            webView.webViewClient = blankWebViewClient
+            webView.removeAllViews()
+            webView.destroy()
+        }
     }
 
     private fun isPowerSaveMode(context: Context): Boolean =
@@ -798,6 +820,8 @@ object ReaderEngineWarmup {
             router.delegate = entry.poolBridgeHandler
             webView.webViewClient = createPoolWebViewClient(appContext, entry)
             pooledShell = entry
+            // 退后台曾调用进程级 pauseTimers()，前台重建热池前恢复定时器，避免新壳加载被永久挂起。
+            runWebViewOp("resumeTimers") { webView.resumeTimers() }
             webView.loadUrl(ReaderAssetCache.SHELL_URL)
         }
     }

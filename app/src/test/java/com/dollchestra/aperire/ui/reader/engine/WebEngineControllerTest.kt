@@ -1054,6 +1054,86 @@ class WebEngineControllerTest {
         assertTrue(transport.sentCommands.any { it is ReaderInboundCommand.ApplyTypography })
     }
 
+    @Test
+    fun testRecreateAfterCrashReactivatesBridgeAndRebindsRouterForInitAndStageReady() {
+        val controller = createTestController()
+        val chapters = sampleChapters()
+        val firstTransport = RecordingTransport()
+        val firstRouter = ReaderBridgeRouter(controller.prepareActiveBridgeHandler())
+
+        controller.attachTransport(firstTransport, bridgeRouter = firstRouter)
+        controller.onChapterChanged(
+            bookUuid = BOOK_UUID,
+            chapter = chapters[1],
+            chapters = chapters,
+            seekRequestId = 0L,
+            initialProgress = 0.3f,
+            initialCharOffset = 12,
+        )
+        controller.handleOutboundEvent(ReaderOutboundEvent.InitReady)
+        controller.onPageFinished(ReaderAssetCache.SHELL_URL, READER_VIRTUAL_ORIGIN)
+        controller.handleOutboundEvent(ReaderOutboundEvent.StageReady(chapterIndex = 1, bookUuid = BOOK_UUID))
+        assertEquals(BOOK_UUID, controller.paintedBookUuid.value)
+
+        // 模拟退后台渲染进程被杀 -> 失活桥接 -> 强制恢复 -> onRelease 卸载旧 WebView
+        val staleHandler = controller.bridgeHandler
+        controller.deactivateBridge()
+        controller.recoverFromFailure(forceReload = true)
+        controller.detachWebView()
+        assertFalse(staleHandler.isActive)
+        assertNull(controller.paintedBookUuid.value)
+
+        // 重建新 WebView：先通过 prepareActiveBridgeHandler 获取新处理器，并验证即使旧 delegate 传入也会被 attachTransport 纠正
+        val recreatedTransport = RecordingTransport()
+        val freshHandler = controller.prepareActiveBridgeHandler()
+        assertTrue(freshHandler.isActive)
+        assertNotEquals(staleHandler, freshHandler)
+
+        val recreatedRouter = ReaderBridgeRouter(staleHandler)
+        controller.attachTransport(recreatedTransport, bridgeRouter = recreatedRouter)
+        assertEquals(freshHandler, recreatedRouter.delegate)
+
+        controller.onChapterChanged(
+            bookUuid = BOOK_UUID,
+            chapter = chapters[1],
+            chapters = chapters,
+            seekRequestId = 0L,
+            initialProgress = 0.3f,
+            initialCharOffset = 12,
+        )
+        assertEquals(listOf(ReaderAssetCache.SHELL_URL), recreatedTransport.loadedUrls)
+
+        // 模拟新 WebView 发出 INIT_READY 与 STAGE_READY（通过 dispatchToMain 同步验证真实桥接链路）
+        val syncHandler = WebBridgeHandler(
+            onEvent = controller::handleOutboundEvent,
+            dispatchToMain = { it() },
+        )
+        recreatedRouter.delegate = syncHandler
+        recreatedRouter.onNativeEvent(WebBridgeHandler.EVENT_INIT_READY, "")
+        assertTrue(recreatedRouter.hasSeenInitReady)
+        controller.onPageFinished(ReaderAssetCache.SHELL_URL, READER_VIRTUAL_ORIGIN)
+        assertTrue(controller.isReady)
+        assertTrue(recreatedTransport.sentCommands.any { it is ReaderInboundCommand.ConfigureBook })
+        assertTrue(recreatedTransport.sentCommands.any { it is ReaderInboundCommand.Navigate })
+
+        recreatedRouter.onNativeEvent(
+            WebBridgeHandler.EVENT_STAGE_READY,
+            """{"chapterIndex":1,"bookUuid":"$BOOK_UUID"}""",
+        )
+        assertEquals(BOOK_UUID, controller.paintedBookUuid.value)
+    }
+
+    @Test
+    fun testBridgeRouterCapturesInitReadyEvenWhenDelegateIsDeactivated() {
+        val deadHandler = WebBridgeHandler(onEvent = {}, dispatchToMain = { it() })
+        deadHandler.deactivate()
+        val router = ReaderBridgeRouter(deadHandler)
+
+        assertFalse(router.hasSeenInitReady)
+        router.onNativeEvent(WebBridgeHandler.EVENT_INIT_READY, "")
+        assertTrue(router.hasSeenInitReady)
+    }
+
     companion object {
         private const val BOOK_UUID = "book-1"
     }

@@ -71,6 +71,7 @@ import kotlinx.coroutines.delay
 
 private const val CHROME_EXIT_SNAPSHOT_SETTLE_MS = 380L
 private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
+private const val MAX_LOCAL_PAINT_TIMEOUT_RETRIES = 1
 private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
 private val AUTO_TURN_PROGRESS_BAR_HEIGHT = 2.dp
 
@@ -157,15 +158,16 @@ fun ReaderWebCanvas(
         !isPullOverlayActive
     val latestWindowClearRef = rememberUpdatedState(isWindowClearForSnapshot)
 
-    var webViewRecreateEpoch by remember { mutableIntStateOf(0) }
-    var renderProcessCrashed by remember(webViewRecreateEpoch) { mutableStateOf(false) }
-
     val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, settings.writingMode) {
         book.resolveWritingLayout(settings.writingMode)
     }
     val latestResolvedLayout by rememberUpdatedState(resolvedLayout)
 
     val sessionKey = book.bookUuid.ifBlank { book.id.toString() }
+    var webViewRecreateEpoch by remember(sessionKey) { mutableIntStateOf(0) }
+    var renderProcessCrashed by remember(sessionKey, webViewRecreateEpoch) { mutableStateOf(false) }
+    var pendingRecreateOnStart by remember(sessionKey) { mutableStateOf(false) }
+    var paintTimeoutRetryCount by remember(sessionKey) { mutableIntStateOf(0) }
     val activeWebViewHolder = remember(sessionKey) { AcquiredWebViewHolder() }
     var isCanvasTouchHeld by remember(sessionKey) { mutableStateOf(false) }
     var postDragResumeEpoch by remember(sessionKey) { mutableLongStateOf(0L) }
@@ -285,11 +287,22 @@ fun ReaderWebCanvas(
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     isLifecycleStarted = true
-                    activeWebViewHolder.value?.webView?.let(ReaderEngineWarmup::wakeWebViewForActiveUse)
+                    if (pendingRecreateOnStart) {
+                        pendingRecreateOnStart = false
+                        webViewRecreateEpoch++
+                    } else {
+                        activeWebViewHolder.value
+                            ?.takeUnless { it.isDestroyed }
+                            ?.webView
+                            ?.let(ReaderEngineWarmup::wakeWebViewForActiveUse)
+                    }
                 }
                 Lifecycle.Event.ON_STOP -> {
                     isLifecycleStarted = false
-                    activeWebViewHolder.value?.webView?.let(ReaderEngineWarmup::suspendWebViewForBackground)
+                    activeWebViewHolder.value
+                        ?.takeUnless { it.isDestroyed }
+                        ?.webView
+                        ?.let(ReaderEngineWarmup::suspendWebViewForBackground)
                 }
                 else -> Unit
             }
@@ -302,7 +315,10 @@ fun ReaderWebCanvas(
         val trimHandler: (Int) -> Unit = {
             controller.trimMemory()
             if (ReaderEngineWarmup.currentMemoryConfig().aggressiveTrim) {
-                activeWebViewHolder.value?.webView?.let(ReaderEngineWarmup::clearWebViewRamCache)
+                activeWebViewHolder.value
+                    ?.takeUnless { it.isDestroyed }
+                    ?.webView
+                    ?.let(ReaderEngineWarmup::clearWebViewRamCache)
             }
         }
         ReaderEngineWarmup.registerActiveTrimHandler(trimHandler)
@@ -326,6 +342,7 @@ fun ReaderWebCanvas(
             isEphemeralOnline = state.uiState.isEphemeralOnline,
         )
     }
+    val latestAssetProviderRef = rememberUpdatedState(assetProvider)
     LaunchedEffect(assetProvider, book.id, state.uiState.isEphemeralOnline) {
         if (!state.uiState.isEphemeralOnline && book.id > 0L) {
             assetProvider.promoteToPersistedBook(book.id)
@@ -357,19 +374,45 @@ fun ReaderWebCanvas(
     LaunchedEffect(isBookPainted) {
         if (isBookPainted) latestOnEngineReady()
     }
-    LaunchedEffect(webViewRecreateEpoch, book.bookUuid, isBookPainted, isCover, isOnlineStreamingBook) {
-        val needsLocalPaintWatchdog = !isBookPainted && !isCover && !isOnlineStreamingBook
-        if (!needsLocalPaintWatchdog || webViewRecreateEpoch > 0) return@LaunchedEffect
+    val requestWebViewRecreate: (alreadyDestroyed: Boolean) -> Unit = { alreadyDestroyed ->
+        renderProcessCrashed = true
+        if (alreadyDestroyed) {
+            activeWebViewHolder.value?.isDestroyed = true
+        }
+        controller.deactivateBridge()
+        controller.recoverFromFailure(forceReload = true)
+        if (isLifecycleStarted || lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            pendingRecreateOnStart = false
+            webViewRecreateEpoch++
+        } else {
+            pendingRecreateOnStart = true
+        }
+    }
+
+    LaunchedEffect(
+        webViewRecreateEpoch,
+        book.bookUuid,
+        isBookPainted,
+        isCover,
+        isOnlineStreamingBook,
+        isLifecycleStarted,
+        pendingRecreateOnStart,
+    ) {
+        val needsLocalPaintWatchdog = isLifecycleStarted &&
+            !isBookPainted &&
+            !isCover &&
+            !isOnlineStreamingBook &&
+            !pendingRecreateOnStart &&
+            paintTimeoutRetryCount < MAX_LOCAL_PAINT_TIMEOUT_RETRIES
+        if (!needsLocalPaintWatchdog) return@LaunchedEffect
         delay(LOCAL_INITIAL_PAINT_TIMEOUT_MS)
-        if (!renderProcessCrashed && controller.paintedBookUuid.value != book.bookUuid) {
+        if (isLifecycleStarted && !renderProcessCrashed && controller.paintedBookUuid.value != book.bookUuid) {
             AppLog.w(
                 "ReaderWebCanvas",
                 "Local book initial paint timed out after ${LOCAL_INITIAL_PAINT_TIMEOUT_MS}ms; recreating WebView",
             )
-            renderProcessCrashed = true
-            controller.bridgeHandler.deactivate()
-            controller.recoverFromFailure(forceReload = true)
-            webViewRecreateEpoch++
+            paintTimeoutRetryCount++
+            requestWebViewRecreate(false)
         }
     }
 
@@ -561,7 +604,8 @@ fun ReaderWebCanvas(
         key(webViewRecreateEpoch, controller) {
             AndroidView(
                 factory = { ctx ->
-                    val acquired = ReaderEngineWarmup.acquireWebView(ctx, controller.bridgeHandler)
+                    val activeBridgeHandler = controller.prepareActiveBridgeHandler()
+                    val acquired = ReaderEngineWarmup.acquireWebView(ctx, activeBridgeHandler)
                     activeWebViewHolder.value = acquired
                     acquiredFromPool = acquired.acquiredFromPool
                     acquired.webView.apply {
@@ -633,7 +677,7 @@ fun ReaderWebCanvas(
                         webViewClient = BookWebViewClient(
                             bookVirtualBase = bookVirtualBase,
                             chaptersProvider = { latestStateRef.value.uiState.chapters },
-                            assetProvider = assetProvider,
+                            assetProviderProvider = { latestAssetProviderRef.value },
                             onSelectChapter = { latestStateRef.value.onSelectChapter?.invoke(it) },
                             onSelectChapterWithAnchor = { index, anchor ->
                                 val handler = latestStateRef.value.onSelectChapterWithAnchor
@@ -644,22 +688,28 @@ fun ReaderWebCanvas(
                                 }
                             },
                             onPageFinished = { view, url ->
+                                if (activeWebViewHolder.value?.webView !== this@apply) return@BookWebViewClient
                                 if (url != null && url.startsWith(READER_VIRTUAL_ORIGIN, ignoreCase = true)) {
                                     (view as? ReaderWebView)?.syncTouchSlopToWeb()
                                 }
                                 controller.onPageFinished(url, READER_VIRTUAL_ORIGIN)
                             },
-                            onMainFrameError = controller::onMainFrameError,
-                            onRenderProcessCrashed = {
-                                renderProcessCrashed = true
-                                controller.bridgeHandler.deactivate()
-                                controller.recoverFromFailure(forceReload = true)
-                                webViewRecreateEpoch++
+                            onMainFrameError = { url ->
+                                if (activeWebViewHolder.value?.webView !== this@apply) return@BookWebViewClient
+                                controller.onMainFrameError(url)
+                            },
+                            onRenderProcessCrashed = { crashedView, _ ->
+                                val active = activeWebViewHolder.value
+                                if (active == null || active.webView !== crashedView || active.isDestroyed) {
+                                    return@BookWebViewClient
+                                }
+                                requestWebViewRecreate(true)
                             },
                         )
 
                         controller.attachWebView(
                             view = this,
+                            bridgeRouter = acquired.bridgeRouter,
                             isPageFinished = acquired.isPageFinished,
                             isInitReady = acquired.isInitReady,
                             isShellLoading = acquired.isShellLoading,
@@ -697,14 +747,13 @@ fun ReaderWebCanvas(
                     val wasCoverOnlySession = latestStateRef.value.uiState.isCurrentChapterCover
                     val healthyForPool = shellReadyNow && (paintedBeforeRelease || wasCoverOnlySession)
                     val appliedStyleSnapshot = controller.exportAppliedStyleSnapshot()
-                    controller.bridgeHandler.deactivate()
                     controller.detachWebView()
                     val acquired = activeWebViewHolder.value
                     if (acquired != null && acquired.webView === webView) {
                         activeWebViewHolder.value = null
                         ReaderEngineWarmup.releaseWebView(
                             acquired = acquired,
-                            crashed = renderProcessCrashed || !healthyForPool,
+                            crashed = renderProcessCrashed || acquired.isDestroyed || !healthyForPool,
                             shellReadyNow = shellReadyNow,
                             appliedStyleSnapshot = appliedStyleSnapshot,
                         )
