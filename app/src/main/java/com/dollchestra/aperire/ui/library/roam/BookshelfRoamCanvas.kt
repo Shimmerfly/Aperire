@@ -16,6 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -117,7 +121,10 @@ private const val PHONE_BASE_COVER_WIDTH_DP = 104f
 private const val TABLET_BASE_COVER_WIDTH_DP = 124f
 private const val TABLET_WIDTH_THRESHOLD_DP = 600f
 private const val QUERY_QUANTUM_WORLD = 0.65f
-private const val VIEWPORT_BUFFER_WORLD = 1.65f
+private const val QUERY_QUANTUM_ZOOM = 0.16f
+private const val VIEWPORT_BUFFER_WORLD = 1.55f
+private const val COVER_DECODE_WIDTH_MULTIPLIER = 1.5f
+private const val MULTI_TO_SINGLE_FLING_GRACE_MS = 80L
 private const val CENTER_FOCUS_MAX_SCALE = 1.032f
 private const val EDGE_FOCUS_MIN_SCALE = 0.972f
 private const val SPOTLIGHT_EXTRA_SCALE = 1.07f
@@ -125,6 +132,23 @@ private const val PRESSED_SLOT_SCALE = 0.955f
 private const val SHUFFLE_STAGGER_MIN_SCALE = 0.86f
 private const val SPOTLIGHT_CARD_BOTTOM_PADDING_DP = 28
 private const val SPOTLIGHT_CARD_DOCK_CLEARANCE_DP = 84
+
+internal data class RoamViewportChunk(
+    val qx: Int,
+    val qy: Int,
+    val qz: Int,
+)
+
+internal fun quantizeRoamViewportChunk(cameraWorldOffset: Offset, zoom: Float): RoamViewportChunk {
+    val qx = floor(cameraWorldOffset.x / QUERY_QUANTUM_WORLD).toInt()
+    val qy = floor(cameraWorldOffset.y / QUERY_QUANTUM_WORLD).toInt()
+    val safeZoom = zoom.coerceIn(ROAM_OVERSCROLL_MIN_ZOOM, ROAM_OVERSCROLL_MAX_ZOOM)
+    val qz = floor(safeZoom / QUERY_QUANTUM_ZOOM).toInt()
+    return RoamViewportChunk(qx = qx, qy = qy, qz = qz)
+}
+
+internal fun resolveChunkBucketMinZoom(qz: Int): Float =
+    (qz * QUERY_QUANTUM_ZOOM).coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
 
 /**
  * 全屏二维无限漫游书墙画布：
@@ -161,7 +185,7 @@ fun BookshelfRoamCanvas(
     }
     val worldUnitPx = with(density) { worldUnitDp.toPx() }.coerceAtLeast(1f)
     val coverTargetSizePx = remember(worldUnitDp, density) {
-        resolveCoverTargetSizePx(worldUnitDp * 1.25f, density)
+        resolveCoverTargetSizePx(worldUnitDp * COVER_DECODE_WIDTH_MULTIPLIER, density)
     }
 
     val spatialField: RoamSpatialField = remember(books, arrangement, roamState.shuffleSeed) {
@@ -209,13 +233,13 @@ fun BookshelfRoamCanvas(
         }
     }
 
-    // 将相机坐标按 0.65 世界单位分桶量化，拖曳在桶内移动期间不触发任何槽位列表重组。
+    // 将相机位置与缩放倍率联合分桶量化，拖曳与缩放停留在桶内期间不触发任何槽位列表重组。
     val quantizedCameraChunk by remember(roamState) {
         derivedStateOf {
-            val cam = roamState.cameraWorldOffset.value
-            val qx = floor(cam.x / QUERY_QUANTUM_WORLD).toInt()
-            val qy = floor(cam.y / QUERY_QUANTUM_WORLD).toInt()
-            qx to qy
+            quantizeRoamViewportChunk(
+                cameraWorldOffset = roamState.cameraWorldOffset.value,
+                zoom = roamState.cameraZoom.value,
+            )
         }
     }
 
@@ -255,6 +279,7 @@ fun BookshelfRoamCanvas(
     }
 
     val currentWorldUnitPx by rememberUpdatedState(worldUnitPx)
+    val currentViewportSize by rememberUpdatedState(viewportSize)
     val currentBooksEmpty by rememberUpdatedState(books.isEmpty())
     val accentPair = rememberTimeOfDayPair(timeOfDay)
     val ambientSecondsState = rememberThrottledAmbientClock(enabled = isActive)
@@ -268,7 +293,9 @@ fun BookshelfRoamCanvas(
                     roamState = roamState,
                     isBooksEmptyProvider = { currentBooksEmpty },
                     worldUnitPxProvider = { currentWorldUnitPx },
+                    viewportSizeProvider = { currentViewportSize },
                     onDragStartClearFocus = { focusManager.clearFocus() },
+                    onZoomBoundaryCrossed = { haptics.click() },
                 ),
         ) {
             BookshelfRoamBackdrop(
@@ -331,20 +358,20 @@ fun BookshelfRoamCanvas(
     }
 }
 
-private fun queryChunkVisibleSlots(
+internal fun queryChunkVisibleSlots(
     spatialField: RoamSpatialField,
-    chunk: Pair<Int, Int>,
+    chunk: RoamViewportChunk,
     viewportSize: IntSize,
     worldUnitPx: Float,
 ): List<RoamBookSlot> {
     if (viewportSize.width <= 0 || viewportSize.height <= 0 || spatialField.bookCount == 0) {
         return emptyList()
     }
-    val (qx, qy) = chunk
-    val chunkCenterX = (qx + 0.5f) * QUERY_QUANTUM_WORLD
-    val chunkCenterY = (qy + 0.5f) * QUERY_QUANTUM_WORLD
-    val halfWorldW = (viewportSize.width / worldUnitPx) * 0.5f + VIEWPORT_BUFFER_WORLD
-    val halfWorldH = (viewportSize.height / worldUnitPx) * 0.5f + VIEWPORT_BUFFER_WORLD
+    val chunkCenterX = (chunk.qx + 0.5f) * QUERY_QUANTUM_WORLD
+    val chunkCenterY = (chunk.qy + 0.5f) * QUERY_QUANTUM_WORLD
+    val effectiveUnitPx = worldUnitPx * resolveChunkBucketMinZoom(chunk.qz)
+    val halfWorldW = (viewportSize.width / effectiveUnitPx) * 0.5f + VIEWPORT_BUFFER_WORLD
+    val halfWorldH = (viewportSize.height / effectiveUnitPx) * 0.5f + VIEWPORT_BUFFER_WORLD
     return spatialField.queryVisibleSlots(
         minX = chunkCenterX - halfWorldW,
         minY = chunkCenterY - halfWorldH,
@@ -386,48 +413,69 @@ private class RoamGestureTracker(
 ) {
     var totalDelta: Offset = Offset.Zero
     var isDragging: Boolean = false
+    var isMultiTouch: Boolean = false
+    var hasEverBeenMultiTouch: Boolean = false
+    var activeSinglePointerId: PointerId? = null
+    var singlePointerSinceUptimeMs: Long = 0L
+    var lastEventUptimeMs: Long = 0L
+    var lastFocalFromCenterPx: Offset = Offset.Zero
 }
 
 private fun Modifier.roamPanAndTapGesture(
     roamState: BookshelfRoamState,
     isBooksEmptyProvider: () -> Boolean,
     worldUnitPxProvider: () -> Float,
+    viewportSizeProvider: () -> IntSize,
     onDragStartClearFocus: () -> Unit,
+    onZoomBoundaryCrossed: () -> Unit,
 ): Modifier = pointerInput(roamState) {
     val touchSlop = viewConfiguration.touchSlop
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (isBooksEmptyProvider()) return@awaitEachGesture
 
-        val pointerId = down.id
-        val tracker = RoamGestureTracker(touchSlop = touchSlop)
+        val tracker = RoamGestureTracker(touchSlop = touchSlop).apply {
+            activeSinglePointerId = down.id
+            singlePointerSinceUptimeMs = down.uptimeMillis
+            lastEventUptimeMs = down.uptimeMillis
+        }
         tracker.velocityTracker.addPosition(down.uptimeMillis, down.position)
-        var tracking = true
 
-        while (tracking) {
+        while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == pointerId }
-            tracking = when {
-                change == null -> false
-                !change.pressed -> {
-                    finishRoamPointerGesture(
-                        tracker = tracker,
-                        wasConsumed = change.isConsumed,
-                        roamState = roamState,
-                        worldUnitPx = worldUnitPxProvider(),
-                    )
-                    false
-                }
-                else -> {
-                    advanceRoamPointerMove(
-                        change = change,
-                        tracker = tracker,
-                        roamState = roamState,
-                        worldUnitPx = worldUnitPxProvider(),
-                        onDragStartClearFocus = onDragStartClearFocus,
-                    )
-                    true
-                }
+            val pressedChanges = event.changes.filter { it.pressed }
+            if (pressedChanges.isEmpty()) {
+                val releasedSingle = event.changes.firstOrNull { it.id == tracker.activeSinglePointerId }
+                val upUptimeMs = event.changes.maxOfOrNull { it.uptimeMillis } ?: tracker.lastEventUptimeMs
+                finishRoamPointerGesture(
+                    tracker = tracker,
+                    upUptimeMs = upUptimeMs,
+                    wasConsumed = releasedSingle?.isConsumed == true,
+                    roamState = roamState,
+                    worldUnitPx = worldUnitPxProvider(),
+                )
+                break
+            }
+
+            val worldUnitPx = worldUnitPxProvider()
+            if (pressedChanges.size >= 2) {
+                advanceRoamMultiTouch(
+                    event = event,
+                    tracker = tracker,
+                    roamState = roamState,
+                    worldUnitPx = worldUnitPx,
+                    viewportSize = viewportSizeProvider(),
+                    onDragStartClearFocus = onDragStartClearFocus,
+                    onZoomBoundaryCrossed = onZoomBoundaryCrossed,
+                )
+            } else {
+                advanceRoamSinglePointer(
+                    change = pressedChanges[0],
+                    tracker = tracker,
+                    roamState = roamState,
+                    worldUnitPx = worldUnitPx,
+                    onDragStartClearFocus = onDragStartClearFocus,
+                )
             }
         }
     }
@@ -435,10 +483,27 @@ private fun Modifier.roamPanAndTapGesture(
 
 private fun finishRoamPointerGesture(
     tracker: RoamGestureTracker,
+    upUptimeMs: Long,
     wasConsumed: Boolean,
     roamState: BookshelfRoamState,
     worldUnitPx: Float,
 ) {
+    if (tracker.hasEverBeenMultiTouch) {
+        val allowTrailingFling = !tracker.isMultiTouch &&
+            (upUptimeMs - tracker.singlePointerSinceUptimeMs) >= MULTI_TO_SINGLE_FLING_GRACE_MS
+        val velocityPxPerSec = if (allowTrailingFling) {
+            val velocity = tracker.velocityTracker.calculateVelocity()
+            Offset(velocity.x, velocity.y)
+        } else {
+            Offset.Zero
+        }
+        roamState.onTransformEnded(
+            velocityPxPerSec = velocityPxPerSec,
+            worldUnitPx = worldUnitPx,
+            focalFromCenterPx = tracker.lastFocalFromCenterPx,
+        )
+        return
+    }
     if (tracker.isDragging) {
         val velocity = tracker.velocityTracker.calculateVelocity()
         roamState.onDragEnded(
@@ -450,17 +515,86 @@ private fun finishRoamPointerGesture(
     }
 }
 
-private fun advanceRoamPointerMove(
+private fun advanceRoamMultiTouch(
+    event: androidx.compose.ui.input.pointer.PointerEvent,
+    tracker: RoamGestureTracker,
+    roamState: BookshelfRoamState,
+    worldUnitPx: Float,
+    viewportSize: IntSize,
+    onDragStartClearFocus: () -> Unit,
+    onZoomBoundaryCrossed: () -> Unit,
+) {
+    if (!tracker.isMultiTouch) {
+        tracker.isMultiTouch = true
+        tracker.hasEverBeenMultiTouch = true
+        tracker.activeSinglePointerId = null
+        tracker.velocityTracker.resetTracking()
+        if (!tracker.isDragging) {
+            tracker.isDragging = true
+            onDragStartClearFocus()
+            roamState.onDragStarted()
+        }
+    }
+    tracker.lastEventUptimeMs = event.changes.maxOfOrNull { it.uptimeMillis } ?: tracker.lastEventUptimeMs
+
+    val currentCentroid = event.calculateCentroid(useCurrent = true)
+    val previousCentroid = event.calculateCentroid(useCurrent = false)
+    if (currentCentroid != Offset.Unspecified && previousCentroid != Offset.Unspecified) {
+        val viewportCenter = Offset(viewportSize.width * 0.5f, viewportSize.height * 0.5f)
+        val prevFocal = previousCentroid - viewportCenter
+        val currFocal = currentCentroid - viewportCenter
+        tracker.lastFocalFromCenterPx = currFocal
+
+        val zoomChange = event.calculateZoom()
+        val panChange = event.calculatePan()
+        if (zoomChange != 1f || panChange != Offset.Zero) {
+            val crossedBoundary = roamState.onZoomAndPan(
+                zoomChange = zoomChange,
+                previousFocalFromCenterPx = prevFocal,
+                currentFocalFromCenterPx = currFocal,
+                worldUnitPx = worldUnitPx,
+            )
+            if (crossedBoundary) {
+                onZoomBoundaryCrossed()
+            }
+        }
+    }
+    event.changes.forEach { it.consume() }
+}
+
+private fun advanceRoamSinglePointer(
     change: androidx.compose.ui.input.pointer.PointerInputChange,
     tracker: RoamGestureTracker,
     roamState: BookshelfRoamState,
     worldUnitPx: Float,
     onDragStartClearFocus: () -> Unit,
 ) {
+    tracker.lastEventUptimeMs = change.uptimeMillis
+    if (tracker.isMultiTouch) {
+        tracker.isMultiTouch = false
+        tracker.activeSinglePointerId = change.id
+        tracker.singlePointerSinceUptimeMs = change.uptimeMillis
+        tracker.velocityTracker.resetTracking()
+        tracker.velocityTracker.addPosition(change.uptimeMillis, change.position)
+        val delta = change.positionChange()
+        if (delta != Offset.Zero) {
+            roamState.onPanDelta(delta, worldUnitPx)
+        }
+        change.consume()
+        return
+    }
+    if (tracker.activeSinglePointerId != change.id) {
+        tracker.activeSinglePointerId = change.id
+        tracker.singlePointerSinceUptimeMs = change.uptimeMillis
+        tracker.velocityTracker.resetTracking()
+    }
     val delta = change.positionChange()
-    if (delta == Offset.Zero) return
+    if (delta == Offset.Zero) {
+        if (tracker.hasEverBeenMultiTouch) change.consume()
+        return
+    }
     tracker.velocityTracker.addPosition(change.uptimeMillis, change.position)
-    if (tracker.isDragging) {
+    if (tracker.isDragging || tracker.hasEverBeenMultiTouch) {
         roamState.onPanDelta(delta, worldUnitPx)
         change.consume()
         return
@@ -537,6 +671,7 @@ private fun RoamVisibleSlotsLayer(
                 isSpotlighted = isSpotlighted,
                 isTransitioning = isTransitioningThisSlot,
                 cameraWorldOffsetProvider = { roamState.cameraWorldOffset.value },
+                cameraZoomProvider = { roamState.cameraZoom.value },
                 shuffleWaveProvider = { roamState.shuffleWaveProgress.value },
                 onClick = {
                     roamState.markSlotTapped(slot.stableSlotKey)
@@ -567,6 +702,7 @@ private fun RoamBookSlotNode(
     isSpotlighted: Boolean,
     isTransitioning: Boolean,
     cameraWorldOffsetProvider: () -> Offset,
+    cameraZoomProvider: () -> Float,
     shuffleWaveProvider: () -> Float,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -614,12 +750,14 @@ private fun RoamBookSlotNode(
             .aspectRatio(BUNKOBON_ASPECT_RATIO)
             .graphicsLayer {
                 val cam = cameraWorldOffsetProvider()
+                val zoom = cameraZoomProvider()
                 val relWorldX = slot.worldCenterX - cam.x
                 val relWorldY = slot.worldCenterY - cam.y
                 val parallax = slot.depthLayer.parallaxFactor
+                val scaledUnitPx = worldUnitPx * zoom
 
-                val screenCenterX = viewportSize.width * 0.5f + relWorldX * worldUnitPx * parallax
-                val screenCenterY = viewportSize.height * 0.5f + relWorldY * worldUnitPx * parallax
+                val screenCenterX = viewportSize.width * 0.5f + relWorldX * scaledUnitPx * parallax
+                val screenCenterY = viewportSize.height * 0.5f + relWorldY * scaledUnitPx * parallax
 
                 translationX = screenCenterX - size.width * 0.5f
                 translationY = screenCenterY - size.height * 0.5f
@@ -643,7 +781,7 @@ private fun RoamBookSlotNode(
                 }
 
                 val spotlightScale = lerp(1f, SPOTLIGHT_EXTRA_SCALE, spotlightBoost)
-                val finalScale = opticalScale * waveScale * spotlightScale * pressScale
+                val finalScale = zoom * opticalScale * waveScale * spotlightScale * pressScale
                 scaleX = finalScale
                 scaleY = finalScale
 

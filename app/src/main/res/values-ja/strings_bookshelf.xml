@@ -250,7 +250,7 @@
     <string name="bookshelf_roam_arrangement_random_desc">すべての蔵書を漏れなく無限キャンバスに配置</string>
     <string name="bookshelf_roam_shuffle">配置をシャッフル</string>
     <string name="bookshelf_roam_serendipity">気ままに一冊</string>
-    <string name="bookshelf_roam_hint">全方向に自由にドラッグ、余白タップでUIを表示切替</string>
+    <string name="bookshelf_roam_hint">自由にドラッグやピンチで拡大縮小、余白タップでUIを表示切替</string>
     <string name="bookshelf_settings_grid_columns">グリッド列数</string>
     <string name="bookshelf_settings_columns_adaptive">自動</string>
     <plurals name="bookshelf_settings_columns_count_format">
