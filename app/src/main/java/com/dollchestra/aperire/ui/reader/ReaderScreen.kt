@@ -87,6 +87,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.CoverSearchSource
@@ -101,6 +102,7 @@ import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
+import com.dollchestra.aperire.domain.reader.DEFAULT_DOCK_ACTION_ORDER
 import com.dollchestra.aperire.domain.reader.JumpTrailDisplayMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
@@ -1416,6 +1418,14 @@ private fun BoxScope.ReaderChromeControlsOverlay(
 
     val isControlsVisible = chromeMode is ReaderChromeMode.Controls
     val activeDockPanel = (chromeMode as? ReaderChromeMode.Controls)?.activePanel ?: ReaderDockPanel.Progress
+    val onboardingStore = remember(context) { AppDataRegistry.onboardingSettingsStore(context) }
+    val shouldAutoPeekDockReorder by onboardingStore.shouldAutoPeekDockReorder.collectAsState()
+    val isCustomDockOrder = settings.dockActionOrder != DEFAULT_DOCK_ACTION_ORDER
+    LaunchedEffect(isCustomDockOrder) {
+        if (isCustomDockOrder) {
+            onboardingStore.markDockReorderDiscovered()
+        }
+    }
     val bookmarks by bookmarksFlow.collectAsState()
     val isCurrentBookmarked = remember(bookmarks, uiState.currentChapterIndex, uiState.currentCharOffset) {
         bookmarks.any { it.matchesOffset(uiState.currentChapterIndex, uiState.currentCharOffset) }
@@ -1516,7 +1526,12 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         actions = dockActions,
         activePanel = activeDockPanel,
         onSelectPanel = { onChromeEvent(ChromeEvent.SelectDockPanel(it)) },
-        onReorderActions = actions.onUpdateDockActionOrder,
+        onReorderActions = { updatedOrder ->
+            onboardingStore.markDockReorderDiscovered()
+            actions.onUpdateDockActionOrder(updatedOrder)
+        },
+        shouldAutoPeekReorder = shouldAutoPeekDockReorder && !isCustomDockOrder,
+        onConsumeReorderPeek = onboardingStore::recordDockReorderPeekShown,
         backProgressState = chromeBackProgressState,
         actionConfigContent = { action ->
             ReaderDockActionConfigContent(

@@ -7,6 +7,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,9 +24,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -55,11 +58,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,14 +88,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,9 +111,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
@@ -123,6 +138,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import com.dollchestra.aperire.ui.designsystem.theme.isPureDark
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -159,6 +175,18 @@ private object DockTokens {
     const val EDGE_DWELL_DURATION_NS = 360_000_000L
     const val EDGE_COOLDOWN_DURATION_NS = 300_000_000L
     const val EDGE_SCROLL_DURATION_MS = 280
+    const val PRE_LIFT_DELAY_MS = 140L
+    const val PRE_LIFT_HANDOFF_LIFT = 0.45f
+    const val PRE_LIFT_SCALE_BOOST = 0.032f
+    val PreLiftFloatY = 2.dp
+    val PreLiftShadowElevation = 6.dp
+    const val PEEK_SCALE_BOOST = 0.045f
+    val PeekNudgeY = 7.dp
+    const val PEEK_TILT_DEG = -1.1f
+    val PeekShadowElevation = 9.dp
+    const val PEEK_DOCK_PULSE_SCALE_BOOST = 0.09f
+    val DockSlotWellBorderRest = 0.75.dp
+    val DockSlotWellBorderActive = 1.2.dp
     const val ICON_PRESS_SCALE = 0.85f
     const val ICON_ROTATE_SWAP_DEG = 76f
     const val ICON_AXIS_FLIP_DEG = 24f
@@ -290,6 +318,8 @@ fun ReaderDock(
     activePanel: ReaderDockPanel = ReaderDockPanel.Progress,
     onSelectPanel: (ReaderDockPanel) -> Unit = {},
     onReorderActions: (List<ReaderDockAction>) -> Unit = {},
+    shouldAutoPeekReorder: Boolean = false,
+    onConsumeReorderPeek: () -> Unit = {},
     backProgressState: PredictiveBackProgressState? = null,
     actionConfigContent: (@Composable (ReaderDockAction) -> Unit)? = null
 ) {
@@ -310,6 +340,11 @@ fun ReaderDock(
         val actionOrder = remember(actions) { actions.map { it.action } }
         val itemsByAction = remember(actions) { actions.associateBy { it.action } }
         val reorderState = rememberDockReorderState(actionOrder)
+        val peekState = rememberDockReorderPeekState()
+        var manualPeekNonce by remember { mutableIntStateOf(0) }
+        var handledManualPeekNonce by remember { mutableIntStateOf(0) }
+        var hasPlayedAutoPeekInSession by remember { mutableStateOf(false) }
+
         SideEffect {
             reorderState.haptics = haptics
             reorderState.onCommit = onReorderActions
@@ -334,14 +369,32 @@ fun ReaderDock(
         }
         val isMoreActionsOpen = resolvedPanel == ReaderDockPanel.MoreActions
         val isReorderActive = hasOverflow && isMoreActionsOpen
+        val canDragPinned = hasOverflow && resolvedPanel !is ReaderDockPanel.ActionConfig
 
-        LaunchedEffect(isReorderActive) {
-            if (!isReorderActive) {
+        val slotWellRevealState = animateFloatAsState(
+            targetValue = if (isMoreActionsOpen || reorderState.isDragging) 1f else 0f,
+            animationSpec = MotionTokens.smoothPlacement(),
+            label = "dock_slot_well_reveal"
+        )
+        val dockDropCueState = animateFloatAsState(
+            targetValue = if (reorderState.isDraggingFromOverflow) 1f else 0f,
+            animationSpec = MotionTokens.smoothPlacement(),
+            label = "dock_slot_drop_cue"
+        )
+
+        LaunchedEffect(visible, canDragPinned) {
+            if (!visible || !canDragPinned) {
                 reorderState.cancelOrFinishDrag()
             }
         }
-        DisposableEffect(reorderState) {
+        LaunchedEffect(visible, isMoreActionsOpen, reorderState.isDragging) {
+            if (!visible || !isMoreActionsOpen || reorderState.isDragging) {
+                peekState.cancel()
+            }
+        }
+        DisposableEffect(reorderState, peekState) {
             onDispose {
+                peekState.cancel()
                 reorderState.cancelOrFinishDrag()
             }
         }
@@ -355,22 +408,13 @@ fun ReaderDock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    val p = dockBackProgress()
-                    if (p > 0f) {
-                        alpha = (1f - p * DockTokens.BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
-                        translationY = p * DockTokens.BackParallaxOffset.toPx()
-                        val scale = 1f - p * DockTokens.BACK_SCALE_FACTOR
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = DockTokens.PanelTransformOrigin
-                    }
-                }
+                .cancelPeekOnTouch(peekState)
+                .dockRootPredictiveBack(dockBackProgress)
                 .displayCutoutPadding()
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = DockTokens.HorizontalMargin - panelShadowBleedH, vertical = DockMetrics.BottomMargin)
-                .onPlaced { reorderState.root = it },
+                .onPlaced { reorderState.updateRoot(it) },
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(
@@ -379,106 +423,72 @@ fun ReaderDock(
                     .widthIn(max = DockTokens.ContainerMaxWidth + panelShadowBleedH * 2)
                     .fillMaxWidth()
             ) {
-                AnimatedContent(
-                    targetState = resolvedPanel,
-                    contentAlignment = Alignment.BottomCenter,
-                    transitionSpec = { dockPanelTransitionSpec() },
-                    label = "reader_dock_panel_transition",
-                    modifier = Modifier.fillMaxWidth()
-                ) { panel ->
-                    when (panel) {
-                        ReaderDockPanel.Progress -> {
-                            ReaderProgressPanel(
-                                isVisible = resolvedPanel == ReaderDockPanel.Progress,
-                                currentChapterTitle = currentChapterTitle,
-                                currentProgressPercent = currentProgressPercent,
-                                currentChapterIndex = currentChapterIndex,
-                                chapters = chapters,
-                                chapterBreakpoints = chapterBreakpoints,
-                                visibleDividers = visibleDividers,
-                                canPrevChapter = canPrevChapter,
-                                canNextChapter = canNextChapter,
-                                onProgressChange = onProgressChange,
-                                onPrevChapter = onPrevChapter,
-                                onNextChapter = onNextChapter,
-                                modifier = Modifier.padding(horizontal = panelShadowBleedH)
-                            )
-                        }
-                        ReaderDockPanel.MoreActions -> {
-                            val subPanelBackProgress = rememberLatchedBackProgress(
-                                progressState = backProgressState,
-                                visible = resolvedPanel == ReaderDockPanel.MoreActions,
-                            )
-                            ActionPanelSection(
-                                overflowActions = overflowActions,
-                                reorderState = reorderState,
-                                reorderEnabled = isReorderActive,
-                                onDismissRequest = { onSelectPanel(ReaderDockPanel.Progress) },
-                                modifier = Modifier.dockSubPanelPredictiveBack(subPanelBackProgress),
-                            )
-                        }
-                        is ReaderDockPanel.ActionConfig -> {
-                            val subPanelBackProgress = rememberLatchedBackProgress(
-                                progressState = backProgressState,
-                                visible = resolvedPanel == panel,
-                            )
-                            DockSubPanelSurface(
-                                modifier = Modifier.dockSubPanelPredictiveBack(subPanelBackProgress),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(DockTokens.SubPanelPadding)
-                                ) {
-                                    actionConfigContent?.invoke(panel.action)
-                                }
-                            }
-                        }
-                    }
-                }
+                ReaderDockPanelHost(
+                    resolvedPanel = resolvedPanel,
+                    panelShadowBleedH = panelShadowBleedH,
+                    currentChapterTitle = currentChapterTitle,
+                    currentProgressPercent = currentProgressPercent,
+                    currentChapterIndex = currentChapterIndex,
+                    chapters = chapters,
+                    chapterBreakpoints = chapterBreakpoints,
+                    visibleDividers = visibleDividers,
+                    canPrevChapter = canPrevChapter,
+                    canNextChapter = canNextChapter,
+                    onProgressChange = onProgressChange,
+                    onPrevChapter = onPrevChapter,
+                    onNextChapter = onNextChapter,
+                    overflowActions = overflowActions,
+                    pinnedCount = pinnedActions.size,
+                    reorderState = reorderState,
+                    peekState = peekState,
+                    isReorderActive = isReorderActive,
+                    shouldAutoPeek = shouldAutoPeekReorder && !hasPlayedAutoPeekInSession,
+                    manualPeekNonce = manualPeekNonce,
+                    handledManualPeekNonce = handledManualPeekNonce,
+                    onConsumeAutoPeek = {
+                        hasPlayedAutoPeekInSession = true
+                        onConsumeReorderPeek()
+                    },
+                    onConsumeManualPeek = { handledManualPeekNonce = it },
+                    onDismissMoreActions = { onSelectPanel(ReaderDockPanel.Progress) },
+                    backProgressState = backProgressState,
+                    actionConfigContent = actionConfigContent
+                )
 
                 if (orderedActions.isNotEmpty()) {
-                    FloatingDockSurface(
+                    PinnedDockBar(
+                        pinnedActions = pinnedActions,
+                        hasOverflow = hasOverflow,
+                        isMoreActionsOpen = isMoreActionsOpen,
+                        canDragPinned = canDragPinned,
+                        reorderState = reorderState,
+                        peekState = peekState,
+                        slotWellRevealProvider = { slotWellRevealState.value },
+                        dockDropCueProvider = { dockDropCueState.value },
+                        onEnsureMoreActionsOpen = {
+                            if (resolvedPanel != ReaderDockPanel.MoreActions) {
+                                onSelectPanel(ReaderDockPanel.MoreActions)
+                            }
+                        },
+                        onToggleMoreActions = {
+                            val nextPanel = if (isMoreActionsOpen) {
+                                ReaderDockPanel.Progress
+                            } else {
+                                ReaderDockPanel.MoreActions
+                            }
+                            onSelectPanel(nextPanel)
+                        },
+                        onTriggerManualPeek = {
+                            if (!isMoreActionsOpen) {
+                                onSelectPanel(ReaderDockPanel.MoreActions)
+                            }
+                            manualPeekNonce++
+                        },
                         modifier = Modifier
                             .padding(horizontal = panelShadowBleedH)
                             .widthIn(max = DockTokens.SubPanelMaxWidth)
                             .fillMaxWidth()
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            pinnedActions.forEachIndexed { index, action ->
-                                ReorderSlot(
-                                    state = reorderState,
-                                    index = index,
-                                    action = action.action,
-                                    enabled = isReorderActive,
-                                    wellShape = CircleShape,
-                                    modifier = Modifier.size(DockTokens.ActionSlotSize)
-                                ) {
-                                    DockActionButton(action = action)
-                                }
-                            }
-
-                            if (hasOverflow) {
-                                MoreActionButton(
-                                    isOpen = isMoreActionsOpen,
-                                    onClick = {
-                                        val nextPanel = if (isMoreActionsOpen) {
-                                            ReaderDockPanel.Progress
-                                        } else {
-                                            ReaderDockPanel.MoreActions
-                                        }
-                                        onSelectPanel(nextPanel)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             }
 
@@ -493,6 +503,187 @@ fun ReaderDock(
         }
     }
 }
+
+@Composable
+private fun ReaderDockPanelHost(
+    resolvedPanel: ReaderDockPanel,
+    panelShadowBleedH: Dp,
+    currentChapterTitle: String,
+    currentProgressPercent: Float,
+    currentChapterIndex: Int,
+    chapters: List<Chapter>,
+    chapterBreakpoints: FloatArray,
+    visibleDividers: List<Float>,
+    canPrevChapter: Boolean,
+    canNextChapter: Boolean,
+    onProgressChange: (Float) -> Unit,
+    onPrevChapter: () -> Unit,
+    onNextChapter: () -> Unit,
+    overflowActions: List<DockActionItem>,
+    pinnedCount: Int,
+    reorderState: DockReorderState,
+    peekState: DockReorderPeekState,
+    isReorderActive: Boolean,
+    shouldAutoPeek: Boolean,
+    manualPeekNonce: Int,
+    handledManualPeekNonce: Int,
+    onConsumeAutoPeek: () -> Unit,
+    onConsumeManualPeek: (Int) -> Unit,
+    onDismissMoreActions: () -> Unit,
+    backProgressState: PredictiveBackProgressState?,
+    actionConfigContent: (@Composable (ReaderDockAction) -> Unit)?
+) {
+    AnimatedContent(
+        targetState = resolvedPanel,
+        contentAlignment = Alignment.BottomCenter,
+        transitionSpec = { dockPanelTransitionSpec() },
+        label = "reader_dock_panel_transition",
+        modifier = Modifier.fillMaxWidth()
+    ) { panel ->
+        when (panel) {
+            ReaderDockPanel.Progress -> {
+                ReaderProgressPanel(
+                    isVisible = resolvedPanel == ReaderDockPanel.Progress,
+                    currentChapterTitle = currentChapterTitle,
+                    currentProgressPercent = currentProgressPercent,
+                    currentChapterIndex = currentChapterIndex,
+                    chapters = chapters,
+                    chapterBreakpoints = chapterBreakpoints,
+                    visibleDividers = visibleDividers,
+                    canPrevChapter = canPrevChapter,
+                    canNextChapter = canNextChapter,
+                    onProgressChange = onProgressChange,
+                    onPrevChapter = onPrevChapter,
+                    onNextChapter = onNextChapter,
+                    modifier = Modifier.padding(horizontal = panelShadowBleedH)
+                )
+            }
+            ReaderDockPanel.MoreActions -> {
+                val subPanelBackProgress = rememberLatchedBackProgress(
+                    progressState = backProgressState,
+                    visible = resolvedPanel == ReaderDockPanel.MoreActions,
+                )
+                val isPanelSettled = !transition.isRunning && resolvedPanel == ReaderDockPanel.MoreActions
+                ActionPanelSection(
+                    overflowActions = overflowActions,
+                    pinnedCount = pinnedCount,
+                    reorderState = reorderState,
+                    peekState = peekState,
+                    reorderEnabled = isReorderActive,
+                    isPanelSettled = isPanelSettled,
+                    shouldAutoPeek = shouldAutoPeek,
+                    manualPeekNonce = manualPeekNonce,
+                    handledManualPeekNonce = handledManualPeekNonce,
+                    onConsumeAutoPeek = onConsumeAutoPeek,
+                    onConsumeManualPeek = onConsumeManualPeek,
+                    onDismissRequest = onDismissMoreActions,
+                    modifier = Modifier.dockSubPanelPredictiveBack(subPanelBackProgress),
+                )
+            }
+            is ReaderDockPanel.ActionConfig -> {
+                val subPanelBackProgress = rememberLatchedBackProgress(
+                    progressState = backProgressState,
+                    visible = resolvedPanel == panel,
+                )
+                DockSubPanelSurface(
+                    modifier = Modifier.dockSubPanelPredictiveBack(subPanelBackProgress),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(DockTokens.SubPanelPadding)
+                    ) {
+                        actionConfigContent?.invoke(panel.action)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.dockRootPredictiveBack(
+    backProgressProvider: () -> Float,
+): Modifier = graphicsLayer {
+    val p = backProgressProvider()
+    if (p > 0f) {
+        alpha = (1f - p * DockTokens.BACK_ALPHA_FACTOR).coerceIn(0f, 1f)
+        translationY = p * DockTokens.BackParallaxOffset.toPx()
+        val scale = 1f - p * DockTokens.BACK_SCALE_FACTOR
+        scaleX = scale
+        scaleY = scale
+        transformOrigin = DockTokens.PanelTransformOrigin
+    }
+}
+
+@Composable
+private fun PinnedDockBar(
+    pinnedActions: List<DockActionItem>,
+    hasOverflow: Boolean,
+    isMoreActionsOpen: Boolean,
+    canDragPinned: Boolean,
+    reorderState: DockReorderState,
+    peekState: DockReorderPeekState,
+    slotWellRevealProvider: () -> Float,
+    dockDropCueProvider: () -> Float,
+    onEnsureMoreActionsOpen: () -> Unit,
+    onToggleMoreActions: () -> Unit,
+    onTriggerManualPeek: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FloatingDockSurface(modifier = modifier) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            pinnedActions.forEachIndexed { index, action ->
+                val isPeekDockTarget = peekState.dockSlotIndex == index
+                ReorderSlot(
+                    state = reorderState,
+                    index = index,
+                    action = action.action,
+                    enabled = canDragPinned,
+                    wellShape = CircleShape,
+                    onBeforeStartDrag = onEnsureMoreActionsOpen,
+                    dockWellRevealProvider = slotWellRevealProvider,
+                    dockDropCueProvider = dockDropCueProvider,
+                    dockPulseProvider = if (isPeekDockTarget) {
+                        { peekState.dockPulse.value }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.size(DockTokens.ActionSlotSize)
+                ) {
+                    DockActionButton(action = action)
+                }
+            }
+
+            if (hasOverflow) {
+                MoreActionButton(
+                    isOpen = isMoreActionsOpen,
+                    onClick = onToggleMoreActions,
+                    onLongClick = onTriggerManualPeek
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.cancelPeekOnTouch(peekState: DockReorderPeekState): Modifier =
+    pointerInput(peekState) {
+        awaitEachGesture {
+            var active = true
+            while (active) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (peekState.isPlaying && event.changes.any { it.changedToDownIgnoreConsumed() }) {
+                    peekState.cancel()
+                }
+                active = event.changes.any { it.pressed }
+            }
+        }
+    }
 
 // endregion
 
@@ -605,8 +796,16 @@ internal fun DockActionItem.isItemActive(): Boolean = when (this) {
 @Composable
 private fun ActionPanelSection(
     overflowActions: List<DockActionItem>,
+    pinnedCount: Int,
     reorderState: DockReorderState,
+    peekState: DockReorderPeekState,
     reorderEnabled: Boolean,
+    isPanelSettled: Boolean,
+    shouldAutoPeek: Boolean,
+    manualPeekNonce: Int,
+    handledManualPeekNonce: Int,
+    onConsumeAutoPeek: () -> Unit,
+    onConsumeManualPeek: (Int) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -669,6 +868,41 @@ private fun ActionPanelSection(
             reorderState.hitTestSuspended = false
             reorderState.onBeforeSettle = null
         }
+    }
+
+    val latestConsumeAutoPeek by rememberUpdatedState(onConsumeAutoPeek)
+    val latestConsumeManualPeek by rememberUpdatedState(onConsumeManualPeek)
+
+    LaunchedEffect(
+        isPanelSettled,
+        shouldAutoPeek,
+        manualPeekNonce,
+        handledManualPeekNonce,
+        reorderEnabled,
+        reorderState.isDragging,
+        pagerState.isScrollInProgress,
+        overflowActions.size,
+        pinnedCount
+    ) {
+        val canTriggerPeek = isPanelSettled && reorderEnabled && !reorderState.isDragging
+        if (!canTriggerPeek || pagerState.isScrollInProgress) return@LaunchedEffect
+
+        val isManualTrigger = manualPeekNonce > handledManualPeekNonce
+        val isAutoTrigger = !isManualTrigger && shouldAutoPeek
+        if (!isManualTrigger && !isAutoTrigger) return@LaunchedEffect
+
+        val targets = resolveReorderPeekTargets(
+            overflowCount = overflowActions.size,
+            pinnedCount = pinnedCount,
+            currentPage = pagerState.currentPage
+        ) ?: return@LaunchedEffect
+
+        if (isManualTrigger) {
+            latestConsumeManualPeek(manualPeekNonce)
+        } else {
+            latestConsumeAutoPeek()
+        }
+        peekState.play(targetCardSlot = targets.first, targetDockSlot = targets.second)
     }
 
     // 仅以拖拽开关与页数为键，避免 currentPage 在滚动过半时变化把 animateScrollToPage 中途取消
@@ -801,6 +1035,7 @@ private fun ActionPanelSection(
                                     row * DockTokens.PANEL_COLUMNS +
                                     col
                                 val isTileActive = action.isItemActive() && action.enabled
+                                val isPeekCardTarget = peekState.cardSlotIndex == slotIndex
                                 ReorderSlot(
                                     state = reorderState,
                                     index = slotIndex,
@@ -808,6 +1043,16 @@ private fun ActionPanelSection(
                                     enabled = reorderEnabled,
                                     canStartDrag = isPageActive && !pagerState.isScrollInProgress,
                                     wellShape = if (isTileActive) PillShape else DockTokens.CardShape,
+                                    peekLiftProvider = if (isPeekCardTarget) {
+                                        { peekState.cardLift.value }
+                                    } else {
+                                        null
+                                    },
+                                    peekNudgeProvider = if (isPeekCardTarget) {
+                                        { peekState.cardNudge.value }
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(DockTokens.CardHeight)
@@ -1288,6 +1533,7 @@ private fun AnimatedActionIcon(
 private fun MoreActionButton(
     isOpen: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptics = AperireHaptics.current
@@ -1310,13 +1556,23 @@ private fun MoreActionButton(
     )
     val spinDeg = if (isOpen) -DockTokens.ICON_MORE_SPIN_DEG else DockTokens.ICON_MORE_SPIN_DEG
 
-    IconButton(
-        interactionSource = interactionSource,
-        onClick = {
-            haptics.click()
-            onClick()
-        },
-        modifier = modifier.size(DockTokens.ActionSlotSize)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(DockTokens.ActionSlotSize)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = DockTokens.ActionSlotSize / 2),
+                role = Role.Button,
+                onClick = {
+                    haptics.click()
+                    onClick()
+                },
+                onLongClick = {
+                    haptics.longPress()
+                    onLongClick()
+                }
+            )
     ) {
         SpinSwapIcon(
             icon = if (isOpen) AperireIcons.Close else AperireIcons.MoreHoriz,
@@ -1434,6 +1690,102 @@ internal sealed interface ReorderPhase {
     val isSettling: Boolean get() = this is Settling
 }
 
+internal fun resolveReorderPeekTargets(
+    overflowCount: Int,
+    pinnedCount: Int,
+    currentPage: Int,
+    itemsPerPage: Int = DockTokens.PANEL_ITEMS_PER_PAGE,
+    columns: Int = DockTokens.PANEL_COLUMNS
+): Pair<Int, Int>? {
+    if (overflowCount <= 0 || pinnedCount <= 0) return null
+    if (itemsPerPage <= 0 || columns <= 0) return null
+    val pageStart = currentPage.coerceAtLeast(0) * itemsPerPage
+    if (pageStart >= overflowCount) return null
+    val pageItems = (overflowCount - pageStart).coerceAtMost(itemsPerPage)
+    val lastRowFirstIndex = ((pageItems - 1) / columns) * columns
+    val cardSlotIndex = ReaderDockMath.PINNED_SLOT_COUNT + pageStart + lastRowFirstIndex
+    val dockSlotIndex = if (pinnedCount > 1) 1 else 0
+    return cardSlotIndex to dockSlotIndex
+}
+
+@Stable
+internal class DockReorderPeekState(private val scope: CoroutineScope) {
+    var cardSlotIndex by mutableIntStateOf(-1)
+        private set
+    var dockSlotIndex by mutableIntStateOf(-1)
+        private set
+
+    internal val cardLift = Animatable(0f)
+    internal val cardNudge = Animatable(0f)
+    internal val dockPulse = Animatable(0f)
+
+    private var activeJob: Job? = null
+
+    val isPlaying: Boolean
+        get() = cardSlotIndex >= 0 || dockSlotIndex >= 0
+
+    fun play(targetCardSlot: Int, targetDockSlot: Int) {
+        activeJob?.cancel()
+        cardSlotIndex = targetCardSlot
+        dockSlotIndex = targetDockSlot
+        activeJob = scope.launch {
+            try {
+                cardLift.snapTo(0f)
+                cardNudge.snapTo(0f)
+                dockPulse.snapTo(0f)
+                coroutineScope {
+                    launch { cardLift.animateTo(1f, MotionTokens.BouncyInteractiveFloat) }
+                    launch { cardNudge.animateTo(1f, MotionTokens.BouncyInteractiveFloat) }
+                }
+                dockPulse.animateTo(1f, MotionTokens.SnappyToggleFloat)
+                dockPulse.animateTo(0f, MotionTokens.SmoothPlacementFloat)
+                coroutineScope {
+                    launch { cardNudge.animateTo(0f, MotionTokens.BouncyInteractiveFloat) }
+                    launch { cardLift.animateTo(0f, MotionTokens.SmoothPlacementFloat) }
+                }
+            } finally {
+                if (cardLift.value > 0.001f || cardNudge.value > 0.001f || dockPulse.value > 0.001f) {
+                    cardLift.snapTo(0f)
+                    cardNudge.snapTo(0f)
+                    dockPulse.snapTo(0f)
+                }
+                cardSlotIndex = -1
+                dockSlotIndex = -1
+            }
+        }
+    }
+
+    fun cancel() {
+        if (!isPlaying && activeJob == null) return
+        activeJob?.cancel()
+        activeJob = null
+        val hasActiveMotion = cardLift.value > 0.001f || cardNudge.value > 0.001f || dockPulse.value > 0.001f
+        if (!hasActiveMotion || !scope.isActive) {
+            cardSlotIndex = -1
+            dockSlotIndex = -1
+            return
+        }
+        activeJob = scope.launch {
+            try {
+                coroutineScope {
+                    launch { cardNudge.animateTo(0f, MotionTokens.SnappyNoBounceFloat) }
+                    launch { cardLift.animateTo(0f, MotionTokens.SnappyNoBounceFloat) }
+                    launch { dockPulse.animateTo(0f, MotionTokens.SnappyNoBounceFloat) }
+                }
+            } finally {
+                cardSlotIndex = -1
+                dockSlotIndex = -1
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberDockReorderPeekState(): DockReorderPeekState {
+    val scope = rememberCoroutineScope()
+    return remember { DockReorderPeekState(scope) }
+}
+
 internal fun computeDragEdgeDirection(
     pointer: Offset,
     panelBounds: Rect,
@@ -1485,6 +1837,9 @@ internal class DockReorderState internal constructor(
     val isDragging: Boolean
         get() = phase is ReorderPhase.Dragging
 
+    val isDraggingFromOverflow: Boolean
+        get() = isDragging && draggingIndex >= ReaderDockMath.PINNED_SLOT_COUNT
+
     internal val isSettlingJobActive: Boolean
         get() = settleJob?.isActive == true
 
@@ -1497,6 +1852,7 @@ internal class DockReorderState internal constructor(
     internal val lift = Animatable(0f)
 
     internal var root: LayoutCoordinates? = null
+    private var lastRootOriginInRoot: Offset? = null
     internal var haptics: AperireHaptics? = null
     internal var onCommit: (List<ReaderDockAction>) -> Unit = {}
 
@@ -1511,11 +1867,12 @@ internal class DockReorderState internal constructor(
     private val slotCoordinates = HashMap<Int, LayoutCoordinates>()
     internal var boundsProvider: ((Int) -> Rect?)? = null
 
-    private var draggingIndex = -1
+    private var draggingIndex by mutableIntStateOf(-1)
     private var grabOffset = Offset.Zero
     private var grabSize = Size.Zero
     private var cachedDockSlotSize = Size.Zero
     private var cachedCardSlotSize = Size.Zero
+    private var hasCardSlotSize = false
     private var settleJob: Job? = null
 
     internal fun isPinnedSlot(index: Int): Boolean = index < ReaderDockMath.PINNED_SLOT_COUNT
@@ -1540,8 +1897,33 @@ internal class DockReorderState internal constructor(
 
     private fun morphTargetOf(index: Int): Float = if (isPinnedSlot(index)) 1f else 0f
 
+    internal fun updateRoot(coordinates: LayoutCoordinates) {
+        root = coordinates
+        if (coordinates.isAttached) {
+            updateRootOrigin(coordinates.positionInRoot())
+        }
+    }
+
+    internal fun updateRootOrigin(newOrigin: Offset) {
+        val prevOrigin = lastRootOriginInRoot
+        lastRootOriginInRoot = newOrigin
+        if (prevOrigin != null && phase is ReorderPhase.Dragging) {
+            val rootShift = newOrigin - prevOrigin
+            if (rootShift != Offset.Zero) {
+                pointer -= rootShift
+            }
+        }
+    }
+
     internal fun registerSlot(index: Int, coordinates: LayoutCoordinates) {
         slotCoordinates[index] = coordinates
+        if (!isPinnedSlot(index) && (!hasCardSlotSize || cachedCardSlotSize == Size.Zero)) {
+            val resolvedSize = boundsOf(index)?.size ?: coordinates.size.toSize()
+            if (resolvedSize.width > 0f && resolvedSize.height > 0f) {
+                cachedCardSlotSize = resolvedSize
+                hasCardSlotSize = true
+            }
+        }
     }
 
     internal fun unregisterSlot(index: Int, coordinates: LayoutCoordinates) {
@@ -1580,21 +1962,30 @@ internal class DockReorderState internal constructor(
         }
     }
 
-    internal fun startDrag(index: Int, localOffset: Offset) {
+    internal fun startDrag(index: Int, localOffset: Offset, initialLift: Float = 0f) {
         if (index !in order.indices) return
         val bounds = boundsOf(index) ?: return
         cancelOrFinishDrag()
         val action = order[index]
+        root?.takeIf { it.isAttached }?.let { lastRootOriginInRoot = it.positionInRoot() }
         draggingIndex = index
         phase = ReorderPhase.Dragging(action)
         previousSlotOf = emptyMap()
         grabSize = bounds.size
         cachedDockSlotSize = boundsOf(0)?.size ?: grabSize
-        cachedCardSlotSize = boundsOf(ReaderDockMath.PINNED_SLOT_COUNT)?.size ?: grabSize
+        val cardBounds = boundsOf(ReaderDockMath.PINNED_SLOT_COUNT)?.size
+        hasCardSlotSize = cardBounds != null
+        cachedCardSlotSize = cardBounds ?: grabSize
         pointer = bounds.topLeft + localOffset
         grabOffset = pointer - bounds.center
-        scope.launch { morph.snapTo(morphTargetOf(index)) }
-        scope.launch { lift.animateTo(1f, MotionTokens.BouncyInteractiveFloat) }
+        val clampedLift = initialLift.coerceIn(0f, 1f)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { morph.snapTo(morphTargetOf(index)) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (clampedLift > 0f) {
+                lift.snapTo(clampedLift)
+            }
+            lift.animateTo(1f, MotionTokens.BouncyInteractiveFloat)
+        }
         haptics?.longPress()
     }
 
@@ -1697,7 +2088,15 @@ internal class DockReorderState internal constructor(
         }
     }
 
-    internal fun ghostSize(): Size = androidx.compose.ui.geometry.lerp(cachedCardSlotSize, cachedDockSlotSize, morph.value)
+    internal fun ghostSize(): Size {
+        if (!hasCardSlotSize) {
+            boundsOf(ReaderDockMath.PINNED_SLOT_COUNT)?.size?.let {
+                cachedCardSlotSize = it
+                hasCardSlotSize = true
+            }
+        }
+        return androidx.compose.ui.geometry.lerp(cachedCardSlotSize, cachedDockSlotSize, morph.value)
+    }
 
     internal fun ghostCenter(): Offset {
         if (phase is ReorderPhase.Settling) return settleCenter.value
@@ -1716,7 +2115,8 @@ internal fun rememberDockReorderState(initialOrder: List<ReaderDockAction>): Doc
 
 /**
  * 可重排槽位：固定占据布局空间，被拖起的动作在原位留下凹槽虚影，
- * 被挤开的动作同区内做 FLIP 平移让位，跨区则原地弹性浮现。
+ * 被挤开的动作同区内做 FLIP 平移让位，跨区则原地弹性浮现；
+ * 长按前段提供按压蓄力浮起反馈，并支持与活物微抬 / 底栏显槽在 Draw 阶段无重组联动。
  */
 @Composable
 private fun ReorderSlot(
@@ -1727,48 +2127,35 @@ private fun ReorderSlot(
     wellShape: Shape,
     modifier: Modifier = Modifier,
     canStartDrag: Boolean = true,
+    onBeforeStartDrag: (() -> Unit)? = null,
+    peekLiftProvider: (() -> Float)? = null,
+    peekNudgeProvider: (() -> Float)? = null,
+    dockWellRevealProvider: (() -> Float)? = null,
+    dockDropCueProvider: (() -> Float)? = null,
+    dockPulseProvider: (() -> Float)? = null,
     content: @Composable () -> Unit
 ) {
     val isPlaceholder = state.draggingAction == action
     val shift = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val appear = remember { Animatable(1f) }
+    val preLift = remember { Animatable(0f) }
+    val isPreLifting by remember { derivedStateOf { preLift.value > 0.001f } }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(enabled) {
+        if (!enabled && preLift.value > 0f) {
+            preLift.animateTo(0f, MotionTokens.SnappyNoBounceFloat)
+        }
+    }
 
     LaunchedEffect(action, index) {
-        if (state.draggingAction == action) {
-            shift.snapTo(Offset.Zero)
-            return@LaunchedEffect
-        }
-        val from = state.previousSlotOf[action]
-        if (from == null || from == index) {
-            shift.snapTo(Offset.Zero)
-            return@LaunchedEffect
-        }
-        val fromBounds = state.boundsOf(from)
-        val toBounds = state.boundsOf(index)
-        if (fromBounds != null && toBounds != null && state.isSameLayoutZone(from, index)) {
-            try {
-                shift.snapTo(fromBounds.center - toBounds.center)
-                shift.animateTo(Offset.Zero, MotionTokens.SmoothPlacementOffset)
-            } finally {
-                shift.snapTo(Offset.Zero)
-            }
-        } else {
-            shift.snapTo(Offset.Zero)
-            appear.snapTo(0f)
-            appear.animateTo(1f, MotionTokens.BouncyInteractiveFloat)
-        }
+        animateSlotPlacement(state, action, index, shift, appear)
     }
 
-    val wellModifier = if (isPlaceholder) {
-        Modifier
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f), wellShape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), wellShape)
-    } else {
-        Modifier
-    }
-
+    val slotColors = resolveReorderSlotColors(MaterialTheme.colorScheme)
     val currentSlotIndex by rememberUpdatedState(index)
     val latestCanStartDrag by rememberUpdatedState(canStartDrag)
+    val latestOnBeforeStartDrag by rememberUpdatedState(onBeforeStartDrag)
     val placedCoordsRef = remember { MutableRef<LayoutCoordinates?>(null) }
 
     DisposableEffect(state, index) {
@@ -1782,41 +2169,369 @@ private fun ReorderSlot(
         contentAlignment = Alignment.Center,
         propagateMinConstraints = true,
         modifier = modifier
+            .zIndex(if (peekLiftProvider != null || isPreLifting) 1f else 0f)
             .onPlaced {
                 placedCoordsRef.value = it
                 state.registerSlot(index, it)
             }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { offset ->
-                        if (latestCanStartDrag) {
-                            state.startDrag(currentSlotIndex, offset)
-                        }
-                    },
-                    onDrag = { change, delta ->
-                        change.consume()
-                        state.drag(delta)
-                    },
-                    onDragEnd = state::endDrag,
-                    onDragCancel = state::cancelOrFinishDrag
-                )
-            }
-            .then(wellModifier)
+            .reorderSlotGesture(
+                enabled = enabled,
+                state = state,
+                preLift = preLift,
+                coroutineScope = coroutineScope,
+                slotIndexProvider = { currentSlotIndex },
+                canStartDragProvider = { latestCanStartDrag },
+                onBeforeStartDragProvider = { latestOnBeforeStartDrag }
+            )
+            .reorderSlotWells(
+                isPlaceholder = isPlaceholder,
+                wellShape = wellShape,
+                slotColors = slotColors,
+                preLift = preLift,
+                peekLiftProvider = peekLiftProvider,
+                dockWellRevealProvider = dockWellRevealProvider,
+                dockDropCueProvider = dockDropCueProvider,
+                dockPulseProvider = dockPulseProvider
+            )
     ) {
         Box(
             contentAlignment = Alignment.Center,
             propagateMinConstraints = true,
-            modifier = Modifier.graphicsLayer {
-                val a = appear.value
-                alpha = if (isPlaceholder) 0f else a
-                translationX = shift.value.x
-                translationY = shift.value.y
-                scaleX = 0.82f + 0.18f * a
-                scaleY = 0.82f + 0.18f * a
-            }
+            modifier = Modifier.reorderSlotTransform(
+                isPlaceholder = isPlaceholder,
+                wellShape = wellShape,
+                appear = appear,
+                shift = shift,
+                preLift = preLift,
+                peekLiftProvider = peekLiftProvider,
+                peekNudgeProvider = peekNudgeProvider,
+                dockPulseProvider = dockPulseProvider
+            )
         ) {
             content()
+        }
+    }
+}
+
+private suspend fun animateSlotPlacement(
+    state: DockReorderState,
+    action: ReaderDockAction,
+    index: Int,
+    shift: Animatable<Offset, AnimationVector2D>,
+    appear: Animatable<Float, AnimationVector1D>
+) {
+    if (state.draggingAction == action) {
+        shift.snapTo(Offset.Zero)
+        return
+    }
+    val from = state.previousSlotOf[action]
+    if (from == null || from == index) {
+        shift.snapTo(Offset.Zero)
+        return
+    }
+    val fromBounds = state.boundsOf(from)
+    val toBounds = state.boundsOf(index)
+    if (fromBounds != null && toBounds != null && state.isSameLayoutZone(from, index)) {
+        try {
+            shift.snapTo(fromBounds.center - toBounds.center)
+            shift.animateTo(Offset.Zero, MotionTokens.SmoothPlacementOffset)
+        } finally {
+            shift.snapTo(Offset.Zero)
+        }
+    } else {
+        shift.snapTo(Offset.Zero)
+        appear.snapTo(0f)
+        appear.animateTo(1f, MotionTokens.BouncyInteractiveFloat)
+    }
+}
+
+private fun Modifier.reorderSlotWells(
+    isPlaceholder: Boolean,
+    wellShape: Shape,
+    slotColors: ReorderSlotColors,
+    preLift: Animatable<Float, AnimationVector1D>,
+    peekLiftProvider: (() -> Float)?,
+    dockWellRevealProvider: (() -> Float)?,
+    dockDropCueProvider: (() -> Float)?,
+    dockPulseProvider: (() -> Float)?
+): Modifier = drawBehind {
+    val peekLift = peekLiftProvider?.invoke() ?: 0f
+    val placeholderAlpha = if (isPlaceholder) 1f else maxOf(preLift.value, peekLift)
+    val hasDockWell = dockWellRevealProvider != null || dockPulseProvider != null
+    if (!isPlaceholder && hasDockWell) {
+        drawDockSlotWell(
+            colors = slotColors,
+            reveal = dockWellRevealProvider?.invoke() ?: 0f,
+            dropCue = dockDropCueProvider?.invoke() ?: 0f,
+            pulse = dockPulseProvider?.invoke() ?: 0f
+        )
+    }
+    if (placeholderAlpha > 0.001f) {
+        drawPlaceholderWell(
+            wellShape = wellShape,
+            fillColor = slotColors.wellFill,
+            borderColor = slotColors.wellBorder,
+            alpha = placeholderAlpha
+        )
+    }
+}
+
+private fun Modifier.reorderSlotTransform(
+    isPlaceholder: Boolean,
+    wellShape: Shape,
+    appear: Animatable<Float, AnimationVector1D>,
+    shift: Animatable<Offset, AnimationVector2D>,
+    preLift: Animatable<Float, AnimationVector1D>,
+    peekLiftProvider: (() -> Float)?,
+    peekNudgeProvider: (() -> Float)?,
+    dockPulseProvider: (() -> Float)?
+): Modifier = graphicsLayer {
+    val a = appear.value
+    val pre = preLift.value
+    val peekLift = peekLiftProvider?.invoke() ?: 0f
+    val peekNudge = peekNudgeProvider?.invoke() ?: 0f
+    val dockPulse = dockPulseProvider?.invoke() ?: 0f
+    val lift = maxOf(pre, peekLift)
+
+    alpha = if (isPlaceholder) 0f else a
+    translationX = shift.value.x
+    translationY = shift.value.y -
+        DockTokens.PreLiftFloatY.toPx() * pre +
+        DockTokens.PeekNudgeY.toPx() * peekNudge
+    val scaleBoost = 1f +
+        DockTokens.PRE_LIFT_SCALE_BOOST * pre +
+        DockTokens.PEEK_SCALE_BOOST * peekLift +
+        DockTokens.PEEK_DOCK_PULSE_SCALE_BOOST * dockPulse
+    val combinedScale = (0.82f + 0.18f * a) * scaleBoost
+    scaleX = combinedScale
+    scaleY = combinedScale
+    rotationZ = DockTokens.PEEK_TILT_DEG * peekNudge
+    shadowElevation = DockTokens.PreLiftShadowElevation.toPx() * pre +
+        DockTokens.PeekShadowElevation.toPx() * peekLift
+    shape = wellShape
+    clip = lift > 0.001f
+}
+
+private data class ReorderSlotColors(
+    val wellFill: Color,
+    val wellBorder: Color,
+    val dockWellFill: Color,
+    val dockWellBaseAlpha: Float,
+    val dockWellBorderRestAlpha: Float,
+    val dockAccent: Color
+)
+
+private fun resolveReorderSlotColors(colorScheme: ColorScheme): ReorderSlotColors {
+    val isDark = colorScheme.isDark
+    val isPureDark = colorScheme.isPureDark
+    val dockWellFill = if (isPureDark || isDark) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        lerpColor(colorScheme.surfaceContainerHighest, colorScheme.outlineVariant, 0.16f)
+    }
+    val dockWellBaseAlpha = when {
+        isPureDark -> 0.72f
+        isDark -> 0.52f
+        else -> 0.62f
+    }
+    return ReorderSlotColors(
+        wellFill = colorScheme.onSurfaceVariant,
+        wellBorder = colorScheme.outlineVariant,
+        dockWellFill = dockWellFill,
+        dockWellBaseAlpha = dockWellBaseAlpha,
+        dockWellBorderRestAlpha = if (isDark) 0.28f else 0.34f,
+        dockAccent = colorScheme.primary
+    )
+}
+
+private fun Modifier.reorderSlotGesture(
+    enabled: Boolean,
+    state: DockReorderState,
+    preLift: Animatable<Float, AnimationVector1D>,
+    coroutineScope: CoroutineScope,
+    slotIndexProvider: () -> Int,
+    canStartDragProvider: () -> Boolean,
+    onBeforeStartDragProvider: () -> (() -> Unit)?
+): Modifier = pointerInput(enabled) {
+    if (!enabled) return@pointerInput
+    val touchSlop = viewConfiguration.touchSlop
+    val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+    val preLiftDelay = DockTokens.PRE_LIFT_DELAY_MS.coerceAtMost(longPressTimeout / 2L)
+    val tensionDurationMs = (longPressTimeout - preLiftDelay).coerceAtLeast(1L)
+
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (!canStartDragProvider() || !state.phase.isIdle) return@awaitEachGesture
+
+        val positionAfterDelay = awaitHoldWithoutMovement(
+            pointerId = down.id,
+            origin = down.position,
+            touchSlop = touchSlop,
+            durationMs = preLiftDelay
+        ) ?: return@awaitEachGesture
+        if (!canStartDragProvider() || !state.phase.isIdle) return@awaitEachGesture
+
+        val tensionJob = coroutineScope.launch {
+            preLift.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = tensionDurationMs.toInt(),
+                    easing = MotionTokens.M3DecelerateEasing
+                )
+            )
+        }
+        val positionAfterTension = awaitHoldWithoutMovement(
+            pointerId = down.id,
+            origin = down.position,
+            touchSlop = touchSlop,
+            durationMs = tensionDurationMs,
+            initialPosition = positionAfterDelay
+        )
+        tensionJob.cancel()
+
+        if (positionAfterTension == null || !canStartDragProvider()) {
+            coroutineScope.launch {
+                preLift.animateTo(0f, MotionTokens.BouncyInteractiveFloat)
+            }
+            return@awaitEachGesture
+        }
+
+        val handoffLift = preLift.value * DockTokens.PRE_LIFT_HANDOFF_LIFT
+        coroutineScope.launch { preLift.snapTo(0f) }
+        onBeforeStartDragProvider()?.invoke()
+        state.startDrag(slotIndexProvider(), positionAfterTension, initialLift = handoffLift)
+        if (!state.isDragging) return@awaitEachGesture
+
+        var endedNormally = false
+        try {
+            endedNormally = trackActiveReorderDrag(down.id, state)
+        } finally {
+            if (endedNormally) {
+                state.endDrag()
+            } else {
+                state.cancelOrFinishDrag()
+            }
+        }
+    }
+}
+
+private suspend fun AwaitPointerEventScope.awaitHoldWithoutMovement(
+    pointerId: PointerId,
+    origin: Offset,
+    touchSlop: Float,
+    durationMs: Long,
+    initialPosition: Offset = origin
+): Offset? {
+    var lastPosition = initialPosition
+    var held = true
+    val interrupted = withTimeoutOrNull(durationMs) {
+        while (held) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == pointerId }
+            val stillHolding = change != null && change.pressed && !change.isConsumed
+            if (!stillHolding) {
+                held = false
+            } else {
+                lastPosition = change.position
+                if ((change.position - origin).getDistance() > touchSlop) {
+                    held = false
+                }
+            }
+        }
+    }
+    return if (held && interrupted == null) lastPosition else null
+}
+
+// 拖拽激活后切至 Initial 阶段消费移动与抬手，避免内层 clickable 在原地长按松手时误触发
+private suspend fun AwaitPointerEventScope.trackActiveReorderDrag(
+    pointerId: PointerId,
+    state: DockReorderState
+): Boolean {
+    var tracking = true
+    var endedNormally = false
+    while (tracking) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == pointerId }
+        if (change == null) {
+            tracking = false
+        } else if (!change.pressed) {
+            change.consume()
+            endedNormally = true
+            tracking = false
+        } else {
+            val delta = change.positionChange()
+            change.consume()
+            if (delta != Offset.Zero) {
+                state.drag(delta)
+            }
+        }
+    }
+    return endedNormally
+}
+
+private fun DrawScope.drawDockSlotWell(
+    colors: ReorderSlotColors,
+    reveal: Float,
+    dropCue: Float,
+    pulse: Float
+) {
+    if (reveal <= 0.001f && pulse <= 0.001f) return
+    val radius = size.minDimension / 2f
+    if (reveal > 0.001f) {
+        drawCircle(
+            color = colors.dockWellFill.copy(alpha = colors.dockWellBaseAlpha * reveal),
+            radius = radius
+        )
+    }
+    if (pulse > 0.001f) {
+        drawCircle(
+            color = colors.dockAccent.copy(alpha = 0.20f * pulse),
+            radius = radius
+        )
+    }
+    val accentMix = maxOf(dropCue, pulse)
+    val strokeColor = lerpColor(
+        colors.wellBorder.copy(alpha = colors.dockWellBorderRestAlpha * reveal),
+        colors.dockAccent.copy(alpha = 0.42f * maxOf(reveal, pulse)),
+        accentMix
+    )
+    val strokeWidthPx = lerp(
+        DockTokens.DockSlotWellBorderRest.toPx(),
+        DockTokens.DockSlotWellBorderActive.toPx(),
+        accentMix
+    )
+    if (strokeColor.alpha > 0.001f) {
+        drawCircle(
+            color = strokeColor,
+            radius = (radius - strokeWidthPx / 2f).coerceAtLeast(0f),
+            style = Stroke(width = strokeWidthPx)
+        )
+    }
+}
+
+private fun DrawScope.drawPlaceholderWell(
+    wellShape: Shape,
+    fillColor: Color,
+    borderColor: Color,
+    alpha: Float
+) {
+    val outline = wellShape.createOutline(size, layoutDirection, this)
+    val fill = fillColor.copy(alpha = 0.08f * alpha)
+    val border = borderColor.copy(alpha = 0.6f * alpha)
+    val stroke = Stroke(width = 1.dp.toPx())
+    when (outline) {
+        is Outline.Rounded -> {
+            val cornerRadius = outline.roundRect.topLeftCornerRadius
+            drawRoundRect(color = fill, cornerRadius = cornerRadius)
+            drawRoundRect(color = border, cornerRadius = cornerRadius, style = stroke)
+        }
+        is Outline.Rectangle -> {
+            drawRect(color = fill)
+            drawRect(color = border, style = stroke)
+        }
+        is Outline.Generic -> {
+            drawPath(path = outline.path, color = fill)
+            drawPath(path = outline.path, color = border, style = stroke)
         }
     }
 }

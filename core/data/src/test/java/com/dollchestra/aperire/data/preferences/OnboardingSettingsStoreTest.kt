@@ -48,5 +48,28 @@ class OnboardingSettingsStoreTest {
 
         assertFalse(store.isCompleted.value)
         assertFalse(OnboardingSettingsStore.isCompletedSync(context))
+        assertTrue(store.shouldAutoPeekDockReorder.value)
+    }
+
+    @Test
+    fun dockReorderPeekStopsAfterMaxAutoPeeks() {
+        val store = OnboardingSettingsStore(context)
+
+        assertTrue(store.shouldAutoPeekDockReorder.value)
+        store.recordDockReorderPeekShown()
+        assertTrue(store.shouldAutoPeekDockReorder.value)
+        store.recordDockReorderPeekShown()
+        assertFalse(store.shouldAutoPeekDockReorder.value)
+        assertFalse(OnboardingSettingsStore(context).shouldAutoPeekDockReorder.value)
+    }
+
+    @Test
+    fun dockReorderDiscoveredDisablesAutoPeekImmediately() {
+        val store = OnboardingSettingsStore(context)
+
+        assertTrue(store.shouldAutoPeekDockReorder.value)
+        store.markDockReorderDiscovered()
+        assertFalse(store.shouldAutoPeekDockReorder.value)
+        assertFalse(OnboardingSettingsStore(context).shouldAutoPeekDockReorder.value)
     }
 }
