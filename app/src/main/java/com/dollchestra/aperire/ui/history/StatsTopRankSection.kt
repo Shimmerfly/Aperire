@@ -42,7 +42,6 @@ import com.dollchestra.aperire.domain.stats.PeriodReadingRankings
 import com.dollchestra.aperire.domain.stats.StatsRankDimension
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookCoverCollage
-import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
@@ -88,6 +87,7 @@ fun LazyListScope.statsTopRankItems(
     skeuomorphicCover: Boolean,
     onOpenBookDetail: (Long) -> Unit,
     onRequestPurgeBook: (Book) -> Unit = {},
+    onOpenAllBooks: (List<BookReadingRankItem>) -> Unit = {},
 ) {
     item(key = "stats_rank_header", contentType = "stats_rank_header") {
         Column(
@@ -121,9 +121,11 @@ fun LazyListScope.statsTopRankItems(
                 StatsRankDimension.Books -> {
                     BookRankList(
                         books = rankings.topBooks,
+                        allBooks = rankings.allBooks,
                         skeuomorphicCover = skeuomorphicCover,
                         onOpenBookDetail = onOpenBookDetail,
                         onRequestPurgeBook = onRequestPurgeBook,
+                        onOpenAllBooks = onOpenAllBooks,
                     )
                 }
 
@@ -161,11 +163,14 @@ fun LazyListScope.statsTopRankItems(
 @Composable
 private fun BookRankList(
     books: List<BookReadingRankItem>,
+    allBooks: List<BookReadingRankItem>,
     skeuomorphicCover: Boolean,
     onOpenBookDetail: (Long) -> Unit,
     onRequestPurgeBook: (Book) -> Unit,
+    onOpenAllBooks: (List<BookReadingRankItem>) -> Unit,
 ) {
     val isExpanded = currentAperireAdaptiveLayout().isExpanded
+    val hasOverflow = allBooks.size > books.size
     when {
         books.isEmpty() -> {
             StatsRankEmptyCard(
@@ -176,13 +181,16 @@ private fun BookRankList(
         isExpanded && books.size > 1 -> {
             BookRankTwoColumnGrid(
                 books = books,
+                allBooks = allBooks,
+                hasOverflow = hasOverflow,
                 skeuomorphicCover = skeuomorphicCover,
                 onOpenBookDetail = onOpenBookDetail,
                 onRequestPurgeBook = onRequestPurgeBook,
+                onOpenAllBooks = onOpenAllBooks,
             )
         }
         else -> {
-            val totalCount = books.size
+            val totalCount = books.size + if (hasOverflow) 1 else 0
             Column(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 modifier = Modifier
@@ -207,6 +215,18 @@ private fun BookRankList(
                         },
                     )
                 }
+                if (hasOverflow) {
+                    StatsViewAllBooksRow(
+                        totalCount = allBooks.size,
+                        shape = segmentedShape(
+                            index = totalCount - 1,
+                            count = totalCount,
+                            outerCorner = StatsTopRankDefaults.OuterCorner,
+                            innerCorner = StatsTopRankDefaults.InnerCorner,
+                        ),
+                        onClick = { onOpenAllBooks(allBooks) },
+                    )
+                }
             }
         }
     }
@@ -215,9 +235,12 @@ private fun BookRankList(
 @Composable
 private fun BookRankTwoColumnGrid(
     books: List<BookReadingRankItem>,
+    allBooks: List<BookReadingRankItem>,
+    hasOverflow: Boolean,
     skeuomorphicCover: Boolean,
     onOpenBookDetail: (Long) -> Unit,
     onRequestPurgeBook: (Book) -> Unit,
+    onOpenAllBooks: (List<BookReadingRankItem>) -> Unit,
 ) {
     val rows = remember(books) { books.chunked(2) }
     Column(
@@ -250,6 +273,13 @@ private fun BookRankTwoColumnGrid(
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
+        }
+        if (hasOverflow) {
+            StatsViewAllBooksRow(
+                totalCount = allBooks.size,
+                shape = CardShape,
+                onClick = { onOpenAllBooks(allBooks) },
+            )
         }
     }
 }
@@ -315,7 +345,6 @@ private fun GroupRankList(
                                 .padding(top = ListItemDefaults.SegmentedGap),
                         ) {
                             group.books.forEachIndexed { subIndex, subBook ->
-                                val context = LocalContext.current
                                 GroupExpandedBookRow(
                                     item = subBook,
                                     isSeries = isSeries,
@@ -332,10 +361,6 @@ private fun GroupRankList(
                                     } else {
                                         null
                                     },
-                                    modifier = Modifier.onPressDownPrewarm(
-                                        onPressDown = { AppWarmupCoordinator.prewarmBookDetail(context, subBook.book.id) },
-                                        guardScroll = true,
-                                    ),
                                 )
                             }
                         }
@@ -375,7 +400,7 @@ private fun BookRankRow(
         title = item.book.title,
         titleStyle = MaterialTheme.typography.bodyLarge,
         titleWeight = FontWeight.SemiBold,
-        meta = formatRankMeta(item.totalDurationMs, item.sessionCount),
+        meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
         trailing = onRequestPurge?.let { purgeAction ->
             { RemovedBookTrailingActions(onRequestPurge = purgeAction) }
         },
@@ -426,7 +451,7 @@ private fun GroupRankHeaderRow(
         title = group.name,
         titleStyle = MaterialTheme.typography.bodyLarge,
         titleWeight = FontWeight.SemiBold,
-        meta = formatRankMeta(group.totalDurationMs, group.sessionCount),
+        meta = formatStatsBookMeta(group.totalDurationMs, group.sessionCount),
         trailing = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -495,30 +520,17 @@ private fun GroupExpandedBookRow(
         item.book.title
     }
 
-    RankRowSurface(
-        shape = shape,
-        contentPadding = StatsTopRankDefaults.SubRowPadding,
-        onClick = onClick,
-        leading = {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.width(StatsTopRankDefaults.CoverWidth),
-            ) {
-                BookCover(
-                    book = item.book,
-                    skeuomorphic = skeuomorphicCover,
-                    isOpeningAsCover = false,
-                    modifier = Modifier.width(StatsTopRankDefaults.SubBookCoverWidth),
-                )
-            }
-        },
+    StatsCompactBookRow(
+        book = item.book,
         title = displayTitle,
-        titleStyle = MaterialTheme.typography.bodyMedium,
-        titleWeight = FontWeight.Medium,
-        meta = formatRankMeta(item.totalDurationMs, item.sessionCount),
-        trailing = onRequestPurge?.let { purgeAction ->
-            { RemovedBookTrailingActions(onRequestPurge = purgeAction) }
-        },
+        meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
+        shape = shape,
+        coverWidth = StatsTopRankDefaults.SubBookCoverWidth,
+        leadingSlotWidth = StatsTopRankDefaults.CoverWidth,
+        contentPadding = StatsTopRankDefaults.SubRowPadding,
+        skeuomorphicCover = skeuomorphicCover,
+        onClick = onClick,
+        onRequestPurge = onRequestPurge,
         modifier = modifier,
     )
 }
@@ -638,13 +650,6 @@ private fun StatsRankEmptyCard(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
         )
     }
-}
-
-@Composable
-private fun formatRankMeta(durationMs: Long, sessionCount: Int): String {
-    val durationText = formatReadingDuration(durationMs)
-    val sessionsText = pluralStringResource(R.plurals.stats_rank_sessions, sessionCount, sessionCount)
-    return stringResource(R.string.stats_rank_meta_duration_sessions, durationText, sessionsText)
 }
 
 // endregion

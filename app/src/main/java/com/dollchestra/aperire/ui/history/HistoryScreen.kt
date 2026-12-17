@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val FALLBACK_ZINE_ITEM_HEIGHT_PX = 280f
@@ -81,6 +83,7 @@ fun HistoryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val locatorState by viewModel.locatorState.collectAsState()
+    val timelineDateJump by viewModel.timelineDateJump.collectAsState()
 
     HistoryContent(
         timeline = uiState.timeline,
@@ -89,6 +92,8 @@ fun HistoryScreen(
         skeuomorphicCover = uiState.skeuomorphicCover,
         showProgressIndicator = uiState.showProgressIndicator,
         locatorState = locatorState,
+        timelineDateJump = timelineDateJump,
+        onConsumeTimelineDateJump = viewModel::consumeTimelineDateJump,
         onOpenBook = onOpenBook,
         onOpenBookDetail = onOpenBookDetail,
         onOpenStats = onOpenStats,
@@ -111,6 +116,8 @@ fun HistoryContent(
     onOpenBook: (Long, Int?, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     locatorState: HistoryLocatorState = HistoryLocatorState(),
+    timelineDateJump: HistoryTimelineDateJump? = null,
+    onConsumeTimelineDateJump: (Long) -> Unit = {},
     onOpenBookDetail: (Long) -> Unit = {},
     onOpenStats: () -> Unit = {},
     onPrewarmStats: (() -> Unit)? = null,
@@ -145,6 +152,25 @@ fun HistoryContent(
     var showCalendarSheet by remember { mutableStateOf(false) }
     var calendarFocusedEpochDay by remember { mutableStateOf<Long?>(null) }
     var handledCalendarOpenEpoch by remember { mutableLongStateOf(locatorState.calendarOpenEpoch) }
+    var activeJumpJob by remember { mutableStateOf<Job?>(null) }
+
+    fun jumpToTimelineDay(targetEpochDay: Long) {
+        val visibleClusters = timeline.filter { it.nodes.isNotEmpty() }
+        val targetClusterIndex = visibleClusters
+            .indexOfFirst { it.dateEpochDay == targetEpochDay }
+            .takeIf { it >= 0 }
+            ?: visibleClusters.indexOfFirst { it.dateEpochDay <= targetEpochDay }
+        if (targetClusterIndex >= 0) {
+            activeJumpJob?.cancel()
+            activeJumpJob = coroutineScope.launch {
+                scrollToTimelineCluster(
+                    listState = listState,
+                    targetClusterIndex = targetClusterIndex,
+                    totalClusters = visibleClusters.size,
+                )
+            }
+        }
+    }
 
     LaunchedEffect(locatorState.calendarOpenEpoch) {
         if (locatorState.calendarOpenEpoch > handledCalendarOpenEpoch) {
@@ -162,6 +188,14 @@ fun HistoryContent(
             targetClusterIndex = targetMatch.clusterIndex,
             totalClusters = timeline.size,
         )
+    }
+
+    val latestOnConsumeTimelineDateJump by rememberUpdatedState(onConsumeTimelineDateJump)
+    LaunchedEffect(timelineDateJump?.epoch, timeline.isNotEmpty()) {
+        val jump = timelineDateJump ?: return@LaunchedEffect
+        if (timeline.isEmpty()) return@LaunchedEffect
+        latestOnConsumeTimelineDateJump(jump.epoch)
+        jumpToTimelineDay(jump.epochDay)
     }
 
     val context = LocalContext.current
@@ -309,19 +343,7 @@ fun HistoryContent(
             atmosphereTimeOfDay = latestTimeOfDay,
             onJumpToDay = { targetEpochDay ->
                 showCalendarSheet = false
-                val targetClusterIndex = timeline
-                    .asSequence()
-                    .filter { it.nodes.isNotEmpty() }
-                    .indexOfFirst { it.dateEpochDay == targetEpochDay }
-                if (targetClusterIndex >= 0) {
-                    coroutineScope.launch {
-                        scrollToTimelineCluster(
-                            listState = listState,
-                            targetClusterIndex = targetClusterIndex,
-                            totalClusters = timeline.size,
-                        )
-                    }
-                }
+                jumpToTimelineDay(targetEpochDay)
             },
             onDismissRequest = { showCalendarSheet = false },
         )

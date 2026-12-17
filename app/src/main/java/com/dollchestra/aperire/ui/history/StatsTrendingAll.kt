@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +74,7 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.stats.ReadingStatisticsSummary
 import com.dollchestra.aperire.domain.stats.TrendBarPoint
 import com.dollchestra.aperire.ui.components.formatReadingDuration
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -120,6 +123,7 @@ internal fun StatsTrendingAllSection(
     periodAccent: ExpressiveAccentPair,
     hudState: MutableState<HudPillContent?>,
     modifier: Modifier = Modifier,
+    onSelectYear: (Int) -> Unit = {},
     textMeasurer: TextMeasurer = rememberTextMeasurer(),
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -339,6 +343,7 @@ internal fun StatsTrendingAllSection(
                 totalSessions = summary.totalSessions,
                 longestStreakDays = summary.longestStreakDays,
                 periodAccent = periodAccent,
+                onSelectYear = onSelectYear,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -385,6 +390,7 @@ private fun StatsTrendingAllChronicleRow(
     totalSessions: Int,
     longestStreakDays: Int,
     periodAccent: ExpressiveAccentPair,
+    onSelectYear: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -432,6 +438,7 @@ private fun StatsTrendingAllChronicleRow(
                         isPeak = maxYearMs > 0L && pt.durationMs == maxYearMs,
                         stackedLabels = years.size > 1,
                         periodAccent = periodAccent,
+                        onSelectYear = onSelectYear,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -463,6 +470,7 @@ private fun StatsTrendingAllChronicleRow(
                             isPeak = maxYearMs > 0L && pt.durationMs == maxYearMs,
                             stackedLabels = true,
                             periodAccent = periodAccent,
+                            onSelectYear = onSelectYear,
                             modifier = Modifier.width(StatsTrendingAllDefaults.ChronicleItemMinWidth),
                         )
                     }
@@ -479,9 +487,11 @@ private fun ChronicleYearItem(
     isPeak: Boolean,
     stackedLabels: Boolean,
     periodAccent: ExpressiveAccentPair,
+    onSelectYear: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val haptics = AperireHaptics.current
     val isActive = point.durationMs > 0L
     val containerColor = if (isPeak) {
         periodAccent.container.copy(alpha = 0.72f)
@@ -494,8 +504,16 @@ private fun ChronicleYearItem(
         isActive -> periodAccent.onContainer.copy(alpha = 0.62f)
         else -> Color.Transparent
     }
+    val yearLabelColor = if (isPeak) periodAccent.onContainer else colorScheme.onSurfaceVariant
 
     Surface(
+        onClick = {
+            if (isActive) {
+                haptics.click()
+                onSelectYear(point.labelKey.toInt())
+            }
+        },
+        enabled = isActive,
         shape = RoundedCornerShape(StatsTrendingAllDefaults.ChronicleCorner),
         color = containerColor,
         modifier = modifier,
@@ -505,12 +523,26 @@ private fun ChronicleYearItem(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
             if (stackedLabels) {
-                Text(
-                    text = point.labelKey.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isPeak || point.isCurrent) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isPeak) periodAccent.onContainer else colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = point.labelKey.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isPeak || point.isCurrent) FontWeight.Bold else FontWeight.Medium,
+                        color = yearLabelColor,
+                    )
+                    if (isActive) {
+                        Icon(
+                            imageVector = AperireIcons.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = yearLabelColor.copy(alpha = 0.68f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
                 Text(
                     text = formatReadingDuration(point.durationMs),
                     style = MaterialTheme.typography.labelMedium,
@@ -531,14 +563,27 @@ private fun ChronicleYearItem(
                         fontWeight = FontWeight.Bold,
                         color = if (isPeak) periodAccent.onContainer else colorScheme.onSurface,
                     )
-                    Text(
-                        text = formatReadingDuration(point.durationMs),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isPeak) periodAccent.onContainer else colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = formatReadingDuration(point.durationMs),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isPeak) periodAccent.onContainer else colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isActive) {
+                            Icon(
+                                imageVector = AperireIcons.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = yearLabelColor.copy(alpha = 0.68f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
                 }
             }
 

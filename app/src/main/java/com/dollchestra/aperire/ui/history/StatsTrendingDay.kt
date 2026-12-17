@@ -261,6 +261,7 @@ internal fun StatsTrendingDaySection(
                     ),
                     orderKey = anchorEpochDay,
                     isActive = true,
+                    drillDownEpochDay = anchorEpochDay,
                 )
             }
             todaySessions.isEmpty() -> {

@@ -3,6 +3,7 @@ package com.dollchestra.aperire.domain.stats
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
+import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import org.junit.Assert.assertEquals
@@ -320,5 +321,111 @@ class ReadingStatisticsTest {
         assertEquals(20L * 60_000L, creatorsByName.getValue("Hisasi").totalDurationMs)
         assertEquals(10L * 60_000L, creatorsByName.getValue("CoAuthor E").totalDurationMs)
         assertEquals(10L * 60_000L, creatorsByName.getValue("CoAuthor F").totalDurationMs)
+    }
+
+    @Test
+    fun `period rankings preserve full books beyond top ten and distribution slices retain books`() {
+        val books = (1L..12L).associateWith { id -> book(id, title = "Book $id") }
+        val progress = mapOf(
+            1L to ReadingProgress(
+                bookId = 1L,
+                resumeChapterIndex = 23,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 1f,
+                readProgressPercent = 1f
+            ),
+            12L to ReadingProgress(
+                bookId = 12L,
+                resumeChapterIndex = 23,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 1f,
+                readProgressPercent = 1f
+            )
+        )
+        val categories = (1L..6L).map { id -> Category(id = id, name = "Cat $id", displayOrder = id.toInt()) }
+        val categoryBookIds = mapOf(
+            1L to setOf(1L, 2L),
+            2L to setOf(3L),
+            3L to setOf(4L),
+            4L to setOf(5L),
+            5L to setOf(6L),
+            6L to setOf(7L)
+        )
+        val now = timestamp(2026, 11, 11, 22, 0)
+        val sessions = (1L..12L).map { id ->
+            val startHour = (id.toInt() - 1) + 8
+            val minutes = (13L - id) * 5L
+            ReadingSession(
+                bookId = id,
+                startedAt = timestamp(2026, 11, 11, startHour, 0),
+                endedAt = timestamp(2026, 11, 11, startHour, 0) + minutes * 60_000L,
+                startChapterIndex = 0,
+                endChapterIndex = 1
+            )
+        }
+
+        val stats = calculateReadingStatistics(
+            sessions = sessions,
+            booksById = books,
+            progressMap = progress,
+            nowMillis = now,
+            zone = zone,
+            categories = categories,
+            categoryBookIds = categoryBookIds
+        )
+
+        val rankings = stats.rankingsFor(StatsPeriod.Day)
+        assertEquals(12, rankings.booksReadCount)
+        assertEquals(12, rankings.allBooks.size)
+        assertEquals(10, rankings.topBooks.size)
+        assertEquals(listOf(1L, 12L), rankings.completedBooks.map { it.book.id })
+
+        val slices = stats.distributionFor(StatsPeriod.Day).categorySlices
+        val cat1 = slices.first { it.key == "cat:1" }
+        assertEquals(listOf(1L, 2L), cat1.books.map { it.book.id })
+        val otherSlice = slices.first { it.isOtherBucket }
+        assertEquals(listOf(5L, 6L, 7L), otherSlice.books.map { it.book.id })
+        val fallbackSlice = slices.first { it.isFallbackBucket }
+        assertEquals(listOf(8L, 9L, 10L, 11L, 12L), fallbackSlice.books.map { it.book.id })
+    }
+
+    @Test
+    fun `prepared corpus projects historical anchors identically and resolves latest active day for past year drill-down`() {
+        val books = mapOf(
+            1L to book(1, title = "Past Year Book"),
+            2L to book(2, title = "Current Year Book")
+        )
+        val now = timestamp(2026, 11, 18, 18, 0)
+        val sessions = listOf(
+            ReadingSession(1L, timestamp(2025, 3, 5, 20, 0), timestamp(2025, 3, 5, 20, 45), 0, 2),
+            ReadingSession(1L, timestamp(2025, 8, 19, 21, 0), timestamp(2025, 8, 19, 22, 0), 2, 5),
+            ReadingSession(2L, timestamp(2026, 11, 18, 9, 0), timestamp(2026, 11, 18, 9, 30), 0, 1)
+        )
+
+        val corpus = prepareReadingStatisticsCorpus(
+            sessions = sessions,
+            booksById = books,
+            progressMap = emptyMap(),
+            nowMillis = now,
+            zone = zone
+        )
+        val pastAnchor = resolveYearDrillDownAnchorDate(
+            targetYear = 2025,
+            activeEpochDays = corpus.activeEpochDays,
+            today = LocalDate.of(2026, 11, 18)
+        )
+        assertEquals(LocalDate.of(2025, 8, 19), pastAnchor)
+        assertEquals(
+            LocalDate.of(2026, 11, 18),
+            resolveYearDrillDownAnchorDate(2026, corpus.activeEpochDays, LocalDate.of(2026, 11, 18))
+        )
+        assertEquals(
+            LocalDate.of(2024, 12, 31),
+            resolveYearDrillDownAnchorDate(2024, corpus.activeEpochDays, LocalDate.of(2026, 11, 18))
+        )
+
+        val projected = calculateReadingStatistics(corpus = corpus, anchorDate = pastAnchor)
+        val direct = calculateReadingStatistics(sessions, books, emptyMap(), now, zone, anchorDate = pastAnchor)
+        assertEquals(direct, projected)
     }
 }

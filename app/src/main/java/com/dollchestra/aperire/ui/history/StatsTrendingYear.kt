@@ -125,15 +125,16 @@ internal fun StatsTrendingYearSection(
     val matrix = remember(days) { buildYearHeatmapMatrix(days) }
     val colCount = matrix.columns.size
 
-    val defaultSelectedIndex = remember(heatmapStartKey, totalDays) {
+    val defaultSelectedIndex = remember(heatmapStartKey, totalDays, anchorEpochDay) {
         resolveDefaultSlotIndex(
             items = days,
+            isPreferred = { it.dateEpochDay == anchorEpochDay && it.durationMs > 0L },
             isActive = { it.durationMs > 0L },
             isCurrent = { it.isToday },
             emptyFallback = -1,
         )
     }
-    val selectedIndexState = remember(heatmapStartKey, totalDays) {
+    val selectedIndexState = remember(heatmapStartKey, totalDays, anchorEpochDay) {
         mutableIntStateOf(defaultSelectedIndex)
     }
 
@@ -231,6 +232,7 @@ internal fun StatsTrendingYearSection(
                 ),
                 orderKey = anchorEpochDay,
                 isActive = true,
+                drillDownEpochDay = cell.dateEpochDay,
             )
         } else {
             HudPillContent(

@@ -150,4 +150,9 @@
     <string name="stats_date_picker_jump_this_month">回到本月</string>
     <string name="stats_date_picker_jump_this_year">回到今年</string>
     <string name="stats_date_picker_no_reading">無閱讀紀錄</string>
+    <string name="stats_drill_open_day">檢視當日</string>
+    <string name="stats_drill_open_timeline">在紀錄中檢視</string>
+    <plurals name="stats_view_all_books">
+        <item quantity="other">檢視全部 %1$d 本</item>
+    </plurals>
 </resources>

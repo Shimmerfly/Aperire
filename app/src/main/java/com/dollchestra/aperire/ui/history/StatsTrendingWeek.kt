@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.stats.TrendBarPoint
 import com.dollchestra.aperire.ui.components.formatReadingDuration
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.components.currentJavaLocale
@@ -95,6 +96,7 @@ internal fun StatsTrendingWeekSection(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val haptics = AperireHaptics.current
     val palette = remember(colorScheme, periodAccent) {
         createWeekMorningGloryColors(colorScheme, periodAccent)
     }
@@ -102,14 +104,15 @@ internal fun StatsTrendingWeekSection(
     val slotCount = weekTrend.size
     val weekStartKey = weekTrend.firstOrNull()?.labelKey ?: 0L
 
-    val defaultSelectedIndex = remember(weekStartKey, slotCount) {
+    val defaultSelectedIndex = remember(weekStartKey, slotCount, anchorEpochDay) {
         resolveDefaultSlotIndex(
             items = weekTrend,
+            isPreferred = { it.labelKey == anchorEpochDay && it.durationMs > 0L },
             isActive = { it.durationMs > 0L },
             isCurrent = { it.isCurrent },
         )
     }
-    val selectedIndexState = remember(weekStartKey, slotCount) {
+    val selectedIndexState = remember(weekStartKey, slotCount, anchorEpochDay) {
         mutableIntStateOf(defaultSelectedIndex)
     }
 
@@ -225,6 +228,7 @@ internal fun StatsTrendingWeekSection(
                     ),
                     orderKey = anchorEpochDay,
                     isActive = true,
+                    drillDownEpochDay = point.labelKey,
                 )
             } else {
                 HudPillContent(
@@ -250,6 +254,14 @@ internal fun StatsTrendingWeekSection(
             return (((localX - padPx + stepX * 0.5f) / stepX)).toInt().coerceIn(0, slotCount - 1)
         }
 
+        fun selectSlotAt(x: Float, w: Float) {
+            val slot = resolveSlot(x, w)
+            if (slot != selectedIndexState.intValue) {
+                haptics.subtleTick()
+                selectedIndexState.intValue = slot
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -259,9 +271,9 @@ internal fun StatsTrendingWeekSection(
                     key1 = weekStartKey,
                     key2 = slotCount to axisWidthPx,
                     enabled = slotCount > 0,
-                    onTap = { x, w -> selectedIndexState.intValue = resolveSlot(x, w) },
-                    onScrubStart = { x, w -> selectedIndexState.intValue = resolveSlot(x, w) },
-                    onScrubMove = { x, w -> selectedIndexState.intValue = resolveSlot(x, w) },
+                    onTap = ::selectSlotAt,
+                    onScrubStart = ::selectSlotAt,
+                    onScrubMove = ::selectSlotAt,
                     onScrubEnd = { _, _ -> },
                 )
                 .drawWithCache {

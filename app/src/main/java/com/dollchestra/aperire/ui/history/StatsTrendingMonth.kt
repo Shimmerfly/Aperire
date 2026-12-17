@@ -148,14 +148,15 @@ internal fun StatsTrendingMonthSection(
         }
     }
 
-    val defaultSelectedIndex = remember(monthStartKey, slotCount) {
+    val defaultSelectedIndex = remember(monthStartKey, slotCount, anchorEpochDay) {
         resolveDefaultSlotIndex(
             items = monthTrend,
+            isPreferred = { it.labelKey == anchorEpochDay && it.durationMs > 0L },
             isActive = { it.durationMs > 0L },
             isCurrent = { it.isCurrent },
         )
     }
-    val selectedIndexState = remember(monthStartKey, slotCount) {
+    val selectedIndexState = remember(monthStartKey, slotCount, anchorEpochDay) {
         mutableIntStateOf(defaultSelectedIndex)
     }
 
@@ -274,6 +275,7 @@ internal fun StatsTrendingMonthSection(
                         ),
                         orderKey = anchorEpochDay,
                         isActive = true,
+                        drillDownEpochDay = point.labelKey,
                     )
                     isFuture -> HudPillContent(
                         text = stringResource(R.string.stats_month_conservatory_slot_future, dateText),

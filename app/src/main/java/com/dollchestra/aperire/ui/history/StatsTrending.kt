@@ -1,13 +1,16 @@
 package com.dollchestra.aperire.ui.history
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -40,7 +43,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -100,6 +102,18 @@ private const val SHARED_TEXT_MEASURER_CACHE_SIZE = 96
 // region 1. 趋势分析总览入口与 HUD 指示器 (Layer 1 - Public Entry Points & HUD)
 
 @Composable
+internal fun periodAccentFor(period: StatsPeriod): ExpressiveAccentPair {
+    val accents = MaterialTheme.accentColors
+    return when (period) {
+        StatsPeriod.Day -> accents[ExpressiveAccent.Coral]
+        StatsPeriod.Week -> accents[ExpressiveAccent.Teal]
+        StatsPeriod.Month -> accents[ExpressiveAccent.Blue]
+        StatsPeriod.Year -> accents[ExpressiveAccent.Amber]
+        StatsPeriod.All -> accents[ExpressiveAccent.Purple]
+    }
+}
+
+@Composable
 fun StatsTrendingSection(
     selectedPeriod: StatsPeriod,
     summary: ReadingStatisticsSummary,
@@ -108,18 +122,12 @@ fun StatsTrendingSection(
     onSelectAnchorDate: (LocalDate) -> Unit,
     onResetAnchorToToday: () -> Unit,
     modifier: Modifier = Modifier,
+    onDrillDownToDay: (Long) -> Unit = {},
+    onDrillDownToYear: (Int) -> Unit = {},
+    onJumpToTimelineDate: ((Long) -> Unit)? = null,
 ) {
-    val accents = MaterialTheme.accentColors
     val sharedTextMeasurer = rememberTextMeasurer(cacheSize = SHARED_TEXT_MEASURER_CACHE_SIZE)
-    val periodAccent = remember(selectedPeriod, accents) {
-        when (selectedPeriod) {
-            StatsPeriod.Day -> accents[ExpressiveAccent.Coral]
-            StatsPeriod.Week -> accents[ExpressiveAccent.Teal]
-            StatsPeriod.Month -> accents[ExpressiveAccent.Blue]
-            StatsPeriod.Year -> accents[ExpressiveAccent.Amber]
-            StatsPeriod.All -> accents[ExpressiveAccent.Purple]
-        }
-    }
+    val periodAccent = periodAccentFor(selectedPeriod)
     val today = remember(summary.todayEpochDay) {
         if (summary.todayEpochDay > 0L) LocalDate.ofEpochDay(summary.todayEpochDay) else LocalDate.now()
     }
@@ -150,6 +158,8 @@ fun StatsTrendingSection(
             onStepNext = { onStepPeriod(selectedPeriod, 1) },
             onOpenPicker = { showDatePicker = true },
             onResetToToday = onResetAnchorToToday,
+            onDrillDownToDay = onDrillDownToDay,
+            onJumpToTimelineDate = onJumpToTimelineDate,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -175,13 +185,7 @@ fun StatsTrendingSection(
             label = "stats_trending_anim",
             modifier = Modifier.fillMaxWidth(),
         ) { period ->
-            val branchAccent = when (period) {
-                StatsPeriod.Day -> accents[ExpressiveAccent.Coral]
-                StatsPeriod.Week -> accents[ExpressiveAccent.Teal]
-                StatsPeriod.Month -> accents[ExpressiveAccent.Blue]
-                StatsPeriod.Year -> accents[ExpressiveAccent.Amber]
-                StatsPeriod.All -> accents[ExpressiveAccent.Purple]
-            }
+            val branchAccent = periodAccentFor(period)
             val periodHudState = hudHost.stateFor(period)
             when (period) {
                 StatsPeriod.Day -> {
@@ -230,6 +234,7 @@ fun StatsTrendingSection(
                         periodAccent = branchAccent,
                         textMeasurer = sharedTextMeasurer,
                         hudState = periodHudState,
+                        onSelectYear = onDrillDownToYear,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -263,6 +268,8 @@ private fun StatsTrendingHeaderRow(
     onStepNext: () -> Unit,
     onOpenPicker: () -> Unit,
     onResetToToday: () -> Unit,
+    onDrillDownToDay: (Long) -> Unit,
+    onJumpToTimelineDate: ((Long) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -276,6 +283,7 @@ private fun StatsTrendingHeaderRow(
                 period = selectedPeriod,
                 anchorDate = anchorDate,
                 today = today,
+                periodAccent = periodAccent,
                 onStepPrev = onStepPrev,
                 onStepNext = onStepNext,
                 onOpenPicker = onOpenPicker,
@@ -315,6 +323,8 @@ private fun StatsTrendingHeaderRow(
                 selectedPeriod = selectedPeriod,
                 hudHost = hudHost,
                 periodAccent = periodAccent,
+                onDrillDownToDay = onDrillDownToDay,
+                onJumpToTimelineDate = onJumpToTimelineDate,
             )
         }
     }
@@ -326,6 +336,7 @@ private fun StatsDateNavigator(
     period: StatsPeriod,
     anchorDate: LocalDate,
     today: LocalDate,
+    periodAccent: ExpressiveAccentPair,
     onStepPrev: () -> Unit,
     onStepNext: () -> Unit,
     onOpenPicker: () -> Unit,
@@ -341,91 +352,144 @@ private fun StatsDateNavigator(
     val prevDesc = stringResource(R.string.stats_date_nav_prev)
     val nextDesc = stringResource(R.string.stats_date_nav_next)
     val pickDesc = stringResource(R.string.stats_date_nav_pick)
+    val resetDesc = stringResource(
+        when (period) {
+            StatsPeriod.Day -> R.string.stats_date_picker_jump_today
+            StatsPeriod.Week -> R.string.stats_date_picker_jump_this_week
+            StatsPeriod.Month -> R.string.stats_date_picker_jump_this_month
+            StatsPeriod.Year -> R.string.stats_date_picker_jump_this_year
+            StatsPeriod.All -> R.string.stats_date_picker_jump_today
+        },
+    )
 
-    Surface(
-        shape = PillShape,
-        color = colorScheme.surfaceContainerHigh,
-        modifier = modifier.height(STATS_HUD_ROW_MIN_HEIGHT),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 2.dp),
+        Surface(
+            shape = PillShape,
+            color = colorScheme.surfaceContainerHigh,
+            modifier = Modifier.height(STATS_HUD_ROW_MIN_HEIGHT),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = prevDesc
-                    }
-                    .clickable {
-                        haptics.click()
-                        onStepPrev()
-                    },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 2.dp),
             ) {
-                Icon(
-                    imageVector = AperireIcons.KeyboardArrowLeft,
-                    contentDescription = null,
-                    tint = colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(PillShape)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = pickDesc
-                    }
-                    .combinedClickable(
-                        onClick = onOpenPicker,
-                        onLongClick = if (canStepForward) {
-                            {
-                                haptics.longPress()
-                                onResetToToday()
-                            }
-                        } else {
-                            null
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = prevDesc
+                        }
+                        .clickable {
+                            haptics.click()
+                            onStepPrev()
                         },
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            ) {
-                StatsDirectionalPillText(
-                    state = DirectionalPillTextState(
-                        text = dateLabel,
-                        orderKey = anchorDate.toEpochDay(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurface,
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    label = "stats_date_nav_label_anim",
-                )
-            }
+                }
 
-            Box(
-                contentAlignment = Alignment.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(PillShape)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = pickDesc
+                        }
+                        .combinedClickable(
+                            onClick = onOpenPicker,
+                            onLongClick = if (canStepForward) {
+                                {
+                                    haptics.longPress()
+                                    onResetToToday()
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    StatsDirectionalPillText(
+                        state = DirectionalPillTextState(
+                            text = dateLabel,
+                            orderKey = anchorDate.toEpochDay(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.onSurface,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        label = "stats_date_nav_label_anim",
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = nextDesc
+                        }
+                        .clickable(enabled = canStepForward) {
+                            haptics.click()
+                            onStepNext()
+                        },
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant.copy(alpha = if (canStepForward) 1f else 0.30f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = canStepForward,
+            enter = fadeIn(tween(120, easing = MotionTokens.M3DecelerateEasing)) +
+                expandHorizontally(
+                    animationSpec = MotionTokens.smoothPlacement(),
+                    expandFrom = Alignment.Start,
+                ),
+            exit = fadeOut(tween(80, easing = MotionTokens.M3AccelerateEasing)) +
+                shrinkHorizontally(
+                    animationSpec = MotionTokens.smoothPlacement(),
+                    shrinkTowards = Alignment.Start,
+                ),
+        ) {
+            Surface(
+                onClick = {
+                    haptics.click()
+                    onResetToToday()
+                },
+                shape = CircleShape,
+                color = periodAccent.container,
                 modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
+                    .size(STATS_HUD_ROW_MIN_HEIGHT)
                     .semantics {
                         role = Role.Button
-                        contentDescription = nextDesc
-                    }
-                    .clickable(enabled = canStepForward) {
-                        haptics.click()
-                        onStepNext()
+                        contentDescription = resetDesc
                     },
             ) {
-                Icon(
-                    imageVector = AperireIcons.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colorScheme.onSurfaceVariant.copy(alpha = if (canStepForward) 1f else 0.30f),
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = AperireIcons.Today,
+                        contentDescription = null,
+                        tint = periodAccent.onContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -466,6 +530,7 @@ internal data class HudPillContent(
     val orderKey: Long,
     val isActive: Boolean,
     val textAlpha: Float = 1f,
+    val drillDownEpochDay: Long? = null,
 )
 
 @Stable
@@ -551,12 +616,17 @@ private fun HudTrailingSurface(
     selectedPeriod: StatsPeriod,
     hudHost: StatsTrendingHudHost,
     periodAccent: ExpressiveAccentPair,
+    onDrillDownToDay: (Long) -> Unit,
+    onJumpToTimelineDate: ((Long) -> Unit)?,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val haptics = AperireHaptics.current
     val currentHud = hudHost.stateFor(selectedPeriod).value
-    var displayedHud by remember { mutableStateOf<HudPillContent?>(null) }
-    if (currentHud != null) {
-        displayedHud = currentHud
+    var displayedHud by remember { mutableStateOf(currentHud) }
+    SideEffect {
+        if (currentHud != null && displayedHud != currentHud) {
+            displayedHud = currentHud
+        }
     }
     val activeHud = currentHud ?: displayedHud ?: return
 
@@ -573,15 +643,54 @@ private fun HudTrailingSurface(
     } else {
         colorScheme.onSurfaceVariant.copy(alpha = activeHud.textAlpha)
     }
+    val drillEpochDay = activeHud.drillDownEpochDay
+    val canDrillDown = drillEpochDay != null &&
+        (selectedPeriod != StatsPeriod.Day || onJumpToTimelineDate != null)
+    val drillActionDesc = if (canDrillDown) {
+        stringResource(
+            if (selectedPeriod == StatsPeriod.Day) {
+                R.string.stats_drill_open_timeline
+            } else {
+                R.string.stats_drill_open_day
+            },
+        )
+    } else {
+        null
+    }
 
     Surface(
+        onClick = {
+            if (canDrillDown) {
+                haptics.click()
+                if (selectedPeriod == StatsPeriod.Day) {
+                    onJumpToTimelineDate?.invoke(drillEpochDay)
+                } else {
+                    onDrillDownToDay(drillEpochDay)
+                }
+            }
+        },
+        enabled = canDrillDown,
         shape = PillShape,
         color = containerColor,
-        modifier = Modifier.heightIn(min = STATS_HUD_ROW_MIN_HEIGHT),
+        modifier = Modifier
+            .heightIn(min = STATS_HUD_ROW_MIN_HEIGHT)
+            .then(
+                if (drillActionDesc != null) {
+                    Modifier.semantics { contentDescription = "${activeHud.text}, $drillActionDesc" }
+                } else {
+                    Modifier
+                }
+            ),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(
+                start = 12.dp,
+                end = if (canDrillDown) 8.dp else 12.dp,
+                top = 4.dp,
+                bottom = 4.dp,
+            ),
         ) {
             StatsDirectionalPillText(
                 state = DirectionalPillTextState(
@@ -593,6 +702,14 @@ private fun HudTrailingSurface(
                 style = MaterialTheme.typography.labelLarge,
                 label = "stats_trending_hud_text_anim",
             )
+            if (canDrillDown) {
+                Icon(
+                    imageVector = AperireIcons.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = contentColor.copy(alpha = 0.78f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -711,9 +828,12 @@ internal inline fun <T> resolveDefaultSlotIndex(
     items: List<T>,
     isActive: (T) -> Boolean,
     isCurrent: (T) -> Boolean,
+    isPreferred: (T) -> Boolean = { false },
     emptyFallback: Int = 0,
 ): Int {
     if (items.isEmpty()) return emptyFallback
+    val preferredIdx = items.indexOfFirst(isPreferred)
+    if (preferredIdx != -1) return preferredIdx
     val lastActiveIdx = items.indexOfLast(isActive)
     if (lastActiveIdx != -1) return lastActiveIdx
     val currentIdx = items.indexOfFirst(isCurrent)
@@ -728,8 +848,9 @@ internal fun rememberSlotSelectionAnimatables(
     selectedIndexState: IntState,
     animationSpec: AnimationSpec<Float> = MotionTokens.SnappyNoBounceFloat,
 ): List<Animatable<Float, *>> {
-    val initialIdx = selectedIndexState.intValue
+    // 仅在 key 变更初始化槽位时读取一次初始索引，避免高频拖拽期间反向订阅导致整张趋势图重组。
     val animatables = remember(key1, key2, slotCount) {
+        val initialIdx = selectedIndexState.intValue
         List(slotCount) { idx -> Animatable(if (idx == initialIdx) 1f else 0f) }
     }
     LaunchedEffect(animatables, selectedIndexState, animationSpec) {
@@ -772,8 +893,8 @@ internal fun ensureRangeVisibleInScroll(
 
 internal class HorizontalEdgeAutoScrollState {
     var isScrubbing by mutableStateOf(false)
-    var viewportX by mutableFloatStateOf(0f)
-    var localY by mutableFloatStateOf(0f)
+    var viewportX: Float = 0f
+    var localY: Float = 0f
 }
 
 @Composable
@@ -920,9 +1041,5 @@ internal enum class ScrubGestureMode {
     Horizontal,
     Vertical,
 }
-
-/**
- * 水平导向滑动与点击检测：垂直意图超 slop 时立即退出让渡给父级 LazyColumn，防止劫持页面滚动。
- */
 
 // endregion

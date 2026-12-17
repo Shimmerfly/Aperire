@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,14 +48,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.stats.PeriodReadingRankings
 import com.dollchestra.aperire.domain.stats.ReadingStatisticsSummary
 import com.dollchestra.aperire.domain.stats.StatsPeriod
 import com.dollchestra.aperire.domain.stats.StatsRankDimension
+import com.dollchestra.aperire.domain.stats.resolveYearDrillDownAnchorDate
 import com.dollchestra.aperire.ui.components.book.preloadBookCovers
 import com.dollchestra.aperire.ui.components.book.resolveCoverFileHandle
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
@@ -67,10 +72,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import com.dollchestra.aperire.ui.library.labelRes
@@ -102,6 +104,10 @@ fun ReadingStatsScreen(
         onBack = onBack,
         onOpenBookDetail = onOpenBookDetail,
         onPurgeBook = viewModel::purgeBook,
+        onJumpToTimelineDate = { epochDay ->
+            viewModel.requestJumpToTimelineDate(epochDay)
+            onBack()
+        },
         modifier = modifier,
     )
 }
@@ -118,6 +124,7 @@ fun ReadingStatsContent(
     onOpenBookDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onPurgeBook: (Long) -> Unit = {},
+    onJumpToTimelineDate: ((Long) -> Unit)? = null,
 ) {
     var selectedPeriod by remember { mutableStateOf(StatsPeriod.Week) }
     var contentPeriod by remember { mutableStateOf(StatsPeriod.Week) }
@@ -125,30 +132,54 @@ fun ReadingStatsContent(
     var expandedCreatorKey by rememberSaveable(contentPeriod) { mutableStateOf<String?>(null) }
     var expandedSeriesKey by rememberSaveable(contentPeriod) { mutableStateOf<String?>(null) }
     var pendingPurgeBook by remember { mutableStateOf<Book?>(null) }
-    val context = LocalContext.current
+    var bookListSheetState by remember { mutableStateOf<StatsBookListSheetState?>(null) }
     val activeRankings = remember(summary, contentPeriod) { summary.rankingsFor(contentPeriod) }
     val activeDistribution = remember(summary, contentPeriod) { summary.distributionFor(contentPeriod) }
+    val today = remember(summary.todayEpochDay) {
+        if (summary.todayEpochDay > 0L) LocalDate.ofEpochDay(summary.todayEpochDay) else LocalDate.now()
+    }
+    val booksReadSheetTitle = stringResource(R.string.stats_kpi_books_read)
+    val booksCompletedSheetTitle = stringResource(R.string.stats_kpi_books_completed)
+    val periodSubtitle = stringResource(contentPeriod.labelRes)
 
-    LaunchedEffect(activeRankings) {
-        val microFiles = buildList {
-            activeRankings.topBooks.take(10).forEach { item ->
-                resolveCoverFileHandle(context, item.book.coverPath)?.let(::add)
-            }
-            activeRankings.topCreators.take(6).forEach { group ->
-                group.books.take(4).forEach { item ->
-                    resolveCoverFileHandle(context, item.book.coverPath)?.let(::add)
-                }
-            }
-            activeRankings.topSeries.take(6).forEach { group ->
-                group.books.take(4).forEach { item ->
-                    resolveCoverFileHandle(context, item.book.coverPath)?.let(::add)
-                }
-            }
-        }.distinct()
-        if (microFiles.isNotEmpty()) {
-            preloadBookCovers(context, microFiles, targetSizePx = STATS_RANK_COVER_HINT_PX)
+    val handleDrillDownToDay: (Long) -> Unit = { epochDay ->
+        onSelectAnchorDate(LocalDate.ofEpochDay(epochDay))
+        selectedPeriod = StatsPeriod.Day
+        contentPeriod = StatsPeriod.Day
+    }
+    val handleDrillDownToYear: (Int) -> Unit = { year ->
+        val targetDate = resolveYearDrillDownAnchorDate(
+            targetYear = year,
+            activeEpochDays = summary.activeEpochDays,
+            today = today,
+        )
+        onSelectAnchorDate(targetDate)
+        selectedPeriod = StatsPeriod.Year
+        contentPeriod = StatsPeriod.Year
+    }
+    val handleOpenBooksRead: () -> Unit = {
+        if (activeRankings.allBooks.isNotEmpty()) {
+            bookListSheetState = StatsBookListSheetState(
+                title = booksReadSheetTitle,
+                subtitle = periodSubtitle,
+                books = activeRankings.allBooks,
+                showProgressBadge = true,
+            )
         }
     }
+    val handleOpenBooksCompleted: () -> Unit = {
+        val completed = activeRankings.completedBooks
+        if (completed.isNotEmpty()) {
+            bookListSheetState = StatsBookListSheetState(
+                title = booksCompletedSheetTitle,
+                subtitle = periodSubtitle,
+                books = completed,
+                showProgressBadge = false,
+            )
+        }
+    }
+
+    StatsRankCoverPreloadEffect(activeRankings = activeRankings)
 
     // 按钮选中态在当帧提交，重画布与排行延后一个 VSync 帧切换，保证顶栏触控零停顿且连点自动跳帧。
     LaunchedEffect(selectedPeriod) {
@@ -202,6 +233,8 @@ fun ReadingStatsContent(
                     StatsBentoOverviewRow(
                         summary = summary,
                         selectedPeriod = contentPeriod,
+                        onOpenBooksRead = handleOpenBooksRead,
+                        onOpenCompletedBooks = handleOpenBooksCompleted,
                         modifier = horizontalItemPadding,
                     )
                 }
@@ -218,6 +251,8 @@ fun ReadingStatsContent(
                     StatsBooksOverviewRow(
                         summary = summary,
                         selectedPeriod = contentPeriod,
+                        onOpenBooksRead = handleOpenBooksRead,
+                        onOpenCompletedBooks = handleOpenBooksCompleted,
                         modifier = horizontalItemPadding.padding(top = 14.dp),
                     )
                 }
@@ -231,6 +266,9 @@ fun ReadingStatsContent(
                     onStepPeriod = onStepPeriod,
                     onSelectAnchorDate = onSelectAnchorDate,
                     onResetAnchorToToday = onResetAnchorToToday,
+                    onDrillDownToDay = handleDrillDownToDay,
+                    onDrillDownToYear = handleDrillDownToYear,
+                    onJumpToTimelineDate = onJumpToTimelineDate,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 14.dp),
@@ -241,6 +279,17 @@ fun ReadingStatsContent(
                 StatsDistributionCard(
                     distribution = activeDistribution,
                     periodAccent = periodAccentFor(contentPeriod),
+                    skeuomorphicCover = skeuomorphicCover,
+                    onOpenBookDetail = onOpenBookDetail,
+                    onRequestPurgeBook = { book -> pendingPurgeBook = book },
+                    onOpenAllSliceBooks = { title, subtitle, books ->
+                        bookListSheetState = StatsBookListSheetState(
+                            title = title,
+                            subtitle = subtitle,
+                            books = books,
+                            showProgressBadge = false,
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -270,12 +319,30 @@ fun ReadingStatsContent(
                 skeuomorphicCover = skeuomorphicCover,
                 onOpenBookDetail = onOpenBookDetail,
                 onRequestPurgeBook = { book -> pendingPurgeBook = book },
+                onOpenAllBooks = { books ->
+                    bookListSheetState = StatsBookListSheetState(
+                        title = booksReadSheetTitle,
+                        subtitle = periodSubtitle,
+                        books = books,
+                        showProgressBadge = true,
+                    )
+                },
             )
 
             item(key = "stats_bottom_spacing") {
                 Spacer(modifier = Modifier.height(26.dp))
             }
         }
+    }
+
+    bookListSheetState?.let { sheetState ->
+        StatsBookListSheet(
+            state = sheetState,
+            skeuomorphicCover = skeuomorphicCover,
+            onOpenBookDetail = onOpenBookDetail,
+            onRequestPurgeBook = { book -> pendingPurgeBook = book },
+            onDismissRequest = { bookListSheetState = null },
+        )
     }
 
     pendingPurgeBook?.let { targetBook ->
@@ -296,18 +363,6 @@ fun ReadingStatsContent(
 // ============================================================================
 // Layer 2: Overview KPI Composables
 // ============================================================================
-
-@Composable
-private fun periodAccentFor(period: StatsPeriod): ExpressiveAccentPair {
-    val accents = MaterialTheme.accentColors
-    return when (period) {
-        StatsPeriod.Day -> accents[ExpressiveAccent.Coral]
-        StatsPeriod.Week -> accents[ExpressiveAccent.Teal]
-        StatsPeriod.Month -> accents[ExpressiveAccent.Blue]
-        StatsPeriod.Year -> accents[ExpressiveAccent.Amber]
-        StatsPeriod.All -> accents[ExpressiveAccent.Purple]
-    }
-}
 
 @Composable
 private fun StatsHeroCard(
@@ -592,9 +647,38 @@ private fun HeroTrendSparkline(
 }
 
 @Composable
+private fun StatsRankCoverPreloadEffect(
+    activeRankings: PeriodReadingRankings,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(activeRankings) {
+        val microFiles = buildList {
+            activeRankings.topBooks.take(10).forEach { item ->
+                resolveCoverFileHandle(context, item.book.coverPath)?.let(::add)
+            }
+            activeRankings.topCreators.take(6).forEach { group ->
+                group.books.take(4).forEach { item ->
+                    resolveCoverFileHandle(context, item.book.coverPath)?.let(::add)
+                }
+            }
+            activeRankings.topSeries.take(6).forEach { group ->
+                group.books.take(4).forEach { item ->
+                    resolveCoverFileHandle(context, item.book.coverPath)?.let(::add)
+                }
+            }
+        }.distinct()
+        if (microFiles.isNotEmpty()) {
+            preloadBookCovers(context, microFiles, targetSizePx = STATS_RANK_COVER_HINT_PX)
+        }
+    }
+}
+
+@Composable
 private fun StatsBentoOverviewRow(
     summary: ReadingStatisticsSummary,
     selectedPeriod: StatsPeriod,
+    onOpenBooksRead: () -> Unit,
+    onOpenCompletedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val periodStats = remember(summary, selectedPeriod) { summary.rankingsFor(selectedPeriod) }
@@ -620,6 +704,7 @@ private fun StatsBentoOverviewRow(
             BookOverviewCard(
                 title = stringResource(R.string.stats_kpi_books_read),
                 count = periodStats.booksReadCount,
+                onClick = if (periodStats.booksReadCount > 0) onOpenBooksRead else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -627,6 +712,7 @@ private fun StatsBentoOverviewRow(
             BookOverviewCard(
                 title = stringResource(R.string.stats_kpi_books_completed),
                 count = periodStats.booksCompletedCount,
+                onClick = if (periodStats.booksCompletedCount > 0) onOpenCompletedBooks else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -639,6 +725,8 @@ private fun StatsBentoOverviewRow(
 private fun StatsBooksOverviewRow(
     summary: ReadingStatisticsSummary,
     selectedPeriod: StatsPeriod,
+    onOpenBooksRead: () -> Unit,
+    onOpenCompletedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val periodStats = remember(summary, selectedPeriod) { summary.rankingsFor(selectedPeriod) }
@@ -649,11 +737,13 @@ private fun StatsBooksOverviewRow(
         BookOverviewCard(
             title = stringResource(R.string.stats_kpi_books_read),
             count = periodStats.booksReadCount,
+            onClick = if (periodStats.booksReadCount > 0) onOpenBooksRead else null,
             modifier = Modifier.weight(1f),
         )
         BookOverviewCard(
             title = stringResource(R.string.stats_kpi_books_completed),
             count = periodStats.booksCompletedCount,
+            onClick = if (periodStats.booksCompletedCount > 0) onOpenCompletedBooks else null,
             modifier = Modifier.weight(1f),
         )
     }
@@ -663,10 +753,19 @@ private fun StatsBooksOverviewRow(
 private fun BookOverviewCard(
     title: String,
     count: Int,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val haptics = AperireHaptics.current
     Surface(
+        onClick = {
+            if (onClick != null) {
+                haptics.click()
+                onClick()
+            }
+        },
+        enabled = onClick != null,
         shape = CardShape,
         color = colorScheme.surfaceContainerHigh,
         tonalElevation = 1.dp,
@@ -678,14 +777,29 @@ private fun BookOverviewCard(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onClick != null) {
+                    Icon(
+                        imageVector = AperireIcons.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
             AperireNumberTicker(
                 value = count,
                 style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif),

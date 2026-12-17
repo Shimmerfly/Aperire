@@ -14,9 +14,11 @@ import com.dollchestra.aperire.domain.library.ReadingDayCluster
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.domain.library.buildReadingTimeline
 import com.dollchestra.aperire.domain.library.locateHistoryTimelineMatches
+import com.dollchestra.aperire.domain.stats.ReadingStatisticsCorpus
 import com.dollchestra.aperire.domain.stats.ReadingStatisticsSummary
 import com.dollchestra.aperire.domain.stats.StatsPeriod
 import com.dollchestra.aperire.domain.stats.calculateReadingStatistics
+import com.dollchestra.aperire.domain.stats.prepareReadingStatisticsCorpus
 import com.dollchestra.aperire.domain.stats.stepStatsAnchorDate
 import java.time.LocalDate
 import java.time.ZoneId
@@ -51,6 +53,12 @@ data class HistoryLocatorState(
 }
 
 @Immutable
+data class HistoryTimelineDateJump(
+    val epochDay: Long,
+    val epoch: Long,
+)
+
+@Immutable
 data class HistoryUiState(
     val timeline: List<ReadingDayCluster> = emptyList(),
     val statistics: ReadingStatisticsSummary = ReadingStatisticsSummary(),
@@ -72,6 +80,8 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     private val _locatorMatchIndex = MutableStateFlow(0)
     private val _locatorJumpEpoch = MutableStateFlow(0L)
     private val _calendarOpenEpoch = MutableStateFlow(0L)
+    private val _timelineDateJump = MutableStateFlow<HistoryTimelineDateJump?>(null)
+    val timelineDateJump: StateFlow<HistoryTimelineDateJump?> = _timelineDateJump.asStateFlow()
 
     val uiState: StateFlow<HistoryUiState> = combine(
         bookRepository.observeAllBooksIncludingArchived(),
@@ -130,8 +140,8 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         initialValue = HistoryLocatorState(),
     )
 
-    // 独立于时间线构建的带锚点统计流，避免翻阅历史周期时重复计算全量阅读时间线。
-    val statsSummary: StateFlow<ReadingStatisticsSummary> = combine(
+    // 两阶段统计管线：全量语料仅在底层数据变化时重建，翻阅历史周期/钻取日期仅做轻量锚点投影。
+    private val statsCorpus: StateFlow<ReadingStatisticsCorpus?> = combine(
         combine(
             bookRepository.observeAllBooksIncludingArchived(),
             bookRepository.observeReadingSessions(),
@@ -145,21 +155,36 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         ) { categories, categoryBookIds ->
             categories to categoryBookIds
         },
-        _statsAnchorDate,
-    ) { (allBooks, sessions, progressMap), (categories, categoryBookIds), anchorDate ->
-        val booksById = allBooks.associateBy { it.id }
-        val zone = ZoneId.systemDefault()
-        val now = System.currentTimeMillis()
-        calculateReadingStatistics(
+    ) { (allBooks, sessions, progressMap), (categories, categoryBookIds) ->
+        prepareReadingStatisticsCorpus(
             sessions = sessions,
-            booksById = booksById,
+            booksById = allBooks.associateBy { it.id },
             progressMap = progressMap,
-            nowMillis = now,
-            zone = zone,
-            anchorDate = anchorDate,
+            nowMillis = System.currentTimeMillis(),
+            zone = ZoneId.systemDefault(),
             categories = categories,
             categoryBookIds = categoryBookIds,
         )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(SUBSCRIPTION_STOP_TIMEOUT_MS),
+            initialValue = null,
+        )
+
+    val statsSummary: StateFlow<ReadingStatisticsSummary> = combine(
+        statsCorpus,
+        _statsAnchorDate,
+    ) { corpus, anchorDate ->
+        if (corpus == null) {
+            ReadingStatisticsSummary()
+        } else {
+            calculateReadingStatistics(
+                corpus = corpus,
+                anchorDate = anchorDate,
+            )
+        }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(
@@ -256,6 +281,21 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
 
     fun requestOpenCalendar() {
         _calendarOpenEpoch.update { it + 1L }
+    }
+
+    fun requestJumpToTimelineDate(epochDay: Long) {
+        _timelineDateJump.update { prev ->
+            HistoryTimelineDateJump(
+                epochDay = epochDay,
+                epoch = (prev?.epoch ?: 0L) + 1L,
+            )
+        }
+    }
+
+    fun consumeTimelineDateJump(epoch: Long) {
+        _timelineDateJump.update { current ->
+            if (current?.epoch == epoch) null else current
+        }
     }
 
     fun clearLocator() {

@@ -158,4 +158,10 @@
     <string name="stats_date_picker_jump_this_month">This month</string>
     <string name="stats_date_picker_jump_this_year">This year</string>
     <string name="stats_date_picker_no_reading">No reading</string>
+    <string name="stats_drill_open_day">View day</string>
+    <string name="stats_drill_open_timeline">View in history</string>
+    <plurals name="stats_view_all_books">
+        <item quantity="one">View all %1$d book</item>
+        <item quantity="other">View all %1$d books</item>
+    </plurals>
 </resources>

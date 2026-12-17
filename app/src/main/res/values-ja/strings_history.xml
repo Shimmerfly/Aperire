@@ -150,4 +150,9 @@
     <string name="stats_date_picker_jump_this_month">今月へ</string>
     <string name="stats_date_picker_jump_this_year">今年へ</string>
     <string name="stats_date_picker_no_reading">記録なし</string>
+    <string name="stats_drill_open_day">この日を見る</string>
+    <string name="stats_drill_open_timeline">履歴で見る</string>
+    <plurals name="stats_view_all_books">
+        <item quantity="other">すべて見る（%1$d 冊）</item>
+    </plurals>
 </resources>
