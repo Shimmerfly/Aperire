@@ -11,6 +11,7 @@
     <string name="bookshelf_settings_sort_order">Sort order</string>
     <string name="bookshelf_settings_sort_descending">Descending</string>
     <string name="bookshelf_settings_sort_ascending">Ascending</string>
+    <string name="bookshelf_settings_sort_random">Random</string>
 
     <string name="color_picker_hue">Hue</string>
     <string name="color_picker_saturation">Saturation</string>

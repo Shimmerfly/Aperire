@@ -11,6 +11,7 @@
     <string name="bookshelf_settings_sort_order">順序</string>
     <string name="bookshelf_settings_sort_descending">降順</string>
     <string name="bookshelf_settings_sort_ascending">昇順</string>
+    <string name="bookshelf_settings_sort_random">ランダム</string>
 
     <string name="color_picker_hue">色相</string>
     <string name="color_picker_saturation">彩度</string>
