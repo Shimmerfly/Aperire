@@ -60,17 +60,30 @@ private const val SAFE_ZONE_OUTER_RADIUS = 0.80f
 fun rememberHistoryAtmosphereClock(isAmbientActive: Boolean): State<Float> =
     rememberThrottledAmbientClock(enabled = isAmbientActive)
 
-/**
- * 历史页背景植物志舞台层（置于 LazyColumn 下方）：
- * 1) 远景：右上至左下 28° 平行书窗斜阳光束与柔焦叶隙光斑（Dappled Gobo）；
- * 2) 中景：随 ReadingTimeOfDay 切换的日式植物版画线稿（朝・银杏 / 昼・笹竹 / 夕・红叶 / 夜・桔梗）。
- */
 @Composable
 fun HistoryBotanicalBackdrop(
     ambientSeconds: () -> Float,
     scrollParallaxPx: () -> Float,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
+) {
+    BotanicalAtmosphereBackdrop(
+        ambientSeconds = ambientSeconds,
+        parallaxOffsetPx = { Offset(0f, scrollParallaxPx()) },
+        modifier = modifier,
+        timeOfDay = timeOfDay,
+        enableHorizontalParallax = false,
+    )
+}
+
+@Composable
+fun BotanicalAtmosphereBackdrop(
+    ambientSeconds: () -> Float,
+    parallaxOffsetPx: () -> Offset,
+    modifier: Modifier = Modifier,
+    timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
+    enableHorizontalParallax: Boolean = true,
+    intensityScale: Float = 1f,
 ) {
     val palette = rememberHerbariumPalette(timeOfDay)
     val turbulenceTracker = remember { ScrollTurbulenceTracker() }
@@ -87,47 +100,66 @@ fun HistoryBotanicalBackdrop(
                     height = size.height,
                     density = density,
                     palette = palette,
+                    intensityScale = intensityScale,
                 )
 
                 onDrawBehind {
                     val ambientSec = ambientSeconds()
-                    val scrollPx = scrollParallaxPx()
-                    val turbulence = turbulenceTracker.sample(ambientSec = ambientSec, scrollPx = scrollPx)
+                    val parallaxOffset = parallaxOffsetPx()
+                    val turbulence = turbulenceTracker.sample(ambientSec = ambientSec, parallaxOffset = parallaxOffset)
 
                     drawWindowLightShafts(
                         shafts = scene.lightShafts,
                         ambientSec = ambientSec,
-                        scrollPx = scrollPx,
+                        parallaxOffset = parallaxOffset,
+                        enableHorizontalParallax = enableHorizontalParallax,
                     )
                     drawDappledSpots(
                         spots = scene.dappledSpots,
                         ambientSec = ambientSec,
-                        scrollPx = scrollPx,
+                        parallaxOffset = parallaxOffset,
+                        wrapWidth = scene.wrapWidth,
                         wrapHeight = scene.wrapHeight,
+                        enableHorizontalParallax = enableHorizontalParallax,
                     )
                     drawBotanicalEtchingLayer(
                         sprigs = scene.etchingSprigs,
                         scene = scene,
                         ambientSec = ambientSec,
-                        scrollPx = scrollPx,
+                        parallaxOffset = parallaxOffset,
                         turbulence = turbulence,
+                        enableHorizontalParallax = enableHorizontalParallax,
                     )
                 }
             },
     )
 }
 
-/**
- * 历史页前景层（置于 LazyColumn 上方）：
- * 1) 极轻同向空气透光薄纱（6%~8%），让卡片边缘微沐书窗斜光；
- * 2) 7 片与时段植物同源的飘落叶片/花瓣（银杏扇叶 / 笹竹叶 / 五裂红枫 / 桔梗星瓣），带双面翻光与左下方浮空投影。
- */
 @Composable
 fun HistoryBotanicalForeground(
     ambientSeconds: () -> Float,
     scrollParallaxPx: () -> Float,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
+) {
+    BotanicalAtmosphereForeground(
+        ambientSeconds = ambientSeconds,
+        parallaxOffsetPx = { Offset(0f, scrollParallaxPx()) },
+        modifier = modifier,
+        timeOfDay = timeOfDay,
+        enableHorizontalParallax = false,
+    )
+}
+
+@Composable
+fun BotanicalAtmosphereForeground(
+    ambientSeconds: () -> Float,
+    parallaxOffsetPx: () -> Offset,
+    modifier: Modifier = Modifier,
+    timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
+    enableHorizontalParallax: Boolean = true,
+    veilAlphaScale: Float = 1f,
+    petalAlphaScale: Float = 1f,
 ) {
     val palette = rememberHerbariumPalette(timeOfDay)
     val turbulenceTracker = remember { ScrollTurbulenceTracker() }
@@ -144,24 +176,28 @@ fun HistoryBotanicalForeground(
                     height = size.height,
                     density = density,
                     palette = palette,
+                    veilAlphaScale = veilAlphaScale,
+                    petalAlphaScale = petalAlphaScale,
                 )
 
                 onDrawBehind {
                     val ambientSec = ambientSeconds()
-                    val scrollPx = scrollParallaxPx()
-                    val turbulence = turbulenceTracker.sample(ambientSec = ambientSec, scrollPx = scrollPx)
+                    val parallaxOffset = parallaxOffsetPx()
+                    val turbulence = turbulenceTracker.sample(ambientSec = ambientSec, parallaxOffset = parallaxOffset)
 
                     drawWindowLightShafts(
                         shafts = scene.atmosphericVeilShafts,
                         ambientSec = ambientSec,
-                        scrollPx = scrollPx,
+                        parallaxOffset = parallaxOffset,
+                        enableHorizontalParallax = enableHorizontalParallax,
                     )
                     drawDriftingPetalLayer(
                         petals = scene.petals,
                         scene = scene,
                         ambientSec = ambientSec,
-                        scrollPx = scrollPx,
+                        parallaxOffset = parallaxOffset,
                         turbulence = turbulence,
+                        enableHorizontalParallax = enableHorizontalParallax,
                     )
                 }
             },
@@ -711,8 +747,10 @@ private class CachedEtchingSprig(
 )
 
 private class CachedBackdropScene(
+    val wrapWidth: Float,
     val wrapHeight: Float,
     val topMarginPx: Float,
+    val horizontalSwayPx: Float,
     val lightShafts: List<CachedWindowLightShaft>,
     val dappledSpots: List<CachedLightPatch>,
     val etchingSprigs: List<CachedEtchingSprig>,
@@ -757,22 +795,22 @@ private class CachedForegroundScene(
 
 private class ScrollTurbulenceTracker {
     private var hasLastSample = false
-    private var lastScrollPx = 0f
+    private var lastOffset = Offset.Zero
     private var lastAmbientSec = 0f
     private var smoothedVelocity = 0f
 
-    fun sample(ambientSec: Float, scrollPx: Float): Float {
+    fun sample(ambientSec: Float, parallaxOffset: Offset): Float {
         if (!hasLastSample) {
             hasLastSample = true
-            lastScrollPx = scrollPx
+            lastOffset = parallaxOffset
             lastAmbientSec = ambientSec
             return 0f
         }
         val dt = (ambientSec - lastAmbientSec).coerceAtLeast(0.008f)
-        val scrollDelta = abs(scrollPx - lastScrollPx)
+        val delta = hypot(parallaxOffset.x - lastOffset.x, parallaxOffset.y - lastOffset.y)
         val decay = exp(-dt * 4.2f)
-        smoothedVelocity = (smoothedVelocity * decay + scrollDelta * 0.015f).coerceAtMost(2.0f)
-        lastScrollPx = scrollPx
+        smoothedVelocity = (smoothedVelocity * decay + delta * 0.015f).coerceAtMost(2.0f)
+        lastOffset = parallaxOffset
         lastAmbientSec = ambientSec
         return smoothedVelocity
     }
@@ -823,14 +861,17 @@ private fun buildCachedBackdropScene(
     height: Float,
     density: Float,
     palette: HerbariumPalette,
+    intensityScale: Float = 1f,
 ): CachedBackdropScene {
     val minDim = minOf(width, height)
     val wrapPaddingPx = BACKDROP_WRAP_PADDING_DP * density
+    val wrapWidth = width + wrapPaddingPx
     val wrapHeight = height + wrapPaddingPx
     val topMarginPx = wrapPaddingPx * 0.5f
 
-    val shaftPeakAlpha = if (palette.isDarkSurface) 0.24f else 0.38f
-    val spotPeakAlpha = if (palette.isDarkSurface) 0.16f else 0.24f
+    val clampedScale = intensityScale.coerceIn(0.4f, 1.2f)
+    val shaftPeakAlpha = (if (palette.isDarkSurface) 0.24f else 0.38f) * clampedScale
+    val spotPeakAlpha = (if (palette.isDarkSurface) 0.16f else 0.24f) * clampedScale
 
     val lightShafts = buildWindowLightShafts(
         specs = BACKDROP_LIGHT_SHAFTS,
@@ -903,15 +944,17 @@ private fun buildCachedBackdropScene(
     }
 
     return CachedBackdropScene(
+        wrapWidth = wrapWidth,
         wrapHeight = wrapHeight,
         topMarginPx = topMarginPx,
+        horizontalSwayPx = 14f * density,
         lightShafts = lightShafts,
         dappledSpots = dappledSpots,
         etchingSprigs = etchingSprigs,
-        inkColor = palette.etchingInk,
-        veinColor = palette.etchingVein,
-        primaryWashColor = palette.etchingWash,
-        accentWashColor = palette.etchingAccentWash,
+        inkColor = palette.etchingInk.copy(alpha = palette.etchingInk.alpha * clampedScale),
+        veinColor = palette.etchingVein.copy(alpha = palette.etchingVein.alpha * clampedScale),
+        primaryWashColor = palette.etchingWash.copy(alpha = palette.etchingWash.alpha * clampedScale),
+        accentWashColor = palette.etchingAccentWash.copy(alpha = palette.etchingAccentWash.alpha * clampedScale),
         stemStroke = Stroke(width = 1.1f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
         outlineStroke = Stroke(width = 0.85f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
         veinStroke = Stroke(width = 0.55f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
@@ -923,13 +966,16 @@ private fun buildCachedForegroundScene(
     height: Float,
     density: Float,
     palette: HerbariumPalette,
+    veilAlphaScale: Float = 1f,
+    petalAlphaScale: Float = 1f,
 ): CachedForegroundScene {
     val wrapHeight = height + PETAL_WRAP_PADDING_DP * density
     val horizontalMarginPx = PETAL_HORIZONTAL_MARGIN_DP * density
     val wrapWidth = width + horizontalMarginPx * 2f
     val topMarginPx = PETAL_TOP_MARGIN_DP * density
 
-    val veilPeakAlpha = if (palette.isDarkSurface) 0.055f else 0.075f
+    val veilPeakAlpha = (if (palette.isDarkSurface) 0.055f else 0.075f) * veilAlphaScale.coerceIn(0f, 1.2f)
+    val clampedPetalScale = petalAlphaScale.coerceIn(0f, 1.2f)
     val atmosphericVeilShafts = buildWindowLightShafts(
         specs = FOREGROUND_VEIL_SHAFTS,
         width = width,
@@ -960,11 +1006,11 @@ private fun buildCachedForegroundScene(
         val tipTranslucent = lerp(litBase, palette.petalRimHighlight, 0.36f)
         val shadowTip = lerp(shadowBase, litBase, 0.24f)
 
-        val litStartAlpha = if (spec.isNearMacro) 0.48f else 0.76f
-        val litMidAlpha = if (spec.isNearMacro) 0.32f else 0.58f
-        val litEndAlpha = if (spec.isNearMacro) 0.16f else 0.38f
-        val shadowStartAlpha = if (spec.isNearMacro) 0.38f else 0.62f
-        val shadowEndAlpha = if (spec.isNearMacro) 0.16f else 0.34f
+        val litStartAlpha = (if (spec.isNearMacro) 0.48f else 0.76f) * clampedPetalScale
+        val litMidAlpha = (if (spec.isNearMacro) 0.32f else 0.58f) * clampedPetalScale
+        val litEndAlpha = (if (spec.isNearMacro) 0.16f else 0.38f) * clampedPetalScale
+        val shadowStartAlpha = (if (spec.isNearMacro) 0.38f else 0.62f) * clampedPetalScale
+        val shadowEndAlpha = (if (spec.isNearMacro) 0.16f else 0.34f) * clampedPetalScale
 
         val shadowOffsetX = (if (spec.isNearMacro) -4.2f else -2.4f) * density
         val shadowOffsetY = (if (spec.isNearMacro) 7.4f else 4.4f) * density
@@ -998,14 +1044,14 @@ private fun buildCachedForegroundScene(
                 end = Offset(radiusPx, radiusPx * 0.5f),
             ),
             dropShadowColor = palette.petalDropShadow.copy(
-                alpha = palette.petalDropShadow.alpha * (if (spec.isNearMacro) 0.75f else 1.0f),
+                alpha = palette.petalDropShadow.alpha * (if (spec.isNearMacro) 0.75f else 1.0f) * clampedPetalScale,
             ),
             rimColor = palette.petalRimHighlight.copy(
-                alpha = (if (palette.isDarkSurface) 0.34f else 0.48f) * (if (spec.isNearMacro) 0.72f else 1.0f),
+                alpha = (if (palette.isDarkSurface) 0.34f else 0.48f) * (if (spec.isNearMacro) 0.72f else 1.0f) * clampedPetalScale,
             ),
             rimStroke = Stroke(width = 0.75f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
             veinColor = palette.petalRimHighlight.copy(
-                alpha = (if (palette.isDarkSurface) 0.30f else 0.42f) * (if (spec.isNearMacro) 0.65f else 1.0f),
+                alpha = (if (palette.isDarkSurface) 0.30f else 0.42f) * (if (spec.isNearMacro) 0.65f else 1.0f) * clampedPetalScale,
             ),
             veinStroke = Stroke(width = 0.65f * density, cap = StrokeCap.Round),
         )
@@ -1025,16 +1071,22 @@ private fun buildCachedForegroundScene(
 private fun DrawScope.drawWindowLightShafts(
     shafts: List<CachedWindowLightShaft>,
     ambientSec: Float,
-    scrollPx: Float,
+    parallaxOffset: Offset,
+    enableHorizontalParallax: Boolean,
 ) {
     val lateralSpan = size.width * 1.45f
     val lateralMargin = size.width * 0.225f
+    val effectiveShift = if (enableHorizontalParallax) {
+        parallaxOffset.y * 0.75f + parallaxOffset.x * 0.65f
+    } else {
+        parallaxOffset.y
+    }
 
     for (shaft in shafts) {
         val breathWave = sin(ambientSec * shaft.breathFreq + shaft.phase)
         val driftWave = cos(ambientSec * shaft.breathFreq * 0.68f + shaft.phase)
         val x = wrapCoordinate(
-            value = shaft.centerX + driftWave * shaft.driftPx - scrollPx * shaft.parallaxFactor + lateralMargin,
+            value = shaft.centerX + driftWave * shaft.driftPx - effectiveShift * shaft.parallaxFactor + lateralMargin,
             span = lateralSpan,
         ) - lateralMargin
         val alphaMod = 0.88f + 0.12f * breathWave
@@ -1056,17 +1108,28 @@ private fun DrawScope.drawWindowLightShafts(
 private fun DrawScope.drawDappledSpots(
     spots: List<CachedLightPatch>,
     ambientSec: Float,
-    scrollPx: Float,
+    parallaxOffset: Offset,
+    wrapWidth: Float,
     wrapHeight: Float,
+    enableHorizontalParallax: Boolean,
 ) {
+    val halfExtraX = (wrapWidth - size.width) * 0.5f
+    val halfExtraY = (wrapHeight - size.height) * 0.5f
     for (patch in spots) {
         val breathWave = sin(ambientSec * patch.breathFreq + patch.phase)
         val driftWave = cos(ambientSec * patch.breathFreq * 0.72f + patch.phase)
-        val x = patch.baseX + driftWave * patch.driftPx
+        val x = if (enableHorizontalParallax) {
+            wrapCoordinate(
+                value = patch.baseX + halfExtraX - parallaxOffset.x * patch.parallaxFactor + driftWave * patch.driftPx,
+                span = wrapWidth,
+            ) - halfExtraX
+        } else {
+            patch.baseX + driftWave * patch.driftPx
+        }
         val y = wrapCoordinate(
-            value = patch.baseY - scrollPx * patch.parallaxFactor + breathWave * patch.driftPx * 0.65f,
+            value = patch.baseY - parallaxOffset.y * patch.parallaxFactor + breathWave * patch.driftPx * 0.65f,
             span = wrapHeight,
-        ) - (wrapHeight - size.height) * 0.5f
+        ) - halfExtraY
         val alphaMod = 0.84f + 0.16f * breathWave
 
         withTransform({
@@ -1088,22 +1151,29 @@ private fun DrawScope.drawBotanicalEtchingLayer(
     sprigs: List<CachedEtchingSprig>,
     scene: CachedBackdropScene,
     ambientSec: Float,
-    scrollPx: Float,
+    parallaxOffset: Offset,
     turbulence: Float,
+    enableHorizontalParallax: Boolean,
 ) {
     for (sprig in sprigs) {
         val spec = sprig.spec
         val y = wrapCoordinate(
-            value = sprig.anchorY - scrollPx * spec.parallaxFactor,
+            value = sprig.anchorY - parallaxOffset.y * spec.parallaxFactor,
             span = scene.wrapHeight,
         ) - scene.topMarginPx
+        val x = if (enableHorizontalParallax) {
+            val edgeBreath = sin(parallaxOffset.x * 0.0022f + spec.phase) * scene.horizontalSwayPx
+            sprig.anchorX + edgeBreath
+        } else {
+            sprig.anchorX
+        }
         val swayFreq = TWO_PI / spec.swayPeriodSec
         val breezeAngle = sin(ambientSec * swayFreq + spec.phase) * spec.swayAmplitudeDeg +
             cos(ambientSec * swayFreq * 1.7f + spec.phase) * (0.45f + turbulence * 1.1f)
         val mirrorScaleX = if (spec.mirrorHorizontal) -1f else 1f
 
         withTransform({
-            translate(left = sprig.anchorX, top = y)
+            translate(left = x, top = y)
             scale(scaleX = mirrorScaleX, scaleY = 1f, pivot = Offset.Zero)
             rotate(degrees = spec.baseRotationDeg + breezeAngle, pivot = Offset.Zero)
         }) {
@@ -1123,32 +1193,40 @@ private fun DrawScope.drawDriftingPetalLayer(
     petals: List<CachedDriftingPetal>,
     scene: CachedForegroundScene,
     ambientSec: Float,
-    scrollPx: Float,
+    parallaxOffset: Offset,
     turbulence: Float,
+    enableHorizontalParallax: Boolean,
 ) {
+    val combinedDrive = parallaxOffset.y + if (enableHorizontalParallax) parallaxOffset.x * 0.6f else 0f
     for (petal in petals) {
         val spec = petal.spec
-        val pendulumPhase = ambientSec * spec.pendulumFreq + scrollPx * 0.0018f + spec.phase
+        val pendulumPhase = ambientSec * spec.pendulumFreq + combinedDrive * 0.0018f + spec.phase
         val pendulumSin = sin(pendulumPhase)
         val pendulumCos = cos(pendulumPhase)
 
         val liftOffsetY = -abs(pendulumSin) * petal.pendulumAmpPx * 0.16f
+        val yParallaxFactor = if (enableHorizontalParallax) spec.parallaxFactor * 0.42f else spec.parallaxFactor
         val y = wrapCoordinate(
-            value = petal.initialY + ambientSec * petal.fallSpeedPx - scrollPx * spec.parallaxFactor + liftOffsetY,
+            value = petal.initialY + ambientSec * petal.fallSpeedPx - parallaxOffset.y * yParallaxFactor + liftOffsetY,
             span = scene.wrapHeight,
         ) - scene.topMarginPx
 
         val swayOffsetX = pendulumSin * petal.pendulumAmpPx * (1f + turbulence * 0.30f)
+        val xParallaxShift = if (enableHorizontalParallax) -parallaxOffset.x * spec.parallaxFactor * 0.42f else 0f
         val x = if (spec.isNearMacro) {
-            petal.baseX + swayOffsetX * 0.55f
+            if (enableHorizontalParallax) {
+                petal.baseX + swayOffsetX * 0.55f + sin(parallaxOffset.x * 0.0025f + spec.phase) * petal.pendulumAmpPx * 0.45f
+            } else {
+                petal.baseX + swayOffsetX * 0.55f
+            }
         } else {
             wrapCoordinate(
-                value = petal.baseX + ambientSec * petal.glideDriftPx + swayOffsetX,
+                value = petal.baseX + ambientSec * petal.glideDriftPx + swayOffsetX + xParallaxShift,
                 span = scene.wrapWidth,
             ) - scene.horizontalMarginPx
         }
 
-        val tumblePhase = ambientSec * spec.tumbleFreq + scrollPx * 0.0028f + spec.phase
+        val tumblePhase = ambientSec * spec.tumbleFreq + combinedDrive * 0.0028f + spec.phase
         val rawFacing = cos(tumblePhase)
         val isLitFace = rawFacing >= 0f
         val absFacing = abs(rawFacing)

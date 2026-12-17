@@ -12,30 +12,24 @@ private const val HASH_SALT_B: Long = 0x94D049BB133111EBUL.toLong()
 private const val HASH_SALT_C: Long = 0x517CC1B727220A95L
 private const val HASH_SALT_D: Long = 0x243F6A8885A308D3L
 
-/**
- * 漫游画布封面尺度分档，以标准书宽为 `1.0f` 逻辑世界单位。
- */
 enum class RoamScaleTier(
     val scale: Float,
     val maxTiltDegrees: Float,
     val jitterX: Float,
     val jitterY: Float,
 ) {
-    Feature(scale = 1.20f, maxTiltDegrees = 1.5f, jitterX = 0.08f, jitterY = 0.10f),
-    Standard(scale = 1.00f, maxTiltDegrees = 2.5f, jitterX = 0.11f, jitterY = 0.13f),
-    Pocket(scale = 0.82f, maxTiltDegrees = 3.6f, jitterX = 0.13f, jitterY = 0.16f),
+    Feature(scale = 1.12f, maxTiltDegrees = 1.6f, jitterX = 0.038f, jitterY = 0.042f),
+    Standard(scale = 1.00f, maxTiltDegrees = 2.4f, jitterX = 0.048f, jitterY = 0.052f),
+    Pocket(scale = 0.90f, maxTiltDegrees = 3.2f, jitterX = 0.056f, jitterY = 0.060f),
 }
 
-/**
- * 2.5D 景深视差分层，控制相对相机移动倍率与投影层级。
- */
 enum class RoamDepthLayer(
     val parallaxFactor: Float,
     val elevationTier: Int,
 ) {
-    Far(parallaxFactor = 0.95f, elevationTier = 0),
+    Far(parallaxFactor = 0.975f, elevationTier = 0),
     Mid(parallaxFactor = 1.00f, elevationTier = 1),
-    Near(parallaxFactor = 1.05f, elevationTier = 2),
+    Near(parallaxFactor = 1.025f, elevationTier = 2),
 }
 
 /**
@@ -237,16 +231,16 @@ class PseudoRandomRoamSpatialField(
         const val GRID_COLS = 4
         const val GRID_ROWS = 3
         const val SLOTS_PER_TILE = GRID_COLS * GRID_ROWS
-        const val TILE_WIDTH = 6.60f
-        const val TILE_HEIGHT = 6.75f
+        const val TILE_WIDTH = 5.32f
+        const val TILE_HEIGHT = 5.28f
         const val COVER_ASPECT_RATIO = 0.70f
 
         private const val COL_PITCH = TILE_WIDTH / GRID_COLS
         private const val ROW_PITCH = TILE_HEIGHT / GRID_ROWS
-        private const val MAX_SLOT_HALF_WIDTH = 0.90f
-        private const val MAX_SLOT_HALF_HEIGHT = 1.15f
+        private const val MAX_SLOT_HALF_WIDTH = 0.72f
+        private const val MAX_SLOT_HALF_HEIGHT = 0.96f
         private const val SERENDIPITY_MIN_DISTANCE = 2.4f
-        private const val SERENDIPITY_MAX_DISTANCE = 6.2f
+        private const val SERENDIPITY_MAX_DISTANCE = 5.4f
 
         private data class SlotTemplate(
             val baseX: Float,
@@ -255,7 +249,7 @@ class PseudoRandomRoamSpatialField(
             val depthLayer: RoamDepthLayer,
         )
 
-        private val COLUMN_STAGGER_Y = floatArrayOf(0.00f, 0.44f, -0.20f, 0.28f)
+        private val COLUMN_STAGGER_Y = floatArrayOf(0.00f, 0.28f, -0.14f, 0.20f)
 
         private val SLOT_TIERS = arrayOf(
             RoamScaleTier.Feature, RoamScaleTier.Pocket, RoamScaleTier.Standard, RoamScaleTier.Standard,

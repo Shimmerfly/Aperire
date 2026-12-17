@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.library.roam
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,10 +12,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,9 +47,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -56,7 +66,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +79,7 @@ import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.isOpeningAsCover
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.domain.library.RoamBookSlot
 import com.dollchestra.aperire.domain.library.RoamDepthLayer
 import com.dollchestra.aperire.domain.library.RoamSpatialField
@@ -84,25 +94,34 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
+import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
+import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.bookCoverShape
+import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
+import com.dollchestra.aperire.ui.history.buildBlossomPath
+import com.dollchestra.aperire.ui.history.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
-import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-private const val PHONE_BASE_COVER_WIDTH_DP = 112f
-private const val TABLET_BASE_COVER_WIDTH_DP = 132f
+private const val PHONE_BASE_COVER_WIDTH_DP = 104f
+private const val TABLET_BASE_COVER_WIDTH_DP = 124f
 private const val TABLET_WIDTH_THRESHOLD_DP = 600f
 private const val QUERY_QUANTUM_WORLD = 0.65f
 private const val VIEWPORT_BUFFER_WORLD = 1.65f
-private const val CENTER_FOCUS_MAX_SCALE = 1.038f
-private const val EDGE_FOCUS_MIN_SCALE = 0.968f
+private const val CENTER_FOCUS_MAX_SCALE = 1.032f
+private const val EDGE_FOCUS_MIN_SCALE = 0.972f
 private const val SPOTLIGHT_EXTRA_SCALE = 1.07f
+private const val PRESSED_SLOT_SCALE = 0.955f
 private const val SHUFFLE_STAGGER_MIN_SCALE = 0.86f
 private const val SPOTLIGHT_CARD_BOTTOM_PADDING_DP = 28
 private const val SPOTLIGHT_CARD_DOCK_CLEARANCE_DP = 84
@@ -126,6 +145,7 @@ fun BookshelfRoamCanvas(
     onBookLongClick: (Book) -> Unit,
     onChromeHiddenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    timeOfDay: ReadingTimeOfDay = rememberCurrentRoamTimeOfDay(),
     emptyStateContent: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -236,6 +256,8 @@ fun BookshelfRoamCanvas(
 
     val currentWorldUnitPx by rememberUpdatedState(worldUnitPx)
     val currentBooksEmpty by rememberUpdatedState(books.isEmpty())
+    val accentPair = rememberTimeOfDayPair(timeOfDay)
+    val ambientSecondsState = rememberThrottledAmbientClock(enabled = isActive)
 
     CompositionLocalProvider(LocalBookCoverTextMeasurer provides coverTextMeasurer) {
         Box(
@@ -250,9 +272,10 @@ fun BookshelfRoamCanvas(
                 ),
         ) {
             BookshelfRoamBackdrop(
+                ambientSeconds = { ambientSecondsState.value },
                 cameraWorldOffsetProvider = { roamState.cameraWorldOffset.value },
                 worldUnitPx = worldUnitPx,
-                isAmbientActive = isActive,
+                timeOfDay = timeOfDay,
             )
 
             if (books.isEmpty()) {
@@ -267,9 +290,17 @@ fun BookshelfRoamCanvas(
                     viewportSize = viewportSize,
                     skeuomorphicCover = skeuomorphicCover,
                     coverTargetSizePx = coverTargetSizePx,
+                    accentPair = accentPair,
                     roamState = roamState,
                     onBookClick = onBookClick,
                     onBookLongClick = onBookLongClick,
+                )
+
+                BookshelfRoamForeground(
+                    ambientSeconds = { ambientSecondsState.value },
+                    cameraWorldOffsetProvider = { roamState.cameraWorldOffset.value },
+                    worldUnitPx = worldUnitPx,
+                    timeOfDay = timeOfDay,
                 )
             }
 
@@ -281,6 +312,7 @@ fun BookshelfRoamCanvas(
             RoamSpotlightTagOverlay(
                 spotlight = roamState.spotlight,
                 readingProgressMap = readingProgressMap,
+                accentPair = accentPair,
                 onOpenBook = { book ->
                     val resumeChapter = readingProgressMap[book.id]?.resumeChapterIndex ?: 0
                     val openAsCover = book.isOpeningAsCover(resumeChapter)
@@ -473,6 +505,7 @@ private fun RoamVisibleSlotsLayer(
     viewportSize: IntSize,
     skeuomorphicCover: Boolean,
     coverTargetSizePx: IntSize,
+    accentPair: ExpressiveAccentPair,
     roamState: BookshelfRoamState,
     onBookClick: (Book, Int, Boolean) -> Unit,
     onBookLongClick: (Book) -> Unit,
@@ -498,6 +531,7 @@ private fun RoamVisibleSlotsLayer(
                 viewportSize = viewportSize,
                 skeuomorphicCover = skeuomorphicCover,
                 coverTargetSizePx = coverTargetSizePx,
+                accentPair = accentPair,
                 isPrimaryAnchor = isPrimaryAnchor,
                 openAsCover = openAsCover,
                 isSpotlighted = isSpotlighted,
@@ -527,6 +561,7 @@ private fun RoamBookSlotNode(
     viewportSize: IntSize,
     skeuomorphicCover: Boolean,
     coverTargetSizePx: IntSize,
+    accentPair: ExpressiveAccentPair,
     isPrimaryAnchor: Boolean,
     openAsCover: Boolean,
     isSpotlighted: Boolean,
@@ -538,21 +573,38 @@ private fun RoamBookSlotNode(
 ) {
     val coverWidthDp = baseWidthDp * slot.scaleTier.scale
     val coverShape = bookCoverShape(skeuomorphicCover)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) PRESSED_SLOT_SCALE else 1f,
+        animationSpec = MotionTokens.BouncyInteractiveFloat,
+        label = "roam_slot_press_scale",
+    )
     val spotlightBoost by animateFloatAsState(
         targetValue = if (isSpotlighted) 1f else 0f,
         animationSpec = MotionTokens.BouncyInteractiveFloat,
         label = "roam_spotlight_boost",
     )
-    val interactionSource = remember { MutableInteractionSource() }
     val zOrder = when {
         isTransitioning -> 20f
         isSpotlighted -> 10f
         else -> slot.depthLayer.elevationTier.toFloat()
     }
     val spotlightBorder = if (isSpotlighted) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        BorderStroke(1.25.dp, accentPair.onContainer.copy(alpha = 0.45f))
     } else {
         null
+    }
+    val shadowLevel = when {
+        isSpotlighted -> AperireShadowLevel.Card
+        slot.depthLayer == RoamDepthLayer.Near -> AperireShadowLevel.Card
+        else -> AperireShadowLevel.Subtle
+    }
+    val shadowAlpha = when {
+        isSpotlighted -> 1f
+        slot.depthLayer == RoamDepthLayer.Far -> 0.65f
+        slot.depthLayer == RoamDepthLayer.Mid -> 0.92f
+        else -> 0.85f
     }
 
     Box(
@@ -591,21 +643,42 @@ private fun RoamBookSlotNode(
                 }
 
                 val spotlightScale = lerp(1f, SPOTLIGHT_EXTRA_SCALE, spotlightBoost)
-                val finalScale = opticalScale * waveScale * spotlightScale
+                val finalScale = opticalScale * waveScale * spotlightScale * pressScale
                 scaleX = finalScale
                 scaleY = finalScale
 
                 // 聚焦定焦或展开进入阅读器时将微倾回正，呈现“从桌上拿起”的自然手感。
                 val tiltDamp = if (isTransitioning) 0f else (1f - spotlightBoost * 0.85f)
                 rotationZ = slot.rotationDegrees * tiltDamp
-
-                shape = coverShape
-                shadowElevation = when (slot.depthLayer) {
-                    RoamDepthLayer.Far -> 0.dp.toPx()
-                    RoamDepthLayer.Mid -> 4.dp.toPx()
-                    RoamDepthLayer.Near -> 9.dp.toPx()
-                } + spotlightBoost * 10.dp.toPx()
             }
+            .drawWithCache {
+                val haloCenter = Offset(size.width * 0.5f, size.height * 0.5f)
+                val haloRadius = size.maxDimension * 0.88f
+                val haloBrush = Brush.radialGradient(
+                    colors = listOf(
+                        accentPair.container.copy(alpha = 0.65f),
+                        accentPair.container.copy(alpha = 0.22f),
+                        Color.Transparent,
+                    ),
+                    center = haloCenter,
+                    radius = haloRadius,
+                )
+                onDrawBehind {
+                    if (spotlightBoost > 0.01f) {
+                        drawCircle(
+                            brush = haloBrush,
+                            radius = haloRadius,
+                            center = haloCenter,
+                            alpha = spotlightBoost,
+                        )
+                    }
+                }
+            }
+            .aperireDropShadow(
+                shape = coverShape,
+                level = shadowLevel,
+                alpha = shadowAlpha,
+            )
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -628,6 +701,7 @@ private fun RoamBookSlotNode(
 private fun RoamSpotlightTagOverlay(
     spotlight: RoamSpotlight?,
     readingProgressMap: Map<Long, ReadingProgress>,
+    accentPair: ExpressiveAccentPair,
     onOpenBook: (Book) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -654,6 +728,8 @@ private fun RoamSpotlightTagOverlay(
         modifier = modifier,
     ) {
         val target = display ?: return@AnimatedVisibility
+        val colorScheme = MaterialTheme.colorScheme
+        val isDark = colorScheme.surface.luminance() < 0.5f
         val progressPercent = ((readingProgressMap[target.book.id]?.readProgressPercent ?: 0f) * 100f)
             .toInt()
             .coerceIn(0, 100)
@@ -661,60 +737,122 @@ private fun RoamSpotlightTagOverlay(
 
         Surface(
             onClick = { onOpenBook(target.book) },
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            modifier = Modifier.widthIn(max = 320.dp),
+            shape = ExpressiveShapes.large,
+            color = colorScheme.surfaceContainer,
+            tonalElevation = 2.dp,
+            border = BorderStroke(
+                width = 0.75.dp,
+                color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.30f else 0.20f),
+            ),
+            modifier = Modifier
+                .widthIn(max = 328.dp)
+                .aperireDropShadow(
+                    shape = ExpressiveShapes.large,
+                    level = AperireShadowLevel.Card,
+                ),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Icon(
-                    imageVector = AperireIcons.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f, fill = false),
-                ) {
-                    Text(
-                        text = target.book.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Serif),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier.drawWithCache {
+                    val glowOrigin = Offset(size.width * 0.14f, size.height * 0.26f)
+                    val glowRadius = size.maxDimension * 0.62f
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            accentPair.container.copy(alpha = if (isDark) 0.36f else 0.48f),
+                            Color.Transparent,
+                        ),
+                        center = glowOrigin,
+                        radius = glowRadius,
                     )
-                    if (author.isNotEmpty() || progressPercent > 0) {
-                        val meta = buildString {
-                            if (author.isNotEmpty()) append(author)
-                            if (progressPercent > 0) {
-                                if (isNotEmpty()) append(" · ")
-                                append(progressPercent)
-                                append('%')
-                            }
-                        }
+                    val blossomCenter = Offset(28.dp.toPx(), size.height * 0.50f)
+                    val blossomPath = Path().apply {
+                        buildBlossomPath(
+                            path = this,
+                            center = blossomCenter,
+                            outerRadius = 22.dp.toPx(),
+                            petalCount = 5,
+                            innerRadiusRatio = 0.24f,
+                            rotationRad = (-PI / 2.0).toFloat(),
+                        )
+                    }
+                    val blossomFill = accentPair.container.copy(alpha = if (isDark) 0.52f else 0.68f)
+                    val blossomStrokeColor = accentPair.onContainer.copy(alpha = if (isDark) 0.28f else 0.20f)
+                    val blossomStroke = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round)
+
+                    onDrawBehind {
+                        drawCircle(brush = glowBrush, radius = glowRadius, center = glowOrigin)
+                        drawPath(path = blossomPath, color = blossomFill)
+                        drawPath(path = blossomPath, color = blossomStrokeColor, style = blossomStroke)
+                    }
+                },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(start = 18.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(22.dp),
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.LocalFlorist,
+                            contentDescription = null,
+                            tint = accentPair.onContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
                         Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = target.book.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (author.isNotEmpty() || progressPercent > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (progressPercent > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(PillShape)
+                                            .background(accentPair.container)
+                                            .padding(horizontal = 7.dp, vertical = 1.dp),
+                                    ) {
+                                        Text(
+                                            text = "$progressPercent%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentPair.onContainer,
+                                        )
+                                    }
+                                }
+                                if (author.isNotEmpty()) {
+                                    Text(
+                                        text = author,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                     }
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = AperireIcons.ArrowForward,
+                        contentDescription = null,
+                        tint = accentPair.onContainer,
+                        modifier = Modifier.size(17.dp),
+                    )
                 }
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    imageVector = AperireIcons.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
             }
         }
     }
@@ -723,6 +861,24 @@ private fun RoamSpotlightTagOverlay(
 @Preview(showBackground = true, widthDp = 411, heightDp = 915)
 @Composable
 private fun BookshelfRoamCanvasPreview() {
+    BookshelfRoamPreviewScene(timeOfDay = ReadingTimeOfDay.Day)
+}
+
+@Preview(
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 915,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun BookshelfRoamCanvasNightPreview() {
+    BookshelfRoamPreviewScene(timeOfDay = ReadingTimeOfDay.Night)
+}
+
+@Composable
+private fun BookshelfRoamPreviewScene(
+    timeOfDay: ReadingTimeOfDay,
+) {
     val sampleBooks = remember {
         List(16) { index ->
             Book(
@@ -761,6 +917,7 @@ private fun BookshelfRoamCanvasPreview() {
             roamState = roamState,
             isActive = true,
             isSearchActive = false,
+            timeOfDay = timeOfDay,
             onBookClick = { _, _, _ -> },
             onBookLongClick = {},
             onChromeHiddenChange = {},
