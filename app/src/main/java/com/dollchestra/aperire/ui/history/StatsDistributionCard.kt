@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
@@ -277,7 +278,7 @@ private fun StatsDistributionDimensionContent(
 
 @Immutable
 private data class DistributionGaugeCardState(
-    val slices: List<StatsDistributionSlice>,
+    val slices: List<ReadingDistributionSlice>,
     val sliceColors: List<Color>,
     val focusedKey: String?,
     val focusedIndex: Int,

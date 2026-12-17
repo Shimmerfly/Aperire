@@ -234,7 +234,7 @@ class StatsTrendingAllUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(dialDesc).performTouchInput {
             down(center)
-            moveBy(Offset(0f, -240f))
+            moveBy(Offset(0f, -240f), delayMillis = 300L)
             up()
         }
         composeRule.waitForIdle()
