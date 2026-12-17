@@ -26,16 +26,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 
 private const val INITIAL_SHUFFLE_SEED = 17L
-private const val CHROME_AUTO_RESTORE_DELAY_MS = 1_200L
-private const val FLING_FRICTION_MULTIPLIER = 1.65f
-private const val MIN_FLING_SPEED_PX_PER_SEC = 120f
-private const val MAX_FLING_SPEED_WORLD_PER_SEC = 28f
+private const val FLING_FRICTION_MULTIPLIER = 0.65f
+private const val MIN_FLING_SPEED_PX_PER_SEC = 60f
+private const val MAX_FLING_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM = 60f
+private const val FLING_STOP_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM = 0.05f
+private const val DOCK_REVEAL_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM = 0.11f
 private const val SERENDIPITY_GLIDE_STIFFNESS = 115f
 private const val SHUFFLE_WAVE_STIFFNESS = 260f
 private const val SHUFFLE_WAVE_DAMPING = 0.78f
@@ -116,8 +116,49 @@ private fun applyZoomOverscrollDamping(currentZoom: Float, zoomChange: Float): F
     return damped.coerceIn(ROAM_OVERSCROLL_MIN_ZOOM, ROAM_OVERSCROLL_MAX_ZOOM)
 }
 
+internal data class RoamFlingParams(
+    val initialWorldVelocity: Offset,
+    val frictionMultiplier: Float,
+    val stopWorldSpeedThreshold: Float,
+    val dockRevealWorldSpeedThreshold: Float,
+)
+
+internal fun resolveRoamFlingParams(
+    velocityPxPerSec: Offset,
+    worldUnitPx: Float,
+    zoom: Float,
+): RoamFlingParams? {
+    val safeZoom = zoom.coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
+    val effectiveUnitPx = worldUnitPx * safeZoom
+    if (effectiveUnitPx <= 1f) return null
+    val speedPx = hypot(velocityPxPerSec.x, velocityPxPerSec.y)
+    if (speedPx < MIN_FLING_SPEED_PX_PER_SEC) return null
+
+    val rawWorldVelocity = Offset(
+        x = -velocityPxPerSec.x / effectiveUnitPx,
+        y = -velocityPxPerSec.y / effectiveUnitPx,
+    )
+    val rawWorldSpeed = hypot(rawWorldVelocity.x, rawWorldVelocity.y)
+    val maxWorldSpeed = MAX_FLING_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM / safeZoom
+    val clampedVelocity = if (rawWorldSpeed > maxWorldSpeed && rawWorldSpeed > 0f) {
+        val factor = maxWorldSpeed / rawWorldSpeed
+        Offset(rawWorldVelocity.x * factor, rawWorldVelocity.y * factor)
+    } else {
+        rawWorldVelocity
+    }
+    val stopThreshold = FLING_STOP_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM / safeZoom
+    if (hypot(clampedVelocity.x, clampedVelocity.y) <= stopThreshold) return null
+
+    return RoamFlingParams(
+        initialWorldVelocity = clampedVelocity,
+        frictionMultiplier = FLING_FRICTION_MULTIPLIER,
+        stopWorldSpeedThreshold = stopThreshold,
+        dockRevealWorldSpeedThreshold = DOCK_REVEAL_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM / safeZoom,
+    )
+}
+
 /**
- * 书架漫游视图的二维相机、双指缩放、惯性衰减、洗牌波纹、偶遇定焦与全屏沉浸 Chrome 状态机。
+ * 书架漫游视图的二维相机、双指缩放、长尾惯性衰减、洗牌波纹、偶遇定焦与底部 Dock 显隐状态机。
  */
 @Stable
 class BookshelfRoamState internal constructor(
@@ -137,7 +178,7 @@ class BookshelfRoamState internal constructor(
     var serendipityRequestEpoch: Long by mutableLongStateOf(0L)
         private set
 
-    var isChromeHidden: Boolean by mutableStateOf(false)
+    var isDockHidden: Boolean by mutableStateOf(false)
         private set
 
     var spotlight: RoamSpotlight? by mutableStateOf(null)
@@ -147,7 +188,6 @@ class BookshelfRoamState internal constructor(
         private set
 
     private var motionJob: Job? = null
-    private var chromeRestoreJob: Job? = null
     private var shuffleWaveJob: Job? = null
     private var serendipityCounter: Long = 0L
     private var lastSpotlightBookId: Long? = null
@@ -160,13 +200,19 @@ class BookshelfRoamState internal constructor(
         spotlight = null
     }
 
+    fun stopMotionOnTouch(): Boolean {
+        val activeJob = motionJob
+        if (activeJob?.isActive != true) return false
+        activeJob.cancel()
+        motionJob = null
+        return true
+    }
+
     fun onDragStarted() {
         motionJob?.cancel()
         motionJob = null
-        chromeRestoreJob?.cancel()
-        chromeRestoreJob = null
         spotlight = null
-        isChromeHidden = true
+        isDockHidden = true
     }
 
     fun onPanDelta(deltaPx: Offset, worldUnitPx: Float) {
@@ -237,7 +283,7 @@ class BookshelfRoamState internal constructor(
                         launch { cameraZoom.animateTo(targetZoom, animationSpec = settleSpec) }
                         launch { cameraWorldOffset.animateTo(targetCam, animationSpec = camSettleSpec) }
                     }
-                    scheduleChromeAutoRestore()
+                    isDockHidden = false
                 } catch (_: CancellationException) {
                     // 新手势已接管，等待下一次停稳。
                 }
@@ -248,58 +294,47 @@ class BookshelfRoamState internal constructor(
     }
 
     fun onDragEnded(velocityPxPerSec: Offset, worldUnitPx: Float) {
-        val zoom = cameraZoom.value.coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
-        val effectiveUnitPx = worldUnitPx * zoom
-        if (effectiveUnitPx <= 1f) {
-            scheduleChromeAutoRestore()
-            return
-        }
-        val speedPx = hypot(velocityPxPerSec.x, velocityPxPerSec.y)
-        if (speedPx < MIN_FLING_SPEED_PX_PER_SEC) {
-            scheduleChromeAutoRestore()
-            return
-        }
-
-        val rawWorldVelocity = Offset(
-            x = -velocityPxPerSec.x / effectiveUnitPx,
-            y = -velocityPxPerSec.y / effectiveUnitPx,
+        val flingParams = resolveRoamFlingParams(
+            velocityPxPerSec = velocityPxPerSec,
+            worldUnitPx = worldUnitPx,
+            zoom = cameraZoom.value,
         )
-        val rawWorldSpeed = hypot(rawWorldVelocity.x, rawWorldVelocity.y)
-        val maxWorldSpeed = MAX_FLING_SPEED_WORLD_PER_SEC / zoom.coerceAtLeast(ROAM_MIN_ZOOM)
-        val clampedVelocity = if (rawWorldSpeed > maxWorldSpeed && rawWorldSpeed > 0f) {
-            val factor = maxWorldSpeed / rawWorldSpeed
-            Offset(rawWorldVelocity.x * factor, rawWorldVelocity.y * factor)
-        } else {
-            rawWorldVelocity
+        if (flingParams == null) {
+            isDockHidden = false
+            return
         }
 
         motionJob?.cancel()
         motionJob = scope.launch {
             try {
                 cameraWorldOffset.animateDecay(
-                    initialVelocity = clampedVelocity,
-                    animationSpec = exponentialDecay(frictionMultiplier = FLING_FRICTION_MULTIPLIER),
-                )
-                scheduleChromeAutoRestore()
+                    initialVelocity = flingParams.initialWorldVelocity,
+                    animationSpec = exponentialDecay(
+                        frictionMultiplier = flingParams.frictionMultiplier,
+                        absVelocityThreshold = flingParams.stopWorldSpeedThreshold,
+                    ),
+                ) {
+                    // 残余速度进入最后 ~0.3s 极缓尾韵时同步唤起 Dock，与弹簧入场自然收口。
+                    if (isDockHidden && hypot(velocity.x, velocity.y) <= flingParams.dockRevealWorldSpeedThreshold) {
+                        isDockHidden = false
+                    }
+                }
+                isDockHidden = false
             } catch (_: CancellationException) {
                 // 新手势或外部镜头控制已接管，保持当前隐藏态等待下一次停稳。
             }
         }
     }
 
-    fun toggleChromeVisibility() {
-        chromeRestoreJob?.cancel()
-        chromeRestoreJob = null
+    fun toggleDockVisibility() {
         if (spotlight != null) {
             spotlight = null
         }
-        isChromeHidden = !isChromeHidden
+        isDockHidden = !isDockHidden
     }
 
-    fun restoreChromeImmediately() {
-        chromeRestoreJob?.cancel()
-        chromeRestoreJob = null
-        isChromeHidden = false
+    fun restoreDockImmediately() {
+        isDockHidden = false
     }
 
     fun shuffle() {
@@ -346,9 +381,7 @@ class BookshelfRoamState internal constructor(
         lastSpotlightBookId = targetSlot.book.id
         lastTappedSlotKey = targetSlot.stableSlotKey
         spotlight = null
-        chromeRestoreJob?.cancel()
-        chromeRestoreJob = null
-        isChromeHidden = true
+        isDockHidden = true
 
         val targetZoom = cameraZoom.value.coerceIn(SERENDIPITY_MIN_ZOOM, SERENDIPITY_MAX_ZOOM)
         val arrivalEpoch = serendipityCounter
@@ -383,20 +416,12 @@ class BookshelfRoamState internal constructor(
                     epoch = arrivalEpoch,
                 )
                 onArrived(targetSlot)
-                scheduleChromeAutoRestore()
+                isDockHidden = false
             } catch (_: CancellationException) {
                 // 用户中途接管拖动时静默中止定焦镜头。
             }
         }
         return true
-    }
-
-    private fun scheduleChromeAutoRestore() {
-        chromeRestoreJob?.cancel()
-        chromeRestoreJob = scope.launch {
-            delay(CHROME_AUTO_RESTORE_DELAY_MS)
-            isChromeHidden = false
-        }
     }
 }
 

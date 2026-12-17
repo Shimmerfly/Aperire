@@ -66,6 +66,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -97,6 +98,8 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -153,8 +156,8 @@ internal fun resolveChunkBucketMinZoom(qz: Int): Float =
 /**
  * 全屏二维无限漫游书墙画布：
  * - 2D 视口量化虚拟化（仅挂载视口 + 缓冲圈内约 16~26 个槽位）；
- * - 拖拽、惯性滑行、2.5D 景深视差、中心微聚焦与自然微倾全部在 `graphicsLayer` 阶段零重组执行；
- * - 单指任意方向拖动自动隐藏外层 Chrome，惯性停稳 ~1.2s 回显，轻点空白处随时切换显隐。
+ * - 拖拽、长尾惯性滑行、2.5D 景深视差、中心微聚焦与自然微倾全部在 `graphicsLayer` 阶段零重组执行；
+ * - 拖动/缩放期间仅隐藏底部 Dock，长尾收尾即刻自然衔接复现；TopAppBar 保持常显并以顶缘羽化擦除封面露出背景。
  */
 @Composable
 fun BookshelfRoamCanvas(
@@ -167,7 +170,7 @@ fun BookshelfRoamCanvas(
     isSearchActive: Boolean,
     onBookClick: (Book, Int, Boolean) -> Unit,
     onBookLongClick: (Book) -> Unit,
-    onChromeHiddenChange: (Boolean) -> Unit,
+    onDockHiddenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = rememberCurrentRoamTimeOfDay(),
     emptyStateContent: (@Composable () -> Unit)? = null,
@@ -196,14 +199,14 @@ fun BookshelfRoamCanvas(
         )
     }
 
-    val currentOnChromeHiddenChange by rememberUpdatedState(onChromeHiddenChange)
-    LaunchedEffect(roamState.isChromeHidden, isActive) {
-        currentOnChromeHiddenChange(isActive && roamState.isChromeHidden)
+    val currentOnDockHiddenChange by rememberUpdatedState(onDockHiddenChange)
+    LaunchedEffect(roamState.isDockHidden, isActive) {
+        currentOnDockHiddenChange(isActive && roamState.isDockHidden)
     }
     DisposableEffect(Unit) {
         onDispose {
-            roamState.restoreChromeImmediately()
-            currentOnChromeHiddenChange(false)
+            roamState.restoreDockImmediately()
+            currentOnDockHiddenChange(false)
         }
     }
 
@@ -281,6 +284,7 @@ fun BookshelfRoamCanvas(
     val currentWorldUnitPx by rememberUpdatedState(worldUnitPx)
     val currentViewportSize by rememberUpdatedState(viewportSize)
     val currentBooksEmpty by rememberUpdatedState(books.isEmpty())
+    val featherThresholdPx = with(density) { AperireScaffoldDefaults.FeatherThreshold.toPx() }
     val accentPair = rememberTimeOfDayPair(timeOfDay)
     val ambientSecondsState = rememberThrottledAmbientClock(enabled = isActive)
 
@@ -308,20 +312,28 @@ fun BookshelfRoamCanvas(
             if (books.isEmpty()) {
                 RoamEmptyPlaceholder(emptyStateContent = emptyStateContent)
             } else {
-                RoamVisibleSlotsLayer(
-                    visibleSlots = visibleSlots,
-                    primaryAnchorKeyByBookId = primaryAnchorKeyByBookId,
-                    readingProgressMap = readingProgressMap,
-                    worldUnitDp = worldUnitDp,
-                    worldUnitPx = worldUnitPx,
-                    viewportSize = viewportSize,
-                    skeuomorphicCover = skeuomorphicCover,
-                    coverTargetSizePx = coverTargetSizePx,
-                    accentPair = accentPair,
-                    roamState = roamState,
-                    onBookClick = onBookClick,
-                    onBookLongClick = onBookLongClick,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .aperireTopEdgeFade(
+                            scrollOffsetPxProvider = { featherThresholdPx },
+                        ),
+                ) {
+                    RoamVisibleSlotsLayer(
+                        visibleSlots = visibleSlots,
+                        primaryAnchorKeyByBookId = primaryAnchorKeyByBookId,
+                        readingProgressMap = readingProgressMap,
+                        worldUnitDp = worldUnitDp,
+                        worldUnitPx = worldUnitPx,
+                        viewportSize = viewportSize,
+                        skeuomorphicCover = skeuomorphicCover,
+                        coverTargetSizePx = coverTargetSizePx,
+                        accentPair = accentPair,
+                        roamState = roamState,
+                        onBookClick = onBookClick,
+                        onBookLongClick = onBookLongClick,
+                    )
+                }
 
                 BookshelfRoamForeground(
                     ambientSeconds = { ambientSecondsState.value },
@@ -332,7 +344,7 @@ fun BookshelfRoamCanvas(
             }
 
             val spotlightLiftProgress by animateFloatAsState(
-                targetValue = if (roamState.isChromeHidden) 0f else 1f,
+                targetValue = if (roamState.isDockHidden) 0f else 1f,
                 animationSpec = MotionTokens.SmoothPlacementFloat,
                 label = "roam_spotlight_dock_lift",
             )
@@ -431,28 +443,56 @@ private fun Modifier.roamPanAndTapGesture(
 ): Modifier = pointerInput(roamState) {
     val touchSlop = viewConfiguration.touchSlop
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (isBooksEmptyProvider()) return@awaitEachGesture
 
+        val caughtActiveMotion = roamState.stopMotionOnTouch()
         val tracker = RoamGestureTracker(touchSlop = touchSlop).apply {
             activeSinglePointerId = down.id
             singlePointerSinceUptimeMs = down.uptimeMillis
             lastEventUptimeMs = down.uptimeMillis
         }
-        tracker.velocityTracker.addPosition(down.uptimeMillis, down.position)
+        tracker.velocityTracker.addPointerInputChange(down)
 
         while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
+            val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressedChanges = event.changes.filter { it.pressed }
             if (pressedChanges.isEmpty()) {
+                val worldUnitPx = worldUnitPxProvider()
                 val releasedSingle = event.changes.firstOrNull { it.id == tracker.activeSinglePointerId }
+                if (releasedSingle != null && !tracker.isMultiTouch) {
+                    tracker.velocityTracker.addPointerInputChange(releasedSingle)
+                    val upDelta = releasedSingle.positionChange()
+                    if (upDelta != Offset.Zero) {
+                        if (tracker.isDragging || tracker.hasEverBeenMultiTouch) {
+                            roamState.onPanDelta(upDelta, worldUnitPx)
+                        } else {
+                            tracker.totalDelta += upDelta
+                            if (hypot(tracker.totalDelta.x, tracker.totalDelta.y) > tracker.touchSlop) {
+                                tracker.isDragging = true
+                                onDragStartClearFocus()
+                                roamState.onDragStarted()
+                                roamState.onPanDelta(tracker.totalDelta, worldUnitPx)
+                            }
+                        }
+                    }
+                }
+                val isInterceptedByRoam = tracker.isDragging || tracker.hasEverBeenMultiTouch || caughtActiveMotion
+                val wasConsumedByChild = if (isInterceptedByRoam) {
+                    event.changes.forEach { it.consume() }
+                    false
+                } else {
+                    val finalEvent = awaitPointerEvent(PointerEventPass.Final)
+                    finalEvent.changes.firstOrNull { it.id == tracker.activeSinglePointerId }?.isConsumed == true
+                }
                 val upUptimeMs = event.changes.maxOfOrNull { it.uptimeMillis } ?: tracker.lastEventUptimeMs
                 finishRoamPointerGesture(
                     tracker = tracker,
                     upUptimeMs = upUptimeMs,
-                    wasConsumed = releasedSingle?.isConsumed == true,
+                    wasConsumedByChild = wasConsumedByChild,
+                    caughtActiveMotion = caughtActiveMotion,
                     roamState = roamState,
-                    worldUnitPx = worldUnitPxProvider(),
+                    worldUnitPx = worldUnitPx,
                 )
                 break
             }
@@ -484,7 +524,8 @@ private fun Modifier.roamPanAndTapGesture(
 private fun finishRoamPointerGesture(
     tracker: RoamGestureTracker,
     upUptimeMs: Long,
-    wasConsumed: Boolean,
+    wasConsumedByChild: Boolean,
+    caughtActiveMotion: Boolean,
     roamState: BookshelfRoamState,
     worldUnitPx: Float,
 ) {
@@ -510,8 +551,10 @@ private fun finishRoamPointerGesture(
             velocityPxPerSec = Offset(velocity.x, velocity.y),
             worldUnitPx = worldUnitPx,
         )
-    } else if (!wasConsumed) {
-        roamState.toggleChromeVisibility()
+    } else if (caughtActiveMotion) {
+        roamState.restoreDockImmediately()
+    } else if (!wasConsumedByChild) {
+        roamState.toggleDockVisibility()
     }
 }
 
@@ -575,7 +618,7 @@ private fun advanceRoamSinglePointer(
         tracker.activeSinglePointerId = change.id
         tracker.singlePointerSinceUptimeMs = change.uptimeMillis
         tracker.velocityTracker.resetTracking()
-        tracker.velocityTracker.addPosition(change.uptimeMillis, change.position)
+        tracker.velocityTracker.addPointerInputChange(change)
         val delta = change.positionChange()
         if (delta != Offset.Zero) {
             roamState.onPanDelta(delta, worldUnitPx)
@@ -588,12 +631,12 @@ private fun advanceRoamSinglePointer(
         tracker.singlePointerSinceUptimeMs = change.uptimeMillis
         tracker.velocityTracker.resetTracking()
     }
+    tracker.velocityTracker.addPointerInputChange(change)
     val delta = change.positionChange()
     if (delta == Offset.Zero) {
         if (tracker.hasEverBeenMultiTouch) change.consume()
         return
     }
-    tracker.velocityTracker.addPosition(change.uptimeMillis, change.position)
     if (tracker.isDragging || tracker.hasEverBeenMultiTouch) {
         roamState.onPanDelta(delta, worldUnitPx)
         change.consume()
@@ -1058,7 +1101,7 @@ private fun BookshelfRoamPreviewScene(
             timeOfDay = timeOfDay,
             onBookClick = { _, _, _ -> },
             onBookLongClick = {},
-            onChromeHiddenChange = {},
+            onDockHiddenChange = {},
         )
     }
 }

@@ -321,7 +321,7 @@ internal fun BookshelfCategoryPage(
     onClearSearchFilters: () -> Unit,
     onBookDetail: (Book) -> Unit = {},
     roamState: BookshelfRoamState = rememberBookshelfRoamState(),
-    onRoamChromeHiddenChange: (Boolean) -> Unit = {},
+    onRoamDockHiddenChange: (Boolean) -> Unit = {},
 ) {
     val pageSettings = pageData.settings
     val isRoamPage = pageSettings.viewMode == BookshelfViewMode.Roam
@@ -336,8 +336,8 @@ internal fun BookshelfCategoryPage(
             isSearchActive = isSearchFiltering,
             onBookClick = onBookClick,
             onBookLongClick = onBookDetail,
-            onChromeHiddenChange = { hidden ->
-                if (isCurrentPage) onRoamChromeHiddenChange(hidden)
+            onDockHiddenChange = { hidden ->
+                if (isCurrentPage) onRoamDockHiddenChange(hidden)
             },
             emptyStateContent = {
                 BookshelfCategoryEmptyState(

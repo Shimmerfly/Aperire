@@ -9,8 +9,11 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 class BookshelfRoamStateTest {
 
@@ -181,5 +184,64 @@ class BookshelfRoamStateTest {
             "Zoomed-in query (${zoomedInSlots.size}) should yield fewer slots than 1x (${defaultSlots.size})",
             zoomedInSlots.size < defaultSlots.size,
         )
+    }
+
+    @Test
+    fun resolveRoamFlingParams_preservesHighVelocityFlicksAndScalesThresholdsWithZoom() {
+        val worldUnitPx = 300f
+
+        assertNull(
+            resolveRoamFlingParams(
+                velocityPxPerSec = Offset(30f, 20f),
+                worldUnitPx = worldUnitPx,
+                zoom = 1f,
+            ),
+        )
+
+        val fastFlick = resolveRoamFlingParams(
+            velocityPxPerSec = Offset(-12_000f, -6_000f),
+            worldUnitPx = worldUnitPx,
+            zoom = 1f,
+        )
+        assertNotNull(fastFlick)
+        val fastSpeed = hypot(fastFlick!!.initialWorldVelocity.x, fastFlick.initialWorldVelocity.y)
+        assertTrue("High-speed flick ($fastSpeed world/s) should not be crushed below 40 world/s", fastSpeed > 40f)
+        assertTrue("Friction multiplier should deliver long-tail glide", fastFlick.frictionMultiplier < 1f)
+        assertTrue(
+            "Dock reveal threshold must stay above stop threshold so dock joins tail smoothly",
+            fastFlick.dockRevealWorldSpeedThreshold > fastFlick.stopWorldSpeedThreshold,
+        )
+
+        val zoomedOut = resolveRoamFlingParams(
+            velocityPxPerSec = Offset(-3_000f, 0f),
+            worldUnitPx = worldUnitPx,
+            zoom = ROAM_MIN_ZOOM,
+        )!!
+        val zoomedIn = resolveRoamFlingParams(
+            velocityPxPerSec = Offset(-3_000f, 0f),
+            worldUnitPx = worldUnitPx,
+            zoom = ROAM_MAX_ZOOM,
+        )!!
+        assertEquals(
+            zoomedOut.stopWorldSpeedThreshold * ROAM_MIN_ZOOM,
+            zoomedIn.stopWorldSpeedThreshold * ROAM_MAX_ZOOM,
+            1e-4f,
+        )
+        assertEquals(
+            zoomedOut.dockRevealWorldSpeedThreshold * ROAM_MIN_ZOOM,
+            zoomedIn.dockRevealWorldSpeedThreshold * ROAM_MAX_ZOOM,
+            1e-4f,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun roamState_slowReleaseRestoresDockImmediatelyWithoutArtificialDelay() = runTest(UnconfinedTestDispatcher()) {
+        val state = BookshelfRoamState(scope = this)
+        state.onDragStarted()
+        assertTrue(state.isDockHidden)
+
+        state.onDragEnded(velocityPxPerSec = Offset.Zero, worldUnitPx = 300f)
+        assertFalse(state.isDockHidden)
     }
 }

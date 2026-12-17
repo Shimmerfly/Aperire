@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -947,7 +946,7 @@ fun BookshelfContent(
     val isSearchFiltering = trimmedSearchQuery.isNotEmpty() || uiState.searchFilter.hasFacetFilter
 
     val roamState = rememberBookshelfRoamState()
-    var isRoamCanvasChromeHidden by remember { mutableStateOf(false) }
+    var isRoamCanvasDockHidden by remember { mutableStateOf(false) }
     var isRoamCategoryMenuExpanded by remember { mutableStateOf(false) }
     val isRoamViewMode = settings.viewMode == BookshelfViewMode.Roam && currentActiveGroup == null
     val showCategoryDock = !isRoamViewMode && (
@@ -957,39 +956,31 @@ fun BookshelfContent(
             selectedCategory != BookshelfCategory.All ||
             allCategories.size > 1
         )
-    val isRoamChromeImmersive = isRoamViewMode &&
+    val isRoamDockHidden = isRoamViewMode &&
         !isInSelectionMode &&
         activeModal == BookshelfModal.None &&
         !isRoamCategoryMenuExpanded &&
-        isRoamCanvasChromeHidden
+        isRoamCanvasDockHidden
     val currentOnImmersiveChromeChange by rememberUpdatedState(onImmersiveChromeChange)
     LaunchedEffect(isRoamViewMode) {
         if (!isRoamViewMode) {
             isRoamCategoryMenuExpanded = false
-            isRoamCanvasChromeHidden = false
-            roamState.restoreChromeImmediately()
+            isRoamCanvasDockHidden = false
+            roamState.restoreDockImmediately()
         }
     }
     LaunchedEffect(activeModal) {
         if (activeModal != BookshelfModal.None) {
             isRoamCategoryMenuExpanded = false
-            isRoamCanvasChromeHidden = false
-            roamState.restoreChromeImmediately()
+            isRoamCanvasDockHidden = false
+            roamState.restoreDockImmediately()
         }
     }
-    LaunchedEffect(isRoamChromeImmersive) {
-        currentOnImmersiveChromeChange(isRoamChromeImmersive)
+    LaunchedEffect(isRoamDockHidden) {
+        currentOnImmersiveChromeChange(isRoamDockHidden)
     }
     DisposableEffect(Unit) {
         onDispose { currentOnImmersiveChromeChange(false) }
-    }
-    val roamChromeHideProgressState = animateFloatAsState(
-        targetValue = if (isRoamChromeImmersive) 1f else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "bookshelf_roam_chrome_hide",
-    )
-    val roamChromeHideProgressProvider: () -> Float = remember(roamChromeHideProgressState) {
-        { roamChromeHideProgressState.value }
     }
 
     AperireScaffold(
@@ -1012,7 +1003,7 @@ fun BookshelfContent(
                     isRoamCategoryMenuExpanded = expanded
                     if (expanded) {
                         focusManager.clearFocus()
-                        roamState.restoreChromeImmediately()
+                        roamState.restoreDockImmediately()
                     }
                 },
                 onSelectCategory = { clickedCategory ->
@@ -1070,7 +1061,6 @@ fun BookshelfContent(
         bottomInset = AperireBottomInset.MainFloatingBar,
         contentWidth = AperireContentWidth.FullBleed,
         contentTopSpacing = 0.dp,
-        topBarHideProgressProvider = roamChromeHideProgressProvider,
         modifier = modifier,
     ) { innerPadding ->
         val density = LocalDensity.current
@@ -1482,8 +1472,8 @@ fun BookshelfContent(
                                                 onSelectAllCategory = pageOnSelectAllCategory,
                                                 onClearSearchFilters = pageOnClearSearchFilters,
                                                 roamState = roamState,
-                                                onRoamChromeHiddenChange = { hidden ->
-                                                    isRoamCanvasChromeHidden = hidden
+                                                onRoamDockHiddenChange = { hidden ->
+                                                    isRoamCanvasDockHidden = hidden
                                                 },
                                             )
                                         }
