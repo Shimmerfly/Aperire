@@ -95,6 +95,7 @@ import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
 import com.dollchestra.aperire.domain.book.matchesOffset
 import com.dollchestra.aperire.domain.reader.AutoScrollMode
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
+import com.dollchestra.aperire.domain.reader.BookSearchHighlight
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
 import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchState
@@ -261,11 +262,12 @@ fun ReaderScreen(
     val isChromeBlockingReading = isControlsVisible || chromeMode is ReaderChromeMode.Modal
     val isContentReady = uiState.contentState is BookContentState.Ready
     val isTerminalFailure = uiState.contentState is BookContentState.Empty || uiState.contentState is BookContentState.Error
-    val searchState by viewModel.searchState.collectAsState()
-    val canvasSearchHighlights = if (chromeMode is ReaderChromeMode.Modal.Search || searchState.isInspecting) {
-        searchState
+    val searchHighlight by viewModel.searchHighlight.collectAsState()
+    val isSearchInspectingActive by viewModel.isSearchInspecting.collectAsState()
+    val canvasSearchHighlight = if (chromeMode is ReaderChromeMode.Modal.Search || isSearchInspectingActive) {
+        searchHighlight
     } else {
-        BookSearchState()
+        BookSearchHighlight()
     }
 
     val resolvedWritingLayout = remember(
@@ -392,9 +394,7 @@ fun ReaderScreen(
     }
 
     val chromeBackProgressState = rememberPredictiveBackProgressState()
-    val isSearchInspecting = chromeMode is ReaderChromeMode.Immersive &&
-        searchState.isInspecting &&
-        searchState.hasQuery
+    val isSearchInspecting = chromeMode is ReaderChromeMode.Immersive && isSearchInspectingActive
     ScopedNavigationBackHandler(
         progressState = chromeBackProgressState,
         isBackEnabled = chromeMode !is ReaderChromeMode.Immersive || isJumpTrailMenuOpen || isSearchInspecting,
@@ -492,7 +492,7 @@ fun ReaderScreen(
                     settings,
                     isChromeBlockingReading,
                     isCoverChapter,
-                    canvasSearchHighlights,
+                    canvasSearchHighlight,
                     activeTtsHighlight,
                     ttsState.autoFollow,
                     isCurrentBookTtsActive,
@@ -505,7 +505,7 @@ fun ReaderScreen(
                         uiState = uiState,
                         settings = settings,
                         showControls = isChromeBlockingReading,
-                        searchState = canvasSearchHighlights,
+                        searchHighlight = canvasSearchHighlight,
                         ttsHighlight = activeTtsHighlight,
                         ttsAutoFollow = ttsState.autoFollow,
                         isTtsPlaying = isCurrentBookTtsActive && ttsState.isPlaying,
@@ -847,12 +847,11 @@ fun ReaderScreen(
 
             val showSearchMiniBar = !isControlsVisible && isContentReady && !isCoverChapter &&
                 chromeMode is ReaderChromeMode.Immersive &&
-                searchState.isInspecting &&
-                searchState.hasQuery
+                isSearchInspectingActive
 
-            ReaderSearchMiniBar(
+            ReaderSearchMiniBarHost(
                 visible = showSearchMiniBar,
-                searchState = searchState,
+                searchStateFlow = viewModel.searchState,
                 onOpenSheet = { chromeMode = chromeMode.reduce(ChromeEvent.OpenSearch) },
                 onPrevMatch = { viewModel.stepSearchMatch(-1) },
                 onNextMatch = { viewModel.stepSearchMatch(1) },
@@ -897,7 +896,7 @@ fun ReaderScreen(
                     adjacentBooksState = adjacentBooksState,
                     ttsState = ttsState,
                     ttsSleepTimerRemainingSec = viewModel.ttsSleepTimerRemainingSec,
-                    searchState = searchState,
+                    searchStateFlow = viewModel.searchState,
                     bookmarksFlow = viewModel.bookmarks,
                     bookProgressMapFlow = viewModel.bookProgressMap,
                     chromeMode = chromeMode,
@@ -929,6 +928,35 @@ fun ReaderScreen(
 // endregion
 
 // region 2. Isolated Sub-Hosts & Effects
+private class MiniBarStateHolder(var value: BookSearchState)
+
+@Composable
+private fun ReaderSearchMiniBarHost(
+    visible: Boolean,
+    searchStateFlow: StateFlow<BookSearchState>,
+    onOpenSheet: () -> Unit,
+    onPrevMatch: () -> Unit,
+    onNextMatch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val retained = remember { MiniBarStateHolder(searchStateFlow.value) }
+    val activeState = if (visible) {
+        searchStateFlow.collectAsState().value.also { retained.value = it }
+    } else {
+        retained.value
+    }
+    ReaderSearchMiniBar(
+        visible = visible,
+        searchState = activeState,
+        onOpenSheet = onOpenSheet,
+        onPrevMatch = onPrevMatch,
+        onNextMatch = onNextMatch,
+        onCloseSearch = onCloseSearch,
+        modifier = modifier
+    )
+}
+
 @Immutable
 private data class BrightnessPreviewState(
     val followSystem: Boolean,
@@ -998,7 +1026,7 @@ private data class ReaderModalsActions(
     val onPrepareSearchSheet: () -> Unit,
     val onUpdateSearchQuery: (String, Boolean) -> Unit,
     val onUpdateSearchOptions: (BookSearchOptions) -> Unit,
-    val onRequestSearchChapterMatches: (Int) -> Unit,
+    val onRequestSearchChapterMatches: (List<Int>) -> Unit,
     val onJumpToSearchMatch: (BookSearchMatch) -> Unit,
     val onClearSearch: () -> Unit,
     val onRemoveSearchHistoryQuery: (String) -> Unit,
@@ -2071,7 +2099,7 @@ private fun ReaderModalsHost(
     adjacentBooksState: ReaderAdjacentBooksState,
     ttsState: TtsPlaybackState,
     ttsSleepTimerRemainingSec: StateFlow<Int>,
-    searchState: BookSearchState,
+    searchStateFlow: StateFlow<BookSearchState>,
     bookmarksFlow: StateFlow<List<Bookmark>>,
     bookProgressMapFlow: StateFlow<Map<Long, ReadingProgress>>,
     chromeMode: ReaderChromeMode,
@@ -2136,9 +2164,10 @@ private fun ReaderModalsHost(
     }
 
     if (chromeMode is ReaderChromeMode.Modal.Search) {
+        val modalSearchState by searchStateFlow.collectAsState()
         LaunchedEffect(Unit) { actions.onPrepareSearchSheet() }
         ReaderSearchSheet(
-            searchState = searchState,
+            searchState = modalSearchState,
             currentChapterIndex = uiState.currentChapterIndex,
             currentChapterProgress = uiState.currentChapterProgress,
             onQueryChange = { actions.onUpdateSearchQuery(it, false) },

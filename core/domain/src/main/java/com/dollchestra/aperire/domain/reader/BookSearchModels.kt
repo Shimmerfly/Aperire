@@ -30,20 +30,25 @@ data class ChapterSearchGroup(
     val chapterTitle: String,
     val matchCount: Int,
     val globalStartIndex: Int = 0,
-    val matches: List<BookSearchMatch>? = null,
-    val isLoadingMatches: Boolean = false
+    val matches: List<BookSearchMatch>? = null
 ) {
     val globalEndExclusive: Int
         get() = globalStartIndex + matchCount
 }
+
+data class BookSearchHighlight(
+    val query: String = "",
+    val activeMatch: BookSearchMatch? = null,
+    val matchCase: Boolean = false,
+    val wholeWord: Boolean = false,
+    val locateRequestEpoch: Long = 0L
+)
 
 data class BookSearchState(
     val query: String = "",
     val effectiveQuery: String = "",
     val options: BookSearchOptions = BookSearchOptions(),
     val isSearching: Boolean = false,
-    val searchedChapters: Int = 0,
-    val totalChapters: Int = 0,
     val totalMatchCount: Int = 0,
     val chapterGroups: List<ChapterSearchGroup> = emptyList(),
     val activeMatch: BookSearchMatch? = null,
@@ -59,10 +64,52 @@ data class BookSearchState(
 
     val hasResults: Boolean
         get() = totalMatchCount > 0 && chapterGroups.isNotEmpty()
+
+    fun toHighlightSpec(): BookSearchHighlight {
+        val highlightQuery = effectiveQuery.trim()
+        if (highlightQuery.isEmpty()) return BookSearchHighlight()
+        return BookSearchHighlight(
+            query = highlightQuery,
+            activeMatch = activeMatch,
+            matchCase = options.matchCase,
+            wholeWord = options.wholeWord,
+            locateRequestEpoch = locateRequestEpoch
+        )
+    }
 }
 
 object BookSearchNavigator {
     const val EAGER_MATERIALIZE_THRESHOLD = 200
+
+    fun buildScanOrder(
+        chapterCount: Int,
+        scope: BookSearchScope,
+        priorityChapterIndex: Int
+    ): IntArray {
+        if (chapterCount <= 0) return IntArray(0)
+        if (scope == BookSearchScope.CurrentChapter) {
+            return if (priorityChapterIndex in 0 until chapterCount) {
+                intArrayOf(priorityChapterIndex)
+            } else {
+                IntArray(0)
+            }
+        }
+        if (priorityChapterIndex !in 0 until chapterCount) {
+            return IntArray(chapterCount) { it }
+        }
+        val order = IntArray(chapterCount)
+        var cursor = 0
+        order[cursor++] = priorityChapterIndex
+        var offset = 1
+        while (cursor < chapterCount) {
+            val next = priorityChapterIndex + offset
+            if (next < chapterCount) order[cursor++] = next
+            val prev = priorityChapterIndex - offset
+            if (prev >= 0) order[cursor++] = prev
+            offset++
+        }
+        return order
+    }
 
     fun withPrefixSums(groups: List<ChapterSearchGroup>): Pair<List<ChapterSearchGroup>, Int> {
         if (groups.isEmpty()) return emptyList<ChapterSearchGroup>() to 0

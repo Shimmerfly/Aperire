@@ -27,7 +27,7 @@ import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
-import com.dollchestra.aperire.domain.reader.BookSearchState
+import com.dollchestra.aperire.domain.reader.BookSearchHighlight
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ReaderOutboundEvent
 import com.dollchestra.aperire.domain.reader.ReaderTapAction
@@ -55,7 +55,7 @@ data class ReaderCanvasState(
     val uiState: ReaderUiState,
     val settings: ReadingSettings,
     val showControls: Boolean,
-    val searchState: BookSearchState = BookSearchState(),
+    val searchHighlight: BookSearchHighlight = BookSearchHighlight(),
     val ttsHighlight: TtsHighlightTarget? = null,
     val ttsAutoFollow: Boolean = true,
     val isTtsPlaying: Boolean = false,

@@ -49,6 +49,7 @@ import com.dollchestra.aperire.domain.library.resolveBookDetailCarouselBooks
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.domain.reader.AutoScrollMode
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
+import com.dollchestra.aperire.domain.reader.BookSearchHighlight
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
 import com.dollchestra.aperire.domain.reader.BookSearchNavigator
 import com.dollchestra.aperire.domain.reader.BookSearchOptions
@@ -298,6 +299,24 @@ class ReaderViewModel(
     private val _searchState = MutableStateFlow(BookSearchState())
     val searchState: StateFlow<BookSearchState> = _searchState.asStateFlow()
 
+    val searchHighlight: StateFlow<BookSearchHighlight> = _searchState
+        .map { it.toHighlightSpec() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(FLOW_SUBSCRIPTION_TIMEOUT_MS),
+            initialValue = BookSearchHighlight()
+        )
+
+    val isSearchInspecting: StateFlow<Boolean> = _searchState
+        .map { it.isInspecting && it.hasQuery }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(FLOW_SUBSCRIPTION_TIMEOUT_MS),
+            initialValue = false
+        )
+
     val ttsState: StateFlow<TtsPlaybackState> =
         ttsController?.state ?: MutableStateFlow(TtsPlaybackState.IDLE)
 
@@ -314,7 +333,8 @@ class ReaderViewModel(
     private var saveProgressJob: Job? = null
     private var searchJob: Job? = null
     private var searchStepJob: Job? = null
-    private val chapterSearchLoadJobs = HashMap<Int, Job>()
+    private var chapterSearchLoadJob: Job? = null
+    private var inFlightSearchChapters: Set<Int> = emptySet()
     private var searchGeneration: Long = 0L
     private var hasRecordedSearchOrigin: Boolean = false
     private var loadBookJob: Job? = null
@@ -1216,44 +1236,67 @@ class ReaderViewModel(
         )
     }
 
-    fun requestSearchChapterMatches(chapterIndex: Int) {
+    fun requestSearchChapterMatches(chapterIndices: List<Int>) {
         val state = _searchState.value
         if (!state.hasQuery) return
-        val group = state.chapterGroups.firstOrNull { it.chapterIndex == chapterIndex } ?: return
-        if (group.matches != null || chapterSearchLoadJobs[chapterIndex]?.isActive == true) return
         val book = _uiState.value.book ?: return
-        val chapter = _uiState.value.chapters.getOrNull(chapterIndex) ?: return
+        val chapters = _uiState.value.chapters
+        val unmaterializedSet = HashSet<Int>(state.chapterGroups.size)
+        for (group in state.chapterGroups) {
+            if (group.matches == null) unmaterializedSet.add(group.chapterIndex)
+        }
+        val targetChapters = ArrayList<Chapter>(chapterIndices.size)
+        val neededSet = LinkedHashSet<Int>(chapterIndices.size)
+        for (chapterIndex in chapterIndices) {
+            if (chapterIndex in unmaterializedSet && neededSet.add(chapterIndex)) {
+                chapters.getOrNull(chapterIndex)?.let(targetChapters::add)
+            }
+        }
+        if (targetChapters.isEmpty()) {
+            chapterSearchLoadJob?.cancel()
+            chapterSearchLoadJob = null
+            inFlightSearchChapters = emptySet()
+            return
+        }
+        if (neededSet == inFlightSearchChapters && chapterSearchLoadJob?.isActive == true) {
+            return
+        }
+
         val gen = searchGeneration
         val conversionMode = settings.value.chineseConversion
         val ephemeral = isEphemeralActive
+        val queryToLoad = state.effectiveQuery.ifBlank { state.query }
 
-        chapterSearchLoadJobs[chapterIndex] = viewModelScope.launch {
+        chapterSearchLoadJob?.cancel()
+        inFlightSearchChapters = neededSet
+        chapterSearchLoadJob = viewModelScope.launch {
             try {
-                val loaded = repository.loadChapterSearchMatches(
+                val loadedMap = repository.loadChaptersSearchMatches(
                     book = book,
-                    chapter = chapter,
-                    query = state.query,
+                    chapters = targetChapters,
+                    query = queryToLoad,
                     options = state.options,
                     conversionMode = conversionMode,
                     isEphemeralOnline = ephemeral
                 )
+                if (loadedMap.isEmpty() || searchGeneration != gen) return@launch
                 _searchState.update { current ->
                     if (searchGeneration != gen) return@update current
                     val updatedGroups = current.chapterGroups.map { item ->
-                        if (item.chapterIndex == chapterIndex) {
-                            item.copy(matches = loaded, isLoadingMatches = false)
-                        } else {
-                            item
-                        }
+                        val loaded = loadedMap[item.chapterIndex]
+                        if (loaded != null) item.copy(matches = loaded) else item
                     }
                     current.copy(chapterGroups = updatedGroups)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Log.e(TAG, "Failed to load search matches for chapter $chapterIndex", t)
+                Log.e(TAG, "Failed to load search matches for chapters $neededSet", t)
             } finally {
-                chapterSearchLoadJobs.remove(chapterIndex)
+                if (inFlightSearchChapters === neededSet) {
+                    inFlightSearchChapters = emptySet()
+                    chapterSearchLoadJob = null
+                }
             }
         }
     }
@@ -1361,7 +1404,7 @@ class ReaderViewModel(
                     if (searchGeneration != gen) return@update current
                     val updatedGroups = current.chapterGroups.map { item ->
                         if (item.chapterIndex == targetGroup.chapterIndex) {
-                            item.copy(matches = loaded, isLoadingMatches = false)
+                            item.copy(matches = loaded)
                         } else {
                             item
                         }
@@ -1399,22 +1442,40 @@ class ReaderViewModel(
         val conversionMode = conversionModeOverride ?: settings.value.chineseConversion
         val effectiveQuery = ChineseScriptConverter.convertText(trimmed, conversionMode)
         val ui = _uiState.value
-        val totalTargets = if (options.scope == BookSearchScope.CurrentChapter) 1 else ui.chapters.size
         val nextHistory = if (immediate) recordCurrentSearchHistory(trimmed) else history
         val priorityChapter = ui.currentChapterIndex
 
-        _searchState.value = BookSearchState(
-            query = query,
-            effectiveQuery = effectiveQuery,
-            options = options,
-            isSearching = true,
-            searchedChapters = 0,
-            totalChapters = totalTargets,
-            recentQueries = nextHistory
-        )
+        if (immediate) {
+            _searchState.value = BookSearchState(
+                query = query,
+                effectiveQuery = effectiveQuery,
+                options = options,
+                isSearching = true,
+                recentQueries = nextHistory
+            )
+        } else {
+            _searchState.update { current ->
+                current.copy(
+                    query = query,
+                    options = options,
+                    isSearching = true,
+                    recentQueries = nextHistory
+                )
+            }
+        }
 
         searchJob = viewModelScope.launch {
-            if (!immediate) delay(SEARCH_DEBOUNCE_MS)
+            if (!immediate) {
+                delay(SEARCH_DEBOUNCE_MS)
+                if (searchGeneration != gen) return@launch
+                _searchState.value = BookSearchState(
+                    query = query,
+                    effectiveQuery = effectiveQuery,
+                    options = options,
+                    isSearching = true,
+                    recentQueries = nextHistory
+                )
+            }
             val book = _uiState.value.book ?: return@launch
             val chapters = _uiState.value.chapters
             val ephemeral = isEphemeralActive
@@ -1431,8 +1492,6 @@ class ReaderViewModel(
                         _searchState.update { current ->
                             if (searchGeneration != gen) return@update current
                             current.copy(
-                                searchedChapters = batch.searchedChapters,
-                                totalChapters = batch.totalChapters,
                                 totalMatchCount = batch.totalMatchCount,
                                 chapterGroups = batch.groups,
                                 skippedUncachedChapters = batch.skippedUncachedChapters,
@@ -1445,8 +1504,6 @@ class ReaderViewModel(
                     if (searchGeneration != gen) return@update current
                     current.copy(
                         isSearching = false,
-                        searchedChapters = finalBatch.searchedChapters,
-                        totalChapters = finalBatch.totalChapters,
                         totalMatchCount = finalBatch.totalMatchCount,
                         chapterGroups = finalBatch.groups,
                         skippedUncachedChapters = finalBatch.skippedUncachedChapters,
@@ -1476,8 +1533,9 @@ class ReaderViewModel(
         searchJob = null
         searchStepJob?.cancel()
         searchStepJob = null
-        chapterSearchLoadJobs.values.forEach { it.cancel() }
-        chapterSearchLoadJobs.clear()
+        chapterSearchLoadJob?.cancel()
+        chapterSearchLoadJob = null
+        inFlightSearchChapters = emptySet()
     }
 
     private fun currentSearchBookKey(): String {

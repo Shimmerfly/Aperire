@@ -98,7 +98,7 @@ class ReaderSearchSheetUiTest {
             occurrenceIndexInBlock = 0,
             occurrenceIndexInChapter = 0
         )
-        var requestedChapter = -1
+        val requestedChapters = mutableListOf<Int>()
         var selectedMatch: BookSearchMatch? = null
         var prevClicks = 0
         var nextClicks = 0
@@ -107,8 +107,6 @@ class ReaderSearchSheetUiTest {
         val state = BookSearchState(
             query = "星光",
             effectiveQuery = "星光",
-            totalChapters = 10,
-            searchedChapters = 10,
             totalMatchCount = 3,
             chapterGroups = listOf(
                 ChapterSearchGroup(
@@ -141,7 +139,7 @@ class ReaderSearchSheetUiTest {
                     onSubmitQuery = {},
                     onClearQuery = {},
                     onUpdateOptions = {},
-                    onRequestChapterMatches = { requestedChapter = it },
+                    onRequestChapterMatches = { requestedChapters.addAll(it) },
                     onSelectMatch = { selectedMatch = it },
                     onRemoveHistoryQuery = {},
                     onClearHistory = {}
@@ -158,7 +156,7 @@ class ReaderSearchSheetUiTest {
         }
 
         composeRule.waitForIdle()
-        assertEquals(5, requestedChapter)
+        assertTrue(5 in requestedChapters)
         composeRule.onNodeWithText(context.getString(R.string.reader_search_reading_position_divider))
             .assertIsDisplayed()
 
@@ -213,5 +211,45 @@ class ReaderSearchSheetUiTest {
         composeRule.waitForIdle()
         assertEquals(listOf("老师"), observedQueries)
         assertEquals("老师", state.query)
+    }
+
+    @Test
+    fun rowIndexResolvesInsideSectionDividerActiveRowAndLookaheadChapters() {
+        val matches = listOf(
+            BookSearchMatch(2, "第二章", 1, 0.1f, "匹配一", 0, 2, 0, 0),
+            BookSearchMatch(2, "第二章", 5, 0.6f, "匹配二", 0, 2, 0, 1),
+            BookSearchMatch(2, "第二章", 8, 0.9f, "匹配三", 0, 2, 0, 2)
+        )
+        val groups = listOf(
+            ChapterSearchGroup(chapterIndex = 0, chapterTitle = "序章", matchCount = 1, globalStartIndex = 0, matches = null),
+            ChapterSearchGroup(chapterIndex = 2, chapterTitle = "第二章", matchCount = 3, globalStartIndex = 1, matches = matches),
+            ChapterSearchGroup(chapterIndex = 5, chapterTitle = "第五章", matchCount = 2, globalStartIndex = 4, matches = null)
+        )
+
+        val index = buildSearchResultRowIndex(
+            groups = groups,
+            currentChapterIndex = 2,
+            currentChapterProgress = 0.4f
+        )
+
+        // Row 0: Ch0 header, Row 1: Ch0 m0, Row 2: Ch2 header, Row 3: Ch2 m0 (0.1), Row 4: Divider,
+        // Row 5: Ch2 m1 (0.6), Row 6: Ch2 m2 (0.9), Row 7: Ch5 header, Row 8: Ch5 m0, Row 9: Ch5 m1
+        assertEquals(10, index.totalRows)
+        assertEquals(4, index.dividerRowIndex)
+        assertEquals(3, index.readingAnchorRowIndex)
+        assertEquals(5, index.resolveActiveMatchRowIndex(matches[1]))
+        assertEquals(6, index.resolveActiveMatchRowIndex(matches[2]))
+
+        val beforeDivider = index.resolveRow(3) as SearchResultRow.MatchSlot
+        assertEquals(0, beforeDivider.localIdx)
+        assertEquals(0, beforeDivider.indexInSegment)
+        assertEquals(1, beforeDivider.segmentSize)
+
+        val afterDivider = index.resolveRow(5) as SearchResultRow.MatchSlot
+        assertEquals(1, afterDivider.localIdx)
+        assertEquals(0, afterDivider.indexInSegment)
+        assertEquals(2, afterDivider.segmentSize)
+
+        assertEquals(listOf(5, 0), index.collectUnmaterializedChapters(firstVisibleRow = 2, lastVisibleRow = 6, lookaheadGroups = 1))
     }
 }

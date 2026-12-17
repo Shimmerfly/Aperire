@@ -123,4 +123,30 @@ class BookSearchSnippetExtractorTest {
         assertEquals(0, BookSearchNavigator.wrapStepGlobalIndex(289, 1, total))
         assertEquals(2, BookSearchNavigator.findNearestGroupIndex(groups, targetChapterIndex = 9))
     }
+
+    @Test
+    fun navigatorBuildScanOrderExpandsOutwardFromPriorityChapter() {
+        val outward = BookSearchNavigator.buildScanOrder(
+            chapterCount = 6,
+            scope = BookSearchScope.WholeBook,
+            priorityChapterIndex = 2
+        )
+        assertEquals(listOf(2, 3, 1, 4, 0, 5), outward.toList())
+
+        val currentOnly = BookSearchNavigator.buildScanOrder(
+            chapterCount = 6,
+            scope = BookSearchScope.CurrentChapter,
+            priorityChapterIndex = 4
+        )
+        assertEquals(listOf(4), currentOnly.toList())
+    }
+
+    @Test
+    fun highlightSpecUsesDebouncedEffectiveQueryOnly() {
+        val pendingDebounce = BookSearchState(query = "星辰", effectiveQuery = "", isSearching = true)
+        assertEquals(BookSearchHighlight(), pendingDebounce.toHighlightSpec())
+
+        val committed = pendingDebounce.copy(effectiveQuery = "星辰")
+        assertEquals("星辰", committed.toHighlightSpec().query)
+    }
 }

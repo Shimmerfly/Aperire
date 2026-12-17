@@ -419,30 +419,22 @@ fun ReaderWebCanvas(
     val canPullPrevBook = settings.pullToSwitchBook && state.prevBook != null
     val canPullNextBook = settings.pullToSwitchBook && state.nextBook != null
 
-    val searchState = state.searchState
-    val searchHighlightQuery = searchState.effectiveQuery.ifBlank { searchState.query.trim() }
-    val activeSearchMatch = searchState.activeMatch
-    LaunchedEffect(
-        controller,
-        searchHighlightQuery,
-        activeSearchMatch,
-        searchState.options.matchCase,
-        searchState.options.wholeWord,
-        searchState.locateRequestEpoch
-    ) {
+    val searchHighlight = state.searchHighlight
+    val activeSearchMatch = searchHighlight.activeMatch
+    LaunchedEffect(controller, searchHighlight) {
         val shouldLocateInCurrentChapter = activeSearchMatch != null &&
-            searchState.locateRequestEpoch > 0L &&
+            searchHighlight.locateRequestEpoch > 0L &&
             activeSearchMatch.chapterIndex == state.uiState.currentChapterIndex
         controller.setSearchHighlights(
-            query = searchHighlightQuery,
+            query = searchHighlight.query,
             activeChapterIndex = activeSearchMatch?.chapterIndex ?: -1,
             activeBlockIndex = activeSearchMatch?.blockIndex ?: -1,
             activeOccurrenceInBlock = activeSearchMatch?.occurrenceIndexInBlock ?: 0,
             activeOccurrenceInChapter = activeSearchMatch?.occurrenceIndexInChapter ?: -1,
-            matchCase = searchState.options.matchCase,
-            wholeWord = searchState.options.wholeWord,
+            matchCase = searchHighlight.matchCase,
+            wholeWord = searchHighlight.wholeWord,
             locateActive = shouldLocateInCurrentChapter,
-            locateRequestEpoch = searchState.locateRequestEpoch,
+            locateRequestEpoch = searchHighlight.locateRequestEpoch,
         )
     }
 

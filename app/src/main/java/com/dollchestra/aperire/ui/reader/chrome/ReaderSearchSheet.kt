@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,7 +45,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -63,7 +65,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,11 +85,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
-import com.dollchestra.aperire.domain.reader.BookSearchNavigator
 import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchScope
 import com.dollchestra.aperire.domain.reader.BookSearchState
@@ -102,10 +102,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -114,6 +112,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 // region 1. 对外入口（大视口弹窗与沉浸态迷你栏）
@@ -121,7 +120,23 @@ import kotlinx.coroutines.launch
 private object SearchSheetTokens {
     val HistoryChipShape = PillShape
     val OptionToggleShape = RoundedCornerShape(10.dp)
+    val SkeletonBarShape = RoundedCornerShape(4.dp)
+    val SingleSegmentShape = RoundedCornerShape(16.dp)
+    val TopSegmentShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+    val MiddleSegmentShape = RoundedCornerShape(4.dp)
+    val BottomSegmentShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+    val MatchRowMinHeight = 56.dp
     const val LOCATE_FAB_MIN_ITEMS = 12
+    const val CHAPTER_PREFETCH_LOOKAHEAD = 2
+    const val READING_PROGRESS_EPSILON = 0.005f
+    const val CONTENT_TYPE_DIVIDER = "search_reading_divider"
+    const val CONTENT_TYPE_HEADER = "search_section_header"
+    const val CONTENT_TYPE_MATCH = "search_match"
+    const val CONTENT_TYPE_IME_SPACER = "search_ime_spacer"
+}
+
+private class ProgrammaticScrollGuard {
+    var active: Boolean = false
 }
 
 @Composable
@@ -133,7 +148,7 @@ fun ReaderSearchSheet(
     onSubmitQuery: (String) -> Unit,
     onClearQuery: () -> Unit,
     onUpdateOptions: (BookSearchOptions) -> Unit,
-    onRequestChapterMatches: (Int) -> Unit,
+    onRequestChapterMatches: (List<Int>) -> Unit,
     onSelectMatch: (BookSearchMatch) -> Unit,
     onRemoveHistoryQuery: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -168,7 +183,6 @@ fun ReaderSearchSheet(
                 .fillMaxWidth()
                 .weight(1f)
                 .navigationBarsPadding()
-                .imePadding()
         )
     }
 }
@@ -182,7 +196,7 @@ fun ReaderSearchSheetContent(
     onSubmitQuery: (String) -> Unit,
     onClearQuery: () -> Unit,
     onUpdateOptions: (BookSearchOptions) -> Unit,
-    onRequestChapterMatches: (Int) -> Unit,
+    onRequestChapterMatches: (List<Int>) -> Unit,
     onSelectMatch: (BookSearchMatch) -> Unit,
     onRemoveHistoryQuery: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -206,25 +220,19 @@ fun ReaderSearchSheetContent(
         onQueryChange = onQueryChange
     )
 
-    val dividerPlacement = remember(
+    val rowIndex = remember(
         searchState.chapterGroups,
         currentChapterIndex,
         currentChapterProgress
     ) {
-        resolveReadingDividerPlacement(
+        buildSearchResultRowIndex(
             groups = searchState.chapterGroups,
             currentChapterIndex = currentChapterIndex,
             currentChapterProgress = currentChapterProgress
         )
     }
-    val dividerListIdx = remember(searchState.chapterGroups, dividerPlacement) {
-        resolveDividerListIndex(searchState.chapterGroups, dividerPlacement)
-    }
-    val readingAnchorListIdx = remember(dividerListIdx) {
-        if (dividerListIdx > 0) dividerListIdx - 1 else dividerListIdx
-    }
-    val activeMatchListIdx = remember(searchState.chapterGroups, searchState.activeMatch, dividerPlacement) {
-        resolveActiveMatchListIndex(searchState.chapterGroups, searchState.activeMatch, dividerPlacement)
+    val activeMatchRowIndex = remember(rowIndex, searchState.activeMatch) {
+        rowIndex.resolveActiveMatchRowIndex(searchState.activeMatch)
     }
     val searchSessionKey = Triple(searchState.effectiveQuery, searchState.options, currentChapterIndex)
     var userScrolledList by remember(searchSessionKey) { mutableStateOf(false) }
@@ -232,8 +240,8 @@ fun ReaderSearchSheetContent(
     SearchResultsAutoAnchorEffect(
         listState = listState,
         searchSessionKey = searchSessionKey,
-        readingAnchorListIdx = readingAnchorListIdx,
-        activeMatchListIdx = activeMatchListIdx,
+        readingAnchorRowIndex = rowIndex.readingAnchorRowIndex,
+        activeMatchRowIndex = activeMatchRowIndex,
         hasResults = searchState.hasResults,
         userScrolledList = userScrolledList,
         onUserScroll = { userScrolledList = true }
@@ -274,7 +282,12 @@ fun ReaderSearchSheetContent(
         )
 
         if (searchState.hasQuery && (!searchState.isSearching || searchState.hasResults)) {
-            SearchSummaryRow(searchState = searchState)
+            SearchSummaryRow(
+                totalMatchCount = searchState.totalMatchCount,
+                isSearching = searchState.isSearching,
+                cachedChapterCount = searchState.cachedChapterCount,
+                skippedUncachedChapters = searchState.skippedUncachedChapters
+            )
         }
 
         Box(
@@ -301,11 +314,12 @@ fun ReaderSearchSheetContent(
                         onClearHistory = {
                             haptics.click()
                             onClearHistory()
-                        }
+                        },
+                        modifier = Modifier.imePadding()
                     )
                 }
                 searchState.isSearching && !searchState.hasResults -> {
-                    SearchScanningSection()
+                    SearchScanningSection(modifier = Modifier.imePadding())
                 }
                 !searchState.isSearching && !searchState.hasResults -> {
                     SearchEmptyResultsSection(
@@ -313,15 +327,15 @@ fun ReaderSearchSheetContent(
                         onSearchWholeBook = {
                             haptics.click()
                             onUpdateOptions(searchState.options.copy(scope = BookSearchScope.WholeBook))
-                        }
+                        },
+                        modifier = Modifier.imePadding()
                     )
                 }
                 else -> {
                     SearchResultsList(
-                        searchState = searchState,
-                        dividerPlacement = dividerPlacement,
-                        dividerListIdx = dividerListIdx,
-                        readingAnchorListIdx = readingAnchorListIdx,
+                        rowIndex = rowIndex,
+                        totalMatchCount = searchState.totalMatchCount,
+                        activeMatch = searchState.activeMatch,
                         listState = listState,
                         onRequestChapterMatches = onRequestChapterMatches,
                         onSelectMatch = { match ->
@@ -391,8 +405,8 @@ private fun SearchQuerySyncEffects(
 private fun SearchResultsAutoAnchorEffect(
     listState: LazyListState,
     searchSessionKey: Triple<String, BookSearchOptions, Int>,
-    readingAnchorListIdx: Int,
-    activeMatchListIdx: Int,
+    readingAnchorRowIndex: Int,
+    activeMatchRowIndex: Int,
     hasResults: Boolean,
     userScrolledList: Boolean,
     onUserScroll: () -> Unit
@@ -400,11 +414,11 @@ private fun SearchResultsAutoAnchorEffect(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val latestOnUserScroll by rememberUpdatedState(onUserScroll)
-    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    val scrollGuard = remember { ProgrammaticScrollGuard() }
 
     LaunchedEffect(listState, searchSessionKey) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (scrolling && !isProgrammaticScroll) {
+            if (scrolling && !scrollGuard.active) {
                 latestOnUserScroll()
                 focusManager.clearFocus(force = true)
                 keyboardController?.hide()
@@ -414,18 +428,18 @@ private fun SearchResultsAutoAnchorEffect(
 
     LaunchedEffect(
         searchSessionKey,
-        readingAnchorListIdx,
-        activeMatchListIdx,
+        readingAnchorRowIndex,
+        activeMatchRowIndex,
         hasResults
     ) {
         if (userScrolledList || !hasResults) return@LaunchedEffect
-        val targetIdx = if (activeMatchListIdx >= 0) activeMatchListIdx else readingAnchorListIdx
+        val targetIdx = if (activeMatchRowIndex >= 0) activeMatchRowIndex else readingAnchorRowIndex
         if (targetIdx >= 0 && listState.firstVisibleItemIndex != targetIdx) {
-            isProgrammaticScroll = true
+            scrollGuard.active = true
             try {
                 listState.scrollToItem(targetIdx)
             } finally {
-                isProgrammaticScroll = false
+                scrollGuard.active = false
             }
         }
     }
@@ -598,7 +612,7 @@ fun ReaderSearchMiniBar(
 
 // endregion
 
-// region 2. 输入栏、范围开关与分布轨
+// region 2. 输入栏、范围开关与结果摘要
 
 @Composable
 private fun SearchInputBar(
@@ -800,7 +814,10 @@ private fun SearchOptionIconToggle(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchSummaryRow(
-    searchState: BookSearchState,
+    totalMatchCount: Int,
+    isSearching: Boolean,
+    cachedChapterCount: Int,
+    skippedUncachedChapters: Int,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -814,16 +831,16 @@ private fun SearchSummaryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (searchState.isSearching) {
+            if (isSearching) {
                 LoadingIndicator(modifier = Modifier.size(18.dp))
             }
             AperireTickerText(
                 text = pluralStringResource(
                     R.plurals.reader_search_results_count,
-                    searchState.totalMatchCount,
-                    searchState.totalMatchCount
+                    totalMatchCount,
+                    totalMatchCount
                 ),
-                numericAnchor = searchState.totalMatchCount.toDouble(),
+                numericAnchor = totalMatchCount.toDouble(),
                 motion = AperireTickerMotion.Snappy,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -832,8 +849,8 @@ private fun SearchSummaryRow(
             )
         }
 
-        if (searchState.skippedUncachedChapters > 0) {
-            val cachedTotal = searchState.cachedChapterCount + searchState.skippedUncachedChapters
+        if (skippedUncachedChapters > 0) {
+            val cachedTotal = cachedChapterCount + skippedUncachedChapters
             Surface(
                 shape = PillShape,
                 color = defaultSegmentedContainerColor()
@@ -841,7 +858,7 @@ private fun SearchSummaryRow(
                 Text(
                     text = stringResource(
                         R.string.reader_search_cached_progress,
-                        searchState.cachedChapterCount,
+                        cachedChapterCount,
                         cachedTotal
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -878,7 +895,7 @@ private fun SearchScanningSection(
 
 // endregion
 
-// region 3. 历史记录、空状态与按章分组列表
+// region 3. 历史记录、空状态与扁平化按章结果列表
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1057,28 +1074,49 @@ private fun SearchEmptyResultsSection(
 
 @Composable
 private fun SearchResultsList(
-    searchState: BookSearchState,
-    dividerPlacement: ReadingDividerPlacement?,
-    dividerListIdx: Int,
-    readingAnchorListIdx: Int,
+    rowIndex: SearchResultRowIndex,
+    totalMatchCount: Int,
+    activeMatch: BookSearchMatch?,
     listState: LazyListState,
-    onRequestChapterMatches: (Int) -> Unit,
+    onRequestChapterMatches: (List<Int>) -> Unit,
     onSelectMatch: (BookSearchMatch) -> Unit,
     onLocateAnchor: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val latestOnRequestChapterMatches by rememberUpdatedState(onRequestChapterMatches)
-    val totalCount = searchState.totalMatchCount
-    val showLocateFab by remember(totalCount, dividerListIdx, listState) {
+
+    LaunchedEffect(listState, rowIndex) {
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) {
+                emptyList()
+            } else {
+                rowIndex.collectUnmaterializedChapters(
+                    firstVisibleRow = visible.first().index,
+                    lastVisibleRow = visible.last().index,
+                    lookaheadGroups = SearchSheetTokens.CHAPTER_PREFETCH_LOOKAHEAD
+                )
+            }
+        }
+            .distinctUntilChanged()
+            .collect { needed ->
+                if (needed.isNotEmpty()) {
+                    latestOnRequestChapterMatches(needed)
+                }
+            }
+    }
+
+    val dividerRowIndex = rowIndex.dividerRowIndex
+    val showLocateFab by remember(totalMatchCount, dividerRowIndex, listState) {
         derivedStateOf {
-            if (totalCount < SearchSheetTokens.LOCATE_FAB_MIN_ITEMS || dividerListIdx < 0) {
+            if (totalMatchCount < SearchSheetTokens.LOCATE_FAB_MIN_ITEMS || dividerRowIndex < 0) {
                 return@derivedStateOf false
             }
             val visibleIndices = listState.layoutInfo.visibleItemsInfo
             if (visibleIndices.isEmpty()) return@derivedStateOf false
             val first = visibleIndices.first().index
             val last = visibleIndices.last().index
-            dividerListIdx !in first..last
+            dividerRowIndex !in first..last
         }
     }
 
@@ -1089,109 +1127,53 @@ private fun SearchResultsList(
             verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SegmentedItemGap),
             modifier = Modifier.fillMaxSize()
         ) {
-            searchState.chapterGroups.forEachIndexed { groupIdx, group ->
-                val dividerBeforeSection = dividerPlacement is ReadingDividerPlacement.BetweenSections &&
-                    dividerPlacement.beforeGroupIdx == groupIdx
-                if (dividerBeforeSection) {
-                    item(key = "reading_pos_divider", contentType = "search_reading_divider") {
+            items(
+                count = rowIndex.totalRows,
+                key = rowIndex::rowKey,
+                contentType = rowIndex::rowContentType
+            ) { idx ->
+                when (val row = rowIndex.resolveRow(idx)) {
+                    is SearchResultRow.ReadingDivider -> {
                         SearchReadingPositionDivider(
-                            modifier = if (groupIdx > 0) Modifier.padding(top = AperireListSpacing.BlockGap) else Modifier
+                            modifier = if (row.addTopGap) {
+                                Modifier.padding(top = AperireListSpacing.BlockGap)
+                            } else {
+                                Modifier
+                            }
                         )
                     }
-                }
-
-                item(
-                    key = "sec_${group.chapterIndex}",
-                    contentType = "search_section_header"
-                ) {
-                    SectionHeader(
-                        title = group.chapterTitle,
-                        modifier = if (groupIdx == 0 || dividerBeforeSection) {
-                            Modifier
+                    is SearchResultRow.SectionTitle -> {
+                        SectionHeader(
+                            title = row.title,
+                            modifier = if (row.addTopGap) {
+                                Modifier.padding(top = AperireListSpacing.BlockGap)
+                            } else {
+                                Modifier
+                            }
+                        )
+                    }
+                    is SearchResultRow.MatchSlot -> {
+                        val match = row.group.matches?.getOrNull(row.localIdx)
+                        if (match != null) {
+                            SearchMatchRow(
+                                match = match,
+                                isActive = activeMatch == match,
+                                indexInSegment = row.indexInSegment,
+                                segmentSize = row.segmentSize,
+                                onClick = { onSelectMatch(match) }
+                            )
                         } else {
-                            Modifier.padding(top = AperireListSpacing.BlockGap)
+                            SearchMatchSkeletonRow(
+                                indexInSegment = row.indexInSegment,
+                                segmentSize = row.segmentSize
+                            )
                         }
-                    )
-                }
-
-                val count = group.matchCount
-                val matches = group.matches
-                val splitIdx = (dividerPlacement as? ReadingDividerPlacement.InsideSection)
-                    ?.takeIf { it.groupIdx == groupIdx }
-                    ?.splitBeforeLocalIdx
-
-                if (splitIdx != null && splitIdx in 1 until count) {
-                    items(
-                        count = splitIdx,
-                        key = { localIdx -> "m_${group.chapterIndex}_$localIdx" },
-                        contentType = { if (matches != null) "search_match" else "search_placeholder" }
-                    ) { localIdx ->
-                        SearchMatchSlot(
-                            group = group,
-                            matches = matches,
-                            localIdx = localIdx,
-                            indexInSegment = localIdx,
-                            segmentSize = splitIdx,
-                            activeMatch = searchState.activeMatch,
-                            effectiveQuery = searchState.effectiveQuery,
-                            options = searchState.options,
-                            onRequestChapterMatches = latestOnRequestChapterMatches,
-                            onSelectMatch = onSelectMatch
-                        )
-                    }
-
-                    item(key = "reading_pos_divider", contentType = "search_reading_divider") {
-                        SearchReadingPositionDivider()
-                    }
-
-                    val afterCount = count - splitIdx
-                    items(
-                        count = afterCount,
-                        key = { offset -> "m_${group.chapterIndex}_${splitIdx + offset}" },
-                        contentType = { if (matches != null) "search_match" else "search_placeholder" }
-                    ) { offset ->
-                        val localIdx = splitIdx + offset
-                        SearchMatchSlot(
-                            group = group,
-                            matches = matches,
-                            localIdx = localIdx,
-                            indexInSegment = offset,
-                            segmentSize = afterCount,
-                            activeMatch = searchState.activeMatch,
-                            effectiveQuery = searchState.effectiveQuery,
-                            options = searchState.options,
-                            onRequestChapterMatches = latestOnRequestChapterMatches,
-                            onSelectMatch = onSelectMatch
-                        )
-                    }
-                } else {
-                    items(
-                        count = count,
-                        key = { localIdx -> "m_${group.chapterIndex}_$localIdx" },
-                        contentType = { if (matches != null) "search_match" else "search_placeholder" }
-                    ) { localIdx ->
-                        SearchMatchSlot(
-                            group = group,
-                            matches = matches,
-                            localIdx = localIdx,
-                            indexInSegment = localIdx,
-                            segmentSize = count,
-                            activeMatch = searchState.activeMatch,
-                            effectiveQuery = searchState.effectiveQuery,
-                            options = searchState.options,
-                            onRequestChapterMatches = latestOnRequestChapterMatches,
-                            onSelectMatch = onSelectMatch
-                        )
                     }
                 }
             }
 
-            if (dividerPlacement is ReadingDividerPlacement.BetweenSections &&
-                dividerPlacement.beforeGroupIdx >= searchState.chapterGroups.size
-            ) {
-                item(key = "reading_pos_divider", contentType = "search_reading_divider") {
-                    SearchReadingPositionDivider(modifier = Modifier.padding(top = AperireListSpacing.BlockGap))
-                }
+            item(key = "search_ime_spacer", contentType = SearchSheetTokens.CONTENT_TYPE_IME_SPACER) {
+                Spacer(modifier = Modifier.imePadding())
             }
         }
 
@@ -1200,45 +1182,12 @@ private fun SearchResultsList(
             icon = AperireIcons.MyLocation,
             contentDescription = stringResource(R.string.reader_search_locate_current),
             onClick = {
-                if (readingAnchorListIdx >= 0) onLocateAnchor(readingAnchorListIdx)
+                if (rowIndex.readingAnchorRowIndex >= 0) onLocateAnchor(rowIndex.readingAnchorRowIndex)
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .imePadding()
                 .padding(bottom = 10.dp),
-        )
-    }
-}
-
-@Composable
-private fun SearchMatchSlot(
-    group: ChapterSearchGroup,
-    matches: List<BookSearchMatch>?,
-    localIdx: Int,
-    indexInSegment: Int,
-    segmentSize: Int,
-    activeMatch: BookSearchMatch?,
-    effectiveQuery: String,
-    options: BookSearchOptions,
-    onRequestChapterMatches: (Int) -> Unit,
-    onSelectMatch: (BookSearchMatch) -> Unit
-) {
-    val latestOnRequestChapterMatches by rememberUpdatedState(onRequestChapterMatches)
-    val match = matches?.getOrNull(localIdx)
-    if (match != null) {
-        SearchMatchItem(
-            match = match,
-            isActive = activeMatch == match,
-            indexInGroup = indexInSegment,
-            groupSize = segmentSize,
-            onClick = { onSelectMatch(match) }
-        )
-    } else {
-        LaunchedEffect(group.chapterIndex, effectiveQuery, options) {
-            latestOnRequestChapterMatches(group.chapterIndex)
-        }
-        SearchMatchPlaceholderItem(
-            indexInGroup = indexInSegment,
-            groupSize = segmentSize
         )
     }
 }
@@ -1273,52 +1222,66 @@ private fun SearchReadingPositionDivider(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SearchMatchPlaceholderItem(
-    indexInGroup: Int,
-    groupSize: Int,
+private fun SearchMatchSkeletonRow(
+    indexInSegment: Int,
+    segmentSize: Int,
     modifier: Modifier = Modifier
 ) {
-    val baseShapes = ListItemDefaults.expressiveSegmentedShapes(
-        index = indexInGroup,
-        count = groupSize
-    )
-    ExpressiveSegmentedListItem(
-        onClick = null,
-        shapes = baseShapes,
-        modifier = modifier,
-        content = {
+    val shape = resolveSegmentShape(indexInSegment, segmentSize)
+    val barColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(defaultSegmentedContainerColor())
+            .heightIn(min = SearchSheetTokens.MatchRowMinHeight)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
             Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.height(22.dp)
-            ) {
-                LoadingIndicator(modifier = Modifier.size(16.dp))
-            }
+                modifier = Modifier
+                    .fillMaxWidth(0.86f)
+                    .height(12.dp)
+                    .background(barColor, SearchSheetTokens.SkeletonBarShape)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.52f)
+                    .height(12.dp)
+                    .background(barColor, SearchSheetTokens.SkeletonBarShape)
+            )
         }
-    )
+    }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SearchMatchItem(
+private fun SearchMatchRow(
     match: BookSearchMatch,
     isActive: Boolean,
-    indexInGroup: Int,
-    groupSize: Int,
+    indexInSegment: Int,
+    segmentSize: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val highlightBg = if (isActive) {
-        MaterialTheme.colorScheme.primary
+    val colorScheme = MaterialTheme.colorScheme
+    val containerColor = if (isActive) {
+        colorScheme.secondaryContainer
     } else {
-        MaterialTheme.colorScheme.primaryContainer
+        defaultSegmentedContainerColor()
     }
-    val highlightFg = if (isActive) {
-        MaterialTheme.colorScheme.onPrimary
+    val textColor = if (isActive) {
+        colorScheme.onSecondaryContainer
     } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        colorScheme.onSurface
     }
+    val highlightBg = if (isActive) colorScheme.primary else colorScheme.primaryContainer
+    val highlightFg = if (isActive) colorScheme.onPrimary else colorScheme.onPrimaryContainer
     val annotatedSnippet = remember(
         match.snippet,
         match.matchStartInSnippet,
@@ -1346,128 +1309,309 @@ private fun SearchMatchItem(
         }
     }
     val chapterProgressPercent = (match.chapterProgress * 100f).roundToInt().coerceIn(0, 100)
-    val baseShapes = ListItemDefaults.expressiveSegmentedShapes(
-        index = indexInGroup,
-        count = groupSize
-    )
-    val itemShapes = remember(baseShapes) {
-        baseShapes.copy(selectedShape = baseShapes.shape)
-    }
+    val shape = resolveSegmentShape(indexInSegment, segmentSize)
 
-    ExpressiveSegmentedListItem(
-        onClick = onClick,
-        selected = isActive,
-        shapes = itemShapes,
-        modifier = modifier,
-        trailingContent = {
-            Text(
-                text = "$chapterProgressPercent%",
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = if (isActive) {
-                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-        },
-        content = {
-            Text(
-                text = annotatedSnippet,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(containerColor)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (isActive) Modifier.semantics { selected = true } else Modifier)
+            .heightIn(min = SearchSheetTokens.MatchRowMinHeight)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = annotatedSnippet,
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "$chapterProgressPercent%",
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = if (isActive) {
+                colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+            } else {
+                colorScheme.onSurfaceVariant
+            }
+        )
+    }
 }
 
-private sealed interface ReadingDividerPlacement {
+private fun resolveSegmentShape(index: Int, count: Int): RoundedCornerShape = when {
+    count <= 1 -> SearchSheetTokens.SingleSegmentShape
+    index <= 0 -> SearchSheetTokens.TopSegmentShape
+    index >= count - 1 -> SearchSheetTokens.BottomSegmentShape
+    else -> SearchSheetTokens.MiddleSegmentShape
+}
+
+// endregion
+
+// region 4. 扁平化行索引与二分定位（O(1) LazyColumn DSL + O(log G) 寻址）
+
+internal sealed interface SearchResultRow {
+    data class ReadingDivider(val addTopGap: Boolean) : SearchResultRow
+    data class SectionTitle(val chapterIndex: Int, val title: String, val addTopGap: Boolean) : SearchResultRow
+    data class MatchSlot(
+        val group: ChapterSearchGroup,
+        val localIdx: Int,
+        val indexInSegment: Int,
+        val segmentSize: Int
+    ) : SearchResultRow
+}
+
+internal sealed interface ReadingDividerPlacement {
     data class BetweenSections(val beforeGroupIdx: Int) : ReadingDividerPlacement
     data class InsideSection(val groupIdx: Int, val splitBeforeLocalIdx: Int) : ReadingDividerPlacement
+}
+
+@Immutable
+internal class SearchResultRowIndex(
+    private val groups: List<ChapterSearchGroup>,
+    private val groupHeaderRows: IntArray,
+    private val dividerPlacement: ReadingDividerPlacement?,
+    val dividerRowIndex: Int,
+    val totalRows: Int
+) {
+    val readingAnchorRowIndex: Int = if (dividerRowIndex > 0) dividerRowIndex - 1 else dividerRowIndex
+
+    fun rowKey(rowIndex: Int): Any {
+        if (rowIndex == dividerRowIndex) return "reading_pos_divider"
+        val groupIdx = findGroupIndexForRow(rowIndex)
+        val group = groups[groupIdx]
+        val headerRow = groupHeaderRows[groupIdx]
+        if (rowIndex == headerRow) return "sec_${group.chapterIndex}"
+        val localIdx = resolveLocalMatchIndex(groupIdx, rowIndex, headerRow)
+        return "m_${group.chapterIndex}_$localIdx"
+    }
+
+    fun rowContentType(rowIndex: Int): String {
+        if (rowIndex == dividerRowIndex) return SearchSheetTokens.CONTENT_TYPE_DIVIDER
+        val groupIdx = findGroupIndexForRow(rowIndex)
+        return if (rowIndex == groupHeaderRows[groupIdx]) {
+            SearchSheetTokens.CONTENT_TYPE_HEADER
+        } else {
+            SearchSheetTokens.CONTENT_TYPE_MATCH
+        }
+    }
+
+    fun resolveRow(rowIndex: Int): SearchResultRow {
+        if (rowIndex == dividerRowIndex) {
+            val addTopGap = dividerPlacement is ReadingDividerPlacement.BetweenSections &&
+                dividerPlacement.beforeGroupIdx > 0
+            return SearchResultRow.ReadingDivider(addTopGap = addTopGap)
+        }
+        val groupIdx = findGroupIndexForRow(rowIndex)
+        val group = groups[groupIdx]
+        val headerRow = groupHeaderRows[groupIdx]
+        if (rowIndex == headerRow) {
+            val dividerImmediatelyBefore = dividerPlacement is ReadingDividerPlacement.BetweenSections &&
+                dividerPlacement.beforeGroupIdx == groupIdx
+            return SearchResultRow.SectionTitle(
+                chapterIndex = group.chapterIndex,
+                title = group.chapterTitle,
+                addTopGap = groupIdx > 0 && !dividerImmediatelyBefore
+            )
+        }
+        val localIdx = resolveLocalMatchIndex(groupIdx, rowIndex, headerRow)
+        val splitIdx = (dividerPlacement as? ReadingDividerPlacement.InsideSection)
+            ?.takeIf { it.groupIdx == groupIdx }
+            ?.splitBeforeLocalIdx
+        val indexInSegment: Int
+        val segmentSize: Int
+        if (splitIdx != null && splitIdx in 1 until group.matchCount) {
+            if (localIdx < splitIdx) {
+                indexInSegment = localIdx
+                segmentSize = splitIdx
+            } else {
+                indexInSegment = localIdx - splitIdx
+                segmentSize = group.matchCount - splitIdx
+            }
+        } else {
+            indexInSegment = localIdx
+            segmentSize = group.matchCount
+        }
+        return SearchResultRow.MatchSlot(
+            group = group,
+            localIdx = localIdx,
+            indexInSegment = indexInSegment,
+            segmentSize = segmentSize
+        )
+    }
+
+    fun resolveActiveMatchRowIndex(activeMatch: BookSearchMatch?): Int {
+        if (activeMatch == null || groups.isEmpty()) return -1
+        val groupIdx = binarySearchGroupByChapter(activeMatch.chapterIndex)
+        if (groupIdx < 0) return -1
+        val group = groups[groupIdx]
+        val localIdx = activeMatch.occurrenceIndexInChapter.coerceIn(0, (group.matchCount - 1).coerceAtLeast(0))
+        val extraDivider = if (dividerPlacement is ReadingDividerPlacement.InsideSection &&
+            dividerPlacement.groupIdx == groupIdx &&
+            localIdx >= dividerPlacement.splitBeforeLocalIdx
+        ) {
+            1
+        } else {
+            0
+        }
+        return groupHeaderRows[groupIdx] + 1 + localIdx + extraDivider
+    }
+
+    fun collectUnmaterializedChapters(
+        firstVisibleRow: Int,
+        lastVisibleRow: Int,
+        lookaheadGroups: Int
+    ): List<Int> {
+        if (groups.isEmpty() || totalRows <= 0) return emptyList()
+        val clampedFirst = firstVisibleRow.coerceIn(0, totalRows - 1)
+        val clampedLast = lastVisibleRow.coerceIn(clampedFirst, totalRows - 1)
+        val firstGroup = findNearestGroupForRow(clampedFirst)
+        val lastGroup = findNearestGroupForRow(clampedLast)
+        val result = ArrayList<Int>((lastGroup - firstGroup + 1) + lookaheadGroups * 2)
+        for (i in firstGroup..lastGroup) {
+            val group = groups[i]
+            if (group.matches == null) result.add(group.chapterIndex)
+        }
+        for (offset in 1..lookaheadGroups) {
+            val afterIdx = lastGroup + offset
+            if (afterIdx < groups.size && groups[afterIdx].matches == null) {
+                result.add(groups[afterIdx].chapterIndex)
+            }
+            val beforeIdx = firstGroup - offset
+            if (beforeIdx >= 0 && groups[beforeIdx].matches == null) {
+                result.add(groups[beforeIdx].chapterIndex)
+            }
+        }
+        return result
+    }
+
+    private fun resolveLocalMatchIndex(groupIdx: Int, rowIndex: Int, headerRow: Int): Int {
+        val rawOffset = rowIndex - headerRow - 1
+        val splitIdx = (dividerPlacement as? ReadingDividerPlacement.InsideSection)
+            ?.takeIf { it.groupIdx == groupIdx }
+            ?.splitBeforeLocalIdx
+        return if (splitIdx != null && rawOffset > splitIdx) rawOffset - 1 else rawOffset
+    }
+
+    private fun findGroupIndexForRow(rowIndex: Int): Int {
+        var low = 0
+        var high = groupHeaderRows.lastIndex
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val headerRow = groupHeaderRows[mid]
+            if (headerRow <= rowIndex) {
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return (low - 1).coerceAtLeast(0)
+    }
+
+    private fun findNearestGroupForRow(rowIndex: Int): Int {
+        if (rowIndex == dividerRowIndex) {
+            return when (dividerPlacement) {
+                is ReadingDividerPlacement.BetweenSections ->
+                    dividerPlacement.beforeGroupIdx.coerceIn(0, groups.lastIndex)
+                is ReadingDividerPlacement.InsideSection ->
+                    dividerPlacement.groupIdx.coerceIn(0, groups.lastIndex)
+                null -> 0
+            }
+        }
+        return findGroupIndexForRow(rowIndex)
+    }
+
+    private fun binarySearchGroupByChapter(chapterIndex: Int): Int {
+        var low = 0
+        var high = groups.lastIndex
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val current = groups[mid].chapterIndex
+            when {
+                current < chapterIndex -> low = mid + 1
+                current > chapterIndex -> high = mid - 1
+                else -> return mid
+            }
+        }
+        return -1
+    }
+}
+
+internal fun buildSearchResultRowIndex(
+    groups: List<ChapterSearchGroup>,
+    currentChapterIndex: Int,
+    currentChapterProgress: Float
+): SearchResultRowIndex {
+    if (groups.isEmpty()) {
+        return SearchResultRowIndex(
+            groups = emptyList(),
+            groupHeaderRows = IntArray(0),
+            dividerPlacement = null,
+            dividerRowIndex = -1,
+            totalRows = 0
+        )
+    }
+    val placement = resolveReadingDividerPlacement(groups, currentChapterIndex, currentChapterProgress)
+    val groupHeaderRows = IntArray(groups.size)
+    var cursor = 0
+    var dividerRow = -1
+
+    for (groupIdx in groups.indices) {
+        if (placement is ReadingDividerPlacement.BetweenSections && placement.beforeGroupIdx == groupIdx) {
+            dividerRow = cursor++
+        }
+        groupHeaderRows[groupIdx] = cursor
+        cursor += 1 + groups[groupIdx].matchCount
+        if (placement is ReadingDividerPlacement.InsideSection && placement.groupIdx == groupIdx) {
+            dividerRow = groupHeaderRows[groupIdx] + 1 + placement.splitBeforeLocalIdx
+            cursor += 1
+        }
+    }
+    if (placement is ReadingDividerPlacement.BetweenSections && placement.beforeGroupIdx >= groups.size) {
+        dividerRow = cursor++
+    }
+    return SearchResultRowIndex(
+        groups = groups,
+        groupHeaderRows = groupHeaderRows,
+        dividerPlacement = placement,
+        dividerRowIndex = dividerRow,
+        totalRows = cursor
+    )
 }
 
 private fun resolveReadingDividerPlacement(
     groups: List<ChapterSearchGroup>,
     currentChapterIndex: Int,
     currentChapterProgress: Float
-): ReadingDividerPlacement? {
-    if (groups.isEmpty()) return null
-    val exactGroupIdx = groups.indexOfFirst { it.chapterIndex == currentChapterIndex }
-    if (exactGroupIdx >= 0) {
-        val group = groups[exactGroupIdx]
-        val matches = group.matches
-        if (matches.isNullOrEmpty()) {
-            return ReadingDividerPlacement.BetweenSections(exactGroupIdx)
-        }
-        val firstAfterIdx = matches.indexOfFirst { it.chapterProgress > currentChapterProgress + 0.005f }
-        return when {
-            firstAfterIdx < 0 -> ReadingDividerPlacement.BetweenSections(exactGroupIdx + 1)
-            firstAfterIdx == 0 -> ReadingDividerPlacement.BetweenSections(exactGroupIdx)
-            else -> ReadingDividerPlacement.InsideSection(exactGroupIdx, firstAfterIdx)
-        }
-    }
-    val firstChapterAfter = groups.indexOfFirst { it.chapterIndex > currentChapterIndex }
-    return if (firstChapterAfter >= 0) {
-        ReadingDividerPlacement.BetweenSections(firstChapterAfter)
-    } else {
-        ReadingDividerPlacement.BetweenSections(groups.size)
-    }
-}
-
-private fun resolveDividerListIndex(
-    groups: List<ChapterSearchGroup>,
-    placement: ReadingDividerPlacement?
-): Int = when (placement) {
-    null -> -1
-    is ReadingDividerPlacement.BetweenSections -> {
-        var cursor = 0
-        val limit = placement.beforeGroupIdx.coerceIn(0, groups.size)
-        for (i in 0 until limit) {
-            cursor += 1 + groups[i].matchCount
-        }
-        cursor
-    }
-    is ReadingDividerPlacement.InsideSection -> {
-        var cursor = 0
-        for (i in 0 until placement.groupIdx.coerceIn(0, groups.size)) {
-            cursor += 1 + groups[i].matchCount
-        }
-        cursor + 1 + placement.splitBeforeLocalIdx
-    }
-}
-
-private fun resolveActiveMatchListIndex(
-    groups: List<ChapterSearchGroup>,
-    activeMatch: BookSearchMatch?,
-    dividerPlacement: ReadingDividerPlacement?
-): Int {
-    if (activeMatch == null) return -1
-    var cursor = 0
-    for (groupIdx in groups.indices) {
-        if (dividerPlacement is ReadingDividerPlacement.BetweenSections &&
-            dividerPlacement.beforeGroupIdx == groupIdx
-        ) {
-            cursor += 1
-        }
-        val group = groups[groupIdx]
-        if (group.chapterIndex == activeMatch.chapterIndex) {
-            val localIdx = activeMatch.occurrenceIndexInChapter.coerceIn(0, (group.matchCount - 1).coerceAtLeast(0))
-            val extraDivider = if (dividerPlacement is ReadingDividerPlacement.InsideSection &&
-                dividerPlacement.groupIdx == groupIdx &&
-                localIdx >= dividerPlacement.splitBeforeLocalIdx
-            ) {
-                1
-            } else {
-                0
+): ReadingDividerPlacement {
+    var low = 0
+    var high = groups.lastIndex
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        val midChapter = groups[mid].chapterIndex
+        when {
+            midChapter < currentChapterIndex -> low = mid + 1
+            midChapter > currentChapterIndex -> high = mid - 1
+            else -> {
+                val matches = groups[mid].matches
+                if (matches.isNullOrEmpty()) {
+                    return ReadingDividerPlacement.BetweenSections(mid)
+                }
+                val threshold = currentChapterProgress + SearchSheetTokens.READING_PROGRESS_EPSILON
+                val firstAfterIdx = matches.indexOfFirst { it.chapterProgress > threshold }
+                return when {
+                    firstAfterIdx < 0 -> ReadingDividerPlacement.BetweenSections(mid + 1)
+                    firstAfterIdx == 0 -> ReadingDividerPlacement.BetweenSections(mid)
+                    else -> ReadingDividerPlacement.InsideSection(mid, firstAfterIdx)
+                }
             }
-            return cursor + 1 + localIdx + extraDivider
-        }
-        cursor += 1 + group.matchCount
-        if (dividerPlacement is ReadingDividerPlacement.InsideSection && dividerPlacement.groupIdx == groupIdx) {
-            cursor += 1
         }
     }
-    return -1
+    return ReadingDividerPlacement.BetweenSections(low)
 }
 
 // endregion
