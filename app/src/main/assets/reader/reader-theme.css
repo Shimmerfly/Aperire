@@ -8,7 +8,8 @@
  *                           dark-mode image protection, search/TTS highlights, cover overlays.
  *   3. Book Stylesheets   - <link data-mr-chapter-css> and <style id="mr-chapter-style">
  *                           (inserted after theme.css in <head>).
- *   4. User Overrides     - body.override-* & body.filter-* (!important rules in theme.css)
+ *   4. Adaptive Colors    - <style id="mr-adaptive-colors"> (contrast-preserving overrides).
+ *   5. User Overrides     - body.override-* & body.filter-* (!important rules in theme.css)
  *                           plus <style id="mr-custom-css"> (last in <head>).
  */
 
@@ -1047,13 +1048,14 @@ body.strip-leading-spaces .mr-leading-space {
 }
 
 /* BookCssStyleFilter: 6 independent switches */
-body.filter-colors :is(p, div, span, h1, h2, h3, h4, h5, h6, li, a, blockquote) {
-    color: inherit !important;
+body.filter-colors section.mr-chapter:not(.mr-fixed-layout),
+body.filter-colors section.mr-chapter:not(.mr-fixed-layout) :not(svg, svg *, img, canvas, video, hr) {
+    color: var(--reader-fg) !important;
     background-color: transparent !important;
 }
 
 body.filter-colors hr {
-    color: inherit !important;
+    color: var(--reader-fg) !important;
     border-color: currentColor !important;
 }
 

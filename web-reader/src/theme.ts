@@ -7,6 +7,7 @@ import type {
 import { THEME_MANAGED_CLASSES } from './types';
 import { readerStore, resolvePagedColumnCount } from './store';
 import { getViewportWidth, getViewportHeight } from './utils';
+import { refreshAdaptiveColors } from './adaptive-color';
 
 export function applyPaletteToDom(palette: PaletteState): void {
     if (typeof document === 'undefined' || !document.documentElement) return;
@@ -30,6 +31,8 @@ export function applyPaletteToDom(palette: PaletteState): void {
             document.body.style.setProperty('color', palette.fgHex, 'important');
         }
     }
+
+    refreshAdaptiveColors(palette);
 }
 
 export function applyTypographyToDom(typography: TypographyState): void {
@@ -160,11 +163,16 @@ export function setStyleClasses(classes: string[]): void {
     if (typeof document === 'undefined' || !document.body || !Array.isArray(classes)) return;
     const body = document.body;
     if (!body.classList) return;
+    const prevFilterColors = body.classList.contains?.('filter-colors') ?? false;
     for (const cls of THEME_MANAGED_CLASSES) {
         body.classList.remove?.(cls);
     }
     for (let i = 0; i < classes.length; i++) {
         if (classes[i]) body.classList.add?.(classes[i]);
+    }
+    const nextFilterColors = body.classList.contains?.('filter-colors') ?? false;
+    if (prevFilterColors !== nextFilterColors) {
+        refreshAdaptiveColors();
     }
 }
 

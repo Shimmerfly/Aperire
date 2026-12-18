@@ -8,6 +8,7 @@ import { annotateSectionIfEnabled } from './blank-lines';
 import { Bridge } from '../bridge';
 import { readerStore, getMetadata, isPaged, isVerticalWriting, isRtlProgression, getScrollStepFraction, isScrollGuideLineEnabled, usesNativePageTurnAnimation } from '../store';
 import { subscribeViewportResize, upsertHeadStyle } from '../theme';
+import { clearAdaptiveColors, refreshAdaptiveColors } from '../adaptive-color';
 import {
     ensureImagesLoaded,
     findAnchorElement,
@@ -383,6 +384,11 @@ export class StageManager {
         });
     };
 
+    private onChapterCssLoaded = (): void => {
+        refreshAdaptiveColors(readerStore.getState().palette, this.activeSection);
+        this.onExternalAssetSettled();
+    };
+
     private onExternalAssetSettled = (): void => {
         if (!this.isStageSettled() || this.reanchorPending) return;
         this.onResizeDebounced();
@@ -626,7 +632,7 @@ export class StageManager {
                 link.setAttribute('rel', 'stylesheet');
                 link.setAttribute('href', href);
                 link.setAttribute('data-mr-chapter-css', 'true');
-                link.addEventListener?.('load', this.onExternalAssetSettled, { once: true });
+                link.addEventListener?.('load', this.onChapterCssLoaded, { once: true });
                 if (chapterStyleEl && chapterStyleEl.parentNode === document.head && typeof document.head.insertBefore === 'function') {
                     document.head.insertBefore(link, chapterStyleEl);
                 } else {
@@ -649,6 +655,7 @@ export class StageManager {
             document.head.querySelectorAll<HTMLLinkElement>('link[data-mr-chapter-css="true"]').forEach((link) => link.remove());
         }
         upsertHeadStyle('mr-chapter-style', '');
+        clearAdaptiveColors(null);
     }
 
     private mountChapterBundle(
@@ -682,6 +689,7 @@ export class StageManager {
 
         this.activeSection = newSection;
         this.observeActiveSectionResize(newSection);
+        refreshAdaptiveColors(readerStore.getState().palette, newSection);
         return { section: newSection, bodyClasses: bundle.bodyClasses };
     }
 

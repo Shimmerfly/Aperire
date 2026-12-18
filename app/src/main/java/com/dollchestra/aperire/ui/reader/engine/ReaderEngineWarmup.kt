@@ -223,6 +223,7 @@ object ReaderAssetCache {
         <style id="mr-custom-fonts"></style>
         <link rel="stylesheet" type="text/css" href="/${READER_INTERNAL_PREFIX}v$version/theme.css"/>
         <style id="mr-chapter-style"></style>
+        <style id="mr-adaptive-colors"></style>
         <style id="mr-custom-css"></style>
         <script src="/${READER_INTERNAL_PREFIX}v$version/bridge.js" defer></script>
         </head>

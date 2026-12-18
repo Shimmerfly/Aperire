@@ -180,7 +180,7 @@ class TestIndexHarness {
                 return true;
             }
             if (selector.includes('style:not')) {
-                return el.tagName === 'STYLE' && !['mr-initial-theme', 'mr-chapter-style', 'mr-custom-fonts', 'mr-custom-css'].includes(el.id);
+                return el.tagName === 'STYLE' && !['mr-initial-theme', 'mr-chapter-style', 'mr-adaptive-colors', 'mr-custom-fonts', 'mr-custom-css'].includes(el.id);
             }
             return false;
         };
