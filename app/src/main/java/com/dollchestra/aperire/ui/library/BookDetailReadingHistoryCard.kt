@@ -40,12 +40,12 @@ import com.dollchestra.aperire.domain.library.BookReadingSessionSummary
 import com.dollchestra.aperire.domain.library.HALF_HOUR_SLOTS_PER_DAY
 import com.dollchestra.aperire.domain.library.resolveTimeOfDay
 import com.dollchestra.aperire.ui.components.formatReadingDuration
-import com.dollchestra.aperire.ui.history.timeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.timeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import java.time.Instant

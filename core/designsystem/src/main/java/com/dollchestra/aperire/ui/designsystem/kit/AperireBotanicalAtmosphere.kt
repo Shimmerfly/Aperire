@@ -1,4 +1,4 @@
-package com.dollchestra.aperire.ui.history
+package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -29,7 +28,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentColors
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
-import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -38,43 +36,38 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 private const val TWO_PI = (PI * 2.0).toFloat()
-internal const val RAD_TO_DEG = (180.0 / PI).toFloat()
+private const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
 private const val WINDOW_LIGHT_ANGLE_DEG = 28f
-private const val BACKDROP_WRAP_PADDING_DP = 240f
+private val WINDOW_LIGHT_NORMAL_X = cos(WINDOW_LIGHT_ANGLE_DEG / RAD_TO_DEG)
+private val WINDOW_LIGHT_NORMAL_Y = sin(WINDOW_LIGHT_ANGLE_DEG / RAD_TO_DEG)
+private const val BACKDROP_WRAP_PADDING_DP = 320f
 private const val PETAL_WRAP_PADDING_DP = 96f
 private const val PETAL_TOP_MARGIN_DP = 48f
-private const val PETAL_HORIZONTAL_MARGIN_DP = 32f
+private const val PETAL_HORIZONTAL_MARGIN_DP = 40f
+private const val MACRO_WRAP_WIDTH_MULTIPLIER = 1.85f
+private const val MACRO_WRAP_HEIGHT_MULTIPLIER = 1.45f
+private const val MACRO_HORIZONTAL_MARGIN_DP = 64f
+private const val MACRO_TOP_MARGIN_DP = 64f
 private const val EPSILON_TUMBLE_SCALE_Y = 0.015f
 private const val SAFE_ZONE_CENTER_ALPHA = 0.38f
+private const val SAFE_ZONE_2D_CENTER_ALPHA = 0.34f
+private const val ETCHING_2D_CENTER_ALPHA = 0.54f
 private const val SAFE_ZONE_INNER_RADIUS = 0.16f
 private const val SAFE_ZONE_OUTER_RADIUS = 0.80f
+private const val WIND_DECAY_RATE = 4.2f
+private const val WIND_IMPULSE_GAIN = 0.015f
+private const val MAX_WIND_COMPONENT = 2.0f
+private const val MAX_WIND_SPEED = 2.0f
+private const val WIND_DISCONTINUITY_DT_SEC = 0.35f
+private const val BACKDROP_ZOOM_DEPTH_RATIO = 0.16f
+private const val FOREGROUND_ZOOM_DEPTH_RATIO = 0.28f
+private const val FOREGROUND_VEIL_2D_PARALLAX_SCALE = 1.45f
+private const val PETAL_2D_PARALLAX_SCALE = 0.56f
+private const val MACRO_2D_PARALLAX_SCALE = 0.90f
+private val ROAM_ETCHING_X_RATIOS = floatArrayOf(0.16f, 0.52f, 0.86f)
 
-// region 1. 公共入口、共享氛围时钟与时段主题映射
-
-/**
- * 历史页共享氛围秒表，供底层书窗光影、版画线稿与前景飘叶同步读取。
- * 仅在活跃态推进帧回调，切后台或非栈顶时原地定格且零重组开销。
- */
-@Composable
-fun rememberHistoryAtmosphereClock(isAmbientActive: Boolean): State<Float> =
-    rememberThrottledAmbientClock(enabled = isAmbientActive)
-
-@Composable
-fun HistoryBotanicalBackdrop(
-    ambientSeconds: () -> Float,
-    scrollParallaxPx: () -> Float,
-    modifier: Modifier = Modifier,
-    timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
-) {
-    BotanicalAtmosphereBackdrop(
-        ambientSeconds = ambientSeconds,
-        parallaxOffsetPx = { Offset(0f, scrollParallaxPx()) },
-        modifier = modifier,
-        timeOfDay = timeOfDay,
-        enableHorizontalParallax = false,
-    )
-}
+// region 1. 公共入口与时段主题映射
 
 @Composable
 fun BotanicalAtmosphereBackdrop(
@@ -84,9 +77,10 @@ fun BotanicalAtmosphereBackdrop(
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
     enableHorizontalParallax: Boolean = true,
     intensityScale: Float = 1f,
+    zoomScale: () -> Float = { 1f },
 ) {
     val palette = rememberHerbariumPalette(timeOfDay)
-    val turbulenceTracker = remember { ScrollTurbulenceTracker() }
+    val windTracker = remember { AtmosphereWindTracker() }
 
     Spacer(
         modifier = modifier
@@ -106,48 +100,68 @@ fun BotanicalAtmosphereBackdrop(
                 onDrawBehind {
                     val ambientSec = ambientSeconds()
                     val parallaxOffset = parallaxOffsetPx()
-                    val turbulence = turbulenceTracker.sample(ambientSec = ambientSec, parallaxOffset = parallaxOffset)
+                    val zoom = zoomScale().coerceIn(0.5f, 2.5f)
+                    windTracker.sample(ambientSec = ambientSec, parallaxOffset = parallaxOffset)
 
                     drawWindowLightShafts(
                         shafts = scene.lightShafts,
                         ambientSec = ambientSec,
                         parallaxOffset = parallaxOffset,
+                        windX = windTracker.windX,
                         enableHorizontalParallax = enableHorizontalParallax,
+                        parallaxScale = 1f,
                     )
-                    drawDappledSpots(
-                        spots = scene.dappledSpots,
-                        ambientSec = ambientSec,
-                        parallaxOffset = parallaxOffset,
-                        wrapWidth = scene.wrapWidth,
-                        wrapHeight = scene.wrapHeight,
-                        enableHorizontalParallax = enableHorizontalParallax,
-                    )
-                    drawBotanicalEtchingLayer(
-                        sprigs = scene.etchingSprigs,
-                        scene = scene,
-                        ambientSec = ambientSec,
-                        parallaxOffset = parallaxOffset,
-                        turbulence = turbulence,
-                        enableHorizontalParallax = enableHorizontalParallax,
-                    )
+
+                    val depthZoom = 1f + (zoom - 1f) * BACKDROP_ZOOM_DEPTH_RATIO
+                    if (abs(depthZoom - 1f) > 0.001f) {
+                        scale(scaleX = depthZoom, scaleY = depthZoom, pivot = center) {
+                            drawDappledSpots(
+                                spots = scene.dappledSpots,
+                                ambientSec = ambientSec,
+                                parallaxOffset = parallaxOffset,
+                                windX = windTracker.windX,
+                                windY = windTracker.windY,
+                                wrapWidth = scene.wrapWidth,
+                                wrapHeight = scene.wrapHeight,
+                                spotWindShiftPx = scene.spotWindShiftPx,
+                                enableHorizontalParallax = enableHorizontalParallax,
+                            )
+                            drawBotanicalEtchingLayer(
+                                sprigs = scene.etchingSprigs,
+                                scene = scene,
+                                ambientSec = ambientSec,
+                                parallaxOffset = parallaxOffset,
+                                windX = windTracker.windX,
+                                windY = windTracker.windY,
+                                windSpeed = windTracker.speed,
+                                enableHorizontalParallax = enableHorizontalParallax,
+                            )
+                        }
+                    } else {
+                        drawDappledSpots(
+                            spots = scene.dappledSpots,
+                            ambientSec = ambientSec,
+                            parallaxOffset = parallaxOffset,
+                            windX = windTracker.windX,
+                            windY = windTracker.windY,
+                            wrapWidth = scene.wrapWidth,
+                            wrapHeight = scene.wrapHeight,
+                            spotWindShiftPx = scene.spotWindShiftPx,
+                            enableHorizontalParallax = enableHorizontalParallax,
+                        )
+                        drawBotanicalEtchingLayer(
+                            sprigs = scene.etchingSprigs,
+                            scene = scene,
+                            ambientSec = ambientSec,
+                            parallaxOffset = parallaxOffset,
+                            windX = windTracker.windX,
+                            windY = windTracker.windY,
+                            windSpeed = windTracker.speed,
+                            enableHorizontalParallax = enableHorizontalParallax,
+                        )
+                    }
                 }
             },
-    )
-}
-
-@Composable
-fun HistoryBotanicalForeground(
-    ambientSeconds: () -> Float,
-    scrollParallaxPx: () -> Float,
-    modifier: Modifier = Modifier,
-    timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
-) {
-    BotanicalAtmosphereForeground(
-        ambientSeconds = ambientSeconds,
-        parallaxOffsetPx = { Offset(0f, scrollParallaxPx()) },
-        modifier = modifier,
-        timeOfDay = timeOfDay,
-        enableHorizontalParallax = false,
     )
 }
 
@@ -160,9 +174,10 @@ fun BotanicalAtmosphereForeground(
     enableHorizontalParallax: Boolean = true,
     veilAlphaScale: Float = 1f,
     petalAlphaScale: Float = 1f,
+    zoomScale: () -> Float = { 1f },
 ) {
     val palette = rememberHerbariumPalette(timeOfDay)
-    val turbulenceTracker = remember { ScrollTurbulenceTracker() }
+    val windTracker = remember { AtmosphereWindTracker() }
 
     Spacer(
         modifier = modifier
@@ -183,28 +198,50 @@ fun BotanicalAtmosphereForeground(
                 onDrawBehind {
                     val ambientSec = ambientSeconds()
                     val parallaxOffset = parallaxOffsetPx()
-                    val turbulence = turbulenceTracker.sample(ambientSec = ambientSec, parallaxOffset = parallaxOffset)
+                    val zoom = zoomScale().coerceIn(0.5f, 2.5f)
+                    windTracker.sample(ambientSec = ambientSec, parallaxOffset = parallaxOffset)
 
                     drawWindowLightShafts(
                         shafts = scene.atmosphericVeilShafts,
                         ambientSec = ambientSec,
                         parallaxOffset = parallaxOffset,
+                        windX = windTracker.windX,
                         enableHorizontalParallax = enableHorizontalParallax,
+                        parallaxScale = if (enableHorizontalParallax) FOREGROUND_VEIL_2D_PARALLAX_SCALE else 1f,
                     )
-                    drawDriftingPetalLayer(
-                        petals = scene.petals,
-                        scene = scene,
-                        ambientSec = ambientSec,
-                        parallaxOffset = parallaxOffset,
-                        turbulence = turbulence,
-                        enableHorizontalParallax = enableHorizontalParallax,
-                    )
+
+                    val depthZoom = 1f + (zoom - 1f) * FOREGROUND_ZOOM_DEPTH_RATIO
+                    if (abs(depthZoom - 1f) > 0.001f) {
+                        scale(scaleX = depthZoom, scaleY = depthZoom, pivot = center) {
+                            drawDriftingPetalLayer(
+                                petals = scene.petals,
+                                scene = scene,
+                                ambientSec = ambientSec,
+                                parallaxOffset = parallaxOffset,
+                                windX = windTracker.windX,
+                                windY = windTracker.windY,
+                                windSpeed = windTracker.speed,
+                                enableHorizontalParallax = enableHorizontalParallax,
+                            )
+                        }
+                    } else {
+                        drawDriftingPetalLayer(
+                            petals = scene.petals,
+                            scene = scene,
+                            ambientSec = ambientSec,
+                            parallaxOffset = parallaxOffset,
+                            windX = windTracker.windX,
+                            windY = windTracker.windY,
+                            windSpeed = windTracker.speed,
+                            enableHorizontalParallax = enableHorizontalParallax,
+                        )
+                    }
                 }
             },
     )
 }
 
-internal fun ExpressiveAccentColors.timeOfDayPair(timeOfDay: ReadingTimeOfDay): ExpressiveAccentPair =
+fun ExpressiveAccentColors.timeOfDayPair(timeOfDay: ReadingTimeOfDay): ExpressiveAccentPair =
     when (timeOfDay) {
         ReadingTimeOfDay.Dawn -> amber
         ReadingTimeOfDay.Day -> teal
@@ -214,10 +251,10 @@ internal fun ExpressiveAccentColors.timeOfDayPair(timeOfDay: ReadingTimeOfDay): 
 
 @Composable
 @ReadOnlyComposable
-internal fun rememberTimeOfDayPair(timeOfDay: ReadingTimeOfDay): ExpressiveAccentPair =
+fun rememberTimeOfDayPair(timeOfDay: ReadingTimeOfDay): ExpressiveAccentPair =
     MaterialTheme.accentColors.timeOfDayPair(timeOfDay)
 
-internal fun buildBlossomPath(
+fun buildBlossomPath(
     path: Path,
     center: Offset,
     outerRadius: Float,
@@ -737,6 +774,7 @@ private class CachedLightPatch(
 private class CachedEtchingSprig(
     val spec: EtchingSprigSpec,
     val anchorX: Float,
+    val roamAnchorX: Float,
     val anchorY: Float,
     val stemPath: Path,
     val primaryWashPath: Path,
@@ -747,10 +785,13 @@ private class CachedEtchingSprig(
 )
 
 private class CachedBackdropScene(
+    val width: Float,
+    val height: Float,
     val wrapWidth: Float,
     val wrapHeight: Float,
+    val horizontalMarginPx: Float,
     val topMarginPx: Float,
-    val horizontalSwayPx: Float,
+    val spotWindShiftPx: Float,
     val lightShafts: List<CachedWindowLightShaft>,
     val dappledSpots: List<CachedLightPatch>,
     val etchingSprigs: List<CachedEtchingSprig>,
@@ -767,9 +808,12 @@ private class CachedDriftingPetal(
     val spec: DriftingPetalSpec,
     val baseX: Float,
     val initialY: Float,
+    val macroInitialX: Float,
+    val macroInitialY: Float,
     val fallSpeedPx: Float,
     val glideDriftPx: Float,
     val pendulumAmpPx: Float,
+    val windLagPx: Float,
     val shadowOffsetX: Float,
     val shadowOffsetY: Float,
     val petalPath: Path,
@@ -785,35 +829,78 @@ private class CachedDriftingPetal(
 
 private class CachedForegroundScene(
     val width: Float,
+    val height: Float,
     val wrapWidth: Float,
     val wrapHeight: Float,
     val horizontalMarginPx: Float,
     val topMarginPx: Float,
+    val macroWrapWidth: Float,
+    val macroWrapHeight: Float,
+    val macroHorizontalMarginPx: Float,
+    val macroTopMarginPx: Float,
+    val shadowWindShiftPx: Float,
     val atmosphericVeilShafts: List<CachedWindowLightShaft>,
     val petals: List<CachedDriftingPetal>,
 )
 
-private class ScrollTurbulenceTracker {
+/**
+ * 有向 2D 惯性风场追踪器：将画布平移增量转化为带方向与指数衰减的气流矢量，
+ * 在 Draw 阶段零对象分配，并在跨时段切回时自动抑制瞬态风速爆冲。
+ */
+internal class AtmosphereWindTracker {
     private var hasLastSample = false
     private var lastOffset = Offset.Zero
     private var lastAmbientSec = 0f
-    private var smoothedVelocity = 0f
 
-    fun sample(ambientSec: Float, parallaxOffset: Offset): Float {
+    var windX: Float = 0f
+        private set
+    var windY: Float = 0f
+        private set
+    var speed: Float = 0f
+        private set
+
+    fun sample(ambientSec: Float, parallaxOffset: Offset) {
         if (!hasLastSample) {
             hasLastSample = true
             lastOffset = parallaxOffset
             lastAmbientSec = ambientSec
-            return 0f
+            return
         }
-        val dt = (ambientSec - lastAmbientSec).coerceAtLeast(0.008f)
-        val delta = hypot(parallaxOffset.x - lastOffset.x, parallaxOffset.y - lastOffset.y)
-        val decay = exp(-dt * 4.2f)
-        smoothedVelocity = (smoothedVelocity * decay + delta * 0.015f).coerceAtMost(2.0f)
+        val rawDt = ambientSec - lastAmbientSec
+        if (rawDt <= 0f) return
+        if (rawDt > WIND_DISCONTINUITY_DT_SEC) {
+            lastOffset = parallaxOffset
+            lastAmbientSec = ambientSec
+            windX = 0f
+            windY = 0f
+            speed = 0f
+            return
+        }
+        val dt = rawDt.coerceAtLeast(0.008f)
+        val dx = parallaxOffset.x - lastOffset.x
+        val dy = parallaxOffset.y - lastOffset.y
+        val decay = exp(-dt * WIND_DECAY_RATE)
+
+        val nextX = (windX * decay - dx * WIND_IMPULSE_GAIN)
+            .coerceIn(-MAX_WIND_COMPONENT, MAX_WIND_COMPONENT)
+        val nextY = (windY * decay - dy * WIND_IMPULSE_GAIN)
+            .coerceIn(-MAX_WIND_COMPONENT, MAX_WIND_COMPONENT)
+
+        windX = nextX
+        windY = nextY
+        speed = hypot(nextX, nextY).coerceAtMost(MAX_WIND_SPEED)
         lastOffset = parallaxOffset
         lastAmbientSec = ambientSec
-        return smoothedVelocity
     }
+}
+
+internal fun projectWindowLightShift(
+    parallaxOffset: Offset,
+    enableHorizontalParallax: Boolean,
+): Float = if (enableHorizontalParallax) {
+    parallaxOffset.x * WINDOW_LIGHT_NORMAL_X + parallaxOffset.y * WINDOW_LIGHT_NORMAL_Y
+} else {
+    parallaxOffset.y
 }
 
 private fun buildWindowLightShafts(
@@ -864,9 +951,10 @@ private fun buildCachedBackdropScene(
     intensityScale: Float = 1f,
 ): CachedBackdropScene {
     val minDim = minOf(width, height)
-    val wrapPaddingPx = BACKDROP_WRAP_PADDING_DP * density
+    val wrapPaddingPx = maxOf(BACKDROP_WRAP_PADDING_DP * density, minDim * 0.92f)
     val wrapWidth = width + wrapPaddingPx
     val wrapHeight = height + wrapPaddingPx
+    val horizontalMarginPx = wrapPaddingPx * 0.5f
     val topMarginPx = wrapPaddingPx * 0.5f
 
     val clampedScale = intensityScale.coerceIn(0.4f, 1.2f)
@@ -930,9 +1018,11 @@ private fun buildCachedBackdropScene(
             accentDots = accentDots,
         )
 
+        val roamXRatio = ROAM_ETCHING_X_RATIOS[spec.slotIndex % ROAM_ETCHING_X_RATIOS.size]
         CachedEtchingSprig(
             spec = spec,
             anchorX = width * spec.anchorXRatio,
+            roamAnchorX = wrapWidth * roamXRatio,
             anchorY = wrapHeight * spec.anchorYRatio,
             stemPath = stemPath,
             primaryWashPath = primaryWashPath,
@@ -944,10 +1034,13 @@ private fun buildCachedBackdropScene(
     }
 
     return CachedBackdropScene(
+        width = width,
+        height = height,
         wrapWidth = wrapWidth,
         wrapHeight = wrapHeight,
+        horizontalMarginPx = horizontalMarginPx,
         topMarginPx = topMarginPx,
-        horizontalSwayPx = 14f * density,
+        spotWindShiftPx = 7f * density,
         lightShafts = lightShafts,
         dappledSpots = dappledSpots,
         etchingSprigs = etchingSprigs,
@@ -973,6 +1066,10 @@ private fun buildCachedForegroundScene(
     val horizontalMarginPx = PETAL_HORIZONTAL_MARGIN_DP * density
     val wrapWidth = width + horizontalMarginPx * 2f
     val topMarginPx = PETAL_TOP_MARGIN_DP * density
+    val macroHorizontalMarginPx = MACRO_HORIZONTAL_MARGIN_DP * density
+    val macroTopMarginPx = MACRO_TOP_MARGIN_DP * density
+    val macroWrapWidth = width * MACRO_WRAP_WIDTH_MULTIPLIER + macroHorizontalMarginPx * 2f
+    val macroWrapHeight = height * MACRO_WRAP_HEIGHT_MULTIPLIER + macroTopMarginPx * 2f
 
     val veilPeakAlpha = (if (palette.isDarkSurface) 0.055f else 0.075f) * veilAlphaScale.coerceIn(0f, 1.2f)
     val clampedPetalScale = petalAlphaScale.coerceIn(0f, 1.2f)
@@ -1019,9 +1116,12 @@ private fun buildCachedForegroundScene(
             spec = spec,
             baseX = width * spec.xRatio,
             initialY = wrapHeight * spec.yRatio,
+            macroInitialX = macroWrapWidth * spec.xRatio,
+            macroInitialY = macroWrapHeight * spec.yRatio,
             fallSpeedPx = spec.fallSpeedDpPerSec * density,
             glideDriftPx = spec.glideDriftDpPerSec * density,
             pendulumAmpPx = spec.pendulumAmpDp * density,
+            windLagPx = (if (spec.isNearMacro) 22f else 15f) * density,
             shadowOffsetX = shadowOffsetX,
             shadowOffsetY = shadowOffsetY,
             petalPath = petalPath,
@@ -1059,10 +1159,16 @@ private fun buildCachedForegroundScene(
 
     return CachedForegroundScene(
         width = width,
+        height = height,
         wrapWidth = wrapWidth,
         wrapHeight = wrapHeight,
         horizontalMarginPx = horizontalMarginPx,
         topMarginPx = topMarginPx,
+        macroWrapWidth = macroWrapWidth,
+        macroWrapHeight = macroWrapHeight,
+        macroHorizontalMarginPx = macroHorizontalMarginPx,
+        macroTopMarginPx = macroTopMarginPx,
+        shadowWindShiftPx = 2.6f * density,
         atmosphericVeilShafts = atmosphericVeilShafts,
         petals = petals,
     )
@@ -1072,15 +1178,17 @@ private fun DrawScope.drawWindowLightShafts(
     shafts: List<CachedWindowLightShaft>,
     ambientSec: Float,
     parallaxOffset: Offset,
+    windX: Float,
     enableHorizontalParallax: Boolean,
+    parallaxScale: Float,
 ) {
-    val lateralSpan = size.width * 1.45f
-    val lateralMargin = size.width * 0.225f
-    val effectiveShift = if (enableHorizontalParallax) {
-        parallaxOffset.y * 0.75f + parallaxOffset.x * 0.65f
-    } else {
-        parallaxOffset.y
-    }
+    val lateralMargin = size.width * 0.28f + size.height * 0.28f
+    val lateralSpan = size.width + lateralMargin * 2f
+    val effectiveShift = projectWindowLightShift(
+        parallaxOffset = parallaxOffset,
+        enableHorizontalParallax = enableHorizontalParallax,
+    ) * parallaxScale
+    val windTiltDeg = if (enableHorizontalParallax) windX * 1.15f else 0f
 
     for (shaft in shafts) {
         val breathWave = sin(ambientSec * shaft.breathFreq + shaft.phase)
@@ -1093,7 +1201,7 @@ private fun DrawScope.drawWindowLightShafts(
 
         withTransform({
             translate(left = x, top = shaft.centerY)
-            rotate(degrees = shaft.angleDeg + driftWave * 0.8f, pivot = Offset.Zero)
+            rotate(degrees = shaft.angleDeg + driftWave * 0.8f + windTiltDeg, pivot = Offset.Zero)
         }) {
             drawRect(
                 brush = shaft.brush,
@@ -1109,32 +1217,39 @@ private fun DrawScope.drawDappledSpots(
     spots: List<CachedLightPatch>,
     ambientSec: Float,
     parallaxOffset: Offset,
+    windX: Float,
+    windY: Float,
     wrapWidth: Float,
     wrapHeight: Float,
+    spotWindShiftPx: Float,
     enableHorizontalParallax: Boolean,
 ) {
     val halfExtraX = (wrapWidth - size.width) * 0.5f
     val halfExtraY = (wrapHeight - size.height) * 0.5f
+    val windShiftX = if (enableHorizontalParallax) windX * spotWindShiftPx else 0f
+    val windShiftY = windY * spotWindShiftPx * 0.5f
     for (patch in spots) {
         val breathWave = sin(ambientSec * patch.breathFreq + patch.phase)
         val driftWave = cos(ambientSec * patch.breathFreq * 0.72f + patch.phase)
         val x = if (enableHorizontalParallax) {
             wrapCoordinate(
-                value = patch.baseX + halfExtraX - parallaxOffset.x * patch.parallaxFactor + driftWave * patch.driftPx,
+                value = patch.baseX + halfExtraX - parallaxOffset.x * patch.parallaxFactor +
+                    driftWave * patch.driftPx + windShiftX,
                 span = wrapWidth,
             ) - halfExtraX
         } else {
             patch.baseX + driftWave * patch.driftPx
         }
         val y = wrapCoordinate(
-            value = patch.baseY - parallaxOffset.y * patch.parallaxFactor + breathWave * patch.driftPx * 0.65f,
+            value = patch.baseY - parallaxOffset.y * patch.parallaxFactor +
+                breathWave * patch.driftPx * 0.65f + windShiftY,
             span = wrapHeight,
         ) - halfExtraY
         val alphaMod = 0.84f + 0.16f * breathWave
 
         withTransform({
             translate(left = x, top = y)
-            rotate(degrees = patch.angleDeg + driftWave * 1.6f, pivot = Offset.Zero)
+            rotate(degrees = patch.angleDeg + driftWave * 1.6f + windX * 0.9f, pivot = Offset.Zero)
             scale(scaleX = patch.scaleX, scaleY = patch.scaleY, pivot = Offset.Zero)
         }) {
             drawCircle(
@@ -1152,7 +1267,9 @@ private fun DrawScope.drawBotanicalEtchingLayer(
     scene: CachedBackdropScene,
     ambientSec: Float,
     parallaxOffset: Offset,
-    turbulence: Float,
+    windX: Float,
+    windY: Float,
+    windSpeed: Float,
     enableHorizontalParallax: Boolean,
 ) {
     for (sprig in sprigs) {
@@ -1162,28 +1279,47 @@ private fun DrawScope.drawBotanicalEtchingLayer(
             span = scene.wrapHeight,
         ) - scene.topMarginPx
         val x = if (enableHorizontalParallax) {
-            val edgeBreath = sin(parallaxOffset.x * 0.0022f + spec.phase) * scene.horizontalSwayPx
-            sprig.anchorX + edgeBreath
+            wrapCoordinate(
+                value = sprig.roamAnchorX - parallaxOffset.x * spec.parallaxFactor,
+                span = scene.wrapWidth,
+            ) - scene.horizontalMarginPx
         } else {
             sprig.anchorX
         }
         val swayFreq = TWO_PI / spec.swayPeriodSec
-        val breezeAngle = sin(ambientSec * swayFreq + spec.phase) * spec.swayAmplitudeDeg +
-            cos(ambientSec * swayFreq * 1.7f + spec.phase) * (0.45f + turbulence * 1.1f)
         val mirrorScaleX = if (spec.mirrorHorizontal) -1f else 1f
+        val directionalWindBend = if (enableHorizontalParallax) {
+            (-windX * 3.8f + windY * 1.5f) * mirrorScaleX
+        } else {
+            windY * 1.8f * mirrorScaleX
+        }
+        val breezeAngle = sin(ambientSec * swayFreq + spec.phase) * spec.swayAmplitudeDeg +
+            cos(ambientSec * swayFreq * 1.7f + spec.phase) * (0.45f + windSpeed * 1.0f) +
+            directionalWindBend
+        val zoneAlpha = if (enableHorizontalParallax) {
+            computeRadialSafeZoneAlpha(
+                x = x,
+                y = y,
+                width = scene.width,
+                height = scene.height,
+                centerAlpha = ETCHING_2D_CENTER_ALPHA,
+            )
+        } else {
+            1f
+        }
 
         withTransform({
             translate(left = x, top = y)
             scale(scaleX = mirrorScaleX, scaleY = 1f, pivot = Offset.Zero)
             rotate(degrees = spec.baseRotationDeg + breezeAngle, pivot = Offset.Zero)
         }) {
-            drawPath(path = sprig.primaryWashPath, color = scene.primaryWashColor)
-            drawPath(path = sprig.accentWashPath, color = scene.accentWashColor)
-            drawPath(path = sprig.stemPath, color = scene.inkColor, style = scene.stemStroke)
-            drawPath(path = sprig.outlinePath, color = scene.inkColor, style = scene.outlineStroke)
-            drawPath(path = sprig.veinPath, color = scene.veinColor, style = scene.veinStroke)
+            drawPath(path = sprig.primaryWashPath, color = scene.primaryWashColor, alpha = zoneAlpha)
+            drawPath(path = sprig.accentWashPath, color = scene.accentWashColor, alpha = zoneAlpha)
+            drawPath(path = sprig.stemPath, color = scene.inkColor, alpha = zoneAlpha, style = scene.stemStroke)
+            drawPath(path = sprig.outlinePath, color = scene.inkColor, alpha = zoneAlpha, style = scene.outlineStroke)
+            drawPath(path = sprig.veinPath, color = scene.veinColor, alpha = zoneAlpha, style = scene.veinStroke)
             for ((dotCenter, dotRadius) in sprig.accentDots) {
-                drawCircle(color = scene.inkColor, radius = dotRadius, center = dotCenter)
+                drawCircle(color = scene.inkColor, radius = dotRadius, center = dotCenter, alpha = zoneAlpha)
             }
         }
     }
@@ -1194,10 +1330,16 @@ private fun DrawScope.drawDriftingPetalLayer(
     scene: CachedForegroundScene,
     ambientSec: Float,
     parallaxOffset: Offset,
-    turbulence: Float,
+    windX: Float,
+    windY: Float,
+    windSpeed: Float,
     enableHorizontalParallax: Boolean,
 ) {
-    val combinedDrive = parallaxOffset.y + if (enableHorizontalParallax) parallaxOffset.x * 0.6f else 0f
+    val combinedDrive = if (enableHorizontalParallax) {
+        parallaxOffset.x * 0.72f + parallaxOffset.y * 0.72f
+    } else {
+        parallaxOffset.y
+    }
     for (petal in petals) {
         val spec = petal.spec
         val pendulumPhase = ambientSec * spec.pendulumFreq + combinedDrive * 0.0018f + spec.phase
@@ -1205,28 +1347,52 @@ private fun DrawScope.drawDriftingPetalLayer(
         val pendulumCos = cos(pendulumPhase)
 
         val liftOffsetY = -abs(pendulumSin) * petal.pendulumAmpPx * 0.16f
-        val yParallaxFactor = if (enableHorizontalParallax) spec.parallaxFactor * 0.42f else spec.parallaxFactor
-        val y = wrapCoordinate(
-            value = petal.initialY + ambientSec * petal.fallSpeedPx - parallaxOffset.y * yParallaxFactor + liftOffsetY,
-            span = scene.wrapHeight,
-        ) - scene.topMarginPx
+        val swayOffsetX = pendulumSin * petal.pendulumAmpPx * (1f + windSpeed * 0.28f)
+        val windDriftX = if (enableHorizontalParallax) windX * petal.windLagPx else 0f
+        val windDriftY = windY * petal.windLagPx * 0.45f
 
-        val swayOffsetX = pendulumSin * petal.pendulumAmpPx * (1f + turbulence * 0.30f)
-        val xParallaxShift = if (enableHorizontalParallax) -parallaxOffset.x * spec.parallaxFactor * 0.42f else 0f
-        val x = if (spec.isNearMacro) {
+        val x: Float
+        val y: Float
+        if (spec.isNearMacro) {
             if (enableHorizontalParallax) {
-                petal.baseX + swayOffsetX * 0.55f + sin(parallaxOffset.x * 0.0025f + spec.phase) * petal.pendulumAmpPx * 0.45f
+                val macroFactor = spec.parallaxFactor * MACRO_2D_PARALLAX_SCALE
+                x = wrapCoordinate(
+                    value = petal.macroInitialX + ambientSec * petal.glideDriftPx * 0.75f +
+                        swayOffsetX * 0.55f - parallaxOffset.x * macroFactor + windDriftX * 1.25f,
+                    span = scene.macroWrapWidth,
+                ) - scene.macroHorizontalMarginPx
+                y = wrapCoordinate(
+                    value = petal.macroInitialY + ambientSec * petal.fallSpeedPx * 0.85f +
+                        liftOffsetY - parallaxOffset.y * macroFactor + windDriftY * 1.15f,
+                    span = scene.macroWrapHeight,
+                ) - scene.macroTopMarginPx
             } else {
-                petal.baseX + swayOffsetX * 0.55f
+                x = petal.baseX + swayOffsetX * 0.55f
+                y = wrapCoordinate(
+                    value = petal.initialY + ambientSec * petal.fallSpeedPx -
+                        parallaxOffset.y * spec.parallaxFactor + liftOffsetY,
+                    span = scene.wrapHeight,
+                ) - scene.topMarginPx
             }
         } else {
-            wrapCoordinate(
-                value = petal.baseX + ambientSec * petal.glideDriftPx + swayOffsetX + xParallaxShift,
+            val parallaxFactor = if (enableHorizontalParallax) {
+                spec.parallaxFactor * PETAL_2D_PARALLAX_SCALE
+            } else {
+                spec.parallaxFactor
+            }
+            val xParallaxShift = if (enableHorizontalParallax) -parallaxOffset.x * parallaxFactor else 0f
+            x = wrapCoordinate(
+                value = petal.baseX + ambientSec * petal.glideDriftPx + swayOffsetX + xParallaxShift + windDriftX,
                 span = scene.wrapWidth,
             ) - scene.horizontalMarginPx
+            y = wrapCoordinate(
+                value = petal.initialY + ambientSec * petal.fallSpeedPx -
+                    parallaxOffset.y * parallaxFactor + liftOffsetY + windDriftY,
+                span = scene.wrapHeight,
+            ) - scene.topMarginPx
         }
 
-        val tumblePhase = ambientSec * spec.tumbleFreq + combinedDrive * 0.0028f + spec.phase
+        val tumblePhase = ambientSec * spec.tumbleFreq + combinedDrive * 0.0028f + windX * 0.42f + spec.phase
         val rawFacing = cos(tumblePhase)
         val isLitFace = rawFacing >= 0f
         val absFacing = abs(rawFacing)
@@ -1237,21 +1403,37 @@ private fun DrawScope.drawDriftingPetalLayer(
             else -> -EPSILON_TUMBLE_SCALE_Y
         }
 
+        val windTiltRad = if (enableHorizontalParallax) {
+            -windX * 0.34f + windY * 0.10f
+        } else {
+            windSpeed * 0.24f
+        }
         val glideTiltDeg = (spec.baseTiltRad +
             pendulumCos * 0.44f +
             sin(pendulumPhase * 0.5f) * 0.18f +
-            turbulence * 0.24f) * RAD_TO_DEG
+            windTiltRad) * RAD_TO_DEG
 
-        val zoneAlpha = if (spec.isNearMacro) 1f else computeReadingSafeZoneAlpha(x = x, width = scene.width)
+        val zoneAlpha = when {
+            spec.isNearMacro && !enableHorizontalParallax -> 1f
+            enableHorizontalParallax -> computeRadialSafeZoneAlpha(
+                x = x,
+                y = y,
+                width = scene.width,
+                height = scene.height,
+                centerAlpha = SAFE_ZONE_2D_CENTER_ALPHA,
+            )
+            else -> computeReadingSafeZoneAlpha(x = x, width = scene.width)
+        }
         val fillBrush = if (isLitFace) petal.litBrush else petal.shadowBrush
         // 高光与叶脉在侧边临界区提前平滑归零，杜绝翻转瞬间白边闪现与明暗阶跃。
         val rimAlpha = zoneAlpha * smoothStep(0.08f, 0.55f, rawFacing)
         val faceVeinWeight = 0.42f + 0.53f * smoothStep(-0.22f, 0.22f, rawFacing)
         val veinAlpha = zoneAlpha * smoothStep(0.06f, 0.42f, absFacing) * faceVeinWeight
         val shadowAlpha = zoneAlpha * (0.18f + 0.82f * absFacing)
+        val shadowWindX = if (enableHorizontalParallax) windX * scene.shadowWindShiftPx else 0f
 
         withTransform({
-            translate(left = x + petal.shadowOffsetX, top = y + petal.shadowOffsetY)
+            translate(left = x + petal.shadowOffsetX + shadowWindX, top = y + petal.shadowOffsetY)
             rotate(degrees = glideTiltDeg, pivot = Offset.Zero)
             scale(scaleX = 0.96f, scaleY = tumbleScaleY * 0.96f, pivot = Offset.Zero)
         }) {
@@ -1310,10 +1492,25 @@ private fun computeReadingSafeZoneAlpha(x: Float, width: Float): Float {
     return SAFE_ZONE_CENTER_ALPHA + (1f - SAFE_ZONE_CENTER_ALPHA) * smooth
 }
 
+internal fun computeRadialSafeZoneAlpha(
+    x: Float,
+    y: Float,
+    width: Float,
+    height: Float,
+    centerAlpha: Float = SAFE_ZONE_2D_CENTER_ALPHA,
+): Float {
+    if (width <= 1f || height <= 1f) return 1f
+    val nx = ((x / width) - 0.5f) * 2f
+    val ny = ((y / height) - 0.5f) * 2f
+    val radialDist = hypot(nx, ny).coerceAtMost(1f)
+    val smooth = smoothStep(SAFE_ZONE_INNER_RADIUS, SAFE_ZONE_OUTER_RADIUS, radialDist)
+    return centerAlpha + (1f - centerAlpha) * smooth
+}
+
 /**
  * 朝・银杏（イチョウ）：双裂扇形叶片与 3 条纤细放射叶脉，origin 为叶柄基部，angleDeg = 0° 时向 +X 舒展。
  */
-internal fun appendGinkgoLeaf(
+fun appendGinkgoLeaf(
     origin: Offset,
     sizePx: Float,
     angleDeg: Float,
@@ -1372,7 +1569,7 @@ internal fun appendGinkgoLeaf(
 /**
  * 昼・笹竹（ササ）：锐利微弯的修长竹叶与中脉，angleDeg = 0° 时向 +X 伸展。
  */
-internal fun appendBambooLeaf(
+fun appendBambooLeaf(
     origin: Offset,
     lengthPx: Float,
     widthPx: Float,
@@ -1419,7 +1616,7 @@ internal fun appendBambooLeaf(
 /**
  * 夕・红叶（モミジ）：日式五裂掌状微缩红枫叶与掌状细脉，origin 为叶柄基部，angleDeg = 0° 时主裂片指向 +X。
  */
-internal fun appendMapleLeaf(
+fun appendMapleLeaf(
     origin: Offset,
     radiusPx: Float,
     angleDeg: Float,
@@ -1480,7 +1677,7 @@ internal fun appendMapleLeaf(
 /**
  * 夜・桔梗（キキョウ）：日式标志性五角星形花冠（尖角柔弧五瓣 + 放射细脉 + 花蕊点）。
  */
-internal fun appendKikyoBlossom(
+fun appendKikyoBlossom(
     center: Offset,
     radiusPx: Float,
     rotationDeg: Float,
@@ -1540,7 +1737,7 @@ internal fun appendKikyoBlossom(
 /**
  * 夜・桔梗气球花苞（風船蕾）：饱满圆润、尖端微收的五棱花苞配两枚细萼。
  */
-internal fun appendKikyoBud(
+fun appendKikyoBud(
     base: Offset,
     lengthPx: Float,
     angleDeg: Float,
@@ -1695,8 +1892,26 @@ private fun buildSeasonalSprigGeometry(
             stemPath.quadraticTo(pt(0.52f, 0.12f * signY).x, pt(0.52f, 0.12f * signY).y, budTip.x, budTip.y)
 
             // 茎下对生细叶
-            appendBambooLeaf(pt(0.22f, 0.09f * signY), scalePx * 0.26f, scalePx * 0.075f, -40f * signY, -signY, primaryWashPath, outlinePath, veinPath)
-            appendBambooLeaf(pt(0.46f, 0.26f * signY), scalePx * 0.24f, scalePx * 0.070f, 88f * signY, signY, primaryWashPath, outlinePath, veinPath)
+            appendBambooLeaf(
+                origin = pt(0.22f, 0.09f * signY),
+                lengthPx = scalePx * 0.26f,
+                widthPx = scalePx * 0.075f,
+                angleDeg = -40f * signY,
+                curveSign = -signY,
+                washPath = primaryWashPath,
+                outlinePath = outlinePath,
+                veinPath = veinPath,
+            )
+            appendBambooLeaf(
+                origin = pt(0.46f, 0.26f * signY),
+                lengthPx = scalePx * 0.24f,
+                widthPx = scalePx * 0.070f,
+                angleDeg = 88f * signY,
+                curveSign = signY,
+                washPath = primaryWashPath,
+                outlinePath = outlinePath,
+                veinPath = veinPath,
+            )
 
             // 枝梢盛放桔梗星花 + 侧枝气球花苞
             appendKikyoBlossom(tip, scalePx * 0.21f, 18f * signY, accentWashPath, outlinePath, veinPath, accentDots)

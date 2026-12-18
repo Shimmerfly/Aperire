@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -55,11 +56,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereBackdrop
+import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereForeground
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -145,7 +149,7 @@ fun HistoryContent(
     val horizontalSafePadding = AperireScaffoldDefaults.ContentHorizontalPadding
     val itemHeightsPx = remember { mutableMapOf<Int, Int>() }
     val scrollParallaxState = remember { mutableFloatStateOf(0f) }
-    val ambientSecondsState = rememberHistoryAtmosphereClock(isAmbientActive = isAmbientActive)
+    val ambientSecondsState = rememberThrottledAmbientClock(enabled = isAmbientActive)
     val latestTimeOfDay = remember(timeline) {
         timeline.firstOrNull()?.nodes?.firstOrNull()?.timeOfDay ?: ReadingTimeOfDay.Day
     }
@@ -261,10 +265,11 @@ fun HistoryContent(
         modifier = modifier,
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            HistoryBotanicalBackdrop(
+            BotanicalAtmosphereBackdrop(
                 ambientSeconds = { ambientSecondsState.value },
-                scrollParallaxPx = { scrollParallaxState.floatValue },
+                parallaxOffsetPx = { Offset(0f, scrollParallaxState.floatValue) },
                 timeOfDay = latestTimeOfDay,
+                enableHorizontalParallax = false,
             )
 
             LazyColumn(
@@ -327,10 +332,11 @@ fun HistoryContent(
             }
 
             if (timeline.isNotEmpty()) {
-                HistoryBotanicalForeground(
+                BotanicalAtmosphereForeground(
                     ambientSeconds = { ambientSecondsState.value },
-                    scrollParallaxPx = { scrollParallaxState.floatValue },
+                    parallaxOffsetPx = { Offset(0f, scrollParallaxState.floatValue) },
                     timeOfDay = latestTimeOfDay,
+                    enableHorizontalParallax = false,
                 )
             }
         }

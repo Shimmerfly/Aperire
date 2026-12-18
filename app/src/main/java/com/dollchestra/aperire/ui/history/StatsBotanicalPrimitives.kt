@@ -21,6 +21,7 @@ import kotlin.math.sin
 
 internal const val BOTANICAL_TWO_PI = (PI * 2.0).toFloat()
 internal const val BOTANICAL_HALF_PI = (PI * 0.5).toFloat()
+internal const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
 internal class BotanicalDot(
     val pos: Offset,

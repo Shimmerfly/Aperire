@@ -10,9 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.domain.library.resolveTimeOfDay
+import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereBackdrop
+import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereForeground
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
-import com.dollchestra.aperire.ui.history.BotanicalAtmosphereBackdrop
-import com.dollchestra.aperire.ui.history.BotanicalAtmosphereForeground
 import java.time.LocalTime
 
 private const val ROAM_BACKDROP_INTENSITY_SCALE = 0.92f
@@ -28,6 +28,7 @@ internal fun rememberCurrentRoamTimeOfDay(): ReadingTimeOfDay = remember {
 internal fun BookshelfRoamBackdrop(
     ambientSeconds: () -> Float,
     cameraWorldOffsetProvider: () -> Offset,
+    cameraZoomProvider: () -> Float,
     worldUnitPx: Float,
     timeOfDay: ReadingTimeOfDay,
     modifier: Modifier = Modifier,
@@ -46,6 +47,7 @@ internal fun BookshelfRoamBackdrop(
             timeOfDay = timeOfDay,
             enableHorizontalParallax = true,
             intensityScale = ROAM_BACKDROP_INTENSITY_SCALE,
+            zoomScale = cameraZoomProvider,
         )
     }
 }
@@ -54,6 +56,7 @@ internal fun BookshelfRoamBackdrop(
 internal fun BookshelfRoamForeground(
     ambientSeconds: () -> Float,
     cameraWorldOffsetProvider: () -> Offset,
+    cameraZoomProvider: () -> Float,
     worldUnitPx: Float,
     timeOfDay: ReadingTimeOfDay,
     modifier: Modifier = Modifier,
@@ -68,6 +71,7 @@ internal fun BookshelfRoamForeground(
         enableHorizontalParallax = true,
         veilAlphaScale = ROAM_FOREGROUND_VEIL_ALPHA_SCALE,
         petalAlphaScale = ROAM_FOREGROUND_PETAL_ALPHA_SCALE,
+        zoomScale = cameraZoomProvider,
         modifier = modifier,
     )
 }

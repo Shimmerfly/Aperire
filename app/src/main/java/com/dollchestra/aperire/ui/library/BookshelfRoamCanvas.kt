@@ -100,6 +100,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
+import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
+import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -111,8 +113,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.bookCoverShape
 import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
-import com.dollchestra.aperire.ui.history.buildBlossomPath
-import com.dollchestra.aperire.ui.history.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
 import kotlin.math.PI
 import kotlin.math.floor
@@ -306,6 +306,7 @@ fun BookshelfRoamCanvas(
             BookshelfRoamBackdrop(
                 ambientSeconds = { ambientSecondsState.value },
                 cameraWorldOffsetProvider = { roamState.cameraWorldOffset.value },
+                cameraZoomProvider = { roamState.cameraZoom.value },
                 worldUnitPx = worldUnitPx,
                 timeOfDay = timeOfDay,
             )
@@ -339,6 +340,7 @@ fun BookshelfRoamCanvas(
                 BookshelfRoamForeground(
                     ambientSeconds = { ambientSecondsState.value },
                     cameraWorldOffsetProvider = { roamState.cameraWorldOffset.value },
+                    cameraZoomProvider = { roamState.cameraZoom.value },
                     worldUnitPx = worldUnitPx,
                     timeOfDay = timeOfDay,
                 )
