@@ -591,11 +591,12 @@ internal fun BookshelfSelectionDock(
             ),
         modifier = modifier
             .layout { measurable, constraints ->
-                val rawBottom = maxOf(
-                    navBars.getBottom(this),
-                    mandatoryGestures.getBottom(this),
-                    ime.getBottom(this),
-                ) + DockMetrics.BottomMargin.roundToPx()
+                val rawBottom = DockMetrics.resolveBottomOffsetPx(
+                    navigationBarBottomPx = navBars.getBottom(this),
+                    mandatoryGesturesBottomPx = mandatoryGestures.getBottom(this),
+                    imeBottomPx = ime.getBottom(this),
+                    bottomMarginPx = DockMetrics.BottomMargin.roundToPx(),
+                )
                 val bleedBottomPx = shadowLevel.bleedBottom.roundToPx()
                 val extraBottom = (rawBottom - bleedBottomPx).coerceAtLeast(0)
                 val overflowOffsetY = (bleedBottomPx - rawBottom).coerceAtLeast(0)

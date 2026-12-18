@@ -40,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
@@ -121,10 +124,11 @@ import com.dollchestra.aperire.ui.designsystem.icons.AnimatedDiscoverIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedHistoryIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedSettingsIcon
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveDockTabItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
-import com.dollchestra.aperire.ui.designsystem.kit.rememberDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.rememberDockAutoHideState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -170,9 +174,11 @@ private const val PEER_TAB_DURATION_MS = 300
 private const val PEER_EXIT_DURATION_MS = 160f
 private const val PEER_ENTER_SHIFT_RATIO = 0.22f
 private const val PEER_EXIT_SHIFT_RATIO = 0.10f
-private const val DOCK_NAV_HIDE_SLIDE_DIVISOR = 3f
+private const val DOCK_HIDE_SLIDE_DIVISOR = 3f
 private const val DOCK_SELECTION_HIDE_SCALE = 0.92f
-private const val DOCK_SELECTION_UNPLACE_THRESHOLD = 0.99f
+private const val DOCK_HIDE_UNPLACE_THRESHOLD = 0.99f
+private const val DOCK_SEARCH_LEADING_PRESS_SCALE = 0.86f
+private const val DOCK_SEARCH_DISABLED_ALPHA = 0.38f
 private const val DOCK_TABS_FADE_OUT_END = 0.45f
 private const val DOCK_TABS_EXIT_SCALE = 0.88f
 private const val DOCK_TABS_PIVOT_X = 0.25f
@@ -286,10 +292,9 @@ fun MainScreen(
     val currentView = LocalView.current
     val selectedTabState = rememberSaveable { mutableStateOf(MainNavTab.Bookshelf) }
     var selectedTab by selectedTabState
-    val bookshelfScrollToTopController = rememberDockScrollToTopController()
-    val historyScrollToTopController = rememberDockScrollToTopController()
-    val discoverScrollToTopController = rememberDockScrollToTopController()
-    val settingsScrollToTopController = rememberDockScrollToTopController()
+    val scrollToTopControllers = remember {
+        MainNavTab.entries.associateWith { DockScrollToTopController() }
+    }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var autoFocusSearchOnOpen by remember { mutableStateOf(true) }
     val searchBarState by bookshelfViewModel.searchBarState.collectAsStateWithLifecycle()
@@ -503,12 +508,7 @@ fun MainScreen(
                         isRtl = currentIsRtl,
                     )
                 } else {
-                    when (targetTab) {
-                        MainNavTab.Bookshelf -> bookshelfScrollToTopController.scrollToTop()
-                        MainNavTab.History -> historyScrollToTopController.scrollToTop()
-                        MainNavTab.Discover -> discoverScrollToTopController.scrollToTop()
-                        MainNavTab.Settings -> settingsScrollToTopController.scrollToTop()
-                    }
+                    scrollToTopControllers.getValue(targetTab).scrollToTop()
                 }
             }
         }
@@ -569,17 +569,12 @@ fun MainScreen(
         )
     }
 
-    val bookshelfPlaceholder = stringResource(
-        searchBarState.filter.scope?.placeholderRes ?: R.string.search_placeholder,
-    )
-    val historyPlaceholder = stringResource(R.string.history_locator_placeholder)
-    val discoverPlaceholder = stringResource(R.string.discover_search_placeholder)
-    val settingsPlaceholder = stringResource(R.string.settings_search_placeholder)
-
     val dockSearchState = when (selectedTab) {
         MainNavTab.Bookshelf -> DockSearchInputState(
             query = searchBarState.query,
-            placeholder = bookshelfPlaceholder,
+            placeholder = stringResource(
+                searchBarState.filter.scope?.placeholderRes ?: R.string.search_placeholder,
+            ),
             onOpen = {
                 bookshelfViewModel.clearActiveGroup()
                 autoFocusSearchOnOpen = true
@@ -595,7 +590,7 @@ fun MainScreen(
         )
         MainNavTab.History -> DockSearchInputState(
             query = historyLocatorState.criteria.query,
-            placeholder = historyPlaceholder,
+            placeholder = stringResource(R.string.history_locator_placeholder),
             onOpen = {
                 historyViewModel.warmupTimeline()
                 autoFocusSearchOnOpen = true
@@ -613,7 +608,7 @@ fun MainScreen(
         )
         MainNavTab.Discover -> DockSearchInputState(
             query = discoverUiState.searchQuery,
-            placeholder = discoverPlaceholder,
+            placeholder = stringResource(R.string.discover_search_placeholder),
             isEnabled = discoverUiState.capabilities?.supportsSearch != false,
             onOpen = {
                 if (discoverUiState.capabilities?.supportsSearch == true) {
@@ -628,7 +623,7 @@ fun MainScreen(
         )
         MainNavTab.Settings -> DockSearchInputState(
             query = settingsSearchQuery,
-            placeholder = settingsPlaceholder,
+            placeholder = stringResource(R.string.settings_search_placeholder),
             onOpen = {
                 autoFocusSearchOnOpen = true
                 isSearchActive = true
@@ -857,7 +852,7 @@ fun MainScreen(
                                             onInitialRevealComplete = onBookshelfInitialRevealComplete,
                                             onSelectionModeChange = onBookshelfSelectionModeChange,
                                             onImmersiveChromeChange = onBookshelfImmersiveChromeChange,
-                                            scrollToTopController = bookshelfScrollToTopController,
+                                            scrollToTopController = scrollToTopControllers.getValue(MainNavTab.Bookshelf),
                                         )
                                         MainNavTab.History -> HistoryScreen(
                                             viewModel = historyViewModel,
@@ -866,7 +861,7 @@ fun MainScreen(
                                             onOpenStats = onOpenStats,
                                             actions = themeToggleAction,
                                             isAmbientActive = selectedTab == MainNavTab.History && currentIsTopActiveProvider(),
-                                            scrollToTopController = historyScrollToTopController,
+                                            scrollToTopController = scrollToTopControllers.getValue(MainNavTab.History),
                                         )
                                         MainNavTab.Discover -> DiscoverScreen(
                                             viewModel = discoverViewModel,
@@ -891,7 +886,7 @@ fun MainScreen(
                                             onOpenTransfers = onOpenTransfers,
                                             onSelectionModeChange = onDiscoverSelectionModeChange,
                                             actions = themeToggleAction,
-                                            scrollToTopController = discoverScrollToTopController,
+                                            scrollToTopController = scrollToTopControllers.getValue(MainNavTab.Discover),
                                         )
                                         MainNavTab.Settings -> SettingsScreen(
                                             googleProfile = googleProfile,
@@ -908,7 +903,7 @@ fun MainScreen(
                                             onSearchMatchCountChange = { settingsSearchMatchCount = it },
                                             onSearchResultNavigate = { focusManager.clearFocus() },
                                             actions = settingsTopBarActions,
-                                            scrollToTopController = settingsScrollToTopController,
+                                            scrollToTopController = scrollToTopControllers.getValue(MainNavTab.Settings),
                                         )
                                     }
                                 }
@@ -951,10 +946,25 @@ fun MainScreenContent(
         },
         label = "main_dock_selection_hide",
     )
+    val isScrollAutoHideLocked = isSearchActive || isDockHiddenBySelection
+    val dockAutoHideState = rememberDockAutoHideState()
+    LaunchedEffect(selectedTab) {
+        dockAutoHideState.show()
+    }
+    SideEffect {
+        dockAutoHideState.setLockedVisible(isScrollAutoHideLocked)
+    }
+    val isDockHiddenByScroll = !isScrollAutoHideLocked && dockAutoHideState.isHidden
+    val scrollHideProgressState = animateFloatAsState(
+        targetValue = if (isDockHiddenByScroll) 1f else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "main_dock_scroll_hide",
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .nestedScroll(dockAutoHideState.nestedScrollConnection)
             .graphicsLayer {
                 alpha = mainScreenAlphaProvider().coerceIn(0f, 1f)
             }
@@ -962,14 +972,17 @@ fun MainScreenContent(
     ) {
         content()
 
-        // 多选态由书架上下文悬浮栏接管底部槽位：隐藏完成时跳过 place 释放命中区域，同时保留组合树避免搜索态重建弹键盘。
+        // 多选态与下滑隐藏完成时跳过 place 释放底部命中区域，同时保留组合树避免搜索态重建弹键盘。
         val navBarModifier = Modifier
             .align(Alignment.BottomCenter)
             .zIndex(10f)
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) {
-                    if (selectionHideProgressState.value < DOCK_SELECTION_UNPLACE_THRESHOLD) {
+                    if (
+                        selectionHideProgressState.value < DOCK_HIDE_UNPLACE_THRESHOLD &&
+                        scrollHideProgressState.value < DOCK_HIDE_UNPLACE_THRESHOLD
+                    ) {
                         placeable.place(0, 0)
                     }
                 }
@@ -977,16 +990,17 @@ fun MainScreenContent(
             .aperireShadowBleedGraphicsLayer(level = AperireShadowLevel.Floating) {
                 val navHide = navBarHideProgressProvider().coerceIn(0f, 1f)
                 val selectionHide = selectionHideProgressState.value.coerceIn(0f, 1f)
-                alpha = (1f - navHide) * (1f - selectionHide)
+                val scrollHide = scrollHideProgressState.value.coerceIn(0f, 1f)
+                alpha = (1f - navHide) * (1f - selectionHide) * (1f - scrollHide)
                 val scale = lerp(1f, DOCK_SELECTION_HIDE_SCALE, selectionHide)
                 scaleX = scale
                 scaleY = scale
-                translationY = (size.height / DOCK_NAV_HIDE_SLIDE_DIVISOR) * navHide +
+                translationY = (size.height / DOCK_HIDE_SLIDE_DIVISOR) * maxOf(navHide, scrollHide) +
                     DOCK_SELECTION_HIDE_SLIDE.toPx() * selectionHide
                 transformOrigin = TransformOrigin(0.5f, 1f)
             }
             .then(
-                if (isDockHiddenBySelection) {
+                if (isDockHiddenBySelection || isDockHiddenByScroll) {
                     Modifier.clearAndSetSemantics {}
                 } else {
                     Modifier
@@ -1211,6 +1225,12 @@ fun MainFloatingNavBar(
         label = "dock_search_expansion",
     )
     val expansionProvider: () -> Float = remember(expansionState) { { expansionState.value } }
+    val isAccessoryMounted by remember(isSearchActive, expansionState) {
+        derivedStateOf {
+            isSearchActive ||
+                expansionState.value.progressIn(DOCK_SEARCH_ACCESSORY_FADE_IN_START, 1f) > DOCK_ACCESSORY_VISIBILITY_THRESHOLD
+        }
+    }
     val expandedSearchWidthHolder = remember { IntArray(1) }
     val navInsets = WindowInsets.navigationBars
     val cutoutInsets = WindowInsets.displayCutout
@@ -1235,20 +1255,23 @@ fun MainFloatingNavBar(
                 expansionProvider = expansionProvider,
                 expandedWidthPxProvider = { expandedSearchWidthHolder[0] },
             )
-            DockSearchAccessoryStrip(
-                isSearchActive = isSearchActive,
-                expansionProvider = expansionProvider,
-                content = searchAccessoryContent,
-            )
+            if (isAccessoryMounted && searchAccessoryContent != null) {
+                DockSearchAccessoryStrip(
+                    isSearchActive = isSearchActive,
+                    expansionProvider = expansionProvider,
+                    content = searchAccessoryContent,
+                )
+            }
         },
         modifier = modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
-                val bottom = maxOf(
-                    navInsets.getBottom(this),
-                    gestureInsets.getBottom(this),
-                    imeInsets.getBottom(this),
-                ) + DockMetrics.BottomMargin.roundToPx()
+                val bottom = DockMetrics.resolveBottomOffsetPx(
+                    navigationBarBottomPx = navInsets.getBottom(this),
+                    mandatoryGesturesBottomPx = gestureInsets.getBottom(this),
+                    imeBottomPx = imeInsets.getBottom(this),
+                    bottomMarginPx = DockMetrics.BottomMargin.roundToPx(),
+                )
                 // 下游保持恒定高度约束以命中 MeasureCache，键盘升降期间零重测。
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
                 val totalHeight = (placeable.height + bottom).coerceAtMost(constraints.maxHeight)
@@ -1291,11 +1314,9 @@ fun MainFloatingNavBar(
             Constraints.fixed(currentSearchWidth, dockHeight),
         )
 
-        val stripProgress = expansion.progressIn(DOCK_SEARCH_ACCESSORY_FADE_IN_START, 1f)
-        val showAccessory = isSearchActive || stripProgress > DOCK_ACCESSORY_VISIBILITY_THRESHOLD
         val accessoryWidth = (expandedSearchMaxWidth + horizontalMarginPx * 2).coerceAtMost(fullWidth)
         val accessoryStartX = (expandedSearchStartX - horizontalMarginPx).coerceIn(0, (fullWidth - accessoryWidth).coerceAtLeast(0))
-        val accessoryPlaceable = if (showAccessory && measurables.size > SLOT_DOCK_ACCESSORY) {
+        val accessoryPlaceable = if (measurables.size > SLOT_DOCK_ACCESSORY) {
             measurables[SLOT_DOCK_ACCESSORY].measure(Constraints(minWidth = accessoryWidth, maxWidth = accessoryWidth))
         } else {
             null
@@ -1432,18 +1453,23 @@ private fun DockSearchPill(
         label = "dock_search_focus_border",
     )
 
-    var wasActive by remember { mutableStateOf(false) }
+    val wasActiveHolder = remember { BooleanArray(1) }
     val currentAutoFocusOnOpen by rememberUpdatedState(autoFocusOnOpen)
     LaunchedEffect(isActive) {
         if (isActive) {
-            wasActive = true
+            wasActiveHolder[0] = true
             if (currentAutoFocusOnOpen) {
                 focusRequester.requestFocus()
             }
-        } else if (wasActive) {
-            wasActive = false
+        } else if (wasActiveHolder[0]) {
+            wasActiveHolder[0] = false
             isTextFieldFocused = false
             focusManager.clearFocus(force = true)
+        }
+    }
+    val isTrailingMounted by remember(isActive, expansionProvider) {
+        derivedStateOf {
+            isActive || expansionProvider() > DOCK_SEARCH_INPUT_FADE_IN_START
         }
     }
 
@@ -1533,7 +1559,9 @@ private fun DockSearchPill(
                                 .onFocusChanged { isTextFieldFocused = it.isFocused },
                         )
 
-                        trailingContent?.invoke(this)
+                        if (isTrailingMounted) {
+                            trailingContent?.invoke(this)
+                        }
                     }
                 }
             },
@@ -1580,7 +1608,7 @@ private fun DockSearchLeadingButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.86f else 1f,
+        targetValue = if (isPressed) DOCK_SEARCH_LEADING_PRESS_SCALE else 1f,
         animationSpec = MotionTokens.SnappyNoBounceFloat,
         label = "dock_search_leading_press",
     )
@@ -1618,7 +1646,7 @@ private fun DockSearchLeadingButton(
             contentDescription = if (isActive) null else searchLabel,
             tint = {
                 if (isEnabled) colors.primary
-                else colors.onSurfaceVariant.copy(alpha = 0.38f)
+                else colors.onSurfaceVariant.copy(alpha = DOCK_SEARCH_DISABLED_ALPHA)
             },
             modifier = Modifier
                 .size(DOCK_SEARCH_ICON_SIZE)
@@ -1652,9 +1680,8 @@ private fun DockSearchLeadingButton(
 private fun DockSearchAccessoryStrip(
     isSearchActive: Boolean,
     expansionProvider: () -> Float,
-    content: (@Composable RowScope.() -> Unit)?,
+    content: @Composable RowScope.() -> Unit,
 ) {
-    if (content == null) return
     val scrollState = rememberScrollState()
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {

@@ -263,8 +263,10 @@ fun AperireScaffold(
     val estimatedTopBarHeightDp = topBarInsetTop + DefaultTopBarHeight
     val resolvedBottomBase = when (effectiveBottomInset) {
         AperireBottomInset.SystemBar -> navBarsBottom
-        AperireBottomInset.MainFloatingBar -> maxOf(navBarsBottom, mandatoryGesturesBottom) +
-            DockMetrics.Height + DockMetrics.BottomMargin + DockMetrics.ContentGap
+        AperireBottomInset.MainFloatingBar -> DockMetrics.resolveBottomOffset(
+            navigationBarBottom = navBarsBottom,
+            mandatoryGesturesBottom = mandatoryGesturesBottom,
+        ) + DockMetrics.Height + DockMetrics.ContentGap
     }
     val resolvedBottomSpacing = contentBottomSpacing ?: when (effectiveBottomInset) {
         AperireBottomInset.SystemBar -> BottomContentSpacing

@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -35,14 +36,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
@@ -74,6 +80,28 @@ object DockMetrics {
     val BottomMargin: Dp = 12.dp
     val ContentGap: Dp = 12.dp
     val HorizontalMargin: Dp = 12.dp
+    val AutoHideScrollThreshold: Dp = 24.dp
+    val AutoShowScrollThreshold: Dp = 12.dp
+
+    fun resolveBottomOffset(
+        navigationBarBottom: Dp,
+        mandatoryGesturesBottom: Dp,
+        imeBottom: Dp = 0.dp,
+        bottomMargin: Dp = BottomMargin,
+    ): Dp = maxOf(
+        maxOf(navigationBarBottom, imeBottom) + bottomMargin,
+        mandatoryGesturesBottom,
+    )
+
+    fun resolveBottomOffsetPx(
+        navigationBarBottomPx: Int,
+        mandatoryGesturesBottomPx: Int,
+        imeBottomPx: Int = 0,
+        bottomMarginPx: Int,
+    ): Int = maxOf(
+        maxOf(navigationBarBottomPx, imeBottomPx) + bottomMarginPx,
+        mandatoryGesturesBottomPx,
+    )
 }
 
 private val DockTabHeight = 40.dp
@@ -111,6 +139,91 @@ class DockScrollToTopController {
 @Composable
 fun rememberDockScrollToTopController(): DockScrollToTopController =
     remember { DockScrollToTopController() }
+
+@Stable
+class DockAutoHideState(
+    hideThresholdPx: Float,
+    showThresholdPx: Float,
+) {
+    internal var hideThresholdPx: Float = hideThresholdPx.coerceAtLeast(1f)
+    internal var showThresholdPx: Float = showThresholdPx.coerceAtLeast(1f)
+
+    var isHidden: Boolean by mutableStateOf(false)
+        private set
+
+    private var lockedVisible: Boolean = false
+    private var accumulatedDeltaY: Float = 0f
+
+    fun setLockedVisible(locked: Boolean) {
+        lockedVisible = locked
+        if (locked) {
+            show()
+        }
+    }
+
+    fun show() {
+        isHidden = false
+        accumulatedDeltaY = 0f
+    }
+
+    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (lockedVisible) {
+                if (isHidden) show()
+                return Offset.Zero
+            }
+
+            // 仅响应纵向有效滚动；列表已到顶或不足一屏无法滚动时，向上拉动的 available.y 仍可唤醒 Dock。
+            val rawY = consumed.y
+            val effectiveDy = if (rawY == 0f && available.y > 0f) available.y else rawY
+            if (effectiveDy == 0f || abs(consumed.x) > abs(effectiveDy)) {
+                return Offset.Zero
+            }
+
+            if (effectiveDy * accumulatedDeltaY < 0f) {
+                accumulatedDeltaY = 0f
+            }
+            accumulatedDeltaY += effectiveDy
+
+            if (!isHidden && accumulatedDeltaY <= -hideThresholdPx) {
+                isHidden = true
+                accumulatedDeltaY = 0f
+            } else if (isHidden && accumulatedDeltaY >= showThresholdPx) {
+                isHidden = false
+                accumulatedDeltaY = 0f
+            }
+            return Offset.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            accumulatedDeltaY = 0f
+            return Velocity.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberDockAutoHideState(
+    hideThreshold: Dp = DockMetrics.AutoHideScrollThreshold,
+    showThreshold: Dp = DockMetrics.AutoShowScrollThreshold,
+): DockAutoHideState {
+    val density = LocalDensity.current
+    val hideThresholdPx = with(density) { hideThreshold.toPx() }
+    val showThresholdPx = with(density) { showThreshold.toPx() }
+    return remember {
+        DockAutoHideState(
+            hideThresholdPx = hideThresholdPx,
+            showThresholdPx = showThresholdPx,
+        )
+    }.also { state ->
+        state.hideThresholdPx = hideThresholdPx.coerceAtLeast(1f)
+        state.showThresholdPx = showThresholdPx.coerceAtLeast(1f)
+    }
+}
 
 @Composable
 fun FloatingDockSurface(
@@ -600,8 +713,28 @@ private suspend fun ScrollableState.animateSpringToTop(
 @Preview(name = "Floating Dock - Light", showBackground = true)
 @Composable
 private fun FloatingDockPreview() {
-    AperireTheme {
-        var selectedIndex by remember { mutableIntStateOf(0) }
+    FloatingDockPreviewContent(
+        darkMode = DarkModePreference.Light,
+        initialSelectedIndex = 0,
+    )
+}
+
+@Preview(name = "Floating Dock - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun FloatingDockDarkPreview() {
+    FloatingDockPreviewContent(
+        darkMode = DarkModePreference.Dark,
+        initialSelectedIndex = 1,
+    )
+}
+
+@Composable
+private fun FloatingDockPreviewContent(
+    darkMode: DarkModePreference,
+    initialSelectedIndex: Int,
+) {
+    AperireTheme(appearanceSettings = AppearanceSettings(darkMode = darkMode)) {
+        var selectedIndex by remember { mutableIntStateOf(initialSelectedIndex) }
         Box(modifier = Modifier.padding(16.dp)) {
             FloatingDockSurface {
                 Row(
@@ -642,48 +775,6 @@ private fun FloatingDockPreview() {
                             isSelected = selectedIndex == 2,
                             tintProvider = tintProvider,
                             contentDescription = "设置",
-                            pulseTick = reselectTick,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Preview(name = "Floating Dock - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun FloatingDockDarkPreview() {
-    AperireTheme(appearanceSettings = AppearanceSettings(darkMode = DarkModePreference.Dark)) {
-        var selectedIndex by remember { mutableIntStateOf(1) }
-        Box(modifier = Modifier.padding(16.dp)) {
-            FloatingDockSurface {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                ) {
-                    ExpressiveDockTabItem(
-                        title = "书架",
-                        isSelected = selectedIndex == 0,
-                        onClick = { selectedIndex = 0 }
-                    ) { tintProvider, reselectTick ->
-                        AnimatedBookshelfIcon(
-                            isSelected = selectedIndex == 0,
-                            tintProvider = tintProvider,
-                            contentDescription = "书架",
-                            pulseTick = reselectTick,
-                        )
-                    }
-                    ExpressiveDockTabItem(
-                        title = "足迹",
-                        isSelected = selectedIndex == 1,
-                        onClick = { selectedIndex = 1 }
-                    ) { tintProvider, reselectTick ->
-                        AnimatedHistoryIcon(
-                            isSelected = selectedIndex == 1,
-                            tintProvider = tintProvider,
-                            contentDescription = "足迹",
                             pulseTick = reselectTick,
                         )
                     }

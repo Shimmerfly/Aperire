@@ -82,6 +82,10 @@ private val DIVIDER_WIDTH = 1.dp
 private val DIVIDER_HEIGHT = 16.dp
 private val TRAILING_ACTION_BUTTON_SIZE = 32.dp
 private val TRAILING_ACTION_ICON_SIZE = 18.dp
+private val DockBadgeEnterTransition = fadeIn(MotionTokens.SnappyNoBounceFloat) +
+    scaleIn(initialScale = BADGE_SCALE, animationSpec = MotionTokens.SnappyToggleFloat)
+private val DockBadgeExitTransition = fadeOut(MotionTokens.SnappyNoBounceFloat) +
+    scaleOut(targetScale = BADGE_SCALE, animationSpec = MotionTokens.SnappyNoBounceFloat)
 
 @Immutable
 data class DockSearchInputState(
@@ -239,10 +243,8 @@ internal fun RowScope.HistorySearchTrailingContent(
 
     AnimatedVisibility(
         visible = isActive && locatorState.isActive,
-        enter = fadeIn(MotionTokens.SnappyNoBounceFloat) +
-            scaleIn(initialScale = BADGE_SCALE, animationSpec = MotionTokens.SnappyToggleFloat),
-        exit = fadeOut(MotionTokens.SnappyNoBounceFloat) +
-            scaleOut(targetScale = BADGE_SCALE, animationSpec = MotionTokens.SnappyNoBounceFloat),
+        enter = DockBadgeEnterTransition,
+        exit = DockBadgeExitTransition,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -384,13 +386,10 @@ internal fun RowScope.DiscoverSearchAccessoryContent(
     onResetFilters: () -> Unit,
 ) {
     val specs = discoverState.activeFilterSpecs
-    val barSortSpecs = remember(specs) {
+    val (barSortSpecs, barFilterSelects) = remember(specs) {
         specs.filterIsInstance<FilterFieldSpec.Select>()
-            .filter { it.role == FilterRole.Sort && it.showsInBar() }
-    }
-    val barFilterSelects = remember(specs) {
-        specs.filterIsInstance<FilterFieldSpec.Select>()
-            .filter { it.role != FilterRole.Sort && it.showsInBar() }
+            .filter { it.showsInBar() }
+            .partition { it.role == FilterRole.Sort }
     }
     val summaries = discoverState.activeFilterSummaries
     val activeFilterCount = discoverState.activeFilterCount
@@ -533,10 +532,8 @@ private fun DockSearchCountBadge(
     val colors = MaterialTheme.colorScheme
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(MotionTokens.SnappyNoBounceFloat) +
-            scaleIn(initialScale = BADGE_SCALE, animationSpec = MotionTokens.SnappyToggleFloat),
-        exit = fadeOut(MotionTokens.SnappyNoBounceFloat) +
-            scaleOut(targetScale = BADGE_SCALE, animationSpec = MotionTokens.SnappyNoBounceFloat),
+        enter = DockBadgeEnterTransition,
+        exit = DockBadgeExitTransition,
     ) {
         Box(
             contentAlignment = Alignment.Center,

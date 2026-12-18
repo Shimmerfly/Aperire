@@ -36,17 +36,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -113,7 +118,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
@@ -405,15 +413,32 @@ fun ReaderDock(
             isActiveTarget = { resolvedPanel == ReaderDockPanel.Progress },
         )
         val panelShadowBleedH = AperireShadowLevel.Panel.bleedHorizontal
+        val navInsets = WindowInsets.navigationBars
+        val gestureInsets = WindowInsets.mandatorySystemGestures
+        val imeInsets = WindowInsets.ime
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .cancelPeekOnTouch(peekState)
                 .dockRootPredictiveBack(dockBackProgress)
                 .displayCutoutPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = DockTokens.HorizontalMargin - panelShadowBleedH, vertical = DockMetrics.BottomMargin)
+                .windowInsetsPadding(navInsets.only(WindowInsetsSides.Horizontal))
+                .layout { measurable, constraints ->
+                    val bottomPx = DockMetrics.resolveBottomOffsetPx(
+                        navigationBarBottomPx = navInsets.getBottom(this),
+                        mandatoryGesturesBottomPx = gestureInsets.getBottom(this),
+                        imeBottomPx = imeInsets.getBottom(this),
+                        bottomMarginPx = DockMetrics.BottomMargin.roundToPx(),
+                    )
+                    val topPx = DockMetrics.BottomMargin.roundToPx()
+                    val horizontalPx = (DockTokens.HorizontalMargin - panelShadowBleedH).roundToPx()
+                    val placeable = measurable.measure(
+                        constraints.offset(horizontal = -horizontalPx * 2, vertical = -(topPx + bottomPx)),
+                    )
+                    val width = constraints.constrainWidth(placeable.width + horizontalPx * 2)
+                    val height = constraints.constrainHeight(placeable.height + topPx + bottomPx)
+                    layout(width, height) { placeable.placeRelative(horizontalPx, topPx) }
+                }
                 .onPlaced { reorderState.updateRoot(it) },
             contentAlignment = Alignment.BottomCenter
         ) {

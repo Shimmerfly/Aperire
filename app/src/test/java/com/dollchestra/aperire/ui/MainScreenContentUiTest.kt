@@ -1,16 +1,29 @@
 package com.dollchestra.aperire.ui
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
@@ -112,5 +125,71 @@ class MainScreenContentUiTest {
             "Expanded close hit target should keep full dock height for reliable tap tolerance",
             expandedBounds.bottom - expandedBounds.top >= 56.dp,
         )
+    }
+
+    @Test
+    fun mainDock_hidesOnScrollDownAndWakesOnScrollUpOrTabChange() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var selectedTab by mutableStateOf(MainNavTab.Bookshelf)
+
+        composeRule.setContent {
+            AperireTheme {
+                MainScreenContent(
+                    selectedTab = selectedTab,
+                    isSearchActive = false,
+                    autoFocusSearchOnOpen = false,
+                    searchState = DockSearchInputState(
+                        query = "",
+                        placeholder = "Search",
+                        onOpen = {},
+                        onClose = {},
+                        onQueryChange = {},
+                    ),
+                    onTabSelected = { selectedTab = it },
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("main_scroll_list"),
+                    ) {
+                        items(40) { index ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(72.dp),
+                            ) {
+                                Text("Item $index")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val bookshelfTabLabel = context.getString(R.string.nav_bookshelf)
+        val historyTabLabel = context.getString(R.string.nav_history)
+        composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("main_scroll_list").performTouchInput {
+            swipeUp(startY = bottom * 0.7f, endY = bottom * 0.2f)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bookshelfTabLabel).assertIsNotDisplayed()
+
+        composeRule.onNodeWithTag("main_scroll_list").performTouchInput {
+            swipeDown(startY = bottom * 0.3f, endY = bottom * 0.65f)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("main_scroll_list").performTouchInput {
+            swipeUp(startY = bottom * 0.7f, endY = bottom * 0.2f)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bookshelfTabLabel).assertIsNotDisplayed()
+
+        selectedTab = MainNavTab.History
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(historyTabLabel).assertIsDisplayed()
     }
 }
