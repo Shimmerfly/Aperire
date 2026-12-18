@@ -122,7 +122,7 @@ class BookshelfRoamStateTest {
     @Test
     fun roamState_onPanDeltaScalesWorldDisplacementByActiveZoom() = runTest(UnconfinedTestDispatcher()) {
         val state = BookshelfRoamState(scope = this)
-        val initialCam = state.cameraWorldOffset.value
+        val initialCam = state.cameraWorldOffset
 
         state.onZoomAndPan(
             zoomChange = 0.6f,
@@ -130,12 +130,12 @@ class BookshelfRoamStateTest {
             currentFocalFromCenterPx = Offset.Zero,
             worldUnitPx = 200f,
         )
-        assertEquals(0.6f, state.cameraZoom.value, 1e-4f)
+        assertEquals(0.6f, state.cameraZoom, 1e-4f)
 
         state.onPanDelta(deltaPx = Offset(120f, -60f), worldUnitPx = 200f)
         // Effective world unit = 200 * 0.6 = 120px -> delta (-1.0, +0.5) world units.
-        assertEquals(initialCam.x - 1.0f, state.cameraWorldOffset.value.x, 1e-3f)
-        assertEquals(initialCam.y + 0.5f, state.cameraWorldOffset.value.y, 1e-3f)
+        assertEquals(initialCam.x - 1.0f, state.cameraWorldOffset.x, 1e-3f)
+        assertEquals(initialCam.y + 0.5f, state.cameraWorldOffset.y, 1e-3f)
     }
 
     @Test
@@ -290,20 +290,20 @@ class BookshelfRoamStateTest {
 
         // Far outside camera from infinite roaming reconciles back inside finite bounds.
         state.onPanDelta(deltaPx = Offset(-20_000f, -20_000f), worldUnitPx = 200f)
-        assertTrue(expectedBounds.isOutOfBounds(state.cameraWorldOffset.value))
+        assertTrue(expectedBounds.isOutOfBounds(state.cameraWorldOffset))
 
         state.reconcileCameraBounds(worldBounds, metrics, animate = false)
-        assertFalse(expectedBounds.isOutOfBounds(state.cameraWorldOffset.value))
+        assertFalse(expectedBounds.isOutOfBounds(state.cameraWorldOffset))
 
         // Dragging further past finite edge applies rubber-band damping and caps overscroll.
-        val before = state.cameraWorldOffset.value
+        val before = state.cameraWorldOffset
         state.onPanDelta(
             deltaPx = Offset(-4_000f, 0f),
             worldUnitPx = 200f,
             worldBounds = worldBounds,
             viewportMetrics = metrics,
         )
-        val after = state.cameraWorldOffset.value
+        val after = state.cameraWorldOffset
         assertTrue("Overscroll should still give tactile feedback beyond edge", after.x > expectedBounds.maxX)
         assertTrue("Overscroll must be damped far below raw 20-world drag", after.x - before.x < 1.5f)
     }

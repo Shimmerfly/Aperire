@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.components.book.VerticalGlyphMode
 import com.dollchestra.aperire.ui.components.book.VerticalPresentationGlyph
@@ -79,12 +80,35 @@ internal fun CacheDrawScope.drawEditorialProceduralCover(
     spec: ProceduralCoverSpec,
     textMeasurer: TextMeasurer,
 ): DrawResult {
-    val widthDp = size.width / density
+    val drawBlock = buildEditorialProceduralCoverDrawer(
+        size = size,
+        density = this,
+        cleanTitle = cleanTitle,
+        author = author,
+        isCjk = isCjk,
+        spec = spec,
+        textMeasurer = textMeasurer,
+    )
+    return onDrawBehind(drawBlock)
+}
+
+internal fun buildEditorialProceduralCoverDrawer(
+    size: Size,
+    density: Density,
+    cleanTitle: String,
+    author: String?,
+    isCjk: Boolean,
+    spec: ProceduralCoverSpec,
+    textMeasurer: TextMeasurer,
+): DrawScope.() -> Unit {
+    val widthDp = size.width / density.density
     val scale = (widthDp / REFERENCE_WIDTH_DP).coerceAtLeast(0.25f)
     val titleParts = parseEditorialTitle(cleanTitle, isCjk)
 
     if (widthDp < COMPACT_WIDTH_THRESHOLD_DP) {
-        return drawCompactEditorialCover(
+        return buildCompactEditorialCoverDrawer(
+            size = size,
+            density = density,
             titleParts = titleParts,
             isCjk = isCjk,
             scale = scale,
@@ -105,7 +129,9 @@ internal fun CacheDrawScope.drawEditorialProceduralCover(
     val showGrain = widthDp >= GRAIN_WIDTH_THRESHOLD_DP
 
     return if (useVertical) {
-        drawVerticalEditorialCover(
+        buildVerticalEditorialCoverDrawer(
+            size = size,
+            density = density,
             titleParts = titleParts,
             cleanAuthor = cleanAuthor,
             scale = scale,
@@ -117,7 +143,9 @@ internal fun CacheDrawScope.drawEditorialProceduralCover(
             textMeasurer = textMeasurer,
         )
     } else {
-        drawHorizontalEditorialCover(
+        buildHorizontalEditorialCoverDrawer(
+            size = size,
+            density = density,
             titleParts = titleParts,
             cleanAuthor = cleanAuthor,
             isCjk = isCjk,
@@ -132,13 +160,15 @@ internal fun CacheDrawScope.drawEditorialProceduralCover(
     }
 }
 
-private fun CacheDrawScope.drawCompactEditorialCover(
+private fun buildCompactEditorialCoverDrawer(
+    size: Size,
+    density: Density,
     titleParts: EditorialTitleParts,
     isCjk: Boolean,
     scale: Float,
     palette: HumanistCoverPalette,
     textMeasurer: TextMeasurer,
-): DrawResult {
+): DrawScope.() -> Unit = with(density) {
     val padH = 5.dp.toPx()
     val padV = 6.dp.toPx()
     val accentW = (12.dp * scale.coerceAtLeast(0.45f)).toPx()
@@ -176,8 +206,9 @@ private fun CacheDrawScope.drawCompactEditorialCover(
     val headerBottom = padV + maxOf(accentH, volResult?.size?.height?.toFloat() ?: 0f) + 3.dp.toPx()
     val titleTop = Offset(padH, (size.height - padV - titleResult.size.height).coerceAtLeast(headerBottom))
     val accentCorner = CornerRadius(accentH * 0.5f)
+    val volOffsetY = padV - 1.dp.toPx()
 
-    return onDrawBehind {
+    return@with {
         drawRect(color = palette.background)
         drawRoundRect(
             color = accentColor,
@@ -186,13 +217,15 @@ private fun CacheDrawScope.drawCompactEditorialCover(
             cornerRadius = accentCorner,
         )
         volResult?.let { vol ->
-            drawText(vol, topLeft = Offset((size.width - padH - vol.size.width).coerceAtLeast(padH), padV - 1.dp.toPx()))
+            drawText(vol, topLeft = Offset((size.width - padH - vol.size.width).coerceAtLeast(padH), volOffsetY))
         }
         drawText(titleResult, topLeft = titleTop)
     }
 }
 
-private fun CacheDrawScope.drawVerticalEditorialCover(
+private fun buildVerticalEditorialCoverDrawer(
+    size: Size,
+    density: Density,
     titleParts: EditorialTitleParts,
     cleanAuthor: String?,
     scale: Float,
@@ -202,11 +235,11 @@ private fun CacheDrawScope.drawVerticalEditorialCover(
     sceneScaleY: Float,
     showGrain: Boolean,
     textMeasurer: TextMeasurer,
-): DrawResult {
+): DrawScope.() -> Unit = with(density) {
     val topMarginPx = 14.dp.toPx() * scale
     val endMarginPx = 13.dp.toPx() * scale
     val startMarginPx = 14.dp.toPx() * scale
-    val maxTitleHeightDp = ((size.height / density) / scale) * 0.64f
+    val maxTitleHeightDp = ((size.height / density.density) / scale) * 0.64f
     val layout = planVerticalDaisanLayout(
         title = titleParts.primaryTitle,
         maxDaisanWidthDp = 58f,
@@ -293,12 +326,13 @@ private fun CacheDrawScope.drawVerticalEditorialCover(
     val ruleTop = topMarginPx + 2.dp.toPx() * scale
     val ruleHeight = 44.dp.toPx() * scale
     val ruleWidth = (0.75.dp * scale).toPx().coerceAtLeast(1f)
+    val volOffsetY = topMarginPx + 1.dp.toPx() * scale
 
-    return onDrawBehind {
+    return@with {
         drawRect(color = palette.background)
         scene.draw(this, sceneScaleX, sceneScaleY)
         volumeResult?.let { vol ->
-            drawText(vol, topLeft = Offset(startMarginPx, topMarginPx + 1.dp.toPx() * scale))
+            drawText(vol, topLeft = Offset(startMarginPx, volOffsetY))
         }
         drawLine(
             color = palette.rule,
@@ -316,7 +350,9 @@ private fun CacheDrawScope.drawVerticalEditorialCover(
     }
 }
 
-private fun CacheDrawScope.drawHorizontalEditorialCover(
+private fun buildHorizontalEditorialCoverDrawer(
+    size: Size,
+    density: Density,
     titleParts: EditorialTitleParts,
     cleanAuthor: String?,
     isCjk: Boolean,
@@ -327,7 +363,7 @@ private fun CacheDrawScope.drawHorizontalEditorialCover(
     sceneScaleY: Float,
     showGrain: Boolean,
     textMeasurer: TextMeasurer,
-): DrawResult {
+): DrawScope.() -> Unit = with(density) {
     val palette = spec.palette
     val isSplit = spec.composition == CoverComposition.SPLIT_BAND
     val topBg = if (isSplit) palette.splitTopBackground else palette.background
@@ -340,41 +376,16 @@ private fun CacheDrawScope.drawHorizontalEditorialCover(
     val ruleStrokePx = (0.75.dp * scale).toPx().coerceAtLeast(1f)
     val contentMaxWidth = (size.width - padStart - padEnd).roundToInt().coerceAtLeast(1)
 
-    val volumeResult = titleParts.volumeTag?.let { vol ->
-        textMeasurer.measure(
-            text = vol,
-            style = TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-                fontSize = scaledSp(6.3f, scale),
-                letterSpacing = scaledSp(0.55f, scale),
-                color = titleInk.copy(alpha = 0.78f),
-            ),
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-
-    val authorAvailableWidth = if (volumeResult != null) {
-        (contentMaxWidth - volumeResult.size.width - (8.dp * scale).toPx().roundToInt()).coerceAtLeast(1)
-    } else {
-        contentMaxWidth
-    }
-    val authorResult = cleanAuthor?.takeIf { authorAvailableWidth > (24.dp * scale).toPx() }?.let { authorText ->
-        textMeasurer.measure(
-            text = if (isCjk) authorText else authorText.uppercase(),
-            style = TextStyle(
-                fontFamily = if (isCjk) FontFamily.Serif else FontFamily.Monospace,
-                fontWeight = FontWeight.Normal,
-                fontSize = scaledSp(if (isCjk) 7.2f else 6.1f, scale),
-                letterSpacing = scaledSp(if (isCjk) 0.45f else 0.65f, scale),
-                color = titleInk.copy(alpha = 0.64f),
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            constraints = Constraints(maxWidth = authorAvailableWidth),
-        )
-    }
+    val (authorResult, volumeResult) = measureHorizontalHeader(
+        density = density,
+        volumeTag = titleParts.volumeTag,
+        cleanAuthor = cleanAuthor,
+        isCjk = isCjk,
+        scale = scale,
+        titleInk = titleInk,
+        contentMaxWidth = contentMaxWidth,
+        textMeasurer = textMeasurer,
+    )
 
     val headerRowHeight = maxOf(authorResult?.size?.height ?: 0, volumeResult?.size?.height ?: 0).toFloat()
     val ruleY = if (headerRowHeight > 0f) padTop + headerRowHeight + 4.5.dp.toPx() * scale else padTop
@@ -382,6 +393,7 @@ private fun CacheDrawScope.drawHorizontalEditorialCover(
     val maxTitleHeightPx = (size.height * 0.35f).coerceAtLeast(24.dp.toPx() * scale)
 
     val titleBlock = measureAdaptiveHorizontalTitle(
+        density = density,
         titleParts = titleParts,
         isCjk = isCjk,
         scale = scale,
@@ -403,7 +415,7 @@ private fun CacheDrawScope.drawHorizontalEditorialCover(
     val motifScale = 1f - overflowRatio * 1.15f
     val motifOffsetY = overflowRatio * COVER_CANVAS_H * 0.42f
 
-    return onDrawBehind {
+    return@with {
         drawRect(color = palette.background)
         if (isSplit) {
             drawRect(color = topBg, topLeft = Offset.Zero, size = Size(size.width, splitY))
@@ -437,7 +449,56 @@ private fun CacheDrawScope.drawHorizontalEditorialCover(
     }
 }
 
-private fun CacheDrawScope.measureAdaptiveHorizontalTitle(
+@Suppress("LongParameterList")
+private fun measureHorizontalHeader(
+    density: Density,
+    volumeTag: String?,
+    cleanAuthor: String?,
+    isCjk: Boolean,
+    scale: Float,
+    titleInk: Color,
+    contentMaxWidth: Int,
+    textMeasurer: TextMeasurer,
+): Pair<TextLayoutResult?, TextLayoutResult?> = with(density) {
+    val volumeResult = volumeTag?.let { vol ->
+        textMeasurer.measure(
+            text = vol,
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                fontSize = scaledSp(6.3f, scale),
+                letterSpacing = scaledSp(0.55f, scale),
+                color = titleInk.copy(alpha = 0.78f),
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val authorAvailableWidth = if (volumeResult != null) {
+        (contentMaxWidth - volumeResult.size.width - (8.dp * scale).toPx().roundToInt()).coerceAtLeast(1)
+    } else {
+        contentMaxWidth
+    }
+    val authorResult = cleanAuthor?.takeIf { authorAvailableWidth > (24.dp * scale).toPx() }?.let { authorText ->
+        textMeasurer.measure(
+            text = if (isCjk) authorText else authorText.uppercase(),
+            style = TextStyle(
+                fontFamily = if (isCjk) FontFamily.Serif else FontFamily.Monospace,
+                fontWeight = FontWeight.Normal,
+                fontSize = scaledSp(if (isCjk) 7.2f else 6.1f, scale),
+                letterSpacing = scaledSp(if (isCjk) 0.45f else 0.65f, scale),
+                color = titleInk.copy(alpha = 0.64f),
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = authorAvailableWidth),
+        )
+    }
+    authorResult to volumeResult
+}
+
+private fun measureAdaptiveHorizontalTitle(
+    density: Density,
     titleParts: EditorialTitleParts,
     isCjk: Boolean,
     scale: Float,
@@ -445,7 +506,7 @@ private fun CacheDrawScope.measureAdaptiveHorizontalTitle(
     maxWidthPx: Int,
     maxBlockHeightPx: Float,
     textMeasurer: TextMeasurer,
-): MeasuredHorizontalTitleBlock {
+): MeasuredHorizontalTitleBlock = with(density) {
     val tiers = if (isCjk) CJK_TITLE_TIERS_SP else LATIN_TITLE_TIERS_SP
     val subGapPx = 3.2.dp.toPx() * scale
     val hasSubtitle = !titleParts.subtitle.isNullOrBlank()
@@ -497,10 +558,10 @@ private fun CacheDrawScope.measureAdaptiveHorizontalTitle(
         val fitsHeight = totalHeight <= maxBlockHeightPx
         val clipped = primaryResult.hasVisualOverflow || (subtitleResult?.hasVisualOverflow == true)
         if (fitsHeight && !clipped) {
-            return block
+            return@with block
         }
     }
-    return fallback!!
+    return@with fallback!!
 }
 
 private fun measureVerticalColumns(
@@ -603,7 +664,7 @@ private fun DrawScope.drawMeasuredVerticalGlyphs(
     }
 }
 
-private fun CacheDrawScope.scaledSp(refDp: Float, scale: Float) = (refDp * scale).dp.toSp()
+private fun Density.scaledSp(refDp: Float, scale: Float) = (refDp * scale).dp.toSp()
 
 @Preview(
     name = "ProceduralCoverGallery",

@@ -980,26 +980,65 @@ internal class FiniteSalonRoamField(
         for (tileY in startTileY..endTileY) {
             val tileOriginY = tileY * PseudoRandomRoamSpatialField.TILE_HEIGHT
             for (tileX in startTileX..endTileX) {
-                val tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH
-                for (slotIndex in PseudoRandomRoamSpatialField.TILE_TEMPLATES.indices) {
-                    val bookIndex = resolveBookIndex(tileX, tileY, slotIndex)
-                    if (bookIndex < 0) continue
-                    val slot = buildGridSlot(
-                        tileX = tileX,
-                        tileY = tileY,
-                        tileOriginX = tileOriginX,
-                        tileOriginY = tileOriginY,
-                        slotIndex = slotIndex,
-                        seed = seed,
-                        book = flatBooks[bookIndex],
-                    )
-                    if (isSlotInBounds(slot, minX, minY, maxX, maxY)) {
-                        result.add(slot)
-                    }
-                }
+                appendTileSlots(
+                    tileX = tileX,
+                    tileY = tileY,
+                    tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH,
+                    tileOriginY = tileOriginY,
+                    minX = minX,
+                    minY = minY,
+                    maxX = maxX,
+                    maxY = maxY,
+                    padX = padX,
+                    padY = padY,
+                    out = result,
+                )
             }
         }
         return result
+    }
+
+    @Suppress("LongParameterList")
+    private fun appendTileSlots(
+        tileX: Int,
+        tileY: Int,
+        tileOriginX: Float,
+        tileOriginY: Float,
+        minX: Float,
+        minY: Float,
+        maxX: Float,
+        maxY: Float,
+        padX: Float,
+        padY: Float,
+        out: MutableList<RoamBookSlot>,
+    ) {
+        for (slotIndex in PseudoRandomRoamSpatialField.TILE_TEMPLATES.indices) {
+            val bookIndex = resolveBookIndex(tileX, tileY, slotIndex)
+            val template = PseudoRandomRoamSpatialField.TILE_TEMPLATES[slotIndex]
+            val passesCoarse = bookIndex >= 0 && isCoarseSlotInBounds(
+                approxX = tileOriginX + template.baseX,
+                approxY = tileOriginY + template.baseY,
+                padX = padX + template.scaleTier.jitterX,
+                padY = padY + template.scaleTier.jitterY,
+                minX = minX,
+                minY = minY,
+                maxX = maxX,
+                maxY = maxY,
+            )
+            if (!passesCoarse) continue
+            val slot = buildGridSlot(
+                tileX = tileX,
+                tileY = tileY,
+                tileOriginX = tileOriginX,
+                tileOriginY = tileOriginY,
+                slotIndex = slotIndex,
+                seed = seed,
+                book = flatBooks[bookIndex],
+            )
+            if (isSlotInBounds(slot, minX, minY, maxX, maxY)) {
+                out.add(slot)
+            }
+        }
     }
 
     override fun pickSerendipitySlot(
@@ -1400,6 +1439,20 @@ private inline fun querySalonTileSlots(
         for (tileX in startTileX..endTileX) {
             val tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH
             for (slotIndex in PseudoRandomRoamSpatialField.TILE_TEMPLATES.indices) {
+                val template = PseudoRandomRoamSpatialField.TILE_TEMPLATES[slotIndex]
+                if (!isCoarseSlotInBounds(
+                        approxX = tileOriginX + template.baseX,
+                        approxY = tileOriginY + template.baseY,
+                        padX = padX + template.scaleTier.jitterX,
+                        padY = padY + template.scaleTier.jitterY,
+                        minX = minX,
+                        minY = minY,
+                        maxX = maxX,
+                        maxY = maxY,
+                    )
+                ) {
+                    continue
+                }
                 val slot = buildGridSlot(
                     tileX = tileX,
                     tileY = tileY,
@@ -1527,6 +1580,22 @@ private fun buildGridSlot(
         rotationDegrees = rotation,
         depthLayer = template.depthLayer,
     )
+}
+
+@Suppress("LongParameterList")
+private fun isCoarseSlotInBounds(
+    approxX: Float,
+    approxY: Float,
+    padX: Float,
+    padY: Float,
+    minX: Float,
+    minY: Float,
+    maxX: Float,
+    maxY: Float,
+): Boolean {
+    val inX = approxX + padX >= minX && approxX - padX <= maxX
+    val inY = approxY + padY >= minY && approxY - padY <= maxY
+    return inX && inY
 }
 
 private fun isSlotInBounds(

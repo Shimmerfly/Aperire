@@ -1,22 +1,19 @@
 package com.dollchestra.aperire.ui.library
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationEndReason
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.dollchestra.aperire.domain.book.Book
@@ -24,17 +21,19 @@ import com.dollchestra.aperire.domain.library.PseudoRandomRoamSpatialField
 import com.dollchestra.aperire.domain.library.RoamBookSlot
 import com.dollchestra.aperire.domain.library.RoamSpatialField
 import com.dollchestra.aperire.domain.library.RoamWorldBounds
+import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.hypot
 
 private const val INITIAL_SHUFFLE_SEED = 17L
 private const val FLING_FRICTION_MULTIPLIER = 0.65f
+private const val DECAY_FRICTION_BASE = 4.2f
 private const val MIN_FLING_SPEED_PX_PER_SEC = 60f
 private const val MAX_FLING_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM = 60f
 private const val FLING_STOP_SPEED_WORLD_PER_SEC_AT_UNIT_ZOOM = 0.05f
@@ -48,10 +47,12 @@ private const val PAN_OVERSCROLL_DAMPING = 0.28f
 private const val PAN_OVERSCROLL_MAX_WORLD_AT_UNIT_ZOOM = 0.85f
 private const val FLING_WALL_CUSHION_WORLD_AT_UNIT_ZOOM = 0.18f
 private const val FINITE_CANVAS_MARGIN_WORLD = 0.45f
-private const val MAX_WALL_SLIDE_PASSES = 3
 private const val SERENDIPITY_MIN_ZOOM = 0.95f
 private const val SERENDIPITY_MAX_ZOOM = 1.25f
+private const val NANOS_PER_SECOND = 1_000_000_000f
+private const val MAX_FLING_FRAME_DT_SEC = 0.05f
 
+internal const val ROAM_NO_SLOT_KEY = Long.MIN_VALUE
 internal const val ROAM_DEFAULT_ZOOM = 1f
 internal const val ROAM_MIN_ZOOM = 0.55f
 internal const val ROAM_MAX_ZOOM = 1.85f
@@ -261,19 +262,28 @@ internal fun resolveRoamFlingParams(
 }
 
 /**
- * 书架漫游视图的二维相机、双指缩放、长尾惯性衰减、洗牌波纹、偶遇定焦与底部 Dock 显隐状态机。
+ * 无锁漫游相机与物理状态机：触摸热路径零协程、零装箱直接写入原始浮点状态，
+ * 惯性衰减、边界回弹、洗牌波纹及按压/聚焦反馈全部在单帧循环中零分配驱动。
  */
 @Stable
 class BookshelfRoamState internal constructor(
     private val scope: CoroutineScope,
     initialSeed: Long = INITIAL_SHUFFLE_SEED,
 ) {
-    val cameraWorldOffset: Animatable<Offset, AnimationVector2D> =
-        Animatable(INITIAL_CAMERA_WORLD, Offset.VectorConverter)
+    var cameraX: Float by mutableFloatStateOf(INITIAL_CAMERA_WORLD.x)
+        private set
 
-    val cameraZoom: Animatable<Float, AnimationVector1D> = Animatable(ROAM_DEFAULT_ZOOM)
+    var cameraY: Float by mutableFloatStateOf(INITIAL_CAMERA_WORLD.y)
+        private set
 
-    val shuffleWaveProgress: Animatable<Float, AnimationVector1D> = Animatable(1f)
+    var cameraZoom: Float by mutableFloatStateOf(ROAM_DEFAULT_ZOOM)
+        private set
+
+    var shuffleWaveProgress: Float by mutableFloatStateOf(1f)
+        private set
+
+    val cameraWorldOffset: Offset
+        get() = Offset(cameraX, cameraY)
 
     var shuffleSeed: Long by mutableLongStateOf(initialSeed)
         private set
@@ -290,8 +300,22 @@ class BookshelfRoamState internal constructor(
     var lastTappedSlotKey: Long? by mutableStateOf(null)
         private set
 
+    internal var pressedSlotKey: Long by mutableLongStateOf(ROAM_NO_SLOT_KEY)
+        private set
+
+    internal var pressFeedbackProgress: Float by mutableFloatStateOf(0f)
+        private set
+
+    internal var spotlightVisualSlotKey: Long by mutableLongStateOf(ROAM_NO_SLOT_KEY)
+        private set
+
+    internal var spotlightBoostProgress: Float by mutableFloatStateOf(0f)
+        private set
+
     private var motionJob: Job? = null
     private var shuffleWaveJob: Job? = null
+    private var pressJob: Job? = null
+    private var spotlightAnimJob: Job? = null
     private var serendipityCounter: Long = 0L
     private var lastSpotlightBookId: Long? = null
 
@@ -299,8 +323,50 @@ class BookshelfRoamState internal constructor(
         lastTappedSlotKey = slotKey
     }
 
+    internal fun setPressedSlot(slotKey: Long?) {
+        val targetKey = slotKey ?: ROAM_NO_SLOT_KEY
+        if (targetKey == ROAM_NO_SLOT_KEY) {
+            if (pressedSlotKey == ROAM_NO_SLOT_KEY && pressFeedbackProgress <= 0.001f) return
+            pressJob?.cancel()
+            pressJob = scope.launch {
+                try {
+                    animate(
+                        initialValue = pressFeedbackProgress,
+                        targetValue = 0f,
+                        animationSpec = MotionTokens.BouncyInteractiveFloat,
+                    ) { value, _ ->
+                        pressFeedbackProgress = value
+                    }
+                    pressFeedbackProgress = 0f
+                    pressedSlotKey = ROAM_NO_SLOT_KEY
+                } catch (_: CancellationException) {
+                    // 新按压已接管。
+                }
+            }
+        } else {
+            if (pressedSlotKey == targetKey && pressJob?.isActive == true) return
+            pressedSlotKey = targetKey
+            pressJob?.cancel()
+            pressJob = scope.launch {
+                try {
+                    animate(
+                        initialValue = pressFeedbackProgress,
+                        targetValue = 1f,
+                        animationSpec = MotionTokens.BouncyInteractiveFloat,
+                    ) { value, _ ->
+                        pressFeedbackProgress = value
+                    }
+                } catch (_: CancellationException) {
+                    // 抬手或滑动已取消按压。
+                }
+            }
+        }
+    }
+
     fun clearSpotlight() {
+        if (spotlight == null && spotlightBoostProgress <= 0.001f) return
         spotlight = null
+        animateSpotlightBoost(target = 0f, clearKeyOnFinish = true)
     }
 
     fun stopMotionOnTouch(): Boolean {
@@ -312,9 +378,9 @@ class BookshelfRoamState internal constructor(
     }
 
     fun onDragStarted() {
-        motionJob?.cancel()
-        motionJob = null
-        spotlight = null
+        cancelMotion()
+        clearSpotlight()
+        setPressedSlot(null)
         isDockHidden = true
     }
 
@@ -324,24 +390,23 @@ class BookshelfRoamState internal constructor(
         worldBounds: RoamWorldBounds? = null,
         viewportMetrics: RoamViewportMetrics? = null,
     ) {
-        val safeZoom = cameraZoom.value.coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
+        val safeZoom = cameraZoom.coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
         val effectiveUnitPx = worldUnitPx * safeZoom
         if (effectiveUnitPx <= 1f) return
         val worldDelta = Offset(
             x = -deltaPx.x / effectiveUnitPx,
             y = -deltaPx.y / effectiveUnitPx,
         )
-        val currentCam = cameraWorldOffset.value
+        val currentCam = Offset(cameraX, cameraY)
         val cameraBounds = resolveRoamCameraBounds(worldBounds, viewportMetrics, safeZoom)
         val next = if (cameraBounds != null) {
             applyRoamPanOverscroll(currentCam, worldDelta, cameraBounds, safeZoom)
         } else {
             currentCam + worldDelta
         }
-        motionJob?.cancel()
-        motionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            cameraWorldOffset.snapTo(next)
-        }
+        cancelMotion()
+        cameraX = next.x
+        cameraY = next.y
     }
 
     fun onZoomAndPan(
@@ -353,9 +418,9 @@ class BookshelfRoamState internal constructor(
         viewportMetrics: RoamViewportMetrics? = null,
     ): Boolean {
         if (worldUnitPx <= 1f) return false
-        val currentCam = cameraWorldOffset.value
+        val currentCam = Offset(cameraX, cameraY)
         val result = computeRoamZoomTransform(
-            currentZoom = cameraZoom.value,
+            currentZoom = cameraZoom,
             currentCameraWorldOffset = currentCam,
             zoomChange = zoomChange,
             previousFocalFromCenterPx = previousFocalFromCenterPx,
@@ -373,11 +438,10 @@ class BookshelfRoamState internal constructor(
         } else {
             result.nextCameraWorldOffset
         }
-        motionJob?.cancel()
-        motionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            cameraZoom.snapTo(result.nextZoom)
-            cameraWorldOffset.snapTo(boundedCam)
-        }
+        cancelMotion()
+        cameraZoom = result.nextZoom
+        cameraX = boundedCam.x
+        cameraY = boundedCam.y
         return result.crossedBoundary
     }
 
@@ -388,10 +452,10 @@ class BookshelfRoamState internal constructor(
         worldBounds: RoamWorldBounds? = null,
         viewportMetrics: RoamViewportMetrics? = null,
     ) {
-        val currentZoom = cameraZoom.value
+        val currentZoom = cameraZoom
         val targetZoom = currentZoom.coerceIn(ROAM_MIN_ZOOM, ROAM_MAX_ZOOM)
         val zoomNeedsSettle = abs(targetZoom - currentZoom) > 0.001f
-        val currentCam = cameraWorldOffset.value
+        val currentCam = Offset(cameraX, cameraY)
         val zoomAdjustedCam = if (zoomNeedsSettle && worldUnitPx > 1f) {
             Offset(
                 x = currentCam.x + focalFromCenterPx.x * (1f / currentZoom - 1f / targetZoom) / worldUnitPx,
@@ -425,12 +489,13 @@ class BookshelfRoamState internal constructor(
         worldBounds: RoamWorldBounds? = null,
         viewportMetrics: RoamViewportMetrics? = null,
     ) {
-        val safeZoom = cameraZoom.value.coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
+        val safeZoom = cameraZoom.coerceAtLeast(ROAM_OVERSCROLL_MIN_ZOOM)
         val cameraBounds = resolveRoamCameraBounds(worldBounds, viewportMetrics, safeZoom)
-        if (cameraBounds != null && cameraBounds.isOutOfBounds(cameraWorldOffset.value)) {
+        val currentCam = Offset(cameraX, cameraY)
+        if (cameraBounds != null && cameraBounds.isOutOfBounds(currentCam)) {
             settleCameraAndZoom(
                 targetZoom = null,
-                targetCam = cameraBounds.clamp(cameraWorldOffset.value),
+                targetCam = cameraBounds.clamp(currentCam),
             )
             return
         }
@@ -438,20 +503,20 @@ class BookshelfRoamState internal constructor(
         val flingParams = resolveRoamFlingParams(
             velocityPxPerSec = velocityPxPerSec,
             worldUnitPx = worldUnitPx,
-            zoom = cameraZoom.value,
+            zoom = cameraZoom,
         )
         if (flingParams == null) {
             isDockHidden = false
             return
         }
 
-        motionJob?.cancel()
+        cancelMotion()
         motionJob = scope.launch {
-            if (cameraBounds == null) {
-                runInfiniteDecay(flingParams)
-            } else {
-                runBoundedDecay(flingParams, cameraBounds, safeZoom)
-            }
+            runDecayFling(
+                flingParams = flingParams,
+                cameraBounds = cameraBounds,
+                safeZoom = safeZoom,
+            )
         }
     }
 
@@ -460,139 +525,29 @@ class BookshelfRoamState internal constructor(
         viewportMetrics: RoamViewportMetrics?,
         animate: Boolean = true,
     ) {
-        val targetZoom = cameraZoom.value.coerceIn(ROAM_MIN_ZOOM, ROAM_MAX_ZOOM)
+        val targetZoom = cameraZoom.coerceIn(ROAM_MIN_ZOOM, ROAM_MAX_ZOOM)
         val cameraBounds = resolveRoamCameraBounds(worldBounds, viewportMetrics, targetZoom) ?: return
-        val currentCam = cameraWorldOffset.value
+        val currentCam = Offset(cameraX, cameraY)
         if (!cameraBounds.isOutOfBounds(currentCam)) return
         val targetCam = cameraBounds.clamp(currentCam)
-        motionJob?.cancel()
-        motionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        cancelMotion()
+        if (!animate) {
+            cameraX = targetCam.x
+            cameraY = targetCam.y
+            return
+        }
+        motionJob = scope.launch {
             try {
-                if (animate) {
-                    cameraWorldOffset.animateTo(
-                        targetValue = targetCam,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = ZOOM_SETTLE_STIFFNESS,
-                        ),
-                    )
-                } else {
-                    cameraWorldOffset.snapTo(targetCam)
-                }
+                animateCameraTo(targetCam, stiffness = ZOOM_SETTLE_STIFFNESS)
             } catch (_: CancellationException) {
                 // 新手势已接管。
             }
         }
     }
 
-    private fun settleCameraAndZoom(
-        targetZoom: Float?,
-        targetCam: Offset,
-    ) {
-        val zoomSpec = spring<Float>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = ZOOM_SETTLE_STIFFNESS,
-        )
-        val camSpec = spring<Offset>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = ZOOM_SETTLE_STIFFNESS,
-        )
-        motionJob?.cancel()
-        motionJob = scope.launch {
-            try {
-                coroutineScope {
-                    if (targetZoom != null) {
-                        launch { cameraZoom.animateTo(targetZoom, animationSpec = zoomSpec) }
-                    }
-                    launch { cameraWorldOffset.animateTo(targetCam, animationSpec = camSpec) }
-                }
-                isDockHidden = false
-            } catch (_: CancellationException) {
-                // 新手势已接管，等待下一次停稳。
-            }
-        }
-    }
-
-    private suspend fun runInfiniteDecay(flingParams: RoamFlingParams) {
-        try {
-            cameraWorldOffset.animateDecay(
-                initialVelocity = flingParams.initialWorldVelocity,
-                animationSpec = exponentialDecay(
-                    frictionMultiplier = flingParams.frictionMultiplier,
-                    absVelocityThreshold = flingParams.stopWorldSpeedThreshold,
-                ),
-            ) {
-                if (isDockHidden && hypot(velocity.x, velocity.y) <= flingParams.dockRevealWorldSpeedThreshold) {
-                    isDockHidden = false
-                }
-            }
-            isDockHidden = false
-        } catch (_: CancellationException) {
-            // 新手势或外部镜头控制已接管，保持当前隐藏态等待下一次停稳。
-        }
-    }
-
-    private suspend fun runBoundedDecay(
-        flingParams: RoamFlingParams,
-        cameraBounds: RoamCameraBounds,
-        safeZoom: Float,
-    ) {
-        val cushion = FLING_WALL_CUSHION_WORLD_AT_UNIT_ZOOM / safeZoom
-        val lower = Offset(cameraBounds.minX - cushion, cameraBounds.minY - cushion)
-        val upper = Offset(cameraBounds.maxX + cushion, cameraBounds.maxY + cushion)
-        val decaySpec = exponentialDecay<Offset>(
-            frictionMultiplier = flingParams.frictionMultiplier,
-            absVelocityThreshold = flingParams.stopWorldSpeedThreshold,
-        )
-        try {
-            cameraWorldOffset.updateBounds(lowerBound = lower, upperBound = upper)
-            var remainingVelocity = flingParams.initialWorldVelocity
-            var pass = 0
-            while (pass < MAX_WALL_SLIDE_PASSES &&
-                hypot(remainingVelocity.x, remainingVelocity.y) > flingParams.stopWorldSpeedThreshold
-            ) {
-                pass++
-                val result = cameraWorldOffset.animateDecay(
-                    initialVelocity = remainingVelocity,
-                    animationSpec = decaySpec,
-                ) {
-                    if (isDockHidden && hypot(velocity.x, velocity.y) <= flingParams.dockRevealWorldSpeedThreshold) {
-                        isDockHidden = false
-                    }
-                }
-                if (result.endReason != AnimationEndReason.BoundReached) break
-                val pos = cameraWorldOffset.value
-                val endVel = result.endState.velocity
-                val hitX = (pos.x <= lower.x + 1e-4f && endVel.x < 0f) ||
-                    (pos.x >= upper.x - 1e-4f && endVel.x > 0f)
-                val hitY = (pos.y <= lower.y + 1e-4f && endVel.y < 0f) ||
-                    (pos.y >= upper.y - 1e-4f && endVel.y > 0f)
-                remainingVelocity = Offset(
-                    x = if (hitX) 0f else endVel.x,
-                    y = if (hitY) 0f else endVel.y,
-                )
-            }
-            cameraWorldOffset.updateBounds(lowerBound = null, upperBound = null)
-            if (cameraBounds.isOutOfBounds(cameraWorldOffset.value)) {
-                cameraWorldOffset.animateTo(
-                    targetValue = cameraBounds.clamp(cameraWorldOffset.value),
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = ZOOM_SETTLE_STIFFNESS,
-                    ),
-                )
-            }
-            isDockHidden = false
-        } catch (_: CancellationException) {
-            // 新手势已接管。
-        } finally {
-            cameraWorldOffset.updateBounds(lowerBound = null, upperBound = null)
-        }
-    }
-
     fun toggleDockVisibility() {
         if (spotlight != null) {
-            spotlight = null
+            clearSpotlight()
         }
         isDockHidden = !isDockHidden
     }
@@ -602,22 +557,30 @@ class BookshelfRoamState internal constructor(
     }
 
     fun shuffle() {
-        motionJob?.cancel()
-        motionJob = null
-        spotlight = null
+        cancelMotion()
+        clearSpotlight()
+        setPressedSlot(null)
         lastTappedSlotKey = null
         shuffleSeed += 1L
 
         shuffleWaveJob?.cancel()
+        shuffleWaveProgress = 0f
         shuffleWaveJob = scope.launch {
-            shuffleWaveProgress.snapTo(0f)
-            shuffleWaveProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = SHUFFLE_WAVE_DAMPING,
-                    stiffness = SHUFFLE_WAVE_STIFFNESS,
-                ),
-            )
+            try {
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = SHUFFLE_WAVE_DAMPING,
+                        stiffness = SHUFFLE_WAVE_STIFFNESS,
+                    ),
+                ) { value, _ ->
+                    shuffleWaveProgress = value
+                }
+                shuffleWaveProgress = 1f
+            } catch (_: CancellationException) {
+                // 下一次洗牌已接管。
+            }
         }
     }
 
@@ -633,7 +596,7 @@ class BookshelfRoamState internal constructor(
     ): Boolean {
         if (field.bookCount <= 0) return false
         serendipityCounter += 1L
-        val currentCam = cameraWorldOffset.value
+        val currentCam = Offset(cameraX, cameraY)
         val exclude = lastSpotlightBookId?.let(::setOf).orEmpty()
         val targetSlot = field.pickSerendipitySlot(
             cameraX = currentCam.x,
@@ -645,37 +608,34 @@ class BookshelfRoamState internal constructor(
 
         lastSpotlightBookId = targetSlot.book.id
         lastTappedSlotKey = targetSlot.stableSlotKey
-        spotlight = null
+        clearSpotlight()
+        setPressedSlot(null)
         isDockHidden = true
 
-        val targetZoom = cameraZoom.value.coerceIn(SERENDIPITY_MIN_ZOOM, SERENDIPITY_MAX_ZOOM)
+        val targetZoom = cameraZoom.coerceIn(SERENDIPITY_MIN_ZOOM, SERENDIPITY_MAX_ZOOM)
         val rawTargetCam = Offset(targetSlot.worldCenterX, targetSlot.worldCenterY)
         val targetCam = resolveRoamCameraBounds(field.worldBounds, viewportMetrics, targetZoom)
             ?.clamp(rawTargetCam)
             ?: rawTargetCam
         val arrivalEpoch = serendipityCounter
-        motionJob?.cancel()
+        cancelMotion()
         motionJob = scope.launch {
             try {
                 coroutineScope {
-                    launch {
-                        cameraWorldOffset.animateTo(
-                            targetValue = targetCam,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = SERENDIPITY_GLIDE_STIFFNESS,
-                            ),
-                        )
-                    }
-                    if (abs(targetZoom - cameraZoom.value) > 0.01f) {
+                    launch { animateCameraTo(targetCam, stiffness = SERENDIPITY_GLIDE_STIFFNESS) }
+                    if (abs(targetZoom - cameraZoom) > 0.01f) {
                         launch {
-                            cameraZoom.animateTo(
+                            animate(
+                                initialValue = cameraZoom,
                                 targetValue = targetZoom,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
                                     stiffness = SERENDIPITY_GLIDE_STIFFNESS,
                                 ),
-                            )
+                            ) { value, _ ->
+                                cameraZoom = value
+                            }
+                            cameraZoom = targetZoom
                         }
                     }
                 }
@@ -684,6 +644,8 @@ class BookshelfRoamState internal constructor(
                     book = targetSlot.book,
                     epoch = arrivalEpoch,
                 )
+                spotlightVisualSlotKey = targetSlot.stableSlotKey
+                animateSpotlightBoost(target = 1f, clearKeyOnFinish = false)
                 onArrived(targetSlot)
                 isDockHidden = false
             } catch (_: CancellationException) {
@@ -691,6 +653,176 @@ class BookshelfRoamState internal constructor(
             }
         }
         return true
+    }
+
+    private fun cancelMotion() {
+        val active = motionJob ?: return
+        active.cancel()
+        motionJob = null
+    }
+
+    private fun animateSpotlightBoost(
+        target: Float,
+        clearKeyOnFinish: Boolean,
+    ) {
+        spotlightAnimJob?.cancel()
+        spotlightAnimJob = scope.launch {
+            try {
+                animate(
+                    initialValue = spotlightBoostProgress,
+                    targetValue = target,
+                    animationSpec = MotionTokens.BouncyInteractiveFloat,
+                ) { value, _ ->
+                    spotlightBoostProgress = value
+                }
+                spotlightBoostProgress = target
+                if (clearKeyOnFinish) {
+                    spotlightVisualSlotKey = ROAM_NO_SLOT_KEY
+                }
+            } catch (_: CancellationException) {
+                // 新聚焦状态已接管。
+            }
+        }
+    }
+
+    private fun settleCameraAndZoom(
+        targetZoom: Float?,
+        targetCam: Offset,
+    ) {
+        cancelMotion()
+        motionJob = scope.launch {
+            try {
+                coroutineScope {
+                    if (targetZoom != null) {
+                        launch {
+                            animate(
+                                initialValue = cameraZoom,
+                                targetValue = targetZoom,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = ZOOM_SETTLE_STIFFNESS,
+                                ),
+                            ) { value, _ ->
+                                cameraZoom = value
+                            }
+                            cameraZoom = targetZoom
+                        }
+                    }
+                    launch { animateCameraTo(targetCam, stiffness = ZOOM_SETTLE_STIFFNESS) }
+                }
+                isDockHidden = false
+            } catch (_: CancellationException) {
+                // 新手势已接管，等待下一次停稳。
+            }
+        }
+    }
+
+    private suspend fun animateCameraTo(
+        targetCam: Offset,
+        stiffness: Float,
+    ) {
+        val startX = cameraX
+        val startY = cameraY
+        val dx = targetCam.x - startX
+        val dy = targetCam.y - startY
+        if (abs(dx) < 1e-4f && abs(dy) < 1e-4f) {
+            cameraX = targetCam.x
+            cameraY = targetCam.y
+            return
+        }
+        animate(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = stiffness,
+            ),
+        ) { progress, _ ->
+            cameraX = startX + dx * progress
+            cameraY = startY + dy * progress
+        }
+        cameraX = targetCam.x
+        cameraY = targetCam.y
+    }
+
+    private suspend fun runDecayFling(
+        flingParams: RoamFlingParams,
+        cameraBounds: RoamCameraBounds?,
+        safeZoom: Float,
+    ) {
+        val decayRate = DECAY_FRICTION_BASE * flingParams.frictionMultiplier
+        val cushion = if (cameraBounds != null) FLING_WALL_CUSHION_WORLD_AT_UNIT_ZOOM / safeZoom else 0f
+        val lowerX = (cameraBounds?.minX ?: 0f) - cushion
+        val upperX = (cameraBounds?.maxX ?: 0f) + cushion
+        val lowerY = (cameraBounds?.minY ?: 0f) - cushion
+        val upperY = (cameraBounds?.maxY ?: 0f) + cushion
+
+        var vx = flingParams.initialWorldVelocity.x
+        var vy = flingParams.initialWorldVelocity.y
+        var lastFrameNanos = 0L
+
+        try {
+            while (hypot(vx, vy) > flingParams.stopWorldSpeedThreshold) {
+                withFrameNanos { frameNanos ->
+                    if (lastFrameNanos == 0L) {
+                        lastFrameNanos = frameNanos
+                        return@withFrameNanos
+                    }
+                    val dtSec = ((frameNanos - lastFrameNanos) / NANOS_PER_SECOND)
+                        .coerceIn(0f, MAX_FLING_FRAME_DT_SEC)
+                    lastFrameNanos = frameNanos
+                    if (dtSec <= 0f) return@withFrameNanos
+
+                    val decayFactor = exp(-decayRate * dtSec)
+                    val stepScale = (1f - decayFactor) / decayRate
+                    var nextX = cameraX + vx * stepScale
+                    var nextY = cameraY + vy * stepScale
+                    vx *= decayFactor
+                    vy *= decayFactor
+
+                    if (cameraBounds != null) {
+                        nextX = clampFlingAxis(nextX, vx, lowerX, upperX) { vx = 0f }
+                        nextY = clampFlingAxis(nextY, vy, lowerY, upperY) { vy = 0f }
+                    }
+
+                    cameraX = nextX
+                    cameraY = nextY
+                    if (isDockHidden && hypot(vx, vy) <= flingParams.dockRevealWorldSpeedThreshold) {
+                        isDockHidden = false
+                    }
+                }
+            }
+            if (cameraBounds != null) {
+                val currentCam = Offset(cameraX, cameraY)
+                if (cameraBounds.isOutOfBounds(currentCam)) {
+                    animateCameraTo(
+                        targetCam = cameraBounds.clamp(currentCam),
+                        stiffness = ZOOM_SETTLE_STIFFNESS,
+                    )
+                }
+            }
+            isDockHidden = false
+        } catch (_: CancellationException) {
+            // 新手势或外部镜头控制已接管。
+        }
+    }
+
+    private inline fun clampFlingAxis(
+        pos: Float,
+        vel: Float,
+        lower: Float,
+        upper: Float,
+        onHitWall: () -> Unit,
+    ): Float = when {
+        pos <= lower && vel < 0f -> {
+            onHitWall()
+            lower
+        }
+        pos >= upper && vel > 0f -> {
+            onHitWall()
+            upper
+        }
+        else -> pos
     }
 }
 

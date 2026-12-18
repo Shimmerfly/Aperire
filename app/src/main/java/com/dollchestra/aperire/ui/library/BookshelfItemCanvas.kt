@@ -609,6 +609,10 @@ private fun BookshelfCategoryRoamStage(
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
 ) {
+    if (!isCurrentPage) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
     val pageSettings = pageData.settings
     val density = LocalDensity.current
     val roamTopInsetPx = maxOf(

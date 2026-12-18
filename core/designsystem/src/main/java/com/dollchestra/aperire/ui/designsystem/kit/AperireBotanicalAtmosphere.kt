@@ -12,17 +12,25 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.ceil
+import kotlin.math.floor
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentColors
@@ -776,12 +784,8 @@ private class CachedEtchingSprig(
     val anchorX: Float,
     val roamAnchorX: Float,
     val anchorY: Float,
-    val stemPath: Path,
-    val primaryWashPath: Path,
-    val accentWashPath: Path,
-    val outlinePath: Path,
-    val veinPath: Path,
-    val accentDots: List<Pair<Offset, Float>>,
+    val bitmap: ImageBitmap,
+    val drawOffset: Offset,
 )
 
 private class CachedBackdropScene(
@@ -795,13 +799,6 @@ private class CachedBackdropScene(
     val lightShafts: List<CachedWindowLightShaft>,
     val dappledSpots: List<CachedLightPatch>,
     val etchingSprigs: List<CachedEtchingSprig>,
-    val inkColor: Color,
-    val veinColor: Color,
-    val primaryWashColor: Color,
-    val accentWashColor: Color,
-    val stemStroke: Stroke,
-    val outlineStroke: Stroke,
-    val veinStroke: Stroke,
 )
 
 private class CachedDriftingPetal(
@@ -816,15 +813,10 @@ private class CachedDriftingPetal(
     val windLagPx: Float,
     val shadowOffsetX: Float,
     val shadowOffsetY: Float,
-    val petalPath: Path,
-    val veinPath: Path,
-    val litBrush: Brush,
-    val shadowBrush: Brush,
-    val dropShadowColor: Color,
-    val rimColor: Color,
-    val rimStroke: Stroke,
-    val veinColor: Color,
-    val veinStroke: Stroke,
+    val drawOffset: Offset,
+    val litBitmap: ImageBitmap,
+    val shadowBitmap: ImageBitmap,
+    val dropShadowBitmap: ImageBitmap,
 )
 
 private class CachedForegroundScene(
@@ -997,6 +989,15 @@ private fun buildCachedBackdropScene(
         )
     }
 
+    val inkColor = palette.etchingInk.copy(alpha = palette.etchingInk.alpha * clampedScale)
+    val veinColor = palette.etchingVein.copy(alpha = palette.etchingVein.alpha * clampedScale)
+    val primaryWashColor = palette.etchingWash.copy(alpha = palette.etchingWash.alpha * clampedScale)
+    val accentWashColor = palette.etchingAccentWash.copy(alpha = palette.etchingAccentWash.alpha * clampedScale)
+    val stemStroke = Stroke(width = 1.1f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val outlineStroke = Stroke(width = 0.85f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val veinStroke = Stroke(width = 0.55f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val rasterDensity = Density(density)
+
     val etchingSprigs = ETCHING_SPRIG_SPECS.map { spec ->
         val scalePx = spec.scaleDp * density
         val stemPath = Path()
@@ -1018,18 +1019,32 @@ private fun buildCachedBackdropScene(
             accentDots = accentDots,
         )
 
-        val roamXRatio = ROAM_ETCHING_X_RATIOS[spec.slotIndex % ROAM_ETCHING_X_RATIOS.size]
-        CachedEtchingSprig(
-            spec = spec,
-            anchorX = width * spec.anchorXRatio,
-            roamAnchorX = wrapWidth * roamXRatio,
-            anchorY = wrapHeight * spec.anchorYRatio,
+        val (sprigBitmap, drawOffset) = rasterizeEtchingSprig(
+            density = rasterDensity,
+            padPx = 4f * density,
             stemPath = stemPath,
             primaryWashPath = primaryWashPath,
             accentWashPath = accentWashPath,
             outlinePath = outlinePath,
             veinPath = veinPath,
             accentDots = accentDots,
+            inkColor = inkColor,
+            veinColor = veinColor,
+            primaryWashColor = primaryWashColor,
+            accentWashColor = accentWashColor,
+            stemStroke = stemStroke,
+            outlineStroke = outlineStroke,
+            veinStroke = veinStroke,
+        )
+
+        val roamXRatio = ROAM_ETCHING_X_RATIOS[spec.slotIndex % ROAM_ETCHING_X_RATIOS.size]
+        CachedEtchingSprig(
+            spec = spec,
+            anchorX = width * spec.anchorXRatio,
+            roamAnchorX = wrapWidth * roamXRatio,
+            anchorY = wrapHeight * spec.anchorYRatio,
+            bitmap = sprigBitmap,
+            drawOffset = drawOffset,
         )
     }
 
@@ -1044,13 +1059,6 @@ private fun buildCachedBackdropScene(
         lightShafts = lightShafts,
         dappledSpots = dappledSpots,
         etchingSprigs = etchingSprigs,
-        inkColor = palette.etchingInk.copy(alpha = palette.etchingInk.alpha * clampedScale),
-        veinColor = palette.etchingVein.copy(alpha = palette.etchingVein.alpha * clampedScale),
-        primaryWashColor = palette.etchingWash.copy(alpha = palette.etchingWash.alpha * clampedScale),
-        accentWashColor = palette.etchingAccentWash.copy(alpha = palette.etchingAccentWash.alpha * clampedScale),
-        stemStroke = Stroke(width = 1.1f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        outlineStroke = Stroke(width = 0.85f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        veinStroke = Stroke(width = 0.55f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
 }
 
@@ -1083,6 +1091,7 @@ private fun buildCachedForegroundScene(
         basePeakAlpha = veilPeakAlpha,
     )
 
+    val rasterDensity = Density(density)
     val petals = DRIFTING_PETAL_SPECS.map { spec ->
         val (litBase, shadowBase) = when (spec.tintSlot) {
             0 -> palette.petalPrimaryLit to palette.petalPrimaryShadow
@@ -1112,6 +1121,49 @@ private fun buildCachedForegroundScene(
         val shadowOffsetX = (if (spec.isNearMacro) -4.2f else -2.4f) * density
         val shadowOffsetY = (if (spec.isNearMacro) 7.4f else 4.4f) * density
 
+        val litBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to litBase.copy(alpha = litStartAlpha),
+                0.56f to lerp(litBase, tipTranslucent, 0.42f).copy(alpha = litMidAlpha),
+                1.00f to tipTranslucent.copy(alpha = litEndAlpha),
+            ),
+            start = Offset(-radiusPx * 0.4f, -radiusPx * 0.4f),
+            end = Offset(radiusPx, radiusPx * 0.5f),
+        )
+        val shadowBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to shadowBase.copy(alpha = shadowStartAlpha),
+                1.00f to shadowTip.copy(alpha = shadowEndAlpha),
+            ),
+            start = Offset(-radiusPx * 0.4f, -radiusPx * 0.4f),
+            end = Offset(radiusPx, radiusPx * 0.5f),
+        )
+        val dropShadowColor = palette.petalDropShadow.copy(
+            alpha = palette.petalDropShadow.alpha * (if (spec.isNearMacro) 0.75f else 1.0f) * clampedPetalScale,
+        )
+        val rimColor = palette.petalRimHighlight.copy(
+            alpha = (if (palette.isDarkSurface) 0.34f else 0.48f) * (if (spec.isNearMacro) 0.72f else 1.0f) * clampedPetalScale,
+        )
+        val rimStroke = Stroke(width = 0.75f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val veinColor = palette.petalRimHighlight.copy(
+            alpha = (if (palette.isDarkSurface) 0.30f else 0.42f) * (if (spec.isNearMacro) 0.65f else 1.0f) * clampedPetalScale,
+        )
+        val veinStroke = Stroke(width = 0.65f * density, cap = StrokeCap.Round)
+
+        val rasterized = rasterizePetalSprites(
+            density = rasterDensity,
+            padPx = 3f * density,
+            petalPath = petalPath,
+            veinPath = veinPath,
+            litBrush = litBrush,
+            shadowBrush = shadowBrush,
+            dropShadowColor = dropShadowColor,
+            rimColor = rimColor,
+            rimStroke = rimStroke,
+            veinColor = veinColor,
+            veinStroke = veinStroke,
+        )
+
         CachedDriftingPetal(
             spec = spec,
             baseX = width * spec.xRatio,
@@ -1124,36 +1176,10 @@ private fun buildCachedForegroundScene(
             windLagPx = (if (spec.isNearMacro) 22f else 15f) * density,
             shadowOffsetX = shadowOffsetX,
             shadowOffsetY = shadowOffsetY,
-            petalPath = petalPath,
-            veinPath = veinPath,
-            litBrush = Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.00f to litBase.copy(alpha = litStartAlpha),
-                    0.56f to lerp(litBase, tipTranslucent, 0.42f).copy(alpha = litMidAlpha),
-                    1.00f to tipTranslucent.copy(alpha = litEndAlpha),
-                ),
-                start = Offset(-radiusPx * 0.4f, -radiusPx * 0.4f),
-                end = Offset(radiusPx, radiusPx * 0.5f),
-            ),
-            shadowBrush = Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.00f to shadowBase.copy(alpha = shadowStartAlpha),
-                    1.00f to shadowTip.copy(alpha = shadowEndAlpha),
-                ),
-                start = Offset(-radiusPx * 0.4f, -radiusPx * 0.4f),
-                end = Offset(radiusPx, radiusPx * 0.5f),
-            ),
-            dropShadowColor = palette.petalDropShadow.copy(
-                alpha = palette.petalDropShadow.alpha * (if (spec.isNearMacro) 0.75f else 1.0f) * clampedPetalScale,
-            ),
-            rimColor = palette.petalRimHighlight.copy(
-                alpha = (if (palette.isDarkSurface) 0.34f else 0.48f) * (if (spec.isNearMacro) 0.72f else 1.0f) * clampedPetalScale,
-            ),
-            rimStroke = Stroke(width = 0.75f * density, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            veinColor = palette.petalRimHighlight.copy(
-                alpha = (if (palette.isDarkSurface) 0.30f else 0.42f) * (if (spec.isNearMacro) 0.65f else 1.0f) * clampedPetalScale,
-            ),
-            veinStroke = Stroke(width = 0.65f * density, cap = StrokeCap.Round),
+            drawOffset = rasterized.drawOffset,
+            litBitmap = rasterized.litBitmap,
+            shadowBitmap = rasterized.shadowBitmap,
+            dropShadowBitmap = rasterized.dropShadowBitmap,
         )
     }
 
@@ -1313,14 +1339,11 @@ private fun DrawScope.drawBotanicalEtchingLayer(
             scale(scaleX = mirrorScaleX, scaleY = 1f, pivot = Offset.Zero)
             rotate(degrees = spec.baseRotationDeg + breezeAngle, pivot = Offset.Zero)
         }) {
-            drawPath(path = sprig.primaryWashPath, color = scene.primaryWashColor, alpha = zoneAlpha)
-            drawPath(path = sprig.accentWashPath, color = scene.accentWashColor, alpha = zoneAlpha)
-            drawPath(path = sprig.stemPath, color = scene.inkColor, alpha = zoneAlpha, style = scene.stemStroke)
-            drawPath(path = sprig.outlinePath, color = scene.inkColor, alpha = zoneAlpha, style = scene.outlineStroke)
-            drawPath(path = sprig.veinPath, color = scene.veinColor, alpha = zoneAlpha, style = scene.veinStroke)
-            for ((dotCenter, dotRadius) in sprig.accentDots) {
-                drawCircle(color = scene.inkColor, radius = dotRadius, center = dotCenter, alpha = zoneAlpha)
-            }
+            drawImage(
+                image = sprig.bitmap,
+                topLeft = sprig.drawOffset,
+                alpha = zoneAlpha,
+            )
         }
     }
 }
@@ -1424,11 +1447,7 @@ private fun DrawScope.drawDriftingPetalLayer(
             )
             else -> computeReadingSafeZoneAlpha(x = x, width = scene.width)
         }
-        val fillBrush = if (isLitFace) petal.litBrush else petal.shadowBrush
-        // 高光与叶脉在侧边临界区提前平滑归零，杜绝翻转瞬间白边闪现与明暗阶跃。
-        val rimAlpha = zoneAlpha * smoothStep(0.08f, 0.55f, rawFacing)
-        val faceVeinWeight = 0.42f + 0.53f * smoothStep(-0.22f, 0.22f, rawFacing)
-        val veinAlpha = zoneAlpha * smoothStep(0.06f, 0.42f, absFacing) * faceVeinWeight
+        val faceBitmap = if (isLitFace) petal.litBitmap else petal.shadowBitmap
         val shadowAlpha = zoneAlpha * (0.18f + 0.82f * absFacing)
         val shadowWindX = if (enableHorizontalParallax) windX * scene.shadowWindShiftPx else 0f
 
@@ -1437,9 +1456,9 @@ private fun DrawScope.drawDriftingPetalLayer(
             rotate(degrees = glideTiltDeg, pivot = Offset.Zero)
             scale(scaleX = 0.96f, scaleY = tumbleScaleY * 0.96f, pivot = Offset.Zero)
         }) {
-            drawPath(
-                path = petal.petalPath,
-                color = petal.dropShadowColor,
+            drawImage(
+                image = petal.dropShadowBitmap,
+                topLeft = petal.drawOffset,
                 alpha = shadowAlpha,
             )
         }
@@ -1449,25 +1468,158 @@ private fun DrawScope.drawDriftingPetalLayer(
             rotate(degrees = glideTiltDeg, pivot = Offset.Zero)
             scale(scaleX = 1f, scaleY = tumbleScaleY, pivot = Offset.Zero)
         }) {
-            drawPath(path = petal.petalPath, brush = fillBrush, alpha = zoneAlpha)
-            if (rimAlpha > 0.005f) {
-                drawPath(
-                    path = petal.petalPath,
-                    color = petal.rimColor,
-                    alpha = rimAlpha,
-                    style = petal.rimStroke,
-                )
-            }
-            if (veinAlpha > 0.005f) {
-                drawPath(
-                    path = petal.veinPath,
-                    color = petal.veinColor,
-                    alpha = veinAlpha,
-                    style = petal.veinStroke,
-                )
+            drawImage(
+                image = faceBitmap,
+                topLeft = petal.drawOffset,
+                alpha = zoneAlpha,
+            )
+        }
+    }
+}
+
+private class RasterizedPetalSprites(
+    val drawOffset: Offset,
+    val litBitmap: ImageBitmap,
+    val shadowBitmap: ImageBitmap,
+    val dropShadowBitmap: ImageBitmap,
+)
+
+@Suppress("LongParameterList")
+private fun rasterizeEtchingSprig(
+    density: Density,
+    padPx: Float,
+    stemPath: Path,
+    primaryWashPath: Path,
+    accentWashPath: Path,
+    outlinePath: Path,
+    veinPath: Path,
+    accentDots: List<Pair<Offset, Float>>,
+    inkColor: Color,
+    veinColor: Color,
+    primaryWashColor: Color,
+    accentWashColor: Color,
+    stemStroke: Stroke,
+    outlineStroke: Stroke,
+    veinStroke: Stroke,
+): Pair<ImageBitmap, Offset> {
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+
+    fun includePath(path: Path) {
+        if (path.isEmpty) return
+        val b = path.getBounds()
+        if (b.left < minX) minX = b.left
+        if (b.top < minY) minY = b.top
+        if (b.right > maxX) maxX = b.right
+        if (b.bottom > maxY) maxY = b.bottom
+    }
+
+    includePath(stemPath)
+    includePath(primaryWashPath)
+    includePath(accentWashPath)
+    includePath(outlinePath)
+    includePath(veinPath)
+    for ((dotCenter, dotRadius) in accentDots) {
+        minX = minOf(minX, dotCenter.x - dotRadius)
+        minY = minOf(minY, dotCenter.y - dotRadius)
+        maxX = maxOf(maxX, dotCenter.x + dotRadius)
+        maxY = maxOf(maxY, dotCenter.y + dotRadius)
+    }
+
+    val validMin = minX.isFinite() && minY.isFinite()
+    val validMax = maxX.isFinite() && maxY.isFinite()
+    if (!validMin || !validMax) {
+        return ImageBitmap(1, 1) to Offset.Zero
+    }
+
+    val left = floor(minX - padPx)
+    val top = floor(minY - padPx)
+    val widthPx = ceil(maxX + padPx - left).toInt().coerceAtLeast(1)
+    val heightPx = ceil(maxY + padPx - top).toInt().coerceAtLeast(1)
+    val bitmap = ImageBitmap(widthPx, heightPx)
+    val drawScope = CanvasDrawScope()
+    drawScope.draw(
+        density = density,
+        layoutDirection = LayoutDirection.Ltr,
+        canvas = Canvas(bitmap),
+        size = Size(widthPx.toFloat(), heightPx.toFloat()),
+    ) {
+        translate(left = -left, top = -top) {
+            drawPath(path = primaryWashPath, color = primaryWashColor)
+            drawPath(path = accentWashPath, color = accentWashColor)
+            drawPath(path = stemPath, color = inkColor, style = stemStroke)
+            drawPath(path = outlinePath, color = inkColor, style = outlineStroke)
+            drawPath(path = veinPath, color = veinColor, style = veinStroke)
+            for ((dotCenter, dotRadius) in accentDots) {
+                drawCircle(color = inkColor, radius = dotRadius, center = dotCenter)
             }
         }
     }
+    return bitmap to Offset(left, top)
+}
+
+@Suppress("LongParameterList")
+private fun rasterizePetalSprites(
+    density: Density,
+    padPx: Float,
+    petalPath: Path,
+    veinPath: Path,
+    litBrush: Brush,
+    shadowBrush: Brush,
+    dropShadowColor: Color,
+    rimColor: Color,
+    rimStroke: Stroke,
+    veinColor: Color,
+    veinStroke: Stroke,
+): RasterizedPetalSprites {
+    val pb = petalPath.getBounds()
+    val vb = if (veinPath.isEmpty) pb else veinPath.getBounds()
+    val minX = minOf(pb.left, vb.left)
+    val minY = minOf(pb.top, vb.top)
+    val maxX = maxOf(pb.right, vb.right)
+    val maxY = maxOf(pb.bottom, vb.bottom)
+
+    val left = floor(minX - padPx)
+    val top = floor(minY - padPx)
+    val widthPx = ceil(maxX + padPx - left).toInt().coerceAtLeast(1)
+    val heightPx = ceil(maxY + padPx - top).toInt().coerceAtLeast(1)
+    val canvasSize = Size(widthPx.toFloat(), heightPx.toFloat())
+    val drawScope = CanvasDrawScope()
+
+    fun bake(block: DrawScope.() -> Unit): ImageBitmap {
+        val bitmap = ImageBitmap(widthPx, heightPx)
+        drawScope.draw(
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = Canvas(bitmap),
+            size = canvasSize,
+        ) {
+            translate(left = -left, top = -top, block = block)
+        }
+        return bitmap
+    }
+
+    val litBitmap = bake {
+        drawPath(path = petalPath, brush = litBrush)
+        drawPath(path = petalPath, color = rimColor, style = rimStroke)
+        drawPath(path = veinPath, color = veinColor, style = veinStroke)
+    }
+    val shadowBitmap = bake {
+        drawPath(path = petalPath, brush = shadowBrush)
+        drawPath(path = veinPath, color = veinColor, alpha = 0.55f, style = veinStroke)
+    }
+    val dropShadowBitmap = bake {
+        drawPath(path = petalPath, color = dropShadowColor)
+    }
+
+    return RasterizedPetalSprites(
+        drawOffset = Offset(left, top),
+        litBitmap = litBitmap,
+        shadowBitmap = shadowBitmap,
+        dropShadowBitmap = dropShadowBitmap,
+    )
 }
 
 // endregion

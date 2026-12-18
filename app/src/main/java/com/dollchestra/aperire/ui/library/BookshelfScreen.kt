@@ -1387,7 +1387,7 @@ fun BookshelfContent(
                                     HorizontalPager(
                                         state = pagerState,
                                         key = { page -> allCategories.getOrNull(page)?.key ?: "page_$page" },
-                                        beyondViewportPageCount = 1,
+                                        beyondViewportPageCount = if (isRoamViewMode) 0 else 1,
                                         flingBehavior = pagerFlingBehavior,
                                         userScrollEnabled = canSwipeCategories,
                                         modifier = Modifier

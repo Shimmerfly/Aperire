@@ -262,7 +262,19 @@ internal class CoverAnchorEntry(
 class CoverFlightCoordinator {
     var stageRootCoordinates: LayoutCoordinates? = null
     private val sourceAnchors = LinkedHashMap<Any, CoverAnchorEntry>()
+    private val dynamicSourceProviders = LinkedHashMap<Any, (Long) -> Rect?>()
     private var targetCoverAnchor: Pair<Long, LayoutCoordinates>? = null
+
+    fun registerDynamicSourceProvider(
+        token: Any,
+        provider: (Long) -> Rect?,
+    ) {
+        dynamicSourceProviders[token] = provider
+    }
+
+    fun unregisterDynamicSourceProvider(token: Any) {
+        dynamicSourceProviders.remove(token)
+    }
 
     internal fun registerSourceAnchor(
         token: Any,
@@ -295,6 +307,10 @@ class CoverFlightCoordinator {
     }
 
     fun resolveSourceRect(bookId: Long): Rect? {
+        for (provider in dynamicSourceProviders.values) {
+            val rect = provider(bookId)
+            if (rect != null && rect.width > 0f && rect.height > 0f) return rect
+        }
         val root = stageRootCoordinates ?: return null
         if (!root.isAttached) return null
         var fallback: Rect? = null
