@@ -61,9 +61,12 @@ import com.dollchestra.aperire.domain.library.BookshelfGridTitleDisplay
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.Category
+import com.dollchestra.aperire.ui.components.descRes
+import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
@@ -114,6 +117,7 @@ private val PREVIEW_LIST_DESC_FRACTIONS = floatArrayOf(0.78f, 0.66f, 0.72f, 0.56
 
 sealed interface BookshelfSettingsAction {
     data class SelectViewMode(val mode: BookshelfViewMode) : BookshelfSettingsAction
+    data class SelectRoamCanvasMode(val mode: BookshelfRoamCanvasMode) : BookshelfSettingsAction
     data class SelectListDensity(val density: BookshelfListDensity) : BookshelfSettingsAction
     data class SelectListStyle(val style: BookshelfListStyle) : BookshelfSettingsAction
     data class SelectGridTitleDisplay(val display: BookshelfGridTitleDisplay) : BookshelfSettingsAction
@@ -167,6 +171,7 @@ private fun dispatchBookshelfSettingChange(
 ) {
     when (action) {
         is BookshelfSettingsAction.SelectViewMode -> viewModel.setViewMode(action.mode)
+        is BookshelfSettingsAction.SelectRoamCanvasMode -> viewModel.setRoamCanvasMode(action.mode)
         is BookshelfSettingsAction.SelectListDensity -> viewModel.setListDensity(action.density)
         is BookshelfSettingsAction.SelectListStyle -> viewModel.setListStyle(action.style)
         is BookshelfSettingsAction.SelectGridTitleDisplay -> viewModel.setGridTitleDisplay(action.display)
@@ -283,6 +288,7 @@ fun BookshelfSettingsContent(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             BookshelfPreviewHero(
                                 viewMode = settings.viewMode,
+                                roamCanvasMode = settings.roamCanvasMode,
                                 listDensity = settings.listDensity,
                                 listStyle = settings.listStyle,
                                 gridColumnsProvider = { previewGridColumnsState.intValue },
@@ -408,6 +414,25 @@ fun BookshelfSettingsContent(
                                         }
 
                                         BookshelfViewMode.Roam -> {
+                                            item(key = "roamCanvasMode") {
+                                                SegmentedDropdownItem(
+                                                    title = stringResource(R.string.bookshelf_roam_canvas),
+                                                    subtitle = stringResource(settings.roamCanvasMode.descRes),
+                                                    selectedValue = settings.roamCanvasMode,
+                                                    options = BookshelfRoamCanvasMode.entries,
+                                                    onOptionSelected = {
+                                                        onAction(BookshelfSettingsAction.SelectRoamCanvasMode(it))
+                                                    },
+                                                    labelProvider = { stringResource(it.labelRes) },
+                                                    itemLeadingContent = { mode ->
+                                                        Icon(
+                                                            imageVector = mode.icon,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
                                             item(key = "roamOrganizationInfo") {
                                                 ExpressiveSegmentedListItem(
                                                     leadingContent = {
@@ -419,7 +444,7 @@ fun BookshelfSettingsContent(
                                                                 .background(MaterialTheme.colorScheme.secondaryContainer),
                                                         ) {
                                                             Icon(
-                                                                imageVector = AperireIcons.Style,
+                                                                imageVector = BookshelfViewMode.Roam.icon,
                                                                 contentDescription = null,
                                                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                                                 modifier = Modifier.size(20.dp),
@@ -876,6 +901,7 @@ private fun rememberPreviewPalette(): PreviewPalette {
 @Composable
 private fun BookshelfPreviewHero(
     viewMode: BookshelfViewMode,
+    roamCanvasMode: BookshelfRoamCanvasMode,
     listDensity: BookshelfListDensity,
     listStyle: BookshelfListStyle,
     gridColumnsProvider: () -> Int,
@@ -905,6 +931,7 @@ private fun BookshelfPreviewHero(
         ) {
             BookshelfPreviewCanvas(
                 viewMode = viewMode,
+                roamCanvasMode = roamCanvasMode,
                 listDensity = listDensity,
                 listStyle = listStyle,
                 gridColumnsProvider = gridColumnsProvider,
@@ -925,13 +952,7 @@ private fun BookshelfPreviewHero(
             selectedItem = viewMode,
             onItemSelected = onSelectViewMode,
             itemLabel = { stringResource(it.labelRes) },
-            itemIcon = { mode ->
-                when (mode) {
-                    BookshelfViewMode.Grid -> AperireIcons.GridView
-                    BookshelfViewMode.List -> AperireIcons.ViewList
-                    BookshelfViewMode.Roam -> AperireIcons.Style
-                }
-            },
+            itemIcon = { it.icon },
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -940,6 +961,7 @@ private fun BookshelfPreviewHero(
 @Composable
 private fun BookshelfPreviewCanvas(
     viewMode: BookshelfViewMode,
+    roamCanvasMode: BookshelfRoamCanvasMode,
     listDensity: BookshelfListDensity,
     listStyle: BookshelfListStyle,
     gridColumnsProvider: () -> Int,
@@ -971,6 +993,11 @@ private fun BookshelfPreviewCanvas(
         targetValue = if (viewMode == BookshelfViewMode.Roam) 1f else 0f,
         animationSpec = modeTransitionSpec,
         label = "preview_roam_vis",
+    )
+    val roamFiniteState = animateFloatAsState(
+        targetValue = if (roamCanvasMode == BookshelfRoamCanvasMode.Finite) 1f else 0f,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "preview_roam_finite",
     )
     val skeuomorphicState = animateFloatAsState(
         targetValue = if (skeuomorphicCover) 1f else 0f,
@@ -1047,6 +1074,7 @@ private fun BookshelfPreviewCanvas(
                         gridVis = gridVisState.value.coerceIn(0f, 1f),
                         listVis = listVisState.value.coerceIn(0f, 1f),
                         roamVis = roamVisState.value.coerceIn(0f, 1f),
+                        roamFinite = roamFiniteState.value.coerceIn(0f, 1f),
                         resolvedColumns = resolvedColumns,
                         titleLines = titleLinesState.value.coerceIn(0f, 2f),
                         skeuomorphic = skeuomorphicState.value.coerceIn(0f, 1f),
@@ -1083,6 +1111,7 @@ private fun DrawScope.drawPreviewModeLayers(
     gridVis: Float,
     listVis: Float,
     roamVis: Float,
+    roamFinite: Float,
     resolvedColumns: Int,
     titleLines: Float,
     skeuomorphic: Float,
@@ -1145,6 +1174,7 @@ private fun DrawScope.drawPreviewModeLayers(
                 cache = cache,
                 palette = palette,
                 skeuomorphic = skeuomorphic,
+                finiteProgress = roamFinite,
                 layerAlpha = roamVis,
             )
         }
@@ -1173,22 +1203,47 @@ private fun DrawScope.drawRoamPreview(
     cache: PreviewDrawCache,
     palette: PreviewPalette,
     skeuomorphic: Float,
+    finiteProgress: Float,
     layerAlpha: Float,
 ) {
     val dp1 = cache.dp1
-    val dotStep = 18f * dp1
-    val dotColor = palette.authorColor.scaleAlpha(0.24f * layerAlpha)
-    var dy = dotStep * 0.6f
-    while (dy < size.height) {
-        var dx = dotStep * 0.6f
-        while (dx < size.width) {
-            drawCircle(color = dotColor, radius = 0.9f * dp1, center = Offset(dx, dy))
-            dx += dotStep
-        }
-        dy += dotStep
+    val frameInsetX = lerp(0f, size.width * 0.12f, finiteProgress)
+    val frameInsetY = lerp(0f, size.height * 0.08f, finiteProgress)
+    val frameLeft = frameInsetX
+    val frameTop = frameInsetY
+    val frameWidth = (size.width - frameInsetX * 2f).coerceAtLeast(1f)
+    val frameHeight = (size.height - frameInsetY * 2f).coerceAtLeast(1f)
+    val frameRadius = CornerRadius(14f * dp1, 14f * dp1)
+
+    if (finiteProgress > BookshelfSettingsDefaults.AlphaEpsilon) {
+        drawRoundRect(
+            color = palette.listCardColor.scaleAlpha(0.55f * finiteProgress * layerAlpha),
+            topLeft = Offset(frameLeft, frameTop),
+            size = Size(frameWidth, frameHeight),
+            cornerRadius = frameRadius,
+        )
     }
 
-    val baseWidth = minOf(size.width * 0.21f, 54f * dp1)
+    val dotStep = 18f * dp1
+    val dotColor = palette.authorColor.scaleAlpha(0.24f * layerAlpha)
+    clipRect(
+        left = frameLeft,
+        top = frameTop,
+        right = frameLeft + frameWidth,
+        bottom = frameTop + frameHeight,
+    ) {
+        var dy = dotStep * 0.6f
+        while (dy < size.height) {
+            var dx = dotStep * 0.6f
+            while (dx < size.width) {
+                drawCircle(color = dotColor, radius = 0.9f * dp1, center = Offset(dx, dy))
+                dx += dotStep
+            }
+            dy += dotStep
+        }
+    }
+
+    val baseWidth = minOf(size.width * 0.21f, 54f * dp1) * lerp(1f, 0.78f, finiteProgress)
     // (centerXFrac, centerYFrac, scale, rotationDeg, paletteIndex)
     val slots = arrayOf(
         floatArrayOf(0.14f, 0.24f, 0.86f, -3.4f, 0f),
@@ -1200,11 +1255,15 @@ private fun DrawScope.drawRoamPreview(
         floatArrayOf(0.84f, 0.82f, 0.82f, 3.6f, 1f),
     )
 
+    val gatherScaleX = lerp(1f, 0.66f, finiteProgress)
+    val gatherScaleY = lerp(1f, 0.68f, finiteProgress)
     for (spec in slots) {
         val w = baseWidth * spec[2]
         val h = w / BookshelfSettingsDefaults.CoverAspectRatio
-        val cx = size.width * spec[0]
-        val cy = size.height * spec[1]
+        val xFrac = 0.5f + (spec[0] - 0.5f) * gatherScaleX
+        val yFrac = 0.5f + (spec[1] - 0.5f) * gatherScaleY
+        val cx = size.width * xFrac
+        val cy = size.height * yFrac
         val paletteIndex = spec[4].toInt() % palette.coverContainers.size
         withTransform({
             rotate(degrees = spec[3], pivot = Offset(cx, cy))
@@ -1223,6 +1282,16 @@ private fun DrawScope.drawRoamPreview(
                 layerAlpha = layerAlpha,
             )
         }
+    }
+
+    if (finiteProgress > BookshelfSettingsDefaults.AlphaEpsilon) {
+        drawRoundRect(
+            color = palette.paperEdgeBorder.scaleAlpha(0.9f * finiteProgress * layerAlpha),
+            topLeft = Offset(frameLeft, frameTop),
+            size = Size(frameWidth, frameHeight),
+            cornerRadius = frameRadius,
+            style = cache.phoneOutlineStroke,
+        )
     }
 }
 

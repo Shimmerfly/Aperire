@@ -84,12 +84,16 @@ import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.isOpeningAsCover
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.domain.library.RoamBookSlot
 import com.dollchestra.aperire.domain.library.RoamDepthLayer
 import com.dollchestra.aperire.domain.library.RoamSpatialField
+import com.dollchestra.aperire.domain.library.RoamWorldBounds
 import com.dollchestra.aperire.domain.library.createRoamSpatialField
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
+import com.dollchestra.aperire.ui.components.icon
+import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.LocalBookCoverTextMeasurer
 import com.dollchestra.aperire.ui.components.book.preloadBookCovers
@@ -172,6 +176,9 @@ fun BookshelfRoamCanvas(
     onBookLongClick: (Book) -> Unit,
     onDockHiddenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
+    topInsetPx: Float = 0f,
+    bottomInsetPx: Float = 0f,
     timeOfDay: ReadingTimeOfDay = rememberCurrentRoamTimeOfDay(),
     precomputedSpatialField: RoamSpatialField? = null,
     emptyStateContent: (@Composable () -> Unit)? = null,
@@ -192,12 +199,33 @@ fun BookshelfRoamCanvas(
         resolveCoverTargetSizePx(worldUnitDp * COVER_DECODE_WIDTH_MULTIPLIER, density)
     }
 
-    val spatialField: RoamSpatialField = precomputedSpatialField ?: remember(books, arrangement, roamState.shuffleSeed) {
+    val spatialField: RoamSpatialField = precomputedSpatialField ?: remember(books, arrangement, canvasMode, roamState.shuffleSeed) {
         createRoamSpatialField(
             books = books,
             arrangement = arrangement,
             seed = roamState.shuffleSeed,
+            canvasMode = canvasMode,
         )
+    }
+    val viewportMetrics = remember(viewportSize, worldUnitPx, topInsetPx, bottomInsetPx) {
+        RoamViewportMetrics(
+            viewportSize = viewportSize,
+            worldUnitPx = worldUnitPx,
+            topInsetPx = topInsetPx,
+            bottomInsetPx = bottomInsetPx,
+        )
+    }
+    var hasReconciledBounds by remember(roamState) { mutableStateOf(false) }
+    LaunchedEffect(spatialField.worldBounds, viewportMetrics) {
+        val bounds = spatialField.worldBounds
+        if (bounds != null && viewportMetrics.viewportSize.width > 0 && viewportMetrics.viewportSize.height > 0) {
+            roamState.reconcileCameraBounds(
+                worldBounds = bounds,
+                viewportMetrics = viewportMetrics,
+                animate = hasReconciledBounds,
+            )
+            hasReconciledBounds = true
+        }
     }
 
     val currentOnDockHiddenChange by rememberUpdatedState(onDockHiddenChange)
@@ -215,6 +243,7 @@ fun BookshelfRoamCanvas(
     val currentBooks by rememberUpdatedState(books)
     val currentProgressMap by rememberUpdatedState(readingProgressMap)
     val currentSpatialField by rememberUpdatedState(spatialField)
+    val currentViewportMetrics by rememberUpdatedState(viewportMetrics)
     LaunchedEffect(roamState.serendipityRequestEpoch, isActive) {
         val epoch = roamState.serendipityRequestEpoch
         if (isActive && epoch > handledSerendipityEpoch) {
@@ -225,6 +254,7 @@ fun BookshelfRoamCanvas(
             roamState.flyToSerendipity(
                 field = currentSpatialField,
                 preferredBookIds = unreadIds,
+                viewportMetrics = currentViewportMetrics,
                 onArrived = { haptics.click() },
             )
         }
@@ -284,6 +314,7 @@ fun BookshelfRoamCanvas(
 
     val currentWorldUnitPx by rememberUpdatedState(worldUnitPx)
     val currentViewportSize by rememberUpdatedState(viewportSize)
+    val currentWorldBounds by rememberUpdatedState(spatialField.worldBounds)
     val currentBooksEmpty by rememberUpdatedState(books.isEmpty())
     val featherThresholdPx = with(density) { AperireScaffoldDefaults.FeatherThreshold.toPx() }
     val accentPair = rememberTimeOfDayPair(timeOfDay)
@@ -299,6 +330,8 @@ fun BookshelfRoamCanvas(
                     isBooksEmptyProvider = { currentBooksEmpty },
                     worldUnitPxProvider = { currentWorldUnitPx },
                     viewportSizeProvider = { currentViewportSize },
+                    worldBoundsProvider = { currentWorldBounds },
+                    viewportMetricsProvider = { currentViewportMetrics },
                     onDragStartClearFocus = { focusManager.clearFocus() },
                     onZoomBoundaryCrossed = { haptics.click() },
                 ),
@@ -441,6 +474,8 @@ private fun Modifier.roamPanAndTapGesture(
     isBooksEmptyProvider: () -> Boolean,
     worldUnitPxProvider: () -> Float,
     viewportSizeProvider: () -> IntSize,
+    worldBoundsProvider: () -> RoamWorldBounds?,
+    viewportMetricsProvider: () -> RoamViewportMetrics,
     onDragStartClearFocus: () -> Unit,
     onZoomBoundaryCrossed: () -> Unit,
 ): Modifier = pointerInput(roamState) {
@@ -462,20 +497,22 @@ private fun Modifier.roamPanAndTapGesture(
             val pressedChanges = event.changes.filter { it.pressed }
             if (pressedChanges.isEmpty()) {
                 val worldUnitPx = worldUnitPxProvider()
+                val worldBounds = worldBoundsProvider()
+                val viewportMetrics = viewportMetricsProvider()
                 val releasedSingle = event.changes.firstOrNull { it.id == tracker.activeSinglePointerId }
                 if (releasedSingle != null && !tracker.isMultiTouch) {
                     tracker.velocityTracker.addPointerInputChange(releasedSingle)
                     val upDelta = releasedSingle.positionChange()
                     if (upDelta != Offset.Zero) {
                         if (tracker.isDragging || tracker.hasEverBeenMultiTouch) {
-                            roamState.onPanDelta(upDelta, worldUnitPx)
+                            roamState.onPanDelta(upDelta, worldUnitPx, worldBounds, viewportMetrics)
                         } else {
                             tracker.totalDelta += upDelta
                             if (hypot(tracker.totalDelta.x, tracker.totalDelta.y) > tracker.touchSlop) {
                                 tracker.isDragging = true
                                 onDragStartClearFocus()
                                 roamState.onDragStarted()
-                                roamState.onPanDelta(tracker.totalDelta, worldUnitPx)
+                                roamState.onPanDelta(tracker.totalDelta, worldUnitPx, worldBounds, viewportMetrics)
                             }
                         }
                     }
@@ -496,11 +533,15 @@ private fun Modifier.roamPanAndTapGesture(
                     caughtActiveMotion = caughtActiveMotion,
                     roamState = roamState,
                     worldUnitPx = worldUnitPx,
+                    worldBounds = worldBounds,
+                    viewportMetrics = viewportMetrics,
                 )
                 break
             }
 
             val worldUnitPx = worldUnitPxProvider()
+            val worldBounds = worldBoundsProvider()
+            val viewportMetrics = viewportMetricsProvider()
             if (pressedChanges.size >= 2) {
                 advanceRoamMultiTouch(
                     event = event,
@@ -508,6 +549,8 @@ private fun Modifier.roamPanAndTapGesture(
                     roamState = roamState,
                     worldUnitPx = worldUnitPx,
                     viewportSize = viewportSizeProvider(),
+                    worldBounds = worldBounds,
+                    viewportMetrics = viewportMetrics,
                     onDragStartClearFocus = onDragStartClearFocus,
                     onZoomBoundaryCrossed = onZoomBoundaryCrossed,
                 )
@@ -517,6 +560,8 @@ private fun Modifier.roamPanAndTapGesture(
                     tracker = tracker,
                     roamState = roamState,
                     worldUnitPx = worldUnitPx,
+                    worldBounds = worldBounds,
+                    viewportMetrics = viewportMetrics,
                     onDragStartClearFocus = onDragStartClearFocus,
                 )
             }
@@ -524,6 +569,7 @@ private fun Modifier.roamPanAndTapGesture(
     }
 }
 
+@Suppress("LongParameterList")
 private fun finishRoamPointerGesture(
     tracker: RoamGestureTracker,
     upUptimeMs: Long,
@@ -531,6 +577,8 @@ private fun finishRoamPointerGesture(
     caughtActiveMotion: Boolean,
     roamState: BookshelfRoamState,
     worldUnitPx: Float,
+    worldBounds: RoamWorldBounds?,
+    viewportMetrics: RoamViewportMetrics,
 ) {
     if (tracker.hasEverBeenMultiTouch) {
         val allowTrailingFling = !tracker.isMultiTouch &&
@@ -545,6 +593,8 @@ private fun finishRoamPointerGesture(
             velocityPxPerSec = velocityPxPerSec,
             worldUnitPx = worldUnitPx,
             focalFromCenterPx = tracker.lastFocalFromCenterPx,
+            worldBounds = worldBounds,
+            viewportMetrics = viewportMetrics,
         )
         return
     }
@@ -553,6 +603,8 @@ private fun finishRoamPointerGesture(
         roamState.onDragEnded(
             velocityPxPerSec = Offset(velocity.x, velocity.y),
             worldUnitPx = worldUnitPx,
+            worldBounds = worldBounds,
+            viewportMetrics = viewportMetrics,
         )
     } else if (caughtActiveMotion) {
         roamState.restoreDockImmediately()
@@ -561,12 +613,15 @@ private fun finishRoamPointerGesture(
     }
 }
 
+@Suppress("LongParameterList")
 private fun advanceRoamMultiTouch(
     event: androidx.compose.ui.input.pointer.PointerEvent,
     tracker: RoamGestureTracker,
     roamState: BookshelfRoamState,
     worldUnitPx: Float,
     viewportSize: IntSize,
+    worldBounds: RoamWorldBounds?,
+    viewportMetrics: RoamViewportMetrics,
     onDragStartClearFocus: () -> Unit,
     onZoomBoundaryCrossed: () -> Unit,
 ) {
@@ -599,6 +654,8 @@ private fun advanceRoamMultiTouch(
                 previousFocalFromCenterPx = prevFocal,
                 currentFocalFromCenterPx = currFocal,
                 worldUnitPx = worldUnitPx,
+                worldBounds = worldBounds,
+                viewportMetrics = viewportMetrics,
             )
             if (crossedBoundary) {
                 onZoomBoundaryCrossed()
@@ -608,11 +665,14 @@ private fun advanceRoamMultiTouch(
     event.changes.forEach { it.consume() }
 }
 
+@Suppress("LongParameterList")
 private fun advanceRoamSinglePointer(
     change: androidx.compose.ui.input.pointer.PointerInputChange,
     tracker: RoamGestureTracker,
     roamState: BookshelfRoamState,
     worldUnitPx: Float,
+    worldBounds: RoamWorldBounds?,
+    viewportMetrics: RoamViewportMetrics,
     onDragStartClearFocus: () -> Unit,
 ) {
     tracker.lastEventUptimeMs = change.uptimeMillis
@@ -624,7 +684,7 @@ private fun advanceRoamSinglePointer(
         tracker.velocityTracker.addPointerInputChange(change)
         val delta = change.positionChange()
         if (delta != Offset.Zero) {
-            roamState.onPanDelta(delta, worldUnitPx)
+            roamState.onPanDelta(delta, worldUnitPx, worldBounds, viewportMetrics)
         }
         change.consume()
         return
@@ -641,7 +701,7 @@ private fun advanceRoamSinglePointer(
         return
     }
     if (tracker.isDragging || tracker.hasEverBeenMultiTouch) {
-        roamState.onPanDelta(delta, worldUnitPx)
+        roamState.onPanDelta(delta, worldUnitPx, worldBounds, viewportMetrics)
         change.consume()
         return
     }
@@ -650,7 +710,7 @@ private fun advanceRoamSinglePointer(
         tracker.isDragging = true
         onDragStartClearFocus()
         roamState.onDragStarted()
-        roamState.onPanDelta(tracker.totalDelta, worldUnitPx)
+        roamState.onPanDelta(tracker.totalDelta, worldUnitPx, worldBounds, viewportMetrics)
         change.consume()
     }
 }
@@ -667,7 +727,7 @@ private fun RoamEmptyPlaceholder(
             emptyStateContent()
         } else {
             AperireEmptyState(
-                icon = AperireIcons.Style,
+                icon = BookshelfViewMode.Roam.icon,
                 title = "",
                 decoration = AperireEmptyStateDecoration.Sparkles,
             )

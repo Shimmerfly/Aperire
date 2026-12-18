@@ -20,6 +20,7 @@ import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -78,6 +79,7 @@ class BookshelfSettingsStore(context: Context) {
     private object Keys {
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val ROAM_ARRANGEMENT = stringPreferencesKey("roam_arrangement")
+        val ROAM_CANVAS_MODE = stringPreferencesKey("roam_canvas_mode")
         val LIST_DENSITY = stringPreferencesKey("list_density")
         val LIST_STYLE = stringPreferencesKey("list_style")
         val GROUP_BY = stringPreferencesKey("group_by")
@@ -162,6 +164,10 @@ class BookshelfSettingsStore(context: Context) {
 
     suspend fun updateRoamArrangement(arrangement: BookshelfRoamArrangement) {
         mutateSettings { it.copy(roamArrangement = arrangement) }
+    }
+
+    suspend fun updateRoamCanvasMode(mode: BookshelfRoamCanvasMode) {
+        mutateSettings { it.copy(roamCanvasMode = mode) }
     }
 
     suspend fun updateListDensity(density: BookshelfListDensity) {
@@ -497,6 +503,7 @@ class BookshelfSettingsStore(context: Context) {
         return BookshelfSettings(
             viewMode = this[Keys.VIEW_MODE].toEnumOrDefault(defaults.viewMode),
             roamArrangement = this[Keys.ROAM_ARRANGEMENT].toEnumOrDefault(defaults.roamArrangement),
+            roamCanvasMode = this[Keys.ROAM_CANVAS_MODE].toEnumOrDefault(defaults.roamCanvasMode),
             listDensity = this[Keys.LIST_DENSITY].toEnumOrDefault(defaults.listDensity),
             listStyle = this[Keys.LIST_STYLE].toEnumOrDefault(defaults.listStyle),
             groupBy = groupBy,
@@ -528,6 +535,7 @@ class BookshelfSettingsStore(context: Context) {
     private fun MutablePreferences.writeDisplayDiff(prev: BookshelfSettings, next: BookshelfSettings) {
         if (prev.viewMode != next.viewMode) this[Keys.VIEW_MODE] = next.viewMode.name
         if (prev.roamArrangement != next.roamArrangement) this[Keys.ROAM_ARRANGEMENT] = next.roamArrangement.name
+        if (prev.roamCanvasMode != next.roamCanvasMode) this[Keys.ROAM_CANVAS_MODE] = next.roamCanvasMode.name
         if (prev.listDensity != next.listDensity) this[Keys.LIST_DENSITY] = next.listDensity.name
         if (prev.listStyle != next.listStyle) this[Keys.LIST_STYLE] = next.listStyle.name
         if (prev.gridTitleDisplay != next.gridTitleDisplay) this[Keys.GRID_TITLE_DISPLAY] = next.gridTitleDisplay.name

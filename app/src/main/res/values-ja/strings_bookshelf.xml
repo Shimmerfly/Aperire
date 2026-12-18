@@ -253,6 +253,11 @@
     <string name="bookshelf_roam_hint">自由にドラッグやピンチで拡大縮小、余白タップでUIを表示切替</string>
     <string name="bookshelf_roam_follows_organization">空間レイアウト</string>
     <string name="bookshelf_roam_follows_organization_desc">本棚のグループと並べ替えに連動し、2Dキャンバスに自然に配置</string>
+    <string name="bookshelf_roam_canvas">散策キャンバス</string>
+    <string name="bookshelf_roam_canvas_infinite">無限キャンバス</string>
+    <string name="bookshelf_roam_canvas_infinite_desc">蔵書を四方へシームレスに広げ、境界なく自由に散策</string>
+    <string name="bookshelf_roam_canvas_finite">有限キャンバス</string>
+    <string name="bookshelf_roam_canvas_finite_desc">すべての本を一度だけ配置し、蔵書数に合わせて範囲を調整</string>
     <string name="bookshelf_settings_grid_columns">グリッド列数</string>
     <string name="bookshelf_settings_columns_adaptive">自動</string>
     <plurals name="bookshelf_settings_columns_count_format">

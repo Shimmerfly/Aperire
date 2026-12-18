@@ -11,6 +11,7 @@ import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.Category
@@ -42,6 +43,9 @@ class BookshelfSettingsViewModel(application: Application) : AndroidViewModel(ap
 
     fun setRoamArrangement(arrangement: BookshelfRoamArrangement) =
         updateSetting("roamArrangement") { settingsStore.updateRoamArrangement(arrangement) }
+
+    fun setRoamCanvasMode(mode: BookshelfRoamCanvasMode) =
+        updateSetting("roamCanvasMode") { settingsStore.updateRoamCanvasMode(mode) }
 
     fun setListDensity(density: BookshelfListDensity) =
         updateSetting("listDensity") { settingsStore.updateListDensity(density) }

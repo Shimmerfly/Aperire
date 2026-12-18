@@ -19,6 +19,7 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.BookshelfCategoryViewConfig
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.Category
@@ -51,6 +52,8 @@ class BookshelfSettingsUiTest {
                     onAction = { action ->
                         settings = when (action) {
                             is BookshelfSettingsAction.SelectViewMode -> settings.copy(viewMode = action.mode)
+                            is BookshelfSettingsAction.SelectRoamCanvasMode ->
+                                settings.copy(roamCanvasMode = action.mode)
                             is BookshelfSettingsAction.SelectListDensity -> settings.copy(listDensity = action.density)
                             is BookshelfSettingsAction.SelectListStyle -> settings.copy(listStyle = action.style)
                             else -> settings
@@ -66,10 +69,14 @@ class BookshelfSettingsUiTest {
         val listDensityTitle = context.getString(R.string.bookshelf_settings_list_density)
         val listModeLabel = context.getString(BookshelfViewMode.List.labelRes)
         val gridModeLabel = context.getString(BookshelfViewMode.Grid.labelRes)
+        val roamModeLabel = context.getString(BookshelfViewMode.Roam.labelRes)
+        val roamCanvasTitle = context.getString(R.string.bookshelf_roam_canvas)
+        val roamFiniteLabel = context.getString(BookshelfRoamCanvasMode.Finite.labelRes)
 
         composeRule.onNodeWithText(gridColumnsTitle).assertExists()
         composeRule.onNodeWithText(listStyleTitle).assertDoesNotExist()
         composeRule.onNodeWithText(listDensityTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(roamCanvasTitle).assertDoesNotExist()
 
         composeRule.onNodeWithText(listModeLabel).performClick()
         composeRule.waitForIdle()
@@ -86,12 +93,25 @@ class BookshelfSettingsUiTest {
 
         assertEquals(BookshelfListStyle.Flat, settings.listStyle)
 
+        composeRule.onNodeWithText(roamModeLabel).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(BookshelfViewMode.Roam, settings.viewMode)
+        composeRule.onNodeWithText(roamCanvasTitle).assertExists()
+        composeRule.onNodeWithText(roamCanvasTitle).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(roamFiniteLabel).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(BookshelfRoamCanvasMode.Finite, settings.roamCanvasMode)
+
         composeRule.onNodeWithText(gridModeLabel).performClick()
         composeRule.waitForIdle()
 
         assertEquals(BookshelfViewMode.Grid, settings.viewMode)
         composeRule.onNodeWithText(gridColumnsTitle).assertExists()
         composeRule.onNodeWithText(listStyleTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(roamCanvasTitle).assertDoesNotExist()
     }
 
     @Test

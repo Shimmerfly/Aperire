@@ -785,6 +785,15 @@ enum class BookshelfRoamArrangement {
 }
 
 /**
+ * 漫游视图画布边界模式。
+ */
+@Serializable
+enum class BookshelfRoamCanvasMode {
+    Infinite,
+    Finite
+}
+
+/**
  * 书架网格卡片标题区展示方式。
  */
 @Serializable
@@ -894,6 +903,7 @@ data class BookshelfPinnedGroup(
 data class BookshelfSettings(
     val viewMode: BookshelfViewMode = BookshelfViewMode.Grid,
     val roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    val roamCanvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
     val listDensity: BookshelfListDensity = BookshelfListDensity.Standard,
     val listStyle: BookshelfListStyle = BookshelfListStyle.Card,
     val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
@@ -962,6 +972,7 @@ data class BookshelfSettings(
     fun hasCustomPreferences(): Boolean =
         viewMode != DEFAULT.viewMode ||
             roamArrangement != DEFAULT.roamArrangement ||
+            roamCanvasMode != DEFAULT.roamCanvasMode ||
             listDensity != DEFAULT.listDensity ||
             listStyle != DEFAULT.listStyle ||
             gridTitleDisplay != DEFAULT.gridTitleDisplay ||
@@ -980,6 +991,7 @@ data class BookshelfSettings(
     fun withDefaultPreferences(): BookshelfSettings = copy(
         viewMode = DEFAULT.viewMode,
         roamArrangement = DEFAULT.roamArrangement,
+        roamCanvasMode = DEFAULT.roamCanvasMode,
         listDensity = DEFAULT.listDensity,
         listStyle = DEFAULT.listStyle,
         gridTitleDisplay = DEFAULT.gridTitleDisplay,

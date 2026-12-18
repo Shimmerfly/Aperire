@@ -14,6 +14,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAccountCir
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAccountTree
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAdd
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAddPhotoAlternate
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAllInclusive
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAltRoute
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAod
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolAodFilled
@@ -81,6 +82,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownload
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadDone
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadForOffline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragHandle
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragPan
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdit
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolErrorOutline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandMore
@@ -90,6 +92,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFavorite
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFileOpen
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFilterAlt
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFilterAltOff
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFitScreen
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolder
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolderCopy
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolFolderDelete
@@ -236,6 +239,7 @@ object AperireIcons {
     val AccountTree: ImageVector get() = getSymbolAccountTree()
     val Add: ImageVector get() = getSymbolAdd()
     val AddPhotoAlternate: ImageVector get() = getSymbolAddPhotoAlternate()
+    val AllInclusive: ImageVector get() = getSymbolAllInclusive()
     val AltRoute: ImageVector get() = getSymbolAltRoute()
     val Aod: ImageVector get() = getSymbolAod()
     val AodFilled: ImageVector get() = getSymbolAodFilled()
@@ -303,6 +307,7 @@ object AperireIcons {
     val DownloadDone: ImageVector get() = getSymbolDownloadDone()
     val DownloadForOffline: ImageVector get() = getSymbolDownloadForOffline()
     val DragHandle: ImageVector get() = getSymbolDragHandle()
+    val DragPan: ImageVector get() = getSymbolDragPan()
     val Edit: ImageVector get() = getSymbolEdit()
     val ErrorOutline: ImageVector get() = getSymbolErrorOutline()
     val ExpandMore: ImageVector get() = getSymbolExpandMore()
@@ -312,6 +317,7 @@ object AperireIcons {
     val FileOpen: ImageVector get() = getSymbolFileOpen()
     val FilterAlt: ImageVector get() = getSymbolFilterAlt()
     val FilterAltOff: ImageVector get() = getSymbolFilterAltOff()
+    val FitScreen: ImageVector get() = getSymbolFitScreen()
     val Folder: ImageVector get() = getSymbolFolder()
     val FolderCopy: ImageVector get() = getSymbolFolderCopy()
     val FolderDelete: ImageVector get() = getSymbolFolderDelete()

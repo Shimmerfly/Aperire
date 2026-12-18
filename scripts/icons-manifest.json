@@ -15,6 +15,9 @@
     "AddPhotoAlternate": {
       "symbol": "add_photo_alternate"
     },
+    "AllInclusive": {
+      "symbol": "all_inclusive"
+    },
     "AltRoute": {
       "symbol": "alt_route"
     },
@@ -227,6 +230,9 @@
     "DragHandle": {
       "symbol": "drag_handle"
     },
+    "DragPan": {
+      "symbol": "drag_pan"
+    },
     "Edit": {
       "symbol": "edit"
     },
@@ -253,6 +259,9 @@
     },
     "FilterAltOff": {
       "symbol": "filter_alt_off"
+    },
+    "FitScreen": {
+      "symbol": "fit_screen"
     },
     "Folder": {
       "symbol": "folder"

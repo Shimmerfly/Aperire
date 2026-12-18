@@ -253,6 +253,11 @@
     <string name="bookshelf_roam_hint">自由拖动与双指缩放漫游，轻点空白处切换界面显隐</string>
     <string name="bookshelf_roam_follows_organization">空间排布</string>
     <string name="bookshelf_roam_follows_organization_desc">自动遵循当前书架分组与排序，以二维聚落自由铺展</string>
+    <string name="bookshelf_roam_canvas">漫游画布</string>
+    <string name="bookshelf_roam_canvas_infinite">无限拓展</string>
+    <string name="bookshelf_roam_canvas_infinite_desc">向四面无限铺展藏书，可无边界自由漫游</string>
+    <string name="bookshelf_roam_canvas_finite">有限画布</string>
+    <string name="bookshelf_roam_canvas_finite_desc">每本书仅出现一次，画布范围随当前藏书数量自适应</string>
     <string name="bookshelf_settings_grid_columns">网格列数</string>
     <string name="bookshelf_settings_columns_adaptive">自适应</string>
     <plurals name="bookshelf_settings_columns_count_format">

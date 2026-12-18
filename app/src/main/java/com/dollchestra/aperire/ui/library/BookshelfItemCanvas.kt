@@ -108,6 +108,7 @@ import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
@@ -167,6 +168,7 @@ private class RoamSpatialFieldCache {
     var bands: List<RoamBookBand>? = null
     var sortOrder: BookshelfSortOrder? = null
     var arrangement: BookshelfRoamArrangement? = null
+    var canvasMode: BookshelfRoamCanvasMode? = null
     var seed: Long = Long.MIN_VALUE
     var field: RoamSpatialField? = null
 
@@ -175,10 +177,13 @@ private class RoamSpatialFieldCache {
         targetBands: List<RoamBookBand>,
         targetSortOrder: BookshelfSortOrder,
         targetArrangement: BookshelfRoamArrangement,
+        targetCanvasMode: BookshelfRoamCanvasMode,
         targetSeed: Long,
     ): RoamSpatialField {
         val cached = field
-        if (cached != null && matches(targetBooks, targetBands, targetSortOrder, targetArrangement, targetSeed)) {
+        if (cached != null &&
+            matches(targetBooks, targetBands, targetSortOrder, targetArrangement, targetCanvasMode, targetSeed)
+        ) {
             return cached
         }
         return createRoamSpatialField(
@@ -188,12 +193,14 @@ private class RoamSpatialFieldCache {
                 sortOrder = targetSortOrder,
                 seed = targetSeed,
                 arrangement = targetArrangement,
+                canvasMode = targetCanvasMode,
             )
         ).also {
             books = targetBooks
             bands = targetBands
             sortOrder = targetSortOrder
             arrangement = targetArrangement
+            canvasMode = targetCanvasMode
             seed = targetSeed
             field = it
         }
@@ -204,10 +211,13 @@ private class RoamSpatialFieldCache {
         targetBands: List<RoamBookBand>,
         targetSortOrder: BookshelfSortOrder,
         targetArrangement: BookshelfRoamArrangement,
+        targetCanvasMode: BookshelfRoamCanvasMode,
         targetSeed: Long,
     ): Boolean {
         if (books !== targetBooks || bands !== targetBands) return false
-        if (sortOrder != targetSortOrder || arrangement != targetArrangement) return false
+        if (sortOrder != targetSortOrder || arrangement != targetArrangement || canvasMode != targetCanvasMode) {
+            return false
+        }
         return seed == targetSeed
     }
 }
@@ -493,39 +503,26 @@ internal fun BookshelfCategoryPage(
             modifier = Modifier.fillMaxSize(),
         ) { activeViewMode ->
             if (activeViewMode == BookshelfViewMode.Roam) {
-                val spatialField = roamFieldCache.resolve(
-                    targetBooks = pageData.books,
-                    targetBands = pageData.roamBands,
-                    targetSortOrder = pageSettings.sortOrder,
-                    targetArrangement = pageSettings.roamArrangement,
-                    targetSeed = randomSortSeed xor roamState.shuffleSeed,
-                )
-                BookshelfRoamCanvas(
-                    books = pageData.books,
+                BookshelfCategoryRoamStage(
+                    category = category,
+                    pageData = pageData,
+                    roamFieldCache = roamFieldCache,
                     readingProgressMap = readingProgressMap,
-                    arrangement = pageSettings.roamArrangement,
-                    skeuomorphicCover = pageSettings.skeuomorphicCover,
                     roamState = roamState,
                     isActive = isMasterActive && isCurrentPage && !isMasterRevealActive,
-                    isSearchActive = isSearchFiltering,
+                    isCurrentPage = isCurrentPage,
+                    isSearchFiltering = isSearchFiltering,
+                    trimmedSearchQuery = trimmedSearchQuery,
+                    hasActiveSearchFilter = hasActiveSearchFilter,
+                    allMatchedCount = allMatchedCount,
+                    contentPadding = contentPadding,
+                    topBarHeightPx = topBarHeightPx,
+                    randomSortSeed = randomSortSeed,
                     onBookClick = onBookClick,
-                    onBookLongClick = onBookDetail,
-                    onDockHiddenChange = { hidden ->
-                        if (isCurrentPage) onRoamDockHiddenChange(hidden)
-                    },
-                    precomputedSpatialField = spatialField,
-                    emptyStateContent = {
-                        BookshelfCategoryEmptyState(
-                            category = category,
-                            isSearchFiltering = isSearchFiltering,
-                            trimmedSearchQuery = trimmedSearchQuery,
-                            hasActiveSearchFilter = hasActiveSearchFilter,
-                            allMatchedCount = allMatchedCount,
-                            contentPadding = contentPadding,
-                            onSelectAllCategory = onSelectAllCategory,
-                            onClearSearchFilters = onClearSearchFilters,
-                        )
-                    },
+                    onBookDetail = onBookDetail,
+                    onRoamDockHiddenChange = onRoamDockHiddenChange,
+                    onSelectAllCategory = onSelectAllCategory,
+                    onClearSearchFilters = onClearSearchFilters,
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -587,6 +584,76 @@ internal fun BookshelfCategoryPage(
             }
         }
     }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun BookshelfCategoryRoamStage(
+    category: BookshelfCategory,
+    pageData: BookshelfCategoryPageData,
+    roamFieldCache: RoamSpatialFieldCache,
+    readingProgressMap: Map<Long, ReadingProgress>,
+    roamState: BookshelfRoamState,
+    isActive: Boolean,
+    isCurrentPage: Boolean,
+    isSearchFiltering: Boolean,
+    trimmedSearchQuery: String,
+    hasActiveSearchFilter: Boolean,
+    allMatchedCount: Int,
+    contentPadding: PaddingValues,
+    topBarHeightPx: Int,
+    randomSortSeed: Long,
+    onBookClick: (Book, Int, Boolean) -> Unit,
+    onBookDetail: (Book) -> Unit,
+    onRoamDockHiddenChange: (Boolean) -> Unit,
+    onSelectAllCategory: () -> Unit,
+    onClearSearchFilters: () -> Unit,
+) {
+    val pageSettings = pageData.settings
+    val density = LocalDensity.current
+    val roamTopInsetPx = maxOf(
+        topBarHeightPx.toFloat(),
+        with(density) { contentPadding.calculateTopPadding().toPx() },
+    )
+    val roamBottomInsetPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
+    val spatialField = roamFieldCache.resolve(
+        targetBooks = pageData.books,
+        targetBands = pageData.roamBands,
+        targetSortOrder = pageSettings.sortOrder,
+        targetArrangement = pageSettings.roamArrangement,
+        targetCanvasMode = pageSettings.roamCanvasMode,
+        targetSeed = randomSortSeed xor roamState.shuffleSeed,
+    )
+    BookshelfRoamCanvas(
+        books = pageData.books,
+        readingProgressMap = readingProgressMap,
+        arrangement = pageSettings.roamArrangement,
+        canvasMode = pageSettings.roamCanvasMode,
+        topInsetPx = roamTopInsetPx,
+        bottomInsetPx = roamBottomInsetPx,
+        skeuomorphicCover = pageSettings.skeuomorphicCover,
+        roamState = roamState,
+        isActive = isActive,
+        isSearchActive = isSearchFiltering,
+        onBookClick = onBookClick,
+        onBookLongClick = onBookDetail,
+        onDockHiddenChange = { hidden ->
+            if (isCurrentPage) onRoamDockHiddenChange(hidden)
+        },
+        precomputedSpatialField = spatialField,
+        emptyStateContent = {
+            BookshelfCategoryEmptyState(
+                category = category,
+                isSearchFiltering = isSearchFiltering,
+                trimmedSearchQuery = trimmedSearchQuery,
+                hasActiveSearchFilter = hasActiveSearchFilter,
+                allMatchedCount = allMatchedCount,
+                contentPadding = contentPadding,
+                onSelectAllCategory = onSelectAllCategory,
+                onClearSearchFilters = onClearSearchFilters,
+            )
+        },
+    )
 }
 
 @Composable

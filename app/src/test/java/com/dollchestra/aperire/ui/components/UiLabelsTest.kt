@@ -14,7 +14,9 @@ import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.domain.reader.BookCssStyleFilter
 import com.dollchestra.aperire.domain.system.AppLanguage
 import com.dollchestra.aperire.domain.system.ContrastLevelPreference
@@ -74,6 +76,15 @@ class UiLabelsTest {
         assertEquals(R.string.bookshelf_settings_view_grid, BookshelfViewMode.Grid.labelRes)
         assertEquals(R.string.bookshelf_settings_view_list, BookshelfViewMode.List.labelRes)
         assertEquals(R.string.bookshelf_settings_view_roam, BookshelfViewMode.Roam.labelRes)
+        assertEquals(AperireIcons.GridView, BookshelfViewMode.Grid.icon)
+        assertEquals(AperireIcons.ViewList, BookshelfViewMode.List.icon)
+        assertEquals(AperireIcons.DragPan, BookshelfViewMode.Roam.icon)
+        assertEquals(R.string.bookshelf_roam_canvas_infinite, BookshelfRoamCanvasMode.Infinite.labelRes)
+        assertEquals(R.string.bookshelf_roam_canvas_infinite_desc, BookshelfRoamCanvasMode.Infinite.descRes)
+        assertEquals(R.string.bookshelf_roam_canvas_finite, BookshelfRoamCanvasMode.Finite.labelRes)
+        assertEquals(R.string.bookshelf_roam_canvas_finite_desc, BookshelfRoamCanvasMode.Finite.descRes)
+        assertEquals(AperireIcons.AllInclusive, BookshelfRoamCanvasMode.Infinite.icon)
+        assertEquals(AperireIcons.FitScreen, BookshelfRoamCanvasMode.Finite.icon)
         assertEquals(R.string.bookshelf_roam_arrangement_random, BookshelfRoamArrangement.PseudoRandom.labelRes)
         assertEquals(R.string.bookshelf_roam_arrangement_random_desc, BookshelfRoamArrangement.PseudoRandom.descRes)
         assertEquals(R.string.bookshelf_settings_list_density_standard, BookshelfListDensity.Standard.labelRes)

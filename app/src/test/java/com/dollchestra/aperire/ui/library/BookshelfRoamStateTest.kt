@@ -3,6 +3,7 @@ package com.dollchestra.aperire.ui.library
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.library.RoamWorldBounds
 import com.dollchestra.aperire.domain.library.createRoamSpatialField
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -243,5 +244,67 @@ class BookshelfRoamStateTest {
 
         state.onDragEnded(velocityPxPerSec = Offset.Zero, worldUnitPx = 300f)
         assertFalse(state.isDockHidden)
+    }
+
+    @Test
+    fun resolveRoamCameraBounds_centersCompactContentBetweenInsetsAndClampsLargeContentToEdges() {
+        val metrics = RoamViewportMetrics(
+            viewportSize = IntSize(1000, 2000),
+            worldUnitPx = 200f,
+            topInsetPx = 200f,
+            bottomInsetPx = 100f,
+        )
+
+        val compactBounds = RoamWorldBounds(minX = 2f, minY = 2f, maxX = 4f, maxY = 4f)
+        val compactCam = resolveRoamCameraBounds(compactBounds, metrics, zoom = 1f)!!
+        assertEquals(3f, compactCam.minX, 1e-4f)
+        assertEquals(3f, compactCam.maxX, 1e-4f)
+        // centerY = 3.0; (bottomInsetWorld - topInsetWorld) / 2 = (0.5 - 1.0) / 2 = -0.25 -> 2.75
+        assertEquals(2.75f, compactCam.minY, 1e-4f)
+        assertEquals(2.75f, compactCam.maxY, 1e-4f)
+
+        val largeBounds = RoamWorldBounds(minX = -10f, minY = -12f, maxX = 10f, maxY = 12f)
+        val largeCam = resolveRoamCameraBounds(largeBounds, metrics, zoom = 1f)!!
+        assertTrue("Large finite canvas should permit horizontal panning", largeCam.minX < largeCam.maxX)
+        assertTrue("Large finite canvas should permit vertical panning", largeCam.minY < largeCam.maxY)
+        assertTrue(
+            "Top inset should shift minY upward so topmost covers clear the top bar",
+            largeCam.minY < (-12f - 0.45f) + 5f,
+        )
+        assertTrue(
+            "Bottom inset should shift maxY downward so bottommost covers clear the dock",
+            largeCam.maxY > (12f + 0.45f) - 5f,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun roamState_finiteBoundsDampOverscrollAndReconcileOutOfBoundsCamera() = runTest(UnconfinedTestDispatcher()) {
+        val state = BookshelfRoamState(scope = this)
+        val worldBounds = RoamWorldBounds(minX = 0f, minY = 0f, maxX = 6f, maxY = 6f)
+        val metrics = RoamViewportMetrics(
+            viewportSize = IntSize(800, 1200),
+            worldUnitPx = 200f,
+        )
+        val expectedBounds = resolveRoamCameraBounds(worldBounds, metrics, zoom = 1f)!!
+
+        // Far outside camera from infinite roaming reconciles back inside finite bounds.
+        state.onPanDelta(deltaPx = Offset(-20_000f, -20_000f), worldUnitPx = 200f)
+        assertTrue(expectedBounds.isOutOfBounds(state.cameraWorldOffset.value))
+
+        state.reconcileCameraBounds(worldBounds, metrics, animate = false)
+        assertFalse(expectedBounds.isOutOfBounds(state.cameraWorldOffset.value))
+
+        // Dragging further past finite edge applies rubber-band damping and caps overscroll.
+        val before = state.cameraWorldOffset.value
+        state.onPanDelta(
+            deltaPx = Offset(-4_000f, 0f),
+            worldUnitPx = 200f,
+            worldBounds = worldBounds,
+            viewportMetrics = metrics,
+        )
+        val after = state.cameraWorldOffset.value
+        assertTrue("Overscroll should still give tactile feedback beyond edge", after.x > expectedBounds.maxX)
+        assertTrue("Overscroll must be damped far below raw 20-world drag", after.x - before.x < 1.5f)
     }
 }

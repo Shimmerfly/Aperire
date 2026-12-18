@@ -22,6 +22,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
+import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.ReadingMilestoneKind
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
@@ -101,6 +102,33 @@ val BookshelfViewMode.labelRes: Int
         BookshelfViewMode.Grid -> R.string.bookshelf_settings_view_grid
         BookshelfViewMode.List -> R.string.bookshelf_settings_view_list
         BookshelfViewMode.Roam -> R.string.bookshelf_settings_view_roam
+    }
+
+val BookshelfViewMode.icon: ImageVector
+    get() = when (this) {
+        BookshelfViewMode.Grid -> AperireIcons.GridView
+        BookshelfViewMode.List -> AperireIcons.ViewList
+        BookshelfViewMode.Roam -> AperireIcons.DragPan
+    }
+
+@get:StringRes
+val BookshelfRoamCanvasMode.labelRes: Int
+    get() = when (this) {
+        BookshelfRoamCanvasMode.Infinite -> R.string.bookshelf_roam_canvas_infinite
+        BookshelfRoamCanvasMode.Finite -> R.string.bookshelf_roam_canvas_finite
+    }
+
+@get:StringRes
+val BookshelfRoamCanvasMode.descRes: Int
+    get() = when (this) {
+        BookshelfRoamCanvasMode.Infinite -> R.string.bookshelf_roam_canvas_infinite_desc
+        BookshelfRoamCanvasMode.Finite -> R.string.bookshelf_roam_canvas_finite_desc
+    }
+
+val BookshelfRoamCanvasMode.icon: ImageVector
+    get() = when (this) {
+        BookshelfRoamCanvasMode.Infinite -> AperireIcons.AllInclusive
+        BookshelfRoamCanvasMode.Finite -> AperireIcons.FitScreen
     }
 
 @get:StringRes

@@ -345,8 +345,144 @@ class BookshelfRoamFieldTest {
     @Test
     fun `empty library returns empty slots and null serendipity`() {
         val field = createRoamSpatialField(emptyList(), seed = 0L)
+        assertNull(field.worldBounds)
         assertTrue(field.queryVisibleSlots(-10f, -10f, 10f, 10f).isEmpty())
         assertNull(field.pickSerendipitySlot(0f, 0f))
+
+        val finiteEmpty = createRoamSpatialField(
+            books = emptyList(),
+            seed = 0L,
+            canvasMode = BookshelfRoamCanvasMode.Finite,
+        )
+        assertNull(finiteEmpty.worldBounds)
+        assertTrue(finiteEmpty.queryVisibleSlots(-10f, -10f, 10f, 10f).isEmpty())
+        assertNull(finiteEmpty.pickSerendipitySlot(0f, 0f))
+    }
+
+    @Test
+    fun `finite field places every book exactly once with tight bounds and zero overlap`() {
+        for (n in listOf(1, 2, 3, 4, 7, 12, 27, 65)) {
+            val books = sampleBooks(n)
+            val field = createRoamSpatialField(
+                RoamFieldConfig(
+                    books = books,
+                    sortOrder = BookshelfSortOrder.Random,
+                    seed = 101L + n,
+                    canvasMode = BookshelfRoamCanvasMode.Finite,
+                )
+            )
+            assertEquals(BookshelfRoamCanvasMode.Finite, field.canvasMode)
+            val bounds = field.worldBounds
+            assertNotNull("Non-empty finite field must expose worldBounds for n=$n", bounds)
+
+            // Querying a huge world box must yield strictly N unique slots matching every book once.
+            val allSlots = field.queryVisibleSlots(-200f, -200f, 200f, 200f)
+            assertEquals("Expected exact 1:1 slot count for n=$n", n, allSlots.size)
+            assertEquals(books.map { it.id }.toSet(), allSlots.map { it.book.id }.toSet())
+            assertEquals(n, allSlots.map { it.stableSlotKey }.toSet().size)
+
+            for (slot in allSlots) {
+                assertTrue(slot.worldCenterX >= bounds!!.minX && slot.worldCenterX <= bounds.maxX)
+                assertTrue(slot.worldCenterY >= bounds.minY && slot.worldCenterY <= bounds.maxY)
+            }
+            assertNoRotatedOverlap(allSlots, context = "finite-random-$n")
+        }
+    }
+
+    @Test
+    fun `finite sorted field radiates top ranked books from center with zero duplicates`() {
+        val books = sampleBooks(30)
+        val field = createRoamSpatialField(
+            RoamFieldConfig(
+                books = books,
+                sortOrder = BookshelfSortOrder.Descending,
+                seed = 88L,
+                canvasMode = BookshelfRoamCanvasMode.Finite,
+            )
+        )
+        val bounds = field.worldBounds!!
+        val allSlots = field.queryVisibleSlots(-100f, -100f, 100f, 100f)
+        assertEquals(books.size, allSlots.size)
+        assertEquals(books.map { it.id }.toSet(), allSlots.map { it.book.id }.toSet())
+
+        val distByBookId = allSlots.associate {
+            it.book.id to hypot(it.worldCenterX - bounds.centerX, it.worldCenterY - bounds.centerY)
+        }
+        val innerMean = books.take(5).map { distByBookId[it.id]!! }.average()
+        val outerMean = books.takeLast(10).map { distByBookId[it.id]!! }.average()
+        assertTrue("Expected finite innerMean ($innerMean) < outerMean ($outerMean)", innerMean < outerMean)
+        assertNoRotatedOverlap(allSlots, context = "finite-sorted")
+    }
+
+    @Test
+    fun `finite grouped field keeps islands cohesive with exact 1 to 1 book placement`() {
+        val groupA = (1..8).map { id ->
+            Book(id = id.toLong(), bookUuid = "uuid-fa-$id", title = "A $id", author = "Author A")
+        }
+        val groupB = (101..108).map { id ->
+            Book(id = id.toLong(), bookUuid = "uuid-fb-$id", title = "B $id", author = "Author B")
+        }
+        val loose = (201..203).map { id ->
+            Book(id = id.toLong(), bookUuid = "uuid-fl-$id", title = "Loose $id")
+        }
+        val allBooks = groupA + groupB + loose
+        val bands = listOf(
+            RoamBookBand(key = "a", books = groupA),
+            RoamBookBand(key = "b", books = groupB),
+            RoamBookBand(key = "loose", books = loose, isUngrouped = true),
+        )
+        val groupAIds = groupA.map { it.id }.toSet()
+        val groupBIds = groupB.map { it.id }.toSet()
+
+        val field = createRoamSpatialField(
+            RoamFieldConfig(
+                books = allBooks,
+                bands = bands,
+                sortOrder = BookshelfSortOrder.Descending,
+                seed = 19L,
+                canvasMode = BookshelfRoamCanvasMode.Finite,
+            )
+        )
+        val slots = field.queryVisibleSlots(-100f, -100f, 100f, 100f)
+        assertEquals(allBooks.size, slots.size)
+        assertEquals(allBooks.map { it.id }.toSet(), slots.map { it.book.id }.toSet())
+        assertNoRotatedOverlap(slots, context = "finite-islands")
+
+        val groupASlots = slots.filter { it.book.id in groupAIds }
+        val groupBSlots = slots.filter { it.book.id in groupBIds }
+        val intraNearestMean = groupASlots.map { a ->
+            groupASlots.filter { it.book.id != a.book.id }
+                .minOf { other -> hypot(a.worldCenterX - other.worldCenterX, a.worldCenterY - other.worldCenterY) }
+        }.average()
+        val interNearestMean = groupASlots.map { a ->
+            groupBSlots.minOf { other ->
+                hypot(a.worldCenterX - other.worldCenterX, a.worldCenterY - other.worldCenterY)
+            }
+        }.average()
+        assertTrue(
+            "Expected finite intra-cluster distance ($intraNearestMean) < inter-cluster ($interNearestMean)",
+            intraNearestMean < interNearestMean,
+        )
+    }
+
+    @Test
+    fun `finite serendipity falls back cleanly for compact libraries inside minimum glide ring`() {
+        val books = sampleBooks(3)
+        val field = createRoamSpatialField(
+            books = books,
+            seed = 7L,
+            canvasMode = BookshelfRoamCanvasMode.Finite,
+        )
+        val bounds = field.worldBounds!!
+        val picked = field.pickSerendipitySlot(
+            cameraX = bounds.centerX,
+            cameraY = bounds.centerY,
+            excludeBookIds = setOf(1L),
+            preferredBookIds = setOf(2L, 3L),
+            randomSeed = 42L,
+        )
+        assertNotNull("Compact finite library must still yield a serendipity target", picked)
+        assertTrue(picked!!.book.id in setOf(2L, 3L))
     }
 
     private fun assertNoRotatedOverlap(slots: List<RoamBookSlot>, context: String) {

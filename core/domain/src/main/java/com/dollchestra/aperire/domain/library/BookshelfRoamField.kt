@@ -9,6 +9,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 private const val HASH_GOLDEN_GAMMA: Long = 0x9E3779B97F4A7C15UL.toLong()
@@ -72,11 +73,26 @@ data class RoamFieldConfig(
     val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Random,
     val seed: Long = 0L,
     val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
 )
+
+data class RoamWorldBounds(
+    val minX: Float,
+    val minY: Float,
+    val maxX: Float,
+    val maxY: Float,
+) {
+    val centerX: Float get() = (minX + maxX) * 0.5f
+    val centerY: Float get() = (minY + maxY) * 0.5f
+    val width: Float get() = (maxX - minX).coerceAtLeast(0f)
+    val height: Float get() = (maxY - minY).coerceAtLeast(0f)
+}
 
 interface RoamSpatialField {
     val arrangement: BookshelfRoamArrangement
+    val canvasMode: BookshelfRoamCanvasMode
     val bookCount: Int
+    val worldBounds: RoamWorldBounds?
 
     fun queryVisibleSlots(
         minX: Float,
@@ -98,12 +114,14 @@ fun createRoamSpatialField(
     books: List<Book>,
     arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     seed: Long = 0L,
+    canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
 ): RoamSpatialField = createRoamSpatialField(
     RoamFieldConfig(
         books = books,
         sortOrder = BookshelfSortOrder.Random,
         seed = seed,
         arrangement = arrangement,
+        canvasMode = canvasMode,
     )
 )
 
@@ -111,6 +129,15 @@ fun createRoamSpatialField(config: RoamFieldConfig): RoamSpatialField {
     val nonEmptyBands = config.bands.filter { it.books.isNotEmpty() }
     val hasRealCluster = nonEmptyBands.any { !it.isUngrouped }
     val totalClusterBooks = nonEmptyBands.sumOf { it.books.size }
+    if (config.canvasMode == BookshelfRoamCanvasMode.Finite) {
+        return FiniteSalonRoamField(
+            books = config.books,
+            bands = if (hasRealCluster && totalClusterBooks >= MIN_ISLAND_LIBRARY_SIZE) nonEmptyBands else emptyList(),
+            sortOrder = config.sortOrder,
+            seed = config.seed,
+            arrangement = config.arrangement,
+        )
+    }
     if (hasRealCluster && totalClusterBooks >= MIN_ISLAND_LIBRARY_SIZE) {
         return OrganicIslandRoamField(
             bands = nonEmptyBands,
@@ -144,7 +171,9 @@ class PseudoRandomRoamSpatialField(
     override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
 ) : RoamSpatialField {
 
+    override val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite
     override val bookCount: Int get() = books.size
+    override val worldBounds: RoamWorldBounds? = null
 
     private val optimalRowStride: Int = resolveOptimalLatticeStride(
         n = books.size,
@@ -253,7 +282,9 @@ internal class ConcentricRadialRoamField(
     override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
 ) : RoamSpatialField {
 
+    override val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite
     override val bookCount: Int get() = books.size
+    override val worldBounds: RoamWorldBounds? = null
 
     private val optimalRowStride: Int = resolveOptimalLatticeStride(
         n = books.size,
@@ -482,7 +513,9 @@ internal class OrganicIslandRoamField(
     private val shiftRowOffset: Int
     private val torusGrid: IntArray
 
+    override val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite
     override val bookCount: Int get() = books.size
+    override val worldBounds: RoamWorldBounds? = null
 
     init {
         val flatBooks = ArrayList<Book>()
@@ -876,6 +909,466 @@ internal class OrganicIslandRoamField(
             val dx = min(rawDx, width - rawDx).toFloat() * PseudoRandomRoamSpatialField.COL_PITCH
             val dy = min(rawDy, height - rawDy).toFloat() * PseudoRandomRoamSpatialField.ROW_PITCH
             return dx * dx + dy * dy
+        }
+    }
+}
+
+/**
+ * 有限画布漫游场：每本书严格只落位一次（零重复、零遗漏），复用沙龙错落晶格几何保证无旋转重叠。
+ * - 有分组时采用非回卷 BFS 聚落生长，防止同一分组岛屿被画布边界截断；
+ * - 无分组升/降序时由中心向外按排序名次径向展开；
+ * - 无分组随机时经 Feistel 双射均匀铺满紧凑画布。
+ */
+internal class FiniteSalonRoamField(
+    books: List<Book>,
+    bands: List<RoamBookBand>,
+    sortOrder: BookshelfSortOrder,
+    private val seed: Long,
+    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+) : RoamSpatialField {
+
+    private val flatBooks: List<Book>
+    private val layout: FiniteGridLayout
+    private val minTileX: Int
+    private val maxTileX: Int
+    private val minTileY: Int
+    private val maxTileY: Int
+
+    override val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Finite
+    override val bookCount: Int get() = flatBooks.size
+    override val worldBounds: RoamWorldBounds?
+
+    init {
+        val flattened = flattenFiniteInputs(books, bands)
+        flatBooks = flattened.books
+        layout = buildFiniteLayout(flattened, sortOrder, seed)
+        if (layout.width > 0 && layout.height > 0) {
+            minTileX = Math.floorDiv(layout.minCol, PseudoRandomRoamSpatialField.GRID_COLS)
+            maxTileX = Math.floorDiv(layout.minCol + layout.width - 1, PseudoRandomRoamSpatialField.GRID_COLS)
+            minTileY = Math.floorDiv(layout.minRow, PseudoRandomRoamSpatialField.GRID_ROWS)
+            maxTileY = Math.floorDiv(layout.minRow + layout.height - 1, PseudoRandomRoamSpatialField.GRID_ROWS)
+            worldBounds = computeWorldBounds()
+        } else {
+            minTileX = 0
+            maxTileX = -1
+            minTileY = 0
+            maxTileY = -1
+            worldBounds = null
+        }
+    }
+
+    override fun queryVisibleSlots(
+        minX: Float,
+        minY: Float,
+        maxX: Float,
+        maxY: Float,
+    ): List<RoamBookSlot> {
+        if (flatBooks.isEmpty()) return emptyList()
+        val padX = PseudoRandomRoamSpatialField.MAX_SLOT_HALF_WIDTH
+        val padY = PseudoRandomRoamSpatialField.MAX_SLOT_HALF_HEIGHT
+        val startTileX = max(minTileX, floor((minX - padX) / PseudoRandomRoamSpatialField.TILE_WIDTH).toInt())
+        val endTileX = min(maxTileX, floor((maxX + padX) / PseudoRandomRoamSpatialField.TILE_WIDTH).toInt())
+        val startTileY = max(minTileY, floor((minY - padY) / PseudoRandomRoamSpatialField.TILE_HEIGHT).toInt())
+        val endTileY = min(maxTileY, floor((maxY + padY) / PseudoRandomRoamSpatialField.TILE_HEIGHT).toInt())
+        if (startTileX > endTileX || startTileY > endTileY) return emptyList()
+
+        val capacity = min(
+            flatBooks.size,
+            (endTileX - startTileX + 1) * (endTileY - startTileY + 1) * PseudoRandomRoamSpatialField.SLOTS_PER_TILE,
+        )
+        val result = ArrayList<RoamBookSlot>(capacity)
+        for (tileY in startTileY..endTileY) {
+            val tileOriginY = tileY * PseudoRandomRoamSpatialField.TILE_HEIGHT
+            for (tileX in startTileX..endTileX) {
+                val tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH
+                for (slotIndex in PseudoRandomRoamSpatialField.TILE_TEMPLATES.indices) {
+                    val bookIndex = resolveBookIndex(tileX, tileY, slotIndex)
+                    if (bookIndex < 0) continue
+                    val slot = buildGridSlot(
+                        tileX = tileX,
+                        tileY = tileY,
+                        tileOriginX = tileOriginX,
+                        tileOriginY = tileOriginY,
+                        slotIndex = slotIndex,
+                        seed = seed,
+                        book = flatBooks[bookIndex],
+                    )
+                    if (isSlotInBounds(slot, minX, minY, maxX, maxY)) {
+                        result.add(slot)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    override fun pickSerendipitySlot(
+        cameraX: Float,
+        cameraY: Float,
+        excludeBookIds: Set<Long>,
+        preferredBookIds: Set<Long>,
+        randomSeed: Long,
+    ): RoamBookSlot? {
+        val ringPick = pickSerendipityFromField(
+            field = this,
+            cameraX = cameraX,
+            cameraY = cameraY,
+            excludeBookIds = excludeBookIds,
+            preferredBookIds = preferredBookIds,
+            seed = seed,
+            randomSeed = randomSeed,
+        )
+        if (ringPick != null) return ringPick
+        val bounds = worldBounds ?: return null
+        val allSlots = queryVisibleSlots(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY)
+        if (allSlots.isEmpty()) return null
+        val nonExcluded = allSlots.filter { it.book.id !in excludeBookIds }.ifEmpty { allSlots }
+        val pool = if (preferredBookIds.isNotEmpty()) {
+            nonExcluded.filter { it.book.id in preferredBookIds }.ifEmpty { nonExcluded }
+        } else {
+            nonExcluded
+        }
+        val pickedIndex = positiveMod(mix64(seed xor randomSeed xor HASH_SALT_C), pool.size)
+        return pool[pickedIndex]
+    }
+
+    private fun resolveBookIndex(tileX: Int, tileY: Int, slotIndex: Int): Int {
+        val col = tileX * PseudoRandomRoamSpatialField.GRID_COLS + (slotIndex % PseudoRandomRoamSpatialField.GRID_COLS)
+        val row = tileY * PseudoRandomRoamSpatialField.GRID_ROWS + (slotIndex / PseudoRandomRoamSpatialField.GRID_COLS)
+        val gx = col - layout.minCol
+        val gy = row - layout.minRow
+        if (gx !in 0 until layout.width || gy !in 0 until layout.height) return -1
+        return layout.grid[gy * layout.width + gx]
+    }
+
+    private fun computeWorldBounds(): RoamWorldBounds? {
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var foundAny = false
+        for (gy in 0 until layout.height) {
+            val row = layout.minRow + gy
+            val tileY = Math.floorDiv(row, PseudoRandomRoamSpatialField.GRID_ROWS)
+            val localRow = positiveMod(row.toLong(), PseudoRandomRoamSpatialField.GRID_ROWS)
+            val tileOriginY = tileY * PseudoRandomRoamSpatialField.TILE_HEIGHT
+            for (gx in 0 until layout.width) {
+                val bookIndex = layout.grid[gy * layout.width + gx]
+                if (bookIndex < 0) continue
+                val col = layout.minCol + gx
+                val tileX = Math.floorDiv(col, PseudoRandomRoamSpatialField.GRID_COLS)
+                val localCol = positiveMod(col.toLong(), PseudoRandomRoamSpatialField.GRID_COLS)
+                val slotIndex = localRow * PseudoRandomRoamSpatialField.GRID_COLS + localCol
+                val slot = buildGridSlot(
+                    tileX = tileX,
+                    tileY = tileY,
+                    tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH,
+                    tileOriginY = tileOriginY,
+                    slotIndex = slotIndex,
+                    seed = seed,
+                    book = flatBooks[bookIndex],
+                )
+                val halfW = slot.scaleTier.scale * 0.5f
+                val halfH = (slot.scaleTier.scale / PseudoRandomRoamSpatialField.COVER_ASPECT_RATIO) * 0.5f
+                minX = min(minX, slot.worldCenterX - halfW)
+                maxX = max(maxX, slot.worldCenterX + halfW)
+                minY = min(minY, slot.worldCenterY - halfH)
+                maxY = max(maxY, slot.worldCenterY + halfH)
+                foundAny = true
+            }
+        }
+        return if (foundAny) RoamWorldBounds(minX = minX, minY = minY, maxX = maxX, maxY = maxY) else null
+    }
+
+    private companion object {
+        private class FlattenedFiniteInputs(
+            val books: List<Book>,
+            val realClusters: List<IntArray>,
+            val looseIndices: List<Int>,
+        )
+
+        private class FiniteGridLayout(
+            val width: Int,
+            val height: Int,
+            val minCol: Int,
+            val minRow: Int,
+            val grid: IntArray,
+        )
+
+        private class FiniteFrontierNode(
+            val cellIndex: Int,
+            val distSq: Float,
+            val tieBreaker: Int,
+        ) : Comparable<FiniteFrontierNode> {
+            override fun compareTo(other: FiniteFrontierNode): Int {
+                val cmp = distSq.compareTo(other.distSq)
+                return if (cmp != 0) cmp else tieBreaker.compareTo(other.tieBreaker)
+            }
+        }
+
+        private val CARDINAL_DX = intArrayOf(1, -1, 0, 0)
+        private val CARDINAL_DY = intArrayOf(0, 0, 1, -1)
+
+        private fun flattenFiniteInputs(
+            books: List<Book>,
+            bands: List<RoamBookBand>,
+        ): FlattenedFiniteInputs {
+            if (bands.isEmpty()) {
+                return FlattenedFiniteInputs(books = books, realClusters = emptyList(), looseIndices = emptyList())
+            }
+            val collected = ArrayList<Book>()
+            val realClusters = ArrayList<IntArray>()
+            val looseIndices = ArrayList<Int>()
+            for (band in bands) {
+                val indices = IntArray(band.books.size)
+                for (i in band.books.indices) {
+                    indices[i] = collected.size
+                    collected.add(band.books[i])
+                }
+                if (band.isUngrouped) {
+                    for (idx in indices) looseIndices.add(idx)
+                } else {
+                    realClusters.add(indices)
+                }
+            }
+            return FlattenedFiniteInputs(books = collected, realClusters = realClusters, looseIndices = looseIndices)
+        }
+
+        private fun buildFiniteLayout(
+            inputs: FlattenedFiniteInputs,
+            sortOrder: BookshelfSortOrder,
+            seed: Long,
+        ): FiniteGridLayout {
+            val n = inputs.books.size
+            if (n == 0) {
+                return FiniteGridLayout(
+                    width = 0,
+                    height = 0,
+                    minCol = ANCHOR_GRID_COL,
+                    minRow = ANCHOR_GRID_ROW,
+                    grid = IntArray(0),
+                )
+            }
+            val aspect = PseudoRandomRoamSpatialField.ROW_PITCH / PseudoRandomRoamSpatialField.COL_PITCH
+            val width = sqrt(n.toDouble() * aspect.toDouble()).roundToInt().coerceAtLeast(1)
+            val height = ceil(n.toDouble() / width.toDouble()).toInt().coerceAtLeast(1)
+            val minCol = ANCHOR_GRID_COL - width / 2
+            val minRow = ANCHOR_GRID_ROW - height / 2
+            val radialOrder = buildFiniteRadialOrder(width, height, minCol, minRow)
+            val grid = if (inputs.realClusters.isNotEmpty()) {
+                buildFiniteIslandGrid(
+                    width = width,
+                    height = height,
+                    radialOrder = radialOrder,
+                    clusters = orderFiniteClusters(inputs.realClusters, sortOrder, seed),
+                    looseIndices = orderFiniteLooseBooks(inputs.looseIndices, sortOrder, seed),
+                )
+            } else {
+                buildFiniteFlatGrid(
+                    cellCount = width * height,
+                    radialOrder = radialOrder,
+                    n = n,
+                    isRandom = sortOrder == BookshelfSortOrder.Random,
+                    seed = seed,
+                )
+            }
+            return FiniteGridLayout(width = width, height = height, minCol = minCol, minRow = minRow, grid = grid)
+        }
+
+        private fun buildFiniteRadialOrder(
+            width: Int,
+            height: Int,
+            minCol: Int,
+            minRow: Int,
+        ): IntArray {
+            val colPitch = PseudoRandomRoamSpatialField.COL_PITCH
+            val rowPitch = PseudoRandomRoamSpatialField.ROW_PITCH
+            val centerX = (minCol + (width - 1) * 0.5f + 0.5f) * colPitch
+            val centerY = (minRow + (height - 1) * 0.5f + 0.5f) * rowPitch
+            val entries = Array(width * height) { index ->
+                val gx = index % width
+                val gy = index / width
+                val col = minCol + gx
+                val row = minRow + gy
+                val colMod = positiveMod(col.toLong(), PseudoRandomRoamSpatialField.GRID_COLS)
+                val wx = (col + 0.5f) * colPitch
+                val wy = (row + 0.5f) * rowPitch + PseudoRandomRoamSpatialField.COLUMN_STAGGER_Y[colMod]
+                val dx = wx - centerX
+                val dy = wy - centerY
+                Triple(index, dx * dx + dy * dy, atan2(dy, dx))
+            }
+            entries.sortWith { a, b ->
+                val dCmp = a.second.compareTo(b.second)
+                if (dCmp != 0) dCmp else a.third.compareTo(b.third)
+            }
+            return IntArray(entries.size) { entries[it].first }
+        }
+
+        private fun buildFiniteFlatGrid(
+            cellCount: Int,
+            radialOrder: IntArray,
+            n: Int,
+            isRandom: Boolean,
+            seed: Long,
+        ): IntArray {
+            val grid = IntArray(cellCount) { -1 }
+            for (rank in 0 until n) {
+                grid[radialOrder[rank]] = if (isRandom) feistelPermute(rank, n, seed) else rank
+            }
+            return grid
+        }
+
+        private fun orderFiniteClusters(
+            clusters: List<IntArray>,
+            sortOrder: BookshelfSortOrder,
+            seed: Long,
+        ): List<IntArray> {
+            if (sortOrder != BookshelfSortOrder.Random) return clusters
+            val m = clusters.size
+            return List(m) { pos ->
+                val clusterIndex = feistelPermute(pos, m, seed xor HASH_SALT_C)
+                val source = clusters[clusterIndex]
+                val k = source.size
+                if (k <= 1) {
+                    source
+                } else {
+                    val clusterSeed = mix64(seed xor (clusterIndex.toLong() * HASH_GOLDEN_GAMMA))
+                    IntArray(k) { i -> source[feistelPermute(i, k, clusterSeed)] }
+                }
+            }
+        }
+
+        private fun orderFiniteLooseBooks(
+            looseIndices: List<Int>,
+            sortOrder: BookshelfSortOrder,
+            seed: Long,
+        ): IntArray {
+            val k = looseIndices.size
+            if (k == 0) return IntArray(0)
+            if (sortOrder != BookshelfSortOrder.Random) return IntArray(k) { looseIndices[it] }
+            val looseSeed = mix64(seed xor HASH_SALT_D)
+            return IntArray(k) { i -> looseIndices[feistelPermute(i, k, looseSeed)] }
+        }
+
+        private fun buildFiniteIslandGrid(
+            width: Int,
+            height: Int,
+            radialOrder: IntArray,
+            clusters: List<IntArray>,
+            looseIndices: IntArray,
+        ): IntArray {
+            val cellCount = width * height
+            val grid = IntArray(cellCount) { -1 }
+            val anchorCursor = intArrayOf(0)
+            val visitedStamp = IntArray(cellCount)
+            var currentStamp = 0
+            val frontier = PriorityQueue<FiniteFrontierNode>()
+
+            for (cluster in clusters) {
+                currentStamp++
+                growBoundedIsland(
+                    grid = grid,
+                    width = width,
+                    height = height,
+                    radialOrder = radialOrder,
+                    anchorCursor = anchorCursor,
+                    visitedStamp = visitedStamp,
+                    stamp = currentStamp,
+                    bookIndices = cluster,
+                    frontier = frontier,
+                )
+            }
+            for (bookIndex in looseIndices) {
+                val cell = nextBoundedFreeCell(grid, radialOrder, anchorCursor) ?: break
+                grid[cell] = bookIndex
+            }
+            return grid
+        }
+
+        @Suppress("LongParameterList")
+        private fun growBoundedIsland(
+            grid: IntArray,
+            width: Int,
+            height: Int,
+            radialOrder: IntArray,
+            anchorCursor: IntArray,
+            visitedStamp: IntArray,
+            stamp: Int,
+            bookIndices: IntArray,
+            frontier: PriorityQueue<FiniteFrontierNode>,
+        ) {
+            var placed = 0
+            while (placed < bookIndices.size) {
+                val anchor = nextBoundedFreeCell(grid, radialOrder, anchorCursor) ?: return
+                val anchorX = anchor % width
+                val anchorY = anchor / width
+                frontier.clear()
+                visitedStamp[anchor] = stamp
+                frontier.add(FiniteFrontierNode(anchor, 0f, 0))
+
+                while (placed < bookIndices.size && frontier.isNotEmpty()) {
+                    val node = frontier.poll()
+                    if (node != null && grid[node.cellIndex] < 0) {
+                        grid[node.cellIndex] = bookIndices[placed++]
+                        enqueueBoundedNeighbors(
+                            grid = grid,
+                            width = width,
+                            height = height,
+                            cellIndex = node.cellIndex,
+                            anchorX = anchorX,
+                            anchorY = anchorY,
+                            visitedStamp = visitedStamp,
+                            stamp = stamp,
+                            frontier = frontier,
+                        )
+                    }
+                }
+            }
+        }
+
+        @Suppress("LongParameterList")
+        private fun enqueueBoundedNeighbors(
+            grid: IntArray,
+            width: Int,
+            height: Int,
+            cellIndex: Int,
+            anchorX: Int,
+            anchorY: Int,
+            visitedStamp: IntArray,
+            stamp: Int,
+            frontier: PriorityQueue<FiniteFrontierNode>,
+        ) {
+            val x = cellIndex % width
+            val y = cellIndex / width
+            for (dir in 0 until 4) {
+                val nx = x + CARDINAL_DX[dir]
+                val ny = y + CARDINAL_DY[dir]
+                if (nx !in 0 until width || ny !in 0 until height) continue
+                val neighbor = ny * width + nx
+                if (grid[neighbor] < 0 && visitedStamp[neighbor] != stamp) {
+                    visitedStamp[neighbor] = stamp
+                    val dx = (nx - anchorX).toFloat() * PseudoRandomRoamSpatialField.COL_PITCH
+                    val dy = (ny - anchorY).toFloat() * PseudoRandomRoamSpatialField.ROW_PITCH
+                    frontier.add(FiniteFrontierNode(neighbor, dx * dx + dy * dy, dir))
+                }
+            }
+        }
+
+        private fun nextBoundedFreeCell(
+            grid: IntArray,
+            radialOrder: IntArray,
+            cursor: IntArray,
+        ): Int? {
+            var idx = cursor[0]
+            while (idx < radialOrder.size) {
+                val cell = radialOrder[idx++]
+                if (grid[cell] < 0) {
+                    cursor[0] = idx
+                    return cell
+                }
+            }
+            cursor[0] = idx
+            return null
         }
     }
 }

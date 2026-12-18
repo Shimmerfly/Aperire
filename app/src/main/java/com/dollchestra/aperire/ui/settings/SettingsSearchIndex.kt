@@ -232,7 +232,10 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         descRes = R.string.settings_category_bookshelf_desc,
         icon = AperireIcons.GridView,
         target = SettingsSearchTarget.OpenCategory(SettingsCategory.Bookshelf),
-        extraKeywords = listOf("grid", "list", "columns", "density", "compact", "网格", "列表", "列数", "密度", "紧凑", "コンパクト"),
+        extraKeywords = listOf(
+            "grid", "list", "roam", "canvas", "infinite", "finite", "columns", "density", "compact",
+            "网格", "列表", "漫游", "画布", "无限", "有限", "列数", "密度", "紧凑", "散策", "コンパクト",
+        ),
     ),
     SettingsSearchEntry(
         id = "bookshelf_cover",

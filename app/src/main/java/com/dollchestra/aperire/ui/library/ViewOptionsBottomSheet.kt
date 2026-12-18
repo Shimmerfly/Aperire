@@ -26,6 +26,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.sanitizeSubGroupBy
+import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
@@ -73,13 +74,7 @@ fun ViewOptionsBottomSheet(
             onItemSelected = onViewModeChange,
             variant = ButtonGroupVariant.Connected,
             itemLabel = { stringResource(it.labelRes) },
-            itemIcon = { mode ->
-                when (mode) {
-                    BookshelfViewMode.Grid -> AperireIcons.GridView
-                    BookshelfViewMode.List -> AperireIcons.ViewList
-                    BookshelfViewMode.Roam -> AperireIcons.Style
-                }
-            },
+            itemIcon = { it.icon },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
