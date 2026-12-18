@@ -1,16 +1,22 @@
 package com.dollchestra.aperire.ui.library
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,11 +33,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -103,11 +107,14 @@ import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
+import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
-import com.dollchestra.aperire.ui.library.roam.BookshelfRoamCanvas
-import com.dollchestra.aperire.ui.library.roam.BookshelfRoamState
-import com.dollchestra.aperire.ui.library.roam.rememberBookshelfRoamState
+import com.dollchestra.aperire.domain.library.RoamBookBand
+import com.dollchestra.aperire.domain.library.RoamFieldConfig
+import com.dollchestra.aperire.domain.library.RoamSpatialField
+import com.dollchestra.aperire.domain.library.createRoamSpatialField
 import com.dollchestra.aperire.ui.components.resolveDisplayTitle
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
@@ -135,6 +142,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.PI
@@ -153,6 +161,67 @@ private const val BOOKSHELF_SHIMMER_DURATION_MS = 1100
 private const val BOOKSHELF_SHIMMER_BAND_RATIO = 0.42f
 
 // region 1. Bookshelf Pages & Unified Item Canvas
+
+private class RoamSpatialFieldCache {
+    var books: List<Book>? = null
+    var bands: List<RoamBookBand>? = null
+    var sortOrder: BookshelfSortOrder? = null
+    var arrangement: BookshelfRoamArrangement? = null
+    var seed: Long = Long.MIN_VALUE
+    var field: RoamSpatialField? = null
+
+    fun resolve(
+        targetBooks: List<Book>,
+        targetBands: List<RoamBookBand>,
+        targetSortOrder: BookshelfSortOrder,
+        targetArrangement: BookshelfRoamArrangement,
+        targetSeed: Long,
+    ): RoamSpatialField {
+        val cached = field
+        if (cached != null && matches(targetBooks, targetBands, targetSortOrder, targetArrangement, targetSeed)) {
+            return cached
+        }
+        return createRoamSpatialField(
+            RoamFieldConfig(
+                books = targetBooks,
+                bands = targetBands,
+                sortOrder = targetSortOrder,
+                seed = targetSeed,
+                arrangement = targetArrangement,
+            )
+        ).also {
+            books = targetBooks
+            bands = targetBands
+            sortOrder = targetSortOrder
+            arrangement = targetArrangement
+            seed = targetSeed
+            field = it
+        }
+    }
+
+    private fun matches(
+        targetBooks: List<Book>,
+        targetBands: List<RoamBookBand>,
+        targetSortOrder: BookshelfSortOrder,
+        targetArrangement: BookshelfRoamArrangement,
+        targetSeed: Long,
+    ): Boolean {
+        if (books !== targetBooks || bands !== targetBands) return false
+        if (sortOrder != targetSortOrder || arrangement != targetArrangement) return false
+        return seed == targetSeed
+    }
+}
+
+private const val VIEW_MODE_EXIT_FADE_MS = 110
+private const val VIEW_MODE_EXIT_SCALE_MS = 120
+private const val VIEW_MODE_ENTER_DELAY_MS = 30
+private const val VIEW_MODE_ENTER_FADE_MS = 220
+private const val VIEW_MODE_ENTER_INITIAL_SCALE = 0.965f
+private const val VIEW_MODE_EXIT_TARGET_SCALE = 0.975f
+private val VIEW_MODE_SCALE_ENTER_SPRING = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = 480f,
+)
 
 private class BookshelfLayerScrollStates(
     val gridState: LazyGridState,
@@ -320,40 +389,13 @@ internal fun BookshelfCategoryPage(
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
     onBookDetail: (Book) -> Unit = {},
+    randomSortSeed: Long = BookshelfViewModel.DEFAULT_RANDOM_SORT_SEED,
     roamState: BookshelfRoamState = rememberBookshelfRoamState(),
     onRoamDockHiddenChange: (Boolean) -> Unit = {},
 ) {
     val pageSettings = pageData.settings
-    val isRoamPage = pageSettings.viewMode == BookshelfViewMode.Roam
-    if (isRoamPage) {
-        BookshelfRoamCanvas(
-            books = pageData.books,
-            readingProgressMap = readingProgressMap,
-            arrangement = pageSettings.roamArrangement,
-            skeuomorphicCover = pageSettings.skeuomorphicCover,
-            roamState = roamState,
-            isActive = isMasterActive && isCurrentPage && !isMasterRevealActive,
-            isSearchActive = isSearchFiltering,
-            onBookClick = onBookClick,
-            onBookLongClick = onBookDetail,
-            onDockHiddenChange = { hidden ->
-                if (isCurrentPage) onRoamDockHiddenChange(hidden)
-            },
-            emptyStateContent = {
-                BookshelfCategoryEmptyState(
-                    category = category,
-                    isSearchFiltering = isSearchFiltering,
-                    trimmedSearchQuery = trimmedSearchQuery,
-                    hasActiveSearchFilter = hasActiveSearchFilter,
-                    allMatchedCount = allMatchedCount,
-                    contentPadding = contentPadding,
-                    onSelectAllCategory = onSelectAllCategory,
-                    onClearSearchFilters = onClearSearchFilters,
-                )
-            },
-        )
-        return
-    }
+    val sharedCoverTextMeasurer = rememberTextMeasurer(cacheSize = 48)
+    val roamFieldCache = remember { RoamSpatialFieldCache() }
     val pageColumnCount = if (pageSettings.gridColumns in 2..8) {
         pageSettings.gridColumns
     } else {
@@ -415,60 +457,134 @@ internal fun BookshelfCategoryPage(
     val topBarHeightPxProvider = remember(topBarHeightPx) { { topBarHeightPx } }
     val isPageEmpty = pageData.books.isEmpty()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        BookshelfItemCanvas(
-            items = pageData.displayItems,
-            viewMode = pageSettings.viewMode,
-            gridColumns = pageColumnCount,
-            listColumns = listColumns,
-            cardStyle = pageCardStyle,
-            fastScrollMode = if (trimmedSearchQuery.isNotEmpty()) {
-                BookshelfFastScrollMode.SearchRelevance
-            } else {
-                BookshelfFastScrollMode.Sorted(
-                    sortBy = pageSettings.sortBy,
-                    groupBy = pageSettings.groupBy,
-                )
+    CompositionLocalProvider(LocalBookCoverTextMeasurer provides sharedCoverTextMeasurer) {
+        AnimatedContent(
+            targetState = pageSettings.viewMode,
+            transitionSpec = {
+                if (!currentIsCurrentPage) {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
+                } else {
+                    val enter = fadeIn(
+                        animationSpec = tween(
+                            durationMillis = VIEW_MODE_ENTER_FADE_MS,
+                            delayMillis = VIEW_MODE_ENTER_DELAY_MS,
+                            easing = MotionTokens.M3DecelerateEasing,
+                        ),
+                    ) + scaleIn(
+                        initialScale = VIEW_MODE_ENTER_INITIAL_SCALE,
+                        animationSpec = VIEW_MODE_SCALE_ENTER_SPRING,
+                    )
+                    val exit = fadeOut(
+                        animationSpec = tween(
+                            durationMillis = VIEW_MODE_EXIT_FADE_MS,
+                            easing = MotionTokens.M3AccelerateEasing,
+                        ),
+                    ) + scaleOut(
+                        targetScale = VIEW_MODE_EXIT_TARGET_SCALE,
+                        animationSpec = tween(
+                            durationMillis = VIEW_MODE_EXIT_SCALE_MS,
+                            easing = MotionTokens.M3AccelerateEasing,
+                        ),
+                    )
+                    (enter togetherWith exit).using(sizeTransform = null)
+                }
             },
-            isPageActive = isMasterActive && isCurrentPage,
-            fastScrollerEnabled = !isMasterRevealActive && !isPageEmpty && isCurrentPage && isMasterActive,
-            readingProgressMap = readingProgressMap,
-            uploadingBookProgressMap = uploadingBookProgressMap,
-            unreadUpdateBookUuids = unreadUpdateBookUuids,
-            selection = selection,
-            contentPadding = contentPadding,
-            gridState = scrollStates.gridState,
-            listState = scrollStates.listState,
-            onBookClick = onBookClick,
-            onGroupClick = onGroupClick,
-            allowGroupSelection = true,
-            onBeforeSelectionMutation = onBeforeSelectionMutation,
-            modifier = Modifier.nestedScroll(dismissKeyboardOnScroll),
-            scrollContainerModifier = Modifier.aperireTopEdgeFade(
-                scrollOffsetPxProvider = scrollStates.featherScrollOffsetProvider,
-                headerHeightPxProvider = headerHeightPxProvider,
-                topBarHeightPxProvider = topBarHeightPxProvider,
-            )
-        )
+            label = "bookshelf_view_mode_stage",
+            modifier = Modifier.fillMaxSize(),
+        ) { activeViewMode ->
+            if (activeViewMode == BookshelfViewMode.Roam) {
+                val spatialField = roamFieldCache.resolve(
+                    targetBooks = pageData.books,
+                    targetBands = pageData.roamBands,
+                    targetSortOrder = pageSettings.sortOrder,
+                    targetArrangement = pageSettings.roamArrangement,
+                    targetSeed = randomSortSeed xor roamState.shuffleSeed,
+                )
+                BookshelfRoamCanvas(
+                    books = pageData.books,
+                    readingProgressMap = readingProgressMap,
+                    arrangement = pageSettings.roamArrangement,
+                    skeuomorphicCover = pageSettings.skeuomorphicCover,
+                    roamState = roamState,
+                    isActive = isMasterActive && isCurrentPage && !isMasterRevealActive,
+                    isSearchActive = isSearchFiltering,
+                    onBookClick = onBookClick,
+                    onBookLongClick = onBookDetail,
+                    onDockHiddenChange = { hidden ->
+                        if (isCurrentPage) onRoamDockHiddenChange(hidden)
+                    },
+                    precomputedSpatialField = spatialField,
+                    emptyStateContent = {
+                        BookshelfCategoryEmptyState(
+                            category = category,
+                            isSearchFiltering = isSearchFiltering,
+                            trimmedSearchQuery = trimmedSearchQuery,
+                            hasActiveSearchFilter = hasActiveSearchFilter,
+                            allMatchedCount = allMatchedCount,
+                            contentPadding = contentPadding,
+                            onSelectAllCategory = onSelectAllCategory,
+                            onClearSearchFilters = onClearSearchFilters,
+                        )
+                    },
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    BookshelfItemCanvas(
+                        items = pageData.displayItems,
+                        viewMode = activeViewMode,
+                        gridColumns = pageColumnCount,
+                        listColumns = listColumns,
+                        cardStyle = pageCardStyle,
+                        fastScrollMode = if (trimmedSearchQuery.isNotEmpty() || pageSettings.sortOrder == BookshelfSortOrder.Random) {
+                            BookshelfFastScrollMode.SearchRelevance
+                        } else {
+                            BookshelfFastScrollMode.Sorted(
+                                sortBy = pageSettings.sortBy,
+                                groupBy = pageSettings.groupBy,
+                            )
+                        },
+                        isPageActive = isMasterActive && isCurrentPage,
+                        fastScrollerEnabled = !isMasterRevealActive && !isPageEmpty && isCurrentPage && isMasterActive,
+                        readingProgressMap = readingProgressMap,
+                        uploadingBookProgressMap = uploadingBookProgressMap,
+                        unreadUpdateBookUuids = unreadUpdateBookUuids,
+                        selection = selection,
+                        contentPadding = contentPadding,
+                        gridState = scrollStates.gridState,
+                        listState = scrollStates.listState,
+                        onBookClick = onBookClick,
+                        onGroupClick = onGroupClick,
+                        allowGroupSelection = true,
+                        onBeforeSelectionMutation = onBeforeSelectionMutation,
+                        modifier = Modifier.nestedScroll(dismissKeyboardOnScroll),
+                        scrollContainerModifier = Modifier.aperireTopEdgeFade(
+                            scrollOffsetPxProvider = scrollStates.featherScrollOffsetProvider,
+                            headerHeightPxProvider = headerHeightPxProvider,
+                            topBarHeightPxProvider = topBarHeightPxProvider,
+                        )
+                    )
 
-        AnimatedVisibility(
-            visible = isPageEmpty,
-            enter = fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat) +
-                scaleIn(initialScale = 0.94f, animationSpec = MotionTokens.SmoothPlacementFloat),
-            exit = fadeOut(animationSpec = MotionTokens.SnappyNoBounceFloat) +
-                scaleOut(targetScale = 0.96f, animationSpec = MotionTokens.SnappyNoBounceFloat),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            BookshelfCategoryEmptyState(
-                category = category,
-                isSearchFiltering = isSearchFiltering,
-                trimmedSearchQuery = trimmedSearchQuery,
-                hasActiveSearchFilter = hasActiveSearchFilter,
-                allMatchedCount = allMatchedCount,
-                contentPadding = contentPadding,
-                onSelectAllCategory = onSelectAllCategory,
-                onClearSearchFilters = onClearSearchFilters,
-            )
+                    AnimatedVisibility(
+                        visible = isPageEmpty,
+                        enter = fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat) +
+                            scaleIn(initialScale = 0.94f, animationSpec = MotionTokens.SmoothPlacementFloat),
+                        exit = fadeOut(animationSpec = MotionTokens.SnappyNoBounceFloat) +
+                            scaleOut(targetScale = 0.96f, animationSpec = MotionTokens.SnappyNoBounceFloat),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        BookshelfCategoryEmptyState(
+                            category = category,
+                            isSearchFiltering = isSearchFiltering,
+                            trimmedSearchQuery = trimmedSearchQuery,
+                            hasActiveSearchFilter = hasActiveSearchFilter,
+                            allMatchedCount = allMatchedCount,
+                            contentPadding = contentPadding,
+                            onSelectAllCategory = onSelectAllCategory,
+                            onClearSearchFilters = onClearSearchFilters,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -794,7 +910,7 @@ private fun BookshelfItemCanvas(
         )
     }
 
-    val sharedCoverTextMeasurer = rememberTextMeasurer(cacheSize = 48)
+    val sharedCoverTextMeasurer = LocalBookCoverTextMeasurer.current ?: rememberTextMeasurer(cacheSize = 48)
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalBookCoverTextMeasurer provides sharedCoverTextMeasurer) {
             if (usesGridContainer) {
@@ -844,7 +960,7 @@ private fun BookshelfItemCanvas(
                             uploadingBookProgressMap = uploadingBookProgressMap,
                             unreadUpdateBookUuids = unreadUpdateBookUuids,
                             callbacks = cellCallbacks,
-                            modifier = Modifier.bookshelfAnimateItem(this),
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     }
                 }
@@ -875,7 +991,7 @@ private fun BookshelfItemCanvas(
                             uploadingBookProgressMap = uploadingBookProgressMap,
                             unreadUpdateBookUuids = unreadUpdateBookUuids,
                             callbacks = cellCallbacks,
-                            modifier = Modifier.bookshelfAnimateItem(this),
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     }
                 }
@@ -896,22 +1012,6 @@ private fun bookshelfItemContentType(item: BookshelfDisplayItem): String = when 
     is BookshelfDisplayItem.SingleBook -> "single_book"
     is BookshelfDisplayItem.Group -> "group"
     is BookshelfDisplayItem.SectionHeader -> "section_header"
-}
-
-private fun Modifier.bookshelfAnimateItem(scope: LazyGridItemScope): Modifier = with(scope) {
-    animateItem(
-        fadeInSpec = MotionTokens.SmoothPlacementFloat,
-        placementSpec = MotionTokens.ItemReorderPlacement,
-        fadeOutSpec = MotionTokens.ItemReorderFadeOut,
-    )
-}
-
-private fun Modifier.bookshelfAnimateItem(scope: LazyItemScope): Modifier = with(scope) {
-    animateItem(
-        fadeInSpec = MotionTokens.SmoothPlacementFloat,
-        placementSpec = MotionTokens.ItemReorderPlacement,
-        fadeOutSpec = MotionTokens.ItemReorderFadeOut,
-    )
 }
 
 @Stable

@@ -75,7 +75,6 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -105,7 +104,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.components.book.BookCardStyle
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.library.roam.rememberBookshelfRoamState
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
@@ -158,18 +156,20 @@ sealed interface BookshelfAction {
     ) : BookshelfAction
     data class DeleteBooks(val bookIds: Set<Long>) : BookshelfAction
     data class SetViewMode(val viewMode: BookshelfViewMode) : BookshelfAction
-    data class SetRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfAction
     data class SetGroupBy(val groupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupBy(val subGroupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupStyle(val style: BookshelfSubGroupStyle) : BookshelfAction
     data class SetSortBy(val sortBy: BookshelfSortBy) : BookshelfAction
     data class SetSortOrder(val order: BookshelfSortOrder) : BookshelfAction
+    data object ReshuffleRandom : BookshelfAction
     data class SetRememberCategoryView(val enabled: Boolean) : BookshelfAction
     data class OpenPrimaryGroup(val group: BookGroup) : BookshelfAction
     data class OpenSecondaryGroup(val group: BookGroup) : BookshelfAction
     data object PopActiveGroup : BookshelfAction
     data object ClearSearchFilters : BookshelfAction
 }
+
+private class FrozenPageDataRef(var value: BookshelfCategoryPageData)
 
 internal sealed interface BookshelfModal {
     data object None : BookshelfModal
@@ -700,12 +700,12 @@ fun BookshelfScreen(
                     }
                 }
                 is BookshelfAction.SetViewMode -> viewModel.setViewMode(action.viewMode)
-                is BookshelfAction.SetRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
                 is BookshelfAction.SetGroupBy -> viewModel.setGroupBy(action.groupBy)
                 is BookshelfAction.SetSubGroupBy -> viewModel.setSubGroupBy(action.subGroupBy)
                 is BookshelfAction.SetSubGroupStyle -> viewModel.setSubGroupStyle(action.style)
                 is BookshelfAction.SetSortBy -> viewModel.setSortBy(action.sortBy)
                 is BookshelfAction.SetSortOrder -> viewModel.setSortOrder(action.order)
+                BookshelfAction.ReshuffleRandom -> viewModel.reshuffleRandomOrder()
                 is BookshelfAction.SetRememberCategoryView -> viewModel.setRememberCategoryView(action.enabled)
                 is BookshelfAction.OpenPrimaryGroup -> viewModel.openPrimaryGroup(action.group)
                 is BookshelfAction.OpenSecondaryGroup -> viewModel.openSecondaryGroup(action.group)
@@ -1051,6 +1051,11 @@ fun BookshelfContent(
                 onRoamShuffle = {
                     focusManager.clearFocus()
                     haptics.click()
+                    if (settings.sortOrder == BookshelfSortOrder.Random) {
+                        onAction(BookshelfAction.ReshuffleRandom)
+                    } else {
+                        onAction(BookshelfAction.SetSortOrder(BookshelfSortOrder.Random))
+                    }
                     roamState.shuffle()
                 },
             )
@@ -1390,9 +1395,17 @@ fun BookshelfContent(
                                             .testTag(BOOKSHELF_CATEGORY_PAGER_TEST_TAG)
                                     ) { pageIndex ->
                                         val pageCategory = allCategories.getOrNull(pageIndex) ?: return@HorizontalPager
-                                        val pageData = uiState.pageDataFor(pageCategory)
+                                        val livePageData = uiState.pageDataFor(pageCategory)
                                         val isCurrentPagerPage by remember(pagerState, pageIndex) {
                                             derivedStateOf { pagerState.currentPage == pageIndex }
+                                        }
+                                        // 视图选项弹窗展开期间冻结不可见的离屏分类页，仅让当前页实时重建，避免多页并发销毁重建拖垮动画帧
+                                        val frozenPageDataRef = remember(pageCategory.key) { FrozenPageDataRef(livePageData) }
+                                        val pageData = if (isCurrentPagerPage || activeModal != BookshelfModal.ViewOptionsBottomSheet) {
+                                            frozenPageDataRef.value = livePageData
+                                            livePageData
+                                        } else {
+                                            frozenPageDataRef.value
                                         }
                                         val parentAnchorVisible = LocalCoverAnchorVisibleProvider.current
                                         val pageAnchorVisibleProvider: () -> Boolean = remember(
@@ -1471,6 +1484,7 @@ fun BookshelfContent(
                                                 onBeforeSelectionMutation = ensurePageSelected,
                                                 onSelectAllCategory = pageOnSelectAllCategory,
                                                 onClearSearchFilters = pageOnClearSearchFilters,
+                                                randomSortSeed = uiState.randomSortSeed,
                                                 roamState = roamState,
                                                 onRoamDockHiddenChange = { hidden ->
                                                     isRoamCanvasDockHidden = hidden
@@ -1595,6 +1609,7 @@ fun BookshelfContent(
                                             primaryGroupToRender.type,
                                             primaryItemsToRender,
                                             settings.sortBy,
+                                            settings.sortOrder,
                                             settings.effectiveSubGroupBy,
                                             settings.subGroupStyle,
                                         ) {
@@ -1604,6 +1619,8 @@ fun BookshelfContent(
                                                 }
                                             if (isFlatSeriesList) {
                                                 BookshelfFastScrollMode.SeriesVolume
+                                            } else if (settings.sortOrder == BookshelfSortOrder.Random) {
+                                                BookshelfFastScrollMode.SearchRelevance
                                             } else {
                                                 BookshelfFastScrollMode.Sorted(
                                                     sortBy = settings.sortBy,
@@ -1657,9 +1674,12 @@ fun BookshelfContent(
                                                 val secondaryFastScrollMode = remember(
                                                     secondaryGroupToRender.type,
                                                     settings.sortBy,
+                                                    settings.sortOrder,
                                                 ) {
                                                     if (secondaryGroupToRender.type == BookshelfGroupBy.Series) {
                                                         BookshelfFastScrollMode.SeriesVolume
+                                                    } else if (settings.sortOrder == BookshelfSortOrder.Random) {
+                                                        BookshelfFastScrollMode.SearchRelevance
                                                     } else {
                                                         BookshelfFastScrollMode.Sorted(sortBy = settings.sortBy)
                                                     }
@@ -1858,24 +1878,21 @@ fun BookshelfContent(
                 sortOrder = settings.sortOrder,
                 rememberCategoryView = settings.rememberCategoryView,
                 currentCategoryLabel = currentCategoryLabel,
-                roamArrangement = settings.roamArrangement,
                 onViewModeChange = { newMode -> onAction(BookshelfAction.SetViewMode(newMode)) },
-                onRoamArrangementChange = { arrangement ->
-                    onAction(BookshelfAction.SetRoamArrangement(arrangement))
-                },
-                onShuffleRoam = if (books.isNotEmpty()) {
-                    {
-                        haptics.click()
-                        roamState.shuffle()
-                    }
-                } else {
-                    null
-                },
                 onGroupByChange = { newGroupBy -> onAction(BookshelfAction.SetGroupBy(newGroupBy)) },
                 onSubGroupByChange = { newSubGroupBy -> onAction(BookshelfAction.SetSubGroupBy(newSubGroupBy)) },
                 onSubGroupStyleChange = { newStyle -> onAction(BookshelfAction.SetSubGroupStyle(newStyle)) },
                 onSortByChange = { newSortBy -> onAction(BookshelfAction.SetSortBy(newSortBy)) },
-                onSortOrderChange = { newSortOrder -> onAction(BookshelfAction.SetSortOrder(newSortOrder)) },
+                onSortOrderChange = { newSortOrder ->
+                    onAction(BookshelfAction.SetSortOrder(newSortOrder))
+                    if (newSortOrder == BookshelfSortOrder.Random) {
+                        roamState.shuffle()
+                    }
+                },
+                onReshuffleRandom = {
+                    onAction(BookshelfAction.ReshuffleRandom)
+                    roamState.shuffle()
+                },
                 onRememberCategoryViewChange = { enabled ->
                     onAction(BookshelfAction.SetRememberCategoryView(enabled))
                 },

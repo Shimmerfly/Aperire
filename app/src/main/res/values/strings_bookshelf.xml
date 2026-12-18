@@ -267,6 +267,8 @@
     <string name="bookshelf_roam_shuffle">Shuffle canvas</string>
     <string name="bookshelf_roam_serendipity">Serendipity</string>
     <string name="bookshelf_roam_hint">Drag in any direction, pinch to zoom, or tap empty space to toggle controls</string>
+    <string name="bookshelf_roam_follows_organization">Spatial layout</string>
+    <string name="bookshelf_roam_follows_organization_desc">Follows bookshelf grouping and sorting in an open 2D canvas</string>
     <string name="bookshelf_settings_grid_columns">Grid columns</string>
     <string name="bookshelf_settings_columns_adaptive">Adaptive</string>
     <plurals name="bookshelf_settings_columns_count_format">

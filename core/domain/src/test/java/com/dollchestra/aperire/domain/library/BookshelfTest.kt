@@ -1622,4 +1622,45 @@ class BookshelfTest {
             }
         }
     }
+
+    @Test
+    fun `random sort order is deterministic for same seed changes across seeds and preserves pinned items`() {
+        val books = (1L..24L).map { id ->
+            Book(
+                id = id,
+                bookUuid = "uuid-$id",
+                title = "Book $id",
+                author = "Author ${(id - 1) / 6 + 1}",
+            )
+        }
+        val orderA1 = sortBookshelfBooks(books, BookshelfSortBy.Title, BookshelfSortOrder.Random, randomSeed = 11L)
+        val orderA2 = sortBookshelfBooks(books, BookshelfSortBy.DateAdded, BookshelfSortOrder.Random, randomSeed = 11L)
+        val orderB = sortBookshelfBooks(books, BookshelfSortBy.Title, BookshelfSortOrder.Random, randomSeed = 12L)
+
+        assertEquals(orderA1.map { it.id }, orderA2.map { it.id })
+        assertTrue(orderA1.map { it.id } != orderB.map { it.id })
+        assertEquals(books.map { it.id }.toSet(), orderA1.map { it.id }.toSet())
+
+        val settings = BookshelfSettings(
+            groupBy = BookshelfGroupBy.None,
+            sortOrder = BookshelfSortOrder.Random,
+            pinnedBookUuids = setOf("uuid-18", "uuid-3"),
+        )
+        val items = buildBookshelfDisplayItems(orderA1, settings, randomSeed = 11L)
+        val pinnedIds = items.take(2).map { (it as BookshelfDisplayItem.SingleBook).book.bookUuid }.toSet()
+        assertEquals(setOf("uuid-18", "uuid-3"), pinnedIds)
+
+        val groupedSettings = BookshelfSettings(
+            groupBy = BookshelfGroupBy.Author,
+            sortOrder = BookshelfSortOrder.Random,
+        )
+        val groupsSeed1 = buildBookshelfDisplayItems(orderA1, groupedSettings, randomSeed = 101L)
+            .filterIsInstance<BookshelfDisplayItem.Group>()
+            .map { it.group.key }
+        val groupsSeed2 = buildBookshelfDisplayItems(orderA1, groupedSettings, randomSeed = 202L)
+            .filterIsInstance<BookshelfDisplayItem.Group>()
+            .map { it.group.key }
+        assertEquals(groupsSeed1.toSet(), groupsSeed2.toSet())
+        assertTrue(groupsSeed1 != groupsSeed2)
+    }
 }

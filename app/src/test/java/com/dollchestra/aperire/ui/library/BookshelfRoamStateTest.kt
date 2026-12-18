@@ -1,4 +1,4 @@
-package com.dollchestra.aperire.ui.library.roam
+package com.dollchestra.aperire.ui.library
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize

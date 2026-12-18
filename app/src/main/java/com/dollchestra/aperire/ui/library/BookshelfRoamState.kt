@@ -1,4 +1,4 @@
-package com.dollchestra.aperire.ui.library.roam
+package com.dollchestra.aperire.ui.library
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D

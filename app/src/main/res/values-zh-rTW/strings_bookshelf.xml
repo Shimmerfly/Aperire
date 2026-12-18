@@ -251,6 +251,8 @@
     <string name="bookshelf_roam_shuffle">換個排布</string>
     <string name="bookshelf_roam_serendipity">偶遇一本</string>
     <string name="bookshelf_roam_hint">自由拖動與雙指縮放漫遊，輕點空白處切換介面顯隱</string>
+    <string name="bookshelf_roam_follows_organization">空間排布</string>
+    <string name="bookshelf_roam_follows_organization_desc">自動遵循目前書架分組與排序，以二維聚落自由鋪展</string>
     <string name="bookshelf_settings_grid_columns">格狀欄數</string>
     <string name="bookshelf_settings_columns_adaptive">自動調整</string>
     <plurals name="bookshelf_settings_columns_count_format">

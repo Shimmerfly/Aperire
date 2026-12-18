@@ -32,6 +32,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
+import com.dollchestra.aperire.domain.library.BookshelfTextBucketResolver
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.domain.library.Category
@@ -39,6 +40,7 @@ import com.dollchestra.aperire.domain.library.CategoryAutoRule
 import com.dollchestra.aperire.domain.library.CloudSyncOutcome
 import com.dollchestra.aperire.domain.library.GroupAliasIndex
 import com.dollchestra.aperire.domain.library.GroupAliasScope
+import com.dollchestra.aperire.domain.library.RoamBookBand
 import com.dollchestra.aperire.domain.library.bookshelfSearchScore
 import com.dollchestra.aperire.domain.library.buildBookshelfDisplayItems
 import com.dollchestra.aperire.domain.library.buildBookshelfSearchSuggestions
@@ -113,6 +115,7 @@ data class BookshelfSearchBarState(
 data class BookshelfCategoryPageData(
     val books: List<Book> = emptyList(),
     val displayItems: List<BookshelfDisplayItem> = emptyList(),
+    val roamBands: List<RoamBookBand> = emptyList(),
     val settings: BookshelfSettings = BookshelfSettings.DEFAULT,
 )
 
@@ -156,7 +159,8 @@ data class BookshelfUiState(
     val drillDown: BookshelfDrillDownState? = null,
     val searchQuery: String = "",
     val searchFilter: BookshelfSearchFilter = BookshelfSearchFilter.EMPTY,
-    val totalBookCount: Int = 0
+    val totalBookCount: Int = 0,
+    val randomSortSeed: Long = BookshelfViewModel.DEFAULT_RANDOM_SORT_SEED,
 ) {
     fun pageDataFor(category: BookshelfCategory): BookshelfCategoryPageData {
         categoryPages[category.key]?.let { return it }
@@ -197,6 +201,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     private val _searchFilter = MutableStateFlow(BookshelfSearchFilter.EMPTY)
 
     private val _indexLocale = MutableStateFlow(resolveBookshelfIndexLocale())
+    private val _randomSortSeed = MutableStateFlow(DEFAULT_RANDOM_SORT_SEED)
     private val _pendingSelectedCategory = MutableStateFlow<PendingCategorySelection?>(null)
     private val categoryPersistMutex = Mutex()
     private val categorySelectionGeneration = AtomicLong(0L)
@@ -365,6 +370,19 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }.distinctUntilChanged()
 
+            // 仅将影响排序/分组/置顶/别名的组织配置接入重型计算管线；
+            // viewMode、列数等纯呈现配置走下游 O(1) 轻量合流，非随机态隔离随机种子变更避免无关重算。
+            val organizationConfigFlow = combine(
+                settingsStore.loadedSettingsFlow,
+                _randomSortSeed,
+            ) { currentSettings, seed ->
+                val orgSettings = currentSettings.forOrganizationComputation()
+                val usesRandom = orgSettings.sortOrder == BookshelfSortOrder.Random ||
+                    (orgSettings.rememberCategoryView &&
+                        orgSettings.categoryViewConfigs.values.any { it.sortOrder == BookshelfSortOrder.Random })
+                orgSettings to if (usesRandom) seed else 0L
+            }.distinctUntilChanged()
+
             // 等待 Room 书库/分类与磁盘持久化配置全部就绪后按分类预构整份页面快照；
             // 选中分类切换与内容计算解耦，保证横向翻页期间相邻页立即可见且零重算。
             val contentSnapshotFlow = combine(
@@ -372,8 +390,14 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 categoryRepository.getAllCategories(),
                 categoryRepository.observeCategoryBookIdMap(),
                 searchCriteriaFlow,
-                settingsStore.loadedSettingsFlow
-            ) { (allBooks, readingStatusMap, sortProgressMap), categories, manualCategoryBookMap, criteria, currentSettings ->
+                organizationConfigFlow
+            ) {
+                (allBooks, readingStatusMap, sortProgressMap),
+                categories,
+                manualCategoryBookMap,
+                criteria,
+                (currentSettings, activeRandomSeed),
+                ->
                 val aliasIndex = GroupAliasIndex.build(rules = currentSettings.groupAliasRules)
                 val normalizedTerms = tokenizeSearchQuery(criteria.query)
                 val hasQueryOrEntity = normalizedTerms.isNotEmpty() || criteria.filter.entities.isNotEmpty()
@@ -453,6 +477,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                             textBucketResolver = bucketResolver,
                             readingProgressByBookId = categoryProgressForSort,
                             relevanceScores = scoreMap,
+                            randomSeed = activeRandomSeed,
                         )
                     }
                     val categoryBooks = when (category) {
@@ -472,10 +497,21 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                         readingProgressByBookId = categoryProgressForSort,
                         indexLocale = criteria.indexLocale,
                         textBucketResolver = bucketResolver,
+                        randomSeed = activeRandomSeed,
+                    )
+                    val categoryRoamBands = buildRoamBandsForPage(
+                        displayItems = categoryDisplayItems,
+                        settings = effectiveSettings,
+                        aliasIndex = aliasIndex,
+                        readingProgressByBookId = categoryProgressForSort,
+                        indexLocale = criteria.indexLocale,
+                        textBucketResolver = bucketResolver,
+                        randomSeed = activeRandomSeed,
                     )
                     categoryPages[category.key] = BookshelfCategoryPageData(
                         books = categoryBooks,
                         displayItems = categoryDisplayItems,
+                        roamBands = categoryRoamBands,
                         settings = effectiveSettings,
                     )
                     counts[category.key] = categoryBooks.size
@@ -500,6 +536,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                     searchFilter = criteria.filter,
                     trimmedQuery = criteria.query,
                     hasNormalizedTerms = normalizedTerms.isNotEmpty(),
+                    randomSortSeed = activeRandomSeed,
                 )
             }.flowOn(Dispatchers.Default)
 
@@ -513,7 +550,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 pending?.targetId ?: dbSelectedId
             }.distinctUntilChanged()
 
-            combine(
+            val selectedSnapshotFlow = combine(
                 contentSnapshotFlow,
                 effectiveSelectedCategoryIdFlow,
             ) { content, selectedCategoryId ->
@@ -587,8 +624,28 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                     isInitialDataLoaded = true,
                     availableFacets = availableFacets,
                     searchSuggestions = suggestions,
+                    randomSortSeed = content.randomSortSeed,
                 )
-            }.flowOn(Dispatchers.Default).collect { snapshot ->
+            }.flowOn(Dispatchers.Default)
+
+            // 视觉呈现配置在主线程 O(分类数) 直接合流，切 viewMode / 样式等操作 0ms 直达 UI 且无线程切换延迟
+            combine(
+                selectedSnapshotFlow,
+                settingsStore.loadedSettingsFlow,
+            ) { baseSnapshot, currentSettings ->
+                val resolvedPages = LinkedHashMap<String, BookshelfCategoryPageData>(baseSnapshot.allCategories.size)
+                for (category in baseSnapshot.allCategories) {
+                    val existing = baseSnapshot.categoryPages[category.key] ?: BookshelfCategoryPageData()
+                    resolvedPages[category.key] = existing.copy(
+                        settings = currentSettings.resolveForCategory(category),
+                    )
+                }
+                baseSnapshot.copy(
+                    categoryPages = resolvedPages,
+                    settings = currentSettings.resolveForCategory(baseSnapshot.selectedCategory),
+                    baseSettings = currentSettings,
+                )
+            }.collect { snapshot ->
                 if (!startupCategoryApplied) {
                     startupCategoryApplied = true
                     applyStartupCategoryIfNeeded(
@@ -723,6 +780,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             readingProgressByBookId = progressForSort,
             indexLocale = snapshot.indexLocale,
             textBucketResolver = androidBookshelfTextBucketResolver(snapshot.indexLocale),
+            randomSeed = snapshot.randomSortSeed,
         )
 
         val secondaryKey = path.getOrNull(1)
@@ -817,7 +875,8 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             drillDown = drillDown,
             searchQuery = snap.searchQuery,
             searchFilter = snap.searchFilter,
-            totalBookCount = snap.totalBookCount
+            totalBookCount = snap.totalBookCount,
+            randomSortSeed = snap.randomSortSeed,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1038,10 +1097,18 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setSortOrder(order: BookshelfSortOrder) {
+        if (order == BookshelfSortOrder.Random && _snapshot.value.settings.sortOrder == BookshelfSortOrder.Random) {
+            reshuffleRandomOrder()
+            return
+        }
         updateActiveViewOption(
             updateGlobal = { settingsStore.updateSortOrder(order) },
             updateCategory = { it.copy(sortOrder = order) }
         )
+    }
+
+    fun reshuffleRandomOrder() {
+        _randomSortSeed.update { it + 1L }
     }
 
     fun setRememberCategoryView(enabled: Boolean) {
@@ -1178,6 +1245,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         val searchFilter: BookshelfSearchFilter,
         val trimmedQuery: String,
         val hasNormalizedTerms: Boolean,
+        val randomSortSeed: Long,
     )
 
     private data class SearchBarSnapshotSlice(
@@ -1206,15 +1274,119 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         val searchFilter: BookshelfSearchFilter = BookshelfSearchFilter.EMPTY,
         val isInitialDataLoaded: Boolean = false,
         val availableFacets: BookshelfAvailableSearchFacets = BookshelfAvailableSearchFacets.EMPTY,
-        val searchSuggestions: List<BookshelfSearchSuggestion> = emptyList()
+        val searchSuggestions: List<BookshelfSearchSuggestion> = emptyList(),
+        val randomSortSeed: Long = DEFAULT_RANDOM_SORT_SEED,
     )
 
-    private companion object {
-        const val REFRESH_MIN_VISIBLE_MS = 600L
-        const val INITIAL_COVER_PREWARM_ITEM_COUNT = 12
+    companion object {
+        const val DEFAULT_RANDOM_SORT_SEED = 17L
+        private const val REFRESH_MIN_VISIBLE_MS = 600L
+        private const val INITIAL_COVER_PREWARM_ITEM_COUNT = 12
         val INITIAL_COLLAGE_TILE_HINT_PX = IntSize(120, 170)
     }
 }
+
+private fun buildRoamBandsForPage(
+    displayItems: List<BookshelfDisplayItem>,
+    settings: BookshelfSettings,
+    aliasIndex: GroupAliasIndex,
+    readingProgressByBookId: Map<Long, Float>,
+    indexLocale: BookshelfIndexLocale,
+    textBucketResolver: BookshelfTextBucketResolver,
+    randomSeed: Long,
+): List<RoamBookBand> {
+    if (settings.groupBy == BookshelfGroupBy.None || displayItems.isEmpty()) return emptyList()
+    val bands = ArrayList<RoamBookBand>()
+    val looseBooks = ArrayList<Book>()
+    for (item in displayItems) {
+        when (item) {
+            is BookshelfDisplayItem.Group -> {
+                val orderedBooks = flattenGroupBooksForRoam(
+                    group = item.group,
+                    settings = settings,
+                    aliasIndex = aliasIndex,
+                    readingProgressByBookId = readingProgressByBookId,
+                    indexLocale = indexLocale,
+                    textBucketResolver = textBucketResolver,
+                    randomSeed = randomSeed,
+                )
+                if (orderedBooks.isNotEmpty()) {
+                    bands.add(
+                        RoamBookBand(
+                            key = "${item.group.type.name}:${item.group.key}",
+                            books = orderedBooks,
+                            isUngrouped = false,
+                        )
+                    )
+                }
+            }
+            is BookshelfDisplayItem.SingleBook -> looseBooks.add(item.book)
+            is BookshelfDisplayItem.SectionHeader -> Unit
+        }
+    }
+    if (looseBooks.isNotEmpty()) {
+        bands.add(
+            RoamBookBand(
+                key = "${settings.groupBy.name}:ungrouped",
+                books = looseBooks,
+                isUngrouped = true,
+            )
+        )
+    }
+    return bands
+}
+
+private fun flattenGroupBooksForRoam(
+    group: BookGroup,
+    settings: BookshelfSettings,
+    aliasIndex: GroupAliasIndex,
+    readingProgressByBookId: Map<Long, Float>,
+    indexLocale: BookshelfIndexLocale,
+    textBucketResolver: BookshelfTextBucketResolver,
+    randomSeed: Long,
+): List<Book> {
+    if (settings.effectiveSubGroupBy == BookshelfGroupBy.None) {
+        return buildGroupBookDisplayItems(group, settings).map { it.book }
+    }
+    val subItems = buildSubGroupDisplayItems(
+        parentGroup = group,
+        settings = settings,
+        aliasIndex = aliasIndex,
+        readingProgressByBookId = readingProgressByBookId,
+        indexLocale = indexLocale,
+        textBucketResolver = textBucketResolver,
+        randomSeed = randomSeed,
+    )
+    val flattened = ArrayList<Book>(group.books.size)
+    for (subItem in subItems) {
+        when (subItem) {
+            is BookshelfDisplayItem.SingleBook -> flattened.add(subItem.book)
+            is BookshelfDisplayItem.Group -> flattened.addAll(buildGroupBookDisplayItems(subItem.group, settings).map { it.book })
+            is BookshelfDisplayItem.SectionHeader -> Unit
+        }
+    }
+    return flattened
+}
+
+private fun BookshelfSettings.forOrganizationComputation(): BookshelfSettings = BookshelfSettings(
+    groupAliasRules = groupAliasRules,
+    pinnedBookUuids = pinnedBookUuids,
+    pinnedGroups = pinnedGroups,
+    unwrapSingleBookGroups = unwrapSingleBookGroups,
+    groupBy = groupBy,
+    subGroupBy = subGroupBy,
+    subGroupStyle = subGroupStyle,
+    sortBy = sortBy,
+    sortOrder = sortOrder,
+    rememberCategoryView = rememberCategoryView,
+    categoryViewConfigs = if (rememberCategoryView) {
+        categoryViewConfigs.mapValues { (_, config) ->
+            config.copy(viewMode = BookshelfViewMode.Grid)
+        }
+    } else {
+        emptyMap()
+    },
+)
 
 internal fun collectDisplayItemCoverFiles(
     context: Context,

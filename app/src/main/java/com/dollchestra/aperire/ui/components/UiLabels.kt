@@ -200,6 +200,7 @@ val BookshelfSortOrder.labelRes: Int
     get() = when (this) {
         BookshelfSortOrder.Descending -> DesignSystemR.string.bookshelf_settings_sort_descending
         BookshelfSortOrder.Ascending -> DesignSystemR.string.bookshelf_settings_sort_ascending
+        BookshelfSortOrder.Random -> DesignSystemR.string.bookshelf_settings_sort_random
     }
 
 @get:StringRes

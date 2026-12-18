@@ -1,4 +1,4 @@
-package com.dollchestra.aperire.ui.library.roam
+package com.dollchestra.aperire.ui.library
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
@@ -173,13 +173,14 @@ fun BookshelfRoamCanvas(
     onDockHiddenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = rememberCurrentRoamTimeOfDay(),
+    precomputedSpatialField: RoamSpatialField? = null,
     emptyStateContent: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val haptics = AperireHaptics.current
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val coverTextMeasurer = rememberTextMeasurer()
+    val coverTextMeasurer = LocalBookCoverTextMeasurer.current ?: rememberTextMeasurer()
 
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val worldUnitDp = remember(viewportSize.width, density) {
@@ -191,7 +192,7 @@ fun BookshelfRoamCanvas(
         resolveCoverTargetSizePx(worldUnitDp * COVER_DECODE_WIDTH_MULTIPLIER, density)
     }
 
-    val spatialField: RoamSpatialField = remember(books, arrangement, roamState.shuffleSeed) {
+    val spatialField: RoamSpatialField = precomputedSpatialField ?: remember(books, arrangement, roamState.shuffleSeed) {
         createRoamSpatialField(
             books = books,
             arrangement = arrangement,

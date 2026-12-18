@@ -9,7 +9,9 @@ import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchScope
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
+import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
@@ -95,6 +97,9 @@ class UiLabelsTest {
         assertEquals(R.string.bookshelf_settings_sort_publish_date, BookshelfSortBy.PublishDate.labelRes)
         assertEquals(R.string.bookshelf_settings_sort_last_read, BookshelfSortBy.LastRead.labelRes)
         assertEquals(R.string.bookshelf_settings_sort_reading_progress, BookshelfSortBy.ReadingProgress.labelRes)
+        assertEquals(DesignSystemR.string.bookshelf_settings_sort_descending, BookshelfSortOrder.Descending.labelRes)
+        assertEquals(DesignSystemR.string.bookshelf_settings_sort_ascending, BookshelfSortOrder.Ascending.labelRes)
+        assertEquals(DesignSystemR.string.bookshelf_settings_sort_random, BookshelfSortOrder.Random.labelRes)
 
         assertEquals(R.string.search_filter_status_reading, BookshelfReadingStatusFilter.Reading.labelRes)
         assertEquals(R.string.search_filter_status_unread, BookshelfReadingStatusFilter.Unread.labelRes)

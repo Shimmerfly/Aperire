@@ -861,7 +861,8 @@ enum class BookshelfSortBy {
 @Serializable
 enum class BookshelfSortOrder {
     Descending,
-    Ascending
+    Ascending,
+    Random,
 }
 
 /**
@@ -1067,6 +1068,7 @@ fun buildBookshelfDisplayItems(
     readingProgressByBookId: Map<Long, Float> = emptyMap(),
     indexLocale: BookshelfIndexLocale = resolveBookshelfIndexLocale(),
     textBucketResolver: BookshelfTextBucketResolver = bookshelfTextBucketResolver(indexLocale),
+    randomSeed: Long = 0L,
 ): List<BookshelfDisplayItem> {
     if (settings.groupBy == BookshelfGroupBy.None) {
         if (relevanceScores.isNotEmpty() || settings.pinnedBookUuids.isEmpty()) {
@@ -1103,6 +1105,7 @@ fun buildBookshelfDisplayItems(
         readingProgressByBookId = readingProgressByBookId,
         indexLocale = indexLocale,
         textBucketResolver = textBucketResolver,
+        randomSeed = randomSeed,
     )
     if (relevanceScores.isNotEmpty()) {
         return buildRelevanceOrderedDisplayItems(
@@ -1446,6 +1449,7 @@ fun buildSubGroupDisplayItems(
     readingProgressByBookId: Map<Long, Float> = emptyMap(),
     indexLocale: BookshelfIndexLocale = resolveBookshelfIndexLocale(),
     textBucketResolver: BookshelfTextBucketResolver = bookshelfTextBucketResolver(indexLocale),
+    randomSeed: Long = 0L,
 ): List<BookshelfDisplayItem> {
     val effectiveSubGroupBy = sanitizeSubGroupBy(parentGroup.type, settings.subGroupBy)
     if (effectiveSubGroupBy == BookshelfGroupBy.None) {
@@ -1466,6 +1470,7 @@ fun buildSubGroupDisplayItems(
         readingProgressByBookId = readingProgressByBookId,
         indexLocale = indexLocale,
         textBucketResolver = textBucketResolver,
+        randomSeed = randomSeed,
     )
 
     if (settings.subGroupStyle == BookshelfSubGroupStyle.Folder) {
@@ -1811,6 +1816,24 @@ fun resolveGroupSortText(
     BookshelfSortBy.ReadingProgress -> group.name
 }
 
+private const val RANDOM_SORT_MIX_SALT_BOOK: Long = 0x9E3779B97F4A7C15UL.toLong()
+private const val RANDOM_SORT_MIX_SALT_GROUP: Long = 0x517CC1B727220A95L
+
+internal fun randomBookSortHash(bookId: Long, randomSeed: Long): Long =
+    mixBookshelfSortHash(bookId xor (randomSeed * RANDOM_SORT_MIX_SALT_BOOK))
+
+internal fun randomGroupSortHash(groupType: BookshelfGroupBy, groupKey: String, randomSeed: Long): Long {
+    val keyHash = groupKey.hashCode().toLong() xor ((groupType.ordinal.toLong() + 1L) shl 32)
+    return mixBookshelfSortHash(keyHash xor (randomSeed * RANDOM_SORT_MIX_SALT_GROUP))
+}
+
+private fun mixBookshelfSortHash(zInput: Long): Long {
+    var z = zInput
+    z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
+    z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
+    return z xor (z ushr 31)
+}
+
 /**
  * 书架单书排序比较器：与书架视图排序规则保持一致，主序相同时按书名与 ID 稳定破平。
  */
@@ -1820,7 +1843,14 @@ fun bookshelfBookComparator(
     indexLocale: BookshelfIndexLocale = resolveBookshelfIndexLocale(),
     textBucketResolver: BookshelfTextBucketResolver = bookshelfTextBucketResolver(indexLocale),
     readingProgressByBookId: Map<Long, Float> = emptyMap(),
+    randomSeed: Long = 0L,
 ): Comparator<Book> {
+    if (sortOrder == BookshelfSortOrder.Random) {
+        return Comparator { a, b ->
+            val hashCmp = randomBookSortHash(a.id, randomSeed).compareTo(randomBookSortHash(b.id, randomSeed))
+            if (hashCmp != 0) hashCmp else a.id.compareTo(b.id)
+        }
+    }
     val textComparator = bookshelfTextComparator(indexLocale, textBucketResolver)
     val descending = sortOrder == BookshelfSortOrder.Descending
     return Comparator { a, b ->
@@ -2002,10 +2032,30 @@ fun sortBookshelfBooks(
     textBucketResolver: BookshelfTextBucketResolver = bookshelfTextBucketResolver(indexLocale),
     readingProgressByBookId: Map<Long, Float> = emptyMap(),
     relevanceScores: Map<Long, Int> = emptyMap(),
+    randomSeed: Long = 0L,
 ): List<Book> {
     if (books.size <= 1) return books
-    val descending = sortOrder == BookshelfSortOrder.Descending
     val hasRelevance = relevanceScores.isNotEmpty()
+    if (sortOrder == BookshelfSortOrder.Random) {
+        val keys = Array(books.size) { index ->
+            val book = books[index]
+            RandomBookSortEntry(
+                book = book,
+                relevance = if (hasRelevance) relevanceScores[book.id] ?: 0 else 0,
+                hash = randomBookSortHash(book.id, randomSeed),
+            )
+        }
+        keys.sortWith { a, b ->
+            if (hasRelevance) {
+                val relCmp = b.relevance.compareTo(a.relevance)
+                if (relCmp != 0) return@sortWith relCmp
+            }
+            val hashCmp = a.hash.compareTo(b.hash)
+            if (hashCmp != 0) hashCmp else a.book.id.compareTo(b.book.id)
+        }
+        return List(keys.size) { keys[it].book }
+    }
+    val descending = sortOrder == BookshelfSortOrder.Descending
     val entries = Array(books.size) { index ->
         val book = books[index]
         val titleKey = precomputeTextSortKey(resolveBookSortText(book, BookshelfSortBy.Title, indexLocale), textBucketResolver)
@@ -2097,6 +2147,12 @@ private fun compareSeriesSortEntries(
     }
 }
 
+private class RandomBookSortEntry(
+    val book: Book,
+    val relevance: Int,
+    val hash: Long,
+)
+
 private class GroupSortEntry(
     val group: BookGroup,
     val primaryText: PrecomputedTextSortKey?,
@@ -2112,8 +2168,16 @@ private fun sortBookGroups(
     readingProgressByBookId: Map<Long, Float>,
     indexLocale: BookshelfIndexLocale,
     textBucketResolver: BookshelfTextBucketResolver,
+    randomSeed: Long = 0L,
 ): List<BookGroup> {
     if (groups.size <= 1) return groups
+    if (settings.sortOrder == BookshelfSortOrder.Random) {
+        return groups.sortedWith { a, b ->
+            val hashCmp = randomGroupSortHash(a.type, a.key, randomSeed)
+                .compareTo(randomGroupSortHash(b.type, b.key, randomSeed))
+            if (hashCmp != 0) hashCmp else a.key.compareTo(b.key)
+        }
+    }
     val descending = settings.sortOrder == BookshelfSortOrder.Descending
     val sortBy = settings.sortBy
     val entries = Array(groups.size) { index ->
