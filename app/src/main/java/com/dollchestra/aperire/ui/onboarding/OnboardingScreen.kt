@@ -555,7 +555,7 @@ fun OnboardingContent(
                         )
                         MotionTokens.horizontalSlideTransition(
                             direction = direction,
-                            sizeAnimationSpec = null,
+                            sizeTransform = null,
                         )
                     },
                     label = "onboarding_step_transition",

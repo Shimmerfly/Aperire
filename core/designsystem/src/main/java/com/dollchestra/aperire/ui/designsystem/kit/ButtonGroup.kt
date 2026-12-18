@@ -2,7 +2,6 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
@@ -63,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -97,30 +95,27 @@ enum class ButtonGroupVariant {
     Scrollable,
 }
 
-enum class SwitchSizeMode {
-    Smooth,
-    Snappy,
-}
-
 @Immutable
 sealed interface SwitchTransition {
-    val sizeMode: SwitchSizeMode
     val clip: Boolean
 
     /** Material 3 Shared Axis X 两段式横向滑切，适合同构或轻中量内容。 */
     @Immutable
     data class SharedAxis(
         val slideRatio: Float = MotionTokens.DefaultSlideRatio,
-        override val sizeMode: SwitchSizeMode = SwitchSizeMode.Smooth,
         override val clip: Boolean = true,
     ) : SwitchTransition
 
     /** 轻量两段式淡入淡出，适合结构异构的表单/面板。 */
     @Immutable
     data class Crossfade(
-        override val sizeMode: SwitchSizeMode = SwitchSizeMode.Snappy,
         override val clip: Boolean = true,
     ) : SwitchTransition
+}
+
+internal fun SwitchTransition.withClip(clip: Boolean): SwitchTransition = when (this) {
+    is SwitchTransition.SharedAxis -> if (this.clip == clip) this else copy(clip = clip)
+    is SwitchTransition.Crossfade -> if (this.clip == clip) this else copy(clip = clip)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -202,9 +197,10 @@ fun <T> ButtonGroup(
 @Composable
 fun <T> DirectionalSwitchContent(
     targetState: T,
-    orderedItems: List<T>,
     modifier: Modifier = Modifier,
+    orderedItems: List<T> = emptyList(),
     transition: SwitchTransition = SwitchTransition.SharedAxis(),
+    animateSize: Boolean = true,
     contentKey: (T) -> Any = { it ?: Unit },
     label: String = "directional_switch_content",
     content: @Composable (T) -> Unit,
@@ -212,7 +208,11 @@ fun <T> DirectionalSwitchContent(
     AnimatedContent(
         targetState = targetState,
         transitionSpec = {
-            val sizeSpec = transition.sizeMode.toIntSizeSpec()
+            val sizeTransform = if (animateSize) {
+                MotionTokens.expressiveSizeTransform(clip = transition.clip)
+            } else {
+                null
+            }
             when (transition) {
                 is SwitchTransition.SharedAxis -> {
                     val direction = MotionTokens.resolveSlideDirection(
@@ -224,13 +224,13 @@ fun <T> DirectionalSwitchContent(
                         direction = direction,
                         slideRatio = transition.slideRatio,
                         clip = transition.clip,
-                        sizeAnimationSpec = sizeSpec,
+                        sizeTransform = sizeTransform,
                     )
                 }
                 is SwitchTransition.Crossfade -> {
                     MotionTokens.crossfadeTransition(
                         clip = transition.clip,
-                        sizeAnimationSpec = sizeSpec,
+                        sizeTransform = sizeTransform,
                     )
                 }
             }
@@ -252,8 +252,10 @@ fun <T> ButtonGroupSwitcher(
     onItemSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     variant: ButtonGroupVariant = ButtonGroupVariant.Connected,
+    transition: SwitchTransition = SwitchTransition.SharedAxis(),
     contentSpacing: Dp = AperireListSpacing.BlockGap,
     buttonGroupModifier: Modifier = Modifier.fillMaxWidth(),
+    contentModifier: Modifier = Modifier.fillMaxWidth(),
     itemLabel: @Composable (T) -> String = { it.toString() },
     content: @Composable (T) -> Unit,
 ) {
@@ -272,7 +274,8 @@ fun <T> ButtonGroupSwitcher(
         DirectionalSwitchContent(
             targetState = selectedItem,
             orderedItems = items,
-            modifier = Modifier.fillMaxWidth(),
+            transition = transition,
+            modifier = contentModifier,
             content = content,
         )
     }
@@ -834,11 +837,6 @@ private data class ScrollableAlignRequest(
     val maxScroll: Int,
     val nonce: Int,
 )
-
-private fun SwitchSizeMode.toIntSizeSpec(): FiniteAnimationSpec<IntSize> = when (this) {
-    SwitchSizeMode.Smooth -> MotionTokens.SmoothPlacementIntSize
-    SwitchSizeMode.Snappy -> MotionTokens.SnappyNoBounceIntSize
-}
 
 internal fun resolveFlexibleContentMaxWidth(
     availableMaxWidth: Int,

@@ -489,7 +489,7 @@ private fun ExtensionLoginBottomBar(
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
             AnimatedContent(
                 targetState = isLoggedIn,
-                transitionSpec = { MotionTokens.crossfadeTransition(sizeAnimationSpec = null) },
+                transitionSpec = { MotionTokens.crossfadeTransition(sizeTransform = null) },
                 label = "ExtensionLoginBottomBarState",
                 modifier = Modifier
                     .fillMaxWidth()

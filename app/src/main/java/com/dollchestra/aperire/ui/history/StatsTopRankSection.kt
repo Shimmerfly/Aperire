@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -50,6 +51,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
+import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
@@ -114,8 +117,12 @@ fun LazyListScope.statsTopRankItems(
         DirectionalSwitchContent(
             targetState = selectedDimension,
             orderedItems = StatsRankDimension.entries,
+            transition = SwitchTransition.SharedAxis(clip = false),
             label = "stats_rank_dimension_transition",
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = StatsTopRankDefaults.HorizontalPadding)
+                .clip(StandaloneSegmentShape),
         ) { dimension ->
             when (dimension) {
                 StatsRankDimension.Books -> {
@@ -175,7 +182,6 @@ private fun BookRankList(
         books.isEmpty() -> {
             StatsRankEmptyCard(
                 message = stringResource(R.string.stats_rank_empty_books),
-                modifier = Modifier.padding(horizontal = StatsTopRankDefaults.HorizontalPadding),
             )
         }
         isExpanded && books.size > 1 -> {
@@ -193,9 +199,7 @@ private fun BookRankList(
             val totalCount = books.size + if (hasOverflow) 1 else 0
             Column(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = StatsTopRankDefaults.HorizontalPadding),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 books.forEachIndexed { index, item ->
                     BookRankRow(
@@ -245,9 +249,7 @@ private fun BookRankTwoColumnGrid(
     val rows = remember(books) { books.chunked(2) }
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = StatsTopRankDefaults.HorizontalPadding),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         rows.forEach { pair ->
             Row(
@@ -299,7 +301,6 @@ private fun GroupRankList(
     if (groups.isEmpty()) {
         StatsRankEmptyCard(
             message = stringResource(emptyMessageRes),
-            modifier = Modifier.padding(horizontal = StatsTopRankDefaults.HorizontalPadding),
         )
         return
     }
@@ -309,9 +310,7 @@ private fun GroupRankList(
 
     Column(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = StatsTopRankDefaults.HorizontalPadding),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         groups.forEachIndexed { index, group ->
             val isExpanded = index == expandedIndex

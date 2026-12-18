@@ -103,6 +103,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.bookCoverShape
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
@@ -1145,11 +1146,7 @@ private fun ListBookGroupCard(
                         hasRemoteUpdate = unreadUpdateUuids.isNotEmpty() && book.bookUuid in unreadUpdateUuids,
                         targetSizePx = galleryTargetSizePx,
                         itemWidth = metrics.galleryItemWidth,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = MotionTokens.SmoothPlacementFloat,
-                            placementSpec = MotionTokens.ItemReorderPlacement,
-                            fadeOutSpec = MotionTokens.ItemReorderFadeOut,
-                        )
+                        modifier = Modifier.aperireAnimateItem(this),
                     )
                 }
             }

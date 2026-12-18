@@ -1,10 +1,6 @@
 package com.dollchestra.aperire.ui.reader.settings
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +41,8 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedControlsIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedPageThemeIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedTypographyIcon
@@ -212,12 +210,12 @@ fun ReaderSettingsPanel(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        AnimatedContent(
+        DirectionalSwitchContent(
             targetState = selectedCategory,
-            transitionSpec = {
-                fadeIn() togetherWith fadeOut()
-            },
-            label = "reader_settings_category_crossfade",
+            orderedItems = ReaderSettingsCategory.entries,
+            transition = SwitchTransition.SharedAxis(clip = false),
+            animateSize = false,
+            label = "reader_settings_category_switch",
             modifier = Modifier.fillMaxSize()
         ) { category ->
             when (category) {

@@ -649,10 +649,7 @@ internal fun OnboardingCloudSyncStep(
             AnimatedContent(
                 targetState = expandedService,
                 transitionSpec = {
-                    MotionTokens.crossfadeTransition(
-                        clip = true,
-                        sizeAnimationSpec = MotionTokens.SmoothPlacementIntSize,
-                    )
+                    MotionTokens.crossfadeTransition(clip = true)
                 },
                 label = "onboarding_cloud_morph",
             ) { activeService ->

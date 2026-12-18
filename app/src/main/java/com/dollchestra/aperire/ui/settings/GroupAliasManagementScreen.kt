@@ -13,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,10 +44,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 
 private object GroupAliasDefaults {
     val HeaderHorizontalPadding = 16.dp
@@ -148,6 +149,8 @@ fun GroupAliasManagementContent(
         DirectionalSwitchContent(
             targetState = selectedScope,
             orderedItems = GroupAliasScope.entries,
+            transition = SwitchTransition.SharedAxis(clip = false),
+            animateSize = false,
             label = "group_alias_scope_switch",
             modifier = Modifier.fillMaxSize()
         ) { scope ->
@@ -197,7 +200,7 @@ fun GroupAliasManagementContent(
                             countLabel
                         }
 
-                        SegmentedListItem(
+                        ExpressiveSegmentedListItem(
                             onClick = { activeDialog = GroupAliasDialog.Edit(rule) },
                             shapes = shapes,
                             colors = ListItemDefaults.expressiveSegmentedColors(),
@@ -238,7 +241,7 @@ fun GroupAliasManagementContent(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateItem(placementSpec = MotionTokens.ItemReorderPlacement)
+                                .aperireAnimateItem(this)
                         )
                     }
                 }

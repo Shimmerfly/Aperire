@@ -19,6 +19,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
@@ -148,13 +151,10 @@ object MotionTokens {
     val M3AccelerateEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
     const val DefaultSlideRatio = 0.08f
-    private const val SharedAxisExitFadeMs = 90
-    private const val SharedAxisExitSlideMs = 150
-    private const val SharedAxisEnterDelayMs = 60
-    private const val SharedAxisEnterFadeMs = 210
-    private const val ExpandEnterFadeDelayMs = 35
-    private const val ExpandEnterFadeMs = 180
-    private const val ExpandExitFadeMs = 100
+    private const val TransitionExitMs = 100
+    private const val TransitionEnterDelayMs = 35
+    private const val TransitionEnterFadeMs = 180
+    private const val SharedAxisEnterSlideMs = 220
     private const val ExpandSlideFraction = 0.08f
     private const val ExpandMaxSlidePx = 32
     private const val CollapseSlideFraction = 0.05f
@@ -175,67 +175,73 @@ object MotionTokens {
         }
     }
 
-    /** Material 3 Shared Axis X 两段式横向切换：快退慢进避免新旧内容重叠糊影。 */
+    /** 统一 MD3E 高度尺寸变换：增高用微弹展开弹簧，变矮用无回弹收起弹簧，与 `verticalExpand*` 及圆角形变同频。 */
+    fun expressiveSizeTransform(clip: Boolean = true): SizeTransform = SizeTransform(
+        clip = clip,
+        sizeAnimationSpec = { initialSize, targetSize ->
+            if (targetSize.height >= initialSize.height) {
+                ExpressiveExpandIntSize
+            } else {
+                ExpressiveCollapseIntSize
+            }
+        },
+    )
+
+    /** Material 3 Shared Axis X 两段式横向切换：退场与进场位移严格对齐透明度锚点。 */
     fun horizontalSlideTransition(
         direction: Int,
         slideRatio: Float = DefaultSlideRatio,
         clip: Boolean = true,
-        sizeAnimationSpec: FiniteAnimationSpec<IntSize>? = SmoothPlacementIntSize,
+        sizeTransform: SizeTransform? = expressiveSizeTransform(clip = clip),
     ): ContentTransform = ContentTransform(
         targetContentEnter = fadeIn(
             animationSpec = tween(
-                durationMillis = SharedAxisEnterFadeMs,
-                delayMillis = SharedAxisEnterDelayMs,
+                durationMillis = TransitionEnterFadeMs,
+                delayMillis = TransitionEnterDelayMs,
                 easing = M3DecelerateEasing,
             ),
         ) + slideInHorizontally(
-            animationSpec = SmoothPlacementIntOffset,
+            animationSpec = tween(
+                durationMillis = SharedAxisEnterSlideMs,
+                delayMillis = TransitionEnterDelayMs,
+                easing = M3DecelerateEasing,
+            ),
             initialOffsetX = { (it * slideRatio * direction).toInt() },
         ),
         initialContentExit = fadeOut(
             animationSpec = tween(
-                durationMillis = SharedAxisExitFadeMs,
+                durationMillis = TransitionExitMs,
                 easing = M3AccelerateEasing,
             ),
         ) + slideOutHorizontally(
             animationSpec = tween(
-                durationMillis = SharedAxisExitSlideMs,
+                durationMillis = TransitionExitMs,
                 easing = M3AccelerateEasing,
             ),
             targetOffsetX = { (-it * slideRatio * direction).toInt() },
         ),
-        sizeTransform = sizeAnimationSpec?.let { spec ->
-            SizeTransform(
-                clip = clip,
-                sizeAnimationSpec = { _, _ -> spec },
-            )
-        },
+        sizeTransform = sizeTransform,
     )
 
     /** 轻量两段式淡入淡出：适合结构异构的表单/面板，规避大幅横向滑切的视觉割裂。 */
     fun crossfadeTransition(
         clip: Boolean = true,
-        sizeAnimationSpec: FiniteAnimationSpec<IntSize>? = SnappyNoBounceIntSize,
+        sizeTransform: SizeTransform? = expressiveSizeTransform(clip = clip),
     ): ContentTransform = ContentTransform(
         targetContentEnter = fadeIn(
             animationSpec = tween(
-                durationMillis = SharedAxisEnterFadeMs,
-                delayMillis = SharedAxisEnterDelayMs,
+                durationMillis = TransitionEnterFadeMs,
+                delayMillis = TransitionEnterDelayMs,
                 easing = M3DecelerateEasing,
             ),
         ),
         initialContentExit = fadeOut(
             animationSpec = tween(
-                durationMillis = SharedAxisExitFadeMs,
+                durationMillis = TransitionExitMs,
                 easing = M3AccelerateEasing,
             ),
         ),
-        sizeTransform = sizeAnimationSpec?.let { spec ->
-            SizeTransform(
-                clip = clip,
-                sizeAnimationSpec = { _, _ -> spec },
-            )
-        },
+        sizeTransform = sizeTransform,
     )
 
     fun verticalExpandEnter(
@@ -252,8 +258,8 @@ object MotionTokens {
             },
         ) + fadeIn(
             animationSpec = tween(
-                durationMillis = ExpandEnterFadeMs,
-                delayMillis = ExpandEnterFadeDelayMs,
+                durationMillis = TransitionEnterFadeMs,
+                delayMillis = TransitionEnterDelayMs,
                 easing = M3DecelerateEasing,
             ),
         )
@@ -273,11 +279,37 @@ object MotionTokens {
             },
         ) + fadeOut(
             animationSpec = tween(
-                durationMillis = ExpandExitFadeMs,
+                durationMillis = TransitionExitMs,
                 easing = M3AccelerateEasing,
             ),
         )
     }
+}
+
+fun Modifier.aperireAnimateItem(
+    scope: LazyItemScope,
+    fadeInSpec: FiniteAnimationSpec<Float>? = MotionTokens.SmoothPlacementFloat,
+    placementSpec: FiniteAnimationSpec<IntOffset>? = MotionTokens.ItemReorderPlacement,
+    fadeOutSpec: FiniteAnimationSpec<Float>? = MotionTokens.ItemReorderFadeOut,
+): Modifier = with(scope) {
+    animateItem(
+        fadeInSpec = fadeInSpec,
+        placementSpec = placementSpec,
+        fadeOutSpec = fadeOutSpec,
+    )
+}
+
+fun Modifier.aperireAnimateItem(
+    scope: LazyGridItemScope,
+    fadeInSpec: FiniteAnimationSpec<Float>? = MotionTokens.SmoothPlacementFloat,
+    placementSpec: FiniteAnimationSpec<IntOffset>? = MotionTokens.ItemReorderPlacement,
+    fadeOutSpec: FiniteAnimationSpec<Float>? = MotionTokens.ItemReorderFadeOut,
+): Modifier = with(scope) {
+    animateItem(
+        fadeInSpec = fadeInSpec,
+        placementSpec = placementSpec,
+        fadeOutSpec = fadeOutSpec,
+    )
 }
 
 private const val DEFAULT_AMBIENT_FPS = 24

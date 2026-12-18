@@ -110,7 +110,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchSizeMode
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -777,11 +776,7 @@ internal fun PageThemeSettingsContent(
 
                         animatedItems(
                             targetState = linkSymmetricMargins,
-                            orderedStates = listOf(true, false),
-                            transition = SwitchTransition.Crossfade(
-                                sizeMode = SwitchSizeMode.Smooth,
-                                clip = false,
-                            ),
+                            transition = SwitchTransition.Crossfade(),
                         ) { symmetric ->
                             if (symmetric) {
                                 item(key = "marginVertical") {

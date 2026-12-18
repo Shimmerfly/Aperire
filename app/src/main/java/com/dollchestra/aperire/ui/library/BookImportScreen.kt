@@ -112,6 +112,7 @@ import com.dollchestra.aperire.domain.library.ImportSortOrder
 import com.dollchestra.aperire.domain.library.ImportSourceFilter
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import kotlin.math.roundToInt
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.CloudServiceType
@@ -1012,11 +1013,7 @@ private fun ImportCandidateList(
                 key = { row -> row.key },
                 contentType = { row -> row.contentType },
             ) { row ->
-                val animatedModifier = Modifier.animateItem(
-                    fadeInSpec = MotionTokens.SmoothPlacementFloat,
-                    placementSpec = MotionTokens.SmoothPlacementIntOffset,
-                    fadeOutSpec = MotionTokens.SmoothPlacementFloat,
-                )
+                val animatedModifier = Modifier.aperireAnimateItem(this)
                 when (row) {
                     is ImportDisplayRow.FolderHeader -> {
                         val selectedCount = if (selectedUris.isEmpty()) {

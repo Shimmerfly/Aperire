@@ -4,9 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +81,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import com.dollchestra.aperire.ui.navigation.findActivity
 import kotlin.math.roundToInt
 
@@ -362,6 +360,7 @@ fun TransfersContent(
                             TransferFilter.Uploads -> AperireIcons.CloudUpload
                             TransferFilter.All -> AperireIcons.SwapVert
                         },
+                        modifier = Modifier.aperireAnimateItem(this),
                     )
                 }
             }
@@ -371,6 +370,7 @@ fun TransfersContent(
                     SectionHeader(
                         title = stringResource(R.string.transfers_section_active, grouped.running.size),
                         animateNumbers = true,
+                        modifier = Modifier.aperireAnimateItem(this),
                     )
                 }
                 transferTaskGroup(
@@ -394,11 +394,13 @@ fun TransfersContent(
                             title = stringResource(R.string.transfers_section_paused, grouped.paused.size),
                             actionLabel = stringResource(R.string.transfers_action_resume_all),
                             onActionClick = onResumeAll,
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     } else {
                         SectionHeader(
                             title = stringResource(R.string.transfers_section_paused, grouped.paused.size),
                             animateNumbers = true,
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     }
                 }
@@ -422,10 +424,13 @@ fun TransfersContent(
                         SectionHeader(
                             title = stringResource(R.string.transfers_section_failed, grouped.failed.size),
                             animateNumbers = true,
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     } else {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aperireAnimateItem(this),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -465,12 +470,14 @@ fun TransfersContent(
                         SectionHeader(
                             title = stringResource(R.string.transfers_section_completed, grouped.finished.size),
                             animateNumbers = true,
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     } else {
                         SectionHeaderRow(
                             title = stringResource(R.string.transfers_section_completed, grouped.finished.size),
                             actionLabel = stringResource(R.string.transfers_action_clear),
                             onActionClick = onClearCompleted,
+                            modifier = Modifier.aperireAnimateItem(this),
                         )
                     }
                 }
@@ -506,6 +513,7 @@ private fun LazyListScope.transferTaskGroup(
     segmentedGroup(
         keyPrefix = keyPrefix,
         bottomSpacing = bottomSpacing,
+        animateItems = true,
     ) {
         items(
             items = tasks,
@@ -530,9 +538,10 @@ private fun SectionHeaderRow(
     title: String,
     actionLabel: String,
     onActionClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -627,7 +636,7 @@ private fun TransferSummaryCard(
     ) {
         AnimatedContent(
             targetState = mode,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = { MotionTokens.crossfadeTransition() },
             label = "transfer_summary_mode",
         ) { targetMode ->
             if (targetMode == TransferSummaryMode.Completed) {

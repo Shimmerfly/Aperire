@@ -27,7 +27,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -82,6 +81,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
@@ -89,6 +89,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 
 private object CategoryManagementDefaults {
@@ -270,7 +271,7 @@ fun CategoryManagementContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateItem(placementSpec = MotionTokens.ItemReorderPlacement)
+                            .aperireAnimateItem(this)
                             .zIndex(
                                 if (isElevated) {
                                     CategoryManagementDefaults.DRAG_Z_INDEX
@@ -658,10 +659,9 @@ private fun CategoryItemRow(
     }
     val ruleTextColor = if (activeConditionCount > 0) primaryColor else secondaryColor
 
-    SegmentedListItem(
+    ExpressiveSegmentedListItem(
         onClick = onEditClick,
         shapes = shapes,
-        verticalAlignment = Alignment.CenterVertically,
         colors = colors,
         leadingContent = {
             Box(

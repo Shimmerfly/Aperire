@@ -306,4 +306,19 @@ class AperireSegmentedListTest {
             )
         )
     }
+
+    @Test
+    fun testAnimatedItemsDefaultTransitionAndMountingContract() {
+        val scope = SegmentedGroupScope().apply {
+            animatedItems(targetState = false) { show ->
+                if (show) {
+                    item(key = "a") {}
+                }
+            }
+        }
+        assertTrue(scope.hasMountedElements())
+        val element = scope.elements.single() as AnimatedSegmentedGroupItems<*>
+        assertEquals(SwitchTransition.SharedAxis(), element.transition)
+        assertFalse(element.hasVisibleItems())
+    }
 }

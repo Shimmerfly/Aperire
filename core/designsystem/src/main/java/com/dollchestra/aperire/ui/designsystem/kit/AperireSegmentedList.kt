@@ -83,6 +83,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 
 internal const val SegmentedDisabledAlpha = 0.38f
 private const val LeadingIconPressScaleDelta = 0.08f
@@ -817,6 +818,7 @@ fun LazyListScope.segmentedGroup(
     innerCorner: Dp = 4.dp,
     containerColor: Color? = null,
     bottomSpacing: Dp = 0.dp,
+    animateItems: Boolean = false,
     content: SegmentedGroupScope.() -> Unit,
 ) {
     val scope = SegmentedGroupScope().apply(content)
@@ -829,6 +831,7 @@ fun LazyListScope.segmentedGroup(
         innerCorner = innerCorner,
         containerColor = containerColor,
         bottomSpacing = bottomSpacing,
+        animateItems = animateItems,
     )
 }
 
@@ -999,19 +1002,20 @@ private fun LazyListScope.emitSegmentedGroupInLazyList(
     innerCorner: Dp,
     containerColor: Color?,
     bottomSpacing: Dp,
+    animateItems: Boolean = false,
 ) {
     if (elements.any { it.isDynamicElement() }) {
         item(
             key = "${keyPrefix}_group",
             contentType = "dynamic_segmented_group",
         ) {
-            val groupModifier = if (bottomSpacing > 0.dp) {
+            val groupModifier = (if (bottomSpacing > 0.dp) {
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = bottomSpacing)
             } else {
                 Modifier.fillMaxWidth()
-            }
+            }).then(if (animateItems) Modifier.aperireAnimateItem(this) else Modifier)
             RenderSegmentedGroupElements(
                 elements = elements,
                 outerCorner = outerCorner,
@@ -1032,7 +1036,7 @@ private fun LazyListScope.emitSegmentedGroupInLazyList(
         val isBottom = index == lastIndex
         val resolvedKey = itemData.key?.let { "${keyPrefix}_$it" } ?: "${keyPrefix}_$index"
         val itemBottomPadding = if (isBottom) bottomSpacing else AperireListSpacing.SegmentedItemGap
-        val slotModifier = if (itemBottomPadding > 0.dp) {
+        val baseSlotModifier = if (itemBottomPadding > 0.dp) {
             Modifier.padding(bottom = itemBottomPadding)
         } else {
             Modifier
@@ -1042,6 +1046,11 @@ private fun LazyListScope.emitSegmentedGroupInLazyList(
             key = resolvedKey,
             contentType = itemData.contentType,
         ) {
+            val slotModifier = if (animateItems) {
+                baseSlotModifier.aperireAnimateItem(this)
+            } else {
+                baseSlotModifier
+            }
             SegmentedItemHost(
                 itemData = itemData,
                 isTop = isTop,
@@ -1294,7 +1303,7 @@ class SegmentedGroupScope : SegmentedItemsScope() {
         targetState: S,
         orderedStates: List<S> = emptyList(),
         key: ((S) -> Any)? = null,
-        transition: SwitchTransition = SwitchTransition.SharedAxis(clip = false),
+        transition: SwitchTransition = SwitchTransition.SharedAxis(),
         content: SegmentedItemsScope.(S) -> Unit
     ) {
         elements.add(
@@ -1365,7 +1374,7 @@ internal class AnimatedSegmentedGroupItems<S>(
     val targetState: S,
     val orderedStates: List<S> = emptyList(),
     val key: ((S) -> Any)? = null,
-    val transition: SwitchTransition = SwitchTransition.SharedAxis(clip = false),
+    val transition: SwitchTransition = SwitchTransition.SharedAxis(),
     val content: SegmentedItemsScope.(S) -> Unit
 ) : SegmentedGroupElement {
     private var cachedTargetItems: List<SegmentedGroupItemData>? = null
@@ -1405,7 +1414,7 @@ private fun <S> RenderAnimatedSegmentedItems(
     DirectionalSwitchContent(
         targetState = element.targetState,
         orderedItems = element.orderedStates,
-        transition = element.transition,
+        transition = element.transition.withClip(false),
         contentKey = element.key ?: { state: S -> state ?: Unit },
         label = "segmented_animated_items",
         modifier = Modifier

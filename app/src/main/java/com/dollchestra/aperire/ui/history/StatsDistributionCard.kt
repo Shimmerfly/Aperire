@@ -3,10 +3,6 @@ package com.dollchestra.aperire.ui.history
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +59,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.ArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupSwitcher
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
+import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -123,12 +121,15 @@ fun StatsDistributionCard(
             selectedItem = selectedDimension,
             onItemSelected = { selectedDimension = it },
             variant = ButtonGroupVariant.Connected,
+            transition = SwitchTransition.SharedAxis(clip = false),
             contentSpacing = StatsDistributionDefaults.CardTopGap,
-            buttonGroupModifier = Modifier
+            contentModifier = Modifier
+                .fillMaxWidth()
+                .clip(StandaloneSegmentShape),
+            itemLabel = { stringResource(it.labelRes) },
+            modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = StatsDistributionDefaults.HorizontalPadding),
-            itemLabel = { stringResource(it.labelRes) },
-            modifier = Modifier.fillMaxWidth(),
         ) { dimension ->
             StatsDistributionDimensionContent(
                 distribution = distribution,
@@ -184,14 +185,12 @@ private fun StatsDistributionDimensionContent(
         } else {
             StatsDistributionDefaults.InnerCorner
         },
-        animationSpec = MotionTokens.smoothPlacement(),
+        animationSpec = MotionTokens.expressiveCorner(),
         label = "dist_top_card_bottom_corner",
     )
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = StatsDistributionDefaults.HorizontalPadding),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         DistributionGaugeSummaryCard(
             distribution = distribution,
@@ -245,14 +244,8 @@ private fun StatsDistributionDimensionContent(
                     if (slice.books.isNotEmpty()) {
                         AnimatedVisibility(
                             visible = isExpanded,
-                            enter = expandVertically(
-                                animationSpec = MotionTokens.smoothPlacement(),
-                                expandFrom = Alignment.Top,
-                            ) + fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat),
-                            exit = shrinkVertically(
-                                animationSpec = MotionTokens.smoothPlacement(),
-                                shrinkTowards = Alignment.Top,
-                            ) + fadeOut(animationSpec = MotionTokens.SmoothPlacementFloat),
+                            enter = MotionTokens.verticalExpandEnter(),
+                            exit = MotionTokens.verticalExpandExit(),
                         ) {
                             val sliceSubtitle = stringResource(
                                 R.string.stats_dist_summary_top,

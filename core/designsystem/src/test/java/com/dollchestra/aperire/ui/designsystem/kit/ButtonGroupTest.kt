@@ -2,6 +2,7 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,14 +88,15 @@ class ButtonGroupTest {
     }
 
     @Test
-    fun testSwitchTransitionDefaults() {
+    fun testSwitchTransitionDefaultsAndClipOverride() {
         val sharedAxis = SwitchTransition.SharedAxis()
-        assertEquals(SwitchSizeMode.Smooth, sharedAxis.sizeMode)
+        assertEquals(MotionTokens.DefaultSlideRatio, sharedAxis.slideRatio, 0.0001f)
         assertTrue(sharedAxis.clip)
+        assertFalse(sharedAxis.withClip(false).clip)
 
         val crossfade = SwitchTransition.Crossfade()
-        assertEquals(SwitchSizeMode.Snappy, crossfade.sizeMode)
         assertTrue(crossfade.clip)
+        assertFalse(crossfade.withClip(false).clip)
     }
 
     @Test

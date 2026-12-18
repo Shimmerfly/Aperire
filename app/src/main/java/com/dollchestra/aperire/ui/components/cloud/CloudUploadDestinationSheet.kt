@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -70,7 +71,10 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
+import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
@@ -159,53 +163,54 @@ fun CloudUploadDestinationSheet(
         GoogleDriveClient.APP_LIBRARY_ROOT_SENTINEL_ID
     }
     val oneDriveRootLabel = stringResource(R.string.cloud_import_onedrive_root)
-    val candidateDirectories = remember(
-        selectedService,
+    val candidateDirectoriesByService = remember(
+        availableServices,
         bookMgmtSettings.cloudScanDirectories,
         customDirectoryByService,
         driveRootLabel,
         driveRootFolderId,
         oneDriveRootLabel
     ) {
-        val service = selectedService ?: return@remember emptyList()
-        val bound = bookMgmtSettings.cloudScanDirectories.filter { it.serviceType == service }
-        val custom = customDirectoryByService[service]
-        val merged = buildList {
-            if (custom != null && bound.none { it.remotePathOrId == custom.remotePathOrId }) {
-                add(custom)
-            }
-            addAll(bound)
-            if (isEmpty()) {
-                add(
-                    when (service) {
-                        CloudServiceType.WebDAV,
-                        CloudServiceType.S3 -> CloudScanDirectory(
-                            id = "${service.name}:",
-                            serviceType = service,
-                            remotePathOrId = "",
-                            displayName = "/",
-                            displayPath = "/"
-                        )
-                        CloudServiceType.GoogleDrive -> CloudScanDirectory(
-                            id = "${service.name}:$driveRootFolderId",
-                            serviceType = service,
-                            remotePathOrId = driveRootFolderId,
-                            displayName = driveRootLabel,
-                            displayPath = driveRootLabel
-                        )
-                        CloudServiceType.OneDrive -> CloudScanDirectory(
-                            id = "${service.name}:${OneDriveClient.DRIVE_ROOT_FOLDER_ID}",
-                            serviceType = service,
-                            remotePathOrId = OneDriveClient.DRIVE_ROOT_FOLDER_ID,
-                            displayName = oneDriveRootLabel,
-                            displayPath = oneDriveRootLabel
-                        )
-                    }
-                )
+        availableServices.associateWith { service ->
+            val bound = bookMgmtSettings.cloudScanDirectories.filter { it.serviceType == service }
+            val custom = customDirectoryByService[service]
+            buildList {
+                if (custom != null && bound.none { it.remotePathOrId == custom.remotePathOrId }) {
+                    add(custom)
+                }
+                addAll(bound)
+                if (isEmpty()) {
+                    add(
+                        when (service) {
+                            CloudServiceType.WebDAV,
+                            CloudServiceType.S3 -> CloudScanDirectory(
+                                id = "${service.name}:",
+                                serviceType = service,
+                                remotePathOrId = "",
+                                displayName = "/",
+                                displayPath = "/"
+                            )
+                            CloudServiceType.GoogleDrive -> CloudScanDirectory(
+                                id = "${service.name}:$driveRootFolderId",
+                                serviceType = service,
+                                remotePathOrId = driveRootFolderId,
+                                displayName = driveRootLabel,
+                                displayPath = driveRootLabel
+                            )
+                            CloudServiceType.OneDrive -> CloudScanDirectory(
+                                id = "${service.name}:${OneDriveClient.DRIVE_ROOT_FOLDER_ID}",
+                                serviceType = service,
+                                remotePathOrId = OneDriveClient.DRIVE_ROOT_FOLDER_ID,
+                                displayName = oneDriveRootLabel,
+                                displayPath = oneDriveRootLabel
+                            )
+                        }
+                    )
+                }
             }
         }
-        merged
     }
+    val candidateDirectories = selectedService?.let { candidateDirectoriesByService[it] }.orEmpty()
 
     LaunchedEffect(selectedService, candidateDirectories) {
         val current = selectedDirectory
@@ -409,36 +414,99 @@ fun CloudUploadDestinationSheet(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
-                val totalItems = candidateDirectories.size + 1
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    candidateDirectories.forEachIndexed { index, directory ->
-                        val isSelected = selectedDirectory?.remotePathOrId == directory.remotePathOrId &&
-                            selectedDirectory?.serviceType == directory.serviceType
+                DirectionalSwitchContent(
+                    targetState = selectedService,
+                    orderedItems = availableServices,
+                    transition = SwitchTransition.SharedAxis(clip = false),
+                    label = "cloud_upload_service_directories",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(StandaloneSegmentShape),
+                ) { targetService ->
+                    val serviceDirectories = targetService?.let { candidateDirectoriesByService[it] }.orEmpty()
+                    val totalItems = serviceDirectories.size + 1
+                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                        serviceDirectories.forEachIndexed { index, directory ->
+                            val isSelected = selectedDirectory?.remotePathOrId == directory.remotePathOrId &&
+                                selectedDirectory?.serviceType == directory.serviceType
+                            ExpressiveSegmentedListItem(
+                                onClick = { selectedDirectory = directory },
+                                shapes = ListItemDefaults.expressiveSegmentedShapes(
+                                    index = index,
+                                    count = totalItems
+                                ),
+                                leadingContent = {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = AperireIcons.Folder,
+                                                contentDescription = null,
+                                                tint = if (isSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                content = {
+                                    Text(
+                                        text = directory.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = directory.displayPath,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                trailingContent = {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = AperireIcons.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
                         ExpressiveSegmentedListItem(
-                            onClick = { selectedDirectory = directory },
+                            onClick = { showDirectoryPicker = true },
                             shapes = ListItemDefaults.expressiveSegmentedShapes(
-                                index = index,
+                                index = serviceDirectories.size,
                                 count = totalItems
                             ),
                             leadingContent = {
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = AperireIcons.Folder,
+                                            imageVector = AperireIcons.FolderOpen,
                                             contentDescription = null,
-                                            tint = if (isSelected) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -446,66 +514,14 @@ fun CloudUploadDestinationSheet(
                             },
                             content = {
                                 Text(
-                                    text = directory.displayName,
+                                    text = stringResource(R.string.cloud_upload_browse_directory),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.Medium
                                 )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = directory.displayPath,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingContent = {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = AperireIcons.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-
-                    ExpressiveSegmentedListItem(
-                        onClick = { showDirectoryPicker = true },
-                        shapes = ListItemDefaults.expressiveSegmentedShapes(
-                            index = candidateDirectories.size,
-                            count = totalItems
-                        ),
-                        leadingContent = {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = AperireIcons.FolderOpen,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        },
-                        content = {
-                            Text(
-                                text = stringResource(R.string.cloud_upload_browse_directory),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
 
                 if (hasAnyRelativeDirectory && selectedDirectory != null) {

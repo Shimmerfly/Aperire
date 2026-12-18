@@ -90,7 +90,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchSizeMode
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -854,8 +853,7 @@ private fun CloudServiceConfigurationCard(
     ) {
         DirectionalSwitchContent(
             targetState = selectedService,
-            orderedItems = CloudServiceType.entries,
-            transition = SwitchTransition.Crossfade(sizeMode = SwitchSizeMode.Snappy),
+            transition = SwitchTransition.Crossfade(),
             label = "cloud_service_card_transition",
             modifier = Modifier.fillMaxWidth()
         ) { targetService ->
