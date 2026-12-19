@@ -17,7 +17,6 @@ export function isEffectivelyBlankText(text: string | null | undefined): boolean
 function isProtectedContainer(el: HTMLElement): boolean {
     if (
         el.classList?.contains?.('mr-image-container') ||
-        el.classList?.contains?.('mr-multi-image-page') ||
         el.classList?.contains?.('mr-chapter')
     ) {
         return true;

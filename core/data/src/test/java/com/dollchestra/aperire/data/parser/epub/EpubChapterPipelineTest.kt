@@ -778,7 +778,6 @@ class EpubChapterPipelineTest {
             )
             val html = pipeline.processChapterHtml(archive, 55L, "chapter.xhtml", listOf(chapter))
             val doc = org.jsoup.Jsoup.parse(html)
-            assertEquals("解析层不应静态包裹 mr-multi-image-page", 0, doc.select(".mr-multi-image-page").size)
             assertEquals("应平铺保留全部 3 个 mr-image-container", 3, doc.select(".mr-image-container").size)
         }
     }
@@ -866,5 +865,62 @@ class EpubChapterPipelineTest {
             """<div data-note="x/>y" class="box"></div><br/><img src="a.png"/><span></span>""",
             output
         )
+    }
+
+    @Test
+    fun testResolveImgDimensionsPreservesPercentageWidthAndInjectsAspectRatio() {
+        val tempZip = File.createTempFile("test_pct_img_", ".epub").apply { deleteOnExit() }
+        val pngHeader = byteArrayOf(
+            0x89.toByte(), 0x50.toByte(), 0x4E.toByte(), 0x47.toByte(),
+            0x0D.toByte(), 0x0A.toByte(), 0x1A.toByte(), 0x0A.toByte(),
+            0x00, 0x00, 0x00, 0x0D,
+            'I'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(),
+            0x00, 0x00, 0x02, 0x58, // 600
+            0x00, 0x00, 0x02, 0x04, // 516
+            0x08, 0x06, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        )
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Images/diagram.png"))
+            zip.write(pngHeader)
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html><body>
+                <div class="chatu"><img id="pct" width="50%" src="../Images/diagram.png"/></div>
+                <div class="chatu"><img id="styled" width="40%" style="border-radius: 4px" src="../Images/diagram.png"/></div>
+                <div class="fenge"><img id="bare" src="../Images/diagram.png"/></div>
+                </body></html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 99L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val html = pipeline.processChapterHtml(archive, 99L, "OEBPS/Text/ch1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parse(html)
+
+            val pctImg = doc.getElementById("pct")!!
+            assertEquals("50%", pctImg.attr("width"))
+            assertFalse("百分比宽图片不应被注入像素 height 属性", pctImg.hasAttr("height"))
+            assertEquals("aspect-ratio: 600 / 516;", pctImg.attr("style"))
+
+            val styledImg = doc.getElementById("styled")!!
+            assertEquals("40%", styledImg.attr("width"))
+            assertEquals("border-radius: 4px; aspect-ratio: 600 / 516;", styledImg.attr("style"))
+
+            val bareImg = doc.getElementById("bare")!!
+            assertEquals("600", bareImg.attr("width"))
+            assertEquals("516", bareImg.attr("height"))
+            assertFalse("未声明尺寸的图片应回填像素属性而非内联 aspect-ratio", bareImg.hasAttr("style"))
+
+            val illustrations = pipeline.harvestChapterIllustrations(archive, 99L, chapter)
+            assertEquals("百分比宽插图仍应通过固有尺寸被画廊收集", 3, illustrations.size)
+            assertEquals(600, illustrations[0].width)
+            assertEquals(516, illustrations[0].height)
+        }
     }
 }

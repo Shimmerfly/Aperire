@@ -30,7 +30,6 @@ import {
     applyDragFollow,
     computeTransitionDuration
 } from '../motion';
-import { groupMultiImagePagesForViewport } from './multi-image';
 
 export const PAGED_COLUMN_GAP = 16;
 export const PAGED_DOUBLE_COLUMN_GAP = 32;
@@ -68,13 +67,12 @@ export type AnimationPhase =
 function resolveColumnLayout(vw: number, vertical: boolean): {
     columnCount: 1 | 2;
     gap: number;
-    columnWidth: number;
     columnStride: number;
 } {
     const columnCount = resolvePagedColumnCount(getPagedColumnMode(), vw, vertical);
     const gap = columnCount === 2 ? PAGED_DOUBLE_COLUMN_GAP : PAGED_COLUMN_GAP;
     const columnWidth = columnCount === 2 ? Math.max(1, (vw - gap) / 2) : vw;
-    return { columnCount, gap, columnWidth, columnStride: columnWidth + gap };
+    return { columnCount, gap, columnStride: columnWidth + gap };
 }
 
 /**
@@ -84,9 +82,7 @@ function resolveColumnLayout(vw: number, vertical: boolean): {
 export class PagedLayout extends BaseLayoutEngine {
     private animationGeneration = 0;
     private animationPhase: AnimationPhase = { kind: 'idle', generation: 0 };
-    private preparedSection: HTMLElement | null = null;
-    private preparedColumnWidth = 0;
-    private preparedViewportHeight = 0;
+    private blocksSection: HTMLElement | null = null;
     private currentOffsetX = 0;
 
     private getStageElement(): HTMLElement {
@@ -151,21 +147,10 @@ export class PagedLayout extends BaseLayoutEngine {
         resetAnimationLayers(this.getStageElement(), tx, ty);
     }
 
-    private ensureSectionPrepared(sec: HTMLElement, columnWidth: number, vh: number): void {
-        if (
-            this.preparedSection === sec &&
-            this.preparedColumnWidth === columnWidth &&
-            this.preparedViewportHeight === vh
-        ) {
-            return;
-        }
-        const mutated = groupMultiImagePagesForViewport(sec, columnWidth, vh);
-        if (this.preparedSection !== sec || mutated) {
-            this.cachedBlocks = Array.from(sec.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
-        }
-        this.preparedSection = sec;
-        this.preparedColumnWidth = columnWidth;
-        this.preparedViewportHeight = vh;
+    private ensureBlocksCached(sec: HTMLElement): void {
+        if (this.blocksSection === sec) return;
+        this.cachedBlocks = Array.from(sec.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
+        this.blocksSection = sec;
     }
 
     measureMetrics(section?: HTMLElement): LayoutMetrics {
@@ -173,10 +158,10 @@ export class PagedLayout extends BaseLayoutEngine {
         const vw = Math.max(1, getViewportWidth());
         const vh = Math.max(1, getViewportHeight());
         const vertical = isVerticalWriting();
-        const { columnCount, gap, columnWidth, columnStride } = resolveColumnLayout(vw, vertical);
+        const { columnCount, gap, columnStride } = resolveColumnLayout(vw, vertical);
         if (sec) {
             this.currentSection = sec;
-            this.ensureSectionPrepared(sec, columnWidth, vh);
+            this.ensureBlocksCached(sec);
         }
         const primaryViewport = vertical ? vh : vw;
         const rawExtent = vertical
@@ -220,11 +205,8 @@ export class PagedLayout extends BaseLayoutEngine {
         this.currentSection = entry.section;
         this.currentOffsetX = 0;
         syncBodyClasses(entry.newBodyClasses, LAYOUT_MANAGED_CLASSES);
-        const vw = Math.max(1, getViewportWidth());
-        const vh = Math.max(1, getViewportHeight());
-        const { columnWidth } = resolveColumnLayout(vw, isVerticalWriting());
-        this.preparedSection = null;
-        this.ensureSectionPrepared(entry.section, columnWidth, vh);
+        this.blocksSection = null;
+        this.ensureBlocksCached(entry.section);
         resetAnimationLayers(entry.section, 0, 0);
         this.lastVisibleBlockIndex = 0;
         this.resetSnippetCache();

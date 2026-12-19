@@ -1188,19 +1188,35 @@ private fun resolveImgDimensions(
     bookId: Long,
     resolveDims: (BookArchive, String, Long) -> Pair<Int, Int>?
 ): Pair<Int, Int> {
-    var w = node.attr("width").toIntOrNull() ?: 0
-    var h = node.attr("height").toIntOrNull() ?: 0
-    val missingDimensions = w <= 0 || h <= 0
-    if (missingDimensions && archive != null && !resolvedPath.isNullOrEmpty()) {
-        val dims = resolveDims(archive, resolvedPath, bookId)
-        if (dims != null && dims.first > 0 && dims.second > 0) {
-            w = dims.first
-            h = dims.second
-            node.attr("width", w.toString())
-            node.attr("height", h.toString())
-        }
+    val rawWidth = node.attr("width").trim()
+    val rawHeight = node.attr("height").trim()
+    val attrW = rawWidth.toIntOrNull() ?: 0
+    val attrH = rawHeight.toIntOrNull() ?: 0
+    if (attrW > 0 && attrH > 0) return Pair(attrW, attrH)
+    if (archive == null || resolvedPath.isNullOrEmpty()) return Pair(attrW, attrH)
+    val dims = resolveDims(archive, resolvedPath, bookId) ?: return Pair(attrW, attrH)
+    val (w, h) = dims
+    if (w <= 0 || h <= 0) return Pair(attrW, attrH)
+
+    if (rawWidth.isEmpty() && rawHeight.isEmpty()) {
+        node.attr("width", w.toString())
+        node.attr("height", h.toString())
+    } else {
+        appendAspectRatioStyle(node, w, h)
     }
     return Pair(w, h)
+}
+
+private fun appendAspectRatioStyle(node: Element, width: Int, height: Int) {
+    val existingStyle = node.attr("style").trim()
+    if (existingStyle.contains("aspect-ratio", ignoreCase = true)) return
+    val ratioDecl = "aspect-ratio: $width / $height;"
+    val nextStyle = when {
+        existingStyle.isEmpty() -> ratioDecl
+        existingStyle.endsWith(';') -> "$existingStyle $ratioDecl"
+        else -> "$existingStyle; $ratioDecl"
+    }
+    node.attr("style", nextStyle)
 }
 
 private fun maybeCollectImgIllustration(

@@ -56,7 +56,10 @@ function hasUnsizedMedia(section: HTMLElement): boolean {
     const imgs = section.querySelectorAll<HTMLImageElement>('img');
     for (let i = 0; i < imgs.length; i++) {
         const img = imgs[i];
-        if (!img.getAttribute('width') || !img.getAttribute('height')) {
+        const hasBothAttrs = Boolean(img.getAttribute('width') && img.getAttribute('height'));
+        const hasAspectRatio = Boolean(img.style?.aspectRatio) ||
+            (img.getAttribute('style') || '').toLowerCase().includes('aspect-ratio');
+        if (!hasBothAttrs && !hasAspectRatio) {
             return true;
         }
     }

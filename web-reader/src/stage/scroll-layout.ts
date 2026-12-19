@@ -29,7 +29,6 @@ import {
     BLOCK_SELECTOR,
     type VisibleBlock
 } from '../utils';
-import { unwrapMultiImagePages } from './multi-image';
 
 export { mergeLineIntervals, type LineInterval } from './read-zone-dimmer';
 
@@ -548,7 +547,6 @@ export class ScrollLayout extends BaseLayoutEngine {
         this.stopSmoothScroll();
         this.clearScrollGuide();
         this.currentSection = entry.section;
-        unwrapMultiImagePages(entry.section);
         entry.section.style.transform = '';
         entry.section.style.opacity = '1';
         syncBodyClasses(entry.newBodyClasses, LAYOUT_MANAGED_CLASSES);

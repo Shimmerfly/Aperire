@@ -699,14 +699,23 @@ body.paged-mode {
 .paged-mode img,
 .paged-mode svg:not(:root),
 .paged-mode figure {
-    max-height: 100% !important;
+    max-height: var(--reader-viewport-height, 100vh) !important;
     max-width: 100% !important;
     object-fit: contain !important;
 }
 
-.paged-mode :not(.mr-multi-image-page) > .mr-image-container,
-.paged-mode section.mr-chapter > .mr-image-container,
-.paged-mode section.mr-single-illustration-chapter {
+.paged-mode.writing-vertical-rl img:not(.mr-inline-img),
+.paged-mode.writing-vertical-rl svg:not(:root),
+.paged-mode.writing-vertical-rl figure {
+    max-width: var(--reader-viewport-width, 100vw) !important;
+}
+
+.paged-mode .mr-image-container {
+    break-inside: avoid !important;
+}
+
+.paged-mode section.mr-single-illustration-chapter,
+.paged-mode section.mr-single-illustration-chapter > .mr-image-container {
     width: 100% !important;
     max-width: 100% !important;
     height: 100% !important;
@@ -720,35 +729,9 @@ body.paged-mode {
     padding: 0 !important;
 }
 
-.paged-mode .mr-multi-image-page {
-    width: 100% !important;
-    height: 100% !important;
-    max-height: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    align-items: stretch !important;
-    gap: 10px !important;
-    box-sizing: border-box !important;
-    break-inside: avoid !important;
-    margin: 0 !important;
-    padding: 0 !important;
-}
-
-.paged-mode .mr-multi-image-page .mr-image-container {
-    flex: 0 1 auto !important;
-    min-height: 0 !important;
-    width: 100% !important;
-    height: auto !important;
-    max-height: 100% !important;
-    display: block !important;
-    margin: 0 !important;
-    padding: 0 !important;
-}
-
 /* Percentage-sized external SVGs have no intrinsic pixel size and collapse in flex containers
    when book stylesheets reset img { width: auto; height: auto }. */
-.paged-mode :is(.mr-image-container, section.mr-single-illustration-chapter) img[src$=".svg" i] {
+.paged-mode section.mr-single-illustration-chapter img[src$=".svg" i] {
     width: 100% !important;
     height: auto !important;
 }
