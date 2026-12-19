@@ -336,7 +336,6 @@
 
     <!-- 关于与许可 (About & Legal) -->
     <string name="about_title">关于</string>
-    <string name="about_app_summary">本地优先、可扩展的电子书阅读器</string>
     <string name="about_version_format">版本 %1$s (%2$d)</string>
     <string name="about_version_copied">版本信息已复制到剪贴板</string>
     <string name="about_section_version">版本与更新</string>
