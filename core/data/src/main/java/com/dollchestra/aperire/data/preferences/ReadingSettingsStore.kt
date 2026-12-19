@@ -147,6 +147,7 @@ class ReadingSettingsStore(context: Context) {
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val BOUNDARY_HAPTIC_FEEDBACK = booleanPreferencesKey("boundary_haptic_feedback")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val SHOW_SYSTEM_STATUS_BAR = booleanPreferencesKey("show_system_status_bar")
         val FOLLOW_SYSTEM_BRIGHTNESS = booleanPreferencesKey("follow_system_brightness")
         val CUSTOM_BRIGHTNESS = floatPreferencesKey("custom_brightness")
 
@@ -429,6 +430,7 @@ class ReadingSettingsStore(context: Context) {
                 hapticFeedback = preferences[Keys.HAPTIC_FEEDBACK] ?: default.hapticFeedback,
                 boundaryHapticFeedback = preferences[Keys.BOUNDARY_HAPTIC_FEEDBACK] ?: default.boundaryHapticFeedback,
                 keepScreenOn = preferences[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
+                showSystemStatusBar = preferences[Keys.SHOW_SYSTEM_STATUS_BAR] ?: default.showSystemStatusBar,
                 followSystemBrightness = preferences[Keys.FOLLOW_SYSTEM_BRIGHTNESS] ?: default.followSystemBrightness,
                 customBrightness = (preferences[Keys.CUSTOM_BRIGHTNESS] ?: default.customBrightness)
                     .coerceIn(ReadingSettings.MIN_CUSTOM_BRIGHTNESS, ReadingSettings.MAX_CUSTOM_BRIGHTNESS),
@@ -624,6 +626,7 @@ class ReadingSettingsStore(context: Context) {
         this[Keys.HAPTIC_FEEDBACK] = settings.hapticFeedback
         this[Keys.BOUNDARY_HAPTIC_FEEDBACK] = settings.boundaryHapticFeedback
         this[Keys.KEEP_SCREEN_ON] = settings.keepScreenOn
+        this[Keys.SHOW_SYSTEM_STATUS_BAR] = settings.showSystemStatusBar
         this[Keys.FOLLOW_SYSTEM_BRIGHTNESS] = settings.followSystemBrightness
         this[Keys.CUSTOM_BRIGHTNESS] = settings.customBrightness.coerceIn(
             ReadingSettings.MIN_CUSTOM_BRIGHTNESS,
@@ -811,6 +814,8 @@ class ReadingSettingsStore(context: Context) {
         updateKey(Keys.BOUNDARY_HAPTIC_FEEDBACK, enabled)
 
     suspend fun updateKeepScreenOn(enabled: Boolean) = updateKey(Keys.KEEP_SCREEN_ON, enabled)
+
+    suspend fun updateShowSystemStatusBar(enabled: Boolean) = updateKey(Keys.SHOW_SYSTEM_STATUS_BAR, enabled)
 
     suspend fun updateBrightness(followSystem: Boolean, brightness: Float) {
         val clamped = brightness.coerceIn(

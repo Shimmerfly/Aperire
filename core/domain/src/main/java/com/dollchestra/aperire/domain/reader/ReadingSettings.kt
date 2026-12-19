@@ -578,6 +578,7 @@ data class ReadingSettings(
     val hapticFeedback: Boolean = false,
     val boundaryHapticFeedback: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val showSystemStatusBar: Boolean = false,
     val followSystemBrightness: Boolean = true,
     val customBrightness: Float = DEFAULT_CUSTOM_BRIGHTNESS,
 

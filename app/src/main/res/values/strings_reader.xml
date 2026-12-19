@@ -371,8 +371,11 @@
     <string name="reader_settings_volume_turn_desc">Use volume keys to turn pages</string>
     <string name="reader_settings_reverse_volume_keys">Reverse volume keys</string>
     <string name="reader_settings_reverse_volume_keys_desc">Volume up for next page, volume down for previous page</string>
+    <string name="reader_settings_section_display">Display</string>
     <string name="reader_settings_keep_screen_on">Keep screen on</string>
     <string name="reader_settings_keep_screen_on_desc">Prevent screen from turning off while reading</string>
+    <string name="reader_settings_show_system_status_bar">Show system status bar</string>
+    <string name="reader_settings_show_system_status_bar_desc">Keep the top system status bar visible while reading</string>
     <string name="reader_settings_haptic">Page turn vibration</string>
     <string name="reader_settings_haptic_desc">Light vibration when turning pages</string>
     <string name="reader_settings_boundary_haptic">Chapter switch vibration</string>

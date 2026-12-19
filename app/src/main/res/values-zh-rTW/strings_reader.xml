@@ -367,8 +367,11 @@
     <string name="reader_settings_volume_turn_desc">使用音量鍵上下翻頁</string>
     <string name="reader_settings_reverse_volume_keys">反轉音量鍵</string>
     <string name="reader_settings_reverse_volume_keys_desc">音量+ 前往下一頁，音量- 返回上一頁</string>
+    <string name="reader_settings_section_display">顯示</string>
     <string name="reader_settings_keep_screen_on">螢幕常亮</string>
     <string name="reader_settings_keep_screen_on_desc">閱讀時避免螢幕自動休眠</string>
+    <string name="reader_settings_show_system_status_bar">顯示系統狀態列</string>
+    <string name="reader_settings_show_system_status_bar_desc">閱讀時保持頂部系統狀態列顯示</string>
     <string name="reader_settings_haptic">翻頁震動</string>
     <string name="reader_settings_haptic_desc">翻頁時提供輕微震動回饋</string>
     <string name="reader_settings_boundary_haptic">章節切換震動</string>

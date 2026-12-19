@@ -29,6 +29,7 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TapZoneLayout
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -296,6 +297,8 @@ class ReaderControlsSettingsUiTest {
                                 settings = settings.copy(dampedPullSensitivity = action.sensitivity)
                             is ControlsAction.ToggleVolumeKeyTurn ->
                                 settings = settings.copy(volumeKeyTurn = action.enabled)
+                            is ControlsAction.ToggleShowSystemStatusBar ->
+                                settings = settings.copy(showSystemStatusBar = action.enabled)
                             else -> Unit
                         }
                     },
@@ -309,7 +312,9 @@ class ReaderControlsSettingsUiTest {
         val pullToSwitchBookTitle = context.getString(R.string.reader_settings_pull_to_switch_book)
         val volumeTurnTitle = context.getString(R.string.reader_settings_volume_turn)
         val reverseVolumeTitle = context.getString(R.string.reader_settings_reverse_volume_keys)
+        val displaySectionTitle = context.getString(R.string.reader_settings_section_display)
         val keepScreenOnTitle = context.getString(R.string.reader_settings_keep_screen_on)
+        val showSystemStatusBarTitle = context.getString(R.string.reader_settings_show_system_status_bar)
 
         list.performScrollToNode(hasText(pullSensitivityTitle))
         composeRule.onNodeWithText(pullSensitivityTitle).assertIsDisplayed()
@@ -326,7 +331,16 @@ class ReaderControlsSettingsUiTest {
         composeRule.onNodeWithText(volumeTurnTitle).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText(reverseVolumeTitle).assertIsDisplayed()
 
+        list.performScrollToNode(hasText(displaySectionTitle))
+        composeRule.onNodeWithText(displaySectionTitle).assertIsDisplayed()
+
         list.performScrollToNode(hasText(keepScreenOnTitle))
         composeRule.onNodeWithText(keepScreenOnTitle).assertIsDisplayed()
+
+        list.performScrollToNode(hasText(showSystemStatusBarTitle))
+        composeRule.onNodeWithText(showSystemStatusBarTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(showSystemStatusBarTitle).performSemanticsAction(SemanticsActions.OnClick)
+        assertTrue(settings.showSystemStatusBar)
+        assertTrue(actions.contains(ControlsAction.ToggleShowSystemStatusBar(true)))
     }
 }

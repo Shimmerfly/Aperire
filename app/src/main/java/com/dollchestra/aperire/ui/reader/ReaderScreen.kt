@@ -445,6 +445,7 @@ fun ReaderScreen(
             isParentTransitioning = isParentTransitioning,
             isTransitionTargetVisible = isTransitionTargetVisible,
             isSystemBarsVisible = chromeMode.showsSystemBars,
+            showSystemStatusBar = settings.showSystemStatusBar && chromeMode !is ReaderChromeMode.Modal.Gallery,
             isDarkReadingTheme = readingColors.isDark,
             isCoverChapter = isCoverChapter,
             appDarkTheme = appDarkTheme
@@ -1108,6 +1109,7 @@ private fun ReaderSystemBarsSyncEffect(
     isParentTransitioning: Boolean,
     isTransitionTargetVisible: Boolean,
     isSystemBarsVisible: Boolean,
+    showSystemStatusBar: Boolean,
     isDarkReadingTheme: Boolean,
     isCoverChapter: Boolean,
     appDarkTheme: Boolean?
@@ -1137,6 +1139,7 @@ private fun ReaderSystemBarsSyncEffect(
         isParentTransitioning,
         isTransitionTargetVisible,
         isSystemBarsVisible,
+        showSystemStatusBar,
         isDarkReadingTheme,
         isCoverChapter,
         windowSyncState
@@ -1145,6 +1148,7 @@ private fun ReaderSystemBarsSyncEffect(
             isParentTransitioning = isParentTransitioning,
             isTransitionTargetVisible = isTransitionTargetVisible,
             isSystemBarsVisible = isSystemBarsVisible,
+            showSystemStatusBar = showSystemStatusBar,
             isDarkReadingTheme = isDarkReadingTheme,
             isCoverChapter = isCoverChapter,
         )
@@ -2473,7 +2477,8 @@ internal sealed interface ReaderSystemBarPolicy {
     data object Restored : ReaderSystemBarPolicy
 
     data class ImmersiveSynced(
-        val barsVisible: Boolean,
+        val statusBarVisible: Boolean,
+        val navigationBarVisible: Boolean,
         val lightSystemIcons: Boolean,
     ) : ReaderSystemBarPolicy
 }
@@ -2482,6 +2487,7 @@ internal data class ReaderSystemBarsState(
     val isParentTransitioning: Boolean = false,
     val isTransitionTargetVisible: Boolean = true,
     val isSystemBarsVisible: Boolean = false,
+    val showSystemStatusBar: Boolean = false,
     val isDarkReadingTheme: Boolean = false,
     val isCoverChapter: Boolean = false,
     val isResumed: Boolean = true,
@@ -2756,7 +2762,8 @@ internal fun resolveReaderSystemBarPolicy(
         return ReaderSystemBarPolicy.Restored
     }
     return ReaderSystemBarPolicy.ImmersiveSynced(
-        barsVisible = state.isSystemBarsVisible,
+        statusBarVisible = state.isSystemBarsVisible || state.showSystemStatusBar,
+        navigationBarVisible = state.isSystemBarsVisible,
         lightSystemIcons = state.isCoverChapter || state.isDarkReadingTheme,
     )
 }
@@ -2783,10 +2790,25 @@ private fun applySystemBarPolicy(
         }
         is ReaderSystemBarPolicy.ImmersiveSynced -> {
             insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            if (policy.barsVisible) {
-                insetsController.show(WindowInsetsCompat.Type.systemBars())
-            } else {
-                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            when {
+                policy.statusBarVisible && policy.navigationBarVisible -> {
+                    insetsController.show(WindowInsetsCompat.Type.systemBars())
+                }
+                !policy.statusBarVisible && !policy.navigationBarVisible -> {
+                    insetsController.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                else -> {
+                    if (policy.statusBarVisible) {
+                        insetsController.show(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        insetsController.hide(WindowInsetsCompat.Type.statusBars())
+                    }
+                    if (policy.navigationBarVisible) {
+                        insetsController.show(WindowInsetsCompat.Type.navigationBars())
+                    } else {
+                        insetsController.hide(WindowInsetsCompat.Type.navigationBars())
+                    }
+                }
             }
             val appearanceLightBars = !policy.lightSystemIcons
             insetsController.isAppearanceLightStatusBars = appearanceLightBars

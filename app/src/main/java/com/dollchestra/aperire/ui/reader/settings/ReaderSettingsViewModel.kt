@@ -117,6 +117,7 @@ sealed interface ControlsAction {
     data class ToggleBoundaryHapticFeedback(val enabled: Boolean) : ControlsAction
     data class TogglePullToSwitchBook(val enabled: Boolean) : ControlsAction
     data class ToggleKeepScreenOn(val enabled: Boolean) : ControlsAction
+    data class ToggleShowSystemStatusBar(val enabled: Boolean) : ControlsAction
     data object CommitControlsChanges : ControlsAction
 }
 
@@ -613,6 +614,10 @@ class ReaderSettingsViewModel internal constructor(
             is ControlsAction.ToggleKeepScreenOn -> updateAndPersist(
                 transform = { copy(keepScreenOn = action.enabled) },
                 persist = { updateKeepScreenOn(action.enabled) }
+            )
+            is ControlsAction.ToggleShowSystemStatusBar -> updateAndPersist(
+                transform = { copy(showSystemStatusBar = action.enabled) },
+                persist = { updateShowSystemStatusBar(action.enabled) }
             )
             ControlsAction.CommitControlsChanges -> commitPendingControls()
         }

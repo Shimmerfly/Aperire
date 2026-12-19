@@ -367,8 +367,11 @@
     <string name="reader_settings_volume_turn_desc">端末の音量キーでページをめくります</string>
     <string name="reader_settings_reverse_volume_keys">音量キーを反転</string>
     <string name="reader_settings_reverse_volume_keys_desc">音量「+」で次のページ、音量「-」で前のページに移動します</string>
+    <string name="reader_settings_section_display">表示</string>
     <string name="reader_settings_keep_screen_on">画面の常時点灯</string>
     <string name="reader_settings_keep_screen_on_desc">読書中に画面が自動消灯するのを防ぎます</string>
+    <string name="reader_settings_show_system_status_bar">システムステータスバーを表示</string>
+    <string name="reader_settings_show_system_status_bar_desc">読書中も上部のシステムステータスバーを表示し続けます</string>
     <string name="reader_settings_haptic">ページめくり振動</string>
     <string name="reader_settings_haptic_desc">ページめくり時に軽く振動します</string>
     <string name="reader_settings_boundary_haptic">章切替振動</string>

@@ -584,8 +584,14 @@ internal fun ControlsSettingsContent(
                         )
                     }
                 }
+            }
 
-                segmentedGroup(key = "display") {
+            // --- 显示 ---
+            section(
+                keyPrefix = "display",
+                titleRes = R.string.reader_settings_section_display
+            ) {
+                segmentedGroup(key = "items") {
                     item(key = "keepScreenOn") {
                         val keepScreenOn = rememberSetting(settingsProvider) { it.keepScreenOn }
                         SegmentedSwitchItem(
@@ -593,6 +599,16 @@ internal fun ControlsSettingsContent(
                             subtitle = stringResource(R.string.reader_settings_keep_screen_on_desc),
                             checked = keepScreenOn,
                             onCheckedChange = { onAction(ControlsAction.ToggleKeepScreenOn(it)) }
+                        )
+                    }
+
+                    item(key = "showSystemStatusBar") {
+                        val showSystemStatusBar = rememberSetting(settingsProvider) { it.showSystemStatusBar }
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.reader_settings_show_system_status_bar),
+                            subtitle = stringResource(R.string.reader_settings_show_system_status_bar_desc),
+                            checked = showSystemStatusBar,
+                            onCheckedChange = { onAction(ControlsAction.ToggleShowSystemStatusBar(it)) }
                         )
                     }
                 }

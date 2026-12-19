@@ -13,14 +13,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -442,6 +449,7 @@ internal fun ReaderStatusBarContent(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReaderStatusBarFrame(
     visible: Boolean,
@@ -462,11 +470,18 @@ private fun ReaderStatusBarFrame(
         animationSpec = tween(durationMillis = 150),
         label = "reader_status_bar_alpha"
     )
+    val frameInsets = if (settings.showSystemStatusBar) {
+        WindowInsets.displayCutout.union(
+            WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)
+        )
+    } else {
+        WindowInsets.displayCutout
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .displayCutoutPadding()
+            .windowInsetsPadding(frameInsets)
     ) {
         val margins = settings.resolveEffectivePageMargins(
             isVertical = isVerticalWriting,

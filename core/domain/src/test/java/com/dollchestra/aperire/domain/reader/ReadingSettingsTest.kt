@@ -51,6 +51,7 @@ class ReadingSettingsTest {
         assertFalse(settings.hapticFeedback)
         assertTrue(settings.boundaryHapticFeedback)
         assertTrue(settings.keepScreenOn)
+        assertFalse(settings.showSystemStatusBar)
 
         // Typography defaults
         assertFalse(settings.overrideBookFont)
@@ -358,7 +359,8 @@ class ReadingSettingsTest {
             reverseVolumeKeys = true,
             hapticFeedback = true,
             boundaryHapticFeedback = false,
-            keepScreenOn = false
+            keepScreenOn = false,
+            showSystemStatusBar = true
         )
 
         assertTrue(updated.tapSidesToTurn)
@@ -379,6 +381,7 @@ class ReadingSettingsTest {
         assertTrue(updated.hapticFeedback)
         assertFalse(updated.boundaryHapticFeedback)
         assertFalse(updated.keepScreenOn)
+        assertTrue(updated.showSystemStatusBar)
     }
 
     @Test

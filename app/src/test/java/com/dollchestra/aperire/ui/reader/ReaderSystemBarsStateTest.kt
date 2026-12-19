@@ -35,25 +35,41 @@ class ReaderSystemBarsStateTest {
             isSystemBarsVisible = false,
         )
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = false, lightSystemIcons = true),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = false,
+                navigationBarVisible = false,
+                lightSystemIcons = true,
+            ),
             lightThemeCover.policy,
         )
 
         val darkThemeCover = lightThemeCover.copy(isDarkReadingTheme = true)
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = false, lightSystemIcons = true),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = false,
+                navigationBarVisible = false,
+                lightSystemIcons = true,
+            ),
             darkThemeCover.policy,
         )
 
         val lightThemeCoverWithControls = lightThemeCover.copy(isSystemBarsVisible = true)
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = true),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = true,
+                lightSystemIcons = true,
+            ),
             lightThemeCoverWithControls.policy,
         )
 
         val darkThemeCoverWithControls = darkThemeCover.copy(isSystemBarsVisible = true)
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = true),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = true,
+                lightSystemIcons = true,
+            ),
             darkThemeCoverWithControls.policy,
         )
     }
@@ -66,25 +82,41 @@ class ReaderSystemBarsStateTest {
             isSystemBarsVisible = false,
         )
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = false, lightSystemIcons = false),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = false,
+                navigationBarVisible = false,
+                lightSystemIcons = false,
+            ),
             lightContent.policy,
         )
 
         val lightContentWithControls = lightContent.copy(isSystemBarsVisible = true)
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = false),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = true,
+                lightSystemIcons = false,
+            ),
             lightContentWithControls.policy,
         )
 
         val darkContent = lightContent.copy(isDarkReadingTheme = true)
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = false, lightSystemIcons = true),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = false,
+                navigationBarVisible = false,
+                lightSystemIcons = true,
+            ),
             darkContent.policy,
         )
 
         val darkContentWithControls = darkContent.copy(isSystemBarsVisible = true)
         assertEquals(
-            ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = true),
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = true,
+                lightSystemIcons = true,
+            ),
             darkContentWithControls.policy,
         )
     }
@@ -98,7 +130,8 @@ class ReaderSystemBarsStateTest {
         )
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
-                barsVisible = false,
+                statusBarVisible = false,
+                navigationBarVisible = false,
                 lightSystemIcons = false,
             ),
             immersive.policy,
@@ -107,7 +140,8 @@ class ReaderSystemBarsStateTest {
         val controlsShown = immersive.copy(isSystemBarsVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
-                barsVisible = true,
+                statusBarVisible = true,
+                navigationBarVisible = true,
                 lightSystemIcons = false,
             ),
             controlsShown.policy,
@@ -161,7 +195,8 @@ class ReaderSystemBarsStateTest {
         val visibleState = preEnterState.copy(isTransitionTargetVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
-                barsVisible = false,
+                statusBarVisible = false,
+                navigationBarVisible = false,
                 lightSystemIcons = false,
             ),
             visibleState.policy,
@@ -227,7 +262,8 @@ class ReaderSystemBarsStateTest {
             .onWindowFocusChanged(true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
-                barsVisible = false,
+                statusBarVisible = false,
+                navigationBarVisible = false,
                 lightSystemIcons = true,
             ),
             state.policy,
@@ -239,7 +275,8 @@ class ReaderSystemBarsStateTest {
         assertFalse(state.hasWindowFocus)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
-                barsVisible = false,
+                statusBarVisible = false,
+                navigationBarVisible = false,
                 lightSystemIcons = true,
             ),
             state.policy,
@@ -262,11 +299,55 @@ class ReaderSystemBarsStateTest {
             .onLifecycleResumed()
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
-                barsVisible = false,
+                statusBarVisible = false,
+                navigationBarVisible = false,
                 lightSystemIcons = false,
             ),
             state.policy,
         )
         assertEquals(4L, state.effectiveSyncGeneration)
+    }
+
+    @Test
+    fun persistentStatusBarKeepsStatusBarVisibleWhileHidingNavigationBar() {
+        val lightReading = ReaderSystemBarsState(
+            isSystemBarsVisible = false,
+            showSystemStatusBar = true,
+            isDarkReadingTheme = false,
+            isCoverChapter = false,
+        )
+        assertEquals(
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = false,
+                lightSystemIcons = false,
+            ),
+            lightReading.policy,
+        )
+
+        val darkReading = lightReading.copy(isDarkReadingTheme = true)
+        assertEquals(
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = false,
+                lightSystemIcons = true,
+            ),
+            darkReading.policy,
+        )
+
+        val controlsShown = darkReading.copy(isSystemBarsVisible = true)
+        assertEquals(
+            ReaderSystemBarPolicy.ImmersiveSynced(
+                statusBarVisible = true,
+                navigationBarVisible = true,
+                lightSystemIcons = true,
+            ),
+            controlsShown.policy,
+        )
+
+        assertEquals(
+            ReaderSystemBarPolicy.Restored,
+            darkReading.copy(isParentTransitioning = true).policy,
+        )
     }
 }
