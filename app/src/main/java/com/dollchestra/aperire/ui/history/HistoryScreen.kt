@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -267,9 +266,8 @@ fun HistoryContent(
         Box(modifier = Modifier.fillMaxSize()) {
             BotanicalAtmosphereBackdrop(
                 ambientSeconds = { ambientSecondsState.value },
-                parallaxOffsetPx = { Offset(0f, scrollParallaxState.floatValue) },
+                scrollOffsetPx = { scrollParallaxState.floatValue },
                 timeOfDay = latestTimeOfDay,
-                enableHorizontalParallax = false,
             )
 
             LazyColumn(
@@ -334,9 +332,8 @@ fun HistoryContent(
             if (timeline.isNotEmpty()) {
                 BotanicalAtmosphereForeground(
                     ambientSeconds = { ambientSecondsState.value },
-                    parallaxOffsetPx = { Offset(0f, scrollParallaxState.floatValue) },
+                    scrollOffsetPx = { scrollParallaxState.floatValue },
                     timeOfDay = latestTimeOfDay,
-                    enableHorizontalParallax = false,
                 )
             }
         }

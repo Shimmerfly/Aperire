@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -112,7 +113,13 @@ import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
+import com.dollchestra.aperire.ui.designsystem.kit.CanopyAtmosphereState
+import com.dollchestra.aperire.ui.designsystem.kit.CelestialLightState
+import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
+import com.dollchestra.aperire.ui.designsystem.kit.appendGinkgoLeaf
+import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
+import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
+import com.dollchestra.aperire.ui.designsystem.kit.rememberCanopyAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -226,7 +233,8 @@ fun BookshelfRoamCanvas(
     canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
     topInsetPx: Float = 0f,
     bottomInsetPx: Float = 0f,
-    timeOfDay: ReadingTimeOfDay = rememberCurrentRoamTimeOfDay(),
+    timeOfDay: ReadingTimeOfDay? = null,
+    hourOfDay: Float? = null,
     precomputedSpatialField: RoamSpatialField? = null,
     emptyStateContent: (@Composable () -> Unit)? = null,
 ) {
@@ -348,7 +356,12 @@ fun BookshelfRoamCanvas(
         }
     }
 
-    val accentPair = rememberTimeOfDayPair(timeOfDay)
+    val celestial = rememberLiveRoamCelestialLight(
+        overrideTimeOfDay = timeOfDay,
+        overrideHourOfDay = hourOfDay,
+    )
+    val accentPair = rememberTimeOfDayPair(celestial.timeOfDay)
+    val canopyState = rememberCanopyAtmosphereState()
     val ambientSecondsState = rememberThrottledAmbientClock(enabled = isActive)
     val activeCoverTransition = LocalActiveCoverTransition.current
 
@@ -386,11 +399,12 @@ fun BookshelfRoamCanvas(
             .onGloballyPositioned { canvasCoordsRef.coordinates = it },
     ) {
         BookshelfRoamBackdrop(
+            state = canopyState,
+            celestial = celestial,
             ambientSeconds = ambientSecondsProvider,
             cameraWorldOffsetProvider = cameraOffsetProvider,
             cameraZoomProvider = cameraZoomProvider,
             worldUnitPx = worldUnitPx,
-            timeOfDay = timeOfDay,
         )
 
         if (books.isEmpty()) {
@@ -409,10 +423,12 @@ fun BookshelfRoamCanvas(
                 spriteFadePulseProvider = spriteFadePulseProvider,
                 activeCoverTransition = activeCoverTransition,
                 surfaceContainerHigh = colorScheme.surfaceContainerHigh,
+                surfaceBright = colorScheme.surfaceBright,
                 modifier = Modifier
                     .fillMaxSize()
                     .roamCanvasGesture(
                         roamState = roamState,
+                        canopyState = canopyState,
                         scope = coroutineScope,
                         spatialFieldProvider = { currentSpatialField },
                         renderCache = renderCache,
@@ -437,11 +453,12 @@ fun BookshelfRoamCanvas(
             )
 
             BookshelfRoamForeground(
+                state = canopyState,
+                celestial = celestial,
                 ambientSeconds = ambientSecondsProvider,
                 cameraWorldOffsetProvider = cameraOffsetProvider,
                 cameraZoomProvider = cameraZoomProvider,
                 worldUnitPx = worldUnitPx,
-                timeOfDay = timeOfDay,
             )
         }
 
@@ -454,6 +471,7 @@ fun BookshelfRoamCanvas(
             spotlight = roamState.spotlight,
             readingProgressMap = readingProgressMap,
             accentPair = accentPair,
+            celestial = celestial,
             onOpenBook = { book ->
                 val resumeChapter = readingProgressMap[book.id]?.resumeChapterIndex ?: 0
                 val openAsCover = book.isOpeningAsCover(resumeChapter)
@@ -551,6 +569,9 @@ private class RoamCanvasPaints(
     val borderPaint: Paint,
     val haloRadiusPx: Float,
     val haloPaint: Paint,
+    val spotlightMoteGlowPaint: Paint,
+    val spotlightMoteCorePaint: Paint,
+    val spotlightMoteRadiusPx: Float,
     val bitmapPaint: Paint,
     val shadowPaint: Paint,
 )
@@ -570,6 +591,7 @@ private fun RoamBookWallSurface(
     spriteFadePulseProvider: () -> Int,
     activeCoverTransition: com.dollchestra.aperire.ui.navigation.ActiveCoverTransition?,
     surfaceContainerHigh: Color,
+    surfaceBright: Color,
     modifier: Modifier = Modifier,
 ) {
     Spacer(
@@ -581,6 +603,7 @@ private fun RoamBookWallSurface(
                 skeuomorphicCover = skeuomorphicCover,
                 accentPair = accentPair,
                 surfaceContainerHigh = surfaceContainerHigh,
+                surfaceBright = surfaceBright,
             )
             onDrawBehind {
                 drawRoamBookWallFrame(
@@ -608,6 +631,7 @@ private fun buildRoamCanvasPaints(
     skeuomorphicCover: Boolean,
     accentPair: ExpressiveAccentPair,
     surfaceContainerHigh: Color,
+    surfaceBright: Color,
 ): RoamCanvasPaints = with(density) {
     val fadeInsetPx = TOP_BAR_FADE_INSET_DP.dp.toPx()
     val fadeBleedPx = TOP_BAR_FADE_BLEED_DP.dp.toPx()
@@ -673,6 +697,15 @@ private fun buildRoamCanvasPaints(
                 Shader.TileMode.CLAMP,
             )
         },
+        spotlightMoteGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = lerpColor(accentPair.container, surfaceBright, 0.45f).copy(alpha = 0.46f).toArgb()
+        },
+        spotlightMoteCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = lerpColor(accentPair.onContainer, surfaceBright, 0.55f).copy(alpha = 0.88f).toArgb()
+        },
+        spotlightMoteRadiusPx = 2.6.dp.toPx(),
         bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG),
         shadowPaint = Paint(Paint.FILTER_BITMAP_FLAG),
     )
@@ -1141,6 +1174,15 @@ private fun drawSingleBookSlot(
     if (item.spotlightBoost > 0.01f && !hideFace) {
         paints.haloPaint.alpha = (item.spotlightBoost * 255f).roundToInt().coerceIn(0, 255)
         native.drawCircle(0f, 0f, paints.haloRadiusPx, paints.haloPaint)
+        drawSpotlightOrbitingMotes(
+            native = native,
+            halfW = halfW,
+            halfH = halfH,
+            boost = item.spotlightBoost,
+            nowNanos = nowNanos,
+            isInspectionMode = isInspectionMode,
+            paints = paints,
+        )
     }
 
     if (shadows != null && baseAlpha > 0.005f) {
@@ -1155,6 +1197,38 @@ private fun drawSingleBookSlot(
 
     native.restore()
     return coverReady
+}
+
+private fun drawSpotlightOrbitingMotes(
+    native: android.graphics.Canvas,
+    halfW: Float,
+    halfH: Float,
+    boost: Float,
+    nowNanos: Long,
+    isInspectionMode: Boolean,
+    paints: RoamCanvasPaints,
+) {
+    val timeSec = if (isInspectionMode) 1.2f else ((nowNanos / 1_000_000_000.0) % 600.0).toFloat()
+    val orbitRx = halfW * (1.16f + 0.16f * boost)
+    val orbitRy = halfH * (1.12f + 0.14f * boost)
+    val baseRadius = paints.spotlightMoteRadiusPx * (0.72f + 0.28f * boost)
+
+    for (i in 0 until 5) {
+        val phase = i * 1.256637f
+        val angle = phase + timeSec * (0.28f + (i % 2) * 0.08f)
+        val radialBreath = 0.92f + 0.12f * sin(timeSec * 1.1f + phase * 1.7f)
+        val mx = cos(angle) * orbitRx * radialBreath
+        val my = sin(angle) * orbitRy * radialBreath
+        val twinkle = (0.48f + 0.52f * sin(timeSec * 1.9f + phase * 2.3f)) * boost
+        val glowAlpha = (twinkle * 0.44f * 255f).roundToInt().coerceIn(0, 255)
+        val coreAlpha = (twinkle * 0.88f * 255f).roundToInt().coerceIn(0, 255)
+        val r = baseRadius * (0.75f + (i % 3) * 0.18f)
+
+        paints.spotlightMoteGlowPaint.alpha = glowAlpha
+        native.drawCircle(mx, my, r * 2.4f, paints.spotlightMoteGlowPaint)
+        paints.spotlightMoteCorePaint.alpha = coreAlpha
+        native.drawCircle(mx, my, r * 0.65f, paints.spotlightMoteCorePaint)
+    }
 }
 
 @Suppress("LongParameterList")
@@ -1507,6 +1581,7 @@ private class RoamGestureTracker(
 @Suppress("LongParameterList")
 private fun Modifier.roamCanvasGesture(
     roamState: BookshelfRoamState,
+    canopyState: CanopyAtmosphereState,
     scope: CoroutineScope,
     spatialFieldProvider: () -> RoamSpatialField,
     renderCache: RoamDrawEngineCache,
@@ -1577,6 +1652,15 @@ private fun Modifier.roamCanvasGesture(
                 if (tracker.longPressFired) {
                     event.changes.forEach { it.consume() }
                 } else {
+                    if (pressedChanges.size >= 2) {
+                        val centroid = event.calculateCentroid(useCurrent = true)
+                        if (centroid != Offset.Unspecified) {
+                            canopyState.onTouchWake(centroid, event.calculatePan())
+                        }
+                    } else {
+                        val lead = pressedChanges[0]
+                        canopyState.onTouchWake(lead.position, lead.positionChange())
+                    }
                     dispatchRoamActivePointers(
                         event = event,
                         pressedChanges = pressedChanges,
@@ -1592,6 +1676,7 @@ private fun Modifier.roamCanvasGesture(
                 }
             }
         } finally {
+            canopyState.endTouchWake()
             tracker.cancelLongPress(roamState)
         }
     }
@@ -1884,6 +1969,7 @@ private fun RoamSpotlightTagOverlay(
     spotlight: RoamSpotlight?,
     readingProgressMap: Map<Long, ReadingProgress>,
     accentPair: ExpressiveAccentPair,
+    celestial: CelestialLightState,
     onOpenBook: (Book) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1924,7 +2010,11 @@ private fun RoamSpotlightTagOverlay(
             tonalElevation = 2.dp,
             border = BorderStroke(
                 width = 0.75.dp,
-                color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.30f else 0.20f),
+                color = lerpColor(
+                    colorScheme.outlineVariant,
+                    accentPair.onContainer,
+                    0.26f,
+                ).copy(alpha = if (isDark) 0.34f else 0.24f),
             ),
             modifier = Modifier
                 .widthIn(max = 328.dp)
@@ -1935,35 +2025,93 @@ private fun RoamSpotlightTagOverlay(
         ) {
             Box(
                 modifier = Modifier.drawWithCache {
-                    val glowOrigin = Offset(size.width * 0.14f, size.height * 0.26f)
-                    val glowRadius = size.maxDimension * 0.62f
+                    val lightX = lerp(size.width * 0.14f, size.width * 0.86f, celestial.sourceAnchorX)
+                    val glowOrigin = Offset(lightX, size.height * 0.18f)
+                    val glowRadius = size.maxDimension * 0.68f
                     val glowBrush = Brush.radialGradient(
                         colors = listOf(
-                            accentPair.container.copy(alpha = if (isDark) 0.36f else 0.48f),
+                            accentPair.container.copy(alpha = if (isDark) 0.34f else 0.44f),
                             Color.Transparent,
                         ),
                         center = glowOrigin,
                         radius = glowRadius,
                     )
-                    val blossomCenter = Offset(28.dp.toPx(), size.height * 0.50f)
-                    val blossomPath = Path().apply {
-                        buildBlossomPath(
-                            path = this,
-                            center = blossomCenter,
-                            outerRadius = 22.dp.toPx(),
-                            petalCount = 5,
-                            innerRadiusRatio = 0.24f,
-                            rotationRad = (-PI / 2.0).toFloat(),
-                        )
+                    val emblemCenter = Offset(28.dp.toPx(), size.height * 0.50f)
+                    val emblemSize = 21.dp.toPx()
+                    val emblemFillPath = Path()
+                    val emblemOutlinePath = Path()
+                    val emblemVeinPath = Path()
+                    val emblemDots = mutableListOf<Pair<Offset, Float>>()
+                    when (celestial.timeOfDay) {
+                        ReadingTimeOfDay.Dawn -> {
+                            appendGinkgoLeaf(
+                                origin = Offset(emblemCenter.x - emblemSize * 0.44f, emblemCenter.y + emblemSize * 0.38f),
+                                sizePx = emblemSize * 1.18f,
+                                angleDeg = -34f,
+                                washPath = emblemFillPath,
+                                outlinePath = emblemOutlinePath,
+                                veinPath = emblemVeinPath,
+                            )
+                        }
+                        ReadingTimeOfDay.Day -> {
+                            val base = Offset(emblemCenter.x - emblemSize * 0.46f, emblemCenter.y + emblemSize * 0.28f)
+                            appendBambooLeaf(
+                                origin = base,
+                                lengthPx = emblemSize * 1.24f,
+                                widthPx = emblemSize * 0.22f,
+                                angleDeg = -40f,
+                                curveSign = 1f,
+                                washPath = emblemFillPath,
+                                outlinePath = emblemOutlinePath,
+                                veinPath = emblemVeinPath,
+                            )
+                            appendBambooLeaf(
+                                origin = Offset(base.x + emblemSize * 0.12f, base.y + emblemSize * 0.06f),
+                                lengthPx = emblemSize * 0.96f,
+                                widthPx = emblemSize * 0.19f,
+                                angleDeg = -10f,
+                                curveSign = -1f,
+                                washPath = emblemFillPath,
+                                outlinePath = emblemOutlinePath,
+                                veinPath = emblemVeinPath,
+                            )
+                        }
+                        ReadingTimeOfDay.Dusk -> {
+                            appendMapleLeaf(
+                                origin = Offset(emblemCenter.x - emblemSize * 0.10f, emblemCenter.y + emblemSize * 0.14f),
+                                radiusPx = emblemSize * 0.92f,
+                                angleDeg = -64f,
+                                washPath = emblemFillPath,
+                                outlinePath = emblemOutlinePath,
+                                veinPath = emblemVeinPath,
+                            )
+                        }
+                        ReadingTimeOfDay.Night -> {
+                            appendKikyoBlossom(
+                                center = emblemCenter,
+                                radiusPx = emblemSize * 0.94f,
+                                rotationDeg = -18f,
+                                washPath = emblemFillPath,
+                                outlinePath = emblemOutlinePath,
+                                veinPath = emblemVeinPath,
+                                accentDots = emblemDots,
+                            )
+                        }
                     }
-                    val blossomFill = accentPair.container.copy(alpha = if (isDark) 0.52f else 0.68f)
-                    val blossomStrokeColor = accentPair.onContainer.copy(alpha = if (isDark) 0.28f else 0.20f)
-                    val blossomStroke = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round)
+                    val emblemFill = accentPair.container.copy(alpha = if (isDark) 0.54f else 0.72f)
+                    val emblemStrokeColor = accentPair.onContainer.copy(alpha = if (isDark) 0.30f else 0.22f)
+                    val emblemVeinColor = accentPair.onContainer.copy(alpha = if (isDark) 0.22f else 0.16f)
+                    val emblemStroke = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round)
+                    val emblemVeinStroke = Stroke(width = 0.55.dp.toPx(), cap = StrokeCap.Round)
 
                     onDrawBehind {
                         drawCircle(brush = glowBrush, radius = glowRadius, center = glowOrigin)
-                        drawPath(path = blossomPath, color = blossomFill)
-                        drawPath(path = blossomPath, color = blossomStrokeColor, style = blossomStroke)
+                        drawPath(path = emblemFillPath, color = emblemFill)
+                        drawPath(path = emblemOutlinePath, color = emblemStrokeColor, style = emblemStroke)
+                        drawPath(path = emblemVeinPath, color = emblemVeinColor, style = emblemVeinStroke)
+                        for ((dotCenter, dotR) in emblemDots) {
+                            drawCircle(color = emblemStrokeColor, radius = dotR, center = dotCenter)
+                        }
                     }
                 },
             ) {
@@ -2042,8 +2190,20 @@ private fun RoamSpotlightTagOverlay(
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 915)
 @Composable
+private fun BookshelfRoamCanvasDawnPreview() {
+    BookshelfRoamPreviewScene(timeOfDay = ReadingTimeOfDay.Dawn)
+}
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 915)
+@Composable
 private fun BookshelfRoamCanvasPreview() {
     BookshelfRoamPreviewScene(timeOfDay = ReadingTimeOfDay.Day)
+}
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 915)
+@Composable
+private fun BookshelfRoamCanvasDuskPreview() {
+    BookshelfRoamPreviewScene(timeOfDay = ReadingTimeOfDay.Dusk)
 }
 
 @Preview(
