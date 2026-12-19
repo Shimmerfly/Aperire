@@ -306,6 +306,8 @@
     <string name="bookshelf_settings_sort_last_read">最近閱讀</string>
     <string name="bookshelf_settings_sort_reading_progress">閱讀進度</string>
     <string name="bookshelf_settings_category_title">分類管理</string>
+    <string name="bookshelf_settings_show_category_bar">顯示分類列</string>
+    <string name="bookshelf_settings_show_category_bar_desc">關閉後僅隱藏分類列，可透過頂部標題切換分類</string>
     <string name="bookshelf_settings_show_count">顯示分類計數</string>
     <string name="bookshelf_settings_show_count_desc">在分類標籤旁顯示書籍數量</string>
     <string name="bookshelf_settings_unwrap_single_book_groups">展開單書分組</string>

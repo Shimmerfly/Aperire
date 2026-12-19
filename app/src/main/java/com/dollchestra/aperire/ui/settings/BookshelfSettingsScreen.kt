@@ -129,6 +129,7 @@ sealed interface BookshelfSettingsAction {
     data class SelectGridProgressStyle(val style: BookshelfGridProgressStyle) : BookshelfSettingsAction
     data class SelectListProgressStyle(val style: BookshelfListProgressStyle) : BookshelfSettingsAction
     data class ToggleShowImportOriginBadge(val enabled: Boolean) : BookshelfSettingsAction
+    data class ToggleShowCategoryBar(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleShowCategoryCount(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleUnwrapSingleBookGroups(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleRememberCategoryView(val enabled: Boolean) : BookshelfSettingsAction
@@ -192,6 +193,7 @@ private fun dispatchBookshelfOrganizationOrBehavior(
         is BookshelfSettingsAction.ToggleDirectReading -> viewModel.setDirectReading(action.enabled)
         is BookshelfSettingsAction.ToggleResumeReaderOnLaunch -> viewModel.setResumeReaderOnLaunch(action.enabled)
         is BookshelfSettingsAction.SelectStartupCategory -> viewModel.setStartupCategoryKey(action.categoryKey)
+        is BookshelfSettingsAction.ToggleShowCategoryBar -> viewModel.setShowCategoryBar(action.enabled)
         is BookshelfSettingsAction.ToggleShowCategoryCount -> viewModel.setShowCategoryCount(action.enabled)
         is BookshelfSettingsAction.ToggleUnwrapSingleBookGroups -> viewModel.setUnwrapSingleBookGroups(action.enabled)
         is BookshelfSettingsAction.ToggleRememberCategoryView -> viewModel.setRememberCategoryView(action.enabled)
@@ -507,6 +509,16 @@ fun BookshelfSettingsContent(
                     titleRes = R.string.bookshelf_settings_section_organization,
                 ) {
                     segmentedGroup {
+                        item(key = "showCategoryBar") {
+                            SegmentedSwitchItem(
+                                title = stringResource(R.string.bookshelf_settings_show_category_bar),
+                                subtitle = stringResource(R.string.bookshelf_settings_show_category_bar_desc),
+                                icon = AperireIcons.ViewCarousel,
+                                checked = settings.showCategoryBar,
+                                onCheckedChange = { onAction(BookshelfSettingsAction.ToggleShowCategoryBar(it)) },
+                            )
+                        }
+
                         item(key = "showCount") {
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_count),

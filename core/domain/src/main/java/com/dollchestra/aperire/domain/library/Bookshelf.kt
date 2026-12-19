@@ -920,6 +920,7 @@ data class BookshelfSettings(
     val gridColumns: Int = 0,
     val sortBy: BookshelfSortBy = BookshelfSortBy.DateAdded,
     val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Descending,
+    val showCategoryBar: Boolean = true,
     val showCategoryCount: Boolean = false,
     val unwrapSingleBookGroups: Boolean = false,
     val rememberCategoryView: Boolean = false,
@@ -981,6 +982,7 @@ data class BookshelfSettings(
             gridProgressStyle != DEFAULT.gridProgressStyle ||
             listProgressStyle != DEFAULT.listProgressStyle ||
             showImportOriginBadge != DEFAULT.showImportOriginBadge ||
+            showCategoryBar != DEFAULT.showCategoryBar ||
             showCategoryCount != DEFAULT.showCategoryCount ||
             unwrapSingleBookGroups != DEFAULT.unwrapSingleBookGroups ||
             rememberCategoryView != DEFAULT.rememberCategoryView ||
@@ -1000,6 +1002,7 @@ data class BookshelfSettings(
         gridProgressStyle = DEFAULT.gridProgressStyle,
         listProgressStyle = DEFAULT.listProgressStyle,
         showImportOriginBadge = DEFAULT.showImportOriginBadge,
+        showCategoryBar = DEFAULT.showCategoryBar,
         showCategoryCount = DEFAULT.showCategoryCount,
         unwrapSingleBookGroups = DEFAULT.unwrapSingleBookGroups,
         rememberCategoryView = DEFAULT.rememberCategoryView,

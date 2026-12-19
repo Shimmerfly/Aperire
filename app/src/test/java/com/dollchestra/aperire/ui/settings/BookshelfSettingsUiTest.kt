@@ -26,6 +26,7 @@ import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -127,6 +128,8 @@ class BookshelfSettingsUiTest {
                     customCategories = categories,
                     onAction = { action ->
                         settings = when (action) {
+                            is BookshelfSettingsAction.ToggleShowCategoryBar ->
+                                settings.copy(showCategoryBar = action.enabled)
                             is BookshelfSettingsAction.SelectStartupCategory ->
                                 settings.copy(startupCategoryKey = action.categoryKey)
                             BookshelfSettingsAction.ClearCategoryViewConfigs ->
@@ -142,11 +145,21 @@ class BookshelfSettingsUiTest {
 
         val resetCd = context.getString(R.string.bookshelf_settings_reset)
         val resetConfirm = context.getString(R.string.bookshelf_settings_reset_confirm)
+        val showCategoryBarTitle = context.getString(R.string.bookshelf_settings_show_category_bar)
         val clearViewsTitle = context.getString(R.string.bookshelf_settings_clear_category_views)
         val clearViewsConfirm = context.getString(R.string.bookshelf_settings_clear_category_views_confirm)
 
         composeRule.onNodeWithContentDescription(resetCd).assertIsNotEnabled()
         composeRule.onNodeWithText(clearViewsTitle).assertDoesNotExist()
+
+        val listNode = composeRule.onNode(hasScrollToNodeAction())
+        listNode.performScrollToNode(hasText(showCategoryBarTitle))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(showCategoryBarTitle).performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(settings.showCategoryBar)
+        composeRule.onNodeWithContentDescription(resetCd).assertIsEnabled()
 
         composeRule.runOnIdle {
             settings = settings.copy(
@@ -162,7 +175,6 @@ class BookshelfSettingsUiTest {
 
         composeRule.onNodeWithContentDescription(resetCd).assertIsEnabled()
 
-        val listNode = composeRule.onNode(hasScrollToNodeAction())
         listNode.performScrollToNode(hasText(clearViewsTitle))
         composeRule.waitForIdle()
         composeRule.onNodeWithText(clearViewsTitle).performClick()
@@ -180,6 +192,7 @@ class BookshelfSettingsUiTest {
 
         assertEquals(BookshelfSettings.DEFAULT.listDensity, settings.listDensity)
         assertEquals(BookshelfSettings.DEFAULT.listStyle, settings.listStyle)
+        assertTrue(settings.showCategoryBar)
         assertEquals(null, settings.startupCategoryKey)
         composeRule.onNodeWithContentDescription(resetCd).assertIsNotEnabled()
     }

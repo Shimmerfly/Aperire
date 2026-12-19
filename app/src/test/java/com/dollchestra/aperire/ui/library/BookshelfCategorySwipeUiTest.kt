@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.library
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.test.core.app.ApplicationProvider
+import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.library.BookshelfCategory
@@ -562,5 +565,113 @@ class BookshelfCategorySwipeUiTest {
         composeRule.waitForIdle()
 
         assertBookCardAlignedAtPageOrigin("测试系列", initialLeft, pageWidth)
+    }
+
+    @Test
+    fun hiddenCategoryBar_switchesCategoriesFromTitleMenuWithoutManageAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bookAll1 = testBook(1L, "全部分类之书一")
+        val bookAll2 = testBook(4L, "全部分类之书二")
+        val bookAll3 = testBook(5L, "全部分类之书三")
+        val bookLn = testBook(2L, "轻小说专属卷")
+        val bookLit = testBook(3L, "纯文学选集")
+        val categories = listOf(catAll, catLightNovel, catLiterature)
+        val booksByCategory = mapOf(
+            catAll.key to listOf(bookAll1, bookAll2, bookAll3),
+            catLightNovel.key to listOf(bookLn),
+            catLiterature.key to listOf(bookLit),
+        )
+        val hiddenBarSettings = BookshelfSettings(
+            showCategoryBar = false,
+            showCategoryCount = true,
+        )
+        var uiState by mutableStateOf(
+            buildUiState(
+                categories = categories,
+                selectedCategory = catAll,
+                booksByCategory = booksByCategory,
+                settings = hiddenBarSettings,
+            )
+        )
+
+        composeRule.setContent {
+            AperireTheme {
+                BookshelfContent(
+                    uiState = uiState,
+                    onAction = { action ->
+                        if (action is BookshelfAction.SelectCategory) {
+                            uiState = buildUiState(
+                                categories = categories,
+                                selectedCategory = action.category,
+                                booksByCategory = booksByCategory,
+                                settings = hiddenBarSettings,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val homeTitle = context.getString(R.string.bookshelf_title)
+        val allLabel = context.getString(R.string.bookshelf_category_all)
+        val manageCategoriesLabel = context.getString(R.string.bookshelf_settings_category_title)
+
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("3").assertIsDisplayed()
+        composeRule.onNodeWithText("轻小说").assertDoesNotExist()
+        composeRule.onNodeWithText("文学").assertDoesNotExist()
+
+        composeRule.onNodeWithText(homeTitle).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(allLabel).assertIsDisplayed()
+        composeRule.onNodeWithText("轻小说").assertIsDisplayed()
+        composeRule.onNodeWithText("文学").assertIsDisplayed()
+        composeRule.onNodeWithText(manageCategoriesLabel).assertDoesNotExist()
+
+        composeRule.onNodeWithText("轻小说").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(catLightNovel, uiState.selectedCategory)
+        composeRule.onNodeWithText("轻小说").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.onNodeWithText("轻小说专属卷").assertIsDisplayed()
+        composeRule.onNodeWithText("文学").assertDoesNotExist()
+    }
+
+    @Test
+    fun hiddenCategoryBar_singleCategoryShowsStaticCountPillWithoutDropdown() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bookA = testBook(1L, "藏书一")
+        val bookB = testBook(2L, "藏书二")
+        val categories = listOf(catAll)
+        val booksByCategory = mapOf(catAll.key to listOf(bookA, bookB))
+        val settings = BookshelfSettings(
+            showCategoryBar = false,
+            showCategoryCount = true,
+        )
+
+        composeRule.setContent {
+            AperireTheme {
+                BookshelfContent(
+                    uiState = buildUiState(
+                        categories = categories,
+                        selectedCategory = catAll,
+                        booksByCategory = booksByCategory,
+                        settings = settings,
+                    ),
+                    onAction = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val homeTitle = context.getString(R.string.bookshelf_title)
+        val allLabel = context.getString(R.string.bookshelf_category_all)
+
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        composeRule.onNodeWithText(allLabel).assertDoesNotExist()
     }
 }

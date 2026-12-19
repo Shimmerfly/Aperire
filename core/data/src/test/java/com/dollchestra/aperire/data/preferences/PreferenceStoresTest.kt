@@ -477,6 +477,7 @@ class PreferenceStoresTest {
         store.updateListStyle(BookshelfListStyle.Flat)
         store.updateGridProgressStyle(BookshelfGridProgressStyle.BottomBar)
         store.updateListProgressStyle(BookshelfListProgressStyle.Badge)
+        store.updateShowCategoryBar(false)
         store.updateStartupCategoryKey(deletedKey)
         store.updateCategoryViewConfig(deletedKey) { it.copy(viewMode = BookshelfViewMode.List) }
         store.updateCategoryViewConfig(keptKey) { it.copy(groupBy = BookshelfGroupBy.Author) }
@@ -489,6 +490,7 @@ class PreferenceStoresTest {
         assertEquals(BookshelfListStyle.Flat, current.listStyle)
         assertEquals(BookshelfGridProgressStyle.BottomBar, current.gridProgressStyle)
         assertEquals(BookshelfListProgressStyle.Badge, current.listProgressStyle)
+        assertFalse(current.showCategoryBar)
         assertEquals(deletedKey, current.startupCategoryKey)
         assertEquals(2, current.categoryViewConfigs.size)
         assertEquals(listOf(aliasRule), current.groupAliasRules)
@@ -509,6 +511,7 @@ class PreferenceStoresTest {
         assertFalse(afterReset.hasCustomPreferences())
         assertEquals(BookshelfViewMode.Grid, afterReset.viewMode)
         assertEquals(BookshelfListStyle.Card, afterReset.listStyle)
+        assertTrue(afterReset.showCategoryBar)
         assertEquals(listOf(aliasRule), afterReset.groupAliasRules)
         assertTrue("book-uuid-1" in afterReset.pinnedBookUuids)
         assertTrue(keptKey in afterReset.categoryViewConfigs)

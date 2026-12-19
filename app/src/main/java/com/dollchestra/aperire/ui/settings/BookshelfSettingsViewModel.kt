@@ -80,6 +80,9 @@ class BookshelfSettingsViewModel(application: Application) : AndroidViewModel(ap
     fun setGridColumns(columns: Int) =
         updateSetting("gridColumns") { settingsStore.updateGridColumns(columns) }
 
+    fun setShowCategoryBar(showBar: Boolean) =
+        updateSetting("showCategoryBar") { settingsStore.updateShowCategoryBar(showBar) }
+
     fun setShowCategoryCount(showCount: Boolean) =
         updateSetting("showCategoryCount") { settingsStore.updateShowCategoryCount(showCount) }
 

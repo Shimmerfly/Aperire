@@ -49,6 +49,7 @@ class BookshelfTest {
         assertEquals(0, defaultSettings.gridColumns)
         assertEquals(BookshelfSortBy.DateAdded, defaultSettings.sortBy)
         assertEquals(BookshelfSortOrder.Descending, defaultSettings.sortOrder)
+        assertTrue(defaultSettings.showCategoryBar)
         assertFalse(defaultSettings.showCategoryCount)
         assertFalse(defaultSettings.unwrapSingleBookGroups)
         assertFalse(defaultSettings.rememberCategoryView)
@@ -63,6 +64,7 @@ class BookshelfTest {
             listStyle = BookshelfListStyle.Flat,
             gridProgressStyle = BookshelfGridProgressStyle.BottomBar,
             listProgressStyle = BookshelfListProgressStyle.Badge,
+            showCategoryBar = false,
             unwrapSingleBookGroups = true,
             startupCategoryKey = BookshelfCategory.All.key,
             categoryViewConfigs = mapOf(
@@ -77,6 +79,7 @@ class BookshelfTest {
         assertEquals(BookshelfListStyle.Card, reset.listStyle)
         assertEquals(BookshelfGridProgressStyle.Ring, reset.gridProgressStyle)
         assertEquals(BookshelfListProgressStyle.LinearBar, reset.listProgressStyle)
+        assertTrue(reset.showCategoryBar)
         assertFalse(reset.unwrapSingleBookGroups)
         assertEquals(null, reset.startupCategoryKey)
         assertEquals(1, reset.categoryViewConfigs.size)

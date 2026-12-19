@@ -323,6 +323,8 @@
     <string name="bookshelf_settings_sort_last_read">Last read</string>
     <string name="bookshelf_settings_sort_reading_progress">Reading progress</string>
     <string name="bookshelf_settings_category_title">Category management</string>
+    <string name="bookshelf_settings_show_category_bar">Show category bar</string>
+    <string name="bookshelf_settings_show_category_bar_desc">Hide the bar and switch categories from the top title when off</string>
     <string name="bookshelf_settings_show_count">Show book count</string>
     <string name="bookshelf_settings_show_count_desc">Show book count on category labels</string>
     <string name="bookshelf_settings_unwrap_single_book_groups">Unwrap single-book groups</string>

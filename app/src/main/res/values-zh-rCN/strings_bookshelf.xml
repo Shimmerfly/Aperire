@@ -306,6 +306,8 @@
     <string name="bookshelf_settings_sort_last_read">最近阅读</string>
     <string name="bookshelf_settings_sort_reading_progress">阅读进度</string>
     <string name="bookshelf_settings_category_title">分类管理</string>
+    <string name="bookshelf_settings_show_category_bar">显示分类栏</string>
+    <string name="bookshelf_settings_show_category_bar_desc">关闭后仅隐藏分类栏，可通过顶部标题切换分类</string>
     <string name="bookshelf_settings_show_count">显示分类计数</string>
     <string name="bookshelf_settings_show_count_desc">在分类标签旁显示书籍数</string>
     <string name="bookshelf_settings_unwrap_single_book_groups">展开单书分组</string>

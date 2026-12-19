@@ -306,6 +306,8 @@
     <string name="bookshelf_settings_sort_last_read">最終読書日時</string>
     <string name="bookshelf_settings_sort_reading_progress">読書進捗</string>
     <string name="bookshelf_settings_category_title">カテゴリ管理</string>
+    <string name="bookshelf_settings_show_category_bar">カテゴリバーを表示</string>
+    <string name="bookshelf_settings_show_category_bar_desc">オフにするとバーを非表示にし、上部タイトルからカテゴリを切り替え</string>
     <string name="bookshelf_settings_show_count">書籍数を表示</string>
     <string name="bookshelf_settings_show_count_desc">カテゴリラベルに書籍数を表示します</string>
     <string name="bookshelf_settings_unwrap_single_book_groups">1冊グループを展開</string>

@@ -954,34 +954,40 @@ fun BookshelfContent(
 
     val roamState = rememberBookshelfRoamState()
     var isRoamCanvasDockHidden by remember { mutableStateOf(false) }
-    var isRoamCategoryMenuExpanded by remember { mutableStateOf(false) }
+    var isCategoryMenuExpanded by remember { mutableStateOf(false) }
     var isMoreMenuExpanded by remember { mutableStateOf(false) }
     val isRoamViewMode = settings.viewMode == BookshelfViewMode.Roam && currentActiveGroup == null
-    val showCategoryDock = !isRoamViewMode && (
+    val isCategoryBarSuppressed = isRoamViewMode || !settings.showCategoryBar
+    val showCategoryDock = !isCategoryBarSuppressed && (
         !isInitialDataLoaded ||
             uiState.totalBookCount > 0 ||
             isSearchFiltering ||
             selectedCategory != BookshelfCategory.All ||
             allCategories.size > 1
         )
+    val showTitleCategorySwitcher = isCategoryBarSuppressed && currentActiveGroup == null && allCategories.size > 1
     val isRoamDockHidden = isRoamViewMode &&
         !isInSelectionMode &&
         activeModal == BookshelfModal.None &&
-        !isRoamCategoryMenuExpanded &&
+        !isCategoryMenuExpanded &&
         !isMoreMenuExpanded &&
         isRoamCanvasDockHidden
     val currentOnImmersiveChromeChange by rememberUpdatedState(onImmersiveChromeChange)
     LaunchedEffect(isRoamViewMode) {
         if (!isRoamViewMode) {
-            isRoamCategoryMenuExpanded = false
             isRoamCanvasDockHidden = false
             roamState.restoreDockImmediately()
+        }
+    }
+    LaunchedEffect(showTitleCategorySwitcher) {
+        if (!showTitleCategorySwitcher) {
+            isCategoryMenuExpanded = false
         }
     }
     LaunchedEffect(activeModal) {
         if (activeModal != BookshelfModal.None) {
             isMoreMenuExpanded = false
-            isRoamCategoryMenuExpanded = false
+            isCategoryMenuExpanded = false
             isRoamCanvasDockHidden = false
             roamState.restoreDockImmediately()
         }
@@ -989,7 +995,7 @@ fun BookshelfContent(
     LaunchedEffect(selection.isInSelectionMode) {
         if (selection.isInSelectionMode) {
             isMoreMenuExpanded = false
-            isRoamCategoryMenuExpanded = false
+            isCategoryMenuExpanded = false
         }
     }
     LaunchedEffect(isRoamDockHidden) {
@@ -1010,25 +1016,23 @@ fun BookshelfContent(
                 cachedParentGroupName = cachedParentGroupNameRef.value,
                 drillDownGestureProgressProvider = activeDrillDownGestureProgressProvider,
                 selectionBackProgressProvider = selectionBackProgressProvider,
-                isRoamMode = isRoamViewMode,
+                isCategoryBarHidden = isCategoryBarSuppressed,
                 categories = allCategories,
                 selectedCategory = selectedCategory,
                 categoryCounts = if (settings.showCategoryCount) categoryBookCounts else emptyMap(),
-                isCategoryMenuExpanded = isRoamCategoryMenuExpanded,
+                isCategoryMenuExpanded = isCategoryMenuExpanded,
                 onCategoryMenuExpandedChange = { expanded ->
-                    isRoamCategoryMenuExpanded = expanded
+                    isCategoryMenuExpanded = expanded
                     if (expanded) {
                         focusManager.clearFocus()
-                        roamState.restoreDockImmediately()
+                        if (isRoamViewMode) {
+                            roamState.restoreDockImmediately()
+                        }
                     }
                 },
                 onSelectCategory = { clickedCategory ->
                     focusManager.clearFocus()
                     onAction(BookshelfAction.SelectCategory(clickedCategory))
-                },
-                onManageCategories = {
-                    focusManager.clearFocus()
-                    onNavigateToCategoryManagement()
                 },
             )
         },
@@ -1242,7 +1246,7 @@ fun BookshelfContent(
                             MaterialTheme.colorScheme.surfaceContainerLowest
                         }
                         val revealSheenMaxAlpha = if (isDarkSurface) 0.16f else 0.42f
-                        val skeletonContentTopDp = topBarBottomDp + CategoryDockMetrics.SlotHeight + BOOKSHELF_CONTENT_TOP_SPACING
+                        val skeletonContentTopDp = masterTopPadding
 
                         Box(modifier = Modifier.fillMaxSize()) {
                             // 真实书架原生绘制垫底（零离屏 FBO），上方仅由单层轻量不透明骨架帷幕对角剥离显影。
@@ -1571,6 +1575,7 @@ fun BookshelfContent(
                                     viewMode = settings.viewMode,
                                     gridColumns = columnCount,
                                     cardStyle = cardStyle,
+                                    showCategoryDock = showCategoryDock,
                                     topBarBottomDp = topBarBottomDp,
                                     contentTopDp = skeletonContentTopDp,
                                     horizontalPadding = horizontalPadding,

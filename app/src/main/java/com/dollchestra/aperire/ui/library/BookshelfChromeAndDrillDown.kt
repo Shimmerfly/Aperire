@@ -4,6 +4,8 @@ import android.os.SystemClock
 import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -21,9 +23,12 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,12 +85,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -102,7 +110,6 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.ThemeModeIconButton
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
@@ -138,6 +145,9 @@ private val SELECTION_DOCK_ACTION_HEIGHT = 44.dp
 private val SELECTION_DOCK_BACK_SLIDE = 18.dp
 private val OVERFLOW_MENU_WIDTH = 204.dp
 private const val OVERFLOW_MENU_DIVIDER_ALPHA = 0.25f
+private val TITLE_BADGE_HEIGHT = 20.dp
+private val TITLE_BADGE_CHEVRON_SIZE = 14.dp
+private val TITLE_BADGE_BOTTOM_OFFSET = 3.dp
 
 // region 1. Top Bar & Selection Dock
 
@@ -212,19 +222,18 @@ internal fun BookshelfTopBarTitle(
     cachedParentGroupName: String?,
     drillDownGestureProgressProvider: () -> Float,
     selectionBackProgressProvider: () -> Float,
-    isRoamMode: Boolean = false,
+    isCategoryBarHidden: Boolean = false,
     categories: List<BookshelfCategory> = emptyList(),
     selectedCategory: BookshelfCategory = BookshelfCategory.All,
     categoryCounts: Map<String, Int> = emptyMap(),
     isCategoryMenuExpanded: Boolean = false,
     onCategoryMenuExpandedChange: (Boolean) -> Unit = {},
     onSelectCategory: (BookshelfCategory) -> Unit = {},
-    onManageCategories: () -> Unit = {},
 ) {
     val targetState = when {
         isInSelectionMode -> "selection"
         activeGroup != null -> "group:${activeGroup.type.name}:${activeGroup.key}:${parentGroupName.orEmpty()}"
-        isRoamMode && categories.size > 1 -> "roam_category:${selectedCategory.key}"
+        isCategoryBarHidden && categories.size > 1 -> "category_switcher"
         else -> "home"
     }
     AnimatedContent(
@@ -289,75 +298,122 @@ internal fun BookshelfTopBarTitle(
                     }
                 }
             }
-            mode.startsWith("roam_category:") -> {
-                RoamCategoryTitleDropdown(
+            mode == "category_switcher" -> {
+                BookshelfCategoryTitleDropdown(
                     categories = categories,
                     selectedCategory = selectedCategory,
                     categoryCounts = categoryCounts,
                     expanded = isCategoryMenuExpanded,
                     onExpandedChange = onCategoryMenuExpandedChange,
                     onSelectCategory = onSelectCategory,
-                    onManageCategories = onManageCategories,
                 )
             }
             else -> {
-                Text(
-                    text = stringResource(R.string.bookshelf_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                val activeCount = if (isCategoryBarHidden) categoryCounts[selectedCategory.key] else null
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.bookshelf_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (activeCount != null) {
+                        BookshelfCategoryTitleBadge(
+                            count = activeCount,
+                            showChevron = false,
+                            isFilteredCategory = false,
+                            expanded = false,
+                            arrowRotation = 0f,
+                            modifier = Modifier.padding(bottom = TITLE_BADGE_BOTTOM_OFFSET),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RoamCategoryTitleDropdown(
+private fun BookshelfCategoryTitleDropdown(
     categories: List<BookshelfCategory>,
     selectedCategory: BookshelfCategory,
     categoryCounts: Map<String, Int>,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onSelectCategory: (BookshelfCategory) -> Unit,
-    onManageCategories: () -> Unit,
 ) {
     val haptics = AperireHaptics.current
     val titleText = when (selectedCategory) {
         BookshelfCategory.All -> stringResource(R.string.bookshelf_title)
         is BookshelfCategory.Custom -> selectedCategory.name
     }
+    val activeCount = categoryCounts[selectedCategory.key]
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "roam_category_arrow_rotation",
+        label = "bookshelf_category_arrow_rotation",
+    )
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    var badgePositionInRow by remember { mutableStateOf(Offset.Zero) }
+    var badgeSize by remember { mutableStateOf(IntSize.Zero) }
+    val badgeInteractionSource = rememberMappedBadgeInteractionSource(
+        source = rowInteractionSource,
+        badgePositionProvider = { badgePositionInRow },
+        badgeSizeProvider = { badgeSize },
     )
 
     Box {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Button) {
+                .clickable(
+                    interactionSource = rowInteractionSource,
+                    indication = null,
+                    role = Role.Button,
+                ) {
                     haptics.click()
                     onExpandedChange(!expanded)
                 }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(vertical = 2.dp),
         ) {
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(
-                imageVector = AperireIcons.ArrowDropDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            AnimatedContent(
+                targetState = titleText,
+                transitionSpec = {
+                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                        .togetherWith(
+                            fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                        )
+                },
+                label = "bookshelf_category_title_text",
+                modifier = Modifier.weight(1f, fill = false),
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BookshelfCategoryTitleBadge(
+                count = activeCount,
+                showChevron = true,
+                isFilteredCategory = selectedCategory is BookshelfCategory.Custom,
+                expanded = expanded,
+                arrowRotation = arrowRotation,
+                interactionSource = badgeInteractionSource,
                 modifier = Modifier
-                    .size(22.dp)
-                    .graphicsLayer { rotationZ = arrowRotation },
+                    .onPlaced { coordinates ->
+                        badgePositionInRow = coordinates.positionInParent()
+                        badgeSize = coordinates.size
+                    }
+                    .padding(bottom = TITLE_BADGE_BOTTOM_OFFSET),
             )
         }
 
@@ -367,22 +423,6 @@ private fun RoamCategoryTitleDropdown(
             direction = PopoverDirection.Below,
             alignment = PopoverAlignment.Start,
             width = 228.dp,
-            footer = {
-                AperireMenuAction(
-                    text = stringResource(R.string.bookshelf_settings_category_title),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Tune,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        onExpandedChange(false)
-                        onManageCategories()
-                    },
-                )
-            },
         ) {
             categories.forEach { category ->
                 val label = when (category) {
@@ -397,7 +437,7 @@ private fun RoamCategoryTitleDropdown(
                         {
                             Text(
                                 text = count.toString(),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -411,6 +451,161 @@ private fun RoamCategoryTitleDropdown(
                         }
                     },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberMappedBadgeInteractionSource(
+    source: MutableInteractionSource,
+    badgePositionProvider: () -> Offset,
+    badgeSizeProvider: () -> IntSize,
+): MutableInteractionSource {
+    val target = remember { MutableInteractionSource() }
+    val latestPositionProvider by rememberUpdatedState(badgePositionProvider)
+    val latestSizeProvider by rememberUpdatedState(badgeSizeProvider)
+
+    LaunchedEffect(source, target) {
+        val mappedPresses = HashMap<PressInteraction.Press, PressInteraction.Press>()
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    val badgePos = latestPositionProvider()
+                    val badgeSize = latestSizeProvider()
+                    val localPos = Offset(
+                        x = (interaction.pressPosition.x - badgePos.x)
+                            .coerceIn(0f, badgeSize.width.toFloat()),
+                        y = (interaction.pressPosition.y - badgePos.y)
+                            .coerceIn(0f, badgeSize.height.toFloat()),
+                    )
+                    val mapped = PressInteraction.Press(localPos)
+                    mappedPresses[interaction] = mapped
+                    target.emit(mapped)
+                }
+                is PressInteraction.Release -> {
+                    mappedPresses.remove(interaction.press)?.let {
+                        target.emit(PressInteraction.Release(it))
+                    }
+                }
+                is PressInteraction.Cancel -> {
+                    mappedPresses.remove(interaction.press)?.let {
+                        target.emit(PressInteraction.Cancel(it))
+                    }
+                }
+            }
+        }
+    }
+    return target
+}
+
+@Composable
+private fun BookshelfCategoryTitleBadge(
+    count: Int?,
+    showChevron: Boolean,
+    isFilteredCategory: Boolean,
+    expanded: Boolean,
+    arrowRotation: Float,
+    modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val targetContainerColor = when {
+        expanded -> colorScheme.primaryContainer
+        isFilteredCategory -> colorScheme.secondaryContainer
+        else -> colorScheme.surfaceContainerHighest
+    }
+    val targetContentColor = when {
+        expanded -> colorScheme.onPrimaryContainer
+        isFilteredCategory -> colorScheme.onSecondaryContainer
+        else -> colorScheme.onSurfaceVariant
+    }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "bookshelf_title_badge_container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = targetContentColor,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "bookshelf_title_badge_content",
+    )
+    val countTextStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val rippleIndication = LocalIndication.current
+
+    Surface(
+        shape = PillShape,
+        color = containerColor,
+        modifier = modifier.animateContentSize(
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        ),
+    ) {
+        val badgeIndicationModifier = if (interactionSource != null) {
+            Modifier.indication(
+                interactionSource = interactionSource,
+                indication = rippleIndication,
+            )
+        } else {
+            Modifier
+        }
+        when {
+            count != null && showChevron -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = badgeIndicationModifier
+                        .height(TITLE_BADGE_HEIGHT)
+                        .padding(start = 7.dp, end = 3.dp),
+                ) {
+                    Text(
+                        text = count.toString(),
+                        style = countTextStyle,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        imageVector = AperireIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier
+                            .size(TITLE_BADGE_CHEVRON_SIZE)
+                            .graphicsLayer { rotationZ = arrowRotation },
+                    )
+                }
+            }
+            showChevron -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = badgeIndicationModifier.size(TITLE_BADGE_HEIGHT),
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier
+                            .size(TITLE_BADGE_CHEVRON_SIZE)
+                            .graphicsLayer { rotationZ = arrowRotation },
+                    )
+                }
+            }
+            count != null -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = badgeIndicationModifier
+                        .height(TITLE_BADGE_HEIGHT)
+                        .padding(horizontal = 7.dp),
+                ) {
+                    Text(
+                        text = count.toString(),
+                        style = countTextStyle,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

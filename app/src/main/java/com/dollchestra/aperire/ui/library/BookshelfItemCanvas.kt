@@ -1463,6 +1463,7 @@ internal fun BookshelfRevealCurtain(
     viewMode: BookshelfViewMode,
     gridColumns: Int,
     cardStyle: BookCardStyle,
+    showCategoryDock: Boolean,
     topBarBottomDp: Dp,
     contentTopDp: Dp,
     horizontalPadding: Dp,
@@ -1527,32 +1528,34 @@ internal fun BookshelfRevealCurtain(
                     val boneFaint = boneBaseColor.copy(alpha = 0.24f)
 
                     val shapes = buildList {
-                        // 1. 悬浮分类栏骨架（与 BookshelfCategoryFloatingDock 像素级对齐）
-                        val dockTop = topBarPx + CategoryDockMetrics.VerticalPadding.toPx()
-                        val dockHeight = CategoryDockMetrics.Height.toPx()
-                        val dockWidth = (canvasWidth - padH * 2f).coerceAtLeast(0f)
-                        val dockCorner = CornerRadius(dockHeight / 2f, dockHeight / 2f)
-                        add(CurtainRoundedRect(Offset(padH, dockTop), Size(dockWidth, dockHeight), dockCorner, dockContainerColor))
+                        if (showCategoryDock) {
+                            // 1. 悬浮分类栏骨架（与 BookshelfCategoryFloatingDock 像素级对齐）
+                            val dockTop = topBarPx + CategoryDockMetrics.VerticalPadding.toPx()
+                            val dockHeight = CategoryDockMetrics.Height.toPx()
+                            val dockWidth = (canvasWidth - padH * 2f).coerceAtLeast(0f)
+                            val dockCorner = CornerRadius(dockHeight / 2f, dockHeight / 2f)
+                            add(CurtainRoundedRect(Offset(padH, dockTop), Size(dockWidth, dockHeight), dockCorner, dockContainerColor))
 
-                        val pillGap = 6.dp.toPx()
-                        val dockInnerPad = 6.dp.toPx()
-                        var pillX = padH + dockInnerPad
-                        val pillSpecs = listOf(
-                            Triple(64.dp.toPx(), 26.dp.toPx(), dockActivePillColor),
-                            Triple(54.dp.toPx(), 22.dp.toPx(), boneMedium),
-                            Triple(68.dp.toPx(), 22.dp.toPx(), boneLight),
-                        )
-                        for ((pw, ph, color) in pillSpecs) {
-                            if (pillX + pw < padH + dockWidth - dockInnerPad) {
-                                add(
-                                    CurtainRoundedRect(
-                                        topLeft = Offset(pillX, dockTop + (dockHeight - ph) / 2f),
-                                        size = Size(pw, ph),
-                                        cornerRadius = CornerRadius(ph / 2f, ph / 2f),
-                                        color = color,
+                            val pillGap = 6.dp.toPx()
+                            val dockInnerPad = 6.dp.toPx()
+                            var pillX = padH + dockInnerPad
+                            val pillSpecs = listOf(
+                                Triple(64.dp.toPx(), 26.dp.toPx(), dockActivePillColor),
+                                Triple(54.dp.toPx(), 22.dp.toPx(), boneMedium),
+                                Triple(68.dp.toPx(), 22.dp.toPx(), boneLight),
+                            )
+                            for ((pw, ph, color) in pillSpecs) {
+                                if (pillX + pw < padH + dockWidth - dockInnerPad) {
+                                    add(
+                                        CurtainRoundedRect(
+                                            topLeft = Offset(pillX, dockTop + (dockHeight - ph) / 2f),
+                                            size = Size(pw, ph),
+                                            cornerRadius = CornerRadius(ph / 2f, ph / 2f),
+                                            color = color,
+                                        )
                                     )
-                                )
-                                pillX += pw + pillGap
+                                    pillX += pw + pillGap
+                                }
                             }
                         }
 
