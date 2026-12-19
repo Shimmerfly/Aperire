@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.Window
 import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -65,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var nextExternalUrlRequestId = 0L
     private var splashWatchdog: Runnable? = null
     private var startupResumeWatchdog: Runnable? = null
+    private var originalWindowCallback: Window.Callback? = null
+    private var wrappedWindowCallback: Window.Callback? = null
     @Volatile
     private var isStartupResumeReady: Boolean = true
 
@@ -103,13 +106,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (currentFocus !is EditText && hardwareKeyManager.dispatchKeyEvent(event)) {
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         return volumeKeyManager.handleKeyEvent(keyCode, isDown = true) || super.onKeyDown(keyCode, event)
     }
@@ -121,6 +117,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        installWindowKeyInterceptor()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 lightScrim = AndroidColor.TRANSPARENT,
@@ -267,7 +264,31 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         cancelSplashWatchdog()
         cancelStartupResumeWatchdog()
+        val wrapped = wrappedWindowCallback
+        val original = originalWindowCallback
+        if (wrapped != null && original != null && window?.callback === wrapped) {
+            window.callback = original
+        }
+        wrappedWindowCallback = null
+        originalWindowCallback = null
         super.onDestroy()
+    }
+
+    private fun installWindowKeyInterceptor() {
+        val currentWindow = window ?: return
+        val original = currentWindow.callback ?: return
+        val wrapped = object : Window.Callback by original {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (currentFocus !is EditText && hardwareKeyManager.dispatchKeyEvent(event)) {
+                    onUserInteraction()
+                    return true
+                }
+                return original.dispatchKeyEvent(event)
+            }
+        }
+        originalWindowCallback = original
+        wrappedWindowCallback = wrapped
+        currentWindow.callback = wrapped
     }
 
     private fun markStartupResumeReady() {

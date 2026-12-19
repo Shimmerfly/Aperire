@@ -60,9 +60,21 @@ class AperireSortItemTest {
                     val context = "${preset.hex}/$style/dark=$isDark/amoled=$isAmoled"
 
                     assertEquals(scheme.primaryContainer, palettes.ascending.container)
-                    assertNotEquals("Ascending & Descending must differ ($context)", palettes.ascending.container, palettes.descending.container)
-                    assertNotEquals("Descending & Random must differ ($context)", palettes.descending.container, palettes.random.container)
-                    assertNotEquals("Ascending & Random must differ ($context)", palettes.ascending.container, palettes.random.container)
+                    assertNotEquals(
+                        "Ascending & Descending must differ ($context)",
+                        palettes.ascending.container,
+                        palettes.descending.container,
+                    )
+                    assertNotEquals(
+                        "Descending & Random must differ ($context)",
+                        palettes.descending.container,
+                        palettes.random.container,
+                    )
+                    assertNotEquals(
+                        "Ascending & Random must differ ($context)",
+                        palettes.ascending.container,
+                        palettes.random.container,
+                    )
 
                     val descendingContrast = palettes.descending.onContainer.contrastRatio(palettes.descending.container)
                     val randomContrast = palettes.random.onContainer.contrastRatio(palettes.random.container)
@@ -71,8 +83,14 @@ class AperireSortItemTest {
                     assertTrue("Low random contrast ($randomContrast) for $context", randomContrast >= 6.0f)
 
                     if (style == PaletteStylePreference.Monochrome) {
-                        assertTrue("Monochrome descending should stay achromatic ($context)", isAchromaticRgb(palettes.descending.container))
-                        assertTrue("Monochrome random should stay achromatic ($context)", isAchromaticRgb(palettes.random.container))
+                        assertTrue(
+                            "Monochrome descending should stay achromatic ($context)",
+                            isAchromaticRgb(palettes.descending.container),
+                        )
+                        assertTrue(
+                            "Monochrome random should stay achromatic ($context)",
+                            isAchromaticRgb(palettes.random.container),
+                        )
                     } else {
                         val descHue = palettes.descending.container.toHct().hue
                         val randHue = palettes.random.container.toHct().hue
