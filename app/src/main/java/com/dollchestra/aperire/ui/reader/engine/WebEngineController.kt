@@ -202,6 +202,10 @@ class WebEngineController : ReaderEngineHandle {
         }
     }
 
+    override fun requestPageTurn(forward: Boolean) {
+        turnPage(forward = forward, instant = false, silent = false)
+    }
+
     fun trimMemory() {
         val activeTransport = transport ?: return
         if (_phase.value is WebEnginePhase.Ready) {

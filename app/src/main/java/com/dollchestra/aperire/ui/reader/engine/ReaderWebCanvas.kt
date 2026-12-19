@@ -325,8 +325,16 @@ fun ReaderWebCanvas(
         onDispose { ReaderEngineWarmup.unregisterActiveTrimHandler(trimHandler) }
     }
 
-    LaunchedEffect(controller) {
-        latestStateRef.value.onBindController?.invoke(controller)
+    val engineHandle = remember(controller, pageTurnController) {
+        object : ReaderEngineHandle by controller {
+            override fun requestPageTurn(forward: Boolean) {
+                pageTurnController.requestProgrammaticTurn(forward = forward)
+            }
+        }
+    }
+
+    LaunchedEffect(engineHandle) {
+        latestStateRef.value.onBindController?.invoke(engineHandle)
     }
 
     val onlineChapterLoader = remember(context) {
@@ -620,6 +628,15 @@ fun ReaderWebCanvas(
                         onNativePageTurnDragStart = pageTurnController::beginDrag
                         onNativePageTurnDragMove = pageTurnController::updateDrag
                         onNativePageTurnDragEnd = pageTurnController::endDrag
+                        onMouseWheelTurnPage = { rawForward ->
+                            val currentState = latestStateRef.value
+                            val canTurn = currentState.settings.mouseWheelTurn && !currentState.showControls
+                            val isContentActive = !currentState.uiState.isCurrentChapterCover && !controller.isSelectionActive
+                            if (canTurn && isContentActive) {
+                                val forward = if (currentState.settings.reverseMouseWheel) !rawForward else rawForward
+                                pageTurnController.requestProgrammaticTurn(forward = forward)
+                            }
+                        }
                         onTouchActiveChanged = { active, didDrag ->
                             isCanvasTouchHeld = active
                             if (active) {
@@ -740,6 +757,7 @@ fun ReaderWebCanvas(
                     webView.useNativePageTurn = !isScrollMode &&
                         !isPowerSaveMode &&
                         settings.pageTurnAnimation.usesNativeSnapshot
+                    webView.mouseWheelTurnEnabled = settings.mouseWheelTurn
                     webView.pullThresholdDp = settings.dampedPullSensitivity.thresholdDp
                     val isDampedChapterPull = isScrollMode || settings.chapterTurnMode == ChapterTurnMode.DampedPull
                     val hasPrevChapter = warmupChapter.index > 0

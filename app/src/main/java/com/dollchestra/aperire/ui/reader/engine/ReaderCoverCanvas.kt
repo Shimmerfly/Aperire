@@ -20,12 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -51,6 +53,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.navigation.LocalCoverFlightCoordinator
 
 private val SYSTEM_GESTURE_EDGE_SLOP = 36.dp
+private const val COVER_WHEEL_COOLDOWN_MS = 250L
 private class CoordinatesRef(var coords: LayoutCoordinates? = null)
 
 private class CoverGestureBindings(var haptics: AperireHaptics) {
@@ -298,6 +301,47 @@ fun ReaderCoverCanvas(
         Modifier
     }
 
+    val wheelModifier = if (isInteractive) {
+        Modifier.pointerInput(book.id) {
+            var lastWheelUptimeMs = 0L
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type != PointerEventType.Scroll) continue
+                    if (!bindings.settings.mouseWheelTurn) continue
+                    val scrollDelta = event.changes.fold(Offset.Zero) { acc, change -> acc + change.scrollDelta }
+                    val rawForward = resolveCoverWheelForward(scrollDelta, bindings.isRtl) ?: continue
+                    val forward = if (bindings.settings.reverseMouseWheel) !rawForward else rawForward
+                    val nowMs = event.changes.firstOrNull()?.uptimeMillis ?: 0L
+                    if (nowMs > 0L && nowMs - lastWheelUptimeMs < COVER_WHEEL_COOLDOWN_MS) {
+                        event.changes.forEach { it.consume() }
+                        continue
+                    }
+                    lastWheelUptimeMs = nowMs
+                    event.changes.forEach { it.consume() }
+                    if (forward) {
+                        if (bindings.hasNextChapter) {
+                            performTurnHaptic()
+                            bindings.onNextChapter()
+                        } else if (bindings.nextBook != null) {
+                            performTurnHaptic()
+                            bindings.onNextBook?.invoke()
+                        } else if (bindings.settings.boundaryHapticFeedback) {
+                            bindings.haptics.threshold()
+                        }
+                    } else if (bindings.prevBook != null) {
+                        performTurnHaptic()
+                        bindings.onPrevBook?.invoke()
+                    } else if (bindings.settings.boundaryHapticFeedback) {
+                        bindings.haptics.threshold()
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
     val targetCoordinates = remember { CoordinatesRef() }
 
     val hasDoubleTap = settings.doubleTapAction != DoubleTapAction.None
@@ -360,6 +404,7 @@ fun ReaderCoverCanvas(
         modifier = modifier
             .fillMaxSize()
             .then(gestureModifier)
+            .then(wheelModifier)
             .then(tapModifier),
         contentAlignment = Alignment.Center
     ) {
@@ -420,5 +465,16 @@ fun ReaderCoverCanvas(
                 )
             }
         }
+    }
+}
+
+internal fun resolveCoverWheelForward(scrollDelta: Offset, isRtl: Boolean): Boolean? {
+    val absY = kotlin.math.abs(scrollDelta.y)
+    val absX = kotlin.math.abs(scrollDelta.x)
+    if (absY == 0f && absX == 0f) return null
+    return if (absY >= absX) {
+        scrollDelta.y > 0f
+    } else {
+        if (isRtl) scrollDelta.x < 0f else scrollDelta.x > 0f
     }
 }

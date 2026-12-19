@@ -6,6 +6,7 @@ import {
     getChapterTurnMode,
     isPaged,
     isRtlProgression,
+    isVerticalWriting,
     usesNativePageTurnAnimation
 } from './store';
 import {
@@ -27,6 +28,11 @@ declare global {
 export const DEFAULT_DRAG_SLOP_CSS_PX = 10;
 const MIN_DRAG_SLOP_CSS_PX = 8;
 const BOUNDARY_SCROLL_TOLERANCE_PX = 8;
+const TOUCH_TAP_MAX_DURATION_MS = 350;
+const MOUSE_CLICK_MAX_DURATION_MS = 500;
+export const MOUSE_WHEEL_TURN_COOLDOWN_MS = 160;
+const MOUSE_WHEEL_DELTA_THRESHOLD_PX = 20;
+const WHEEL_LINE_HEIGHT_PX = 40;
 
 export function getDragSlopCssPx(): number {
     if (typeof window !== 'undefined') {
@@ -172,6 +178,18 @@ export function resolveTapAction(
     return baseAction;
 }
 
+function dispatchDirectionalTurn(forward: boolean, fractionX: number, fractionY: number, instant: boolean): void {
+    if (!instant && usesNativePageTurnAnimation() && !stageManager.isAtPagedBoundary(forward)) {
+        Bridge.onPageTurnRequest(forward, fractionX, fractionY);
+        return;
+    }
+    if (forward) {
+        stageManager.turnNextPage(0, 0, instant);
+    } else {
+        stageManager.turnPrevPage(0, 0, instant);
+    }
+}
+
 function handleTap(fractionX: number, fractionY: number): void {
     const gestures = readerStore.getState().gestures;
     const action = resolveTapAction(fractionX, fractionY, gestures, isRtlProgression());
@@ -182,16 +200,7 @@ function handleTap(fractionX: number, fractionY: number): void {
     }
     const instant = Boolean(gestures.tapInstantTurn);
     if (action === 'prev' || action === 'next') {
-        const forward = action === 'next';
-        if (!instant && usesNativePageTurnAnimation() && !stageManager.isAtPagedBoundary(forward)) {
-            Bridge.onPageTurnRequest(forward, fractionX, fractionY);
-            return;
-        }
-        if (forward) {
-            stageManager.turnNextPage(0, 0, instant);
-        } else {
-            stageManager.turnPrevPage(0, 0, instant);
-        }
+        dispatchDirectionalTurn(action === 'next', fractionX, fractionY, instant);
     } else {
         Bridge.onTapAction(action);
     }
@@ -280,9 +289,30 @@ export function resetDoubleTapState(): void {
     lastTapY = 0;
 }
 
-function tryDispatchTap(clientX: number, clientY: number, dx: number, dy: number, duration: number): boolean {
+function hasNonCollapsedDomSelection(): boolean {
+    if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return false;
+    const sel = window.getSelection();
+    return Boolean(sel && !sel.isCollapsed && sel.toString().trim().length > 0);
+}
+
+function normalizeWheelDeltaPx(delta: number, deltaMode: number, pageExtentPx: number): number {
+    if (!Number.isFinite(delta) || delta === 0) return 0;
+    if (deltaMode === 1) return delta * WHEEL_LINE_HEIGHT_PX;
+    if (deltaMode === 2) return delta * Math.max(1, pageExtentPx);
+    return delta;
+}
+
+function tryDispatchTap(
+    clientX: number,
+    clientY: number,
+    dx: number,
+    dy: number,
+    duration: number,
+    maxDurationMs: number = TOUCH_TAP_MAX_DURATION_MS,
+    eventTarget: EventTarget | null = null
+): boolean {
     const tapSlop = Math.max(15, getDragSlopCssPx());
-    if (duration >= 350 || Math.abs(dx) >= tapSlop || Math.abs(dy) >= tapSlop) {
+    if (duration >= maxDurationMs || Math.abs(dx) >= tapSlop || Math.abs(dy) >= tapSlop) {
         return false;
     }
 
@@ -292,7 +322,8 @@ function tryDispatchTap(clientX: number, clientY: number, dx: number, dy: number
         return true;
     }
 
-    if (isInteractiveElement(document.elementFromPoint(clientX, clientY))) {
+    const hitTarget = document.elementFromPoint(clientX, clientY) ?? eventTarget;
+    if (isInteractiveElement(hitTarget)) {
         resetDoubleTapState();
         return true;
     }
@@ -316,6 +347,7 @@ function tryDispatchTap(clientX: number, clientY: number, dx: number, dy: number
         singleTapTimer !== null
     ) {
         resetDoubleTapState();
+        clearSelection();
         Bridge.onDoubleTap();
         return true;
     }
@@ -366,6 +398,17 @@ export function initGestures(): () => void {
     if (typeof document === 'undefined') return () => {};
 
     let touchState: TouchState | null = null;
+    let mouseState: {
+        pointerId: number;
+        startX: number;
+        startY: number;
+        startTime: number;
+        hadSelectionOnDown: boolean;
+    } | null = null;
+    let lastMousePointerUpTime = 0;
+    let lastWheelTurnTime = 0;
+    let lastWheelDirection: -1 | 0 | 1 = 0;
+    let accumulatedWheelDelta = 0;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
     let imageLongPressTimer: ReturnType<typeof setTimeout> | null = null;
     let touchEndRafHandle: FrameHandle | null = null;
@@ -388,6 +431,11 @@ export function initGestures(): () => void {
         clearTouchTimers();
         cancelFrame(touchEndRafHandle);
         touchEndRafHandle = null;
+        mouseState = null;
+        lastMousePointerUpTime = 0;
+        lastWheelTurnTime = 0;
+        lastWheelDirection = 0;
+        accumulatedWheelDelta = 0;
         if (touchState) {
             if (touchState.gestureMode === 'drag') {
                 stageManager.cancelDrag();
@@ -401,6 +449,8 @@ export function initGestures(): () => void {
     };
 
     const onTouchStart = (e: TouchEvent) => {
+        if (mouseState !== null) return;
+        if (lastMousePointerUpTime > 0 && performance.now() - lastMousePointerUpTime < 50) return;
         didHoldBrake = false;
         clearTouchTimers();
         cancelFrame(touchEndRafHandle);
@@ -574,6 +624,118 @@ export function initGestures(): () => void {
         }
     };
 
+    const onPointerDown = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const now = performance.now();
+        if (touchState !== null && now - touchState.startTime < 50) {
+            clearTouchTimers();
+            touchState = null;
+        }
+        mouseState = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startTime: now,
+            hadSelectionOnDown: isSelectionActive() || hasNonCollapsedDomSelection(),
+        };
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse' || !mouseState || e.pointerId !== mouseState.pointerId) return;
+        const state = mouseState;
+        mouseState = null;
+        lastMousePointerUpTime = performance.now();
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+
+        const dx = e.clientX - state.startX;
+        const dy = e.clientY - state.startY;
+        const duration = Math.max(1, performance.now() - state.startTime);
+        const tapSlop = Math.max(15, getDragSlopCssPx());
+
+        if (state.hadSelectionOnDown) {
+            if (Math.abs(dx) < tapSlop && Math.abs(dy) < tapSlop) {
+                clearSelection();
+                resetDoubleTapState();
+            }
+            return;
+        }
+
+        if (isSelectionActive() || hasNonCollapsedDomSelection()) {
+            return;
+        }
+
+        tryDispatchTap(
+            e.clientX,
+            e.clientY,
+            dx,
+            dy,
+            duration,
+            MOUSE_CLICK_MAX_DURATION_MS,
+            e.target
+        );
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+        if (e.pointerType === 'mouse' && mouseState?.pointerId === e.pointerId) {
+            mouseState = null;
+        }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+        if (e.ctrlKey || e.metaKey || isSelectionActive()) return;
+
+        const deltaX = normalizeWheelDeltaPx(e.deltaX, e.deltaMode, getViewportWidth());
+        const deltaY = normalizeWheelDeltaPx(e.deltaY, e.deltaMode, getViewportHeight());
+        if (deltaX === 0 && deltaY === 0) return;
+
+        const gestures = readerStore.getState().gestures;
+        const reverseWheel = Boolean(gestures.reverseMouseWheel);
+
+        if (isPaged()) {
+            if (gestures.mouseWheelTurn === false) return;
+            const useVertical = Math.abs(deltaY) >= Math.abs(deltaX);
+            const rawPrimary = useVertical ? deltaY : deltaX;
+            const baseForward = useVertical
+                ? rawPrimary > 0
+                : (isRtlProgression() ? rawPrimary < 0 : rawPrimary > 0);
+            const forward = reverseWheel ? !baseForward : baseForward;
+            const dirSign: -1 | 1 = forward ? 1 : -1;
+
+            if (e.cancelable) e.preventDefault();
+
+            const now = performance.now();
+            if (lastWheelDirection !== 0 && lastWheelDirection !== dirSign) {
+                accumulatedWheelDelta = 0;
+                lastWheelTurnTime = 0;
+            }
+            if (lastWheelTurnTime > 0 && now - lastWheelTurnTime < MOUSE_WHEEL_TURN_COOLDOWN_MS) {
+                return;
+            }
+            accumulatedWheelDelta += Math.abs(rawPrimary);
+            if (accumulatedWheelDelta < MOUSE_WHEEL_DELTA_THRESHOLD_PX) {
+                lastWheelDirection = dirSign;
+                return;
+            }
+            accumulatedWheelDelta = 0;
+            lastWheelDirection = dirSign;
+            lastWheelTurnTime = now;
+            resetDoubleTapState();
+            dispatchDirectionalTurn(forward, 0.5, 0.5, Boolean(gestures.tapInstantTurn));
+            return;
+        }
+
+        stageManager.stopScroll();
+
+        if (isVerticalWriting() && Math.abs(deltaY) >= Math.abs(deltaX) && deltaY !== 0) {
+            if (e.cancelable) e.preventDefault();
+            if (typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
+                const scrollLeftDelta = reverseWheel ? deltaY : -deltaY;
+                window.scrollBy({ left: scrollLeftDelta, top: 0, behavior: 'instant' });
+            }
+        }
+    };
+
     const onDocumentClick = (e: MouseEvent) => {
         const target = e.target;
         if (!target || !(target instanceof Element)) return;
@@ -594,6 +756,10 @@ export function initGestures(): () => void {
         document.addEventListener('touchstart', onTouchStart, { passive: true });
         document.addEventListener('touchcancel', onTouchCancel, { passive: true });
         document.addEventListener('touchend', onTouchEnd, { passive: true });
+        document.addEventListener('pointerdown', onPointerDown, { passive: true });
+        document.addEventListener('pointerup', onPointerUp, { passive: true });
+        document.addEventListener('pointercancel', onPointerCancel, { passive: true });
+        document.addEventListener('wheel', onWheel, { passive: false });
     }
 
     syncTouchMoveListener(isPaged() ? 'paged' : 'scroll');
@@ -614,6 +780,10 @@ export function initGestures(): () => void {
             syncTouchMoveListener(null);
             document.removeEventListener('touchcancel', onTouchCancel);
             document.removeEventListener('touchend', onTouchEnd);
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('pointerup', onPointerUp);
+            document.removeEventListener('pointercancel', onPointerCancel);
+            document.removeEventListener('wheel', onWheel);
         }
         resetMultiTouchDefense();
         didHoldBrake = false;

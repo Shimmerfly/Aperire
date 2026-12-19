@@ -48,6 +48,7 @@ interface ReaderEngineHandle {
         mode: ChapterSeekMode = ChapterSeekMode.PREVIEW
     )
     fun setAutoScroll(active: Boolean, speedPxPerSec: Float)
+    fun requestPageTurn(forward: Boolean)
 }
 
 @Immutable

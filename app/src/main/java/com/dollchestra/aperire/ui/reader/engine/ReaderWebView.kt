@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.os.SystemClock
 import android.view.ActionMode
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -21,6 +22,8 @@ import kotlin.math.abs
 private const val MIN_DRAG_SLOP_CSS_PX = 8f
 private const val EDGE_EFFECT_PULL_GAIN = 1.8f
 private const val OVER_SCROLL_EDGE_TOLERANCE_PX = 4
+private const val MOUSE_WHEEL_TURN_COOLDOWN_MS = 160L
+private const val MOUSE_WHEEL_AXIS_THRESHOLD = 0.5f
 
 // region 1. ReaderWebView Host Component
 
@@ -35,6 +38,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
     var isAtLastPageInChapter: Boolean = true
     var isSelectionActive: Boolean = false
     var useNativePageTurn: Boolean = false
+    var mouseWheelTurnEnabled: Boolean = true
     var pullThresholdDp: Float = DampedOverscrollMath.THRESHOLD_DP
     var onOverscrollPullDelta: ((rawDeltaPx: Float, direction: DampedPullDirection, thresholdPx: Float) -> Float)? = null
     var onOverscrollRelease: (() -> Unit)? = null
@@ -44,6 +48,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
     var onNativePageTurnDragMove: ((x: Float, y: Float) -> Unit)? = null
     var onNativePageTurnDragEnd: ((x: Float, y: Float, velocityXPxPerSec: Float, cancelled: Boolean) -> Unit)? = null
     var onTouchActiveChanged: ((active: Boolean, didDrag: Boolean) -> Unit)? = null
+    var onMouseWheelTurnPage: ((forward: Boolean) -> Unit)? = null
 
     var touchPhase: TouchPipelinePhase = TouchPipelinePhase.Idle
         private set
@@ -66,6 +71,9 @@ open class ReaderWebView(context: Context) : WebView(context) {
     private var touchMovedBeyondSlop: Boolean = false
     private var lastPullDirection: DampedPullDirection? = null
     private var pageTurnVelocityTracker: VelocityTracker? = null
+    private var lastWheelTurnUptimeMs: Long = 0L
+    private var lastWheelDirection: Int = 0
+    private var accumulatedWheelAxis: Float = 0f
 
     private val topEdgeEffect = EdgeEffect(context)
     private val bottomEdgeEffect = EdgeEffect(context)
@@ -82,6 +90,8 @@ open class ReaderWebView(context: Context) : WebView(context) {
     }
 
     protected open fun forwardTouchToWebView(event: MotionEvent): Boolean = super.onTouchEvent(event)
+
+    protected open fun forwardGenericMotionToWebView(event: MotionEvent): Boolean = super.onGenericMotionEvent(event)
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
@@ -166,6 +176,9 @@ open class ReaderWebView(context: Context) : WebView(context) {
     // Non-overscroll touches delegate directly to WebView via forwardTouchToWebView (super.onTouchEvent).
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.isMousePointer() && touchPhase === TouchPipelinePhase.Idle) {
+            return forwardTouchToWebView(event)
+        }
         currentTouchX = event.x
         currentTouchY = event.y
 
@@ -177,6 +190,47 @@ open class ReaderWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_UP -> handleTouchEnd(event, isCancel = false)
             MotionEvent.ACTION_CANCEL -> handleTouchEnd(event, isCancel = true)
             else -> if (touchPhase.webCancelled) true else forwardTouchToWebView(event)
+        }
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (shouldHandlePagedMouseWheel(event)) {
+            val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            val wheelStep = resolvePagedWheelStep(vScroll, hScroll, isRtlProgression)
+            if (wheelStep != null) {
+                dispatchPagedWheelStep(wheelStep.first, wheelStep.second, event.eventTime)
+                return true
+            }
+        }
+        return forwardGenericMotionToWebView(event)
+    }
+
+    private fun shouldHandlePagedMouseWheel(event: MotionEvent): Boolean {
+        if (!mouseWheelTurnEnabled || isScrollMode || isSelectionActive) return false
+        if (onMouseWheelTurnPage == null) return false
+        return event.actionMasked == MotionEvent.ACTION_SCROLL &&
+            event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)
+    }
+
+    private fun dispatchPagedWheelStep(forward: Boolean, magnitude: Float, eventTimeMs: Long) {
+        val dirSign = if (forward) 1 else -1
+        val nowMs = eventTimeMs.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
+        if (lastWheelDirection != 0 && lastWheelDirection != dirSign) {
+            accumulatedWheelAxis = 0f
+            lastWheelTurnUptimeMs = 0L
+        }
+        if (lastWheelTurnUptimeMs > 0L && nowMs - lastWheelTurnUptimeMs < MOUSE_WHEEL_TURN_COOLDOWN_MS) {
+            return
+        }
+        accumulatedWheelAxis += magnitude
+        if (accumulatedWheelAxis >= MOUSE_WHEEL_AXIS_THRESHOLD) {
+            accumulatedWheelAxis = 0f
+            lastWheelDirection = dirSign
+            lastWheelTurnUptimeMs = nowMs
+            onMouseWheelTurnPage?.invoke(forward)
+        } else {
+            lastWheelDirection = dirSign
         }
     }
 
@@ -212,6 +266,10 @@ open class ReaderWebView(context: Context) : WebView(context) {
         onNativePageTurnDragMove = null
         onNativePageTurnDragEnd = null
         onTouchActiveChanged = null
+        onMouseWheelTurnPage = null
+        lastWheelTurnUptimeMs = 0L
+        lastWheelDirection = 0
+        accumulatedWheelAxis = 0f
         canPullPrev = false
         canPullNext = false
         isAtFirstPageInChapter = true
@@ -221,6 +279,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
         isRtlProgression = false
         isSelectionActive = false
         useNativePageTurn = false
+        mouseWheelTurnEnabled = true
     }
 
     // endregion
@@ -636,6 +695,25 @@ sealed interface TouchPipelinePhase {
 
     data class NativePostCancelIdle(val multiTouchLocked: Boolean = false) : TouchPipelinePhase {
         override val webCancelled: Boolean get() = true
+    }
+}
+
+private fun MotionEvent.isMousePointer(): Boolean =
+    pointerCount > 0 && getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+
+internal fun resolvePagedWheelStep(
+    vScroll: Float,
+    hScroll: Float,
+    isRtlProgression: Boolean,
+): Pair<Boolean, Float>? {
+    val absV = abs(vScroll)
+    val absH = abs(hScroll)
+    if (absV == 0f && absH == 0f) return null
+    return if (absV >= absH) {
+        (vScroll < 0f) to absV
+    } else {
+        val forward = if (isRtlProgression) hScroll < 0f else hScroll > 0f
+        forward to absH
     }
 }
 

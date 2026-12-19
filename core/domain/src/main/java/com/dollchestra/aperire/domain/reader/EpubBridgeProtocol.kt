@@ -184,7 +184,9 @@ data class TapConfig(
     val customTapGridY1: Float = 0.33f,
     val customTapGridY2: Float = 0.67f,
     val customTapGridActions: List<String> = emptyList(),
-    val doubleTapAction: String = "none"
+    val doubleTapAction: String = "none",
+    val mouseWheelTurn: Boolean = true,
+    val reverseMouseWheel: Boolean = false
 )
 
 @Serializable
@@ -819,6 +821,8 @@ fun ReadingSettings.toTapConfig(): TapConfig {
         customTapGridY1 = customTapGridY1,
         customTapGridY2 = customTapGridY2,
         customTapGridActions = actionsStr,
-        doubleTapAction = doubleTapStr
+        doubleTapAction = doubleTapStr,
+        mouseWheelTurn = mouseWheelTurn,
+        reverseMouseWheel = reverseMouseWheel
     )
 }

@@ -21,6 +21,7 @@ class ReaderWebViewTest {
 
     private class RecordingReaderWebView(context: Context) : ReaderWebView(context) {
         val forwardedActions = mutableListOf<Int>()
+        val forwardedGenericMotionActions = mutableListOf<Int>()
         val evaluatedScripts = mutableListOf<String>()
         var onForwardToSuper: ((MotionEvent) -> Unit)? = null
 
@@ -28,6 +29,11 @@ class ReaderWebViewTest {
             forwardedActions.add(event.actionMasked)
             onForwardToSuper?.invoke(event)
             return super.forwardTouchToWebView(event)
+        }
+
+        override fun forwardGenericMotionToWebView(event: MotionEvent): Boolean {
+            forwardedGenericMotionActions.add(event.actionMasked)
+            return super.forwardGenericMotionToWebView(event)
         }
 
         override fun evaluateJavascript(script: String, resultCallback: ValueCallback<String>?) {
@@ -542,5 +548,172 @@ class ReaderWebViewTest {
 
         assertFalse(nativeTurnStarted)
         assertTrue(webView.touchPhase is TouchPipelinePhase.DampedNative)
+    }
+
+    private fun dispatchMouseTouch(
+        downTime: Long,
+        eventTime: Long,
+        action: Int,
+        x: Float,
+        y: Float
+    ): Boolean {
+        val props = arrayOf(
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_MOUSE
+            }
+        )
+        val coords = arrayOf(
+            MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                pressure = 1f
+                size = 1f
+            }
+        )
+        val event = MotionEvent.obtain(
+            downTime,
+            eventTime,
+            action,
+            1,
+            props,
+            coords,
+            0,
+            MotionEvent.BUTTON_PRIMARY,
+            1f,
+            1f,
+            0,
+            0,
+            InputDevice.SOURCE_MOUSE,
+            0
+        )
+        return try {
+            webView.onTouchEvent(event)
+        } finally {
+            event.recycle()
+        }
+    }
+
+    private fun dispatchMouseWheel(
+        eventTime: Long,
+        vScroll: Float = 0f,
+        hScroll: Float = 0f
+    ): Boolean {
+        val props = arrayOf(
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_MOUSE
+            }
+        )
+        val coords = arrayOf(
+            MotionEvent.PointerCoords().apply {
+                x = 540f
+                y = 960f
+                setAxisValue(MotionEvent.AXIS_VSCROLL, vScroll)
+                setAxisValue(MotionEvent.AXIS_HSCROLL, hScroll)
+            }
+        )
+        val event = MotionEvent.obtain(
+            eventTime,
+            eventTime,
+            MotionEvent.ACTION_SCROLL,
+            1,
+            props,
+            coords,
+            0,
+            0,
+            1f,
+            1f,
+            0,
+            0,
+            InputDevice.SOURCE_MOUSE,
+            0
+        )
+        return try {
+            webView.onGenericMotionEvent(event)
+        } finally {
+            event.recycle()
+        }
+    }
+
+    @Test
+    fun mousePointerEvents_bypassTouchDragPipelinesAndForwardDirectlyToWebView() {
+        webView.isScrollMode = false
+        webView.useNativePageTurn = true
+        webView.isAtFirstPageInChapter = true
+        webView.isAtLastPageInChapter = false
+        webView.canPullPrev = true
+        webView.canPullNext = true
+
+        var nativeTurnStarted = false
+        webView.onNativePageTurnDragStart = { _, _, _, _, _ ->
+            nativeTurnStarted = true
+            true
+        }
+
+        val downTime = SystemClock.uptimeMillis()
+        dispatchMouseTouch(downTime, downTime, MotionEvent.ACTION_DOWN, 200f, 400f)
+        dispatchMouseTouch(downTime, downTime + 15, MotionEvent.ACTION_MOVE, 200f + touchSlop + 60f, 400f)
+        dispatchMouseTouch(downTime, downTime + 30, MotionEvent.ACTION_UP, 200f + touchSlop + 60f, 400f)
+
+        assertFalse(nativeTurnStarted)
+        assertEquals(0, pullDeltaCalls)
+        assertEquals(TouchPipelinePhase.Idle, webView.touchPhase)
+        assertEquals(
+            listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+            webView.forwardedActions
+        )
+    }
+
+    @Test
+    fun mouseWheelInPagedMode_turnsPagesWithCooldownAndImmediateReverse() {
+        webView.isScrollMode = false
+        webView.isRtlProgression = false
+        val turns = mutableListOf<Boolean>()
+        webView.onMouseWheelTurnPage = { forward -> turns.add(forward) }
+
+        val t0 = 10_000L
+        assertTrue(dispatchMouseWheel(t0, vScroll = -1f))
+        assertEquals(listOf(true), turns)
+        assertTrue(webView.forwardedGenericMotionActions.isEmpty())
+
+        // Throttled within cooldown window
+        assertTrue(dispatchMouseWheel(t0 + 60L, vScroll = -1f))
+        assertEquals(listOf(true), turns)
+
+        // Direction reversal triggers immediately
+        assertTrue(dispatchMouseWheel(t0 + 70L, vScroll = 1f))
+        assertEquals(listOf(true, false), turns)
+
+        // Horizontal scroll respects RTL
+        webView.isRtlProgression = true
+        assertTrue(dispatchMouseWheel(t0 + 400L, hScroll = -1f))
+        assertEquals(listOf(true, false, true), turns)
+    }
+
+    @Test
+    fun mouseWheelInScrollModeOrActiveSelection_forwardsToWebViewWithoutTurning() {
+        val turns = mutableListOf<Boolean>()
+        webView.onMouseWheelTurnPage = { forward -> turns.add(forward) }
+
+        webView.isScrollMode = true
+        dispatchMouseWheel(20_000L, vScroll = -1f)
+        assertTrue(turns.isEmpty())
+        assertEquals(listOf(MotionEvent.ACTION_SCROLL), webView.forwardedGenericMotionActions)
+
+        webView.isScrollMode = false
+        webView.isSelectionActive = true
+        dispatchMouseWheel(20_500L, vScroll = -1f)
+        assertTrue(turns.isEmpty())
+        assertEquals(listOf(MotionEvent.ACTION_SCROLL, MotionEvent.ACTION_SCROLL), webView.forwardedGenericMotionActions)
+
+        webView.isSelectionActive = false
+        webView.mouseWheelTurnEnabled = false
+        dispatchMouseWheel(21_000L, vScroll = -1f)
+        assertTrue(turns.isEmpty())
+        assertEquals(
+            listOf(MotionEvent.ACTION_SCROLL, MotionEvent.ACTION_SCROLL, MotionEvent.ACTION_SCROLL),
+            webView.forwardedGenericMotionActions
+        )
     }
 }

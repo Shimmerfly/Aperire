@@ -39,7 +39,9 @@ const DEFAULT_TAP_CONFIG: Readonly<TapConfig> = Object.freeze({
         'prev', 'prev', 'next',
         'prev', 'toggle', 'next',
         'prev', 'next', 'next'
-    ] as TapAction[]
+    ] as TapAction[],
+    mouseWheelTurn: true,
+    reverseMouseWheel: false
 });
 
 export const DEFAULT_READER_STATE: Readonly<ReaderState> = Object.freeze({

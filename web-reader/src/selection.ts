@@ -213,7 +213,7 @@ export function initSelection(): () => void {
         }, SCROLL_DEBOUNCE_MS);
     };
 
-    const onTouchEnd = (): void => {
+    const onPointerRelease = (): void => {
         if (!selectionActive || isCurrentlyScrolling) return;
         cancelFrame(syncRafHandle);
         const epoch = selectionEpoch;
@@ -227,7 +227,8 @@ export function initSelection(): () => void {
 
     if (typeof document.addEventListener === 'function') {
         document.addEventListener('selectionchange', onSelectionChange);
-        document.addEventListener('touchend', onTouchEnd, { passive: true });
+        document.addEventListener('touchend', onPointerRelease, { passive: true });
+        document.addEventListener('mouseup', onPointerRelease, { passive: true });
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('scroll', onScroll, { passive: true });
@@ -238,7 +239,8 @@ export function initSelection(): () => void {
         activeCleanup = null;
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
             document.removeEventListener('selectionchange', onSelectionChange);
-            document.removeEventListener('touchend', onTouchEnd);
+            document.removeEventListener('touchend', onPointerRelease);
+            document.removeEventListener('mouseup', onPointerRelease);
         }
         if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
             window.removeEventListener('scroll', onScroll);

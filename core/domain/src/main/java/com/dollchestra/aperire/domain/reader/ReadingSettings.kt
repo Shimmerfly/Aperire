@@ -575,6 +575,9 @@ data class ReadingSettings(
 
     val volumeKeyTurn: Boolean = true,
     val reverseVolumeKeys: Boolean = false,
+    val mouseWheelTurn: Boolean = true,
+    val reverseMouseWheel: Boolean = false,
+    val keyboardShortcutOverrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>> = emptyMap(),
     val hapticFeedback: Boolean = false,
     val boundaryHapticFeedback: Boolean = true,
     val keepScreenOn: Boolean = true,

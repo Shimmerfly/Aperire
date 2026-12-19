@@ -6,6 +6,7 @@ import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
@@ -25,6 +26,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.dollchestra.aperire.domain.reader.KeyShortcutBinding
+import com.dollchestra.aperire.domain.reader.ReaderKeyboardShortcuts
+import com.dollchestra.aperire.domain.reader.ReaderShortcutAction
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ScreenOrientation
 import com.dollchestra.aperire.ui.navigation.findActivity
@@ -35,6 +39,7 @@ private const val MILLIS_PER_SECOND = 1000L
 private const val NANOS_PER_SECOND = 1_000_000_000.0
 private const val AUTO_TURN_POLL_MS = 50L
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
+private const val KEY_REPEAT_TURN_COOLDOWN_MS = 160L
 
 fun interface VolumeKeyDispatcher {
     fun setListener(listener: ((keyCode: Int, isDown: Boolean) -> Boolean)?)
@@ -54,6 +59,222 @@ class VolumeKeyManager : VolumeKeyDispatcher {
             return listener?.invoke(keyCode, isDown) == true
         }
         return false
+    }
+}
+
+fun interface ReaderKeyDispatcher {
+    fun registerListener(listener: (event: KeyEvent) -> Boolean): () -> Unit
+}
+
+val LocalReaderKeyDispatcher = staticCompositionLocalOf<ReaderKeyDispatcher?> { null }
+
+class HardwareKeyManager : ReaderKeyDispatcher {
+    private val listeners = mutableListOf<(event: KeyEvent) -> Boolean>()
+    private val consumedDownKeyCodes = mutableSetOf<Int>()
+
+    override fun registerListener(listener: (event: KeyEvent) -> Boolean): () -> Unit {
+        listeners.add(listener)
+        return {
+            listeners.remove(listener)
+            if (listeners.isEmpty()) {
+                consumedDownKeyCodes.clear()
+            }
+        }
+    }
+
+    fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                val handled = when (listeners.size) {
+                    0 -> false
+                    1 -> listeners[0](event)
+                    else -> listeners.toList().asReversed().any { it(event) }
+                }
+                if (handled) {
+                    consumedDownKeyCodes.add(event.keyCode)
+                }
+                handled
+            }
+            KeyEvent.ACTION_UP -> consumedDownKeyCodes.remove(event.keyCode)
+            else -> false
+        }
+    }
+}
+
+enum class ReaderKeyboardScope {
+    Immersive,
+    Controls,
+    TextSelection,
+    Overlay,
+}
+
+enum class ReaderKeyAction(val allowsRepeat: Boolean = false) {
+    NextPage(allowsRepeat = true),
+    PrevPage(allowsRepeat = true),
+    NextChapter,
+    PrevChapter,
+    ToggleControls,
+    DismissOverlay,
+    CopySelection,
+    ToggleBookmark,
+    OpenSearch,
+    OpenToc,
+    OpenSettings,
+    ToggleTts,
+    ToggleAutoTurn,
+}
+
+internal fun resolveReaderKeyAction(
+    keyCode: Int,
+    isShiftPressed: Boolean,
+    isCtrlPressed: Boolean,
+    isAltPressed: Boolean,
+    isMetaPressed: Boolean,
+    scope: ReaderKeyboardScope,
+    isRtlProgression: Boolean,
+    hasActiveSearchInspecting: Boolean = false,
+    shortcutOverrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>> = emptyMap(),
+): ReaderKeyAction? {
+    if (isAltPressed || isMetaPressed) return null
+    return when (scope) {
+        ReaderKeyboardScope.Overlay -> resolveOverlayKeyAction(keyCode, isShiftPressed, isCtrlPressed)
+        ReaderKeyboardScope.TextSelection -> resolveSelectionKeyAction(keyCode, isShiftPressed, isCtrlPressed)
+        ReaderKeyboardScope.Controls -> resolveControlsKeyAction(keyCode, isShiftPressed, isCtrlPressed)
+        ReaderKeyboardScope.Immersive -> resolveImmersiveKeyAction(
+            keyCode = keyCode,
+            isShiftPressed = isShiftPressed,
+            isCtrlPressed = isCtrlPressed,
+            isRtlProgression = isRtlProgression,
+            hasActiveSearchInspecting = hasActiveSearchInspecting,
+            shortcutOverrides = shortcutOverrides,
+        )
+    }
+}
+
+private fun resolveOverlayKeyAction(
+    keyCode: Int,
+    isShiftPressed: Boolean,
+    isCtrlPressed: Boolean,
+): ReaderKeyAction? =
+    if (!isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_ESCAPE) {
+        ReaderKeyAction.DismissOverlay
+    } else {
+        null
+    }
+
+private fun resolveSelectionKeyAction(
+    keyCode: Int,
+    isShiftPressed: Boolean,
+    isCtrlPressed: Boolean,
+): ReaderKeyAction? = when {
+    !isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_ESCAPE ->
+        ReaderKeyAction.DismissOverlay
+    isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_C ->
+        ReaderKeyAction.CopySelection
+    else -> null
+}
+
+private fun resolveControlsKeyAction(
+    keyCode: Int,
+    isShiftPressed: Boolean,
+    isCtrlPressed: Boolean,
+): ReaderKeyAction? = when {
+    !isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_ESCAPE ->
+        ReaderKeyAction.DismissOverlay
+    !isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_M ->
+        ReaderKeyAction.ToggleControls
+    isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_F ->
+        ReaderKeyAction.OpenSearch
+    else -> null
+}
+
+private fun resolveImmersiveKeyAction(
+    keyCode: Int,
+    isShiftPressed: Boolean,
+    isCtrlPressed: Boolean,
+    isRtlProgression: Boolean,
+    hasActiveSearchInspecting: Boolean,
+    shortcutOverrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>>,
+): ReaderKeyAction? {
+    if (!isCtrlPressed && !isShiftPressed && keyCode == KeyEvent.KEYCODE_ESCAPE) {
+        return if (hasActiveSearchInspecting) ReaderKeyAction.DismissOverlay else null
+    }
+    val binding = KeyShortcutBinding(
+        keyCode = keyCode,
+        shift = isShiftPressed,
+        ctrl = isCtrlPressed,
+    )
+    return ReaderKeyboardShortcuts.resolveImmersiveAction(
+        binding = binding,
+        overrides = shortcutOverrides,
+        isRtlProgression = isRtlProgression,
+    )?.toReaderKeyAction()
+}
+
+private fun ReaderShortcutAction.toReaderKeyAction(): ReaderKeyAction = when (this) {
+    ReaderShortcutAction.NextPage -> ReaderKeyAction.NextPage
+    ReaderShortcutAction.PrevPage -> ReaderKeyAction.PrevPage
+    ReaderShortcutAction.NextChapter -> ReaderKeyAction.NextChapter
+    ReaderShortcutAction.PrevChapter -> ReaderKeyAction.PrevChapter
+    ReaderShortcutAction.ToggleControls -> ReaderKeyAction.ToggleControls
+    ReaderShortcutAction.ToggleBookmark -> ReaderKeyAction.ToggleBookmark
+    ReaderShortcutAction.OpenSearch -> ReaderKeyAction.OpenSearch
+    ReaderShortcutAction.OpenToc -> ReaderKeyAction.OpenToc
+    ReaderShortcutAction.OpenSettings -> ReaderKeyAction.OpenSettings
+    ReaderShortcutAction.ToggleTts -> ReaderKeyAction.ToggleTts
+    ReaderShortcutAction.ToggleAutoTurn -> ReaderKeyAction.ToggleAutoTurn
+}
+
+@Composable
+fun ReaderKeyboardEffect(
+    enabled: Boolean,
+    scope: ReaderKeyboardScope,
+    isRtlProgression: Boolean,
+    hasActiveSearchInspecting: Boolean,
+    onAction: (ReaderKeyAction) -> Unit,
+    shortcutOverrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>> = emptyMap(),
+    keyDispatcher: ReaderKeyDispatcher? = LocalReaderKeyDispatcher.current,
+) {
+    val currentScope by rememberUpdatedState(scope)
+    val currentIsRtl by rememberUpdatedState(isRtlProgression)
+    val currentSearchInspecting by rememberUpdatedState(hasActiveSearchInspecting)
+    val currentShortcutOverrides by rememberUpdatedState(shortcutOverrides)
+    val currentOnAction by rememberUpdatedState(onAction)
+
+    DisposableEffect(keyDispatcher, enabled) {
+        if (!enabled || keyDispatcher == null) {
+            onDispose {}
+        } else {
+            var lastRepeatTurnUptimeMs = 0L
+            val unregister = keyDispatcher.registerListener { event ->
+                val action = resolveReaderKeyAction(
+                    keyCode = event.keyCode,
+                    isShiftPressed = event.isShiftPressed,
+                    isCtrlPressed = event.isCtrlPressed,
+                    isAltPressed = event.isAltPressed,
+                    isMetaPressed = event.isMetaPressed,
+                    scope = currentScope,
+                    isRtlProgression = currentIsRtl,
+                    hasActiveSearchInspecting = currentSearchInspecting,
+                    shortcutOverrides = currentShortcutOverrides,
+                ) ?: return@registerListener false
+
+                val isRepeat = event.repeatCount > 0
+                if (isRepeat) {
+                    if (!action.allowsRepeat) return@registerListener true
+                    val nowMs = event.eventTime.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
+                    if (nowMs - lastRepeatTurnUptimeMs < KEY_REPEAT_TURN_COOLDOWN_MS) {
+                        return@registerListener true
+                    }
+                    lastRepeatTurnUptimeMs = nowMs
+                } else if (action.allowsRepeat) {
+                    lastRepeatTurnUptimeMs = event.eventTime.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
+                }
+                currentOnAction(action)
+                true
+            }
+            onDispose { unregister() }
+        }
     }
 }
 

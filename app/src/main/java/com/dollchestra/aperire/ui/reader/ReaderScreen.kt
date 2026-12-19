@@ -420,6 +420,8 @@ fun ReaderScreen(
 
     ReadingThemeProvider(settings = settings) {
         val readingColors = LocalReadingColors.current
+        val clipboardManager = LocalClipboardManager.current
+        val resources = LocalResources.current
 
         val isCoverChapter = when (uiState.contentState) {
             is BookContentState.Empty, is BookContentState.Error -> false
@@ -430,6 +432,96 @@ fun ReaderScreen(
             }
             is BookContentState.Ready -> uiState.isCurrentChapterCover
         }
+
+        val keyboardScope = when {
+            isJumpTrailMenuOpen -> ReaderKeyboardScope.Overlay
+            chromeMode is ReaderChromeMode.Modal -> ReaderKeyboardScope.Overlay
+            chromeMode is ReaderChromeMode.TextSelection -> ReaderKeyboardScope.TextSelection
+            chromeMode is ReaderChromeMode.Controls -> ReaderKeyboardScope.Controls
+            else -> ReaderKeyboardScope.Immersive
+        }
+        ReaderKeyboardEffect(
+            enabled = isContentReady && isTransitionTargetVisible && !isParentTransitioning,
+            scope = keyboardScope,
+            isRtlProgression = resolvedWritingLayout?.isRtl == true,
+            hasActiveSearchInspecting = isSearchInspecting,
+            shortcutOverrides = settings.keyboardShortcutOverrides,
+            onAction = { action ->
+                when (action) {
+                    ReaderKeyAction.NextPage -> {
+                        if (isCoverChapter) {
+                            if (uiState.currentChapterIndex < uiState.chapters.lastIndex) {
+                                if (settings.hapticFeedback) haptics.tick()
+                                viewModel.switchChapter(uiState.currentChapterIndex + 1, isJump = false)
+                            } else if (settings.boundaryHapticFeedback) {
+                                haptics.threshold()
+                            }
+                        } else {
+                            engineController?.requestPageTurn(forward = true)
+                        }
+                    }
+                    ReaderKeyAction.PrevPage -> {
+                        if (isCoverChapter) {
+                            if (settings.boundaryHapticFeedback) haptics.threshold()
+                        } else {
+                            engineController?.requestPageTurn(forward = false)
+                        }
+                    }
+                    ReaderKeyAction.NextChapter -> {
+                        if (uiState.currentChapterIndex < uiState.chapters.lastIndex) {
+                            chromeMode = chromeMode.reduce(ChromeEvent.ChapterChanged)
+                            viewModel.switchChapter(uiState.currentChapterIndex + 1, isJump = false)
+                        }
+                    }
+                    ReaderKeyAction.PrevChapter -> {
+                        if (uiState.currentChapterIndex > 0) {
+                            chromeMode = chromeMode.reduce(ChromeEvent.ChapterChanged)
+                            viewModel.switchChapter(uiState.currentChapterIndex - 1, isJump = false)
+                        }
+                    }
+                    ReaderKeyAction.ToggleControls -> {
+                        if (chromeMode is ReaderChromeMode.TextSelection) {
+                            engineController?.clearSelection()
+                        }
+                        chromeMode = chromeMode.reduce(ChromeEvent.ToggleControls)
+                    }
+                    ReaderKeyAction.DismissOverlay -> {
+                        if (isJumpTrailMenuOpen) {
+                            isJumpTrailMenuOpen = false
+                        } else if (isSearchInspecting) {
+                            viewModel.clearSearch()
+                        } else {
+                            val shouldClearSelection = chromeMode is ReaderChromeMode.TextSelection
+                            chromeMode = chromeMode.reduce(ChromeEvent.HandleBack)
+                            if (shouldClearSelection) {
+                                engineController?.clearSelection()
+                            }
+                        }
+                    }
+                    ReaderKeyAction.CopySelection -> {
+                        val selectedText = (chromeMode as? ReaderChromeMode.TextSelection)
+                            ?.event?.selectedText.orEmpty()
+                        if (selectedText.isNotBlank()) {
+                            clipboardManager.setText(AnnotatedString(selectedText))
+                            haptics.confirm()
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.reader_selection_copied_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        chromeMode = chromeMode.reduce(ChromeEvent.ClearSelection)
+                        engineController?.clearSelection()
+                    }
+                    ReaderKeyAction.ToggleBookmark -> chromeControlsActions.onToggleBookmark()
+                    ReaderKeyAction.OpenSearch -> chromeMode = chromeMode.reduce(ChromeEvent.OpenSearch)
+                    ReaderKeyAction.OpenToc -> chromeMode = chromeMode.reduce(ChromeEvent.OpenNavigation(ReaderNavigationTab.Toc))
+                    ReaderKeyAction.OpenSettings -> chromeMode = chromeMode.reduce(ChromeEvent.OpenSettings)
+                    ReaderKeyAction.ToggleTts -> chromeControlsActions.onToggleTtsPlayPause()
+                    ReaderKeyAction.ToggleAutoTurn -> chromeControlsActions.onToggleAutoTurnRunning()
+                }
+            },
+        )
 
         val latestOnCoverChapterChanged by rememberUpdatedState(onCoverChapterChanged)
         LaunchedEffect(isCoverChapter) { latestOnCoverChapterChanged(isCoverChapter) }

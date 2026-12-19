@@ -32,6 +32,7 @@ import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import com.dollchestra.aperire.domain.reader.DarkImageMode
 import com.dollchestra.aperire.domain.reader.DoubleTapAction
+import com.dollchestra.aperire.domain.reader.KeyShortcutBinding
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.PagedColumnMode
 import com.dollchestra.aperire.domain.reader.PagedColumnTurnStep
@@ -60,6 +61,8 @@ import com.dollchestra.aperire.domain.reader.CustomFontItem
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
 import com.dollchestra.aperire.domain.reader.ReaderDockMath
 import com.dollchestra.aperire.domain.reader.ReaderJson
+import com.dollchestra.aperire.domain.reader.ReaderKeyboardShortcuts
+import com.dollchestra.aperire.domain.reader.ReaderShortcutAction
 import com.dollchestra.aperire.domain.system.DarkModePreference
 
 private const val DATA_STORE_NAME = "reading_settings"
@@ -144,6 +147,9 @@ class ReadingSettingsStore(context: Context) {
         // 通用按键与触控反馈
         val VOLUME_KEY_TURN = booleanPreferencesKey("volume_key_turn")
         val REVERSE_VOLUME_KEYS = booleanPreferencesKey("reverse_volume_keys")
+        val MOUSE_WHEEL_TURN = booleanPreferencesKey("mouse_wheel_turn")
+        val REVERSE_MOUSE_WHEEL = booleanPreferencesKey("reverse_mouse_wheel")
+        val KEYBOARD_SHORTCUT_OVERRIDES = stringPreferencesKey("keyboard_shortcut_overrides")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val BOUNDARY_HAPTIC_FEEDBACK = booleanPreferencesKey("boundary_haptic_feedback")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -427,6 +433,9 @@ class ReadingSettingsStore(context: Context) {
                 ttsAutoFollow = preferences[Keys.TTS_AUTO_FOLLOW] ?: default.ttsAutoFollow,
                 volumeKeyTurn = preferences[Keys.VOLUME_KEY_TURN] ?: default.volumeKeyTurn,
                 reverseVolumeKeys = preferences[Keys.REVERSE_VOLUME_KEYS] ?: default.reverseVolumeKeys,
+                mouseWheelTurn = preferences[Keys.MOUSE_WHEEL_TURN] ?: default.mouseWheelTurn,
+                reverseMouseWheel = preferences[Keys.REVERSE_MOUSE_WHEEL] ?: default.reverseMouseWheel,
+                keyboardShortcutOverrides = parseKeyboardShortcutOverrides(preferences[Keys.KEYBOARD_SHORTCUT_OVERRIDES]),
                 hapticFeedback = preferences[Keys.HAPTIC_FEEDBACK] ?: default.hapticFeedback,
                 boundaryHapticFeedback = preferences[Keys.BOUNDARY_HAPTIC_FEEDBACK] ?: default.boundaryHapticFeedback,
                 keepScreenOn = preferences[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
@@ -623,6 +632,9 @@ class ReadingSettingsStore(context: Context) {
         this[Keys.TTS_AUTO_FOLLOW] = settings.ttsAutoFollow
         this[Keys.VOLUME_KEY_TURN] = settings.volumeKeyTurn
         this[Keys.REVERSE_VOLUME_KEYS] = settings.reverseVolumeKeys
+        this[Keys.MOUSE_WHEEL_TURN] = settings.mouseWheelTurn
+        this[Keys.REVERSE_MOUSE_WHEEL] = settings.reverseMouseWheel
+        this[Keys.KEYBOARD_SHORTCUT_OVERRIDES] = serializeKeyboardShortcutOverrides(settings.keyboardShortcutOverrides)
         this[Keys.HAPTIC_FEEDBACK] = settings.hapticFeedback
         this[Keys.BOUNDARY_HAPTIC_FEEDBACK] = settings.boundaryHapticFeedback
         this[Keys.KEEP_SCREEN_ON] = settings.keepScreenOn
@@ -807,6 +819,14 @@ class ReadingSettingsStore(context: Context) {
     suspend fun updateVolumeKeyTurn(enabled: Boolean) = updateKey(Keys.VOLUME_KEY_TURN, enabled)
 
     suspend fun updateReverseVolumeKeys(enabled: Boolean) = updateKey(Keys.REVERSE_VOLUME_KEYS, enabled)
+
+    suspend fun updateMouseWheelTurn(enabled: Boolean) = updateKey(Keys.MOUSE_WHEEL_TURN, enabled)
+
+    suspend fun updateReverseMouseWheel(enabled: Boolean) = updateKey(Keys.REVERSE_MOUSE_WHEEL, enabled)
+
+    suspend fun updateKeyboardShortcutOverrides(
+        overrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>>
+    ) = updateKey(Keys.KEYBOARD_SHORTCUT_OVERRIDES, serializeKeyboardShortcutOverrides(overrides))
 
     suspend fun updateHapticFeedback(enabled: Boolean) = updateKey(Keys.HAPTIC_FEEDBACK, enabled)
 
@@ -1335,6 +1355,28 @@ class ReadingSettingsStore(context: Context) {
     suspend fun resetToDefaults() {
         context.readingDataStore.edit { it.clear() }
         saveStartupMirrorSync(context, ReadingSettings.DEFAULT)
+    }
+
+    private fun parseKeyboardShortcutOverrides(
+        raw: String?
+    ): Map<ReaderShortcutAction, List<KeyShortcutBinding>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val decoded = ReaderJson.decodeFromString<Map<ReaderShortcutAction, List<KeyShortcutBinding>>>(raw)
+            ReaderKeyboardShortcuts.sanitizeOverrides(decoded)
+        }.onFailure {
+            Log.w(TAG, "Failed to deserialize keyboard shortcut overrides", it)
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun serializeKeyboardShortcutOverrides(
+        overrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>>
+    ): String {
+        val sanitized = ReaderKeyboardShortcuts.sanitizeOverrides(overrides)
+        if (sanitized.isEmpty()) return ""
+        return runCatching { ReaderJson.encodeToString(sanitized) }
+            .onFailure { Log.w(TAG, "Failed to serialize keyboard shortcut overrides", it) }
+            .getOrDefault("")
     }
 
     companion object {

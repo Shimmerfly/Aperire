@@ -43,6 +43,8 @@ export interface TapConfig {
     customTapGridY2?: number;
     customTapGridActions?: TapAction[];
     doubleTapAction?: 'none' | 'toggle_bookmark' | 'toggle_auto_turn' | 'toggle_theme';
+    mouseWheelTurn?: boolean;
+    reverseMouseWheel?: boolean;
 }
 
 /** 主题样式管理的 body 类名集合，章节切换与 DOM 清洗时强制受白名单保护 */

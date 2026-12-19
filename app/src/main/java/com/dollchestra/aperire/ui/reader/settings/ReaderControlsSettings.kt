@@ -210,7 +210,9 @@ internal fun ControlsSettingsContent(
     val tapSidesToTurn = rememberSetting(settingsProvider) { it.tapSidesToTurn }
     val tapZoneLayout = rememberSetting(settingsProvider) { it.tapZoneLayout }
     val volumeKeyTurn = rememberSetting(settingsProvider) { it.volumeKeyTurn }
+    val mouseWheelTurn = rememberSetting(settingsProvider) { it.mouseWheelTurn }
     var showCustomGridEditor by remember { mutableStateOf(false) }
+    var showKeyboardShortcutsSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         state = listState,
@@ -563,6 +565,45 @@ internal fun ControlsSettingsContent(
                     }
                 }
 
+                segmentedGroup(key = "mouse_keyboard") {
+                    item(key = "mouseWheelTurn") {
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.reader_settings_mouse_wheel_turn),
+                            subtitle = stringResource(R.string.reader_settings_mouse_wheel_turn_desc),
+                            checked = mouseWheelTurn,
+                            onCheckedChange = { onAction(ControlsAction.ToggleMouseWheelTurn(it)) }
+                        )
+                    }
+
+                    expandableItem(key = "reverseMouseWheel", visible = mouseWheelTurn) {
+                        val reverseMouseWheel = rememberSetting(settingsProvider) { it.reverseMouseWheel }
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.reader_settings_reverse_mouse_wheel),
+                            subtitle = stringResource(R.string.reader_settings_reverse_mouse_wheel_desc),
+                            checked = reverseMouseWheel,
+                            onCheckedChange = { onAction(ControlsAction.ToggleReverseMouseWheel(it)) }
+                        )
+                    }
+
+                    item(key = "keyboardShortcuts") {
+                        val customCount = rememberSetting(settingsProvider) { it.keyboardShortcutOverrides.size }
+                        SegmentedNavigationItem(
+                            title = stringResource(R.string.reader_settings_keyboard_shortcuts),
+                            subtitle = if (customCount > 0) {
+                                pluralStringResource(
+                                    R.plurals.reader_settings_keyboard_shortcuts_customized,
+                                    customCount,
+                                    customCount
+                                )
+                            } else {
+                                stringResource(R.string.reader_settings_keyboard_shortcuts_default)
+                            },
+                            icon = AperireIcons.Edit,
+                            onClick = { showKeyboardShortcutsSheet = true }
+                        )
+                    }
+                }
+
                 segmentedGroup(key = "haptics") {
                     item(key = "haptic") {
                         val hapticFeedback = rememberSetting(settingsProvider) { it.hapticFeedback }
@@ -625,6 +666,19 @@ internal fun ControlsSettingsContent(
                 showCustomGridEditor = false
             },
             onDismiss = { showCustomGridEditor = false }
+        )
+    }
+
+    if (showKeyboardShortcutsSheet) {
+        val currentSettings = settingsProvider()
+        val effectiveRtl = isRtlReading ?: (currentSettings.writingMode == WritingMode.VerticalRtl)
+        ReaderKeyboardShortcutsSheet(
+            overrides = currentSettings.keyboardShortcutOverrides,
+            isRtlProgression = effectiveRtl,
+            onOverridesChange = { updated ->
+                onAction(ControlsAction.UpdateKeyboardShortcutOverrides(updated))
+            },
+            onDismiss = { showKeyboardShortcutsSheet = false }
         )
     }
 }

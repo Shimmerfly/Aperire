@@ -19,6 +19,7 @@ import com.dollchestra.aperire.domain.reader.CustomFontItem
 import com.dollchestra.aperire.domain.reader.DarkImageMode
 import com.dollchestra.aperire.domain.reader.DampedPullSensitivity
 import com.dollchestra.aperire.domain.reader.DoubleTapAction
+import com.dollchestra.aperire.domain.reader.KeyShortcutBinding
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.PagedColumnMode
 import com.dollchestra.aperire.domain.reader.PagedColumnTurnStep
@@ -30,6 +31,7 @@ import com.dollchestra.aperire.domain.reader.ProgressVariant
 import com.dollchestra.aperire.domain.reader.ReadingTimerVariant
 import com.dollchestra.aperire.domain.reader.TimeRemainingVariant
 import com.dollchestra.aperire.domain.reader.ReaderTapAction
+import com.dollchestra.aperire.domain.reader.ReaderShortcutAction
 import com.dollchestra.aperire.domain.reader.ReaderThemeItem
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ChapterEdgeRailMode
@@ -113,6 +115,11 @@ sealed interface ControlsAction {
     data class SelectDoubleTapAction(val action: DoubleTapAction) : ControlsAction
     data class ToggleVolumeKeyTurn(val enabled: Boolean) : ControlsAction
     data class ToggleReverseVolumeKeys(val enabled: Boolean) : ControlsAction
+    data class ToggleMouseWheelTurn(val enabled: Boolean) : ControlsAction
+    data class ToggleReverseMouseWheel(val enabled: Boolean) : ControlsAction
+    data class UpdateKeyboardShortcutOverrides(
+        val overrides: Map<ReaderShortcutAction, List<KeyShortcutBinding>>
+    ) : ControlsAction
     data class ToggleHapticFeedback(val enabled: Boolean) : ControlsAction
     data class ToggleBoundaryHapticFeedback(val enabled: Boolean) : ControlsAction
     data class TogglePullToSwitchBook(val enabled: Boolean) : ControlsAction
@@ -598,6 +605,18 @@ class ReaderSettingsViewModel internal constructor(
             is ControlsAction.ToggleReverseVolumeKeys -> updateAndPersist(
                 transform = { copy(reverseVolumeKeys = action.enabled) },
                 persist = { updateReverseVolumeKeys(action.enabled) }
+            )
+            is ControlsAction.ToggleMouseWheelTurn -> updateAndPersist(
+                transform = { copy(mouseWheelTurn = action.enabled) },
+                persist = { updateMouseWheelTurn(action.enabled) }
+            )
+            is ControlsAction.ToggleReverseMouseWheel -> updateAndPersist(
+                transform = { copy(reverseMouseWheel = action.enabled) },
+                persist = { updateReverseMouseWheel(action.enabled) }
+            )
+            is ControlsAction.UpdateKeyboardShortcutOverrides -> updateAndPersist(
+                transform = { copy(keyboardShortcutOverrides = action.overrides) },
+                persist = { updateKeyboardShortcutOverrides(action.overrides) }
             )
             is ControlsAction.ToggleHapticFeedback -> updateAndPersist(
                 transform = { copy(hapticFeedback = action.enabled) },

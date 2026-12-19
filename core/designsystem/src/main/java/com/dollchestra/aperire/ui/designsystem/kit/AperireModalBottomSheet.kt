@@ -1,5 +1,8 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import android.view.KeyEvent as AndroidKeyEvent
+import android.view.View
+import android.view.Window
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,7 +64,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -277,6 +282,10 @@ private fun StandardModalBottomSheet(
         }
     }
     val sheetBodyContent: @Composable ColumnScope.() -> Unit = {
+        SheetEscapeDismissEffect(
+            enabled = dismissOnBackPress && dismissible,
+            onDismiss = handleDismiss,
+        )
         val body: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
@@ -346,6 +355,45 @@ private fun ModalBottomSheetHost(
         properties = properties,
         content = content,
     )
+}
+
+@Composable
+private fun SheetEscapeDismissEffect(
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val view = LocalView.current
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    DisposableEffect(view, enabled) {
+        val window = generateSequence<Any>(view) { (it as? View)?.parent }
+            .firstNotNullOfOrNull { it as? DialogWindowProvider }
+            ?.window
+        val originalCallback = window?.callback
+        if (!enabled || window == null || originalCallback == null) {
+            onDispose {}
+        } else {
+            val wrappedCallback = object : Window.Callback by originalCallback {
+                override fun dispatchKeyEvent(event: AndroidKeyEvent): Boolean {
+                    if (event.keyCode == AndroidKeyEvent.KEYCODE_ESCAPE) {
+                        if (window.superDispatchKeyEvent(event)) {
+                            return true
+                        }
+                        if (event.action == AndroidKeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            currentOnDismiss()
+                        }
+                        return true
+                    }
+                    return originalCallback.dispatchKeyEvent(event)
+                }
+            }
+            window.callback = wrappedCallback
+            onDispose {
+                if (window.callback === wrappedCallback) {
+                    window.callback = originalCallback
+                }
+            }
+        }
+    }
 }
 
 private fun resolveSheetContentHeightModifier(

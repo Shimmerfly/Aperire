@@ -31,6 +31,7 @@ import {
     DOUBLE_TAP_TIMEOUT_MS,
     DOUBLE_TAP_DISTANCE_THRESHOLD_PX,
     DEFAULT_DRAG_SLOP_CSS_PX,
+    MOUSE_WHEEL_TURN_COOLDOWN_MS,
     getDragSlopCssPx,
     initGestures,
     destroyGestures,
@@ -273,7 +274,10 @@ class GestureTouchHarness {
     readonly winListeners = new Map<string, Set<(e: any) => void>>();
     readonly outboundEvents: Array<{ type: string; data: any }> = [];
     readonly rafCallbacks: Array<FrameRequestCallback> = [];
+    readonly scrollByCalls: Array<{ left?: number; top?: number; behavior?: string }> = [];
     currentScrollY = 0;
+    selectionText = '';
+    selectionCollapsed = true;
 
     install(): void {
         const self = this;
@@ -290,6 +294,19 @@ class GestureTouchHarness {
             get scrollY() {
                 return self.currentScrollY;
             },
+            scrollBy: (opts: { left?: number; top?: number; behavior?: string }) => {
+                self.scrollByCalls.push(opts);
+            },
+            getSelection: () => ({
+                get isCollapsed() {
+                    return self.selectionCollapsed;
+                },
+                toString: () => self.selectionText,
+                removeAllRanges: () => {
+                    self.selectionCollapsed = true;
+                    self.selectionText = '';
+                }
+            }),
             addEventListener: (type: string, cb: (e: any) => void) => {
                 let set = self.winListeners.get(type);
                 if (!set) {
@@ -358,6 +375,66 @@ class GestureTouchHarness {
             }
         };
         const listeners = Array.from(this.docListeners.get(type) ?? []);
+        for (const cb of listeners) {
+            cb(event);
+        }
+        return { defaultPrevented };
+    }
+
+    dispatchPointer(
+        type: 'pointerdown' | 'pointerup' | 'pointercancel',
+        input: {
+            pointerType?: string;
+            pointerId?: number;
+            button?: number;
+            clientX: number;
+            clientY: number;
+            ctrlKey?: boolean;
+            metaKey?: boolean;
+            altKey?: boolean;
+            target?: any;
+        }
+    ): void {
+        const event = {
+            type,
+            pointerType: input.pointerType ?? 'mouse',
+            pointerId: input.pointerId ?? 1,
+            button: input.button ?? 0,
+            clientX: input.clientX,
+            clientY: input.clientY,
+            ctrlKey: input.ctrlKey ?? false,
+            metaKey: input.metaKey ?? false,
+            altKey: input.altKey ?? false,
+            target: input.target ?? null
+        };
+        const listeners = Array.from(this.docListeners.get(type) ?? []);
+        for (const cb of listeners) {
+            cb(event);
+        }
+    }
+
+    dispatchWheel(input: {
+        deltaX?: number;
+        deltaY?: number;
+        deltaMode?: number;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+        cancelable?: boolean;
+    }): { defaultPrevented: boolean } {
+        let defaultPrevented = false;
+        const event = {
+            type: 'wheel',
+            deltaX: input.deltaX ?? 0,
+            deltaY: input.deltaY ?? 0,
+            deltaMode: input.deltaMode ?? 0,
+            ctrlKey: input.ctrlKey ?? false,
+            metaKey: input.metaKey ?? false,
+            cancelable: input.cancelable ?? true,
+            preventDefault: () => {
+                defaultPrevented = true;
+            }
+        };
+        const listeners = Array.from(this.docListeners.get('wheel') ?? []);
         for (const cb of listeners) {
             cb(event);
         }
@@ -671,6 +748,8 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         disposeGestures?.();
         disposeGestures = null;
         resetDoubleTapState();
+        readerStore.update('layout', { ...DEFAULT_READER_STATE.layout });
+        readerStore.update('gestures', { ...DEFAULT_READER_STATE.gestures });
         spies.forEach((s) => s.mockRestore());
         spies = [];
 
@@ -715,6 +794,10 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         expect(harness.docListeners.get('touchcancel')?.size).toBe(0);
         expect(harness.docListeners.get('touchend')?.size).toBe(0);
         expect(harness.docListeners.get('touchmove')?.size).toBe(0);
+        expect(harness.docListeners.get('pointerdown')?.size).toBe(0);
+        expect(harness.docListeners.get('pointerup')?.size).toBe(0);
+        expect(harness.docListeners.get('pointercancel')?.size).toBe(0);
+        expect(harness.docListeners.get('wheel')?.size).toBe(0);
     });
 
     it('cancels active drag gesture when destroyed or re-initialized mid-drag', () => {
@@ -819,5 +902,180 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         expect(dragFollowSpy).toHaveBeenCalledWith(-100);
         expect(handleDragEndSpy).toHaveBeenCalledTimes(1);
         expect(cancelDragSpy).not.toHaveBeenCalled();
+    });
+
+    it('handles mouse primary clicks through tap zones without double-firing touch or secondary buttons', () => {
+        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
+        const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
+        const tapCenterSpy = Bridge.onTapCenter as unknown as ReturnType<typeof spyOn>;
+
+        initGestures();
+
+        // Primary mouse click on right zone -> next page
+        harness.dispatchPointer('pointerdown', { clientX: 320, clientY: 400 });
+        harness.dispatchPointer('pointerup', { clientX: 320, clientY: 400 });
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+
+        // Primary mouse click on left zone -> prev page
+        harness.dispatchPointer('pointerdown', { clientX: 40, clientY: 400 });
+        harness.dispatchPointer('pointerup', { clientX: 40, clientY: 400 });
+        expect(prevSpy).toHaveBeenCalledTimes(1);
+
+        // Primary mouse click on center zone -> toggle controls
+        harness.dispatchPointer('pointerdown', { clientX: 180, clientY: 400 });
+        harness.dispatchPointer('pointerup', { clientX: 180, clientY: 400 });
+        expect(tapCenterSpy).toHaveBeenCalledTimes(1);
+
+        // Secondary mouse button and touch pointerType must be ignored
+        harness.dispatchPointer('pointerdown', { button: 2, clientX: 320, clientY: 400 });
+        harness.dispatchPointer('pointerup', { button: 2, clientX: 320, clientY: 400 });
+        harness.dispatchPointer('pointerdown', { pointerType: 'touch', clientX: 320, clientY: 400 });
+        harness.dispatchPointer('pointerup', { pointerType: 'touch', clientX: 320, clientY: 400 });
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('suppresses mouse click page turn on drag selection and clears existing selection without turning', () => {
+        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
+        initGestures();
+
+        // Dragging mouse to select text does not turn page
+        harness.dispatchPointer('pointerdown', { clientX: 280, clientY: 400 });
+        harness.selectionCollapsed = false;
+        harness.selectionText = 'selected text';
+        harness.dispatchPointer('pointerup', { clientX: 330, clientY: 400 });
+        expect(nextSpy).not.toHaveBeenCalled();
+
+        // Clicking elsewhere while selection existed on pointerdown dismisses selection without turning page
+        harness.dispatchPointer('pointerdown', { clientX: 320, clientY: 200 });
+        // Simulate browser collapsing selection between pointerdown and pointerup
+        harness.selectionCollapsed = true;
+        harness.selectionText = '';
+        harness.dispatchPointer('pointerup', { clientX: 320, clientY: 200 });
+        expect(nextSpy).not.toHaveBeenCalled();
+
+        // Subsequent clean click turns page normally
+        harness.dispatchPointer('pointerdown', { clientX: 320, clientY: 200 });
+        harness.dispatchPointer('pointerup', { clientX: 320, clientY: 200 });
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('turns pages via mouse wheel in paged mode with cooldown and immediate direction reversal', () => {
+        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
+        const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
+
+        let fakeNow = 1000;
+        const nowSpy = spyOn(performance, 'now').mockImplementation(() => fakeNow);
+        spies.push(nowSpy);
+
+        initGestures();
+
+        // Scroll down turns next immediately and prevents default
+        const first = harness.dispatchWheel({ deltaY: 120 });
+        expect(first.defaultPrevented).toBe(true);
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+
+        // Rapid same-direction tick inside cooldown is throttled
+        fakeNow += MOUSE_WHEEL_TURN_COOLDOWN_MS - 40;
+        harness.dispatchWheel({ deltaY: 120 });
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+
+        // Reversing direction triggers immediately without waiting for cooldown
+        fakeNow += 10;
+        harness.dispatchWheel({ deltaY: -120 });
+        expect(prevSpy).toHaveBeenCalledTimes(1);
+
+        // After cooldown elapses, same direction turns again
+        fakeNow += MOUSE_WHEEL_TURN_COOLDOWN_MS + 10;
+        harness.dispatchWheel({ deltaY: -120 });
+        expect(prevSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('maps vertical mouse wheel to horizontal RTL scroll in vertical-rl scroll mode', () => {
+        const stopScrollSpy = spyOn(stageManager, 'stopScroll').mockImplementation(() => {});
+        spies.push(stopScrollSpy);
+        readerStore.update('layout', {
+            mode: 'scroll',
+            writingMode: 'vertical-rl',
+            progression: 'rtl'
+        });
+
+        initGestures();
+
+        const res = harness.dispatchWheel({ deltaY: 100 });
+        expect(res.defaultPrevented).toBe(true);
+        expect(stopScrollSpy).toHaveBeenCalledTimes(1);
+        expect(harness.scrollByCalls).toEqual([{ left: -100, top: 0, behavior: 'instant' }]);
+    });
+
+    it('respects mouseWheelTurn disabled and reverseMouseWheel in paged and vertical-rl scroll modes', () => {
+        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
+        const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
+        const stopScrollSpy = spyOn(stageManager, 'stopScroll').mockImplementation(() => {});
+        spies.push(stopScrollSpy);
+
+        let fakeNow = 2000;
+        const nowSpy = spyOn(performance, 'now').mockImplementation(() => fakeNow);
+        spies.push(nowSpy);
+
+        initGestures();
+
+        // Disabled mouse wheel does not turn pages in paged mode
+        readerStore.update('gestures', {
+            ...DEFAULT_READER_STATE.gestures,
+            mouseWheelTurn: false,
+            reverseMouseWheel: false,
+        });
+        const ignored = harness.dispatchWheel({ deltaY: 120 });
+        expect(ignored.defaultPrevented).toBe(false);
+        expect(nextSpy).not.toHaveBeenCalled();
+
+        // Reversed mouse wheel flips down -> prev and up -> next
+        readerStore.update('gestures', {
+            ...DEFAULT_READER_STATE.gestures,
+            mouseWheelTurn: true,
+            reverseMouseWheel: true,
+        });
+        harness.dispatchWheel({ deltaY: 120 });
+        expect(prevSpy).toHaveBeenCalledTimes(1);
+        fakeNow += MOUSE_WHEEL_TURN_COOLDOWN_MS + 10;
+        harness.dispatchWheel({ deltaY: -120 });
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+
+        // Reversed mouse wheel in vertical-rl scroll flips horizontal delta
+        readerStore.update('layout', {
+            mode: 'scroll',
+            writingMode: 'vertical-rl',
+            progression: 'rtl'
+        });
+        harness.dispatchWheel({ deltaY: 100 });
+        expect(harness.scrollByCalls).toEqual([{ left: 100, top: 0, behavior: 'instant' }]);
+    });
+
+    it('deduplicates synthetic touch events paired with mouse pointer clicks on Android WebView', () => {
+        const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
+        const centerSpy = Bridge.onTapCenter as unknown as ReturnType<typeof spyOn>;
+
+        let fakeNow = 3000;
+        const nowSpy = spyOn(performance, 'now').mockImplementation(() => fakeNow);
+        spies.push(nowSpy);
+
+        initGestures();
+
+        // Android WebView order: pointerdown(mouse) -> touchstart -> pointerup(mouse) -> touchend
+        harness.dispatchPointer('pointerdown', { pointerType: 'mouse', button: 0, clientX: 300, clientY: 400 });
+        harness.dispatchTouch('touchstart', [{ identifier: 1, clientX: 300, clientY: 400 }]);
+        fakeNow += 20;
+        harness.dispatchPointer('pointerup', { pointerType: 'mouse', button: 0, clientX: 300, clientY: 400 });
+        harness.dispatchTouch('touchend', [], [{ identifier: 1, clientX: 300, clientY: 400 }]);
+        expect(nextSpy).toHaveBeenCalledTimes(1);
+
+        // Reverse order: touchstart -> pointerdown(mouse) -> touchend -> pointerup(mouse)
+        fakeNow += 200;
+        harness.dispatchTouch('touchstart', [{ identifier: 2, clientX: 180, clientY: 400 }]);
+        harness.dispatchPointer('pointerdown', { pointerType: 'mouse', button: 0, clientX: 180, clientY: 400 });
+        fakeNow += 20;
+        harness.dispatchTouch('touchend', [], [{ identifier: 2, clientX: 180, clientY: 400 }]);
+        harness.dispatchPointer('pointerup', { pointerType: 'mouse', button: 0, clientX: 180, clientY: 400 });
+        expect(centerSpy).toHaveBeenCalledTimes(1);
     });
 });

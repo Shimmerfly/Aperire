@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -37,6 +38,8 @@ import com.dollchestra.aperire.ui.navigation.ExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.ExternalUrlRequest
 import com.dollchestra.aperire.ui.navigation.extractExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.extractExternalUrlRequest
+import com.dollchestra.aperire.ui.reader.HardwareKeyManager
+import com.dollchestra.aperire.ui.reader.LocalReaderKeyDispatcher
 import com.dollchestra.aperire.ui.reader.LocalVolumeKeyDispatcher
 import com.dollchestra.aperire.ui.reader.VolumeKeyManager
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
@@ -53,6 +56,7 @@ val LocalStartupSplashCleared = compositionLocalOf { true }
 class MainActivity : ComponentActivity() {
 
     private val volumeKeyManager = VolumeKeyManager()
+    private val hardwareKeyManager = HardwareKeyManager()
     private var isSplashCleared by mutableStateOf(false)
     private var openTransfersTrigger by mutableIntStateOf(0)
     private var pendingExternalBookRequest by mutableStateOf<ExternalBookRequest?>(null)
@@ -97,6 +101,13 @@ class MainActivity : ComponentActivity() {
                 pendingExternalUrlRequest = externalUrl
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (currentFocus !is EditText && hardwareKeyManager.dispatchKeyEvent(event)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -200,6 +211,7 @@ class MainActivity : ComponentActivity() {
 
                         CompositionLocalProvider(
                             LocalVolumeKeyDispatcher provides volumeKeyManager,
+                            LocalReaderKeyDispatcher provides hardwareKeyManager,
                             LocalStartupSplashCleared provides isSplashCleared,
                         ) {
                             AperireNavigation(
