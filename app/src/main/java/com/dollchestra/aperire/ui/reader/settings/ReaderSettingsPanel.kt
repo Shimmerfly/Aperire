@@ -5,11 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -141,7 +137,6 @@ fun ReaderSettingsSheet(
         peekController = peekController,
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
-        immersiveSystemBars = true,
     ) {
         ReaderSettingsPanel(
             selectedCategory = state.selectedCategory,
@@ -185,8 +180,7 @@ fun ReaderSettingsPanel(
         end = 16.dp,
         top = 8.dp,
         bottom = if (showBottomDock) {
-            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                DockMetrics.Height + bottomDockMargin + 16.dp
+            DockMetrics.Height + bottomDockMargin + 16.dp
         } else {
             16.dp
         }
@@ -265,7 +259,6 @@ fun ReaderSettingsPanel(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
                     .padding(bottom = bottomDockMargin)
             )
         }

@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,7 +73,6 @@ fun ReaderAutoTurnSheet(
         fixedHeightFraction = 0.72f,
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
-        immersiveSystemBars = true,
         modifier = modifier,
     ) {
         ReaderAutoTurnSheetContent(
@@ -126,12 +122,11 @@ internal fun ReaderAutoTurnSheetContent(
     val clampedSpeed = snapAutoScrollLinesPerSec(settings.autoScrollLinesPerSec)
     var previewSpeed by remember(clampedSpeed) { mutableFloatStateOf(clampedSpeed) }
 
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listPadding = PaddingValues(
         start = 16.dp,
         end = 16.dp,
         top = 8.dp,
-        bottom = navBarBottom + 16.dp
+        bottom = 16.dp
     )
 
     Column(modifier = modifier.fillMaxSize()) {

@@ -1,5 +1,8 @@
 package com.dollchestra.aperire.ui.reader
 
+import com.dollchestra.aperire.ui.components.book.BookImagePreview
+import com.dollchestra.aperire.domain.reader.ReaderOutboundEvent
+import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,11 +11,28 @@ import org.junit.Test
 class ReaderSystemBarsStateTest {
 
     @Test
+    fun chromeModeShowsSystemBarsAcrossControlsAndModalSheetsExceptGallery() {
+        assertFalse(ReaderChromeMode.Immersive.showsSystemBars)
+        assertFalse(
+            ReaderChromeMode.TextSelection(
+                ReaderOutboundEvent.TextSelectionChanged(active = true, selectedText = "hello"),
+            ).showsSystemBars,
+        )
+        assertTrue(ReaderChromeMode.Controls().showsSystemBars)
+        assertTrue(ReaderChromeMode.Modal.Navigation(ReaderNavigationTab.Toc).showsSystemBars)
+        assertTrue(ReaderChromeMode.Modal.Settings.showsSystemBars)
+        assertTrue(ReaderChromeMode.Modal.Search.showsSystemBars)
+        assertTrue(ReaderChromeMode.Modal.TtsSettings.showsSystemBars)
+        assertTrue(ReaderChromeMode.Modal.AutoTurnSettings.showsSystemBars)
+        assertFalse(ReaderChromeMode.Modal.Gallery(BookImagePreview(url = "cover")).showsSystemBars)
+    }
+
+    @Test
     fun coverChapterEnforcesLightSystemIconsInBothDarkAndLightThemeAndTogglesBars() {
         val lightThemeCover = ReaderSystemBarsState(
             isDarkReadingTheme = false,
             isCoverChapter = true,
-            isControlsVisible = false,
+            isSystemBarsVisible = false,
         )
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = false, lightSystemIcons = true),
@@ -25,13 +45,13 @@ class ReaderSystemBarsStateTest {
             darkThemeCover.policy,
         )
 
-        val lightThemeCoverWithControls = lightThemeCover.copy(isControlsVisible = true)
+        val lightThemeCoverWithControls = lightThemeCover.copy(isSystemBarsVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = true),
             lightThemeCoverWithControls.policy,
         )
 
-        val darkThemeCoverWithControls = darkThemeCover.copy(isControlsVisible = true)
+        val darkThemeCoverWithControls = darkThemeCover.copy(isSystemBarsVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = true),
             darkThemeCoverWithControls.policy,
@@ -43,14 +63,14 @@ class ReaderSystemBarsStateTest {
         val lightContent = ReaderSystemBarsState(
             isDarkReadingTheme = false,
             isCoverChapter = false,
-            isControlsVisible = false,
+            isSystemBarsVisible = false,
         )
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = false, lightSystemIcons = false),
             lightContent.policy,
         )
 
-        val lightContentWithControls = lightContent.copy(isControlsVisible = true)
+        val lightContentWithControls = lightContent.copy(isSystemBarsVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = false),
             lightContentWithControls.policy,
@@ -62,7 +82,7 @@ class ReaderSystemBarsStateTest {
             darkContent.policy,
         )
 
-        val darkContentWithControls = darkContent.copy(isControlsVisible = true)
+        val darkContentWithControls = darkContent.copy(isSystemBarsVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(barsVisible = true, lightSystemIcons = true),
             darkContentWithControls.policy,
@@ -72,7 +92,7 @@ class ReaderSystemBarsStateTest {
     @Test
     fun controlsVisibilityTogglesSystemBarsDeterministically() {
         val immersive = ReaderSystemBarsState(
-            isControlsVisible = false,
+            isSystemBarsVisible = false,
             isDarkReadingTheme = false,
             isCoverChapter = false,
         )
@@ -84,7 +104,7 @@ class ReaderSystemBarsStateTest {
             immersive.policy,
         )
 
-        val controlsShown = immersive.copy(isControlsVisible = true)
+        val controlsShown = immersive.copy(isSystemBarsVisible = true)
         assertEquals(
             ReaderSystemBarPolicy.ImmersiveSynced(
                 barsVisible = true,
@@ -93,7 +113,7 @@ class ReaderSystemBarsStateTest {
             controlsShown.policy,
         )
 
-        val controlsHiddenAgain = controlsShown.copy(isControlsVisible = false)
+        val controlsHiddenAgain = controlsShown.copy(isSystemBarsVisible = false)
         assertEquals(immersive.policy, controlsHiddenAgain.policy)
     }
 
@@ -102,7 +122,7 @@ class ReaderSystemBarsStateTest {
         val base = ReaderSystemBarsState(
             isParentTransitioning = true,
             isTransitionTargetVisible = true,
-            isControlsVisible = true,
+            isSystemBarsVisible = true,
             isDarkReadingTheme = true,
             isCoverChapter = true,
             isResumed = false,
@@ -131,7 +151,7 @@ class ReaderSystemBarsStateTest {
         val preEnterState = ReaderSystemBarsState(
             isParentTransitioning = false,
             isTransitionTargetVisible = false,
-            isControlsVisible = false,
+            isSystemBarsVisible = false,
             isDarkReadingTheme = false,
             isCoverChapter = false,
         )
@@ -153,7 +173,7 @@ class ReaderSystemBarsStateTest {
         val initial = ReaderSystemBarsState(
             isResumed = true,
             syncGeneration = 0L,
-            isControlsVisible = false,
+            isSystemBarsVisible = false,
         )
         assertEquals(0L, initial.effectiveSyncGeneration)
 
@@ -192,7 +212,7 @@ class ReaderSystemBarsStateTest {
         var state = ReaderSystemBarsState(
             isParentTransitioning = false,
             isTransitionTargetVisible = false,
-            isControlsVisible = false,
+            isSystemBarsVisible = false,
             isDarkReadingTheme = false,
             isCoverChapter = true,
             isResumed = false,

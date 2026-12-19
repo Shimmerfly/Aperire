@@ -444,7 +444,7 @@ fun ReaderScreen(
         ReaderSystemBarsSyncEffect(
             isParentTransitioning = isParentTransitioning,
             isTransitionTargetVisible = isTransitionTargetVisible,
-            isControlsVisible = isControlsVisible,
+            isSystemBarsVisible = chromeMode.showsSystemBars,
             isDarkReadingTheme = readingColors.isDark,
             isCoverChapter = isCoverChapter,
             appDarkTheme = appDarkTheme
@@ -1107,7 +1107,7 @@ private fun ReaderReadingSessionEffect(
 private fun ReaderSystemBarsSyncEffect(
     isParentTransitioning: Boolean,
     isTransitionTargetVisible: Boolean,
-    isControlsVisible: Boolean,
+    isSystemBarsVisible: Boolean,
     isDarkReadingTheme: Boolean,
     isCoverChapter: Boolean,
     appDarkTheme: Boolean?
@@ -1136,7 +1136,7 @@ private fun ReaderSystemBarsSyncEffect(
     val systemBarsState = remember(
         isParentTransitioning,
         isTransitionTargetVisible,
-        isControlsVisible,
+        isSystemBarsVisible,
         isDarkReadingTheme,
         isCoverChapter,
         windowSyncState
@@ -1144,7 +1144,7 @@ private fun ReaderSystemBarsSyncEffect(
         windowSyncState.copy(
             isParentTransitioning = isParentTransitioning,
             isTransitionTargetVisible = isTransitionTargetVisible,
-            isControlsVisible = isControlsVisible,
+            isSystemBarsVisible = isSystemBarsVisible,
             isDarkReadingTheme = isDarkReadingTheme,
             isCoverChapter = isCoverChapter,
         )
@@ -2404,6 +2404,13 @@ sealed interface ReaderChromeMode {
         data class Gallery(val preview: BookImagePreview) : Modal
     }
 
+    val showsSystemBars: Boolean
+        get() = when (this) {
+            is Controls -> true
+            is Modal -> this !is Modal.Gallery
+            is Immersive, is TextSelection -> false
+        }
+
     fun reduce(event: ChromeEvent): ReaderChromeMode = when (event) {
         ChromeEvent.ToggleControls -> when (this) {
             is Immersive, is TextSelection -> Controls()
@@ -2474,7 +2481,7 @@ internal sealed interface ReaderSystemBarPolicy {
 internal data class ReaderSystemBarsState(
     val isParentTransitioning: Boolean = false,
     val isTransitionTargetVisible: Boolean = true,
-    val isControlsVisible: Boolean = false,
+    val isSystemBarsVisible: Boolean = false,
     val isDarkReadingTheme: Boolean = false,
     val isCoverChapter: Boolean = false,
     val isResumed: Boolean = true,
@@ -2749,7 +2756,7 @@ internal fun resolveReaderSystemBarPolicy(
         return ReaderSystemBarPolicy.Restored
     }
     return ReaderSystemBarPolicy.ImmersiveSynced(
-        barsVisible = state.isControlsVisible,
+        barsVisible = state.isSystemBarsVisible,
         lightSystemIcons = state.isCoverChapter || state.isDarkReadingTheme,
     )
 }

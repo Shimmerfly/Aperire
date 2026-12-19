@@ -162,7 +162,6 @@ fun ReaderSearchSheet(
         fixedHeightFraction = 0.85f,
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
-        immersiveSystemBars = true,
     ) {
         ReaderSearchSheetContent(
             searchState = searchState,
@@ -182,7 +181,6 @@ fun ReaderSearchSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .navigationBarsPadding()
         )
     }
 }

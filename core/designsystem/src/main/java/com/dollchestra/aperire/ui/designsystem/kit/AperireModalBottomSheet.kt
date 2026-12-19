@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
@@ -70,10 +69,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -159,8 +154,8 @@ fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modi
  *
  * - 紧凑与中等屏宽下统一基于 Material 3 [ModalBottomSheet]，共享外观、嵌套滚动下拉与原生预测式返回动画；
  * - 展开宽屏且指定 [sideSheetEdge] 时，自动切换为同容器色与手势契约的侧边抽屉；
- * - 通过 [fixedHeightFraction]、[peekController]、[dismissOnBackPress] 与 [immersiveSystemBars]
- *   向阅读器及详情页按需扩展定高、滑块透视预览、二级返回栈与沉浸式系统栏同步。
+ * - 底座双形态均统一接管并消费系统导航栏安全边距（底边及横屏侧边），内容子树无需重复追加 `navigationBarsPadding()`；
+ * - 通过 [fixedHeightFraction]、[peekController] 与 [dismissOnBackPress] 向阅读器及详情页扩展定高、滑块透视预览与二级返回栈。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,7 +170,6 @@ fun AperireModalBottomSheet(
     peekController: SliderPeekController? = null,
     sideSheetEdge: AdaptiveSheetEdge? = null,
     sideSheetWidth: Dp = AdaptiveBreakpoints.SideSheetWidth,
-    immersiveSystemBars: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     require(maxHeightFraction > 0f && maxHeightFraction <= 1f) {
@@ -209,7 +203,6 @@ fun AperireModalBottomSheet(
             fixedHeightFraction = fixedHeightFraction,
             containerColor = containerColor,
             peekController = peekController,
-            immersiveSystemBars = immersiveSystemBars,
             modifier = modifier,
             content = content,
         )
@@ -226,7 +219,6 @@ private fun StandardModalBottomSheet(
     fixedHeightFraction: Float?,
     containerColor: Color,
     peekController: SliderPeekController?,
-    immersiveSystemBars: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -285,9 +277,6 @@ private fun StandardModalBottomSheet(
         }
     }
     val sheetBodyContent: @Composable ColumnScope.() -> Unit = {
-        if (immersiveSystemBars) {
-            SyncDialogImmersiveSystemBars()
-        }
         val body: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
@@ -349,6 +338,11 @@ private fun ModalBottomSheetHost(
         contentColor = contentColor,
         scrimColor = scrimColor.copy(alpha = scrimColor.alpha * surfaceVisibility),
         dragHandle = dragHandle,
+        contentWindowInsets = {
+            BottomSheetDefaults.modalWindowInsets.union(
+                WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
+            )
+        },
         properties = properties,
         content = content,
     )
@@ -386,19 +380,6 @@ private fun rememberSliderPeekProgressProvider(
         label = label,
     )
     return remember(peekProgressState) { { peekProgressState.value } }
-}
-
-@Composable
-private fun SyncDialogImmersiveSystemBars() {
-    val view = LocalView.current
-    LaunchedEffect(view) {
-        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-        val controller = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.apply {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            hide(WindowInsetsCompat.Type.systemBars())
-        }
-    }
 }
 
 private class SideSheetJobHolder {
