@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **Aperire** are documented in this file. Subsequent releases after `0.1.0` are generated automatically by [release-please](https://github.com/googleapis/release-please).
+All notable changes to **Aperire** are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 

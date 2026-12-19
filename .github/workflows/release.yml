@@ -20,32 +20,6 @@ on:
         required: false
         type: boolean
         default: true
-  workflow_call:
-    inputs:
-      tag:
-        description: "Release tag created by release-please"
-        required: true
-        type: string
-      generate_notes:
-        description: "Whether to auto-generate GitHub release notes (false when release-please already authored notes)"
-        required: false
-        type: boolean
-        default: false
-    secrets:
-      GRADLE_ENCRYPTION_KEY:
-        required: false
-      SIGNING_KEYSTORE_BASE64:
-        required: true
-      SIGNING_STORE_PASSWORD:
-        required: true
-      SIGNING_KEY_ALIAS:
-        required: true
-      SIGNING_KEY_PASSWORD:
-        required: true
-      RELEASE_CDN_SYNC_SECRET:
-        required: false
-      TELEGRAM_BOT_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -291,7 +265,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
           RELEASE_TAG: ${{ needs.resolve-metadata.outputs.tag }}
           VERSION: ${{ needs.resolve-metadata.outputs.name }}
           IS_PRERELEASE: ${{ needs.resolve-metadata.outputs.prerelease }}
@@ -299,7 +272,6 @@ jobs:
           APK_SIZE: ${{ needs.build-apk.outputs.apk_size }}
           APK_SHA256: ${{ needs.build-apk.outputs.apk_sha256 }}
           REPO: ${{ github.repository }}
-          INPUT_GENERATE_NOTES: ${{ inputs.generate_notes }}
         run: python3 scripts/ci-release-tools.py render-release-notes
 
       - name: Publish GitHub Release

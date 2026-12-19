@@ -136,4 +136,4 @@ For maintainers producing local release artifacts:
 # Output: app/build/outputs/apk/release/app-release.apk
 ```
 
-Official releases are automated via [`.github/workflows/release-please.yml`](workflows/release-please.yml) and [`.github/workflows/release.yml`](workflows/release.yml): merging a Release PR (or pushing a `v*` tag) updates `CHANGELOG.md`, tags the release, signs the APK with GitHub Repository Secrets, and publishes the release with `SHA256SUMS.txt` and build provenance attestation.
+Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `CHANGELOG.md` and pushing a `v*` tag triggers verification, signs the APK with GitHub Repository Secrets, and publishes the release with `SHA256SUMS.txt` and build provenance attestation.

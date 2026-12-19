@@ -136,12 +136,12 @@ jobs:
             else
               RELEASE_SUBJECT="$(git log -1 --format=%s "$HEAD_SHA" 2>/dev/null || true)"
             fi
-            if printf '%s' "$RELEASE_SUBJECT" | grep -Eq '^chore\(main\): release [0-9]'; then
+            if printf '%s' "$RELEASE_SUBJECT" | grep -Eq '^chore\(release\): v?[0-9]'; then
               ONLY_RELEASE_FILES="true"
               while IFS= read -r file; do
                 [ -z "$file" ] && continue
                 case "$file" in
-                  CHANGELOG.md|.release-please-manifest.json|app/build.gradle.kts) ;;
+                  CHANGELOG.md|app/build.gradle.kts) ;;
                   *) ONLY_RELEASE_FILES="false"; break ;;
                 esac
               done <<< "$CHANGED_FILES"
@@ -149,10 +149,10 @@ jobs:
               if [ "$ONLY_RELEASE_FILES" = "true" ]; then
                 NON_VERSION_DIFF="$(git diff -U0 "$DIFF_RANGE" -- app/build.gradle.kts \
                   | grep -E '^[+-][^+-]' \
-                  | grep -Ev '^[+-][[:space:]]*\?: "[0-9]+\.[0-9]+\.[0-9]+" // x-release-please-version$' || true)"
+                  | grep -Ev '^[+-][[:space:]]*\?: "[0-9]+\.[0-9]+\.[0-9]+"$' || true)"
                 if [ -z "$NON_VERSION_DIFF" ]; then
                   SKIP_RELEASE_BUMP="true"
-                  echo "Release Please version-bump detected (${EVENT_NAME}: ${RELEASE_SUBJECT}); skipping duplicate heavy CI."
+                  echo "Release version-bump detected (${EVENT_NAME}: ${RELEASE_SUBJECT}); skipping duplicate heavy CI."
                 fi
               fi
             fi

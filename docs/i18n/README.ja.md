@@ -143,7 +143,7 @@ cd Aperire
 
 ### リリースとバージョニング
 
-リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release-please.yml`](../../.github/workflows/release-please.yml) と [`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。Release PR をマージ（または `v*` タグをプッシュ）すると、[`CHANGELOG.md`](../../CHANGELOG.md) の更新、`Aperire-<version>.apk` への署名、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期が自動実行されます。
+リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。[`CHANGELOG.md`](../../CHANGELOG.md) を更新して `v*` タグをプッシュすると、`Aperire-<version>.apk` への署名、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期が自動実行されます。
 
 ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（[`.github/workflows/personal-release.yml`](../../.github/workflows/personal-release.yml) によりコード変更なしで対応しています）。
 
@@ -227,7 +227,7 @@ Aperire/
 │   ├── src/                        # ステージ制御、レイアウト、キャッシュ、ジェスチャー、選択、ブリッジ、テスト
 │   └── package.json
 ├── AGENTS.md                       # AI コーディングエージェント向けアーキテクチャ規約と検証方針
-├── CHANGELOG.md                    # リリース変更履歴（release-please 管理）
+├── CHANGELOG.md                    # リリース変更履歴（英語 / 簡体字中国語）
 ├── LICENSE                         # GNU GPL v3.0 以降
 ├── PRIVACY.md                      # プライバシーポリシーおよび Google API 限定使用の開示
 └── THIRD_PARTY_NOTICES.md          # サードパーティ OSS ライセンス表記

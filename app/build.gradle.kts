@@ -83,7 +83,7 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("aperireVersionCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("aperireVersionName").orNull?.takeIf { it.isNotBlank() }
-            ?: "0.1.6" // x-release-please-version
+            ?: "0.1.6"
         manifestPlaceholders["appName"] = "@string/app_name"
         manifestPlaceholders["oneDriveAuthScheme"] = "aperire"
         manifestPlaceholders["googleAuthScheme"] = googleAuthSchemeFor(googleReleaseOAuthClientId, "release")

@@ -22,7 +22,7 @@ from pathlib import Path
 
 FOOTER_MARKER = "<!-- aperire-release-footer -->"
 SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$")
-RELEASE_PLEASE_VER_RE = re.compile(r'\?:\s*"([0-9]+\.[0-9]+\.[0-9]+)".*x-release-please-version')
+BASE_VERSION_RE = re.compile(r'versionName\s*=[^\n]*(?:\n\s*\?:)?\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
 
 
 def write_github_output(values: dict[str, str]) -> None:
@@ -45,10 +45,9 @@ def run_cmd(cmd: list[str], *, check: bool = True, env: dict[str, str] | None = 
 
 def read_base_version(gradle_file: Path = Path("app/build.gradle.kts")) -> str:
     if gradle_file.is_file():
-        for line in gradle_file.read_text(encoding="utf-8").splitlines():
-            match = RELEASE_PLEASE_VER_RE.search(line)
-            if match:
-                return match.group(1)
+        match = BASE_VERSION_RE.search(gradle_file.read_text(encoding="utf-8"))
+        if match:
+            return match.group(1)
     return "0.1.0"
 
 
@@ -265,8 +264,6 @@ def cmd_render_release_notes(_args: argparse.Namespace) -> None:
     apk_name = os.environ["APK_NAME"]
     apk_size = os.environ["APK_SIZE"]
     apk_sha256 = os.environ["APK_SHA256"]
-    event_name = os.environ.get("EVENT_NAME", "")
-    input_generate_notes = os.environ.get("INPUT_GENERATE_NOTES", "false")
 
     proc = subprocess.run(
         ["gh", "api", f"repos/{repo}/releases/tags/{release_tag}", "--jq", '.body // ""'],
@@ -281,8 +278,7 @@ def cmd_render_release_notes(_args: argparse.Namespace) -> None:
         base_body = extract_changelog_section(version)
 
     if not base_body:
-        generate = not (event_name == "workflow_call" and input_generate_notes != "true")
-        write_github_output({"body_path": "", "generate_notes": "true" if generate else "false"})
+        write_github_output({"body_path": "", "generate_notes": "true"})
         return
 
     apk_url = f"https://github.com/{repo}/releases/download/{release_tag}/{apk_name}"
@@ -423,12 +419,27 @@ def cmd_prune_caches(args: argparse.Namespace) -> None:
 
 
 def format_markdown_for_telegram_html(markdown: str, max_chars: int = 3300) -> str:
-    """Convert standard GitHub release-please markdown into compact Telegram HTML."""
+    """Convert GitHub release markdown (including bilingual sections) into compact Telegram HTML."""
     lines_out: list[str] = []
     commit_link_re = re.compile(r"\s*\(\[([0-9a-f]{7,40})\]\(https://github\.com/[^)]+/commit/[^)]+\)\)")
     md_link_re = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
     inline_code_re = re.compile(r"`([^`]+)`")
     bold_re = re.compile(r"\*\*([^*]+)\*\*")
+    html_comment_re = re.compile(r"^<!--.*-->$")
+    lang_open_re = re.compile(r"^<!--\s*lang:([A-Za-z0-9_-]+)\s*-->$")
+    details_tag_re = re.compile(r"^</?(?:details|summary)(?:\s[^>]*)?>$", re.IGNORECASE)
+    summary_line_re = re.compile(r"^<summary>.*</summary>$", re.IGNORECASE)
+    divider_re = re.compile(r"^(?:---+|\*\*\*+)$")
+    divider_token = "———"
+
+    def append_divider() -> None:
+        non_empty = [line for line in lines_out if line]
+        if not non_empty or non_empty[-1] == divider_token:
+            return
+        if lines_out and lines_out[-1] != "":
+            lines_out.append("")
+        lines_out.append(divider_token)
+        lines_out.append("")
 
     def format_inline(raw: str) -> str:
         cleaned = commit_link_re.sub("", raw).strip()
@@ -451,8 +462,8 @@ def format_markdown_for_telegram_html(markdown: str, max_chars: int = 3300) -> s
         tmp = md_link_re.sub(repl_link, tmp)
         tmp = html.escape(tmp)
         tmp = bold_re.sub(r"<b>\1</b>", tmp)
-        for idx, rendered in enumerate(placeholders):
-            tmp = tmp.replace(f"\x00PH{idx}\x00", rendered)
+        for idx in range(len(placeholders) - 1, -1, -1):
+            tmp = tmp.replace(f"\x00PH{idx}\x00", placeholders[idx])
         return tmp
 
     for raw_line in markdown.splitlines():
@@ -460,6 +471,14 @@ def format_markdown_for_telegram_html(markdown: str, max_chars: int = 3300) -> s
         if not stripped:
             if lines_out and lines_out[-1] != "":
                 lines_out.append("")
+            continue
+        if lang_open_re.match(stripped):
+            append_divider()
+            continue
+        if html_comment_re.match(stripped) or details_tag_re.match(stripped) or summary_line_re.match(stripped):
+            continue
+        if divider_re.match(stripped):
+            append_divider()
             continue
         if stripped.startswith("#"):
             heading = stripped.lstrip("#").strip()

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -70,6 +71,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
+import java.util.Locale
 
 // region 1. 常量与应用内更新抽屉
 
@@ -689,7 +691,14 @@ private fun ReleaseNotesBody(
     onOpenUrl: (String) -> Unit,
     emptyTextStyle: TextStyle,
 ) {
-    val displayNotes = remember(rawBody) { formatReleaseNotesForApp(rawBody) }
+    val configuration = LocalConfiguration.current
+    val preferSimplifiedChinese = remember(configuration) {
+        val activeLocale = configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
+        activeLocale.isSimplifiedChinese()
+    }
+    val displayNotes = remember(rawBody, preferSimplifiedChinese) {
+        formatReleaseNotesForApp(rawBody, preferSimplifiedChinese = preferSimplifiedChinese)
+    }
     if (displayNotes.isBlank()) {
         Text(
             text = stringResource(R.string.about_update_no_notes),
@@ -813,21 +822,90 @@ private fun AboutMarkdownContent(
     }
 }
 
-// Must stay in sync with FOOTER_MARKER in .github/workflows/release.yml
+// Must stay in sync with FOOTER_MARKER in scripts/ci-release-tools.py
 private const val RELEASE_FOOTER_MARKER = "<!-- aperire-release-footer -->"
 private val HTML_COMMENT_LINE_REGEX = Regex("^<!--.*-->$")
+private val DETAILS_TAG_LINE_REGEX = Regex("^</?(?:details|summary)(?:\\s[^>]*)?>$", RegexOption.IGNORE_CASE)
+private val SUMMARY_INLINE_LINE_REGEX = Regex("^<summary>.*</summary>$", RegexOption.IGNORE_CASE)
+private val LANG_OPEN_REGEX = Regex("^<!--\\s*lang:([A-Za-z0-9_-]+)\\s*-->$", RegexOption.IGNORE_CASE)
+private val LANG_CLOSE_REGEX = Regex("^<!--\\s*/lang:([A-Za-z0-9_-]+)\\s*-->$", RegexOption.IGNORE_CASE)
 private val HEADING_REGEX = Regex("^(#{1,3})\\s+(.+)$")
 private val BULLET_REGEX = Regex("^(\\s*)[-*+]\\s+(.+)$")
 private val INLINE_TOKEN_REGEX = Regex("""\[([^\]]+)]\((https?://[^)\s]+)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*""")
 
-internal fun formatReleaseNotesForApp(markdown: String): String {
+internal fun Locale.isSimplifiedChinese(): Boolean {
+    if (!language.equals("zh", ignoreCase = true)) return false
+    if (script.equals("Hans", ignoreCase = true)) return true
+    if (script.equals("Hant", ignoreCase = true)) return false
+    return country.equals("CN", ignoreCase = true) ||
+        country.equals("SG", ignoreCase = true) ||
+        country.isEmpty()
+}
+
+internal fun formatReleaseNotesForApp(
+    markdown: String,
+    preferSimplifiedChinese: Boolean = false,
+): String {
     val footerIndex = markdown.indexOf(RELEASE_FOOTER_MARKER)
     val trimmed = if (footerIndex >= 0) markdown.substring(0, footerIndex) else markdown
-    return trimmed
+    val sections = extractLanguageSections(trimmed)
+    val selected = if (sections.isNotEmpty()) {
+        selectReleaseNotesSection(sections, preferSimplifiedChinese)
+    } else {
+        trimmed
+    }
+    return selected
         .lineSequence()
-        .filterNot { HTML_COMMENT_LINE_REGEX.matches(it.trim()) }
+        .filterNot { line ->
+            val stripped = line.trim()
+            HTML_COMMENT_LINE_REGEX.matches(stripped) ||
+                DETAILS_TAG_LINE_REGEX.matches(stripped) ||
+                SUMMARY_INLINE_LINE_REGEX.matches(stripped)
+        }
         .joinToString("\n")
         .trim()
+}
+
+private fun extractLanguageSections(markdown: String): Map<String, String> {
+    val sections = linkedMapOf<String, MutableList<String>>()
+    var activeLang: String? = null
+    markdown.lineSequence().forEach { line ->
+        val trimmed = line.trim()
+        val openMatch = LANG_OPEN_REGEX.matchEntire(trimmed)
+        val closeMatch = LANG_CLOSE_REGEX.matchEntire(trimmed)
+        when {
+            openMatch != null -> {
+                val lang = openMatch.groupValues[1].lowercase(Locale.ROOT)
+                activeLang = lang
+                if (lang !in sections) {
+                    sections[lang] = mutableListOf()
+                }
+            }
+            closeMatch != null -> {
+                val closingLang = closeMatch.groupValues[1].lowercase(Locale.ROOT)
+                if (activeLang == closingLang) activeLang = null
+            }
+            activeLang != null -> {
+                sections.getValue(activeLang).add(line)
+            }
+        }
+    }
+    return sections
+        .mapValues { (_, lines) -> lines.joinToString("\n").trim() }
+        .filterValues { it.isNotEmpty() }
+}
+
+private fun selectReleaseNotesSection(
+    sections: Map<String, String>,
+    preferSimplifiedChinese: Boolean,
+): String {
+    val preferredKeys = if (preferSimplifiedChinese) {
+        listOf("zh-cn", "zh-hans", "zh", "en")
+    } else {
+        listOf("en")
+    }
+    return preferredKeys.firstNotNullOfOrNull { sections[it] }
+        ?: sections.values.first()
 }
 
 internal fun parseSimpleMarkdownBlocks(markdown: String): List<MarkdownBlock> {

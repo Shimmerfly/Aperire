@@ -143,7 +143,7 @@ cd Aperire
 
 ### 版本发布与个人构建
 
-版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release-please.yml`](../../.github/workflows/release-please.yml) 与 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：合并 Release PR（或推送 `v*` 标签）后将自动更新 [`CHANGELOG.md`](../../CHANGELOG.md)、签名 `Aperire-<version>.apk`、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
+版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：更新 [`CHANGELOG.md`](../../CHANGELOG.md) 并推送 `v*` 标签后将自动签名 `Aperire-<version>.apk`、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
 
 如需使用自己的 Google Cloud 项目启用完整的 Google Drive 目录浏览权限（`drive.readonly`），请参阅 [个人构建指南](../personal-drive-build.md)（通过 [`.github/workflows/personal-release.yml`](../../.github/workflows/personal-release.yml) 零代码修改即可支持）。
 
@@ -227,7 +227,7 @@ Aperire/
 │   ├── src/                        # 舞台编排、布局、缓存、手势、划词、通信桥接与测试
 │   └── package.json
 ├── AGENTS.md                       # AI 编程助手架构规范与验证策略
-├── CHANGELOG.md                    # 版本更新日志（由 release-please 自动维护）
+├── CHANGELOG.md                    # 精选版本更新日志（英文 / 简体中文）
 ├── LICENSE                         # GNU GPL v3.0 或更高版本
 ├── PRIVACY.md                      # 隐私政策与 Google API 受限使用披露
 └── THIRD_PARTY_NOTICES.md          # 第三方开源组件许可声明

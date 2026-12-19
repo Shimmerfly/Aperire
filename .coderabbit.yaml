@@ -26,10 +26,9 @@ reviews:
     ignore_title_keywords:
       - "WIP"
       - "DO NOT MERGE"
-      - "chore(main): release"
+      - "chore(release):"
     ignore_usernames:
       - "dependabot[bot]"
-      - "release-please[bot]"
       - "github-actions[bot]"
   path_filters:
     - "!**/bun.lock"

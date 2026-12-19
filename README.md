@@ -143,7 +143,7 @@ All build, check, and test tasks run directly via `./gradlew` and `bun`:
 
 ### Releases & Versioning
 
-Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release-please.yml`](.github/workflows/release-please.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml): merging a Release PR (or pushing a `v*` tag) updates [`CHANGELOG.md`](CHANGELOG.md), signs `Aperire-<version>.apk`, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
+Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml): updating [`CHANGELOG.md`](CHANGELOG.md) and pushing a `v*` tag signs `Aperire-<version>.apk`, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
 
 Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (supported via [`.github/workflows/personal-release.yml`](.github/workflows/personal-release.yml) with zero code changes).
 
@@ -227,7 +227,7 @@ Aperire/
 │   ├── src/                        # Stage orchestrator, layouts, cache, gestures, selection, bridge & tests
 │   └── package.json
 ├── AGENTS.md                       # AI coding agent architectural rules & verification policy
-├── CHANGELOG.md                    # Release changelog (managed by release-please)
+├── CHANGELOG.md                    # Curated release changelog (EN / zh-CN)
 ├── LICENSE                         # GNU GPL v3.0 or later
 ├── PRIVACY.md                      # Privacy policy & Google API Limited Use disclosure
 └── THIRD_PARTY_NOTICES.md          # Third-party open-source license notices

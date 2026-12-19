@@ -1,6 +1,9 @@
 package com.dollchestra.aperire.ui.settings
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AboutSheetsTest {
@@ -57,6 +60,64 @@ class AboutSheetsTest {
     fun formatReleaseNotesForApp_returnsBlankWhenOnlyFooterExists() {
         val raw = "<!-- aperire-release-footer -->\n---\n### Download & Verification"
         assertEquals("", formatReleaseNotesForApp(raw))
+    }
+
+    @Test
+    fun formatReleaseNotesForApp_selectsSimplifiedChineseOrEnglishFromBilingualNotes() {
+        val raw = """
+            <!-- lang:en -->
+            ### What's New
+            - **Roam Mode**: Interactive 2D bookshelf canvas.
+            <!-- /lang:en -->
+
+            <details>
+            <summary>简体中文更新日志</summary>
+
+            <!-- lang:zh-CN -->
+            ### 新功能
+            - **漫游模式**：全新 2D 交互式书架画布。
+            <!-- /lang:zh-CN -->
+
+            </details>
+
+            **Full Changelog**: [`v0.1.6...v0.1.7`](https://github.com/sayakaho/Aperire/compare/v0.1.6...v0.1.7)
+
+            <!-- aperire-release-footer -->
+            ---
+            ### Download & Verification
+        """.trimIndent()
+
+        assertEquals(
+            """
+                ### What's New
+                - **Roam Mode**: Interactive 2D bookshelf canvas.
+            """.trimIndent(),
+            formatReleaseNotesForApp(raw, preferSimplifiedChinese = false),
+        )
+        assertEquals(
+            """
+                ### 新功能
+                - **漫游模式**：全新 2D 交互式书架画布。
+            """.trimIndent(),
+            formatReleaseNotesForApp(raw, preferSimplifiedChinese = true),
+        )
+    }
+
+    @Test
+    fun isSimplifiedChinese_distinguishesSimplifiedFromTraditionalAndOtherLocales() {
+        assertTrue(Locale.SIMPLIFIED_CHINESE.isSimplifiedChinese())
+        assertTrue(Locale.forLanguageTag("zh-Hans").isSimplifiedChinese())
+        assertTrue(Locale.forLanguageTag("zh-Hans-CN").isSimplifiedChinese())
+        assertTrue(Locale.forLanguageTag("zh-SG").isSimplifiedChinese())
+        assertTrue(Locale.forLanguageTag("zh").isSimplifiedChinese())
+
+        assertFalse(Locale.TRADITIONAL_CHINESE.isSimplifiedChinese())
+        assertFalse(Locale.forLanguageTag("zh-HK").isSimplifiedChinese())
+        assertFalse(Locale.forLanguageTag("zh-MO").isSimplifiedChinese())
+        assertFalse(Locale.forLanguageTag("zh-Hant").isSimplifiedChinese())
+        assertFalse(Locale.forLanguageTag("zh-Hant-CN").isSimplifiedChinese())
+        assertFalse(Locale.ENGLISH.isSimplifiedChinese())
+        assertFalse(Locale.JAPANESE.isSimplifiedChinese())
     }
 
     @Test

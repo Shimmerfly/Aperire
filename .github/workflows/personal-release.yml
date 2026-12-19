@@ -21,36 +21,13 @@ on:
         required: false
         type: boolean
         default: false
-  workflow_call:
-    inputs:
-      tag:
-        description: "Release tag created by release-please"
-        required: true
-        type: string
-    secrets:
-      GRADLE_ENCRYPTION_KEY:
-        required: false
-      PERSONAL_SIGNING_KEYSTORE_BASE64:
-        required: true
-      PERSONAL_SIGNING_STORE_PASSWORD:
-        required: true
-      PERSONAL_SIGNING_KEY_ALIAS:
-        required: true
-      PERSONAL_SIGNING_KEY_PASSWORD:
-        required: true
-      PERSONAL_GOOGLE_OAUTH_CLIENT_ID:
-        required: true
-      PERSONAL_RELEASE_TOKEN:
-        required: false
-      PERSONAL_UPDATE_READ_TOKEN:
-        required: false
 
 permissions:
   contents: read
 
 jobs:
   build-personal-release:
-    if: github.repository == 'sayakaho/Aperire' && (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || vars.ENABLE_PERSONAL_RELEASE == 'true')
+    if: github.repository == 'sayakaho/Aperire' && (github.event_name == 'workflow_dispatch' || vars.ENABLE_PERSONAL_RELEASE == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
