@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -96,6 +98,8 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookGroup
 import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.Category
+import com.dollchestra.aperire.domain.system.DarkModePreference
+import com.dollchestra.aperire.ui.ThemeModeIconButton
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
@@ -132,6 +136,8 @@ private val SELECTION_DOCK_ITEM_GAP = 10.dp
 private val SELECTION_DOCK_ACTION_WIDTH = 48.dp
 private val SELECTION_DOCK_ACTION_HEIGHT = 44.dp
 private val SELECTION_DOCK_BACK_SLIDE = 18.dp
+private val OVERFLOW_MENU_WIDTH = 204.dp
+private const val OVERFLOW_MENU_DIVIDER_ALPHA = 0.25f
 
 // region 1. Top Bar & Selection Dock
 
@@ -420,7 +426,13 @@ internal fun BookshelfTopBarActions(
     onSelectAllToggle: (targetBooks: List<Book>) -> Unit,
     onOpenViewOptions: () -> Unit,
     onNavigateToImport: () -> Unit,
-    actions: @Composable RowScope.() -> Unit,
+    transferAction: @Composable RowScope.() -> Unit,
+    darkMode: DarkModePreference,
+    onToggleTheme: (Offset) -> Unit,
+    isMoreMenuExpanded: Boolean,
+    onMoreMenuExpandedChange: (Boolean) -> Unit,
+    onAddCategory: () -> Unit,
+    onManageCategories: () -> Unit,
     isRoamMode: Boolean = false,
     hasRoamBooks: Boolean = false,
     onRoamSerendipity: () -> Unit = {},
@@ -473,38 +485,137 @@ internal fun BookshelfTopBarActions(
                     onClick = { onSelectAllToggle(targetSelectableBooks) },
                 )
             } else {
-                AnimatedVisibility(
-                    visible = isRoamMode && hasRoamBooks,
-                    enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-                        expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
-                    exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-                        shrinkHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium)),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BookshelfTooltipIconButton(
-                            icon = AperireIcons.AutoAwesome,
-                            label = stringResource(R.string.bookshelf_roam_serendipity),
-                            onClick = onRoamSerendipity,
-                        )
-                        BookshelfTooltipIconButton(
-                            icon = AperireIcons.Shuffle,
-                            label = stringResource(R.string.bookshelf_roam_shuffle),
-                            onClick = onRoamShuffle,
-                        )
-                    }
-                }
+                transferAction()
                 BookshelfTooltipIconButton(
                     icon = AperireIcons.Sort,
                     label = stringResource(R.string.bookshelf_action_sort),
                     onClick = onOpenViewOptions,
                 )
-                BookshelfTooltipIconButton(
-                    icon = AperireIcons.LibraryAdd,
-                    label = stringResource(R.string.bookshelf_import_cd),
-                    onClick = onNavigateToImport,
+                ThemeModeIconButton(
+                    darkMode = darkMode,
+                    onToggle = onToggleTheme,
                 )
-                actions()
+                BookshelfOverflowMenuButton(
+                    expanded = isMoreMenuExpanded,
+                    onExpandedChange = onMoreMenuExpandedChange,
+                    showRoamActions = isRoamMode && hasRoamBooks,
+                    onRoamSerendipity = onRoamSerendipity,
+                    onRoamShuffle = onRoamShuffle,
+                    onNavigateToImport = onNavigateToImport,
+                    onAddCategory = onAddCategory,
+                    onManageCategories = onManageCategories,
+                )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BookshelfOverflowMenuButton(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    showRoamActions: Boolean,
+    onRoamSerendipity: () -> Unit,
+    onRoamShuffle: () -> Unit,
+    onNavigateToImport: () -> Unit,
+    onAddCategory: () -> Unit,
+    onManageCategories: () -> Unit,
+) {
+    val haptics = AperireHaptics.current
+    val moreLabel = stringResource(R.string.book_detail_more_actions)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = OVERFLOW_MENU_DIVIDER_ALPHA)
+
+    Box {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+            tooltip = {
+                PlainTooltip(caretShape = TooltipDefaults.caretShape()) {
+                    Text(moreLabel)
+                }
+            },
+            state = rememberTooltipState(),
+        ) {
+            IconButton(
+                onClick = {
+                    haptics.click()
+                    onExpandedChange(!expanded)
+                },
+            ) {
+                Icon(imageVector = AperireIcons.MoreVert, contentDescription = moreLabel)
+            }
+        }
+
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            direction = PopoverDirection.Below,
+            alignment = PopoverAlignment.End,
+            width = OVERFLOW_MENU_WIDTH,
+        ) {
+            if (showRoamActions) {
+                AperireMenuItem(
+                    text = stringResource(R.string.bookshelf_roam_serendipity),
+                    leadingIcon = {
+                        Icon(imageVector = AperireIcons.AutoAwesome, contentDescription = null)
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onRoamSerendipity()
+                    },
+                )
+                AperireMenuItem(
+                    text = stringResource(R.string.bookshelf_roam_shuffle),
+                    leadingIcon = {
+                        Icon(imageVector = AperireIcons.Shuffle, contentDescription = null)
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onRoamShuffle()
+                    },
+                )
+                HorizontalDivider(
+                    color = dividerColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+
+            AperireMenuItem(
+                text = stringResource(R.string.bookshelf_import_cd),
+                leadingIcon = {
+                    Icon(imageVector = AperireIcons.LibraryAdd, contentDescription = null)
+                },
+                onClick = {
+                    onExpandedChange(false)
+                    onNavigateToImport()
+                },
+            )
+
+            HorizontalDivider(
+                color = dividerColor,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+
+            AperireMenuItem(
+                text = stringResource(R.string.bookshelf_add_category_title),
+                leadingIcon = {
+                    Icon(imageVector = AperireIcons.Add, contentDescription = null)
+                },
+                onClick = {
+                    onExpandedChange(false)
+                    onAddCategory()
+                },
+            )
+            AperireMenuItem(
+                text = stringResource(R.string.bookshelf_settings_category_title),
+                leadingIcon = {
+                    Icon(imageVector = AperireIcons.Category, contentDescription = null)
+                },
+                onClick = {
+                    onExpandedChange(false)
+                    onManageCategories()
+                },
+            )
         }
     }
 }

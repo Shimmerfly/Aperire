@@ -264,8 +264,8 @@
     <string name="bookshelf_roam_arrangement">Arrangement</string>
     <string name="bookshelf_roam_arrangement_random">Random</string>
     <string name="bookshelf_roam_arrangement_random_desc">Spread every book across the infinite desk without omissions</string>
-    <string name="bookshelf_roam_shuffle">Shuffle canvas</string>
-    <string name="bookshelf_roam_serendipity">Serendipity</string>
+    <string name="bookshelf_roam_shuffle">Shuffle books</string>
+    <string name="bookshelf_roam_serendipity">Random book</string>
     <string name="bookshelf_roam_hint">Drag in any direction, pinch to zoom, or tap empty space to toggle controls</string>
     <string name="bookshelf_roam_follows_organization">Spatial layout</string>
     <string name="bookshelf_roam_follows_organization_desc">Follows bookshelf grouping and sorting in an open 2D canvas</string>

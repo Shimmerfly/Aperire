@@ -451,6 +451,14 @@ fun MainScreen(
             }
         }
     }
+    val bookshelfTransferAction: @Composable RowScope.() -> Unit = remember(onOpenTransfers) {
+        {
+            TransferTopBarAction(
+                onClick = onOpenTransfers,
+                alwaysVisible = false,
+            )
+        }
+    }
     val themeToggleAction: @Composable RowScope.() -> Unit = remember(onToggleTheme, onOpenTransfers) {
         {
             MainTopBarActions(
@@ -848,7 +856,9 @@ fun MainScreen(
                                             onNavigateToCategoryManagement = onNavigateToCategoryManagement,
                                             onOpenTransfers = onOpenTransfers,
                                             onOpenAccounts = onAccountClick,
-                                            actions = themeToggleAction,
+                                            darkMode = currentDarkMode,
+                                            onToggleTheme = onToggleTheme,
+                                            transferAction = bookshelfTransferAction,
                                             onInitialRevealComplete = onBookshelfInitialRevealComplete,
                                             onSelectionModeChange = onBookshelfSelectionModeChange,
                                             onImmersiveChromeChange = onBookshelfImmersiveChromeChange,
@@ -1041,7 +1051,7 @@ private fun MainTopBarActions(
 }
 
 @Composable
-private fun ThemeModeIconButton(
+internal fun ThemeModeIconButton(
     darkMode: DarkModePreference,
     onToggle: (Offset) -> Unit,
     modifier: Modifier = Modifier,

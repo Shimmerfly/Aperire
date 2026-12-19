@@ -398,6 +398,7 @@ internal fun BookshelfCategoryPage(
     onBeforeSelectionMutation: () -> Unit,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    onNavigateToImport: () -> Unit = {},
     onBookDetail: (Book) -> Unit = {},
     randomSortSeed: Long = BookshelfViewModel.DEFAULT_RANDOM_SORT_SEED,
     roamState: BookshelfRoamState = rememberBookshelfRoamState(),
@@ -523,6 +524,7 @@ internal fun BookshelfCategoryPage(
                     onRoamDockHiddenChange = onRoamDockHiddenChange,
                     onSelectAllCategory = onSelectAllCategory,
                     onClearSearchFilters = onClearSearchFilters,
+                    onNavigateToImport = onNavigateToImport,
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -578,6 +580,7 @@ internal fun BookshelfCategoryPage(
                             contentPadding = contentPadding,
                             onSelectAllCategory = onSelectAllCategory,
                             onClearSearchFilters = onClearSearchFilters,
+                            onNavigateToImport = onNavigateToImport,
                         )
                     }
                 }
@@ -608,6 +611,7 @@ private fun BookshelfCategoryRoamStage(
     onRoamDockHiddenChange: (Boolean) -> Unit,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    onNavigateToImport: () -> Unit,
 ) {
     if (!isCurrentPage) {
         Box(modifier = Modifier.fillMaxSize())
@@ -655,6 +659,7 @@ private fun BookshelfCategoryRoamStage(
                 contentPadding = contentPadding,
                 onSelectAllCategory = onSelectAllCategory,
                 onClearSearchFilters = onClearSearchFilters,
+                onNavigateToImport = onNavigateToImport,
             )
         },
     )
@@ -670,6 +675,7 @@ private fun BookshelfCategoryEmptyState(
     contentPadding: PaddingValues,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    onNavigateToImport: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -715,6 +721,17 @@ private fun BookshelfCategoryEmptyState(
                 title = stringResource(R.string.bookshelf_empty_title),
                 description = stringResource(R.string.bookshelf_empty_desc),
                 decoration = AperireEmptyStateDecoration.Sparkles,
+                action = {
+                    FilledTonalButton(onClick = onNavigateToImport) {
+                        Icon(
+                            imageVector = AperireIcons.LibraryAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.bookshelf_import_cd))
+                    }
+                },
             )
         }
     }
@@ -1526,7 +1543,7 @@ internal fun BookshelfRevealCurtain(
                             Triple(68.dp.toPx(), 22.dp.toPx(), boneLight),
                         )
                         for ((pw, ph, color) in pillSpecs) {
-                            if (pillX + pw < padH + dockWidth - 36.dp.toPx()) {
+                            if (pillX + pw < padH + dockWidth - dockInnerPad) {
                                 add(
                                     CurtainRoundedRect(
                                         topLeft = Offset(pillX, dockTop + (dockHeight - ph) / 2f),
@@ -1537,20 +1554,6 @@ internal fun BookshelfRevealCurtain(
                                 )
                                 pillX += pw + pillGap
                             }
-                        }
-                        val dotSize = 22.dp.toPx()
-                        if (dockWidth > dotSize + dockInnerPad * 2f) {
-                            add(
-                                CurtainRoundedRect(
-                                    topLeft = Offset(
-                                        padH + dockWidth - dockInnerPad - dotSize,
-                                        dockTop + (dockHeight - dotSize) / 2f
-                                    ),
-                                    size = Size(dotSize, dotSize),
-                                    cornerRadius = CornerRadius(dotSize / 2f, dotSize / 2f),
-                                    color = boneLight,
-                                )
-                            )
                         }
 
                         // 2. 书架网格 / 列表骨架（自动铺满视口高度）

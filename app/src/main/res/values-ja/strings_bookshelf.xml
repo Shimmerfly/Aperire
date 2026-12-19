@@ -248,8 +248,8 @@
     <string name="bookshelf_roam_arrangement">配置</string>
     <string name="bookshelf_roam_arrangement_random">ランダム</string>
     <string name="bookshelf_roam_arrangement_random_desc">すべての蔵書を漏れなく無限キャンバスに配置</string>
-    <string name="bookshelf_roam_shuffle">配置をシャッフル</string>
-    <string name="bookshelf_roam_serendipity">気ままに一冊</string>
+    <string name="bookshelf_roam_shuffle">本をシャッフル</string>
+    <string name="bookshelf_roam_serendipity">ランダムに選ぶ</string>
     <string name="bookshelf_roam_hint">自由にドラッグやピンチで拡大縮小、余白タップでUIを表示切替</string>
     <string name="bookshelf_roam_follows_organization">空間レイアウト</string>
     <string name="bookshelf_roam_follows_organization_desc">本棚のグループと並べ替えに連動し、2Dキャンバスに自然に配置</string>

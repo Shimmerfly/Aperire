@@ -82,6 +82,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.CategoryAutoRule
+import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
 import com.dollchestra.aperire.ui.components.category.computeCategoryAssignmentStates
@@ -588,7 +589,9 @@ fun BookshelfScreen(
     onNavigateToCategoryManagement: () -> Unit = {},
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
+    darkMode: DarkModePreference = DarkModePreference.System,
+    onToggleTheme: (Offset) -> Unit = {},
+    transferAction: @Composable RowScope.() -> Unit = {},
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
@@ -721,7 +724,9 @@ fun BookshelfScreen(
     BookshelfContent(
         uiState = uiState,
         onAction = onBookshelfAction,
-        actions = actions,
+        darkMode = darkMode,
+        onToggleTheme = onToggleTheme,
+        transferAction = transferAction,
         snackbarHostState = snackbarHostState,
         getCategoriesForBook = getCategoriesForBook,
         onNavigateToCategoryManagement = onNavigateToCategoryManagement,
@@ -754,7 +759,9 @@ fun BookshelfContent(
     onNavigateToImport: () -> Unit = {},
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
+    darkMode: DarkModePreference = DarkModePreference.System,
+    onToggleTheme: (Offset) -> Unit = {},
+    transferAction: @Composable RowScope.() -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     getCategoriesForBook: (Long) -> Flow<List<Category>> = { emptyFlow() },
     onNavigateToCategoryManagement: () -> Unit = {},
@@ -948,6 +955,7 @@ fun BookshelfContent(
     val roamState = rememberBookshelfRoamState()
     var isRoamCanvasDockHidden by remember { mutableStateOf(false) }
     var isRoamCategoryMenuExpanded by remember { mutableStateOf(false) }
+    var isMoreMenuExpanded by remember { mutableStateOf(false) }
     val isRoamViewMode = settings.viewMode == BookshelfViewMode.Roam && currentActiveGroup == null
     val showCategoryDock = !isRoamViewMode && (
         !isInitialDataLoaded ||
@@ -960,6 +968,7 @@ fun BookshelfContent(
         !isInSelectionMode &&
         activeModal == BookshelfModal.None &&
         !isRoamCategoryMenuExpanded &&
+        !isMoreMenuExpanded &&
         isRoamCanvasDockHidden
     val currentOnImmersiveChromeChange by rememberUpdatedState(onImmersiveChromeChange)
     LaunchedEffect(isRoamViewMode) {
@@ -971,9 +980,16 @@ fun BookshelfContent(
     }
     LaunchedEffect(activeModal) {
         if (activeModal != BookshelfModal.None) {
+            isMoreMenuExpanded = false
             isRoamCategoryMenuExpanded = false
             isRoamCanvasDockHidden = false
             roamState.restoreDockImmediately()
+        }
+    }
+    LaunchedEffect(selection.isInSelectionMode) {
+        if (selection.isInSelectionMode) {
+            isMoreMenuExpanded = false
+            isRoamCategoryMenuExpanded = false
         }
     }
     LaunchedEffect(isRoamDockHidden) {
@@ -1040,17 +1056,32 @@ fun BookshelfContent(
                 onSelectAllToggle = { targetBooks -> selection.update { toggleSelectAll(targetBooks) } },
                 onOpenViewOptions = { selection.clearFocusAndUpdate { openViewOptionsBottomSheet() } },
                 onNavigateToImport = onNavigateToImport,
-                actions = actions,
+                transferAction = transferAction,
+                darkMode = darkMode,
+                onToggleTheme = onToggleTheme,
+                isMoreMenuExpanded = isMoreMenuExpanded,
+                onMoreMenuExpandedChange = { expanded ->
+                    isMoreMenuExpanded = expanded
+                    if (expanded) {
+                        focusManager.clearFocus()
+                        if (isRoamViewMode) {
+                            roamState.restoreDockImmediately()
+                        }
+                    }
+                },
+                onAddCategory = { selection.clearFocusAndUpdate { openAddCategoryDialog() } },
+                onManageCategories = {
+                    focusManager.clearFocus()
+                    onNavigateToCategoryManagement()
+                },
                 isRoamMode = isRoamViewMode,
                 hasRoamBooks = books.isNotEmpty(),
                 onRoamSerendipity = {
                     focusManager.clearFocus()
-                    haptics.click()
                     roamState.requestSerendipity()
                 },
                 onRoamShuffle = {
                     focusManager.clearFocus()
-                    haptics.click()
                     if (settings.sortOrder == BookshelfSortOrder.Random) {
                         onAction(BookshelfAction.ReshuffleRandom)
                     } else {
@@ -1484,6 +1515,7 @@ fun BookshelfContent(
                                                 onBeforeSelectionMutation = ensurePageSelected,
                                                 onSelectAllCategory = pageOnSelectAllCategory,
                                                 onClearSearchFilters = pageOnClearSearchFilters,
+                                                onNavigateToImport = onNavigateToImport,
                                                 randomSortSeed = uiState.randomSortSeed,
                                                 roamState = roamState,
                                                 onRoamDockHiddenChange = { hidden ->
@@ -1517,11 +1549,6 @@ fun BookshelfContent(
                                                     animate = true,
                                                 )
                                             }
-                                        },
-                                        onAddCategoryClick = { selection.clearFocusAndUpdate { openAddCategoryDialog() } },
-                                        onManageCategoriesClick = {
-                                            focusManager.clearFocus()
-                                            onNavigateToCategoryManagement()
                                         },
                                         counts = if (settings.showCategoryCount) categoryBookCounts else emptyMap(),
                                         pagerPositionProvider = pagerPositionProvider,

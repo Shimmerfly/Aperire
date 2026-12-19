@@ -2,7 +2,6 @@ package com.dollchestra.aperire.ui.library
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -13,18 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,8 +82,6 @@ fun BookshelfCategoryFloatingDock(
     categories: List<BookshelfCategory>,
     selectedCategory: BookshelfCategory,
     onCategorySelect: (BookshelfCategory) -> Unit,
-    onAddCategoryClick: () -> Unit,
-    onManageCategoriesClick: () -> Unit,
     modifier: Modifier = Modifier,
     counts: Map<String, Int> = emptyMap(),
     pagerPositionProvider: (() -> Float)? = null,
@@ -117,8 +108,7 @@ fun BookshelfCategoryFloatingDock(
     )
 
     val density = LocalDensity.current
-    val leftMaxFadePx = with(density) { 6.dp.toPx() }
-    val rightMaxFadePx = with(density) { 12.dp.toPx() }
+    val edgeFadeMaxPx = with(density) { 10.dp.toPx() }
     val indicatorColor = MaterialTheme.colorScheme.primaryContainer
     val dockBgColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
@@ -130,69 +120,59 @@ fun BookshelfCategoryFloatingDock(
             .height(CategoryDockMetrics.Height)
             .aperireDropShadow(shape = DockShape, level = AperireShadowLevel.Panel)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 2.dp)
-                    .onSizeChanged { viewportWidth = it.width }
-                    .categoryDockEdgeFade(
-                        scrollState = scrollState,
-                        dockBgColor = dockBgColor,
-                        leftMaxFadePx = leftMaxFadePx,
-                        rightMaxFadePx = rightMaxFadePx,
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp)
+                .onSizeChanged { viewportWidth = it.width }
+                .categoryDockEdgeFade(
+                    scrollState = scrollState,
+                    dockBgColor = dockBgColor,
+                    leftMaxFadePx = edgeFadeMaxPx,
+                    rightMaxFadePx = edgeFadeMaxPx,
+                )
+                .horizontalScroll(scrollState)
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .drawBehind {
+                    val alpha = indicatorState.alphaProvider()
+                    if (alpha <= 0.001f) return@drawBehind
+                    val rect = resolveCategoryDockIndicatorRect(
+                        categories = categories,
+                        measuredBounds = measuredBounds,
+                        pagerPosition = pagerPositionProvider?.invoke(),
+                        fallbackTarget = indicatorTarget,
+                        fallbackX = indicatorState.fallbackX(indicatorTarget),
+                        fallbackWidth = indicatorState.fallbackWidth(indicatorTarget),
+                    ) ?: return@drawBehind
+                    drawRoundRect(
+                        color = indicatorColor.copy(alpha = alpha),
+                        topLeft = Offset(rect.left, rect.top),
+                        size = Size(rect.width, rect.height),
+                        cornerRadius = CornerRadius(rect.height / 2f)
                     )
-                    .horizontalScroll(scrollState)
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                    .drawBehind {
-                        val alpha = indicatorState.alphaProvider()
-                        if (alpha <= 0.001f) return@drawBehind
-                        val rect = resolveCategoryDockIndicatorRect(
-                            categories = categories,
-                            measuredBounds = measuredBounds,
-                            pagerPosition = pagerPositionProvider?.invoke(),
-                            fallbackTarget = indicatorTarget,
-                            fallbackX = indicatorState.fallbackX(indicatorTarget),
-                            fallbackWidth = indicatorState.fallbackWidth(indicatorTarget),
-                        ) ?: return@drawBehind
-                        drawRoundRect(
-                            color = indicatorColor.copy(alpha = alpha),
-                            topLeft = Offset(rect.left, rect.top),
-                            size = Size(rect.width, rect.height),
-                            cornerRadius = CornerRadius(rect.height / 2f)
-                        )
-                    }
+                }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.selectableGroup()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.selectableGroup()
-                ) {
-                    categories.forEach { category ->
-                        ExpressiveCategoryDockItem(
-                            label = category.displayName(),
-                            count = counts[category.key],
-                            isSelected = category.key == selectedCategory.key,
-                            onClick = { onCategorySelect(category) },
-                            onBoundsMeasured = { bounds ->
-                                if (measuredBounds[category.key] != bounds) {
-                                    measuredBounds[category.key] = bounds
-                                    if (category.key == currentSelectionKey) indicatorTarget = bounds
-                                }
+                categories.forEach { category ->
+                    ExpressiveCategoryDockItem(
+                        label = category.displayName(),
+                        count = counts[category.key],
+                        isSelected = category.key == selectedCategory.key,
+                        onClick = { onCategorySelect(category) },
+                        onBoundsMeasured = { bounds ->
+                            if (measuredBounds[category.key] != bounds) {
+                                measuredBounds[category.key] = bounds
+                                if (category.key == currentSelectionKey) indicatorTarget = bounds
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
-
-            CategoryDockOverflowButton(
-                onAddCategoryClick = onAddCategoryClick,
-                onManageCategoriesClick = onManageCategoriesClick,
-                modifier = Modifier.padding(end = 4.dp)
-            )
         }
     }
 }
@@ -365,93 +345,6 @@ private fun ExpressiveCategoryDockItem(
     }
 }
 
-/**
- * 位于分类坞末尾的快捷添加分类轻量胶囊
- */
-@Composable
-private fun CategoryDockOverflowButton(
-    onAddCategoryClick: () -> Unit,
-    onManageCategoriesClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val haptics = AperireHaptics.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1.0f,
-        animationSpec = MotionTokens.SnappyToggleFloat,
-        label = "cat_dock_more_press"
-    )
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(30.dp)
-                .graphicsLayer {
-                    val scale = pressScaleState.value
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = {
-                        haptics.click()
-                        expanded = true
-                    }
-                )
-        ) {
-            Icon(
-                imageVector = AperireIcons.MoreVert,
-                contentDescription = stringResource(R.string.book_detail_more_actions),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            alignment = PopoverAlignment.End,
-            width = 180.dp
-        ) {
-            AperireMenuItem(
-                text = stringResource(R.string.bookshelf_add_category_title),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Add,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    expanded = false
-                    onAddCategoryClick()
-                }
-            )
-            AperireMenuItem(
-                text = stringResource(R.string.bookshelf_settings_category_title),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Category,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    expanded = false
-                    onManageCategoriesClick()
-                }
-            )
-        }
-    }
-}
-
 @Composable
 private fun BookshelfCategory.displayName(): String = when (this) {
     BookshelfCategory.All -> stringResource(R.string.bookshelf_category_all)
@@ -539,8 +432,6 @@ private fun BookshelfCategoryFloatingDockPreview() {
             ),
             selectedCategory = BookshelfCategory.All,
             onCategorySelect = {},
-            onAddCategoryClick = {},
-            onManageCategoriesClick = {},
             counts = mapOf(BookshelfCategory.All.key to 42)
         )
     }
