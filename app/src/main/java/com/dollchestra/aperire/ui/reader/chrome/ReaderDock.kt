@@ -144,6 +144,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import com.dollchestra.aperire.ui.designsystem.theme.isPureDark
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -343,6 +344,7 @@ fun ReaderDock(
         ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
         modifier = modifier
     ) {
+        ReportSnapshotObstruction()
         val haptics = AperireHaptics.current
 
         val actionOrder = remember(actions) { actions.map { it.action } }

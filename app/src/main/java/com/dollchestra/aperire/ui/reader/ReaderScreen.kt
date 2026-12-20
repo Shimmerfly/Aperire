@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -154,9 +155,12 @@ import com.dollchestra.aperire.ui.reader.chrome.ReaderTopBar
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsMiniBar
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsSheet
+import com.dollchestra.aperire.ui.reader.engine.LocalSnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvas
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvasState
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineHandle
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
+import com.dollchestra.aperire.ui.reader.engine.SnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSheet
 import com.dollchestra.aperire.ui.reader.settings.rememberReaderSettingsSheetState
 import kotlin.math.abs
@@ -553,6 +557,8 @@ fun ReaderScreen(
             }
         }
 
+        val snapshotObstructionTracker = remember { SnapshotObstructionTracker() }
+        CompositionLocalProvider(LocalSnapshotObstructionTracker provides snapshotObstructionTracker) {
         Box(modifier = Modifier.fillMaxSize()) {
             ReaderBackgroundLayer(
                 targetColor = readingColors.background,
@@ -901,6 +907,7 @@ fun ReaderScreen(
                     .statusBarsPadding()
                     .padding(top = 20.dp)
             ) {
+                ReportSnapshotObstruction()
                 Surface(
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
@@ -1017,6 +1024,7 @@ fun ReaderScreen(
                     onChromeEvent = { event -> chromeMode = chromeMode.reduce(event) }
                 )
             }
+        }
         }
     }
 }
@@ -1451,6 +1459,7 @@ private fun BoxScope.ReaderOnlineStatusOverlay(
         exit = fadeOut(tween(150)),
         modifier = Modifier.align(Alignment.Center),
     ) {
+        ReportSnapshotObstruction()
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
@@ -1473,6 +1482,7 @@ private fun BoxScope.ReaderOnlineStatusOverlay(
 
     val chapterError = chapterLoadStatus as? ReaderChapterLoadStatus.Error
     if (chapterError != null && !isTerminalFailure) {
+        ReportSnapshotObstruction()
         OnlineChapterErrorOverlay(
             error = chapterError,
             onRetry = onRetry,

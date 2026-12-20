@@ -110,6 +110,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -474,6 +475,7 @@ fun ReaderSearchMiniBar(
         ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
         modifier = modifier
     ) {
+        ReportSnapshotObstruction()
         Box(
             modifier = Modifier
                 .fillMaxWidth()

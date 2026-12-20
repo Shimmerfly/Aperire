@@ -53,6 +53,7 @@ import com.dollchestra.aperire.LocalStartupSplashCleared
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.storage.ReaderResourceStorage
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
+import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
@@ -69,7 +70,6 @@ import com.dollchestra.aperire.ui.reader.ReaderNavigationPhase
 import com.dollchestra.aperire.ui.reader.ReaderVolumeKeyEffect
 import kotlinx.coroutines.delay
 
-private const val CHROME_EXIT_SNAPSHOT_SETTLE_MS = 380L
 private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
 private const val MAX_LOCAL_PAINT_TIMEOUT_RETRIES = 1
 private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
@@ -83,7 +83,6 @@ fun ReaderWebCanvas(
     state: ReaderCanvasState,
     dampedPullController: DampedPullController,
     modifier: Modifier = Modifier,
-    isCoverOverlayActive: Boolean = state.uiState.isCurrentChapterCover,
     onEngineReady: () -> Unit = {},
 ) {
     val book = state.uiState.book ?: return
@@ -128,35 +127,10 @@ fun ReaderWebCanvas(
     val latestHapticsRef = rememberUpdatedState(haptics)
     val latestDensityRef = rememberUpdatedState(density)
 
-    // 控制栏与 In-Window 设置/导航 Sheet 具备 200~320ms 退场动画，退场净空前禁止 GPU PixelCopy 截屏。
-    var isChromeExitSettled by remember { mutableStateOf(!showControls) }
-    LaunchedEffect(showControls) {
-        if (showControls) {
-            isChromeExitSettled = false
-        } else if (!isChromeExitSettled) {
-            delay(CHROME_EXIT_SNAPSHOT_SETTLE_MS)
-            isChromeExitSettled = true
-        }
-    }
+    val obstructionTracker = LocalSnapshotObstructionTracker.current
+    val latestObstructionTrackerRef = rememberUpdatedState(obstructionTracker)
     val isStartupSplashCleared = LocalStartupSplashCleared.current
-    var isSplashSurfaceSettled by remember { mutableStateOf(isStartupSplashCleared) }
-    LaunchedEffect(isStartupSplashCleared) {
-        if (!isStartupSplashCleared) {
-            isSplashSurfaceSettled = false
-        } else if (!isSplashSurfaceSettled) {
-            // splashScreenViewProvider.remove() 在当帧主线程执行，需等待 2 帧 VSync 确保 Window Surface 提交无开屏层画面。
-            withFrameNanos { }
-            withFrameNanos { }
-            isSplashSurfaceSettled = true
-        }
-    }
     val isPullOverlayActive = dampedPullController.isVisible || dampedPullController.isOverlayRendered
-    val isWindowClearForSnapshot = isSplashSurfaceSettled &&
-        isChromeExitSettled &&
-        !showControls &&
-        !isCoverOverlayActive &&
-        !isPullOverlayActive
-    val latestWindowClearRef = rememberUpdatedState(isWindowClearForSnapshot)
 
     val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, settings.writingMode) {
         book.resolveWritingLayout(settings.writingMode)
@@ -237,6 +211,27 @@ fun ReaderWebCanvas(
         }
     }
 
+    val isSelectionActive by controller.selectionActive.collectAsState()
+    val isAnySurfaceObstructed = !isStartupSplashCleared ||
+        showControls ||
+        isCover ||
+        isPullOverlayActive ||
+        isSelectionActive ||
+        (obstructionTracker?.isObstructed == true)
+    var isWindowSurfaceSettled by remember { mutableStateOf(!isAnySurfaceObstructed) }
+    LaunchedEffect(isAnySurfaceObstructed) {
+        if (isAnySurfaceObstructed) {
+            isWindowSurfaceSettled = false
+        } else if (!isWindowSurfaceSettled) {
+            // 窗口内浮层在当帧撤除组合，等待 2 帧 VSync 确保 HWUI RenderThread 与 Window Surface 完成净空提交。
+            withFrameNanos { }
+            withFrameNanos { }
+            isWindowSurfaceSettled = true
+        }
+    }
+    val isWindowClearForSnapshot = !isAnySurfaceObstructed && isWindowSurfaceSettled
+    val latestWindowClearRef = rememberUpdatedState(isWindowClearForSnapshot)
+
     pageTurnController = remember(sessionKey, controller) {
         NativePageTurnController(
             scope = coroutineScope,
@@ -247,6 +242,9 @@ fun ReaderWebCanvas(
                 override val isRtlProgression get() = latestResolvedLayout.isRtl
                 override val isCaptureAllowed: Boolean
                     get() = latestWindowClearRef.value &&
+                        latestObstructionTrackerRef.value?.isObstructed != true &&
+                        !dampedPullController.isVisible &&
+                        !dampedPullController.isOverlayRendered &&
                         !controller.isSelectionActive &&
                         controller.currentPhase is WebEnginePhase.Ready &&
                         controller.paintedBookUuid.value == latestStateRef.value.uiState.book?.bookUuid
@@ -327,6 +325,13 @@ fun ReaderWebCanvas(
 
     val engineHandle = remember(controller, pageTurnController) {
         object : ReaderEngineHandle by controller {
+            override fun seekInChapter(progress: Float, page: Int, mode: ChapterSeekMode) {
+                if (mode == ChapterSeekMode.COMMIT) {
+                    pageTurnController.clearSnapshots()
+                }
+                controller.seekInChapter(progress, page, mode)
+            }
+
             override fun requestPageTurn(forward: Boolean) {
                 pageTurnController.requestProgrammaticTurn(forward = forward)
             }
@@ -374,7 +379,6 @@ fun ReaderWebCanvas(
     var lastDispatchedSeekId by remember(controller) { mutableLongStateOf(0L) }
     val enginePhase by controller.phase.collectAsState()
     val paintedBookUuid by controller.paintedBookUuid.collectAsState()
-    val isSelectionActive by controller.selectionActive.collectAsState()
     val visualStyleSignature by controller.visualStyleSignature.collectAsState()
     val isBookPainted = paintedBookUuid == book.bookUuid
     val isOnlineStreamingBook = !book.hasLocalSource && book.isOnlineStreamable
@@ -473,20 +477,20 @@ fun ReaderWebCanvas(
     val isNativePagedActive = settings.pageMode == PageMode.Paged &&
         !isPowerSaveMode &&
         settings.pageTurnAnimation.usesNativeSnapshot
-    val isCaptureObstructed = !isWindowClearForSnapshot || isSelectionActive
-    LaunchedEffect(pageTurnController, isNativePagedActive, isCaptureObstructed, isBookPainted) {
+    LaunchedEffect(pageTurnController, isNativePagedActive, isWindowClearForSnapshot, isBookPainted) {
         if (!isNativePagedActive) {
             pageTurnController.cancelAndClear()
             pageTurnController.clearSnapshots()
-        } else if (isCaptureObstructed) {
+        } else if (!isWindowClearForSnapshot) {
             pageTurnController.cancelAndClear()
         }
-        pageTurnController.onChromeOrCoverChanged(isNativePagedActive && !isCaptureObstructed && isBookPainted)
+        pageTurnController.onChromeOrCoverChanged(isNativePagedActive && isWindowClearForSnapshot && isBookPainted)
     }
 
     LaunchedEffect(seekRequestId) {
         if (seekRequestId > 0L && seekRequestId != lastDispatchedSeekId) {
             pageTurnController.cancelAndClear()
+            pageTurnController.clearSnapshots()
             lastDispatchedSeekId = seekRequestId
             val seekingPhase = navigationPhase as? ReaderNavigationPhase.Seeking
             if (seekingPhase?.isResync == true) {
@@ -603,7 +607,7 @@ fun ReaderWebCanvas(
     val isPageTurnAnimating = pageTurnController.activeTransition != null
     val readerFrameRateMode = when {
         isScrollMode -> ReaderFrameRateMode.Default
-        isPageTurnAnimating || isPullOverlayActive || showControls || isCoverOverlayActive ->
+        isPageTurnAnimating || isPullOverlayActive || showControls || isCover ->
             if (isPowerSaveMode) ReaderFrameRateMode.Normal else ReaderFrameRateMode.High
         else -> ReaderFrameRateMode.Low
     }

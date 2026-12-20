@@ -67,6 +67,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import kotlin.math.roundToInt
 
 private const val MAX_VISIBLE_ANCHORS = 6
@@ -151,6 +152,7 @@ fun ReaderJumpTrailOverlay(
                     bottom = 12.dp
                 )
         ) {
+            ReportSnapshotObstruction()
             JumpTrailMenuCard(
                 anchors = anchors,
                 onSelectAnchor = { index ->

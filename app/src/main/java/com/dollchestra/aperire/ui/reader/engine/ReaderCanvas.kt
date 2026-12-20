@@ -12,8 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,6 +40,37 @@ import com.dollchestra.aperire.ui.reader.BookContentState
 import com.dollchestra.aperire.ui.reader.ReaderUiState
 
 private class BooleanLatch(var latched: Boolean)
+
+@Stable
+internal class SnapshotObstructionTracker {
+    private var activeCount by mutableIntStateOf(0)
+
+    val isObstructed: Boolean
+        get() = activeCount > 0
+
+    fun acquire(): () -> Unit {
+        activeCount += 1
+        var released = false
+        return {
+            if (!released) {
+                released = true
+                activeCount = (activeCount - 1).coerceAtLeast(0)
+            }
+        }
+    }
+}
+
+internal val LocalSnapshotObstructionTracker = compositionLocalOf<SnapshotObstructionTracker?> { null }
+
+@Composable
+internal fun ReportSnapshotObstruction(active: Boolean = true) {
+    if (!active) return
+    val tracker = LocalSnapshotObstructionTracker.current ?: return
+    DisposableEffect(tracker) {
+        val release = tracker.acquire()
+        onDispose(release)
+    }
+}
 
 interface ReaderEngineHandle {
     fun clearSelection()
@@ -145,16 +178,12 @@ fun ReaderCanvas(
         webMountedLatch.latched = true
     }
 
-    var isCoverOverlayMounted by remember(sessionKey) { mutableStateOf(isCover) }
-    val isCoverOverlayActive = isCover || isCoverOverlayMounted
-
     Box(modifier = modifier.fillMaxSize()) {
         pageWrapper {
             if (shouldMountWeb) {
                 ReaderWebCanvas(
                     state = state,
                     dampedPullController = dampedPullController,
-                    isCoverOverlayActive = isCoverOverlayActive,
                     onEngineReady = onWebEngineReady,
                     modifier = Modifier
                         .fillMaxSize()
@@ -168,10 +197,7 @@ fun ReaderCanvas(
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(durationMillis = 200, easing = FastOutSlowInEasing)),
         ) {
-            DisposableEffect(Unit) {
-                isCoverOverlayMounted = true
-                onDispose { isCoverOverlayMounted = false }
-            }
+            ReportSnapshotObstruction()
             ReaderCoverCanvas(
                 book = book,
                 settings = state.settings,

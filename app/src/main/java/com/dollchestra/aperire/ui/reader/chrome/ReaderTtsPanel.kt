@@ -45,6 +45,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -281,6 +282,7 @@ fun ReaderTtsMiniBar(
         ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
         modifier = modifier
     ) {
+        ReportSnapshotObstruction()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
