@@ -113,6 +113,7 @@ import com.dollchestra.aperire.ui.components.book.CoverBlurScrim
 import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
@@ -1307,7 +1308,7 @@ internal fun BookDetailTopActionBar(
                         val hasRemotePath = !cloudRemotePath.isNullOrBlank()
                         val itemCount = if (hasRemotePath) 2 else 1
                         ScrollableMenuGroup(
-                            maxHeight = 320.dp,
+                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
                             shapes = MenuDefaults.groupShapes(),
                         ) {
                             ExpressiveSelectableMenuItem(

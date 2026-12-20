@@ -66,6 +66,7 @@ import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -247,7 +248,7 @@ fun DiagnosticLogsContent(
                         alignment = PopoverAlignment.End,
                     ) {
                         ScrollableMenuGroup(
-                            maxHeight = 320.dp,
+                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
                             shapes = MenuDefaults.groupShapes(),
                         ) {
                             ExpressiveSelectableMenuItem(

@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -262,6 +263,7 @@ fun <T> AperireMenuFilterChip(
     menuAlignment: PopoverAlignment = PopoverAlignment.Start,
     menuFocusable: Boolean = true,
 ) {
+    val haptics = AperireHaptics.current
     val selected = selectedValue != null
     var expanded by remember { mutableStateOf(false) }
     val dismissGuard = remember { MenuDismissGuard() }
@@ -283,6 +285,9 @@ fun <T> AperireMenuFilterChip(
                         dismissGuard.suppressNextToggle = expanded || justDismissedByOutside
                         dismissGuard.lastDownUptimeMs = now
                     }
+                    if (event.changes.any { it.changedToUpIgnoreConsumed() }) {
+                        dismissGuard.lastUpUptimeMs = SystemClock.uptimeMillis()
+                    }
                 }
             }
         }
@@ -294,9 +299,16 @@ fun <T> AperireMenuFilterChip(
             selected = selected,
             onClick = {
                 val now = SystemClock.uptimeMillis()
+                val sameGestureCompleted = dismissGuard.lastUpUptimeMs > 0L &&
+                    dismissGuard.lastUpUptimeMs >= dismissGuard.lastDownUptimeMs &&
+                    now - dismissGuard.lastUpUptimeMs <= AperireChipDefaults.SameTapDismissWindowMs
                 val shouldSuppress = dismissGuard.suppressNextToggle &&
-                    now - dismissGuard.lastDownUptimeMs <= AperireChipDefaults.SuppressToggleMaxAgeMs
+                    (
+                        sameGestureCompleted ||
+                            now - dismissGuard.lastDownUptimeMs <= AperireChipDefaults.SuppressToggleMaxAgeMs
+                    )
                 dismissGuard.reset()
+                haptics.click()
                 expanded = if (shouldSuppress) {
                     false
                 } else {
@@ -317,6 +329,7 @@ fun <T> AperireMenuFilterChip(
                         contentDescription = clearContentDescription,
                         onClick = {
                             dismissGuard.reset()
+                            haptics.click()
                             expanded = false
                             onSelect(null)
                         },
@@ -350,7 +363,7 @@ fun <T> AperireMenuFilterChip(
                 },
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = 320.dp,
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     val entries: List<T?> = listOf(null) + options
@@ -600,12 +613,14 @@ fun AperireCompactFilterChip(
 private class MenuDismissGuard {
     var lastOutsideDismissUptimeMs: Long = 0L
     var lastDownUptimeMs: Long = 0L
+    var lastUpUptimeMs: Long = 0L
     var suppressNextToggle: Boolean = false
 
     fun reset() {
         suppressNextToggle = false
         lastOutsideDismissUptimeMs = 0L
         lastDownUptimeMs = 0L
+        lastUpUptimeMs = 0L
     }
 }
 

@@ -73,6 +73,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
@@ -883,7 +884,7 @@ private fun TransferNetworkPolicyMenu(
             alignment = PopoverAlignment.End,
         ) {
             ScrollableMenuGroup(
-                maxHeight = 320.dp,
+                maxHeight = ExpressiveMenuDefaults.MaxHeight,
                 shapes = MenuDefaults.groupShapes(),
                 title = stringResource(R.string.transfers_menu_network_title),
             ) {

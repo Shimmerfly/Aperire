@@ -86,6 +86,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
@@ -273,7 +274,7 @@ fun DiscoverSortMenuChip(
                 focusable = menuFocusable,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = 320.dp,
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     spec.options.forEachIndexed { index, option ->

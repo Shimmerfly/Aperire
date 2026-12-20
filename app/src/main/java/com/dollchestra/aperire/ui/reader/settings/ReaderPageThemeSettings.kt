@@ -129,6 +129,8 @@ import kotlin.math.roundToInt
 
 // region 1. 入口与配置契约
 
+private val StatusBarSlotMenuMaxHeight = 260.dp
+
 private object PageThemeSliderDefaults {
     val EyeCareWarmthRange = ReadingSettings.MIN_EYE_CARE_WARMTH..ReadingSettings.MAX_EYE_CARE_WARMTH
     const val EyeCareWarmthStep = 0.05f
@@ -1761,7 +1763,7 @@ private fun SideEdgeSlotPickerMenu(
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
             ScrollableMenuGroup(
-                maxHeight = 260.dp,
+                maxHeight = StatusBarSlotMenuMaxHeight,
                 shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                 title = slot.displayName(),
             ) {
@@ -1973,7 +1975,7 @@ private fun SlotPickerMenu(
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
             ScrollableMenuGroup(
-                maxHeight = 260.dp,
+                maxHeight = StatusBarSlotMenuMaxHeight,
                 shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                 title = stringResource(
                     R.string.status_bar_slot_picker_title,

@@ -99,6 +99,7 @@ private object BotanicalCalendarDefaults {
     val CompactDotSize = 4.dp
     val MilestoneBlossomRadius = 3.6.dp
     val StepperButtonSize = 36.dp
+    val MonthMenuMaxHeight = 280.dp
 }
 
 enum class BotanicalCalendarSelectionMode {
@@ -452,7 +453,7 @@ private fun ZineCalendarMasthead(
                     alignment = PopoverAlignment.Start,
                 ) {
                     ScrollableMenuGroup(
-                        maxHeight = 280.dp,
+                        maxHeight = BotanicalCalendarDefaults.MonthMenuMaxHeight,
                         shapes = MenuDefaults.groupShapes(),
                     ) {
                         availableMonths.forEachIndexed { index, ym ->

@@ -67,6 +67,7 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -975,7 +976,7 @@ private fun ZineDetailContextMenu(
                 }
             }
             ScrollableMenuGroup(
-                maxHeight = 320.dp,
+                maxHeight = ExpressiveMenuDefaults.MaxHeight,
                 shapes = MenuDefaults.groupShapes(),
             ) {
                 menuItems.forEachIndexed { index, (label, icon, action) ->

@@ -116,6 +116,7 @@ import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -429,7 +430,7 @@ private fun BookshelfCategoryTitleDropdown(
                 alignment = PopoverAlignment.Start,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = 320.dp,
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     categories.forEachIndexed { index, category ->
@@ -770,7 +771,7 @@ private fun BookshelfOverflowMenuButton(
                 val groupCount = if (showRoamActions) 3 else 2
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 320.dp)
+                        .heightIn(max = ExpressiveMenuDefaults.MaxHeight)
                         .verticalScroll(rememberScrollState())
                 ) {
                     val importGroupIndex = if (showRoamActions) 1 else 0

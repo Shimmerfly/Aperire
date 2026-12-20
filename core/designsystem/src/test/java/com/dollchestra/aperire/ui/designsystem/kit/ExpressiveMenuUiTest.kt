@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -26,6 +27,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
@@ -169,5 +173,30 @@ class ExpressiveMenuUiTest {
             .boundsInRoot
             .top
         assertEquals(headerTopBefore, headerTopAfter, 0.5f)
+    }
+
+    @Test
+    fun menuPositionFallbackKeepsRequestedStartAlignmentClamped() {
+        lateinit var provider: DropdownMenuPopupPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                provider = rememberExpressiveMenuPositionProvider(
+                    direction = PopoverDirection.Below,
+                    alignment = PopoverAlignment.Start,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val margin = with(composeRule.density) { 8.dp.roundToPx() }
+        val position = provider.calculatePosition(
+            anchorBounds = IntRect(-20, 100, 20, 140),
+            windowSize = IntSize(1200, 800),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = IntSize(200, 100),
+        )
+
+        assertEquals(margin, position.x)
     }
 }

@@ -97,6 +97,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -110,6 +111,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
+
+private val DiscoverAccountMenuMaxHeight = 260.dp
 
 private sealed interface DiscoverTabItem {
     val label: String
@@ -422,8 +425,8 @@ private fun DiscoverAccountAction(
                     supportsAuth -> 2
                     else -> 1
                 }
-                ScrollableMenuGroup(
-                    maxHeight = 260.dp,
+                    ScrollableMenuGroup(
+                        maxHeight = DiscoverAccountMenuMaxHeight,
                     shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                 ) {
                     if (extensionId != null) {
@@ -610,7 +613,7 @@ private fun DiscoverTopBarTitle(
                 alignment = PopoverAlignment.Start,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = 320.dp,
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     extensions.forEachIndexed { index, record ->

@@ -66,6 +66,8 @@ import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private val ReaderSelectionSecondaryMenuMaxHeight = 200.dp
+
 @Composable
 fun ReaderSelectionToolbar(
     visible: Boolean,
@@ -204,7 +206,7 @@ fun ReaderSelectionToolbar(
                                 val groupCount = if (hasSecondaryActions) 2 else 1
                                 if (secondaryActions.isNotEmpty()) {
                                     ScrollableMenuGroup(
-                                        maxHeight = 200.dp,
+                                        maxHeight = ReaderSelectionSecondaryMenuMaxHeight,
                                         shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                                     ) {
                                         secondaryActions.forEachIndexed { index, action ->

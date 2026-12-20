@@ -62,6 +62,7 @@ import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -419,7 +420,7 @@ private fun BookmarkItemCard(
                     alignment = PopoverAlignment.End,
                 ) {
                     ScrollableMenuGroup(
-                        maxHeight = 320.dp,
+                        maxHeight = ExpressiveMenuDefaults.MaxHeight,
                         shapes = MenuDefaults.groupShapes(),
                     ) {
                         ExpressiveSelectableMenuItem(

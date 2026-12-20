@@ -79,6 +79,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
@@ -742,7 +743,7 @@ private fun CategoryItemRow(
                             )
                         }
                         ScrollableMenuGroup(
-                            maxHeight = 320.dp,
+                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
                             shapes = MenuDefaults.groupShapes(),
                         ) {
                             menuItems.forEachIndexed { index, (label, icon, action) ->

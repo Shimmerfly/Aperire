@@ -93,6 +93,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
 private const val MAX_FILTERED_SUGGESTIONS = 12
 private val FieldTextShape = RoundedCornerShape(14.dp)
+private val CategoryEditorMenuMaxHeight = 280.dp
 
 data class CategoryEditorResult(
     val name: String,
@@ -737,7 +738,7 @@ private fun <T> RuleOptionPillDropdown(
                 alignment = PopoverAlignment.Start,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = 280.dp,
+                    maxHeight = CategoryEditorMenuMaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     options.forEachIndexed { index, option ->

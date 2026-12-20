@@ -154,7 +154,6 @@ fun ReaderJumpTrailOverlay(
             JumpTrailMenuCard(
                 anchors = anchors,
                 onSelectAnchor = { index ->
-                    haptics.click()
                     onSelectAnchor(index)
                 }
             )

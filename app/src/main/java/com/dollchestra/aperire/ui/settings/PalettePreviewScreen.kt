@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
 import com.dollchestra.aperire.domain.system.ContrastLevelPreference
@@ -96,6 +97,8 @@ import com.dollchestra.aperire.ui.designsystem.theme.toRgbHex
 import java.util.Locale
 
 // region 1. 入口与配置契约
+
+private val PalettePreviewMenuMaxHeight = 360.dp
 
 private object PalettePreviewDefaults {
     const val TAG = "PalettePreviewScreen"
@@ -593,7 +596,7 @@ private fun PalettePreviewControlsPopoverMenu(
             alignment = PopoverAlignment.End,
         ) {
             ScrollableMenuGroup(
-                maxHeight = 360.dp,
+                maxHeight = PalettePreviewMenuMaxHeight,
                 shapes = MenuDefaults.groupShapes(),
                 header = {
                     PopoverMenuHeader(
@@ -716,7 +719,7 @@ private fun PopoverMenuHeader(
             leadingIcon = {
                 Icon(
                     imageVector = AperireIcons.ArrowBack,
-                    contentDescription = null,
+                    contentDescription = stringResource(DesignSystemR.string.action_back),
                     modifier = Modifier.size(MenuDefaults.LeadingIconSize),
                 )
             },

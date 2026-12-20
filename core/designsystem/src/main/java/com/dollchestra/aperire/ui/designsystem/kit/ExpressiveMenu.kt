@@ -59,6 +59,10 @@ enum class PopoverAlignment {
     End
 }
 
+object ExpressiveMenuDefaults {
+    val MaxHeight: Dp = 320.dp
+}
+
 /**
  * KernelSU 的 Material 主题未覆写 M3 的 [Shapes]/[Typography]，而 Aperire 全局的
  * ExpressiveShapes/ExpressiveTypography 会放大菜单圆角与字重；仅在菜单子树恢复 M3 默认值。
@@ -129,7 +133,7 @@ fun rememberExpressiveMenuPositionProvider(
                     PopoverAlignment.Center -> centered
                 }
                 val maxX = (windowSize.width - width).coerceAtLeast(0)
-                intListOf(aligned, start, end, 0, maxX)
+                intListOf(aligned, start, end, 0, maxX, aligned.coerceIn(0, maxX))
             },
             yCandidates = {
                 val height = menuSize.height

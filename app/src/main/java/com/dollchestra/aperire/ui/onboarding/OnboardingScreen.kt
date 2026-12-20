@@ -101,6 +101,7 @@ import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryPickerSheet
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -753,7 +754,7 @@ private fun OnboardingRunningHeader(
                             alignment = PopoverAlignment.End,
                         ) {
                             ScrollableMenuGroup(
-                                maxHeight = 320.dp,
+                                maxHeight = ExpressiveMenuDefaults.MaxHeight,
                                 shapes = MenuDefaults.groupShapes(),
                             ) {
                                 AppLanguage.entries.forEachIndexed { index, language ->

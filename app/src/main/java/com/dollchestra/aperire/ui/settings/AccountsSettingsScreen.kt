@@ -74,6 +74,7 @@ import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
@@ -1408,7 +1409,7 @@ private fun WebDavProtocolPrefixSelector(
                     alignment = PopoverAlignment.Start,
                 ) {
                     ScrollableMenuGroup(
-                        maxHeight = 320.dp,
+                        maxHeight = ExpressiveMenuDefaults.MaxHeight,
                         shapes = MenuDefaults.groupShapes(),
                     ) {
                         WebDavProtocol.entries.forEachIndexed { index, protocol ->

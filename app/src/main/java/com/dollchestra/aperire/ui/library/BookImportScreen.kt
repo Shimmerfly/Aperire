@@ -161,6 +161,8 @@ private val CANDIDATE_PROGRESS_RING_SIZE = 22.dp
 private val CANDIDATE_PROGRESS_STROKE = 2.2.dp
 private const val STAGE_FADE_OUT_MS = 110
 private const val DISABLED_CHECKBOX_ALPHA = 0.38f
+private val ImportSourceMenuMaxHeight = 260.dp
+private val CategorySelectionMenuMaxHeight = 240.dp
 private val BUILTIN_DRIVE_ROOT_LABELS = setOf(
     "我的云端硬盘",
     "My Drive",
@@ -744,7 +746,7 @@ private fun ImportSourceMenuButton(
                 alignment = PopoverAlignment.Start,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = 260.dp,
+                    maxHeight = ImportSourceMenuMaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                     title = stringResource(R.string.cloud_import_source_menu_title),
                 ) {
@@ -2032,7 +2034,7 @@ private fun CategorySelectionPopover(
             alignment = PopoverAlignment.End,
         ) {
             ScrollableMenuGroup(
-                maxHeight = 240.dp,
+                maxHeight = CategorySelectionMenuMaxHeight,
                 shapes = MenuDefaults.groupShape(index = 0, count = 2),
                 title = stringResource(R.string.book_import_category_section),
             ) {
