@@ -88,7 +88,6 @@ fun ViewOptionsBottomSheet(
                 .padding(bottom = 24.dp),
         ) {
             SegmentedGroup(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 item(key = "group_by") {
@@ -159,7 +158,6 @@ fun ViewOptionsBottomSheet(
                 sortByOptions = BookshelfSortBy.entries,
                 onSortByChange = onSortByChange,
                 sortByLabel = { stringResource(it.labelRes) },
-                groupContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             )
         }
     }

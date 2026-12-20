@@ -397,7 +397,6 @@ private fun FilterFieldsCluster(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (pickerSpecs.isNotEmpty()) {
             SegmentedGroup(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 pickerSpecs.forEach { spec ->
@@ -426,7 +425,6 @@ private fun FilterFieldsCluster(
 
         if (toggleSpecs.isNotEmpty()) {
             SegmentedGroup(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 toggleSpecs.forEach { spec ->
