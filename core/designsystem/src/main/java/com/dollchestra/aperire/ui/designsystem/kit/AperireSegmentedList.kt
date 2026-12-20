@@ -578,6 +578,7 @@ fun ExpressiveSegmentedListItem(
     shapes: ListItemShapes = currentSegmentedShapes(),
     selected: Boolean = false,
     colors: ListItemColors? = null,
+    interactionSource: MutableInteractionSource? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
@@ -624,13 +625,13 @@ fun ExpressiveSegmentedListItem(
         return
     }
 
-    val interactionSource = remember { MutableInteractionSource() }
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val hapticLongClick = rememberHapticLongClick(onLongClick)
     val resolvedShapes = remember(shapes, selected) {
         if (selected) shapes.copy(pressedShape = shapes.selectedShape) else shapes
     }
     val pressFeedback = rememberSegmentedPressFeedback(
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         shapes = resolvedShapes,
         enabled = enabled,
         selected = selected,
@@ -654,11 +655,11 @@ fun ExpressiveSegmentedListItem(
             content = {
                 CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig, content = content)
             },
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             modifier = modifier
                 .fadeDuringSliderPeek()
                 .fillMaxWidth()
-                .indication(interactionSource, pressFeedback.ripple)
+                .indication(resolvedInteractionSource, pressFeedback.ripple)
         )
     }
 }
@@ -1833,6 +1834,31 @@ fun ListItemDefaults.expressiveSegmentedShapes(
         pressedSegmentedItemShape(isTop, isBottom, outerCorner, innerCorner)
     }
     return rememberExpressiveShapes(baseShape, pressedShape)
+}
+
+@Composable
+fun ListItemDefaults.rememberReorderableSegmentedShapes(
+    index: Int,
+    count: Int,
+    isPressed: Boolean,
+    isDragged: Boolean,
+    outerCorner: Dp = 16.dp,
+    innerCorner: Dp = 4.dp,
+    draggedCorner: Dp = (outerCorner + PressedStandaloneCornerDelta).coerceAtMost(PressedCornerMax),
+): ListItemShapes {
+    val isTop = index == 0
+    val isBottom = count <= 1 || index == count - 1
+    val (targetTopCorner, targetBottomCorner) = when {
+        isDragged -> draggedCorner to draggedCorner
+        isPressed -> resolvePressedCornerDps(isTop, isBottom, outerCorner, innerCorner)
+        else -> (if (isTop) outerCorner else innerCorner) to (if (isBottom) outerCorner else innerCorner)
+    }
+    val animatedShape = rememberAnimatedVerticalCornersShape(
+        topCorner = targetTopCorner,
+        bottomCorner = targetBottomCorner,
+        labelPrefix = "segmented_reorder_item",
+    )
+    return rememberExpressiveShapes(baseShape = animatedShape, pressedShape = animatedShape)
 }
 
 @Composable
