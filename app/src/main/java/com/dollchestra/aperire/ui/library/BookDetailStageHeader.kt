@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1305,7 +1306,12 @@ internal fun BookDetailTopActionBar(
                     ) {
                         val hasRemotePath = !cloudRemotePath.isNullOrBlank()
                         val itemCount = if (hasRemotePath) 2 else 1
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                        DropdownMenuGroup(
+                            shapes = MenuDefaults.groupShapes(),
+                            modifier = Modifier
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
                             SelectableDropdownMenuItem(
                                 text = { Text(stringResource(importOrigin.labelRes)) },
                                 selected = false,
@@ -1981,31 +1987,15 @@ private fun BookDetailMoreDropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
-                mainActions.forEachIndexed { index, action ->
-                    SelectableDropdownMenuItem(
-                        text = { Text(action.label) },
-                        selected = false,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onDismissRequest()
-                            action.onClick()
-                        },
-                        shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = action.icon,
-                                contentDescription = null
-                            )
-                        },
-                        enabled = action.enabled,
-                    )
-                }
-            }
-            if (hasProgressSection) {
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
-                    progressActions.forEachIndexed { index, action ->
+            val bodyMaxHeight = if (hasDestructiveFooter) 260.dp else 420.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = bodyMaxHeight)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                    mainActions.forEachIndexed { index, action ->
                         SelectableDropdownMenuItem(
                             text = { Text(action.label) },
                             selected = false,
@@ -2014,7 +2004,7 @@ private fun BookDetailMoreDropdownMenu(
                                 onDismissRequest()
                                 action.onClick()
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
+                            shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
                             leadingIcon = {
                                 Icon(
                                     imageVector = action.icon,
@@ -2023,6 +2013,30 @@ private fun BookDetailMoreDropdownMenu(
                             },
                             enabled = action.enabled,
                         )
+                    }
+                }
+                if (hasProgressSection) {
+                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
+                        progressActions.forEachIndexed { index, action ->
+                            SelectableDropdownMenuItem(
+                                text = { Text(action.label) },
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onDismissRequest()
+                                    action.onClick()
+                                },
+                                shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = action.icon,
+                                        contentDescription = null
+                                    )
+                                },
+                                enabled = action.enabled,
+                            )
+                        }
                     }
                 }
             }

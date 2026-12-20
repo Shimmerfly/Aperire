@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,8 +27,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -422,7 +425,12 @@ private fun DiscoverAccountAction(
                     supportsAuth -> 2
                     else -> 1
                 }
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                    modifier = Modifier
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     if (extensionId != null) {
                         if (supportsAuth) {
                             if (isLoggedIn) {
@@ -546,7 +554,12 @@ private fun DiscoverAccountAction(
                 }
                 if (hasPrimaryItems) {
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(index = 1, count = 2),
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         SelectableDropdownMenuItem(
                             text = { Text(stringResource(R.string.discover_manage_extensions)) },
                             selected = false,
@@ -616,7 +629,12 @@ private fun DiscoverTopBarTitle(
                 expanded = menuExpanded,
                 onDismissRequest = onDismissMenu,
             ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShapes(),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     extensions.forEachIndexed { index, record ->
                         SelectableDropdownMenuItem(
                             text = { Text(record.manifest.name) },

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1756,7 +1758,12 @@ private fun SideEdgeSlotPickerMenu(
             onDismissRequest = onDismiss,
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                modifier = Modifier
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
                     Text(slot.displayName())
                 }
@@ -1809,7 +1816,12 @@ private fun SideEdgeSlotPickerMenu(
             }
             if (currentComponents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(index = 1, count = 2),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     SelectableDropdownMenuItem(
                         text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
                         selected = false,
@@ -1968,7 +1980,12 @@ private fun SlotPickerMenu(
             onDismissRequest = onDismiss,
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                modifier = Modifier
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(
@@ -2012,7 +2029,12 @@ private fun SlotPickerMenu(
             }
             if (currentComponents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(index = 1, count = 2),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     SelectableDropdownMenuItem(
                         text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
                         selected = false,

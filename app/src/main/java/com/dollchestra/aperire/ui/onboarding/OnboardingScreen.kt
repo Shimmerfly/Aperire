@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -754,7 +755,12 @@ private fun OnboardingRunningHeader(
                             expanded = languageMenuExpanded,
                             onDismissRequest = { languageMenuExpanded = false },
                         ) {
-                            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                            DropdownMenuGroup(
+                                shapes = MenuDefaults.groupShapes(),
+                                modifier = Modifier
+                                    .heightIn(max = 320.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
                                 AppLanguage.entries.forEachIndexed { index, language ->
                                     SelectableDropdownMenuItem(
                                         text = { Text(stringResource(language.labelRes)) },

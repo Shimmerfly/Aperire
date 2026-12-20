@@ -38,14 +38,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -424,7 +427,12 @@ private fun BookshelfCategoryTitleDropdown(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
             ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShapes(),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     categories.forEachIndexed { index, category ->
                         val label = when (category) {
                             BookshelfCategory.All -> stringResource(R.string.bookshelf_category_all)
@@ -764,7 +772,12 @@ private fun BookshelfOverflowMenuButton(
                 val importGroupIndex = if (showRoamActions) 1 else 0
                 val manageGroupIndex = if (showRoamActions) 2 else 1
                 if (showRoamActions) {
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         SelectableDropdownMenuItem(
                             text = { Text(stringResource(R.string.bookshelf_roam_serendipity)) },
                             selected = false,
@@ -795,7 +808,12 @@ private fun BookshelfOverflowMenuButton(
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                 }
 
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = importGroupIndex, count = groupCount)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(index = importGroupIndex, count = groupCount),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     SelectableDropdownMenuItem(
                         text = { Text(stringResource(R.string.bookshelf_import_cd)) },
                         selected = false,
@@ -812,7 +830,12 @@ private fun BookshelfOverflowMenuButton(
                 }
 
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = manageGroupIndex, count = groupCount)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(index = manageGroupIndex, count = groupCount),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     SelectableDropdownMenuItem(
                         text = { Text(stringResource(R.string.bookshelf_add_category_title)) },
                         selected = false,

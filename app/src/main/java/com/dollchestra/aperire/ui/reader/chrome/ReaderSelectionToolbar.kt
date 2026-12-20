@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
@@ -204,7 +207,12 @@ fun ReaderSelectionToolbar(
                                 val hasSecondaryActions = secondaryActions.isNotEmpty()
                                 val groupCount = if (hasSecondaryActions) 2 else 1
                                 if (secondaryActions.isNotEmpty()) {
-                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                                    DropdownMenuGroup(
+                                        shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                                        modifier = Modifier
+                                            .heightIn(max = 200.dp)
+                                            .verticalScroll(rememberScrollState()),
+                                    ) {
                                         secondaryActions.forEachIndexed { index, action ->
                                             SelectableDropdownMenuItem(
                                                 text = { Text(action.label) },

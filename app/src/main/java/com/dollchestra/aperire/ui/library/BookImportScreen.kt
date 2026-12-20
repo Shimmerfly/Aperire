@@ -44,7 +44,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CheckableDropdownMenuItem
@@ -744,7 +746,12 @@ private fun ImportSourceMenuButton(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
             ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShapes(),
+                    modifier = Modifier
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.cloud_import_source_menu_title))
                     }
@@ -2032,7 +2039,12 @@ private fun CategorySelectionPopover(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(index = 0, count = 2),
+                modifier = Modifier
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.book_import_category_section))
                 }
@@ -2071,7 +2083,12 @@ private fun CategorySelectionPopover(
                 }
             }
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(index = 1, count = 2),
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 SelectableDropdownMenuItem(
                     text = { Text(stringResource(R.string.bookshelf_category_add)) },
                     selected = false,
