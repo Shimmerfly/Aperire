@@ -40,6 +40,7 @@ data class PendingChapterDispatch(
     val initialCharOffset: Int,
     val targetImagePath: String? = null,
     val targetAnchor: String? = null,
+    val tocAnchors: List<String> = emptyList(),
     val conservativePreload: Boolean = false,
 ) {
     internal val toEnd: Boolean get() = initialCharOffset == Int.MAX_VALUE
@@ -64,6 +65,7 @@ data class PendingChapterDispatch(
             initialCharOffset = initialCharOffset,
             targetImagePath = targetImagePath,
             targetAnchor = effectiveAnchor,
+            tocAnchors = tocAnchors.takeIf { it.isNotEmpty() },
         )
     }
 }
@@ -492,6 +494,7 @@ class WebEngineController : ReaderEngineHandle {
         initialCharOffset: Int,
         targetImagePath: String? = null,
         targetAnchor: String? = null,
+        tocAnchors: List<String> = emptyList(),
         conservativePreload: Boolean = false,
     ) {
         val minIdx = ReaderSeekMath.resolveMinChapterIndex(chapters)
@@ -510,6 +513,7 @@ class WebEngineController : ReaderEngineHandle {
             initialCharOffset = initialCharOffset,
             targetImagePath = targetImagePath,
             targetAnchor = targetAnchor,
+            tocAnchors = tocAnchors,
             conservativePreload = conservativePreload,
         )
         val configureCmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload)
@@ -587,6 +591,7 @@ class WebEngineController : ReaderEngineHandle {
         initialCharOffset: Int,
         targetImagePath: String? = null,
         targetAnchor: String? = null,
+        tocAnchors: List<String> = emptyList(),
         conservativePreload: Boolean = false,
     ) {
         val current = _phase.value
@@ -600,6 +605,7 @@ class WebEngineController : ReaderEngineHandle {
             initialCharOffset = initialCharOffset,
             targetImagePath = targetImagePath,
             targetAnchor = targetAnchor,
+            tocAnchors = tocAnchors,
             conservativePreload = conservativePreload,
         )
     }
@@ -678,7 +684,8 @@ class WebEngineController : ReaderEngineHandle {
                     event.currentPage,
                     event.totalPages,
                     event.epoch,
-                    event.snippet.orEmpty()
+                    event.snippet.orEmpty(),
+                    event.activeAnchor
                 )
                 bridge?.onPageVisualSettled(event.chapterIndex, event.currentPage, event.totalPages)
             }
@@ -784,6 +791,7 @@ class WebEngineController : ReaderEngineHandle {
             initialCharOffset = pending.initialCharOffset,
             targetImagePath = pending.targetImagePath,
             targetAnchor = pending.targetAnchor,
+            tocAnchors = pending.tocAnchors,
             conservativePreload = pending.conservativePreload,
         )
     }

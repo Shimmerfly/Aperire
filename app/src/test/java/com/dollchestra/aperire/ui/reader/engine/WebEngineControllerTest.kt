@@ -58,7 +58,7 @@ class WebEngineControllerTest {
 
     private fun createTestController(
         onNavigationAck: ((Long, Int, Boolean, String?) -> Unit)? = null,
-        onProgressUpdate: ((Int, Int, Float, Int, Int, Long, String) -> Unit)? = null,
+        onProgressUpdate: ((Int, Int, Float, Int, Int, Long, String, String?) -> Unit)? = null,
         onToggleControls: () -> Unit = {},
         onDoubleTap: (() -> Unit)? = null,
         onImageLongPress: ((ReaderOutboundEvent.ImageLongPress) -> Unit)? = null,
@@ -77,7 +77,7 @@ class WebEngineControllerTest {
             onImageLongPress = onImageLongPress,
             onPrevChapter = onPrevChapter,
             onNextChapter = onNextChapter,
-            onProgressUpdate = onProgressUpdate ?: { _, _, _, _, _, _, _ -> },
+            onProgressUpdate = onProgressUpdate ?: { _, _, _, _, _, _, _, _ -> },
             onNavigationAck = onNavigationAck,
             onTextSelectionChanged = onTextSelectionChanged
         )
@@ -176,9 +176,10 @@ class WebEngineControllerTest {
         var totPage = 0
         var progressEpoch = -1L
         var progressSnippet = ""
+        var progressAnchor: String? = null
 
         val controller = createTestController(
-            onProgressUpdate = { chIdx, blkIdx, prog, cur, tot, epoch, snippet ->
+            onProgressUpdate = { chIdx, blkIdx, prog, cur, tot, epoch, snippet, activeAnchor ->
                 progressChapter = chIdx
                 progressBlock = blkIdx
                 progressVal = prog
@@ -186,6 +187,7 @@ class WebEngineControllerTest {
                 totPage = tot
                 progressEpoch = epoch
                 progressSnippet = snippet
+                progressAnchor = activeAnchor
             }
         )
         val transport = RecordingTransport()
@@ -200,12 +202,14 @@ class WebEngineControllerTest {
                 progress = 0.65f,
                 currentPage = 4,
                 totalPages = 15,
-                snippet = "Sample visible line"
+                snippet = "Sample visible line",
+                activeAnchor = "sigil_toc_id_29"
             )
         )
 
         assertEquals(88L, progressEpoch)
         assertEquals("Sample visible line", progressSnippet)
+        assertEquals("sigil_toc_id_29", progressAnchor)
         assertEquals(3, progressChapter)
         assertEquals(10, progressBlock)
         assertEquals(0.65f, progressVal, 0.0001f)

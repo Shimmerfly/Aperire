@@ -243,6 +243,27 @@ open class ReaderWebView(context: Context) : WebView(context) {
         finishAllEdgeEffects()
     }
 
+    fun cancelActiveEdgeCompetingGesture() {
+        when (touchPhase) {
+            is TouchPipelinePhase.DampedNative -> {
+                touchPhase = TouchPipelinePhase.NativePostCancelIdle(multiTouchLocked = true)
+                onOverscrollReset?.invoke()
+                finishAllEdgeEffects()
+            }
+            is TouchPipelinePhase.PageTurnNative -> {
+                touchPhase = TouchPipelinePhase.NativePostCancelIdle(multiTouchLocked = true)
+                finishPageTurnDrag(currentTouchX, currentTouchY, cancelled = true)
+            }
+            TouchPipelinePhase.Tracking -> {
+                touchPhase = TouchPipelinePhase.NativePostCancelIdle(multiTouchLocked = true)
+                dispatchSyntheticWebCancel(currentTouchX, currentTouchY)
+                recyclePageTurnVelocityTracker()
+            }
+            TouchPipelinePhase.Idle,
+            is TouchPipelinePhase.NativePostCancelIdle -> Unit
+        }
+    }
+
     fun resetOverscrollState() {
         touchPhase = TouchPipelinePhase.Idle
         horizontalDecided = false

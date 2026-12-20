@@ -142,7 +142,7 @@ data class ReaderStatusBarMetrics(
             val totalChapters = uiState.chapters.size.coerceAtLeast(1)
             val bookTitle = uiState.book?.title.orEmpty()
             val currentChapter = uiState.chapters.getOrNull(uiState.currentChapterIndex)
-            val currentChapterTitle = currentChapter?.title ?: ""
+            val currentChapterTitle = uiState.currentDisplayChapterTitle
             val currentProgressPercent = uiState.currentProgressPercent
             val chapterNumber = (uiState.currentChapterIndex + 1).coerceIn(1, totalChapters)
             val totalWords = uiState.book?.wordCount?.takeIf { it > 0L } ?: uiState.totalBytes.takeIf { it > 1L } ?: 0L

@@ -90,10 +90,11 @@ fun ReaderNavigationSheet(
     bookmarks: List<Bookmark>,
     chapterByteOffsets: LongArray,
     totalBytes: Long,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onSelectBookmark: (Bookmark) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
     onDismiss: () -> Unit,
+    activeAnchorId: String? = null,
     relatedBooks: List<Book> = emptyList(),
     currentBookId: Long = 0L,
     progressByBookId: Map<Long, ReadingProgress> = emptyMap(),
@@ -109,11 +110,12 @@ fun ReaderNavigationSheet(
             initialTab = initialTab,
             tocTree = tocTree,
             currentChapterIndex = currentChapterIndex,
+            activeAnchorId = activeAnchorId,
             bookmarks = bookmarks,
             chapterByteOffsets = chapterByteOffsets,
             totalBytes = totalBytes,
-            onSelectChapter = { index ->
-                onSelectChapter(index)
+            onSelectChapter = { index, anchor ->
+                onSelectChapter(index, anchor)
                 onDismiss()
             },
             onSelectBookmark = { bookmark ->
@@ -145,10 +147,11 @@ fun ReaderNavigationSheetContent(
     bookmarks: List<Bookmark>,
     chapterByteOffsets: LongArray,
     totalBytes: Long,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onSelectBookmark: (Bookmark) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    activeAnchorId: String? = null,
     relatedBooks: List<Book> = emptyList(),
     currentBookId: Long = 0L,
     progressByBookId: Map<Long, ReadingProgress> = emptyMap(),
@@ -166,7 +169,8 @@ fun ReaderNavigationSheetContent(
     val tocNavigationState = rememberTocNavigationState(
         flatItems = flatItems,
         topNodes = tocTree,
-        currentChapterIndex = currentChapterIndex
+        currentChapterIndex = currentChapterIndex,
+        activeAnchorId = activeAnchorId
     )
 
     val totalChapters = remember(flatItems) {
@@ -230,6 +234,7 @@ fun ReaderNavigationSheetContent(
                         TocPane(
                             flatItems = flatItems,
                             currentChapterIndex = currentChapterIndex,
+                            activeAnchorId = activeAnchorId,
                             onSelectChapter = onSelectChapter,
                             navigationState = tocNavigationState,
                             showLocateFab = true,
@@ -588,7 +593,7 @@ private fun ReaderNavigationSheetContentPreview() {
             ),
             chapterByteOffsets = longArrayOf(0L, 5000L, 12000L),
             totalBytes = 12000L,
-            onSelectChapter = {},
+            onSelectChapter = { _, _ -> },
             onSelectBookmark = {},
             onDeleteBookmark = {}
         )

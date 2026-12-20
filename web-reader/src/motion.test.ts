@@ -335,4 +335,18 @@ describe('motion.ts WAAPI Generation Guard & Cancellation Specifications', () =>
         scrollNext.resolveAll();
         await p3;
     });
+
+    it('animateChapterTransition skips WAAPI transform promotion for tall vertical scroll sections', async () => {
+        const tallScroll = createMockElement('tall-scroll');
+        Object.defineProperty(tallScroll.el, 'offsetHeight', { value: 24000, configurable: true });
+
+        await animateChapterTransition(tallScroll.el, 'next', {
+            axis: 'y',
+            baseTranslateX: 0,
+            baseTranslateY: 0,
+        });
+
+        expect(tallScroll.animateCalls.length).toBe(0);
+        expect(tallScroll.el.style.willChange).toBe('');
+    });
 });

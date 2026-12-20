@@ -158,13 +158,21 @@ class EpubMetadataAndTocTest {
             val packageInfo = EpubMetadataParser.parsePackage(archive, "测试书籍")
             val result = EpubTocParser.buildChapters(packageInfo, archive)
 
-            assertEquals(3, result.chapters.size)
+            // 同一物理 spine 文件被多个 TOC 锚点指向时只生成 1 条物理 Chapter，多小节留在 tocTree 携带独立 targetAnchor
+            assertEquals(2, result.chapters.size)
             assertEquals("切片 1", result.chapters[0].title)
-            assertEquals("multi.xhtml#a1", result.chapters[0].resourcePath)
-            assertEquals("切片 2", result.chapters[1].title)
-            assertEquals("multi.xhtml#a2", result.chapters[1].resourcePath)
-            assertEquals("第 3 节", result.chapters[2].title)
-            assertEquals("subsequent.xhtml", result.chapters[2].resourcePath)
+            assertEquals("multi.xhtml", result.chapters[0].resourcePath)
+            assertEquals(null, result.chapters[0].anchorId)
+            assertEquals("第 2 节", result.chapters[1].title)
+            assertEquals("subsequent.xhtml", result.chapters[1].resourcePath)
+
+            assertEquals(2, result.tocTree.size)
+            assertEquals("切片 1", result.tocTree[0].title)
+            assertEquals(0, result.tocTree[0].targetChapterIndex)
+            assertEquals("a1", result.tocTree[0].targetAnchor)
+            assertEquals("切片 2", result.tocTree[1].title)
+            assertEquals(0, result.tocTree[1].targetChapterIndex)
+            assertEquals("a2", result.tocTree[1].targetAnchor)
         }
     }
 

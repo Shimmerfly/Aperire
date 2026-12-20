@@ -356,15 +356,30 @@ internal object EpubTocParser {
             appendTocGuidedChapters(spineMetas, chapters)
         }
         if (chapters.isEmpty() && flatToc.isNotEmpty()) {
+            val baseCounts = HashMap<String, Int>()
+            for (item in flatToc) {
+                val basePath = ReaderPathMath.normalizePath(item.href.substringBefore('|').substringBefore('#')).lowercase()
+                if (basePath.isNotEmpty()) {
+                    baseCounts[basePath] = (baseCounts[basePath] ?: 0) + 1
+                }
+            }
+            val seenPaths = HashSet<String>()
             for (item in flatToc) {
                 val firstPath = item.href.substringBefore('|')
+                val basePath = ReaderPathMath.normalizePath(firstPath.substringBefore('#')).lowercase()
+                if (basePath.isNotEmpty() && !seenPaths.add(basePath)) continue
+                val isMultiTocFile = (baseCounts[basePath] ?: 0) > 1
                 chapters.add(
                     Chapter(
                         bookId = 0L,
                         index = chapters.size,
                         title = item.title,
-                        resourcePath = item.href,
-                        anchorId = firstPath.substringAfter('#', "").takeIf { it.isNotEmpty() }
+                        resourcePath = if (isMultiTocFile) firstPath.substringBefore('#') else item.href,
+                        anchorId = if (isMultiTocFile) {
+                            null
+                        } else {
+                            firstPath.substringAfter('#', "").takeIf { it.isNotEmpty() }
+                        }
                     )
                 )
             }
@@ -410,19 +425,22 @@ internal object EpubTocParser {
     ): ChapterDraft? {
         if (meta.tocItems.size > 1) {
             currentDraft?.let { chapters.add(it.toChapter(chapters.size)) }
-            for (item in meta.tocItems) {
-                chapters.add(
-                    Chapter(
-                        bookId = 0L,
-                        index = chapters.size,
-                        title = item.title,
-                        byteLength = (meta.byteSize / meta.tocItems.size).coerceAtLeast(1L),
-                        resourcePath = item.href,
-                        charCount = (meta.wordCount / meta.tocItems.size).coerceAtLeast(0L),
-                        anchorId = item.href.substringAfter('#', "").takeIf { it.isNotEmpty() }
-                    )
+            val primaryTitle = meta.tocItems
+                .firstOrNull { !it.href.contains('#') && it.title.isNotEmpty() }
+                ?.title
+                ?: meta.tocItems.firstOrNull { it.title.isNotEmpty() }?.title
+                ?: "第 ${chapters.size + 1} 节"
+            chapters.add(
+                Chapter(
+                    bookId = 0L,
+                    index = chapters.size,
+                    title = primaryTitle,
+                    byteLength = meta.byteSize,
+                    resourcePath = meta.path,
+                    charCount = meta.wordCount,
+                    anchorId = null
                 )
-            }
+            )
             return null
         }
         if (meta.tocItems.size == 1) {

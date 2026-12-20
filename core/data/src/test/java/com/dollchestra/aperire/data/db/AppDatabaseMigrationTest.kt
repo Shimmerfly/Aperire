@@ -4,8 +4,12 @@ import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
+import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.TocNode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -97,6 +101,140 @@ class AppDatabaseMigrationTest {
                 roomDb.bookDao().deleteBooks(listOf(liveBook.book.id))
                 assertNull(roomDb.remoteBookDao().getBindingByBookUuid("uuid-live"))
                 assertTrue(roomDb.remoteBookDao().getChaptersForBook("uuid-live").isEmpty())
+            }
+        } finally {
+            roomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate4To5_consolidatesSplitSpineChapters_andRemapsManifestProgressBookmarksAndHistory() {
+        val dbName = "migration-v4-v5.db"
+        val oldToc = listOf(
+            TocNode(id = "t0", title = "第四章", targetChapterIndex = 0),
+            TocNode(
+                id = "t1",
+                title = "第五章 发病",
+                targetChapterIndex = 1,
+                children = listOf(
+                    TocNode(id = "t1_1", title = "第五章 发病 1", level = 1, targetChapterIndex = 2, targetAnchor = "sigil_toc_id_28"),
+                    TocNode(id = "t1_2", title = "第五章 发病 2", level = 1, targetChapterIndex = 3, targetAnchor = "sigil_toc_id_29")
+                )
+            ),
+            TocNode(id = "t2", title = "第六章", targetChapterIndex = 4)
+        )
+        val oldIllustrations = listOf(
+            BookIllustration(path = "OEBPS/Images/pic.jpg", chapterIndex = 1, chapterTitle = "第五章 发病"),
+            BookIllustration(path = "OEBPS/Images/pic.jpg", chapterIndex = 2, chapterTitle = "第五章 发病 1"),
+            BookIllustration(path = "OEBPS/Images/end.jpg", chapterIndex = 4, chapterTitle = "第六章")
+        )
+        helper.createDatabase(dbName, 4).apply {
+            execSQL(
+                """
+                INSERT INTO books (
+                    id, bookUuid, shelfState, shelfStateUpdatedAt, title,
+                    coverUpdatedAt, coverProbeState, wordCount, totalChapters,
+                    metadataUpdatedAt, createdAt, lastReadAt
+                ) VALUES (
+                    1, 'uuid-split', 'ON_SHELF', 1000, '象之首',
+                    0, 'UNPROBED', 20000, 5,
+                    1000, 1000, 5000
+                )
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO chapters (bookId, `index`, title, startByteOffset, byteLength, resourcePath, charCount, anchorId, remoteChapterId)
+                VALUES
+                    (1, 0, '第四章', 0, 1000, 'OEBPS/Text/Section0009.xhtml', 500, NULL, NULL),
+                    (1, 1, '第五章 发病', 0, 8000, 'OEBPS/Text/Section0010.xhtml', 2000, NULL, NULL),
+                    (1, 2, '第五章 发病 1', 0, 8000, 'OEBPS/Text/Section0010.xhtml#sigil_toc_id_28', 2000, 'sigil_toc_id_28', NULL),
+                    (1, 3, '第五章 发病 2', 0, 8000, 'OEBPS/Text/Section0010.xhtml#sigil_toc_id_29', 2000, 'sigil_toc_id_29', NULL),
+                    (1, 4, '第六章', 0, 1200, 'OEBPS/Text/Section0011.xhtml', 600, NULL, NULL)
+                """.trimIndent()
+            )
+            execSQL(
+                "INSERT INTO book_manifests (bookId, tocJson, illustrationsJson) VALUES (?, ?, ?)",
+                arrayOf<Any?>(1L, Json.encodeToString(oldToc), Json.encodeToString(oldIllustrations))
+            )
+            execSQL(
+                """
+                INSERT INTO reading_progress (
+                    bookId, resumeChapterIndex, resumeCharOffset, resumeChapterProgress, resumeProgressPercent,
+                    readChapterIndex, readCharOffset, readChapterProgress, readProgressPercent, updatedAt
+                ) VALUES (1, 3, 145, 0.72, 0.60, 4, 12, 0.1, 0.85, 5000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO bookmarks (id, bookmarkUuid, bookId, chapterIndex, charOffset, chapterTitle, title, snippet, createdAt)
+                VALUES
+                    (10, 'bm-1', 1, 2, 50, '第五章 发病 1', '书签1', '片段1', 1000),
+                    (11, 'bm-2', 1, 3, 50, '第五章 发病 2', '重复偏移书签', '片段2', 2000),
+                    (12, 'bm-3', 1, 4, 8, '第六章', '书签3', '片段3', 3000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO reading_history (
+                    bookId, startedAt, endedAt, startChapterIndex, endChapterIndex, startChapterTitle, endChapterTitle
+                ) VALUES (1, 2000, 5000, 2, 4, '第五章 发病 1', '第六章')
+                """.trimIndent()
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(dbName, 5, true, AppDatabase.MIGRATION_4_5)
+        migrated.close()
+
+        val roomDb = openMigratedRoomDb(dbName)
+        try {
+            runBlocking {
+                val book = roomDb.bookDao().getBookByUuid("uuid-split")!!
+                assertEquals(3, book.book.totalChapters)
+
+                val chapters = roomDb.bookDao().getChapters(1L)
+                assertEquals(3, chapters.size)
+                assertEquals("第四章", chapters[0].title)
+                assertEquals("第五章 发病", chapters[1].title)
+                assertEquals("OEBPS/Text/Section0010.xhtml", chapters[1].resourcePath)
+                assertNull(chapters[1].anchorId)
+                assertEquals(24000L, chapters[1].byteLength)
+                assertEquals(6000L, chapters[1].charCount)
+                assertEquals("第六章", chapters[2].title)
+
+                val manifest = roomDb.bookDao().getManifest(1L)!!
+                val toc = Json.decodeFromString<List<TocNode>>(manifest.tocJson!!)
+                assertEquals(0, toc[0].targetChapterIndex)
+                assertEquals(1, toc[1].targetChapterIndex)
+                assertNull(toc[1].targetAnchor)
+                assertEquals(1, toc[1].children[0].targetChapterIndex)
+                assertEquals("sigil_toc_id_28", toc[1].children[0].targetAnchor)
+                assertEquals(1, toc[1].children[1].targetChapterIndex)
+                assertEquals("sigil_toc_id_29", toc[1].children[1].targetAnchor)
+                assertEquals(2, toc[2].targetChapterIndex)
+
+                val illustrations = Json.decodeFromString<List<BookIllustration>>(manifest.illustrationsJson!!)
+                assertEquals(2, illustrations.size)
+                assertEquals(1, illustrations[0].chapterIndex)
+                assertEquals(2, illustrations[1].chapterIndex)
+
+                val progress = roomDb.bookDao().getProgress(1L)!!
+                assertEquals(1, progress.resumeChapterIndex)
+                assertEquals(145, progress.resumeCharOffset)
+                assertEquals(0.72f, progress.resumeChapterProgress, 0.0001f)
+                assertEquals(2, progress.readChapterIndex)
+
+                val bookmarks = roomDb.bookmarkDao().getBookmarksForBookSnapshot(1L)
+                assertEquals(2, bookmarks.size)
+                assertEquals(1, bookmarks[0].chapterIndex)
+                assertEquals(50, bookmarks[0].charOffset)
+                assertEquals(2, bookmarks[1].chapterIndex)
+                assertEquals(8, bookmarks[1].charOffset)
+
+                val history = roomDb.readingHistoryDao().getAllHistories().single()
+                assertEquals(1, history.startChapterIndex)
+                assertEquals(2, history.endChapterIndex)
             }
         } finally {
             roomDb.close()

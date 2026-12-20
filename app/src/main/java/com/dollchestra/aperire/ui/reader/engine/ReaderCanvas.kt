@@ -119,7 +119,8 @@ data class ReaderCanvasState(
         currentPage: Int,
         totalPages: Int,
         epoch: Long,
-        snippet: String
+        snippet: String,
+        activeAnchor: String?
     ) -> Unit,
     val onNavigationAck: ((requestId: Long, chapterIndex: Int, success: Boolean, error: String?) -> Unit)? = null,
     val onResolveCurrentProgress: (() -> Pair<Int, Float>)? = null,
@@ -142,6 +143,7 @@ fun ReaderCanvas(
     isOpeningAsCover: Boolean = false,
     coverBlurAlphaProvider: () -> Float = { 1f },
     isCoverFlightActive: Boolean = false,
+    isSideEdgeDragging: Boolean = false,
     onWebEngineReady: () -> Unit = {},
     pageWrapper: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
@@ -170,6 +172,11 @@ fun ReaderCanvas(
     LaunchedEffect(state.uiState.currentChapterIndex, state.settings.pageMode, isCover) {
         dampedPullController.reset()
     }
+    LaunchedEffect(isSideEdgeDragging) {
+        if (isSideEdgeDragging) {
+            dampedPullController.reset()
+        }
+    }
 
     // 封面飞书结束后当帧直出挂载底层 WebView 静默就绪；封面盖在上方时保持 0.01f 避免 HWUI 节流 rAF。
     val webMountedLatch = remember(sessionKey) { BooleanLatch(!isCover) }
@@ -184,6 +191,7 @@ fun ReaderCanvas(
                 ReaderWebCanvas(
                     state = state,
                     dampedPullController = dampedPullController,
+                    isSideEdgeDragging = isSideEdgeDragging,
                     onEngineReady = onWebEngineReady,
                     modifier = Modifier
                         .fillMaxSize()

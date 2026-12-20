@@ -76,6 +76,7 @@ data object ReadingStatsRoute : RegularRoute
 data class ReaderRoute(
     val bookId: Long = 0L,
     val initialChapterIndex: Int? = null,
+    val initialAnchor: String? = null,
     val isOpeningAsCover: Boolean = false,
     val sessionId: Int = 0,
     val categoryKey: String? = null,

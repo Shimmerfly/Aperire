@@ -355,7 +355,9 @@ fun ReaderScreen(
 
     val modalsActions = remember(viewModel) {
         ReaderModalsActions(
-            onSelectChapter = viewModel::switchChapter,
+            onSelectChapter = { chapterIndex, targetAnchor ->
+                viewModel.switchChapter(chapterIndex = chapterIndex, targetAnchor = targetAnchor)
+            },
             onSelectBookmark = viewModel::jumpToBookmark,
             onDeleteBookmark = viewModel::deleteBookmark,
             onSelectRelatedBook = viewModel::selectRelatedBook,
@@ -547,7 +549,7 @@ fun ReaderScreen(
             appDarkTheme = appDarkTheme
         )
 
-        val currentChapterTitle = uiState.chapters.getOrNull(uiState.currentChapterIndex)?.title.orEmpty()
+        val currentChapterTitle = uiState.currentDisplayChapterTitle
         val loginActionForAuthError: ((Boolean) -> (() -> Unit)?) = { isAuthError ->
             val extId = uiState.onlineExtensionId
             if (isAuthError && !extId.isNullOrBlank() && onOpenExtensionLogin != null) {
@@ -589,6 +591,7 @@ fun ReaderScreen(
                     uiState.initialCharOffset,
                     uiState.initialChapterProgress,
                     uiState.targetImagePath,
+                    uiState.targetAnchor,
                     uiState.contentState,
                     settings,
                     isChromeBlockingReading,
@@ -721,7 +724,7 @@ fun ReaderScreen(
                                 viewModel.switchChapter(newIndex, targetAnchor = anchor)
                             }
                         },
-                        onProgressUpdate = { chapterIndex, offset, chapterProgress, currentPage, totalPages, epoch, snippet ->
+                        onProgressUpdate = { chapterIndex, offset, chapterProgress, currentPage, totalPages, epoch, snippet, activeAnchor ->
                             viewModel.updateProgress(
                                 chapterIndex = chapterIndex,
                                 charOffset = offset,
@@ -729,7 +732,8 @@ fun ReaderScreen(
                                 currentPage = currentPage,
                                 totalPages = totalPages,
                                 epoch = epoch,
-                                snippet = snippet
+                                snippet = snippet,
+                                activeAnchor = activeAnchor
                             )
                         },
                         onNavigationAck = { requestId, chapterIndex, success, error ->
@@ -759,6 +763,7 @@ fun ReaderScreen(
                     isOpeningAsCover = isOpeningAsCover,
                     coverBlurAlphaProvider = coverBlurAlphaProvider,
                     isCoverFlightActive = isCoverFlightActive,
+                    isSideEdgeDragging = activeSideEdgeDragSide != null,
                     onWebEngineReady = latestOnInitialContentReady,
                 ) { pageContent ->
                     val isImmersiveReading = chromeMode is ReaderChromeMode.Immersive &&
@@ -1099,7 +1104,7 @@ private data class ReaderChromeControlsActions(
 
 @Immutable
 private data class ReaderModalsActions(
-    val onSelectChapter: (Int) -> Unit,
+    val onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     val onSelectBookmark: (Bookmark) -> Unit,
     val onDeleteBookmark: (Long) -> Unit,
     val onSelectRelatedBook: (Long) -> Unit,
@@ -1349,8 +1354,10 @@ private fun ReaderStatusBarHost(
         uiState.book?.title,
         uiState.book?.wordCount,
         uiState.chapters,
+        uiState.tocTree,
         uiState.chapterByteOffsets,
         uiState.currentChapterIndex,
+        uiState.activeAnchorId,
         uiState.currentChapterProgress,
         uiState.currentPage,
         uiState.totalPages,
@@ -2311,6 +2318,7 @@ private fun ReaderModalsHost(
             initialTab = navMode.tab,
             tocTree = uiState.tocTree,
             currentChapterIndex = uiState.currentChapterIndex,
+            activeAnchorId = uiState.activeAnchorId,
             bookmarks = navBookmarks,
             chapterByteOffsets = uiState.chapterByteOffsets,
             totalBytes = uiState.totalBytes,

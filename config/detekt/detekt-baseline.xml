@@ -181,6 +181,7 @@
     <ID>LargeClass:CloudDirectoryScanner.kt:CloudDirectoryScanner</ID>
     <ID>LargeClass:TransferManager.kt:TransferManager</ID>
     <ID>LargeClass:EpubChapterPipelineTest.kt:EpubChapterPipelineTest</ID>
+    <ID>LargeClass:EpubMetadataAndTocTest.kt:EpubMetadataAndTocTest</ID>
     <ID>LargeClass:EpubMetadataParserTest.kt:EpubMetadataParserTest</ID>
     <ID>LargeClass:GoogleDriveClient.kt:GoogleDriveClient</ID>
     <ID>LargeClass:MobiArchive.kt:MobiArchive : BookArchive</ID>

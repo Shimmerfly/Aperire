@@ -127,7 +127,11 @@ import kotlin.math.roundToInt
 
 sealed interface BookDetailAction {
     data object Back : BookDetailAction
-    data class OpenChapter(val chapterIndex: Int, val bookId: Long? = null) : BookDetailAction
+    data class OpenChapter(
+        val chapterIndex: Int,
+        val bookId: Long? = null,
+        val targetAnchor: String? = null
+    ) : BookDetailAction
     data class SelectSeriesBook(val bookId: Long) : BookDetailAction
     data object ToggleDescription : BookDetailAction
     data object ToggleBookmarks : BookDetailAction
@@ -149,7 +153,7 @@ sealed interface BookDetailAction {
 fun BookDetailScreen(
     viewModel: BookDetailViewModel,
     onBack: () -> Unit,
-    onOpenReader: (bookId: Long, chapterIndex: Int) -> Unit,
+    onOpenReader: (bookId: Long, chapterIndex: Int, targetAnchor: String?) -> Unit,
     onSearchByEntity: (BookshelfSearchEntityFilter) -> Unit = {},
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
@@ -225,7 +229,7 @@ private fun dispatchBookDetailAction(
     uiState: BookDetailUiState,
     seriesBooks: List<Book>,
     onBack: () -> Unit,
-    onOpenReader: (bookId: Long, chapterIndex: Int) -> Unit,
+    onOpenReader: (bookId: Long, chapterIndex: Int, targetAnchor: String?) -> Unit,
     onSearchByEntity: (BookshelfSearchEntityFilter) -> Unit
 ) {
     when (action) {
@@ -237,7 +241,7 @@ private fun dispatchBookDetailAction(
                 seriesBooks = seriesBooks,
                 fallbackBookId = viewModel.activeBookId
             ) ?: return
-            onOpenReader(resolvedBookId, action.chapterIndex)
+            onOpenReader(resolvedBookId, action.chapterIndex, action.targetAnchor)
         }
         is BookDetailAction.SelectSeriesBook -> viewModel.selectBook(action.bookId)
         BookDetailAction.ToggleDescription -> viewModel.toggleDescriptionExpanded()
@@ -1093,8 +1097,8 @@ fun BookDetailContent(
                             showDragHandle = showDragHandle,
                             onToggleDescription = { handleToggleDescription() },
                             onToggleBookmarks = { onAction(BookDetailAction.ToggleBookmarks) },
-                            onSelectChapter = { index ->
-                                onAction(BookDetailAction.OpenChapter(index, displayBook.id))
+                            onSelectChapter = { index, anchor ->
+                                onAction(BookDetailAction.OpenChapter(index, displayBook.id, anchor))
                             },
                             onOpenFullToc = { showFullTocSheet = true },
                             onDeleteBookmark = { bookmarkId -> onAction(BookDetailAction.DeleteBookmark(bookmarkId)) },
@@ -1380,9 +1384,9 @@ fun BookDetailContent(
                             flatItems = loadState.flatItems,
                             totalChapters = loadState.totalChapters,
                             currentChapterIndex = loadState.progress?.resumeChapterIndex ?: 0,
-                            onSelectChapter = { index ->
+                            onSelectChapter = { index, anchor ->
                                 showFullTocSheet = false
-                                onAction(BookDetailAction.OpenChapter(index))
+                                onAction(BookDetailAction.OpenChapter(index, targetAnchor = anchor))
                             },
                             onDismiss = { showFullTocSheet = false }
                         )

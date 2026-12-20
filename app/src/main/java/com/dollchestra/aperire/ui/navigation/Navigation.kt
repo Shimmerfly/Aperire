@@ -1496,11 +1496,12 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
         BookDetailScreen(
             viewModel = detailViewModel,
             onBack = popBackStack,
-            onOpenReader = { bookId, chapterIndex ->
+            onOpenReader = { bookId, chapterIndex, targetAnchor ->
                 navigateTo(
                     ReaderRoute(
                         bookId = bookId,
                         initialChapterIndex = chapterIndex,
+                        initialAnchor = targetAnchor,
                         categoryKey = route.categoryKey,
                     )
                 )
@@ -1703,7 +1704,7 @@ private fun EntryProviderScope<NavKey>.readerEntry(
         val readerViewModelKey = buildString {
             append("ReaderViewModel_${route.bookId}_")
             append("${route.onlineExtensionId.orEmpty()}_${route.onlineWorkId.orEmpty()}_")
-            append("${route.onlineChapterId.orEmpty()}_${route.initialChapterIndex}_")
+            append("${route.onlineChapterId.orEmpty()}_${route.initialChapterIndex}_${route.initialAnchor.orEmpty()}_")
             append("${route.categoryKey.orEmpty()}_${route.sessionId}")
         }
         val readerViewModel: ReaderViewModel = viewModel(
@@ -1712,6 +1713,7 @@ private fun EntryProviderScope<NavKey>.readerEntry(
                 application = application,
                 bookId = route.bookId,
                 initialChapterIndex = route.initialChapterIndex,
+                initialAnchor = route.initialAnchor,
                 bookshelfCategoryKey = route.categoryKey,
                 onlineExtensionId = route.onlineExtensionId,
                 onlineWorkId = route.onlineWorkId,

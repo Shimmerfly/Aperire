@@ -106,6 +106,16 @@ class TestStageHarness {
         };
 
         const matchesSelector = (el: MockElement, selector: string): boolean => {
+            if (selector === '[id], a[name]') {
+                return Boolean(el.id || el.getAttribute('id') || (el.tagName === 'A' && el.getAttribute('name')));
+            }
+            if (selector.startsWith('#')) {
+                return el.id === selector.slice(1) || el.getAttribute('id') === selector.slice(1);
+            }
+            const idAttrMatch = /^\[id="([^"]+)"\]$/.exec(selector);
+            if (idAttrMatch) {
+                return el.id === idAttrMatch[1] || el.getAttribute('id') === idAttrMatch[1];
+            }
             if (selector === 'section.mr-chapter') {
                 return el.tagName === 'SECTION' && el.classList.contains('mr-chapter');
             }
@@ -1251,6 +1261,55 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
 
         expect(manager.isStageSettled()).toBe(true);
         expect(manager.scrollToAnchor('missing-id')).toBe(false);
+    });
+
+    it('should track and report activeAnchor from tocAnchors in scroll mode as viewport advances', async () => {
+        readerStore.update('layout', { mode: 'scroll', writingMode: 'horizontal-tb', progression: 'ltr' });
+        manager.cache.set(0, {
+            chapterIndex: 0,
+            externalCssUrls: [],
+            inlineCss: '',
+            bodyClasses: [],
+            sectionHtml: '<section class="mr-chapter" id="chapter-0" data-chapter-index="0"><h2 id="a1">Sub 1</h2><h2 id="a2">Sub 2</h2></section>'
+        });
+
+        const navPromise = manager.navigate({
+            requestId: 330,
+            chapterIndex: 0
+        });
+        await harness.flushAllRafs();
+        await navPromise;
+
+        const section = document.querySelector<HTMLElement>('section.mr-chapter')!;
+        const a1 = document.createElement('h2');
+        a1.id = 'a1';
+        a1.getBoundingClientRect = () => ({ top: 20, bottom: 50, left: 0, right: 300, width: 300, height: 30, x: 0, y: 20, toJSON() {} } as DOMRect);
+        const a2 = document.createElement('h2');
+        a2.id = 'a2';
+        a2.getBoundingClientRect = () => ({ top: 900, bottom: 930, left: 0, right: 300, width: 300, height: 30, x: 0, y: 900, toJSON() {} } as DOMRect);
+        section.appendChild(a1);
+        section.appendChild(a2);
+
+        const rebindPromise = manager.navigate({
+            requestId: 331,
+            chapterIndex: 0,
+            tocAnchors: ['a1', 'a2']
+        });
+        await harness.flushAllRafs();
+        await rebindPromise;
+
+        harness.outboundEvents.length = 0;
+        manager.checkScrollState(true);
+        const firstProgress = harness.outboundEvents.find((e) => e.type === 'PROGRESS_CHANGED');
+        expect(firstProgress?.data?.activeAnchor).toBe('a1');
+
+        a1.getBoundingClientRect = () => ({ top: -800, bottom: -770, left: 0, right: 300, width: 300, height: 30, x: 0, y: -800, toJSON() {} } as DOMRect);
+        a2.getBoundingClientRect = () => ({ top: 40, bottom: 70, left: 0, right: 300, width: 300, height: 30, x: 0, y: 40, toJSON() {} } as DOMRect);
+
+        harness.outboundEvents.length = 0;
+        manager.checkScrollState(true);
+        const secondProgress = harness.outboundEvents.find((e) => e.type === 'PROGRESS_CHANGED');
+        expect(secondProgress?.data?.activeAnchor).toBe('a2');
     });
 
     it('should route mid-chapter handleDragEnd to Bridge.onPageTurnRequest and shortcut chapter boundaries directly when native page turn animation is active', async () => {

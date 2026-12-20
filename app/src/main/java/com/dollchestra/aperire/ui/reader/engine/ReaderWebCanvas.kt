@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.LocalStartupSplashCleared
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.storage.ReaderResourceStorage
+import com.dollchestra.aperire.domain.book.collectChapterAnchors
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
@@ -83,6 +84,7 @@ fun ReaderWebCanvas(
     state: ReaderCanvasState,
     dampedPullController: DampedPullController,
     modifier: Modifier = Modifier,
+    isSideEdgeDragging: Boolean = false,
     onEngineReady: () -> Unit = {},
 ) {
     val book = state.uiState.book ?: return
@@ -487,6 +489,13 @@ fun ReaderWebCanvas(
         pageTurnController.onChromeOrCoverChanged(isNativePagedActive && isWindowClearForSnapshot && isBookPainted)
     }
 
+    LaunchedEffect(isSideEdgeDragging) {
+        if (isSideEdgeDragging) {
+            activeWebViewHolder.value?.webView?.cancelActiveEdgeCompetingGesture()
+            pageTurnController.cancelAndClear()
+        }
+    }
+
     LaunchedEffect(seekRequestId) {
         if (seekRequestId > 0L && seekRequestId != lastDispatchedSeekId) {
             pageTurnController.cancelAndClear()
@@ -497,6 +506,7 @@ fun ReaderWebCanvas(
                 controller.recoverFromFailure(seekingPhase.confirmedChapterIndex)
             }
             val conservativePreload = !book.hasLocalSource && book.isOnlineStreamable
+            val chapterTocAnchors = state.uiState.tocTree.collectChapterAnchors(chapter.index)
             controller.performSeek(
                 bookUuid = book.bookUuid,
                 chapter = chapter,
@@ -506,6 +516,7 @@ fun ReaderWebCanvas(
                 initialCharOffset = initialCharOffset,
                 targetImagePath = targetImagePath,
                 targetAnchor = targetAnchor,
+                tocAnchors = chapterTocAnchors,
                 conservativePreload = conservativePreload,
             )
         }
@@ -886,6 +897,7 @@ private fun dispatchInitialChapter(
         controller.recoverFromFailure(seekingPhase.confirmedChapterIndex)
     }
     if (isExplicitSeek) onExplicitSeekDispatched(currentSeekId)
+    val chapterTocAnchors = state.uiState.tocTree.collectChapterAnchors(resolvedChapter.index)
     controller.onChapterChanged(
         bookUuid = currentBook.bookUuid,
         chapter = resolvedChapter,
@@ -895,6 +907,7 @@ private fun dispatchInitialChapter(
         initialCharOffset = if (isExplicitSeek) state.uiState.initialCharOffset else latestOffset,
         targetImagePath = if (isWarmupOnCover) null else state.uiState.targetImagePath,
         targetAnchor = if (isWarmupOnCover) null else state.uiState.targetAnchor,
+        tocAnchors = chapterTocAnchors,
         conservativePreload = !currentBook.hasLocalSource && currentBook.isOnlineStreamable,
     )
 }

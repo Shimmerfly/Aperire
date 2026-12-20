@@ -125,6 +125,8 @@ const DEFAULT_CHAPTER_TRANSITION: Readonly<Required<TransitionOptions>> = {
     baseTranslateY: 0,
 };
 
+const MAX_VERTICAL_TRANSFORM_TRANSITION_HEIGHT_PX = 4096;
+
 export function animateChapterTransition(
     enteringSection: HTMLElement,
     direction: 'next' | 'prev' | 'jump',
@@ -136,7 +138,8 @@ export function animateChapterTransition(
         !opts.duration ||
         opts.duration <= 0 ||
         direction === 'jump' ||
-        typeof enteringSection.animate !== 'function'
+        typeof enteringSection.animate !== 'function' ||
+        (opts.axis === 'y' && (enteringSection.offsetHeight || 0) > MAX_VERTICAL_TRANSFORM_TRANSITION_HEIGHT_PX)
     ) {
         return Promise.resolve();
     }

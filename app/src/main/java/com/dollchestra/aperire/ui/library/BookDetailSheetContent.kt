@@ -157,7 +157,7 @@ internal fun BookDetailSheet(
     showDragHandle: Boolean,
     onToggleDescription: () -> Unit,
     onToggleBookmarks: () -> Unit,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onOpenFullToc: () -> Unit,
     onDeleteBookmark: (Long) -> Unit,
     onOpenCategoryEditor: () -> Unit,
@@ -819,7 +819,7 @@ internal fun BookDetailSheet(
                                 lastReadAt = book.lastReadAt,
                                 chapters = animatedLoadState.chapters,
                                 historySummary = animatedLoadState.historySummary,
-                                onSelectChapter = onSelectChapter,
+                                onSelectChapter = { idx -> onSelectChapter(idx, null) },
                                 formatRelativeTime = { timestamp -> formatRelativeTime(timestamp) },
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -1189,7 +1189,7 @@ internal fun BookDetailTocSheet(
     flatItems: List<FlatTocItem>,
     totalChapters: Int,
     currentChapterIndex: Int,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     AperireModalBottomSheet(
@@ -1325,13 +1325,13 @@ private fun BookmarkSegmentedRow(
     bookmark: Bookmark,
     chapterTitle: String,
     isReadable: Boolean,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
 ) {
     ExpressiveSegmentedListItem(
         selected = false,
         onClick = if (!isReadable) null else {
-            { onSelectChapter(bookmark.chapterIndex) }
+            { onSelectChapter(bookmark.chapterIndex, null) }
         },
         leadingContent = {
             Icon(

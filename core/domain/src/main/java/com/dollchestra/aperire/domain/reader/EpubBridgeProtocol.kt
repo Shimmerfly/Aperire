@@ -327,7 +327,8 @@ sealed class ReaderInboundCommand {
         val initialProgress: Float = 0f,
         val initialCharOffset: Int = 0,
         val targetImagePath: String? = null,
-        val targetAnchor: String? = null
+        val targetAnchor: String? = null,
+        val tocAnchors: List<String>? = null
     ) : ReaderInboundCommand()
 
     @Serializable
@@ -446,7 +447,8 @@ sealed class ReaderOutboundEvent {
         val blockIndex: Int = 0,
         val currentPage: Int = 1,
         val totalPages: Int = 0,
-        val snippet: String? = null
+        val snippet: String? = null,
+        val activeAnchor: String? = null
     ) : ReaderOutboundEvent()
 
     @Serializable

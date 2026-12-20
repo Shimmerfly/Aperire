@@ -36,6 +36,7 @@ export interface ReaderOutboundEventMap {
         currentPage?: number;
         totalPages?: number;
         snippet?: string;
+        activeAnchor?: string;
     };
     TAP_CENTER: Record<string, never>;
     TAP_ACTION: { action: TapAction };
@@ -165,6 +166,7 @@ export interface InboundNavigateCommand {
     initialCharOffset?: number;
     targetImagePath?: string;
     targetAnchor?: string;
+    tocAnchors?: string[];
 }
 
 export interface InboundTurnPageCommand {
@@ -260,6 +262,7 @@ function isSameProgressPayload(
         a.currentPage === b.currentPage &&
         a.totalPages === b.totalPages &&
         (a.snippet ?? '') === (b.snippet ?? '') &&
+        (a.activeAnchor ?? '') === (b.activeAnchor ?? '') &&
         Math.abs(a.progress - b.progress) < 0.0005
     );
 }
@@ -353,7 +356,8 @@ export const Bridge = {
         totalPages?: number,
         immediate: boolean = false,
         epoch: number = 0,
-        snippet?: string
+        snippet?: string,
+        activeAnchor?: string
     ): void {
         if (!Number.isFinite(percent)) {
             console.warn(`Bridge.onProgressUpdate: Non-finite progress percentage: ${percent}`);
@@ -364,6 +368,7 @@ export const Bridge = {
             return;
         }
         const normalizedSnippet = snippet?.trim();
+        const normalizedAnchor = activeAnchor?.trim();
         const payload: ReaderOutboundEventMap['PROGRESS_CHANGED'] = {
             epoch,
             chapterIndex,
@@ -371,7 +376,8 @@ export const Bridge = {
             blockIndex: Math.round(blockIndex),
             ...(currentPage !== undefined ? { currentPage: Math.round(currentPage) } : {}),
             ...(totalPages !== undefined ? { totalPages: Math.max(1, Math.round(totalPages)) } : {}),
-            ...(normalizedSnippet ? { snippet: normalizedSnippet } : {})
+            ...(normalizedSnippet ? { snippet: normalizedSnippet } : {}),
+            ...(normalizedAnchor ? { activeAnchor: normalizedAnchor } : {})
         };
 
         if (immediate) {

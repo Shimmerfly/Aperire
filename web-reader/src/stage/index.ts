@@ -12,6 +12,7 @@ import { clearAdaptiveColors, refreshAdaptiveColors } from '../adaptive-color';
 import {
     ensureImagesLoaded,
     findAnchorElement,
+    getElementFirstRect,
     getViewportHeight,
     getViewportWidth,
     scheduleFrame,
@@ -45,6 +46,7 @@ export interface NavigationOptions {
     initialCharOffset?: number;
     targetImagePath?: string;
     targetAnchor?: string;
+    tocAnchors?: string[];
 }
 
 export type StagePhase =
@@ -118,6 +120,8 @@ export class StageManager {
     private activeTtsAnchor: TtsHighlightAnchor | null = null;
     private autoScrollActive = false;
     private autoScrollSpeedPxPerSec = 0;
+    private currentChapterAnchorIds: string[] = [];
+    private cachedChapterAnchors: Array<{ id: string; el: HTMLElement }> = [];
 
     readonly pagedLayout = new PagedLayout();
     readonly scrollLayout = new ScrollLayout();
@@ -142,6 +146,9 @@ export class StageManager {
                 if (nearEnd && info.chapterIndex >= 0) {
                     this.cache.schedulePrepareNextChapter(info.chapterIndex + 1);
                 }
+                const activeAnchor = info.chapterIndex === this.currentChapterIndex
+                    ? this.resolveActiveAnchor()
+                    : undefined;
                 Bridge.onProgressUpdate(
                     info.percent,
                     info.blockIndex,
@@ -150,7 +157,8 @@ export class StageManager {
                     info.totalPages,
                     immediate,
                     this.activeRequestId,
-                    info.snippet
+                    info.snippet,
+                    activeAnchor
                 );
             },
             onBoundary: (direction: 'next' | 'prev') => {
@@ -661,6 +669,54 @@ export class StageManager {
         clearAdaptiveColors(null);
     }
 
+    private bindChapterAnchors(section: HTMLElement | null, anchorIds?: readonly string[]): void {
+        if (anchorIds !== undefined) {
+            this.currentChapterAnchorIds = anchorIds.filter((id) => typeof id === 'string' && id.trim().length > 0);
+        }
+        if (!section || this.currentChapterAnchorIds.length === 0) {
+            this.cachedChapterAnchors = [];
+            return;
+        }
+        const resolved: Array<{ id: string; el: HTMLElement }> = [];
+        for (let i = 0; i < this.currentChapterAnchorIds.length; i++) {
+            const id = this.currentChapterAnchorIds[i];
+            const el = findAnchorElement(section, id);
+            if (el) resolved.push({ id, el });
+        }
+        this.cachedChapterAnchors = resolved;
+    }
+
+    private resolveActiveAnchor(): string | undefined {
+        const anchors = this.cachedChapterAnchors;
+        if (anchors.length === 0) return undefined;
+        const paged = isPaged();
+        const vertical = isVerticalWriting();
+        const vw = Math.max(1, getViewportWidth());
+        const vh = Math.max(1, getViewportHeight());
+        const primaryExtent = vertical ? vh : vw;
+        const scrollThreshold = Math.max(48, (vertical ? vw : vh) * 0.25);
+
+        let activeId: string | undefined;
+        for (let i = 0; i < anchors.length; i++) {
+            const { id, el } = anchors[i];
+            if (el.isConnected === false) continue;
+            const rect = getElementFirstRect(el) ?? el.getBoundingClientRect?.();
+            if (!rect) continue;
+            if (paged) {
+                const axisStart = vertical ? rect.top : rect.left;
+                if (axisStart < primaryExtent - 2) {
+                    activeId = id;
+                }
+            } else {
+                const distFromStart = vertical ? (vw - rect.right) : rect.top;
+                if (distFromStart <= scrollThreshold) {
+                    activeId = id;
+                }
+            }
+        }
+        return activeId;
+    }
+
     private mountChapterBundle(
         bundle: ChapterBundlePayload,
         chapterIndex: number
@@ -706,6 +762,7 @@ export class StageManager {
         initialCharOffset?: number;
         targetImagePath?: string;
         targetAnchor?: string;
+        tocAnchors?: string[];
         direction?: 'next' | 'prev' | 'jump';
         playTransition: boolean;
         updateHistory: boolean;
@@ -720,6 +777,7 @@ export class StageManager {
             initialCharOffset,
             targetImagePath,
             targetAnchor,
+            tocAnchors,
             direction = 'jump',
             playTransition,
             updateHistory
@@ -736,6 +794,7 @@ export class StageManager {
         };
         engine.mount(entry);
         this.currentChapterIndex = chapterIndex;
+        this.bindChapterAnchors(section, tocAnchors);
         this.markStageMounted(epoch);
 
         if (updateHistory && typeof window !== 'undefined' && window.history?.replaceState && url) {
@@ -794,7 +853,8 @@ export class StageManager {
             initialProgress = 0,
             initialCharOffset,
             targetImagePath,
-            targetAnchor
+            targetAnchor,
+            tocAnchors
         } = options;
 
         const meta = getMetadata();
@@ -807,6 +867,9 @@ export class StageManager {
         const effectiveUrl = url || validUrl || currentHref;
 
         if (isSameChapter && !toEnd && (effectiveUrl === currentHref || !url)) {
+            if (tocAnchors !== undefined) {
+                this.bindChapterAnchors(this.resolveActiveSection(resolvedChapter), tocAnchors);
+            }
             return this.restoreProgress(initialProgress, initialCharOffset, requestId, resolvedChapter, targetImagePath, targetAnchor);
         }
 
@@ -837,6 +900,7 @@ export class StageManager {
                 initialCharOffset,
                 targetImagePath,
                 targetAnchor,
+                tocAnchors: tocAnchors ?? [],
                 direction,
                 playTransition: wasMounted,
                 updateHistory: true
@@ -1140,6 +1204,8 @@ export class StageManager {
         this.ttsHighlightTarget = null;
         this.autoScrollActive = false;
         this.autoScrollSpeedPxPerSec = 0;
+        this.currentChapterAnchorIds = [];
+        this.cachedChapterAnchors = [];
         this.activeSection = null;
         this.observeActiveSectionResize(null);
         this.stageEpoch += 1;
