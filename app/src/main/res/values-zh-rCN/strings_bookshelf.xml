@@ -251,8 +251,6 @@
     <string name="bookshelf_roam_shuffle">随机重排</string>
     <string name="bookshelf_roam_serendipity">随机选书</string>
     <string name="bookshelf_roam_hint">自由拖动与双指缩放漫游，轻点空白处切换界面显隐</string>
-    <string name="bookshelf_roam_follows_organization">空间排布</string>
-    <string name="bookshelf_roam_follows_organization_desc">自动遵循当前书架分组与排序，以二维聚落自由铺展</string>
     <string name="bookshelf_roam_canvas">漫游画布</string>
     <string name="bookshelf_roam_canvas_infinite">无限拓展</string>
     <string name="bookshelf_roam_canvas_infinite_desc">向四面无限铺展藏书，可无边界自由漫游</string>
