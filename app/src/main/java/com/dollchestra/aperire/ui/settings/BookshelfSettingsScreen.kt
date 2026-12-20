@@ -471,7 +471,7 @@ fun BookshelfSettingsContent(
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_category_bar),
                                 subtitle = stringResource(R.string.bookshelf_settings_show_category_bar_desc),
-                                icon = AperireIcons.ViewCarousel,
+                                icon = AperireIcons.Toolbar,
                                 checked = settings.showCategoryBar,
                                 onCheckedChange = { onAction(BookshelfSettingsAction.ToggleShowCategoryBar(it)) },
                             )

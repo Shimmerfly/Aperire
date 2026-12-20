@@ -631,6 +631,9 @@
     "Today": {
       "symbol": "today"
     },
+    "Toolbar": {
+      "symbol": "toolbar"
+    },
     "TouchApp": {
       "symbol": "touch_app"
     },
