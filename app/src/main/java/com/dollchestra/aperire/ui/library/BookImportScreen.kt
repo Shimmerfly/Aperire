@@ -47,8 +47,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -57,7 +60,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SplitButtonDefaults
@@ -65,6 +71,7 @@ import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,8 +95,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -125,15 +134,11 @@ import com.dollchestra.aperire.ui.components.cloud.displayLabelRes
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import kotlinx.coroutines.launch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
@@ -691,6 +696,7 @@ private fun ImportSourceMenuButton(
     onSelectSourceFilter: (ImportSourceFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
     val haptics = AperireHaptics.current
     val arrowRotationState = animateFloatAsState(
@@ -733,24 +739,38 @@ private fun ImportSourceMenuButton(
             )
         }
 
-        AperirePopoverMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            title = stringResource(R.string.cloud_import_source_menu_title),
-            alignment = PopoverAlignment.Start,
-            width = 220.dp,
-            gap = 8.dp,
-            maxHeight = 260.dp,
-        ) {
-            ImportSourceFilter.entries.forEach { option ->
-                AperireMenuItem(
-                    text = stringResource(option.labelRes()),
-                    selected = option == selectedSourceFilter,
-                    onClick = {
-                        menuExpanded = false
-                        onSelectSourceFilter(option)
+        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+            DropdownMenuPopup(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                    MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cloud_import_source_menu_title))
                     }
-                )
+                    ImportSourceFilter.entries.forEachIndexed { index, option ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(stringResource(option.labelRes())) },
+                            selected = option == selectedSourceFilter,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                menuExpanded = false
+                                onSelectSourceFilter(option)
+                            },
+                            shapes = MenuDefaults.itemShape(
+                                index = index,
+                                count = ImportSourceFilter.entries.size
+                            ),
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -2005,51 +2025,73 @@ private fun CategorySelectionPopover(
     onAddCategoryClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AperirePopoverMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.book_import_category_section),
-        alignment = PopoverAlignment.End,
-        width = 260.dp,
-        gap = 8.dp,
-        maxHeight = 240.dp,
-        footer = {
-            AperireMenuAction(
-                text = stringResource(R.string.bookshelf_category_add),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Add,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onAddCategoryClick()
+    val haptic = LocalHapticFeedback.current
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+        ) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.book_import_category_section))
                 }
-            )
-        },
-        modifier = modifier
-    ) {
-        if (categories.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.bookshelf_settings_category_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
+                if (categories.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.bookshelf_settings_category_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                } else {
+                    categories.forEachIndexed { index, category ->
+                        CheckableDropdownMenuItem(
+                            text = { Text(category.name) },
+                            checked = category.id in selectedCategoryIds,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onToggleCategory(category.id)
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = categories.size),
+                            checkedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
+                    }
+                }
             }
-        } else {
-            categories.forEach { category ->
-                val isSelected = category.id in selectedCategoryIds
-                AperireMenuItem(
-                    text = category.name,
-                    selected = isSelected,
-                    onClick = { onToggleCategory(category.id) }
+            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                SelectableDropdownMenuItem(
+                    text = { Text(stringResource(R.string.bookshelf_category_add)) },
+                    selected = false,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onDismissRequest()
+                        onAddCategoryClick()
+                    },
+                    shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = AperireIcons.Add,
+                            contentDescription = null
+                        )
+                    },
+                    colors = MenuDefaults.selectableItemColors(
+                        textColor = MaterialTheme.colorScheme.primary,
+                        leadingIconColor = MaterialTheme.colorScheme.primary,
+                        trailingContentColor = MaterialTheme.colorScheme.primary,
+                    ),
                 )
             }
         }

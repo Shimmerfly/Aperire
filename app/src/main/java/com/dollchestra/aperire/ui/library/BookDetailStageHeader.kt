@@ -37,12 +37,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,11 +73,14 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -111,11 +119,7 @@ import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -1203,6 +1207,7 @@ internal fun BookDetailTopActionBar(
     onRequestRemove: (() -> Unit)? = null,
     onRequestPurge: (() -> Unit)? = null
 ) {
+    val haptic = LocalHapticFeedback.current
     var showMoreMenu by remember { mutableStateOf(false) }
     var showOriginMenu by remember { mutableStateOf(false) }
     val cutEdgeColor = BookCardDefaults.rememberCutEdgeColor()
@@ -1293,31 +1298,41 @@ internal fun BookDetailTopActionBar(
             }
 
             if (importOrigin.isCloud && !isUploadingToCloud) {
-                AperirePopoverMenu(
-                    expanded = showOriginMenu,
-                    onDismissRequest = { showOriginMenu = false },
-                    alignment = PopoverAlignment.End
-                ) {
-                    AperireMenuItem(
-                        text = stringResource(importOrigin.labelRes),
-                        onClick = { showOriginMenu = false },
-                        enabled = false
-                    )
-                    if (!cloudRemotePath.isNullOrBlank()) {
-                        AperireMenuItem(
-                            text = cloudRemotePath,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AperireIcons.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                MaterialTheme(shapes = Shapes(), typography = Typography()) {
+                    DropdownMenuPopup(
+                        expanded = showOriginMenu,
+                        onDismissRequest = { showOriginMenu = false },
+                    ) {
+                        val hasRemotePath = !cloudRemotePath.isNullOrBlank()
+                        val itemCount = if (hasRemotePath) 2 else 1
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                            SelectableDropdownMenuItem(
+                                text = { Text(stringResource(importOrigin.labelRes)) },
+                                selected = false,
+                                onClick = {},
+                                enabled = false,
+                                shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
+                            )
+                            if (hasRemotePath) {
+                                SelectableDropdownMenuItem(
+                                    text = { Text(cloudRemotePath) },
+                                    selected = false,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        showOriginMenu = false
+                                        onCopyRemotePath(cloudRemotePath)
+                                    },
+                                    shapes = MenuDefaults.itemShape(index = 1, count = itemCount),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AperireIcons.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
                                 )
-                            },
-                            onClick = {
-                                showOriginMenu = false
-                                onCopyRemotePath(cloudRemotePath)
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -1898,179 +1913,155 @@ private fun BookDetailMoreDropdownMenu(
     onRequestRemove: (() -> Unit)? = null,
     onRequestPurge: (() -> Unit)? = null
 ) {
-    val hasProgressSection = onMarkComplete != null || onResetProgress != null
-    val hasDestructiveFooter = onReleaseLocalFile != null || onRequestRemove != null || onRequestPurge != null
-    AperirePopoverMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        alignment = PopoverAlignment.End,
-        width = 220.dp,
-        maxHeight = 420.dp,
-        footer = if (hasDestructiveFooter) {
-            {
-                if (onReleaseLocalFile != null) {
-                    AperireMenuItem(
-                        text = stringResource(R.string.book_detail_action_release_local_file),
-                        variant = AperireMenuItemVariant.Destructive,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.FolderDelete,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            onDismissRequest()
-                            onReleaseLocalFile()
-                        }
-                    )
-                }
-                if (onRequestRemove != null) {
-                    AperireMenuItem(
-                        text = stringResource(R.string.book_detail_remove_from_shelf),
-                        variant = AperireMenuItemVariant.Destructive,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            onDismissRequest()
-                            onRequestRemove()
-                        }
-                    )
-                }
-                if (onRequestPurge != null) {
-                    AperireMenuItem(
-                        text = stringResource(R.string.book_purge_record_action),
-                        variant = AperireMenuItemVariant.Destructive,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.DeleteForever,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            onDismissRequest()
-                            onRequestPurge()
-                        }
-                    )
-                }
-            }
-        } else {
-            null
-        }
-    ) {
+    val haptic = LocalHapticFeedback.current
+    val uploadToCloudLabel = stringResource(R.string.book_detail_upload_to_cloud)
+    val copyTitleLabel = stringResource(R.string.book_detail_copy_title)
+    val exportFileLabel = stringResource(R.string.book_detail_export_file)
+    val shareFileLabel = stringResource(R.string.book_detail_share_file)
+    val reparseBookLabel = stringResource(R.string.book_detail_reparse_book)
+    val markFinishedLabel = stringResource(R.string.book_detail_mark_finished)
+    val resetProgressLabel = stringResource(R.string.book_detail_reset_progress)
+    val releaseLocalFileLabel = stringResource(R.string.book_detail_action_release_local_file)
+    val removeFromShelfLabel = stringResource(R.string.book_detail_remove_from_shelf)
+    val purgeRecordLabel = stringResource(R.string.book_purge_record_action)
+
+    val mainActions = buildList {
         if (onUploadToCloud != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_detail_upload_to_cloud),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.CloudUpload,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onUploadToCloud()
-                }
-            )
+            add(BookDetailMenuAction(uploadToCloudLabel, AperireIcons.CloudUpload) { onUploadToCloud() })
         }
-        AperireMenuItem(
-            text = stringResource(R.string.book_detail_copy_title),
-            leadingIcon = {
-                Icon(
-                    imageVector = AperireIcons.ContentCopy,
-                    contentDescription = null
-                )
-            },
-            onClick = {
-                onDismissRequest()
-                onCopyTitle()
-            }
-        )
+        add(BookDetailMenuAction(copyTitleLabel, AperireIcons.ContentCopy) { onCopyTitle() })
         if (onExportBook != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_detail_export_file),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Output,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onExportBook()
-                }
-            )
+            add(BookDetailMenuAction(exportFileLabel, AperireIcons.Output) { onExportBook() })
         }
         if (onShareBook != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_detail_share_file),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Share,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onShareBook()
-                }
-            )
+            add(BookDetailMenuAction(shareFileLabel, AperireIcons.Share) { onShareBook() })
         }
         if (onReparseBook != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_detail_reparse_book),
-                enabled = !isReparsing,
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Refresh,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onReparseBook()
-                }
-            )
-        }
-        if (hasProgressSection) {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
-        }
-        if (onMarkComplete != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_detail_mark_finished),
-                enabled = !isFinished,
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.CheckCircleOutline,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onMarkComplete()
-                }
-            )
-        }
-        if (onResetProgress != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_detail_reset_progress),
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.RestartAlt,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onResetProgress()
-                }
+            add(
+                BookDetailMenuAction(
+                    label = reparseBookLabel,
+                    icon = AperireIcons.Refresh,
+                    enabled = !isReparsing,
+                ) { onReparseBook() }
             )
         }
     }
+    val progressActions = buildList {
+        if (onMarkComplete != null) {
+            add(
+                BookDetailMenuAction(
+                    label = markFinishedLabel,
+                    icon = AperireIcons.CheckCircleOutline,
+                    enabled = !isFinished,
+                ) { onMarkComplete() }
+            )
+        }
+        if (onResetProgress != null) {
+            add(BookDetailMenuAction(resetProgressLabel, AperireIcons.RestartAlt) { onResetProgress() })
+        }
+    }
+    val destructiveActions = buildList {
+        if (onReleaseLocalFile != null) {
+            add(BookDetailMenuAction(releaseLocalFileLabel, AperireIcons.FolderDelete) { onReleaseLocalFile() })
+        }
+        if (onRequestRemove != null) {
+            add(BookDetailMenuAction(removeFromShelfLabel, AperireIcons.Delete) { onRequestRemove() })
+        }
+        if (onRequestPurge != null) {
+            add(BookDetailMenuAction(purgeRecordLabel, AperireIcons.DeleteForever) { onRequestPurge() })
+        }
+    }
+    val hasProgressSection = progressActions.isNotEmpty()
+    val hasDestructiveFooter = destructiveActions.isNotEmpty()
+    val groupCount = 1 + (if (hasProgressSection) 1 else 0) + (if (hasDestructiveFooter) 1 else 0)
+    val destructiveGroupIndex = 1 + (if (hasProgressSection) 1 else 0)
+
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+        ) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                mainActions.forEachIndexed { index, action ->
+                    SelectableDropdownMenuItem(
+                        text = { Text(action.label) },
+                        selected = false,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDismissRequest()
+                            action.onClick()
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = action.icon,
+                                contentDescription = null
+                            )
+                        },
+                        enabled = action.enabled,
+                    )
+                }
+            }
+            if (hasProgressSection) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
+                    progressActions.forEachIndexed { index, action ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(action.label) },
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onDismissRequest()
+                                action.onClick()
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = null
+                                )
+                            },
+                            enabled = action.enabled,
+                        )
+                    }
+                }
+            }
+            if (hasDestructiveFooter) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
+                    destructiveActions.forEachIndexed { index, action ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(action.label) },
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onDismissRequest()
+                                action.onClick()
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = destructiveActions.size),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = null
+                                )
+                            },
+                            enabled = action.enabled,
+                            colors = MenuDefaults.selectableItemColors(
+                                textColor = MaterialTheme.colorScheme.error,
+                                leadingIconColor = MaterialTheme.colorScheme.error,
+                                trailingContentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
+
+private data class BookDetailMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)

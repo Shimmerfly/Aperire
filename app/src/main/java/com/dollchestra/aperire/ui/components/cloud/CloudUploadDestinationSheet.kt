@@ -22,7 +22,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +66,7 @@ import com.dollchestra.aperire.domain.system.OneDriveAccountProfile
 import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
@@ -596,7 +596,7 @@ fun CloudUploadDestinationSheet(
                             )
                         },
                         trailingContent = {
-                            Switch(
+                            ExpressiveSwitch(
                                 checked = preserveLocalStructure,
                                 onCheckedChange = { preserveLocalStructure = it }
                             )

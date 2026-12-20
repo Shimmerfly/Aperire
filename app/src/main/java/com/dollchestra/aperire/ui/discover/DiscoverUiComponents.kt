@@ -9,7 +9,6 @@ import android.util.Base64
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,14 +27,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +58,10 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -86,11 +93,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.currentSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
@@ -230,9 +233,8 @@ fun DiscoverSortMenuChip(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     surfaceStyle: AperireChipSurfaceStyle = AperireChipSurfaceStyle.Standard,
-    menuDirection: PopoverDirection = PopoverDirection.Auto,
-    menuFocusable: Boolean = true,
 ) {
+    val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
     val currentOption = spec.options.firstOrNull { it.value == currentValue }
     val arrowRotation by animateFloatAsState(
@@ -261,35 +263,35 @@ fun DiscoverSortMenuChip(
             },
         )
 
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            direction = menuDirection,
-            alignment = PopoverAlignment.Start,
-            width = 196.dp,
-            focusable = menuFocusable,
-        ) {
-            spec.options.forEach { option ->
-                val isCurrent = option.value == currentValue
-                AperireMenuItem(
-                    text = option.label,
-                    selected = isCurrent,
-                    trailingContent = if (isCurrent) {
-                        {
-                            Icon(
-                                imageVector = AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        onSelect(option.value)
-                        expanded = false
-                    },
-                )
+        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+            DropdownMenuPopup(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                    spec.options.forEachIndexed { index, option ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(option.label) },
+                            selected = option.value == currentValue,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onSelect(option.value)
+                                expanded = false
+                            },
+                            shapes = MenuDefaults.itemShape(
+                                index = index,
+                                count = spec.options.size
+                            ),
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }

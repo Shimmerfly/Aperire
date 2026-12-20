@@ -45,17 +45,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.CheckableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCompactFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +68,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1739,80 +1744,94 @@ private fun SideEdgeSlotPickerMenu(
     onToggleComponent: (SideEdgeComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val menuAlignment = when (slot) {
-        SideEdgeSlot.Left -> PopoverAlignment.Start
-        SideEdgeSlot.Right -> PopoverAlignment.End
-    }
+    val haptic = LocalHapticFeedback.current
     val oppositeBadgeLabel = when (slot.opposite) {
         SideEdgeSlot.Left -> stringResource(R.string.status_bar_side_badge_left)
         SideEdgeSlot.Right -> stringResource(R.string.status_bar_side_badge_right)
     }
 
-    AperirePopoverMenu(
-        expanded = true,
-        onDismissRequest = onDismiss,
-        title = slot.displayName(),
-        alignment = menuAlignment,
-        width = 248.dp,
-        footer = if (currentComponents.isNotEmpty()) {
-            {
-                AperireMenuItem(
-                    text = stringResource(R.string.status_bar_editor_clear_slot),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Delete,
-                            contentDescription = null
-                        )
-                    },
-                    variant = AperireMenuItemVariant.Destructive,
-                    onClick = onClearSlot
-                )
-            }
-        } else {
-            null
-        }
-    ) {
-        AllSideEdgeComponents.forEach { component ->
-            val isSelected = component in currentComponents
-            val isOnOpposite = component in oppositeComponents
-            AperireMenuItem(
-                text = component.displayName(),
-                selected = isSelected,
-                leadingIcon = {
-                    Icon(
-                        imageVector = component.icon(),
-                        contentDescription = null
-                    )
-                },
-                trailingContent = when {
-                    isSelected -> {
-                        {
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuPopup(
+            expanded = true,
+            onDismissRequest = onDismiss,
+        ) {
+            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+                    Text(slot.displayName())
+                }
+                AllSideEdgeComponents.forEachIndexed { index, component ->
+                    val isSelected = component in currentComponents
+                    val isOnOpposite = component in oppositeComponents
+                    CheckableDropdownMenuItem(
+                        text = { Text(component.displayName()) },
+                        checked = isSelected,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onToggleComponent(component)
+                        },
+                        shapes = MenuDefaults.itemShape(
+                            index = index,
+                            count = AllSideEdgeComponents.size
+                        ),
+                        leadingIcon = {
                             Icon(
-                                imageVector = AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = component.icon(),
+                                contentDescription = null
                             )
-                        }
-                    }
-                    isOnOpposite -> {
-                        {
-                            Surface(
-                                shape = PillShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest
-                            ) {
-                                Text(
-                                    text = oppositeBadgeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
+                        },
+                        checkedLeadingIcon = {
+                            Icon(
+                                AperireIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
+                        trailingContent = if (isOnOpposite) {
+                            {
+                                Surface(
+                                    shape = PillShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                                ) {
+                                    Text(
+                                        text = oppositeBadgeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
-                        }
-                    }
-                    else -> null
-                },
-                onClick = { onToggleComponent(component) }
-            )
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+            if (currentComponents.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    SelectableDropdownMenuItem(
+                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
+                        selected = false,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onClearSlot()
+                        },
+                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = AperireIcons.Delete,
+                                contentDescription = null
+                            )
+                        },
+                        colors = MenuDefaults.selectableItemColors(
+                            textColor = MaterialTheme.colorScheme.error,
+                            leadingIconColor = MaterialTheme.colorScheme.error,
+                            trailingContentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    )
+                }
+            }
         }
     }
 }
@@ -1940,68 +1959,82 @@ private fun SlotPickerMenu(
     onToggleComponent: (StatusBarComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val isFull = currentComponents.size >= ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
-    val menuAlignment = when (slot) {
-        StatusBarSlot.HeaderLeft, StatusBarSlot.FooterLeft -> PopoverAlignment.Start
-        StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
-        StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
-    }
 
-    AperirePopoverMenu(
-        expanded = true,
-        onDismissRequest = onDismiss,
-        title = stringResource(
-            R.string.status_bar_slot_picker_title,
-            slot.displayName(),
-            currentComponents.size,
-            ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
-        ),
-        alignment = menuAlignment,
-        width = 236.dp,
-        footer = if (currentComponents.isNotEmpty()) {
-            {
-                AperireMenuItem(
-                    text = stringResource(R.string.status_bar_editor_clear_slot),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Delete,
-                            contentDescription = null
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuPopup(
+            expanded = true,
+            onDismissRequest = onDismiss,
+        ) {
+            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(
+                            R.string.status_bar_slot_picker_title,
+                            slot.displayName(),
+                            currentComponents.size,
+                            ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
                         )
-                    },
-                    variant = AperireMenuItemVariant.Destructive,
-                    onClick = onClearSlot
-                )
-            }
-        } else {
-            null
-        }
-    ) {
-        AllStatusBarComponents.forEach { component ->
-            val isSelected = component in currentComponents
-            val canToggle = isSelected || !isFull
-            AperireMenuItem(
-                text = component.displayName(),
-                selected = isSelected,
-                enabled = canToggle,
-                leadingIcon = {
-                    Icon(
-                        imageVector = component.icon(),
-                        contentDescription = null
                     )
-                },
-                trailingContent = if (isSelected) {
-                    {
-                        Icon(
-                            imageVector = AperireIcons.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else {
-                    null
-                },
-                onClick = { onToggleComponent(component) }
-            )
+                }
+                AllStatusBarComponents.forEachIndexed { index, component ->
+                    val isSelected = component in currentComponents
+                    val canToggle = isSelected || !isFull
+                    CheckableDropdownMenuItem(
+                        text = { Text(component.displayName()) },
+                        checked = isSelected,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onToggleComponent(component)
+                        },
+                        enabled = canToggle,
+                        shapes = MenuDefaults.itemShape(
+                            index = index,
+                            count = AllStatusBarComponents.size
+                        ),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = component.icon(),
+                                contentDescription = null
+                            )
+                        },
+                        checkedLeadingIcon = {
+                            Icon(
+                                AperireIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
+                    )
+                }
+            }
+            if (currentComponents.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    SelectableDropdownMenuItem(
+                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
+                        selected = false,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onClearSlot()
+                        },
+                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = AperireIcons.Delete,
+                                contentDescription = null
+                            )
+                        },
+                        colors = MenuDefaults.selectableItemColors(
+                            textColor = MaterialTheme.colorScheme.error,
+                            leadingIconColor = MaterialTheme.colorScheme.error,
+                            trailingContentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    )
+                }
+            }
         }
     }
 }

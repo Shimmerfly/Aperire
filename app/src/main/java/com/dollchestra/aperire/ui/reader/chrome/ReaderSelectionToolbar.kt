@@ -15,15 +15,22 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,9 +47,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -51,9 +60,6 @@ import androidx.core.graphics.drawable.toBitmap
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.SelectionAnchorMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -74,6 +80,7 @@ fun ReaderSelectionToolbar(
     modifier: Modifier = Modifier,
     onSizeMeasured: ((IntSize) -> Unit)? = null
 ) {
+    val haptic = LocalHapticFeedback.current
     var showMoreMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(visible) {
@@ -189,66 +196,83 @@ fun ReaderSelectionToolbar(
                             onClick = { showMoreMenu = true }
                         )
 
-                        AperirePopoverMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false },
-                            alignment = PopoverAlignment.End,
-                            width = 200.dp
-                        ) {
-                            if (secondaryActions.isNotEmpty()) {
-                                secondaryActions.forEach { action ->
-                                    AperireMenuItem(
-                                        text = action.label,
+                        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+                            DropdownMenuPopup(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                            ) {
+                                val hasSecondaryActions = secondaryActions.isNotEmpty()
+                                val groupCount = if (hasSecondaryActions) 2 else 1
+                                if (secondaryActions.isNotEmpty()) {
+                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                                        secondaryActions.forEachIndexed { index, action ->
+                                            SelectableDropdownMenuItem(
+                                                text = { Text(action.label) },
+                                                selected = false,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                    showMoreMenu = false
+                                                    onProcessTextAction(action)
+                                                },
+                                                shapes = MenuDefaults.itemShape(
+                                                    index = index,
+                                                    count = secondaryActions.size
+                                                ),
+                                                leadingIcon = {
+                                                    ProcessTextActionIcon(
+                                                        action = action,
+                                                        contentDescription = null,
+                                                        bitmapSize = 22.dp,
+                                                        fallbackIconSize = 24.dp
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                                }
+
+                                DropdownMenuGroup(
+                                    shapes = MenuDefaults.groupShape(
+                                        index = if (hasSecondaryActions) 1 else 0,
+                                        count = groupCount
+                                    )
+                                ) {
+                                    SelectableDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.reader_selection_web_search)) },
+                                        selected = false,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            showMoreMenu = false
+                                            onWebSearch()
+                                        },
+                                        shapes = MenuDefaults.itemShape(index = 0, count = 2),
                                         leadingIcon = {
-                                            ProcessTextActionIcon(
-                                                action = action,
-                                                contentDescription = null,
-                                                bitmapSize = 22.dp,
-                                                fallbackIconSize = 24.dp
+                                            Icon(
+                                                imageVector = AperireIcons.TravelExplore,
+                                                contentDescription = null
                                             )
                                         },
+                                    )
+
+                                    SelectableDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.reader_selection_share)) },
+                                        selected = false,
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMoreMenu = false
-                                            onProcessTextAction(action)
-                                        }
+                                            onShare()
+                                        },
+                                        shapes = MenuDefaults.itemShape(index = 1, count = 2),
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = AperireIcons.Share,
+                                                contentDescription = null
+                                            )
+                                        },
                                     )
                                 }
-
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                )
                             }
-
-                            AperireMenuItem(
-                                text = stringResource(R.string.reader_selection_web_search),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AperireIcons.TravelExplore,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onWebSearch()
-                                }
-                            )
-
-                            AperireMenuItem(
-                                text = stringResource(R.string.reader_selection_share),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AperireIcons.Share,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onShare()
-                                }
-                            )
                         }
                     }
                 }

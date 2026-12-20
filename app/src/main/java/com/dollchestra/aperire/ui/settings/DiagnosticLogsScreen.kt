@@ -25,17 +25,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -187,6 +193,7 @@ fun DiagnosticLogsContent(
     onAction: (DiagnosticLogsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     var selectedTab by remember { mutableStateOf(DiagnosticLogTab.Crash) }
     var initializedDefaultTab by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -236,53 +243,69 @@ fun DiagnosticLogsContent(
                         contentDescription = stringResource(R.string.developer_logs_action_more),
                     )
                 }
-                DropdownMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = { showOverflowMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_logs_action_email)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Mail, contentDescription = null)
-                        },
-                        enabled = !uiState.isBusy,
-                        onClick = {
-                            showOverflowMenu = false
-                            onAction(DiagnosticLogsAction.SendEmailReport)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_action_copy)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.ContentCopy, contentDescription = null)
-                        },
-                        enabled = rawTabText.isNotBlank(),
-                        onClick = {
-                            showOverflowMenu = false
-                            onAction(DiagnosticLogsAction.CopyText(rawTabText))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
-                        },
-                        onClick = {
-                            showOverflowMenu = false
-                            onAction(DiagnosticLogsAction.Refresh)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_clear_logs)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Delete, contentDescription = null)
-                        },
-                        enabled = uiState.hasLogsToClear,
-                        onClick = {
-                            showOverflowMenu = false
-                            showClearConfirmDialog = true
-                        },
-                    )
+                MaterialTheme(shapes = Shapes(), typography = Typography()) {
+                    DropdownMenuPopup(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                            SelectableDropdownMenuItem(
+                                text = { Text(stringResource(R.string.developer_logs_action_email)) },
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    showOverflowMenu = false
+                                    onAction(DiagnosticLogsAction.SendEmailReport)
+                                },
+                                shapes = MenuDefaults.itemShape(index = 0, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Mail, contentDescription = null)
+                                },
+                                enabled = !uiState.isBusy,
+                            )
+                            SelectableDropdownMenuItem(
+                                text = { Text(stringResource(R.string.developer_action_copy)) },
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    showOverflowMenu = false
+                                    onAction(DiagnosticLogsAction.CopyText(rawTabText))
+                                },
+                                shapes = MenuDefaults.itemShape(index = 1, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.ContentCopy, contentDescription = null)
+                                },
+                                enabled = rawTabText.isNotBlank(),
+                            )
+                            SelectableDropdownMenuItem(
+                                text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    showOverflowMenu = false
+                                    onAction(DiagnosticLogsAction.Refresh)
+                                },
+                                shapes = MenuDefaults.itemShape(index = 2, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
+                                },
+                            )
+                            SelectableDropdownMenuItem(
+                                text = { Text(stringResource(R.string.developer_clear_logs)) },
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    showOverflowMenu = false
+                                    showClearConfirmDialog = true
+                                },
+                                shapes = MenuDefaults.itemShape(index = 3, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Delete, contentDescription = null)
+                                },
+                                enabled = uiState.hasLogsToClear,
+                            )
+                        }
+                    }
                 }
             }
         },

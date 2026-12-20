@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
-import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ChipColors
 import androidx.compose.material3.ChipShapes
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -27,10 +28,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableChipColors
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -52,9 +57,8 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +97,6 @@ private object AperireChipDefaults {
     val IconSize: Dp = FilterChipDefaults.IconSize
     val CompactIconSize: Dp = 15.dp
     val TrailingActionHitSize: Dp = 28.dp
-    val MenuDefaultWidth: Dp = 180.dp
     val MenuMaxLabelWidth: Dp = 160.dp
 
     val FloatingBorderWidth: Dp = 0.5.dp
@@ -110,9 +113,6 @@ private object AperireChipDefaults {
     val UnselectedShape: Shape = RoundedCornerShape(MorphCornerUnselected)
     val PressedShape: Shape = RoundedCornerShape(MorphCornerPressed)
 
-    /** 非聚焦 Popup 接收 ACTION_OUTSIDE 与锚点 Chip 接收同一笔 ACTION_DOWN 的窗口期阈值（ms）。 */
-    const val SameTapDismissWindowMs: Long = 64L
-    const val SuppressToggleMaxAgeMs: Long = 600L
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -257,36 +257,13 @@ fun <T> AperireMenuFilterChip(
     allOptionLabel: String = stringResource(R.string.search_filter_all),
     surfaceStyle: AperireChipSurfaceStyle = AperireChipSurfaceStyle.Standard,
     tone: AperireChipTone = AperireChipTone.Secondary,
-    menuDirection: PopoverDirection = PopoverDirection.Auto,
-    menuAlignment: PopoverAlignment = PopoverAlignment.Start,
-    menuFocusable: Boolean = true,
 ) {
+    val haptic = LocalHapticFeedback.current
     val haptics = AperireHaptics.current
     val selected = selectedValue != null
     var expanded by remember { mutableStateOf(false) }
-    val dismissGuard = remember { MenuDismissGuard() }
     val activeLabel = selectedValue?.let { optionLabel(it) } ?: placeholderLabel
     val clearContentDescription = stringResource(R.string.search_filter_clear, placeholderLabel)
-
-    // 在 Initial 通道同步捕获 ACTION_DOWN，绕开外层 horizontalScroll 对 PressInteraction 的 100ms 延迟与协程时序差。
-    val chipModifier = if (menuFocusable) {
-        Modifier
-    } else {
-        Modifier.pointerInput(menuFocusable) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
-                        val now = SystemClock.uptimeMillis()
-                        val justDismissedByOutside =
-                            now - dismissGuard.lastOutsideDismissUptimeMs <= AperireChipDefaults.SameTapDismissWindowMs
-                        dismissGuard.suppressNextToggle = expanded || justDismissedByOutside
-                        dismissGuard.lastDownUptimeMs = now
-                    }
-                }
-            }
-        }
-    }
 
     Box(modifier = modifier) {
         AperireFilterChipImpl(
@@ -294,17 +271,9 @@ fun <T> AperireMenuFilterChip(
             selected = selected,
             onClick = {
                 haptics.click()
-                val now = SystemClock.uptimeMillis()
-                val shouldSuppress = dismissGuard.suppressNextToggle &&
-                    now - dismissGuard.lastDownUptimeMs <= AperireChipDefaults.SuppressToggleMaxAgeMs
-                dismissGuard.reset()
-                if (shouldSuppress) {
-                    expanded = false
-                } else {
-                    expanded = !expanded
-                }
+                expanded = !expanded
             },
-            modifier = chipModifier,
+            modifier = Modifier,
             enabled = true,
             leadingIcon = null,
             showSelectedCheck = false,
@@ -318,7 +287,6 @@ fun <T> AperireMenuFilterChip(
                         contentDescription = clearContentDescription,
                         onClick = {
                             haptics.click()
-                            dismissGuard.reset()
                             expanded = false
                             onSelect(null)
                         },
@@ -340,37 +308,33 @@ fun <T> AperireMenuFilterChip(
             },
         )
 
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = {
-                dismissGuard.lastOutsideDismissUptimeMs = SystemClock.uptimeMillis()
-                expanded = false
-            },
-            direction = menuDirection,
-            alignment = menuAlignment,
-            width = AperireChipDefaults.MenuDefaultWidth,
-            focusable = menuFocusable,
-        ) {
-            AperireMenuItem(
-                text = allOptionLabel,
-                selected = selectedValue == null,
-                trailingContent = if (selectedValue == null) MenuSelectedCheckIcon else null,
-                onClick = {
-                    onSelect(null)
-                    expanded = false
-                },
-            )
-            options.forEach { option ->
-                val isCurrent = option == selectedValue
-                AperireMenuItem(
-                    text = optionLabel(option),
-                    selected = isCurrent,
-                    trailingContent = if (isCurrent) MenuSelectedCheckIcon else null,
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
+        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+            DropdownMenuPopup(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                    val entries: List<T?> = listOf(null) + options
+                    entries.forEachIndexed { index, option ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(if (option == null) allOptionLabel else optionLabel(option)) },
+                            selected = if (option == null) selectedValue == null else option == selectedValue,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onSelect(option)
+                                expanded = false
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = entries.size),
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -594,26 +558,6 @@ fun AperireCompactFilterChip(
 // endregion
 
 // region 2. 内部绘制、动态圆角与样式解析
-
-private class MenuDismissGuard {
-    var lastOutsideDismissUptimeMs: Long = 0L
-    var lastDownUptimeMs: Long = 0L
-    var suppressNextToggle: Boolean = false
-
-    fun reset() {
-        suppressNextToggle = false
-        lastOutsideDismissUptimeMs = 0L
-        lastDownUptimeMs = 0L
-    }
-}
-
-private val MenuSelectedCheckIcon: @Composable () -> Unit = {
-    Icon(
-        imageVector = AperireIcons.Check,
-        contentDescription = null,
-        modifier = Modifier.size(AperireChipDefaults.IconSize),
-    )
-}
 
 @Composable
 private fun ChipRemoveActionIcon(

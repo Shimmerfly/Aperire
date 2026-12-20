@@ -118,4 +118,34 @@ class AperireChipsUiTest {
         assertTrue(suggestionClicked)
         assertTrue(compactSelected)
     }
+
+    @Test
+    fun aperireMenuFilterChipOpensMenuAndSelectsOption() {
+        var selected by mutableStateOf<String?>(null)
+
+        composeRule.setContent {
+            AperireTheme {
+                AperireMenuFilterChip(
+                    placeholderLabel = "Filter",
+                    selectedValue = selected,
+                    options = listOf("Spec 2021", "Spec 2025"),
+                    optionLabel = { it },
+                    onSelect = { selected = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Filter")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Spec 2025")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals("Spec 2025", selected)
+        composeRule.onNodeWithText("Spec 2025").assertIsDisplayed()
+    }
 }

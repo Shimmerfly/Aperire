@@ -31,12 +31,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -44,6 +49,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -59,7 +65,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -85,9 +93,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
@@ -99,7 +104,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
@@ -382,6 +386,7 @@ private fun DiscoverAccountAction(
     onOpenExtensionDetail: (String) -> Unit,
     onOpenManagement: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val isLoggedIn = authStatus?.isLoggedIn == true
     val colors = MaterialTheme.colorScheme
     val hasPrimaryItems = extensionId != null
@@ -405,98 +410,161 @@ private fun DiscoverAccountAction(
             }
         }
 
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = onDismiss,
-            alignment = PopoverAlignment.End,
-            width = 232.dp,
-            footer = if (hasPrimaryItems) {
-                {
-                    AperireMenuItem(
-                        text = stringResource(R.string.discover_manage_extensions),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Extension,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        onClick = onOpenManagement,
-                    )
+        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+            DropdownMenuPopup(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+            ) {
+                val groupCount = if (hasPrimaryItems) 2 else 1
+                val primaryCount = when {
+                    extensionId == null -> 1
+                    supportsAuth && isLoggedIn -> 3
+                    supportsAuth -> 2
+                    else -> 1
                 }
-            } else {
-                null
-            },
-        ) {
-            if (extensionId != null) {
-                if (supportsAuth) {
-                    if (isLoggedIn) {
-                        val userLabel = authStatus.displayName?.takeIf { it.isNotBlank() }?.let {
-                            stringResource(R.string.discover_account_signed_in_as, it)
-                        } ?: stringResource(R.string.discover_account_signed_in)
-                        AperireMenuItem(
-                            text = userLabel,
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                    if (extensionId != null) {
+                        if (supportsAuth) {
+                            if (isLoggedIn) {
+                                val userLabel = authStatus.displayName?.takeIf { it.isNotBlank() }?.let {
+                                    stringResource(R.string.discover_account_signed_in_as, it)
+                                } ?: stringResource(R.string.discover_account_signed_in)
+                                SelectableDropdownMenuItem(
+                                    text = { Text(userLabel) },
+                                    selected = true,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onOpenExtensionDetail(extensionId)
+                                    },
+                                    shapes = MenuDefaults.itemShape(
+                                        index = 0,
+                                        count = primaryCount
+                                    ),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AperireIcons.Person,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    },
+                                    selectedLeadingIcon = {
+                                        Icon(
+                                            AperireIcons.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                        )
+                                    },
+                                )
+                            } else {
+                                SelectableDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.discover_account_sign_in)) },
+                                    selected = false,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onOpenLogin(extensionId)
+                                    },
+                                    shapes = MenuDefaults.itemShape(
+                                        index = 0,
+                                        count = primaryCount
+                                    ),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AperireIcons.Login,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        SelectableDropdownMenuItem(
+                            text = { Text(stringResource(R.string.discover_open_extension_detail)) },
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenExtensionDetail(extensionId)
+                            },
+                            shapes = MenuDefaults.itemShape(
+                                index = if (supportsAuth) 1 else 0,
+                                count = primaryCount
+                            ),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = AperireIcons.Person,
+                                    imageVector = AperireIcons.Settings,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                 )
                             },
-                            selected = true,
-                            onClick = { onOpenExtensionDetail(extensionId) },
                         )
+                        if (supportsAuth && isLoggedIn) {
+                            SelectableDropdownMenuItem(
+                                text = { Text(stringResource(R.string.discover_account_sign_out)) },
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onSignOut()
+                                },
+                                shapes = MenuDefaults.itemShape(
+                                    index = 2,
+                                    count = primaryCount
+                                ),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AperireIcons.Logout,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                colors = MenuDefaults.selectableItemColors(
+                                    textColor = MaterialTheme.colorScheme.error,
+                                    leadingIconColor = MaterialTheme.colorScheme.error,
+                                    trailingContentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            )
+                        }
                     } else {
-                        AperireMenuItem(
-                            text = stringResource(R.string.discover_account_sign_in),
+                        SelectableDropdownMenuItem(
+                            text = { Text(stringResource(R.string.discover_manage_extensions)) },
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenManagement()
+                            },
+                            shapes = MenuDefaults.itemShape(
+                                index = 0,
+                                count = primaryCount
+                            ),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = AperireIcons.Login,
+                                    imageVector = AperireIcons.Extension,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                 )
                             },
-                            onClick = { onOpenLogin(extensionId) },
                         )
                     }
                 }
-                AperireMenuItem(
-                    text = stringResource(R.string.discover_open_extension_detail),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Settings,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                if (hasPrimaryItems) {
+                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                        SelectableDropdownMenuItem(
+                            text = { Text(stringResource(R.string.discover_manage_extensions)) },
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenManagement()
+                            },
+                            shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = AperireIcons.Extension,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
                         )
-                    },
-                    onClick = { onOpenExtensionDetail(extensionId) },
-                )
-                if (supportsAuth && isLoggedIn) {
-                    AperireMenuItem(
-                        text = stringResource(R.string.discover_account_sign_out),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Logout,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        variant = AperireMenuItemVariant.Destructive,
-                        onClick = onSignOut,
-                    )
+                    }
                 }
-            } else {
-                AperireMenuItem(
-                    text = stringResource(R.string.discover_manage_extensions),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Extension,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    onClick = onOpenManagement,
-                )
             }
         }
     }
@@ -513,6 +581,7 @@ private fun DiscoverTopBarTitle(
     selectedId: String?,
     onSelectExtension: (String) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val label = selectedName ?: stringResource(R.string.discover_title)
     if (extensionsCount <= 1) {
         Text(
@@ -542,26 +611,42 @@ private fun DiscoverTopBarTitle(
                 modifier = Modifier.size(22.dp),
             )
         }
-        AperirePopoverMenu(
-            expanded = menuExpanded,
-            onDismissRequest = onDismissMenu,
-            alignment = PopoverAlignment.Start,
-            width = 220.dp,
-        ) {
-            extensions.forEach { record ->
-                AperireMenuItem(
-                    text = record.manifest.name,
-                    leadingIcon = {
-                        ExtensionAvatar(
-                            name = record.manifest.name,
-                            iconDataUri = record.iconDataUri,
-                            size = 24.dp,
-                            cornerRadius = 6.dp,
+        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+            DropdownMenuPopup(
+                expanded = menuExpanded,
+                onDismissRequest = onDismissMenu,
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                    extensions.forEachIndexed { index, record ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(record.manifest.name) },
+                            selected = record.manifest.id == selectedId,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onSelectExtension(record.manifest.id)
+                            },
+                            shapes = MenuDefaults.itemShape(
+                                index = index,
+                                count = extensions.size
+                            ),
+                            leadingIcon = {
+                                ExtensionAvatar(
+                                    name = record.manifest.name,
+                                    iconDataUri = record.iconDataUri,
+                                    size = 24.dp,
+                                    cornerRadius = 6.dp,
+                                )
+                            },
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
                         )
-                    },
-                    selected = record.manifest.id == selectedId,
-                    onClick = { onSelectExtension(record.manifest.id) },
-                )
+                    }
+                }
             }
         }
     }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -28,9 +30,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,14 +76,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -873,59 +878,47 @@ private fun TransferNetworkPolicyMenu(
     onSelectWifiOnly: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    AperirePopoverMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.transfers_menu_network_title),
-        alignment = PopoverAlignment.End,
-        width = 236.dp,
-    ) {
-        AperireMenuItem(
-            text = stringResource(R.string.transfers_wifi_only),
-            selected = wifiOnly,
-            leadingIcon = {
-                Icon(
-                    imageVector = AperireIcons.Wifi,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+    val haptic = LocalHapticFeedback.current
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+        ) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.transfers_menu_network_title))
+                }
+                val items = listOf(
+                    R.string.transfers_wifi_only to true,
+                    R.string.transfers_network_allow_mobile to false,
                 )
-            },
-            trailingContent = if (wifiOnly) {
-                {
-                    Icon(
-                        imageVector = AperireIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                items.forEachIndexed { index, (titleRes, wifiOnlyOption) ->
+                    SelectableDropdownMenuItem(
+                        text = { Text(stringResource(titleRes)) },
+                        selected = wifiOnly == wifiOnlyOption,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onSelectWifiOnly(wifiOnlyOption)
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = items.size),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (wifiOnlyOption) AperireIcons.Wifi else AperireIcons.CellWifi,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
+                        selectedLeadingIcon = {
+                            Icon(
+                                AperireIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
                     )
                 }
-            } else {
-                null
-            },
-            onClick = { onSelectWifiOnly(true) },
-        )
-        AperireMenuItem(
-            text = stringResource(R.string.transfers_network_allow_mobile),
-            selected = !wifiOnly,
-            leadingIcon = {
-                Icon(
-                    imageVector = AperireIcons.CellWifi,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            trailingContent = if (!wifiOnly) {
-                {
-                    Icon(
-                        imageVector = AperireIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            } else {
-                null
-            },
-            onClick = { onSelectWifiOnly(false) },
-        )
+            }
+        }
     }
 }
 

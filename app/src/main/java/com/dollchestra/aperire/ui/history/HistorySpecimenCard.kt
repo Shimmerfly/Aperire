@@ -19,10 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -45,8 +51,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,10 +74,6 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendGinkgoLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
@@ -953,42 +957,54 @@ private fun ZineDetailContextMenu(
     onOpenDetail: () -> Unit,
     onRequestPurge: (() -> Unit)? = null,
 ) {
-    AperirePopoverMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        alignment = PopoverAlignment.End,
-        width = 180.dp,
-    ) {
-        AperireMenuItem(
-            text = stringResource(R.string.bookshelf_action_detail),
-            leadingIcon = {
-                Icon(
-                    imageVector = AperireIcons.Info,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            onClick = {
-                onDismiss()
-                onOpenDetail()
-            },
-        )
-        if (onRequestPurge != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_purge_record_action),
-                variant = AperireMenuItemVariant.Destructive,
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
+    val haptic = LocalHapticFeedback.current
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+        ) {
+            val menuItems = buildList {
+                add(Triple(stringResource(R.string.bookshelf_action_detail), AperireIcons.Info, onOpenDetail))
+                if (onRequestPurge != null) {
+                    add(
+                        Triple(
+                            stringResource(R.string.book_purge_record_action),
+                            AperireIcons.Delete,
+                            onRequestPurge,
+                        )
                     )
-                },
-                onClick = {
-                    onDismiss()
-                    onRequestPurge()
-                },
-            )
+                }
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                menuItems.forEachIndexed { index, (label, icon, action) ->
+                    val destructive = index == menuItems.lastIndex && onRequestPurge != null
+                    SelectableDropdownMenuItem(
+                        text = { Text(label) },
+                        selected = false,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDismiss()
+                            action()
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                            )
+                        },
+                        colors = if (destructive) {
+                            MenuDefaults.selectableItemColors(
+                                textColor = MaterialTheme.colorScheme.error,
+                                leadingIconColor = MaterialTheme.colorScheme.error,
+                                trailingContentColor = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            MenuDefaults.selectableItemColors()
+                        },
+                    )
+                }
+            }
         }
     }
 }

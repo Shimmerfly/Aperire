@@ -8,7 +8,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,12 +28,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuItemShapes
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -64,9 +67,7 @@ import com.dollchestra.aperire.domain.reader.ReadingAnchor
 import com.dollchestra.aperire.domain.reader.SideEdgeSlot
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import kotlin.math.roundToInt
 
 private const val MAX_VISIBLE_ANCHORS = 6
@@ -80,10 +81,6 @@ private val TRAIL_DOT_STEP = 7.dp
 private val MENU_MIN_WIDTH = 220.dp
 private val MENU_MAX_WIDTH = 280.dp
 private val MENU_MAX_HEIGHT = 360.dp
-private val MENU_CORNER_RADIUS = 20.dp
-private val MENU_ITEM_CORNER_RADIUS = 12.dp
-private val MENU_SHAPE = RoundedCornerShape(MENU_CORNER_RADIUS)
-private val MENU_ITEM_SHAPE = RoundedCornerShape(MENU_ITEM_CORNER_RADIUS)
 private val TRAIL_DOT_RADII = arrayOf(1.85.dp, 1.65.dp, 1.45.dp, 1.3.dp, 1.15.dp)
 private val TRAIL_DOT_ALPHAS = floatArrayOf(0.56f, 0.44f, 0.36f, 0.28f, 0.24f)
 
@@ -291,60 +288,51 @@ private fun JumpTrailMenuCard(
     anchors: List<ReadingAnchor>,
     onSelectAnchor: (index: Int) -> Unit
 ) {
-    Surface(
-        shape = MENU_SHAPE,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = SideEdgeTokens.SURFACE_BORDER_ALPHA)
-        ),
-        modifier = Modifier
-            .widthIn(min = MENU_MIN_WIDTH, max = MENU_MAX_WIDTH)
-            .heightIn(max = MENU_MAX_HEIGHT)
-            .aperireDropShadow(shape = MENU_SHAPE, level = AperireShadowLevel.Panel)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.reader_jump_trail_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer
+    MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        DropdownMenuGroup(
+            shapes = MenuDefaults.groupShapes(),
+            modifier = Modifier
+                .widthIn(min = MENU_MIN_WIDTH, max = MENU_MAX_WIDTH)
+                .heightIn(max = MENU_MAX_HEIGHT)
+        ) {
+            MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    AperireNumberTicker(
-                        value = anchors.size,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                    Text(
+                        text = stringResource(R.string.reader_jump_trail_title),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        AperireNumberTicker(
+                            value = anchors.size,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
             ) {
                 anchors.forEachIndexed { index, anchor ->
                     JumpTrailMenuItem(
                         anchor = anchor,
                         isMostRecent = index == 0,
+                        shapes = MenuDefaults.itemShape(index = index, count = anchors.size),
                         onClick = { onSelectAnchor(index) }
                     )
                 }
@@ -357,6 +345,7 @@ private fun JumpTrailMenuCard(
 private fun JumpTrailMenuItem(
     anchor: ReadingAnchor,
     isMostRecent: Boolean,
+    shapes: MenuItemShapes,
     onClick: () -> Unit
 ) {
     val hasSnippet = anchor.snippet.isNotBlank()
@@ -374,47 +363,33 @@ private fun JumpTrailMenuItem(
         progressLabel
     }
 
-    Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MENU_ITEM_SHAPE)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(width = 6.dp, height = 6.dp)
-                .clip(CircleShape)
-                .background(
-                    if (isMostRecent) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    }
-                )
-        )
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = primaryText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+    SelectableDropdownMenuItem(
+        selected = false,
+        onClick = onClick,
+        text = { Text(primaryText, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        shapes = shapes,
+        leadingIcon = {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isMostRecent) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    )
             )
+        },
+        supportingText = {
             Text(
                 text = metaText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
+        },
+    )
 }

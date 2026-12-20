@@ -53,7 +53,6 @@
     <ID>ComposableParamOrder:ViewOptionsBottomSheet.kt:@Composable fun ViewOptionsBottomSheet</ID>
     <ID>CyclomaticComplexMethod:AccountsSettingsScreen.kt:@Composable fun AccountsSettingsScreen</ID>
     <ID>CyclomaticComplexMethod:AccountsSettingsScreen.kt:@Composable private fun AccountProfileHero</ID>
-    <ID>CyclomaticComplexMethod:AperirePopoverMenu.kt:@Composable fun AperirePopoverMenu</ID>
     <ID>CyclomaticComplexMethod:AperireScaffold.kt:@OptIn(ExperimentalMaterial3Api::class) @JvmName("AperireScaffoldWithComposableTitle") @Composable fun AperireScaffold</ID>
     <ID>CyclomaticComplexMethod:BookAssetProvider.kt:BookAssetProvider$fun provideAsset: WebResourceResponse?</ID>
     <ID>CyclomaticComplexMethod:BookAssetProvider.kt:BookAssetProvider.Companion$fun getMimeType: String</ID>
@@ -392,7 +391,6 @@
     <ID>ModifierMissing:ReaderNavigationSheet.kt:@Composable fun ReaderNavigationSheet</ID>
     <ID>ModifierMissing:ReaderScreen.kt:@Composable fun ReaderScreen</ID>
     <ID>ModifierMissing:ViewOptionsBottomSheet.kt:@Composable fun ViewOptionsBottomSheet</ID>
-    <ID>ModifierNotUsedAtRoot:AperirePopoverMenu.kt:modifier = modifier .width(width) .aperireDropShadow(shape = ExpressiveShapes.large, level = shadowLevel)</ID>
     <ID>MultipleEmitters:BookImportScreen.kt:@Composable private fun ImportTopBarActions</ID>
     <ID>MultipleEmitters:BookImportSettingsBottomSheet.kt:@Composable private fun ImportFilterSettingsTabContent</ID>
     <ID>MutableStateAutoboxing:BookshelfSelectionDockUiTest.kt:BookshelfSelectionDockUiTest$mutableStateOf&lt;Long?&gt;(42L)</ID>

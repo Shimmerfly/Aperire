@@ -1,5 +1,13 @@
 package com.dollchestra.aperire.ui.discover
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,13 +105,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
@@ -379,33 +384,43 @@ private fun WorkDetailOverflowMenu(
     onCopyLink: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Box {
         ExpressiveToggleIconButton(
             icon = AperireIcons.MoreVert,
             contentDescription = null,
             onClick = onExpand,
         )
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = onDismiss,
-            alignment = PopoverAlignment.End,
-            width = 210.dp,
-        ) {
-            AperireMenuItem(
-                text = stringResource(R.string.discover_work_open_in_browser),
-                leadingIcon = { Icon(AperireIcons.OpenInNew, null, Modifier.size(18.dp)) },
-                onClick = onOpenInBrowser,
-            )
-            AperireMenuItem(
-                text = stringResource(R.string.discover_work_copy_link),
-                leadingIcon = { Icon(AperireIcons.ContentCopy, null, Modifier.size(18.dp)) },
-                onClick = onCopyLink,
-            )
-            AperireMenuItem(
-                text = stringResource(R.string.discover_refresh),
-                leadingIcon = { Icon(AperireIcons.Refresh, null, Modifier.size(18.dp)) },
-                onClick = onRefresh,
-            )
+        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+            DropdownMenuPopup(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+            ) {
+                val menuItems = listOf(
+                    Triple(stringResource(R.string.discover_work_open_in_browser), AperireIcons.OpenInNew, onOpenInBrowser),
+                    Triple(stringResource(R.string.discover_work_copy_link), AperireIcons.ContentCopy, onCopyLink),
+                    Triple(stringResource(R.string.discover_refresh), AperireIcons.Refresh, onRefresh),
+                )
+                DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                    menuItems.forEachIndexed { index, (label, icon, action) ->
+                        SelectableDropdownMenuItem(
+                            text = { Text(label) },
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                action()
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
+                            leadingIcon = {
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

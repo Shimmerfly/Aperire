@@ -23,16 +23,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +52,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -74,16 +81,14 @@ import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveUserAvatar
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -107,7 +112,6 @@ private object AccountsDefaults {
     val ServiceIconSize = 18.dp
     val BadgeIndicatorSize = 14.dp
     val ButtonSpinnerSize = 16.dp
-    val ProtocolMenuWidth = 160.dp
     val ProtocolDividerHeight = 20.dp
 }
 
@@ -1304,7 +1308,7 @@ internal fun S3ConfigurationContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Switch(
+            ExpressiveSwitch(
                 checked = draftConfig.pathStyle,
                 onCheckedChange = onPathStyleChange
             )
@@ -1373,6 +1377,7 @@ private fun WebDavProtocolPrefixSelector(
     onExpandedChange: (Boolean) -> Unit,
     onSelectProtocol: (WebDavProtocol) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(start = 8.dp, end = 4.dp),
@@ -1399,28 +1404,44 @@ private fun WebDavProtocolPrefixSelector(
                 )
             }
 
-            AperirePopoverMenu(
-                expanded = expanded,
-                onDismissRequest = { onExpandedChange(false) },
-                alignment = PopoverAlignment.Start,
-                width = AccountsDefaults.ProtocolMenuWidth,
-            ) {
-                WebDavProtocol.entries.forEach { protocol ->
-                    AperireMenuItem(
-                        text = protocol.prefix,
-                        selected = protocol == selectedProtocol,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = when (protocol) {
-                                    WebDavProtocol.HTTPS -> AperireIcons.Lock
-                                    WebDavProtocol.HTTP -> AperireIcons.LockOpen
+            MaterialTheme(shapes = Shapes(), typography = Typography()) {
+                DropdownMenuPopup(
+                    expanded = expanded,
+                    onDismissRequest = { onExpandedChange(false) },
+                ) {
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                        WebDavProtocol.entries.forEachIndexed { index, protocol ->
+                            SelectableDropdownMenuItem(
+                                text = { Text(protocol.prefix) },
+                                selected = protocol == selectedProtocol,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onSelectProtocol(protocol)
                                 },
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                shapes = MenuDefaults.itemShape(
+                                    index = index,
+                                    count = WebDavProtocol.entries.size
+                                ),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = when (protocol) {
+                                            WebDavProtocol.HTTPS -> AperireIcons.Lock
+                                            WebDavProtocol.HTTP -> AperireIcons.LockOpen
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                selectedLeadingIcon = {
+                                    Icon(
+                                        AperireIcons.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                    )
+                                },
                             )
-                        },
-                        onClick = { onSelectProtocol(protocol) },
-                    )
+                        }
+                    }
                 }
             }
         }
