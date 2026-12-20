@@ -58,6 +58,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireInputChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -399,6 +401,9 @@ internal fun RowScope.DiscoverSearchAccessoryContent(
             currentValue = currentVal,
             onSelect = { chosen -> onSelectSort(sortSpec.key, chosen) },
             surfaceStyle = AperireChipSurfaceStyle.Floating,
+            menuDirection = PopoverDirection.Above,
+            menuAlignment = PopoverAlignment.Start,
+            menuFocusable = false,
         )
     }
 
@@ -435,6 +440,9 @@ internal fun RowScope.DiscoverSearchAccessoryContent(
             onSelect = { chosen -> onSelectSort(selectSpec.key, chosen?.value ?: selectSpec.defaultValue) },
             surfaceStyle = AperireChipSurfaceStyle.Floating,
             tone = AperireChipTone.Primary,
+            menuDirection = PopoverDirection.Above,
+            menuAlignment = PopoverAlignment.Start,
+            menuFocusable = false,
         )
     }
 
@@ -614,6 +622,9 @@ private fun <T> DockSearchMenuFilterChip(
         options = options,
         optionLabel = optionLabel,
         onSelect = onSelect,
+        menuDirection = PopoverDirection.Above,
+        menuAlignment = PopoverAlignment.Start,
+        menuFocusable = false,
         surfaceStyle = AperireChipSurfaceStyle.Floating,
     )
 }

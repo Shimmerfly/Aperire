@@ -1,13 +1,6 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.DropdownMenuPopup
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import android.text.format.DateFormat as AndroidDateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,14 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +60,12 @@ import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -324,7 +320,6 @@ private fun ZineCalendarMasthead(
     onDismissMenu: () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.surface.luminance() < 0.5f
     val monthNumberStr = remember(displayedMonth) {
@@ -449,25 +444,24 @@ private fun ZineCalendarMasthead(
                 }
             }
 
-            MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                DropdownMenuPopup(
+            ExpressiveMenuTheme {
+                ExpressiveMenuPopup(
                     expanded = menuExpanded,
                     onDismissRequest = onDismissMenu,
+                    direction = PopoverDirection.Below,
+                    alignment = PopoverAlignment.Start,
                 ) {
-                    DropdownMenuGroup(
+                    ScrollableMenuGroup(
+                        maxHeight = 280.dp,
                         shapes = MenuDefaults.groupShapes(),
-                        modifier = Modifier
-                            .heightIn(max = 280.dp)
-                            .verticalScroll(rememberScrollState()),
                     ) {
                         availableMonths.forEachIndexed { index, ym ->
                             val isSelected = ym == displayedMonth
                             val itemDigest = monthDigests[ym]
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(formatPopoverMonth(ym)) },
                                 selected = isSelected,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     onSelectMonth(ym)
                                 },
                                 shapes = MenuDefaults.itemShape(

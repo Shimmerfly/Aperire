@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,8 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -37,12 +34,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -53,8 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,8 +77,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
@@ -688,7 +685,6 @@ private fun <T> RuleOptionPillDropdown(
     onSelected: (T) -> Unit,
     useSecondaryContainer: Boolean = false
 ) {
-    val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
     val arrowRotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -734,23 +730,21 @@ private fun <T> RuleOptionPillDropdown(
             }
         }
 
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-            DropdownMenuPopup(
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
+                alignment = PopoverAlignment.Start,
             ) {
-                DropdownMenuGroup(
+                ScrollableMenuGroup(
+                    maxHeight = 280.dp,
                     shapes = MenuDefaults.groupShapes(),
-                    modifier = Modifier
-                        .heightIn(max = 280.dp)
-                        .verticalScroll(rememberScrollState()),
                 ) {
                     options.forEachIndexed { index, option ->
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(labelProvider(option)) },
                             selected = option == selectedValue,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onSelected(option)
                                 expanded = false
                             },

@@ -14,24 +14,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -54,10 +46,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,12 +67,18 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendGinkgoLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBud
 import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.rememberHapticLongClick
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
@@ -960,11 +956,11 @@ private fun ZineDetailContextMenu(
     onOpenDetail: () -> Unit,
     onRequestPurge: (() -> Unit)? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
-    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-        DropdownMenuPopup(
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismiss,
+            alignment = PopoverAlignment.End,
         ) {
             val menuItems = buildList {
                 add(Triple(stringResource(R.string.bookshelf_action_detail), AperireIcons.Info, onOpenDetail))
@@ -978,19 +974,16 @@ private fun ZineDetailContextMenu(
                     )
                 }
             }
-            DropdownMenuGroup(
+            ScrollableMenuGroup(
+                maxHeight = 320.dp,
                 shapes = MenuDefaults.groupShapes(),
-                modifier = Modifier
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
             ) {
                 menuItems.forEachIndexed { index, (label, icon, action) ->
                     val destructive = index == menuItems.lastIndex && onRequestPurge != null
-                    SelectableDropdownMenuItem(
+                    ExpressiveSelectableMenuItem(
                         text = { Text(label) },
                         selected = false,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onDismiss()
                             action()
                         },
@@ -1002,11 +995,7 @@ private fun ZineDetailContextMenu(
                             )
                         },
                         colors = if (destructive) {
-                            MenuDefaults.selectableItemColors(
-                                textColor = MaterialTheme.colorScheme.error,
-                                leadingIconColor = MaterialTheme.colorScheme.error,
-                                trailingContentColor = MaterialTheme.colorScheme.error,
-                            )
+                            expressiveDestructiveMenuItemColors()
                         } else {
                             MenuDefaults.selectableItemColors()
                         },

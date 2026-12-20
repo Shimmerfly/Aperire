@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,21 +25,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,9 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -74,6 +66,11 @@ import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -194,7 +191,6 @@ fun DiagnosticLogsContent(
     onAction: (DiagnosticLogsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
     var selectedTab by remember { mutableStateOf(DiagnosticLogTab.Crash) }
     var initializedDefaultTab by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -244,22 +240,20 @@ fun DiagnosticLogsContent(
                         contentDescription = stringResource(R.string.developer_logs_action_more),
                     )
                 }
-                MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                    DropdownMenuPopup(
+                ExpressiveMenuTheme {
+                    ExpressiveMenuPopup(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
+                        alignment = PopoverAlignment.End,
                     ) {
-                        DropdownMenuGroup(
+                        ScrollableMenuGroup(
+                            maxHeight = 320.dp,
                             shapes = MenuDefaults.groupShapes(),
-                            modifier = Modifier
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState()),
                         ) {
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_logs_action_email)) },
                                 selected = false,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     showOverflowMenu = false
                                     onAction(DiagnosticLogsAction.SendEmailReport)
                                 },
@@ -269,11 +263,10 @@ fun DiagnosticLogsContent(
                                 },
                                 enabled = !uiState.isBusy,
                             )
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_action_copy)) },
                                 selected = false,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     showOverflowMenu = false
                                     onAction(DiagnosticLogsAction.CopyText(rawTabText))
                                 },
@@ -283,11 +276,10 @@ fun DiagnosticLogsContent(
                                 },
                                 enabled = rawTabText.isNotBlank(),
                             )
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
                                 selected = false,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     showOverflowMenu = false
                                     onAction(DiagnosticLogsAction.Refresh)
                                 },
@@ -296,11 +288,10 @@ fun DiagnosticLogsContent(
                                     Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
                                 },
                             )
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_clear_logs)) },
                                 selected = false,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     showOverflowMenu = false
                                     showClearConfirmDialog = true
                                 },

@@ -45,11 +45,8 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -69,8 +66,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -380,7 +375,7 @@ fun <T> SegmentedDropdownItem(
     pillLeadingContent: (@Composable () -> Unit)? = null,
     itemLeadingContent: (@Composable (T) -> Unit)? = null
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = AperireHaptics.current
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
     var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
@@ -406,7 +401,7 @@ fun <T> SegmentedDropdownItem(
             SegmentedListItem(
                 onClick = {
                     if (effectiveEnabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        haptics.click()
                         expanded = true
                     }
                 },
@@ -473,19 +468,18 @@ fun <T> SegmentedDropdownItem(
             )
         }
 
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
+        ExpressiveMenuTheme {
             OffsetAnchoredExpressiveMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 anchorOffset = anchorOffset,
             ) {
                 options.forEachIndexed { index, option ->
-                    SelectableDropdownMenuItem(
+                    ExpressiveSelectableMenuItem(
                         text = { Text(labelProvider(option)) },
                         selected = option == selectedValue,
                         onClick = {
                             if (index in options.indices) {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onOptionSelected(option)
                             }
                             expanded = false

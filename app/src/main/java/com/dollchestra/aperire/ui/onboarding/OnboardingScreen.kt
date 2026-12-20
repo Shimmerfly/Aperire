@@ -1,13 +1,6 @@
 package com.dollchestra.aperire.ui.onboarding
 
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.DropdownMenuPopup
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -41,7 +34,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -109,7 +101,12 @@ import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryPickerSheet
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -651,7 +648,6 @@ private fun OnboardingRunningHeader(
     onSkip: () -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.isDark
     val showBack = step != OnboardingStep.Welcome || expandedCloudService != null
@@ -750,23 +746,21 @@ private fun OnboardingRunningHeader(
                         }
                     }
 
-                    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                        DropdownMenuPopup(
+                    ExpressiveMenuTheme {
+                        ExpressiveMenuPopup(
                             expanded = languageMenuExpanded,
                             onDismissRequest = { languageMenuExpanded = false },
+                            alignment = PopoverAlignment.End,
                         ) {
-                            DropdownMenuGroup(
+                            ScrollableMenuGroup(
+                                maxHeight = 320.dp,
                                 shapes = MenuDefaults.groupShapes(),
-                                modifier = Modifier
-                                    .heightIn(max = 320.dp)
-                                    .verticalScroll(rememberScrollState()),
                             ) {
                                 AppLanguage.entries.forEachIndexed { index, language ->
-                                    SelectableDropdownMenuItem(
+                                    ExpressiveSelectableMenuItem(
                                         text = { Text(stringResource(language.labelRes)) },
                                         selected = language == currentLanguage,
                                         onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             languageMenuExpanded = false
                                             onSelectLanguage(language)
                                         },

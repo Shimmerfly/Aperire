@@ -1,13 +1,6 @@
 package com.dollchestra.aperire.ui.discover
 
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.DropdownMenuPopup
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,15 +25,12 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,9 +100,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -387,35 +382,32 @@ private fun WorkDetailOverflowMenu(
     onCopyLink: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     Box {
         ExpressiveToggleIconButton(
             icon = AperireIcons.MoreVert,
             contentDescription = null,
             onClick = onExpand,
         )
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-            DropdownMenuPopup(
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
                 expanded = expanded,
                 onDismissRequest = onDismiss,
+                alignment = PopoverAlignment.End,
             ) {
                 val menuItems = listOf(
                     Triple(stringResource(R.string.discover_work_open_in_browser), AperireIcons.OpenInNew, onOpenInBrowser),
                     Triple(stringResource(R.string.discover_work_copy_link), AperireIcons.ContentCopy, onCopyLink),
                     Triple(stringResource(R.string.discover_refresh), AperireIcons.Refresh, onRefresh),
                 )
-                DropdownMenuGroup(
+                ScrollableMenuGroup(
+                    maxHeight = 320.dp,
                     shapes = MenuDefaults.groupShapes(),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
                 ) {
                     menuItems.forEachIndexed { index, (label, icon, action) ->
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(label) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 action()
                             },
                             shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),

@@ -1,6 +1,8 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
@@ -188,5 +191,34 @@ class AperireSegmentedListUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Sub Option").assertDoesNotExist()
         composeRule.onNodeWithText("Extra Block").assertDoesNotExist()
+    }
+
+    @Test
+    fun segmentedDropdownItemOpensAnchoredMenuAndSelectsOption() {
+        var selected by mutableStateOf("A")
+
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    SegmentedDropdownItem(
+                        title = "Mode",
+                        selectedValue = selected,
+                        options = listOf("A", "B"),
+                        onOptionSelected = { selected = it },
+                        labelProvider = { it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Mode").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("B")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals("B", selected)
     }
 }

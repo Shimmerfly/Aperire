@@ -39,16 +39,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,13 +71,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -119,7 +113,13 @@ import com.dollchestra.aperire.ui.components.book.CoverBlurScrim
 import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
@@ -1208,7 +1208,6 @@ internal fun BookDetailTopActionBar(
     onRequestRemove: (() -> Unit)? = null,
     onRequestPurge: (() -> Unit)? = null
 ) {
-    val haptic = LocalHapticFeedback.current
     var showMoreMenu by remember { mutableStateOf(false) }
     var showOriginMenu by remember { mutableStateOf(false) }
     val cutEdgeColor = BookCardDefaults.rememberCutEdgeColor()
@@ -1299,20 +1298,19 @@ internal fun BookDetailTopActionBar(
             }
 
             if (importOrigin.isCloud && !isUploadingToCloud) {
-                MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                    DropdownMenuPopup(
+                ExpressiveMenuTheme {
+                    ExpressiveMenuPopup(
                         expanded = showOriginMenu,
                         onDismissRequest = { showOriginMenu = false },
+                        alignment = PopoverAlignment.End,
                     ) {
                         val hasRemotePath = !cloudRemotePath.isNullOrBlank()
                         val itemCount = if (hasRemotePath) 2 else 1
-                        DropdownMenuGroup(
+                        ScrollableMenuGroup(
+                            maxHeight = 320.dp,
                             shapes = MenuDefaults.groupShapes(),
-                            modifier = Modifier
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState()),
                         ) {
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(stringResource(importOrigin.labelRes)) },
                                 selected = false,
                                 onClick = {},
@@ -1320,11 +1318,10 @@ internal fun BookDetailTopActionBar(
                                 shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
                             )
                             if (hasRemotePath) {
-                                SelectableDropdownMenuItem(
+                                ExpressiveSelectableMenuItem(
                                     text = { Text(cloudRemotePath) },
                                     selected = false,
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         showOriginMenu = false
                                         onCopyRemotePath(cloudRemotePath)
                                     },
@@ -1919,7 +1916,6 @@ private fun BookDetailMoreDropdownMenu(
     onRequestRemove: (() -> Unit)? = null,
     onRequestPurge: (() -> Unit)? = null
 ) {
-    val haptic = LocalHapticFeedback.current
     val uploadToCloudLabel = stringResource(R.string.book_detail_upload_to_cloud)
     val copyTitleLabel = stringResource(R.string.book_detail_copy_title)
     val exportFileLabel = stringResource(R.string.book_detail_export_file)
@@ -1982,10 +1978,11 @@ private fun BookDetailMoreDropdownMenu(
     val groupCount = 1 + (if (hasProgressSection) 1 else 0) + (if (hasDestructiveFooter) 1 else 0)
     val destructiveGroupIndex = 1 + (if (hasProgressSection) 1 else 0)
 
-    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-        DropdownMenuPopup(
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
+            alignment = PopoverAlignment.End,
         ) {
             val bodyMaxHeight = if (hasDestructiveFooter) 260.dp else 420.dp
             Column(
@@ -1996,11 +1993,10 @@ private fun BookDetailMoreDropdownMenu(
             ) {
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
                     mainActions.forEachIndexed { index, action ->
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(action.label) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onDismissRequest()
                                 action.onClick()
                             },
@@ -2019,11 +2015,10 @@ private fun BookDetailMoreDropdownMenu(
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                     DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
                         progressActions.forEachIndexed { index, action ->
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(action.label) },
                                 selected = false,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     onDismissRequest()
                                     action.onClick()
                                 },
@@ -2044,11 +2039,10 @@ private fun BookDetailMoreDropdownMenu(
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
                     destructiveActions.forEachIndexed { index, action ->
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(action.label) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onDismissRequest()
                                 action.onClick()
                             },
@@ -2060,11 +2054,7 @@ private fun BookDetailMoreDropdownMenu(
                                 )
                             },
                             enabled = action.enabled,
-                            colors = MenuDefaults.selectableItemColors(
-                                textColor = MaterialTheme.colorScheme.error,
-                                leadingIconColor = MaterialTheme.colorScheme.error,
-                                trailingContentColor = MaterialTheme.colorScheme.error,
-                            ),
+                            colors = expressiveDestructiveMenuItemColors(),
                         )
                     }
                 }

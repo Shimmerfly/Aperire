@@ -50,7 +50,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -58,14 +57,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -90,7 +86,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -98,7 +93,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -122,7 +116,13 @@ import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import kotlin.math.roundToInt
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -351,7 +351,6 @@ private fun BookshelfCategoryTitleDropdown(
     onExpandedChange: (Boolean) -> Unit,
     onSelectCategory: (BookshelfCategory) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val haptics = AperireHaptics.current
     val titleText = when (selectedCategory) {
         BookshelfCategory.All -> stringResource(R.string.bookshelf_title)
@@ -422,16 +421,16 @@ private fun BookshelfCategoryTitleDropdown(
             )
         }
 
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-            DropdownMenuPopup(
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
+                direction = PopoverDirection.Below,
+                alignment = PopoverAlignment.Start,
             ) {
-                DropdownMenuGroup(
+                ScrollableMenuGroup(
+                    maxHeight = 320.dp,
                     shapes = MenuDefaults.groupShapes(),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
                 ) {
                     categories.forEachIndexed { index, category ->
                         val label = when (category) {
@@ -439,11 +438,10 @@ private fun BookshelfCategoryTitleDropdown(
                             is BookshelfCategory.Custom -> category.name
                         }
                         val count = categoryCounts[category.key]
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(label) },
                             selected = category.key == selectedCategory.key,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onExpandedChange(false)
                                 if (category.key != selectedCategory.key) {
                                     onSelectCategory(category)
@@ -739,7 +737,6 @@ private fun BookshelfOverflowMenuButton(
     onAddCategory: () -> Unit,
     onManageCategories: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val haptics = AperireHaptics.current
     val moreLabel = stringResource(R.string.book_detail_more_actions)
 
@@ -763,105 +760,93 @@ private fun BookshelfOverflowMenuButton(
             }
         }
 
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-            DropdownMenuPopup(
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
+                direction = PopoverDirection.Below,
+                alignment = PopoverAlignment.End,
             ) {
                 val groupCount = if (showRoamActions) 3 else 2
-                val importGroupIndex = if (showRoamActions) 1 else 0
-                val manageGroupIndex = if (showRoamActions) 2 else 1
-                if (showRoamActions) {
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                        modifier = Modifier
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        SelectableDropdownMenuItem(
-                            text = { Text(stringResource(R.string.bookshelf_roam_serendipity)) },
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    val importGroupIndex = if (showRoamActions) 1 else 0
+                    val manageGroupIndex = if (showRoamActions) 2 else 1
+                    if (showRoamActions) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.bookshelf_roam_serendipity)) },
+                                selected = false,
+                                onClick = {
+                                    onExpandedChange(false)
+                                    onRoamSerendipity()
+                                },
+                                shapes = MenuDefaults.itemShape(index = 0, count = 2),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.AutoAwesome, contentDescription = null)
+                                },
+                            )
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.bookshelf_roam_shuffle)) },
+                                selected = false,
+                                onClick = {
+                                    onExpandedChange(false)
+                                    onRoamShuffle()
+                                },
+                                shapes = MenuDefaults.itemShape(index = 1, count = 2),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Shuffle, contentDescription = null)
+                                },
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                    }
+
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = importGroupIndex, count = groupCount)) {
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(stringResource(R.string.bookshelf_import_cd)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onExpandedChange(false)
-                                onRoamSerendipity()
+                                onNavigateToImport()
                             },
-                            shapes = MenuDefaults.itemShape(index = 0, count = 2),
+                            shapes = MenuDefaults.itemShape(index = 0, count = 1),
                             leadingIcon = {
-                                Icon(imageVector = AperireIcons.AutoAwesome, contentDescription = null)
-                            },
-                        )
-                        SelectableDropdownMenuItem(
-                            text = { Text(stringResource(R.string.bookshelf_roam_shuffle)) },
-                            selected = false,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onExpandedChange(false)
-                                onRoamShuffle()
-                            },
-                            shapes = MenuDefaults.itemShape(index = 1, count = 2),
-                            leadingIcon = {
-                                Icon(imageVector = AperireIcons.Shuffle, contentDescription = null)
+                                Icon(imageVector = AperireIcons.LibraryAdd, contentDescription = null)
                             },
                         )
                     }
+
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                }
-
-                DropdownMenuGroup(
-                    shapes = MenuDefaults.groupShape(index = importGroupIndex, count = groupCount),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    SelectableDropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_import_cd)) },
-                        selected = false,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onExpandedChange(false)
-                            onNavigateToImport()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.LibraryAdd, contentDescription = null)
-                        },
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(
-                    shapes = MenuDefaults.groupShape(index = manageGroupIndex, count = groupCount),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    SelectableDropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_add_category_title)) },
-                        selected = false,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onExpandedChange(false)
-                            onAddCategory()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 0, count = 2),
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Add, contentDescription = null)
-                        },
-                    )
-                    SelectableDropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_settings_category_title)) },
-                        selected = false,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onExpandedChange(false)
-                            onManageCategories()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 1, count = 2),
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Category, contentDescription = null)
-                        },
-                    )
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = manageGroupIndex, count = groupCount)) {
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(stringResource(R.string.bookshelf_add_category_title)) },
+                            selected = false,
+                            onClick = {
+                                onExpandedChange(false)
+                                onAddCategory()
+                            },
+                            shapes = MenuDefaults.itemShape(index = 0, count = 2),
+                            leadingIcon = {
+                                Icon(imageVector = AperireIcons.Add, contentDescription = null)
+                            },
+                        )
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(stringResource(R.string.bookshelf_settings_category_title)) },
+                            selected = false,
+                            onClick = {
+                                onExpandedChange(false)
+                                onManageCategories()
+                            },
+                            shapes = MenuDefaults.itemShape(index = 1, count = 2),
+                            leadingIcon = {
+                                Icon(imageVector = AperireIcons.Category, contentDescription = null)
+                            },
+                        )
+                    }
                 }
             }
         }

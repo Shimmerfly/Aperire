@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,8 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,13 +28,10 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -51,9 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -87,7 +79,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -643,7 +641,6 @@ private fun CategoryItemRow(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
     val autoRule = category.autoRule
     val activeConditionCount = autoRule?.takeIf { it.isActive }?.effectiveConditions?.size ?: 0
     val isRulePaused = autoRule != null &&
@@ -725,10 +722,11 @@ private fun CategoryItemRow(
                         modifier = Modifier.size(CategoryManagementDefaults.RowActionIconSize)
                     )
                 }
-                MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                    DropdownMenuPopup(
+                ExpressiveMenuTheme {
+                    ExpressiveMenuPopup(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
+                        alignment = PopoverAlignment.End,
                     ) {
                         val menuItems = buildList {
                             add(Triple(stringResource(R.string.bookshelf_category_edit_action), AperireIcons.Edit, onEditClick))
@@ -743,19 +741,16 @@ private fun CategoryItemRow(
                                 )
                             )
                         }
-                        DropdownMenuGroup(
+                        ScrollableMenuGroup(
+                            maxHeight = 320.dp,
                             shapes = MenuDefaults.groupShapes(),
-                            modifier = Modifier
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState()),
                         ) {
                             menuItems.forEachIndexed { index, (label, icon, action) ->
                                 val destructive = index == menuItems.lastIndex
-                                SelectableDropdownMenuItem(
+                                ExpressiveSelectableMenuItem(
                                     text = { Text(label) },
                                     selected = false,
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         menuExpanded = false
                                         action()
                                     },
@@ -767,11 +762,7 @@ private fun CategoryItemRow(
                                         )
                                     },
                                     colors = if (destructive) {
-                                        MenuDefaults.selectableItemColors(
-                                            textColor = MaterialTheme.colorScheme.error,
-                                            leadingIconColor = MaterialTheme.colorScheme.error,
-                                            trailingContentColor = MaterialTheme.colorScheme.error,
-                                        )
+                                        expressiveDestructiveMenuItemColors()
                                     } else {
                                         MenuDefaults.selectableItemColors()
                                     },

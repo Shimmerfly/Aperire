@@ -13,19 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -34,12 +29,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,9 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -83,7 +73,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -881,31 +876,26 @@ private fun TransferNetworkPolicyMenu(
     onSelectWifiOnly: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
-    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-        DropdownMenuPopup(
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
+            alignment = PopoverAlignment.End,
         ) {
-            DropdownMenuGroup(
+            ScrollableMenuGroup(
+                maxHeight = 320.dp,
                 shapes = MenuDefaults.groupShapes(),
-                modifier = Modifier
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
+                title = stringResource(R.string.transfers_menu_network_title),
             ) {
-                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.transfers_menu_network_title))
-                }
                 val items = listOf(
                     R.string.transfers_wifi_only to true,
                     R.string.transfers_network_allow_mobile to false,
                 )
                 items.forEachIndexed { index, (titleRes, wifiOnlyOption) ->
-                    SelectableDropdownMenuItem(
+                    ExpressiveSelectableMenuItem(
                         text = { Text(stringResource(titleRes)) },
                         selected = wifiOnly == wifiOnlyOption,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onSelectWifiOnly(wifiOnlyOption)
                         },
                         shapes = MenuDefaults.itemShape(index = index, count = items.size),

@@ -1,5 +1,10 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Context
@@ -17,23 +22,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,11 +48,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -83,7 +79,6 @@ fun ReaderSelectionToolbar(
     modifier: Modifier = Modifier,
     onSizeMeasured: ((IntSize) -> Unit)? = null
 ) {
-    val haptic = LocalHapticFeedback.current
     var showMoreMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(visible) {
@@ -199,26 +194,24 @@ fun ReaderSelectionToolbar(
                             onClick = { showMoreMenu = true }
                         )
 
-                        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                            DropdownMenuPopup(
+                        ExpressiveMenuTheme {
+                            ExpressiveMenuPopup(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false },
+                                alignment = PopoverAlignment.End,
                             ) {
                                 val hasSecondaryActions = secondaryActions.isNotEmpty()
                                 val groupCount = if (hasSecondaryActions) 2 else 1
                                 if (secondaryActions.isNotEmpty()) {
-                                    DropdownMenuGroup(
+                                    ScrollableMenuGroup(
+                                        maxHeight = 200.dp,
                                         shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                                        modifier = Modifier
-                                            .heightIn(max = 200.dp)
-                                            .verticalScroll(rememberScrollState()),
                                     ) {
                                         secondaryActions.forEachIndexed { index, action ->
-                                            SelectableDropdownMenuItem(
+                                            ExpressiveSelectableMenuItem(
                                                 text = { Text(action.label) },
                                                 selected = false,
                                                 onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     showMoreMenu = false
                                                     onProcessTextAction(action)
                                                 },
@@ -246,11 +239,10 @@ fun ReaderSelectionToolbar(
                                         count = groupCount
                                     )
                                 ) {
-                                    SelectableDropdownMenuItem(
+                                    ExpressiveSelectableMenuItem(
                                         text = { Text(stringResource(R.string.reader_selection_web_search)) },
                                         selected = false,
                                         onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMoreMenu = false
                                             onWebSearch()
                                         },
@@ -263,11 +255,10 @@ fun ReaderSelectionToolbar(
                                         },
                                     )
 
-                                    SelectableDropdownMenuItem(
+                                    ExpressiveSelectableMenuItem(
                                         text = { Text(stringResource(R.string.reader_selection_share)) },
                                         selected = false,
                                         onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMoreMenu = false
                                             onShare()
                                         },

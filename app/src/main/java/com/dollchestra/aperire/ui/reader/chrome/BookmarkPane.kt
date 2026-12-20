@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,18 +27,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,13 +45,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +62,12 @@ import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -330,7 +326,6 @@ private fun BookmarkItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val resources = LocalResources.current
     val haptics = AperireHaptics.current
@@ -417,33 +412,30 @@ private fun BookmarkItemCard(
                 )
             }
 
-            MaterialTheme(shapes = Shapes(), typography = Typography()) {
-                DropdownMenuPopup(
+            ExpressiveMenuTheme {
+                ExpressiveMenuPopup(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    alignment = PopoverAlignment.End,
                 ) {
-                    DropdownMenuGroup(
+                    ScrollableMenuGroup(
+                        maxHeight = 320.dp,
                         shapes = MenuDefaults.groupShapes(),
-                        modifier = Modifier
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState()),
                     ) {
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(stringResource(R.string.reader_bookmark_jump)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 menuExpanded = false
                                 onClick()
                             },
                             shapes = MenuDefaults.itemShape(index = 0, count = 3),
                             leadingIcon = { Icon(AperireIcons.MyLocation, contentDescription = null) },
                         )
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(stringResource(R.string.reader_bookmark_copy_snippet)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 menuExpanded = false
                                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                                 clipboard?.setPrimaryClip(ClipData.newPlainText(bookmark.title, snippetText))
@@ -456,21 +448,16 @@ private fun BookmarkItemCard(
                             shapes = MenuDefaults.itemShape(index = 1, count = 3),
                             leadingIcon = { Icon(AperireIcons.ContentCopy, contentDescription = null) },
                         )
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(stringResource(R.string.reader_bookmark_delete)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 menuExpanded = false
                                 onDelete()
                             },
                             shapes = MenuDefaults.itemShape(index = 2, count = 3),
                             leadingIcon = { Icon(AperireIcons.Delete, contentDescription = null) },
-                            colors = MenuDefaults.selectableItemColors(
-                                textColor = MaterialTheme.colorScheme.error,
-                                leadingIconColor = MaterialTheme.colorScheme.error,
-                                trailingContentColor = MaterialTheme.colorScheme.error,
-                            ),
+                            colors = expressiveDestructiveMenuItemColors(),
                         )
                     }
                 }

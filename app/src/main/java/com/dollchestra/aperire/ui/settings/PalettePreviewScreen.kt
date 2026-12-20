@@ -28,29 +28,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,10 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +78,11 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -583,18 +578,30 @@ private fun PalettePreviewControlsPopoverMenu(
     onSelectContrast: (ContrastLevelPreference) -> Unit,
     tertiarySeedColor: Color?,
 ) {
-    val haptic = LocalHapticFeedback.current
     val supportedStyles = remember(selectedSpec) { selectedSpec.supportedPaletteStyles() }
-    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-        DropdownMenuPopup(
+    val currentOptionCount = when (page) {
+        PreviewMenuPage.Root -> 3
+        PreviewMenuPage.Spec -> ColorSpecVersion.entries.size
+        PreviewMenuPage.Style -> supportedStyles.size
+        PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
+    }
+    val currentItemCount = currentOptionCount + if (page == PreviewMenuPage.Root) 0 else 1
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
+            alignment = PopoverAlignment.End,
         ) {
-            DropdownMenuGroup(
+            ScrollableMenuGroup(
+                maxHeight = 360.dp,
                 shapes = MenuDefaults.groupShapes(),
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                header = {
+                    PopoverMenuHeader(
+                        page = page,
+                        itemCount = currentItemCount,
+                        onBackToRoot = { onPageChange(PreviewMenuPage.Root) },
+                    )
+                },
             ) {
                 AnimatedContent(
                     targetState = page,
@@ -614,28 +621,6 @@ private fun PalettePreviewControlsPopoverMenu(
                     val headerCount = if (targetPage == PreviewMenuPage.Root) 0 else 1
                     val itemCount = headerCount + optionCount
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (targetPage == PreviewMenuPage.Root) {
-                            MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
-                                Text(text = stringResource(targetPage.titleRes))
-                            }
-                        } else {
-                            SelectableDropdownMenuItem(
-                                text = { Text(stringResource(targetPage.titleRes)) },
-                                selected = false,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                    onPageChange(PreviewMenuPage.Root)
-                                },
-                                shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AperireIcons.ArrowBack,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                    )
-                                },
-                            )
-                        }
                         when (targetPage) {
                             PreviewMenuPage.Root -> {
                                 PreviewMenuCategoryItem(
@@ -713,6 +698,33 @@ private fun PalettePreviewControlsPopoverMenu(
 }
 
 @Composable
+private fun PopoverMenuHeader(
+    page: PreviewMenuPage,
+    itemCount: Int,
+    onBackToRoot: () -> Unit,
+) {
+    if (page == PreviewMenuPage.Root) {
+        MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
+            Text(text = stringResource(page.titleRes))
+        }
+    } else {
+        ExpressiveSelectableMenuItem(
+            text = { Text(stringResource(page.titleRes)) },
+            selected = false,
+            onClick = onBackToRoot,
+            shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
+            leadingIcon = {
+                Icon(
+                    imageVector = AperireIcons.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                )
+            },
+        )
+    }
+}
+
+@Composable
 private fun PreviewMenuCategoryItem(
     title: String,
     valueLabel: String,
@@ -721,12 +733,10 @@ private fun PreviewMenuCategoryItem(
     count: Int,
     onClick: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
-    SelectableDropdownMenuItem(
+    ExpressiveSelectableMenuItem(
         text = { Text(title) },
         selected = false,
         onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
             onClick()
         },
         shapes = MenuDefaults.itemShape(index = index, count = count),
@@ -764,14 +774,12 @@ private fun <T> PreviewMenuOptionList(
     count: Int,
     leadingIcon: (@Composable (T) -> Unit)? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
     Column(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
-            SelectableDropdownMenuItem(
+            ExpressiveSelectableMenuItem(
                 text = { Text(labelProvider(option)) },
                 selected = option == selectedOption,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onSelectOption(option)
                 },
                 shapes = MenuDefaults.itemShape(index = indexOffset + index, count = count),

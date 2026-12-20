@@ -1,6 +1,10 @@
 package com.dollchestra.aperire.ui.reader.settings
 
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.reader.chrome.StatusBarSlotPreview
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,20 +49,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCompactFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveCheckableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,9 +70,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1746,35 +1744,34 @@ private fun SideEdgeSlotPickerMenu(
     onToggleComponent: (SideEdgeComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val menuAlignment = when (slot) {
+        SideEdgeSlot.Left -> PopoverAlignment.Start
+        SideEdgeSlot.Right -> PopoverAlignment.End
+    }
     val oppositeBadgeLabel = when (slot.opposite) {
         SideEdgeSlot.Left -> stringResource(R.string.status_bar_side_badge_left)
         SideEdgeSlot.Right -> stringResource(R.string.status_bar_side_badge_right)
     }
 
-    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-        DropdownMenuPopup(
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
             expanded = true,
             onDismissRequest = onDismiss,
+            alignment = menuAlignment,
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            DropdownMenuGroup(
+            ScrollableMenuGroup(
+                maxHeight = 260.dp,
                 shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                modifier = Modifier
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
+                title = slot.displayName(),
             ) {
-                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
-                    Text(slot.displayName())
-                }
                 AllSideEdgeComponents.forEachIndexed { index, component ->
                     val isSelected = component in currentComponents
                     val isOnOpposite = component in oppositeComponents
-                    CheckableDropdownMenuItem(
+                    ExpressiveCheckableMenuItem(
                         text = { Text(component.displayName()) },
                         checked = isSelected,
                         onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onToggleComponent(component)
                         },
                         shapes = MenuDefaults.itemShape(
@@ -1816,17 +1813,11 @@ private fun SideEdgeSlotPickerMenu(
             }
             if (currentComponents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(
-                    shapes = MenuDefaults.groupShape(index = 1, count = 2),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    SelectableDropdownMenuItem(
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    ExpressiveSelectableMenuItem(
                         text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
                         selected = false,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onClearSlot()
                         },
                         shapes = MenuDefaults.itemShape(index = 0, count = 1),
@@ -1836,11 +1827,7 @@ private fun SideEdgeSlotPickerMenu(
                                 contentDescription = null
                             )
                         },
-                        colors = MenuDefaults.selectableItemColors(
-                            textColor = MaterialTheme.colorScheme.error,
-                            leadingIconColor = MaterialTheme.colorScheme.error,
-                            trailingContentColor = MaterialTheme.colorScheme.error,
-                        ),
+                        colors = expressiveDestructiveMenuItemColors(),
                     )
                 }
             }
@@ -1971,39 +1958,37 @@ private fun SlotPickerMenu(
     onToggleComponent: (StatusBarComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
     val isFull = currentComponents.size >= ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
+    val menuAlignment = when (slot) {
+        StatusBarSlot.HeaderLeft, StatusBarSlot.FooterLeft -> PopoverAlignment.Start
+        StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
+        StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
+    }
 
-    MaterialTheme(shapes = Shapes(), typography = Typography()) {
-        DropdownMenuPopup(
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
             expanded = true,
             onDismissRequest = onDismiss,
+            alignment = menuAlignment,
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            DropdownMenuGroup(
+            ScrollableMenuGroup(
+                maxHeight = 260.dp,
                 shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                modifier = Modifier
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
+                title = stringResource(
+                    R.string.status_bar_slot_picker_title,
+                    slot.displayName(),
+                    currentComponents.size,
+                    ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
+                ),
             ) {
-                MenuDefaults.DropdownMenuGroupLabel(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(
-                            R.string.status_bar_slot_picker_title,
-                            slot.displayName(),
-                            currentComponents.size,
-                            ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
-                        )
-                    )
-                }
                 AllStatusBarComponents.forEachIndexed { index, component ->
                     val isSelected = component in currentComponents
                     val canToggle = isSelected || !isFull
-                    CheckableDropdownMenuItem(
+                    ExpressiveCheckableMenuItem(
                         text = { Text(component.displayName()) },
                         checked = isSelected,
                         onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onToggleComponent(component)
                         },
                         enabled = canToggle,
@@ -2029,17 +2014,11 @@ private fun SlotPickerMenu(
             }
             if (currentComponents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(
-                    shapes = MenuDefaults.groupShape(index = 1, count = 2),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    SelectableDropdownMenuItem(
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    ExpressiveSelectableMenuItem(
                         text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
                         selected = false,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onClearSlot()
                         },
                         shapes = MenuDefaults.itemShape(index = 0, count = 1),
@@ -2049,11 +2028,7 @@ private fun SlotPickerMenu(
                                 contentDescription = null
                             )
                         },
-                        colors = MenuDefaults.selectableItemColors(
-                            textColor = MaterialTheme.colorScheme.error,
-                            leadingIconColor = MaterialTheme.colorScheme.error,
-                            trailingContentColor = MaterialTheme.colorScheme.error,
-                        ),
+                        colors = expressiveDestructiveMenuItemColors(),
                     )
                 }
             }

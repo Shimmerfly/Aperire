@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,15 +26,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -43,8 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -52,7 +46,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Typography
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -68,9 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -106,9 +97,15 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -389,7 +386,6 @@ private fun DiscoverAccountAction(
     onOpenExtensionDetail: (String) -> Unit,
     onOpenManagement: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val isLoggedIn = authStatus?.isLoggedIn == true
     val colors = MaterialTheme.colorScheme
     val hasPrimaryItems = extensionId != null
@@ -413,10 +409,11 @@ private fun DiscoverAccountAction(
             }
         }
 
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-            DropdownMenuPopup(
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
                 expanded = expanded,
                 onDismissRequest = onDismiss,
+                alignment = PopoverAlignment.End,
             ) {
                 val groupCount = if (hasPrimaryItems) 2 else 1
                 val primaryCount = when {
@@ -425,11 +422,9 @@ private fun DiscoverAccountAction(
                     supportsAuth -> 2
                     else -> 1
                 }
-                DropdownMenuGroup(
+                ScrollableMenuGroup(
+                    maxHeight = 260.dp,
                     shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                    modifier = Modifier
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
                 ) {
                     if (extensionId != null) {
                         if (supportsAuth) {
@@ -437,11 +432,10 @@ private fun DiscoverAccountAction(
                                 val userLabel = authStatus.displayName?.takeIf { it.isNotBlank() }?.let {
                                     stringResource(R.string.discover_account_signed_in_as, it)
                                 } ?: stringResource(R.string.discover_account_signed_in)
-                                SelectableDropdownMenuItem(
+                                ExpressiveSelectableMenuItem(
                                     text = { Text(userLabel) },
                                     selected = true,
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         onOpenExtensionDetail(extensionId)
                                     },
                                     shapes = MenuDefaults.itemShape(
@@ -464,11 +458,10 @@ private fun DiscoverAccountAction(
                                     },
                                 )
                             } else {
-                                SelectableDropdownMenuItem(
+                                ExpressiveSelectableMenuItem(
                                     text = { Text(stringResource(R.string.discover_account_sign_in)) },
                                     selected = false,
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         onOpenLogin(extensionId)
                                     },
                                     shapes = MenuDefaults.itemShape(
@@ -485,11 +478,10 @@ private fun DiscoverAccountAction(
                                 )
                             }
                         }
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(stringResource(R.string.discover_open_extension_detail)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onOpenExtensionDetail(extensionId)
                             },
                             shapes = MenuDefaults.itemShape(
@@ -505,11 +497,10 @@ private fun DiscoverAccountAction(
                             },
                         )
                         if (supportsAuth && isLoggedIn) {
-                            SelectableDropdownMenuItem(
+                            ExpressiveSelectableMenuItem(
                                 text = { Text(stringResource(R.string.discover_account_sign_out)) },
                                 selected = false,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     onSignOut()
                                 },
                                 shapes = MenuDefaults.itemShape(
@@ -523,19 +514,14 @@ private fun DiscoverAccountAction(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 },
-                                colors = MenuDefaults.selectableItemColors(
-                                    textColor = MaterialTheme.colorScheme.error,
-                                    leadingIconColor = MaterialTheme.colorScheme.error,
-                                    trailingContentColor = MaterialTheme.colorScheme.error,
-                                ),
+                                colors = expressiveDestructiveMenuItemColors(),
                             )
                         }
                     } else {
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(stringResource(R.string.discover_manage_extensions)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onOpenManagement()
                             },
                             shapes = MenuDefaults.itemShape(
@@ -554,17 +540,11 @@ private fun DiscoverAccountAction(
                 }
                 if (hasPrimaryItems) {
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(index = 1, count = 2),
-                        modifier = Modifier
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        SelectableDropdownMenuItem(
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                        ExpressiveSelectableMenuItem(
                             text = { Text(stringResource(R.string.discover_manage_extensions)) },
                             selected = false,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onOpenManagement()
                             },
                             shapes = MenuDefaults.itemShape(index = 0, count = 1),
@@ -594,7 +574,6 @@ private fun DiscoverTopBarTitle(
     selectedId: String?,
     onSelectExtension: (String) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val label = selectedName ?: stringResource(R.string.discover_title)
     if (extensionsCount <= 1) {
         Text(
@@ -624,23 +603,21 @@ private fun DiscoverTopBarTitle(
                 modifier = Modifier.size(22.dp),
             )
         }
-        MaterialTheme(shapes = Shapes(), typography = Typography()) {
-            DropdownMenuPopup(
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
                 expanded = menuExpanded,
                 onDismissRequest = onDismissMenu,
+                alignment = PopoverAlignment.Start,
             ) {
-                DropdownMenuGroup(
+                ScrollableMenuGroup(
+                    maxHeight = 320.dp,
                     shapes = MenuDefaults.groupShapes(),
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
                 ) {
                     extensions.forEachIndexed { index, record ->
-                        SelectableDropdownMenuItem(
+                        ExpressiveSelectableMenuItem(
                             text = { Text(record.manifest.name) },
                             selected = record.manifest.id == selectedId,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onSelectExtension(record.manifest.id)
                             },
                             shapes = MenuDefaults.itemShape(
