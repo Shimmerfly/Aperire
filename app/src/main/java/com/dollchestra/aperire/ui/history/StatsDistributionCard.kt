@@ -93,7 +93,7 @@ fun StatsDistributionCard(
     distribution: PeriodReadingDistribution,
     periodAccent: ExpressiveAccentPair,
     modifier: Modifier = Modifier,
-    skeuomorphicCover: Boolean = true,
+    skeuomorphicCover: Boolean = false,
     onOpenBookDetail: (Long) -> Unit = {},
     onRequestPurgeBook: (Book) -> Unit = {},
     onOpenAllSliceBooks: (String, String?, List<BookReadingRankItem>) -> Unit = { _, _, _ -> },

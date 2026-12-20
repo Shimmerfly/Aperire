@@ -194,10 +194,10 @@ object BookCardDefaults {
 
 @Immutable
 data class BookCardStyle(
-    val skeuomorphicCover: Boolean = true,
+    val skeuomorphicCover: Boolean = false,
     val gridProgressStyle: BookshelfGridProgressStyle = BookshelfGridProgressStyle.Ring,
     val listProgressStyle: BookshelfListProgressStyle = BookshelfListProgressStyle.LinearBar,
-    val showImportOriginBadge: Boolean = true,
+    val showImportOriginBadge: Boolean = false,
     val gridTitleDisplay: BookshelfGridTitleDisplay = BookshelfGridTitleDisplay.SingleLine,
     val listDensity: BookshelfListDensity = BookshelfListDensity.Standard,
     val listStyle: BookshelfListStyle = BookshelfListStyle.Card,

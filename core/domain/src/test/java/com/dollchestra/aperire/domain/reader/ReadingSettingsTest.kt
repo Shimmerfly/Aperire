@@ -474,11 +474,16 @@ class ReadingSettingsTest {
     fun sideEdgeSlots_swapDragGesturesMigrateJumpTrailAndKeepPresetsDecoupled() {
         val initial = ReadingSettings.DEFAULT
         assertEquals(SideEdgeSlot.Left, initial.sideOf(SideEdgeComponent.EdgeBrightness))
-        assertEquals(SideEdgeSlot.Right, initial.sideOf(SideEdgeComponent.JumpTrail))
-        assertEquals(SideEdgeSlot.Right, initial.sideOf(SideEdgeComponent.ChapterEdgeRail))
+        assertTrue(initial.rightEdgeComponents.isEmpty())
+        assertEquals(null, initial.sideOf(SideEdgeComponent.JumpTrail))
+        assertEquals(null, initial.sideOf(SideEdgeComponent.ChapterEdgeRail))
+
+        val populated = initial.copy(
+            rightEdgeComponents = listOf(SideEdgeComponent.JumpTrail, SideEdgeComponent.ChapterEdgeRail)
+        )
 
         // Selecting ChapterEdgeRail on Left swaps conflicting EdgeBrightness to Right
-        val swapped = initial.toggleSideEdgeComponent(SideEdgeSlot.Left, SideEdgeComponent.ChapterEdgeRail)
+        val swapped = populated.toggleSideEdgeComponent(SideEdgeSlot.Left, SideEdgeComponent.ChapterEdgeRail)
         assertEquals(listOf(SideEdgeComponent.ChapterEdgeRail), swapped.leftEdgeComponents)
         assertEquals(
             listOf(SideEdgeComponent.JumpTrail, SideEdgeComponent.EdgeBrightness),

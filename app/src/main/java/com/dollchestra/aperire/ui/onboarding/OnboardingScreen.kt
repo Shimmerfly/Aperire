@@ -141,7 +141,7 @@ data class OnboardingUiState(
     val expandedCloudService: CloudServiceType? = null,
     val currentLanguage: AppLanguage = AppLanguage.System,
     val appearanceSettings: AppearanceSettings = AppearanceSettings(),
-    val skeuomorphicCover: Boolean = true,
+    val skeuomorphicCover: Boolean = false,
     val accountsState: AccountsUiState = AccountsUiState(),
     val bookManagementSettings: BookManagementSettings = BookManagementSettings(),
     val persistedUris: Set<String> = emptySet(),

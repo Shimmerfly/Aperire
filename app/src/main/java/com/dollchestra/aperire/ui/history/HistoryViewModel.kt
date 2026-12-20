@@ -63,7 +63,7 @@ data class HistoryUiState(
     val timeline: List<ReadingDayCluster> = emptyList(),
     val statistics: ReadingStatisticsSummary = ReadingStatisticsSummary(),
     val progressMap: Map<Long, ReadingProgress> = emptyMap(),
-    val skeuomorphicCover: Boolean = true,
+    val skeuomorphicCover: Boolean = false,
     val showProgressIndicator: Boolean = true,
 )
 

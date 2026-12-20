@@ -964,10 +964,7 @@ data class ReadingSettings(
         const val MAX_STANDARD_PAGE_CHAR_COUNT = 2000
         const val MAX_COMPONENTS_PER_SIDE_EDGE_SLOT = 2
         val DEFAULT_LEFT_EDGE_COMPONENTS = listOf(SideEdgeComponent.EdgeBrightness)
-        val DEFAULT_RIGHT_EDGE_COMPONENTS = listOf(
-            SideEdgeComponent.JumpTrail,
-            SideEdgeComponent.ChapterEdgeRail
-        )
+        val DEFAULT_RIGHT_EDGE_COMPONENTS: List<SideEdgeComponent> = emptyList()
         val DEFAULT = ReadingSettings()
 
         fun normalizeSideEdgeSlots(
