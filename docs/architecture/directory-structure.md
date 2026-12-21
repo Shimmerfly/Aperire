@@ -8,7 +8,7 @@
 
 ## 1. 全局物理目录拓扑全景
 
-项目源码通过 4 个 Gradle 模块在编译期强制隔离纯领域内核 (`:core:domain`)、数据与持久化 (`:core:data`)、设计系统 (`:core:designsystem`) 与应用表现层 (`:app`)，搭配虚拟域排版微内核 (`web-reader/`) 与中立扩展协议 SDK (`extensions/sdk/`)：
+项目源码通过 5 个 Gradle 模块在编译期强制隔离纯领域内核 (`:core:domain`)、数据与持久化 (`:core:data`)、设计系统 (`:core:designsystem`)、隔离 AI 运行时 (`:core:ai`) 与应用表现层 (`:app`)，搭配虚拟域排版微内核 (`web-reader/`) 与中立扩展协议 SDK (`extensions/sdk/`)：
 
 ```text
 core/domain/src/main/java/com/dollchestra/aperire/domain/
@@ -16,6 +16,7 @@ core/domain/src/main/java/com/dollchestra/aperire/domain/
 ├── extension/               # 扩展能力契约、远程作品/章节模型与域异常
 ├── library/                 # 藏书馆、书架分类与阅读历史
 ├── reader/                  # 阅读器排版配置、无状态物理/寻址算子与跨端协议
+├── ai/                      # AI 运行时状态模型（AiRuntimeStatus）
 ├── stats/                   # 阅读统计领域模型与汇聚计算
 └── system/                  # 全局系统偏好与云同步配置
 
@@ -25,13 +26,21 @@ core/data/
 │   ├── db/                  # Room 数据库配置、DAO 与 Entity（含远程书目与章节缓存表）
 │   ├── diagnostics/         # 诊断日志采集与导出
 │   ├── extension/           # QuickJS 沙箱运行时、域名白名单 HTTP 桥、HTML 清洗、加密 Cookie、热更新与离线下载
-│   ├── parser/              # EPUB / MOBI / AZW3 / TXT 底层解码、TxtChapterSplitter、统一 BookArchive 与 BookSessionPool
+│   ├── parser/              # EPUB / MOBI / AZW3 / AZW / FB2 / TXT 底层解码、TxtChapterSplitter、统一 BookArchive 与 BookSessionPool
 │   ├── preferences/         # DataStore Preferences 响应式偏好设置与硬件加密存储
 │   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、子树扫描、传输队列与封面搜索
 │   ├── repository/          # 面向 UI 供给的业务仓储（聚合 Room/DataStore 暴露只读 Flow）
 │   ├── storage/             # 沙箱文件存储、内容寻址封面库、定时备份与空间统计
 │   └── tts/                 # 系统 Text-to-Speech 播放调度控制器
 └── src/testFixtures/        # 跨模块复用的 Robolectric KeyStore Shadow 测试基座
+
+core/ai/
+├── src/main/aidl/           # :ai 运行时进程 IPC 接口（IAiRuntimeService）
+└── src/main/java/com/dollchestra/aperire/ai/
+    ├── service/             # AiRuntimeService、NeuralTtsEngine、NeuralTtsWorker、SherpaTtsConfigBuilder
+    ├── client/              # AiRuntimeClient（跨进程绑定）
+    ├── storage/             # AiModelStorage
+    └── tts/                 # RemoteNeuralTtsSynthesizer
 
 core/designsystem/
 ├── src/main/java/com/dollchestra/aperire/ui/designsystem/
@@ -56,7 +65,7 @@ config/
 ├── compose/                 # 共享 Compose 稳定性配置（compose_compiler_config.conf）
 └── detekt/                  # 全仓共享 Detekt 规则与基线
 
-web-reader/                  # EPUB / MOBI / AZW3 / TXT / 外部扩展在线连载 WebView 渲染微内核（TypeScript 实现，自动打包）
+web-reader/                  # EPUB / MOBI / AZW3 / AZW / FB2 / TXT / 外部扩展在线连载 WebView 渲染微内核（TypeScript 实现，自动打包）
 ├── src/
 │   ├── bridge.ts            # Chromium JavaBridge 跨端事件收发调度
 │   ├── gestures.ts          # 水平多指触摸拦截与阻尼手势平滑处理
@@ -144,7 +153,7 @@ flowchart TD
     PlatformRouter -- "是 (持久化 / 解析 / 供给)" --> DataRouter{"数据流向与职责？"}
     DataRouter -- "Room 数据库表与 DAO" --> D_Db["<b>data/db/</b><br/>Entity, Dao, AppDatabase"]
     DataRouter -- "DataStore 响应式偏好" --> D_Store["<b>data/preferences/</b><br/>*SettingsStore, CryptoEngine"]
-    DataRouter -- "文件解码、会话池与 DOM 清洗管道" --> D_Parser["<b>data/parser/</b><br/>BookSessionPool, TxtParser, TxtChapterSplitter, EpubParser, MobiParser"]
+    DataRouter -- "文件解码、会话池与 DOM 清洗管道" --> D_Parser["<b>data/parser/</b><br/>BookSessionPool, TxtParser, TxtChapterSplitter, EpubParser, MobiParser, Fb2Parser"]
     DataRouter -- "业务聚合与 StateFlow 供给" --> D_Repo["<b>data/repository/</b><br/>BookRepository, BookLibraryService"]
     DataRouter -- "云端同步与传输" --> D_Remote["<b>data/remote/</b><br/>Google Drive / OneDrive / WebDAV / S3"]
     DataRouter -- "QuickJS 扩展运行时与热更下载" --> D_ExtData["<b>data/extension/</b><br/>ExtensionJsRuntime, ExtensionHttpBridge, ExtensionRepositoryManager"]

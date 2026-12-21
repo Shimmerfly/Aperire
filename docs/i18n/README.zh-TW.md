@@ -4,7 +4,7 @@
 
 # Aperire
 
-**本機優先、可擴充的 Android 電子書閱讀器（支援 EPUB、MOBI、AZW3 與 TXT），基於 Jetpack Compose、Navigation 3 與 Material 3 Expressive 打造，搭載統一 TypeScript 閱讀引擎與沙盒化 QuickJS 書源擴充系統。**
+**本機優先、可擴充的 Android 電子書閱讀器（支援 EPUB、MOBI、AZW3、AZW、FB2 與 TXT），基於 Jetpack Compose、Navigation 3 與 Material 3 Expressive 打造，搭載統一 TypeScript 閱讀引擎與沙盒化 QuickJS 書源擴充系統。**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## 簡介
 
-**Aperire** 是一款本機優先、可擴充的 Android 電子書閱讀器，專注於俐落優雅的排版、細膩流暢的動態手感與穩定一致的算繪體驗。本機 `EPUB`、`MOBI`、`AZW3` 與 `TXT` 書籍均可透過資料夾掃描、雲端儲存空間或 Android 系統的**開啟方式** / **分享**選單直接匯入。Aperire 本身不內建任何線上書店或書源；若有需要，使用者可自行新增外部第三方擴充儲存庫，驅動沙盒化的**探索**引擎（支援線上串流閱讀與 EPUB3 離線快取）。無論本機書籍或遠端章節，皆透過預結構化 HTML 管線送入持久化虛擬網域 WebView 中的 TypeScript 閱讀引擎進行算繪，而外層介面、封面轉場、書架管理、語音朗讀（TTS）與資料持久化則由原生 Jetpack Compose 統一調度。
+**Aperire** 是一款本機優先、可擴充的 Android 電子書閱讀器，專注於俐落優雅的排版、細膩流暢的動態手感與穩定一致的算繪體驗。本機 `EPUB`、`MOBI`、`AZW3`、`AZW`、`FB2` 與 `TXT` 書籍均可透過資料夾掃描、雲端儲存空間或 Android 系統的**開啟方式** / **分享**選單直接匯入。Aperire 本身不內建任何線上書店或書源；若有需要，使用者可自行新增外部第三方擴充儲存庫，驅動沙盒化的**探索**引擎（支援線上串流閱讀與 EPUB3 離線快取）。無論本機書籍或遠端章節，皆透過預結構化 HTML 管線送入持久化虛擬網域 WebView 中的 TypeScript 閱讀引擎進行算繪，而外層介面、封面轉場、書架管理、語音朗讀（TTS）與資料持久化則由原生 Jetpack Compose 統一調度。
 
 ## 介面預覽
 
@@ -81,7 +81,7 @@
 
 ## 功能特色
 
-- **統一 Web 閱讀引擎（`EPUB` / `MOBI` / `AZW3` / `TXT` / 線上連載）**：由獨立 TypeScript 引擎（`web-reader`）驅動的高流暢度章節算繪，用戶端零 DOM 重排，同時支援本機檔案與按需線上串流載入及保守預載。
+- **統一 Web 閱讀引擎（`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / 線上連載）**：由獨立 TypeScript 引擎（`web-reader`）驅動的高流暢度章節算繪，用戶端零 DOM 重排，同時支援本機檔案與按需線上串流載入及保守預載。
   - **分頁、上下捲動與直排右翻（Vertical-RTL）模式**：自由切換橫排多欄分頁、連續直向捲動與直排由右至左排版，搭配阻尼下拉換章手勢與雙層章節快取。
   - **閱讀與研讀工具**：多層目錄樹、全書插畫藝廊、全文搜尋、書籤、選取文字操作（複製、搜尋、分享、朗讀與系統文字選單）、系統文字轉語音（TTS）朗讀、自動翻頁及繁簡中文轉換。
 - **選用擴充引擎與「探索」**：零內建線上書源；在安裝擴充功能前，**探索**分頁預設隱藏（可至 **設定 → 書籍管理 → 探索分頁** 自訂顯示方式）。
@@ -170,7 +170,7 @@ Aperire 透過 5 個 Gradle 模組在編譯時期強制落實單向依賴邊界�
 :core:data — 單一真相來源（SSOT）與獨立 Room KSP（Android Library）
    ├──► Room（KSP）+ DataStore Preferences + Keystore AES-GCM 加密
    ├──► App 私有沙盒儲存、本機自動備份與系統 TTS
-   ├──► TXT（TxtParser）、EPUB（EpubParser）與 MOBI/AZW3（MobiParser）解析管線
+   ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）與 FB2（Fb2Parser）解析管線
    ├──► QuickJS 擴充執行環境、網域白名單 HTTP 橋接、加密 Cookie 與 EPUB3 建構器
    └──► Google Drive、OneDrive、WebDAV 與 S3 相容遠端同步／傳輸閘道
 

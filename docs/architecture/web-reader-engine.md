@@ -2,7 +2,7 @@
 
 [← 返回架构总览](overview.md) · [格式解析与导入管线 →](book-ingestion-and-parsers.md)
 
-本文档遵循信息金字塔编排规范，详细阐述 Aperire 的 **Web 富文本与纯文本统一阅读引擎与跨端渲染架构**。该系统将 **Android 原生宿主中枢**（`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `NativePageTurnController`, `BookAssetProvider`, `WebEngineController`, `WebEngineBridge`）与 **Web 渲染微内核**（`web-reader/src/` 编译产物 `reader-bridge.js`，运行于常驻 App Shell `shell.html`）熔铸为一个闭环系统，实现全格式本地图书（EPUB / MOBI / AZW3 / TXT）与用户自安装外部扩展在线连载的高性能光栅化渲染、分页/滚动/竖排 RTL 无刷新热重排、Native GPU 仿真翻页及无缝手势交互。
+本文档遵循信息金字塔编排规范，详细阐述 Aperire 的 **Web 富文本与纯文本统一阅读引擎与跨端渲染架构**。该系统将 **Android 原生宿主中枢**（`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `NativePageTurnController`, `BookAssetProvider`, `WebEngineController`, `WebEngineBridge`）与 **Web 渲染微内核**（`web-reader/src/` 编译产物 `reader-bridge.js`，运行于常驻 App Shell `shell.html`）熔铸为一个闭环系统，实现全格式本地图书（EPUB / MOBI / AZW3 / AZW / FB2 / TXT）与用户自安装外部扩展在线连载的高性能光栅化渲染、分页/滚动/竖排 RTL 无刷新热重排、Native GPU 仿真翻页及无缝手势交互。
 
 ---
 
@@ -12,7 +12,7 @@
 
 ### 1.1 核心设计准则
 
-1. **数据层终结清洗**：所有格式（EPUB、MOBI、AZW3、TXT 与外部扩展在线章节）在 Data 层完成编码嗅探、分章、正文清洗、绝对路径变基、简繁转换（可选）与排版结构包装，向下游直接供给开箱即用的 `ChapterBundlePayload`（标准 `<section class="mr-chapter">` HTML + 作用域内联 CSS）。
+1. **数据层终结清洗**：所有格式（EPUB、MOBI、AZW3、AZW、FB2、TXT 与外部扩展在线章节）在 Data 层完成编码嗅探、分章、正文清洗、绝对路径变基、简繁转换（可选）与排版结构包装，向下游直接供给开箱即用的 `ChapterBundlePayload`（标准 `<section class="mr-chapter">` HTML + 作用域内联 CSS）。
 2. **排版样式绝对收敛**：正文节点不携带破坏排版的硬编码样式（如全角空格缩进 `　　`），所有字号、行距、段距、首行缩进、空行规则与竖排书写模式由 Web Reader CSS 全局变量与主题系统统一调度。
 
 ### 1.2 标准章节节点规范 (`<section class="mr-chapter">`)
@@ -41,7 +41,7 @@
 - **固有尺寸注入**：图片节点在 Data 层通过 `EpubImageHeaderParser` 嗅探真实宽高并注入 `width` / `height` 属性，根除渲染期累积布局偏移（CLS）。
 
 ### 1.3 各数据源直出落地
-- **EPUB / MOBI / AZW3 管道 (`EpubChapterPipeline` + `BookArchive`)**：
+- **EPUB / MOBI / AZW3 / AZW / FB2 管道 (`EpubChapterPipeline` / `Fb2HtmlConverter` + `BookArchive`)**：
   - *多切片合并与锚点隔离*：逻辑章节由多个物理 XHTML/切片（`|` 拼接）组成时，在内存单遍清洗并合并，同时隔离重复锚点 ID；支持展开自闭合非空 XHTML 标签、提升 `<body>` 样式、变基相对链接与根相对 CSS URL，以及处理单图 SVG 包装与固定版式视口缩放。
   - *脚本剥离与安全隔离*：彻底剥离第三方 `<script>` 与内联事件，杜绝 XSS 与未知脚本阻塞。
 - **TXT 管道 (`TxtParser` + `TxtChapterSplitter`)**：

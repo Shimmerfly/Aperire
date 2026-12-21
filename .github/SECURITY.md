@@ -24,7 +24,7 @@ When reporting an issue, please include:
 ## Scope
 
 Security reports are particularly welcome for:
-- Untrusted e-book parsing (`EPUB`, `MOBI`, `AZW3`, `TXT`), remote HTML sanitization, and WebView rendering isolation (`https://reader.aperire.local/`).
+- Untrusted e-book parsing (`EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, `TXT`), remote HTML sanitization, and WebView rendering isolation (`https://reader.aperire.local/`).
 - Extension engine QuickJS sandbox execution, HTTPS/SSRF repository URL validation, domain whitelist enforcement (`ExtensionHttpBridge`), mandatory SHA-256 integrity verification, domain-expansion confirmation, and WebView login session cookie isolation.
 - Local credential and session storage (`Android Keystore` AES-GCM) and SAF file sandboxing.
 - Cloud sync and transfer clients (Google Drive, OneDrive, WebDAV, and S3-compatible storage).

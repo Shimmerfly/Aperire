@@ -4,7 +4,7 @@
 
 # Aperire
 
-**A local-first, extensible EPUB, MOBI, AZW3 & TXT reader for Android built with Jetpack Compose, Navigation 3, and Material 3 Expressive, powered by a unified TypeScript reading stage and sandboxed QuickJS source extensions.**
+**A local-first, extensible EPUB, MOBI, AZW3, AZW, FB2 & TXT reader for Android built with Jetpack Compose, Navigation 3, and Material 3 Expressive, powered by a unified TypeScript reading stage and sandboxed QuickJS source extensions.**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## Overview
 
-**Aperire** is a local-first, extensible Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Local `EPUB`, `MOBI`, `AZW3`, and `TXT` books can be imported via folder scanning, cloud storage, or Android's **Open with** / **Share** sheet. Aperire ships with zero built-in online stores or content sources; if desired, users can optionally add external third-party extension repositories to power the sandboxed **Discover** engine (streaming and offline EPUB3 caching). Local and remote chapters alike flow through pre-structured HTML pipelines into a persistent virtual-domain WebView running a TypeScript reading stage—while native Jetpack Compose orchestrates chrome, cover transitions, library management, TTS, and persistence.
+**Aperire** is a local-first, extensible Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Local `EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, and `TXT` books can be imported via folder scanning, cloud storage, or Android's **Open with** / **Share** sheet. Aperire ships with zero built-in online stores or content sources; if desired, users can optionally add external third-party extension repositories to power the sandboxed **Discover** engine (streaming and offline EPUB3 caching). Local and remote chapters alike flow through pre-structured HTML pipelines into a persistent virtual-domain WebView running a TypeScript reading stage—while native Jetpack Compose orchestrates chrome, cover transitions, library management, TTS, and persistence.
 
 ## Screenshots
 
@@ -81,7 +81,7 @@
 
 ## Features
 
-- **Unified Web Reading Stage (`EPUB` / `MOBI` / `AZW3` / `TXT` / Online Serials)**: Smooth chapter rendering backed by a dedicated TypeScript engine (`web-reader`) with zero client-side DOM reshuffling, supporting both local archives and on-demand online streaming with conservative preloading.
+- **Unified Web Reading Stage (`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / Online Serials)**: Smooth chapter rendering backed by a dedicated TypeScript engine (`web-reader`) with zero client-side DOM reshuffling, supporting both local archives and on-demand online streaming with conservative preloading.
   - **Paged, Vertical Scroll & Vertical-RTL Modes**: Switch between horizontal multi-column pagination, continuous vertical scrolling, and vertical right-to-left typography with damped pull-to-switch chapter transitions and two-tier chapter caching.
   - **Reading & Study Tools**: Hierarchical TOC tree, illustration gallery, full-text search, bookmarks, text selection actions (copy, search, share, read aloud, and system text actions), system Text-to-Speech (TTS) playback, auto page-turn, and Simplified/Traditional Chinese script conversion.
 - **Optional Extension Engine & Discover**: Ships with zero built-in online sources; the **Discover** tab stays hidden by default until you install an extension (configurable under **Settings → Book Management → Discover tab**).
@@ -170,7 +170,7 @@ Aperire enforces strict unidirectional boundaries across five Gradle modules pai
 :core:data — Single Source of Truth (SSOT) & Room KSP (Android Library)
    ├──► Room (KSP) + DataStore Preferences + Keystore AES-GCM encryption
    ├──► App-private sandbox storage, local auto-backup & system TTS
-   ├──► TXT (TxtParser), EPUB (EpubParser) & MOBI/AZW3 (MobiParser) pipelines
+   ├──► TXT (TxtParser), EPUB (EpubParser), MOBI/AZW3/AZW (MobiParser) & FB2 (Fb2Parser) pipelines
    ├──► QuickJS extension runtime, domain-whitelisted HTTP bridge, encrypted cookies & EPUB3 builder
    └──► Google Drive, OneDrive, WebDAV & S3-compatible remote sync / transfer gateways
 
@@ -206,6 +206,7 @@ Aperire/
 │   └── build.gradle.kts
 ├── core/
 │   ├── domain/                     # Pure JVM Kotlin models, reader math/protocol, extension contracts & stats
+│   ├── ai/                         # Isolated neural TTS runtime process (:ai, Sherpa-ONNX) — debug builds
 │   ├── data/                       # Room KSP (schemas/), DataStore, parsers, QuickJS runtime, sync, TTS & testFixtures
 │   └── designsystem/               # MD3E theme, MotionTokens, reusable kit, AperireIcons & shared UI resources
 ├── assets/                         # App icon & showcase screenshots

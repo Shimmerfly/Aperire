@@ -1,7 +1,7 @@
 Aperire is a local-first, open-source Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Built with Jetpack Compose, Navigation 3, and Material 3 Expressive, paired with a dedicated TypeScript reading stage.
 
 Key Features:
-• Formats: Import and read local EPUB, MOBI, AZW3, and TXT books via folder scanning, cloud storage, or Android's Open with / Share sheet.
+• Formats: Import and read local EPUB, MOBI, AZW3, AZW, FB2, and TXT books via folder scanning, cloud storage, or Android's Open with / Share sheet.
 • Reading Layouts: Horizontal paged mode, continuous vertical scroll, East Asian vertical-RTL typography with ruby annotations, and two-column tablet spreads.
 • Typography & Themes: Paired light/dark reading palettes (including Pure OLED black), custom theme creation, local TTF/OTF font import, and a built-in Sora custom CSS editor.
 • Reading & Study Tools: Nested table of contents, illustration gallery, full-text search, bookmarks, system Text-to-Speech (TTS), auto page-turn, and Simplified/Traditional Chinese script conversion.

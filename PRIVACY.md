@@ -12,7 +12,7 @@ Aperire does **not** operate any backend servers, analytics pipelines, crash tel
 
 All application data is stored locally on your device inside Aperire's private storage:
 
-- Imported e-book files (`EPUB`, `MOBI`, `AZW3`, `TXT`), custom fonts, extracted book covers, and offline-cached chapters or EPUB3 archives saved from online source extensions.
+- Imported e-book files (`EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, `TXT`), custom fonts, extracted book covers, and offline-cached chapters or EPUB3 archives saved from online source extensions.
 - Reading progress, bookmarks, bookshelf categories, reading history, remote book bindings, and preferences (stored in a local Room database and DataStore).
 - Optional cloud credentials and tokens (WebDAV passwords, S3 secret access keys, and Google / OneDrive OAuth tokens) as well as optional third-party source session cookies, all encrypted at rest using Android Keystore (`AES-GCM`).
 - User-added third-party extension repository URLs, installed extension scripts (verified via SHA-256), and extension-scoped key-value state stored under Aperire's private app storage.

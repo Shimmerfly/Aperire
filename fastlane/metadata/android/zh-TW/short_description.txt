@@ -1,1 +1,1 @@
-本機優先的開源電子書閱讀器，支援 EPUB / MOBI / AZW3 / TXT 與直排排版
+本機優先的開源電子書閱讀器，支援 EPUB / MOBI / AZW3 / AZW / FB2 / TXT 與直排排版

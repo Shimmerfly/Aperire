@@ -4,7 +4,7 @@
 
 # Aperire
 
-**Jetpack Compose、Navigation 3、Material 3 Expressive で構築された、ローカルファーストかつ拡張可能な Android 向け EPUB・MOBI・AZW3・TXT リーダー。統一 TypeScript リーディングステージとサンドボックス化 QuickJS ソース拡張機能を搭載。**
+**Jetpack Compose、Navigation 3、Material 3 Expressive で構築された、ローカルファーストかつ拡張可能な Android 向け EPUB・MOBI・AZW3・AZW・FB2・TXT リーダー。統一 TypeScript リーディングステージとサンドボックス化 QuickJS ソース拡張機能を搭載。**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## 概要
 
-**Aperire** は、美しい組版、心地よい手触りのモーション、そして決定論的なレンダリングを追求したローカルファースト・拡張可能な Android 電子書籍リーダーです。ローカルの `EPUB`・`MOBI`・`AZW3`・`TXT` 書籍は、フォルダスキャン、クラウドストレージ、または Android の **アプリで開く** / **共有** シートから直接インポートできます。Aperire にはオンラインストアやコンテンツソースが一切内蔵されていませんが、必要に応じて外部のサードパーティ拡張機能リポジトリを追加し、サンドボックス化された **探す** エンジン（ストリーミング閲覧および EPUB3 オフラインキャッシュ）を利用できます。ローカル・リモートいずれの章も、事前構造化された HTML パイプラインを経て仮想ドメイン上の常駐 WebView（TypeScript リーディングステージ）へ流し込まれ、UI クローム、表紙トランジション、本棚管理、音声読み上げ（TTS）、データ永続化はネイティブの Jetpack Compose が統合的に制御します。
+**Aperire** は、美しい組版、心地よい手触りのモーション、そして決定論的なレンダリングを追求したローカルファースト・拡張可能な Android 電子書籍リーダーです。ローカルの `EPUB`・`MOBI`・`AZW3`・`AZW`・`FB2`・`TXT` 書籍は、フォルダスキャン、クラウドストレージ、または Android の **アプリで開く** / **共有** シートから直接インポートできます。Aperire にはオンラインストアやコンテンツソースが一切内蔵されていませんが、必要に応じて外部のサードパーティ拡張機能リポジトリを追加し、サンドボックス化された **探す** エンジン（ストリーミング閲覧および EPUB3 オフラインキャッシュ）を利用できます。ローカル・リモートいずれの章も、事前構造化された HTML パイプラインを経て仮想ドメイン上の常駐 WebView（TypeScript リーディングステージ）へ流し込まれ、UI クローム、表紙トランジション、本棚管理、音声読み上げ（TTS）、データ永続化はネイティブの Jetpack Compose が統合的に制御します。
 
 ## スクリーンショット
 
@@ -81,7 +81,7 @@
 
 ## 主な機能
 
-- **統一 Web リーディングステージ（`EPUB` / `MOBI` / `AZW3` / `TXT` / オンライン連載）**：専用の TypeScript エンジン（`web-reader`）により、クライアント側での DOM 再構築を排した滑らかな章レンダリングを実現。ローカルアーカイブだけでなく、控えめなプリロードを備えたオンデマンドのオンラインストリーミングにも対応します。
+- **統一 Web リーディングステージ（`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / オンライン連載）**：専用の TypeScript エンジン（`web-reader`）により、クライアント側での DOM 再構築を排した滑らかな章レンダリングを実現。ローカルアーカイブだけでなく、控えめなプリロードを備えたオンデマンドのオンラインストリーミングにも対応します。
   - **ページ送り・縦スクロール・縦書き（Vertical-RTL）モード**：横書き多段ページ送り、連続縦スクロール、日本語などの右から左への縦書き組版を自在に切り替え可能。ダンピング付きプル操作による章切り替えと 2 層チャプターキャッシュを備えます。
   - **読書・学習ツール**：階層型目次ツリー、挿絵ギャラリー、全文検索、しおり、テキスト選択アクション（コピー・検索・共有・読み上げ・システムテキストアクション）、システム Text-to-Speech（TTS）読み上げ、自動ページめくり、簡体字・繁体字中国語変換に対応。
 - **オプションの拡張機能エンジンと「探す」**：オンラインソースは一切内蔵していません。拡張機能をインストールするまで **探す** タブはデフォルトで非表示になります（**設定 → 書籍管理 → 「探す」タブ** で表示設定を変更可能）。
@@ -170,7 +170,7 @@ Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコン�
 :core:data — Single Source of Truth（SSOT）＆ Room KSP（Android Library）
    ├──► Room（KSP）+ DataStore Preferences + Keystore AES-GCM 暗号化
    ├──► アプリ専用サンドボックスストレージ、ローカル自動バックアップ、システム TTS
-   ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3（MobiParser）パイプライン
+   ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）、FB2（Fb2Parser）パイプライン
    ├──► QuickJS 拡張ランタイム、ドメインホワイトリスト HTTP ブリッジ、暗号化 Cookie、EPUB3 ビルダー
    └──► Google Drive・OneDrive・WebDAV・S3 互換リモート同期／転送ゲートウェイ
 
