@@ -84,6 +84,34 @@ class MobiArchiveTest {
     }
 
     @Test
+    fun `parses AZW file through MOBI container and preserves azw format`() {
+        val html = "<html><body><h1>第一章</h1><p>AZW 测试正文。</p></body></html>".toByteArray(Charsets.UTF_8)
+        val record0 = buildMobiHeaderRecord(
+            fileVersion = 6,
+            compression = MobiCompression.COMPRESSION_NONE,
+            textLength = html.size,
+            textRecordCount = 1,
+            firstImageIndex = 2,
+            fullName = "AZW Test",
+            exthRecords = listOf(
+                100 to "AZW 作者".toByteArray(Charsets.UTF_8),
+                201 to u32Bytes(0)
+            )
+        )
+        val pdbBytes = buildPdb(name = "test_azw", records = listOf(record0, html, minimalPngBytes()))
+
+        MobiArchive.openBytes(pdbBytes, sourceUri = "sandbox://test.azw").use { archive ->
+            assertFalse(archive.isKf8)
+            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw")
+            assertEquals("AZW Test", parsed.title)
+            assertEquals("AZW 作者", parsed.author)
+            assertEquals(BookFormat.AZW.extension, parsed.format)
+            assertEquals(1, parsed.chapters.size)
+            assertTrue(archive.readText(parsed.chapters[0].primaryResourcePath).contains("AZW 测试正文"))
+        }
+    }
+
+    @Test
     fun `rejects DRM protected MOBI files with BookDrmProtectedException`() {
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,

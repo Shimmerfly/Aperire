@@ -7,7 +7,7 @@
     </plurals>
     <string name="book_series_volume_format">第 %1$s 卷</string>
     <string name="bookshelf_empty_title">尚無書籍</string>
-    <string name="bookshelf_empty_desc">匯入本機 TXT、EPUB、MOBI、AZW3 或 FB2 書籍即可開始閱讀</string>
+    <string name="bookshelf_empty_desc">匯入本機 TXT、EPUB、MOBI、AZW3、AZW 或 FB2 書籍即可開始閱讀</string>
 
     <!-- 書架操作與批次管理 (Batch Actions & Selection) -->
     <string name="bookshelf_action_sort">排序與分組</string>

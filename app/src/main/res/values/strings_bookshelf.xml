@@ -8,7 +8,7 @@
     </plurals>
     <string name="book_series_volume_format">Vol. %1$s</string>
     <string name="bookshelf_empty_title">No books yet</string>
-    <string name="bookshelf_empty_desc">Import local TXT, EPUB, MOBI, AZW3, or FB2 books to get started</string>
+    <string name="bookshelf_empty_desc">Import local TXT, EPUB, MOBI, AZW3, AZW, or FB2 books to get started</string>
 
     <!-- Batch Actions & Selection -->
     <string name="bookshelf_action_sort">Sort &amp; group</string>

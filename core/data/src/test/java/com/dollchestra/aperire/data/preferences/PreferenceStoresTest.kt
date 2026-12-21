@@ -213,6 +213,30 @@ class PreferenceStoresTest {
     }
 
     @Test
+    fun bookManagementSettingsStore_migratesNewExtensionsWithoutReEnablingDisabled() {
+        val (merged, seen) = BookManagementSettingsStore.mergeNewExtensionsIntoSupported(
+            currentSupported = setOf("epub"),
+            seenExtensions = emptySet(),
+        )
+        assertEquals(setOf("epub", "fb2", "azw"), merged)
+        assertEquals(setOf("fb2", "azw"), seen)
+
+        val (unchanged, unchangedSeen) = BookManagementSettingsStore.mergeNewExtensionsIntoSupported(
+            currentSupported = setOf("epub"),
+            seenExtensions = setOf("fb2", "azw"),
+        )
+        assertEquals(setOf("epub"), unchanged)
+        assertEquals(setOf("fb2", "azw"), unchangedSeen)
+
+        val (partial, partialSeen) = BookManagementSettingsStore.mergeNewExtensionsIntoSupported(
+            currentSupported = setOf("epub", "fb2"),
+            seenExtensions = setOf("fb2"),
+        )
+        assertEquals(setOf("epub", "fb2", "azw"), partial)
+        assertEquals(setOf("fb2", "azw"), partialSeen)
+    }
+
+    @Test
     fun syncSettingsStore_fullUpdate() = runBlocking {
         val store = SyncSettingsStore(context)
         val initial = store.settingsFlow.first()

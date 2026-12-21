@@ -36,4 +36,17 @@ class BookFormatTest {
         assertTrue("fb2" in BookFormat.DEFAULT_EXTENSIONS)
         assertEquals(BookFormat.FB2, BookFormat.fromExtension("FB2"))
     }
+
+    @Test
+    fun azw_isMobiFamilyArchiveAndIncludedInDefaults() {
+        assertTrue(BookFormat.AZW.isArchiveBased)
+        assertTrue(BookFormat.AZW.isMobiFamily)
+        assertTrue(BookFormat.isArchiveFormat("azw"))
+        assertTrue(BookFormat.isMobiFormat("azw"))
+        assertTrue(BookFormat.isMobiFormat("AZW"))
+        assertTrue("azw" in BookFormat.DEFAULT_EXTENSIONS)
+        assertEquals(BookFormat.AZW, BookFormat.fromExtension("AZW"))
+        assertEquals("azw", BookFormat.resolveExtension("book.azw"))
+        assertEquals("book", BookFormat.stripBookExtension("book.azw"))
+    }
 }

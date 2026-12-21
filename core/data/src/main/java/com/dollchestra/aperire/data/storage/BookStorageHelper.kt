@@ -474,6 +474,7 @@ object BookStorageHelper {
         "txt" -> "text/plain"
         "mobi" -> "application/x-mobipocket-ebook"
         "azw3" -> "application/vnd.amazon.ebook"
+        "azw" -> "application/vnd.amazon.ebook"
         "fb2" -> "application/x-fictionbook+xml"
         else -> "application/octet-stream"
     }

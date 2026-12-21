@@ -7,7 +7,7 @@
     </plurals>
     <string name="book_series_volume_format">第%1$s巻</string>
     <string name="bookshelf_empty_title">本がありません</string>
-    <string name="bookshelf_empty_desc">ローカルの TXT、EPUB、MOBI、AZW3、FB2 ファイルをインポートして始めましょう</string>
+    <string name="bookshelf_empty_desc">ローカルの TXT、EPUB、MOBI、AZW3、AZW、FB2 ファイルをインポートして始めましょう</string>
 
     <!-- 一括操作と選択 (Batch Actions & Selection) -->
     <string name="bookshelf_action_sort">並び替えとグループ化</string>

@@ -20,13 +20,14 @@ enum class BookFormat(
     EPUB("epub", "EPUB"),
     MOBI("mobi", "MOBI"),
     AZW3("azw3", "AZW3"),
+    AZW("azw", "AZW"),
     FB2("fb2", "FB2");
 
     val isArchiveBased: Boolean
         get() = this != TXT
 
     val isMobiFamily: Boolean
-        get() = this == MOBI || this == AZW3
+        get() = this == MOBI || this == AZW3 || this == AZW
 
     companion object {
         val DEFAULT_EXTENSIONS: Set<String> = entries.map { it.extension }.toSet()

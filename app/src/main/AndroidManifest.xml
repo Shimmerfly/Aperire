@@ -79,6 +79,8 @@
                 <data android:pathSuffix=".MOBI" />
                 <data android:pathSuffix=".azw3" />
                 <data android:pathSuffix=".AZW3" />
+                <data android:pathSuffix=".azw" />
+                <data android:pathSuffix=".AZW" />
                 <data android:pathSuffix=".fb2" />
                 <data android:pathSuffix=".FB2" />
                 <data android:pathSuffix=".fb2.zip" />

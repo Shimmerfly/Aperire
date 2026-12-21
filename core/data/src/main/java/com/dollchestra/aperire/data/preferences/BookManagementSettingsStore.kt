@@ -33,7 +33,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val DATA_STORE_NAME = "book_management_settings"
-private const val FB2_EXTENSION = "fb2"
+private val MIGRATED_EXTENSIONS = listOf(BookFormat.FB2.extension, BookFormat.AZW.extension)
 private val Context.bookManagementDataStore by preferencesDataStore(name = DATA_STORE_NAME)
 
 class BookManagementSettingsStore(context: Context) {
@@ -255,13 +255,15 @@ class BookManagementSettingsStore(context: Context) {
             currentSupported: Set<String>?,
             seenExtensions: Set<String>
         ): Pair<Set<String>?, Set<String>> {
-            if (FB2_EXTENSION in seenExtensions) return currentSupported to seenExtensions
-            val merged = if (currentSupported.isNullOrEmpty() || FB2_EXTENSION in currentSupported) {
+            val unseen = MIGRATED_EXTENSIONS.filterNot { it in seenExtensions }
+            if (unseen.isEmpty()) return currentSupported to seenExtensions
+            val additions = unseen.filterNot { currentSupported.orEmpty().contains(it) }
+            val merged = if (currentSupported.isNullOrEmpty() || additions.isEmpty()) {
                 currentSupported
             } else {
-                currentSupported + FB2_EXTENSION
+                currentSupported + additions
             }
-            return merged to (seenExtensions + FB2_EXTENSION)
+            return merged to (seenExtensions + unseen)
         }
     }
 }
