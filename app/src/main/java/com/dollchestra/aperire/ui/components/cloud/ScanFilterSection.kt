@@ -25,13 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.BookFormat
@@ -39,6 +37,7 @@ import com.dollchestra.aperire.domain.book.decodePercentUtf8
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -52,9 +51,9 @@ private val CLOUD_SERVICE_DISPLAY_ORDER = listOf(
     CloudServiceType.OneDrive,
 )
 
-private val FORMAT_GRID_GAP = 8.dp
-private val FORMAT_GRID_MEDIUM_BREAKPOINT = 600.dp
-private val FORMAT_GRID_EXPANDED_BREAKPOINT = 840.dp
+private const val FORMAT_GRID_COLUMNS = 3
+private val FORMAT_CHIP_HORIZONTAL_GAP = 8.dp
+private val FORMAT_CHIP_VERTICAL_GAP = 0.dp
 
 @StringRes
 fun CloudServiceType.displayLabelRes(): Int = when (this) {
@@ -400,62 +399,41 @@ fun BookFormatFilterGrid(
     supportedExtensions: Set<String>,
     onToggleExtension: (String) -> Unit,
     modifier: Modifier = Modifier,
+    columns: Int = FORMAT_GRID_COLUMNS,
+    tone: AperireChipTone = AperireChipTone.Primary,
 ) {
-    Layout(
-        content = {
-            BookFormat.entries.forEach { format ->
-                val isSelected = format.extension in supportedExtensions
-                val isLastSelected = isSelected && supportedExtensions.size <= 1
-                AperireFilterChip(
-                    label = format.displayName,
-                    selected = isSelected,
-                    onClick = {
-                        if (!isLastSelected) {
-                            onToggleExtension(format.extension)
-                        }
-                    },
-                    labelTextAlign = TextAlign.Center,
-                )
-            }
-        },
-        modifier = modifier.fillMaxWidth(),
-    ) { measurables, constraints ->
-        val gapPx = FORMAT_GRID_GAP.roundToPx()
-        val maxWidth = constraints.maxWidth
-        val columns = when {
-            maxWidth < FORMAT_GRID_MEDIUM_BREAKPOINT.roundToPx() -> 2
-            maxWidth < FORMAT_GRID_EXPANDED_BREAKPOINT.roundToPx() -> 3
-            else -> 4
-        }
-        val cellWidth = ((maxWidth - gapPx * (columns - 1)) / columns).coerceAtLeast(0)
-        val childConstraints = Constraints(
-            minWidth = cellWidth,
-            maxWidth = cellWidth,
-            minHeight = 0,
-            maxHeight = constraints.maxHeight,
-        )
-        val placeables = measurables.map { it.measure(childConstraints) }
-        val rowCount = (placeables.size + columns - 1) / columns
-        val rowHeights = IntArray(rowCount)
-        placeables.forEachIndexed { index, placeable ->
-            val row = index / columns
-            if (placeable.height > rowHeights[row]) {
-                rowHeights[row] = placeable.height
-            }
-        }
-        val totalHeight = rowHeights.sum() + gapPx * (rowCount - 1).coerceAtLeast(0)
+    val safeColumns = columns.coerceAtLeast(1)
+    val rows = remember(safeColumns) { BookFormat.entries.chunked(safeColumns) }
 
-        layout(maxWidth, totalHeight) {
-            var y = 0
-            for (row in 0 until rowCount) {
-                var x = 0
-                val rowStart = row * columns
-                val rowEnd = minOf(rowStart + columns, placeables.size)
-                for (index in rowStart until rowEnd) {
-                    placeables[index].placeRelative(x, y)
-                    x += cellWidth + gapPx
+    Column(
+        verticalArrangement = Arrangement.spacedBy(FORMAT_CHIP_VERTICAL_GAP),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        rows.forEach { rowFormats ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(FORMAT_CHIP_HORIZONTAL_GAP),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                rowFormats.forEach { format ->
+                    val isSelected = format.extension in supportedExtensions
+                    val isLastSelected = isSelected && supportedExtensions.size <= 1
+                    AperireFilterChip(
+                        label = format.displayName,
+                        selected = isSelected,
+                        onClick = {
+                            if (!isLastSelected) {
+                                onToggleExtension(format.extension)
+                            }
+                        },
+                        showSelectedCheck = false,
+                        tone = tone,
+                        labelTextAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                y += rowHeights[row] + gapPx
+                repeat(safeColumns - rowFormats.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }

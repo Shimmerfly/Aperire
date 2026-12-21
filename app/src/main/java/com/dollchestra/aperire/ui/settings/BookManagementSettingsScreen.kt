@@ -4,12 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -244,20 +242,10 @@ fun BookManagementSettingsContent(
                     titleRes = R.string.book_management_section_filters,
                 ) {
                     block(key = "filters_format_grid") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = stringResource(R.string.book_management_extensions_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                            )
-
-                            BookFormatFilterGrid(
-                                supportedExtensions = settings.supportedExtensions,
-                                onToggleExtension = { onAction(BookManagementAction.ToggleExtension(it)) },
-                            )
-                        }
+                        BookFormatFilterGrid(
+                            supportedExtensions = settings.supportedExtensions,
+                            onToggleExtension = { onAction(BookManagementAction.ToggleExtension(it)) },
+                        )
                     }
 
                     segmentedGroup {

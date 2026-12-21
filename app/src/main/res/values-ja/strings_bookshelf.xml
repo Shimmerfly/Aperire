@@ -389,7 +389,6 @@
     <string name="book_management_excluded_dirs_empty">除外フォルダはありません</string>
     <string name="book_management_add_excluded_dir">除外フォルダを追加</string>
     <string name="book_management_section_filters">ファイルフィルター</string>
-    <string name="book_management_extensions_title">ファイル形式</string>
     <string name="book_management_min_size_title">最小ファイルサイズ</string>
     <string name="book_management_min_size_desc">このサイズ未満のファイルを除外します</string>
     <string name="book_management_size_unlimited">制限なし</string>
@@ -413,8 +412,9 @@
     <string name="book_import_badge_selected">%1$d / %2$d 冊</string>
     <string name="book_import_badge_all">全選択 (%1$d)</string>
     <string name="book_import_badge_imported">インポート済み (%1$d)</string>
+    <string name="book_import_section_display">表示</string>
     <string name="book_import_section_sort">並び替え</string>
-    <string name="book_import_section_filter">フィルター</string>
+    <string name="book_import_section_scan_and_filter">スキャンとフィルター</string>
     <string name="book_import_directories_title">フォルダ</string>
     <string name="book_import_directories_summary_local">ローカル %1$d 件</string>
     <string name="book_import_directories_summary_cloud">クラウド %1$d 件</string>

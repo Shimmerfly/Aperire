@@ -413,7 +413,6 @@
     <string name="book_management_excluded_dirs_empty">No excluded folders</string>
     <string name="book_management_add_excluded_dir">Add excluded folder</string>
     <string name="book_management_section_filters">File filters</string>
-    <string name="book_management_extensions_title">File formats</string>
     <string name="book_management_min_size_title">Minimum file size</string>
     <string name="book_management_min_size_desc">Ignore files smaller than this size</string>
     <string name="book_management_size_unlimited">No limit</string>
@@ -438,8 +437,9 @@
     <string name="book_import_badge_selected">%1$d / %2$d</string>
     <string name="book_import_badge_all">All (%1$d)</string>
     <string name="book_import_badge_imported">Imported (%1$d)</string>
+    <string name="book_import_section_display">Display</string>
     <string name="book_import_section_sort">Sort</string>
-    <string name="book_import_section_filter">Filter</string>
+    <string name="book_import_section_scan_and_filter">Scan &amp; filter</string>
     <string name="book_import_directories_title">Folders</string>
     <string name="book_import_directories_summary_local">%1$d local</string>
     <string name="book_import_directories_summary_cloud">%1$d cloud</string>

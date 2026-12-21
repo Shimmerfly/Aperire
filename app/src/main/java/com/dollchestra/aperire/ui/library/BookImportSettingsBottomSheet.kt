@@ -112,18 +112,18 @@ fun BookImportSettingsBottomSheet(
     val canReturnToOverview = initialPage == BookImportSettingsPage.Overview &&
         currentPage == BookImportSettingsPage.Directories
 
-    val backEventState = rememberNavigationEventState(NavigationEventInfo.None)
-    ScopedNavigationBackHandler(
-        state = backEventState,
-        isBackEnabled = canReturnToOverview,
-        onBackComplete = { currentPage = BookImportSettingsPage.Overview },
-    )
-
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        dismissOnBackPress = !canReturnToOverview,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         maxHeightFraction = SHEET_MAX_HEIGHT_FRACTION,
     ) {
+        val backEventState = rememberNavigationEventState(NavigationEventInfo.None)
+        ScopedNavigationBackHandler(
+            state = backEventState,
+            isBackEnabled = canReturnToOverview,
+            onBackComplete = { currentPage = BookImportSettingsPage.Overview },
+        )
         AnimatedContent(
             targetState = currentPage,
             transitionSpec = {
@@ -228,7 +228,7 @@ private fun ImportSettingsOverviewPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.book_import_section_sort))
+                SectionHeader(title = stringResource(R.string.book_import_section_display))
 
                 SegmentedGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
@@ -242,7 +242,22 @@ private fun ImportSettingsOverviewPage(
                             onCheckedChange = onImportGroupByDirectoryChange,
                         )
                     }
+                    item(key = "hide_imported") {
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.book_import_hide_imported_title),
+                            subtitle = stringResource(R.string.book_import_hide_imported_desc),
+                            checked = settings.hideImportedBooks,
+                            onCheckedChange = onHideImportedBooksChange,
+                        )
+                    }
                 }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
+            ) {
+                SectionHeader(title = stringResource(R.string.book_import_section_sort))
 
                 SortOptionsSection(
                     isAscending = isAscending,
@@ -260,23 +275,18 @@ private fun ImportSettingsOverviewPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.book_import_section_filter))
-
-                BookFormatFilterGrid(
-                    supportedExtensions = settings.supportedExtensions,
-                    onToggleExtension = onToggleExtension,
-                )
+                SectionHeader(title = stringResource(R.string.book_import_section_scan_and_filter))
 
                 SegmentedGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    item(key = "hide_imported") {
-                        SegmentedSwitchItem(
-                            title = stringResource(R.string.book_import_hide_imported_title),
-                            subtitle = stringResource(R.string.book_import_hide_imported_desc),
-                            checked = settings.hideImportedBooks,
-                            onCheckedChange = onHideImportedBooksChange,
+                    item(key = "directories") {
+                        SegmentedNavigationItem(
+                            title = stringResource(R.string.book_import_directories_title),
+                            subtitle = directoriesSummary,
+                            icon = AperireIcons.Folder,
+                            onClick = onOpenDirectories,
                         )
                     }
                     item(key = "min_file_size") {
@@ -291,22 +301,12 @@ private fun ImportSettingsOverviewPage(
                         )
                     }
                 }
-            }
 
-            SegmentedGroup(
-                containerColor = MaterialTheme.colorScheme.surfaceBright,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = SectionItemSpacing),
-            ) {
-                item(key = "directories") {
-                    SegmentedNavigationItem(
-                        title = stringResource(R.string.book_import_directories_title),
-                        subtitle = directoriesSummary,
-                        icon = AperireIcons.Folder,
-                        onClick = onOpenDirectories,
-                    )
-                }
+                BookFormatFilterGrid(
+                    supportedExtensions = settings.supportedExtensions,
+                    onToggleExtension = onToggleExtension,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }

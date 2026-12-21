@@ -389,7 +389,6 @@
     <string name="book_management_excluded_dirs_empty">暂无排除目录</string>
     <string name="book_management_add_excluded_dir">添加排除目录</string>
     <string name="book_management_section_filters">文件过滤</string>
-    <string name="book_management_extensions_title">文件格式</string>
     <string name="book_management_min_size_title">最小文件大小</string>
     <string name="book_management_min_size_desc">忽略小于此大小的文件</string>
     <string name="book_management_size_unlimited">不限制</string>
@@ -413,8 +412,9 @@
     <string name="book_import_badge_selected">%1$d / %2$d 本</string>
     <string name="book_import_badge_all">全选 (%1$d)</string>
     <string name="book_import_badge_imported">已导入 (%1$d)</string>
+    <string name="book_import_section_display">显示</string>
     <string name="book_import_section_sort">排序</string>
-    <string name="book_import_section_filter">筛选</string>
+    <string name="book_import_section_scan_and_filter">扫描与过滤</string>
     <string name="book_import_directories_title">目录</string>
     <string name="book_import_directories_summary_local">%1$d 个本地</string>
     <string name="book_import_directories_summary_cloud">%1$d 个云端</string>
