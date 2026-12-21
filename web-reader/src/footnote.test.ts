@@ -186,10 +186,19 @@ class FakeElement extends FakeNode {
             if (s === '[data-mr-footnote]') return this.hasAttribute('data-mr-footnote');
             if (s === '[data-footnote]') return this.hasAttribute('data-footnote');
             if (s === '[data-note]') return this.hasAttribute('data-note');
+            if (s === '[zy-footnote]') return this.hasAttribute('zy-footnote');
+            if (s === '[data-wr-footernote]') return this.hasAttribute('data-wr-footernote');
             if (s === 'img.qqreader-footnote') return this.tagName === 'IMG' && this.classList.contains('qqreader-footnote');
             if (s === 'img.wr-footnote') return this.tagName === 'IMG' && this.classList.contains('wr-footnote');
+            if (s === 'img.zhangyue-footnote') return this.tagName === 'IMG' && this.classList.contains('zhangyue-footnote');
+            if (s === 'img.epub-footnote') return this.tagName === 'IMG' && this.classList.contains('epub-footnote');
+            if (s === 'a.duokan-footnote:not([href])') return this.tagName === 'A' && this.classList.contains('duokan-footnote') && !this.hasAttribute('href');
             if (s === '[class*="qqreader-footnote"]') return this.className.includes('qqreader-footnote');
             if (s === '[class*="wr-footnote"]') return this.className.includes('wr-footnote');
+            if (s === '[class*="zhangyue-footnote"]') return this.className.includes('zhangyue-footnote');
+            if (s === '[class*="epub-footnote"]') return this.className.includes('epub-footnote');
+            if (s === '[class*="reader_footer_note"]') return this.className.includes('reader_footer_note');
+            if (s === '[class*="js_readerFooterNote"]') return this.className.includes('js_readerFooterNote');
             if (s === 'img') return this.tagName === 'IMG';
             if (s === 'sup') return this.tagName === 'SUP';
             if (s === 'sub') return this.tagName === 'SUB';
@@ -324,8 +333,7 @@ describe('WebReader Footnote Engine', () => {
         expect(resolved?.text).toBe('[2] 这是 EPUB2 常见的空锚点注释。');
     });
 
-    it('extracts WeRead private qqreader-footnote alt text and guards empty inline triggers', () => {
-        const wxImg = el('img', {
+    it('extracts WeRead private qqreader-footnote alt text and guards empty inline triggers', () => {        const wxImg = el('img', {
             class: 'qqreader-footnote',
             src: '../Images/note.png',
             alt: '制：地名，又名虎牢关，\n在今河南荥阳。'
@@ -348,6 +356,69 @@ describe('WebReader Footnote Engine', () => {
         const resolvedSpan = resolveFootnoteAtElement(wrSpan, null);
         expect(resolvedSpan?.text).toBe('自定义弹注文本');
         expect(resolvedSpan?.label).toBe('注');
+    });
+
+    it('extracts Zhangyue zy-footnote, WeRead data-wr-footernote and href-less Duokan inline notes', () => {
+        const zyImg = el('img', {
+            class: 'zhangyue-footnote',
+            src: '../Images/note.png',
+            'zy-footnote': '掌阅注释正文'
+        });
+        const epubImg = el('img', {
+            class: 'epub-footnote',
+            src: '../Images/note.png',
+            'zy-footnote': '掌阅内联注释'
+        });
+        const wrSpan = el('span', {
+            class: 'reader_footer_note js_readerFooterNote',
+            'data-wr-footernote': '阅微注释正文'
+        });
+        const dkNoHref = el('a', { class: 'duokan-footnote' }, [
+            el('img', { alt: '无链接多看注' })
+        ]);
+
+        expect(isFootnoteTriggerElement(zyImg)).toBe(true);
+        expect(isFootnoteTriggerElement(epubImg)).toBe(true);
+        expect(isFootnoteTriggerElement(wrSpan)).toBe(true);
+        expect(isFootnoteTriggerElement(dkNoHref)).toBe(true);
+
+        expect(resolveFootnoteAtElement(zyImg, null)?.text).toBe('掌阅注释正文');
+        expect(resolveFootnoteAtElement(epubImg, null)?.text).toBe('掌阅内联注释');
+        expect(resolveFootnoteAtElement(wrSpan, null)?.text).toBe('阅微注释正文');
+        expect(resolveFootnoteAtElement(dkNoHref, null)?.text).toBe('无链接多看注');
+
+        const section = el('section', { class: 'mr-chapter' }, [el('p', {}, [zyImg, epubImg, wrSpan, dkNoHref])]);
+        decorateFootnotesInSection(section as unknown as HTMLElement);
+        expect(zyImg.parentElement?.classList.contains('mr-footnote-wrap')).toBe(true);
+        expect(zyImg.parentElement?.getAttribute('data-mr-footnote')).toBe('icon');
+        expect(wrSpan.getAttribute('data-mr-footnote')).toBe('icon');
+        expect(wrSpan.classList.contains('mr-footnote-fallback')).toBe(true);
+        expect(dkNoHref.getAttribute('data-mr-footnote')).toBe('icon');
+    });
+
+    it('treats EPUB 3 biblioref/glossref notes as explicit popup triggers', () => {
+        const biblioRef = el('a', { 'epub:type': 'biblioref', href: '#bib1' }, ['[1]']);
+        const glossRef = el('a', { role: 'doc-glossref', href: '#gloss1' }, ['术语']);
+        const section = el('section', { class: 'mr-chapter' }, [
+            el('p', {}, ['正文', biblioRef, glossRef]),
+            el('aside', { 'epub:type': 'biblioentry', id: 'bib1' }, ['书目注释']),
+            el('aside', { role: 'doc-glossdef', id: 'gloss1' }, ['术语释义'])
+        ]);
+
+        expect(resolveFootnoteAtElement(biblioRef, section as unknown as HTMLElement)?.text).toBe('书目注释');
+        expect(resolveFootnoteAtElement(glossRef, section as unknown as HTMLElement)?.text).toBe('术语释义');
+    });
+
+    it('does not misclassify sequential numeric TOC links in the same container as popup footnotes', () => {
+        const links = ['1', '2', '3'].map((n) => el('a', { href: `#p${n}` }, [n]));
+        const section = el('section', { class: 'mr-chapter' }, [
+            el('p', {}, links),
+            ...['1', '2', '3'].map((n) => el('h2', { id: `p${n}` }, [`第${n}节`]))
+        ]);
+
+        for (const link of links) {
+            expect(resolveFootnoteAtElement(link, section as unknown as HTMLElement)).toBeNull();
+        }
     });
 
     it('ignores regular intra-chapter heading links so normal navigation still works', () => {

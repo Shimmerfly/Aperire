@@ -663,9 +663,13 @@ private val DECORATIVE_TOKEN_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 private val FOOTNOTE_ICON_CLASS_REGEX = Regex(
-    """(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|footnote-icon|footnote-img|noteref)(?:$|[\s_-])""",
+    """(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|zhangyue-footnote|""" +
+        """epub-footnote|reader_footer_note|js_readerFooterNote|footnote-icon|footnote-img|""" +
+        """noteref|biblioref|glossref)(?:$|[\s_-])""",
     RegexOption.IGNORE_CASE
 )
+private val FOOTNOTE_REF_TYPE_TOKENS = listOf("noteref", "biblioref", "glossref")
+private val FOOTNOTE_REF_ROLES = listOf("doc-noteref", "doc-biblioref", "doc-glossref")
 
 private fun normalizeUrlForSchemeCheck(rawUrl: String): String =
     rawUrl.filterNot { it.isWhitespace() || it.code < 0x20 }.trim()
@@ -1224,13 +1228,17 @@ private fun appendAspectRatioStyle(node: Element, width: Int, height: Int) {
 }
 
 private fun isFootnoteIconElement(node: Element): Boolean {
+    if (node.hasAttr("zy-footnote")) return true
     if (FOOTNOTE_ICON_CLASS_REGEX.containsMatchIn(node.className())) return true
     val parent = node.parent() ?: return false
     if (FOOTNOTE_ICON_CLASS_REGEX.containsMatchIn(parent.className())) return true
     if (parent.normalName() == "a") {
         val epubType = parent.attr("epub:type")
         val role = parent.attr("role")
-        if (epubType.contains("noteref", ignoreCase = true) || role.equals("doc-noteref", ignoreCase = true)) {
+        if (
+            FOOTNOTE_REF_TYPE_TOKENS.any { epubType.contains(it, ignoreCase = true) } ||
+            FOOTNOTE_REF_ROLES.any { role.equals(it, ignoreCase = true) }
+        ) {
             return true
         }
     }

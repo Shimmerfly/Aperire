@@ -950,8 +950,14 @@ class EpubChapterPipelineTest {
                     <p>
                         多看注释<a class="duokan-footnote" href="#note_1" id="noteref_1"><img id="dk" class="duokan-footnote" src="../Images/note.png"/></a>
                         微信注释<img id="wx" class="qqreader-footnote" alt="制：地名。" src="../Images/note.png"/>
+                        掌阅注释<img id="zy" class="zhangyue-footnote" zy-footnote="掌阅注释正文" src="../Images/note.png"/>
+                        掌阅内联注释<img id="zyspan" class="epub-footnote" alt="内联注释正文" src="../Images/note.png"/>
+                        阅微注释<span class="reader_footer_note js_readerFooterNote" data-wr-footernote="阅微注释正文"></span>
                         EPUB3注释<a epub:type="noteref" href="#note_2"><img id="e3" src="../Images/note.png"/></a>
+                        术语注释<a epub:type="glossref" href="#gl1"><img id="gl" src="../Images/note.png"/></a>
                     </p>
+                    <aside id="note_2" epub:type="footnote">脚注正文</aside>
+                    <aside id="gl1" epub:type="glossdef">术语正文</aside>
                 </body>
                 </html>
                 """.trimIndent().toByteArray(Charsets.UTF_8)
@@ -964,13 +970,15 @@ class EpubChapterPipelineTest {
             val html = pipeline.processChapterHtml(archive, 101L, "OEBPS/Text/ch1.xhtml", listOf(chapter))
             val doc = org.jsoup.Jsoup.parse(html)
 
-            for (id in listOf("dk", "wx", "e3")) {
+            for (id in listOf("dk", "wx", "zy", "zyspan", "e3", "gl")) {
                 val img = doc.getElementById(id)!!
                 assertTrue("$id 应获得 mr-inline-img 类", img.hasClass("mr-inline-img"))
                 assertTrue("$id 应获得 mr-footnote-icon 类", img.hasClass("mr-footnote-icon"))
                 assertFalse("$id 不应被标为块级插图", img.hasClass("mr-block-img"))
             }
             assertEquals("微信读书弹注 alt 文本应原样保留", "制：地名。", doc.getElementById("wx")!!.attr("alt"))
+            assertEquals("掌阅弹注属性应原样保留", "掌阅注释正文", doc.getElementById("zy")!!.attr("zy-footnote"))
+            assertEquals("阅微弹注 span 应保留", "阅微注释正文", doc.selectFirst(".js_readerFooterNote")!!.attr("data-wr-footernote"))
 
             val illustrations = pipeline.harvestChapterIllustrations(archive, 101L, chapter)
             assertTrue("200x200 弹注图标不应进入插图画廊", illustrations.isEmpty())

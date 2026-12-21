@@ -483,7 +483,7 @@
         text-decoration: none;
     }
 
-    a:not(:has(img, svg)):not([role="doc-noteref"]):not([epub\:type~="noteref"]):not(.duokan-footnote):not(.noteref):not(.footnote) {
+    a:not(:has(img, svg)):not([role="doc-noteref"]):not([role="doc-biblioref"]):not([role="doc-glossref"]):not([epub\:type~="noteref"]):not([epub\:type~="biblioref"]):not([epub\:type~="glossref"]):not(.duokan-footnote):not(.noteref):not(.footnote):not(.zhangyue-footnote):not(.epub-footnote) {
         text-decoration: underline dotted;
         text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
         text-underline-offset: 0.22em;
@@ -495,7 +495,7 @@
         background-color: color-mix(in srgb, currentColor 10%, transparent);
     }
 
-    :is(sup > a, a[role="doc-noteref"], a[epub\:type~="noteref"], a.duokan-footnote, a.noteref, a.footnote):not(:has(img, svg)) {
+    :is(sup > a, a[role="doc-noteref"], a[role="doc-biblioref"], a[role="doc-glossref"], a[epub\:type~="noteref"], a[epub\:type~="biblioref"], a[epub\:type~="glossref"], a.duokan-footnote, a.noteref, a.footnote, a.zhangyue-footnote, a.epub-footnote):not(:has(img, svg)) {
         text-decoration: none;
         padding: 0 0.28em;
         margin: 0 0.08em;
@@ -506,7 +506,9 @@
     img.mr-footnote-icon,
     img.duokan-footnote,
     img.qqreader-footnote,
-    img.wr-footnote {
+    img.wr-footnote,
+    img.zhangyue-footnote,
+    img.epub-footnote {
         display: inline-block;
         width: auto;
         height: 1.05em;
@@ -516,6 +518,35 @@
         margin-block: 0;
         border-radius: 2px;
         cursor: pointer;
+    }
+
+    [class*="reader_footer_note"],
+    [class*="js_readerFooterNote"] {
+        display: inline-block;
+        width: 1.05em;
+        height: 1.05em;
+        max-block-size: 1.25em;
+        vertical-align: -0.15em;
+        margin-inline: 0.14em;
+        margin-block: 0;
+        cursor: pointer;
+    }
+
+    /* Inline note bodies sit in the chapter flow only for popup extraction */
+    aside[epub\:type~="footnote"],
+    aside[epub\:type~="endnote"],
+    aside[epub\:type~="rearnote"],
+    aside[epub\:type~="note"],
+    aside[role~="doc-footnote"],
+    aside[role~="doc-endnote"],
+    aside[role~="doc-biblioentry"],
+    aside[role~="doc-glossdef"],
+    aside[epub\:type~="biblioentry"],
+    aside[epub\:type~="glossdef"],
+    .duokan-footnote-content,
+    .duokan-footnote-item,
+    .epubtype-footnote {
+        display: none !important;
     }
 
     /* Media & Illustrations */
@@ -536,7 +567,7 @@
     }
 
     /* Broken image graceful fallback (rendered by Chromium only when src fails) */
-    img:not(.mr-inline-img):not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote)::before {
+    img:not(.mr-inline-img):not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote):not(.zhangyue-footnote):not(.epub-footnote)::before {
         content: "";
         display: block;
         position: absolute;
@@ -545,7 +576,7 @@
         border-radius: 4px;
     }
 
-    img:not(.mr-inline-img):not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote)::after {
+    img:not(.mr-inline-img):not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote):not(.zhangyue-footnote):not(.epub-footnote)::after {
         content: "🖼 " attr(alt);
         display: flex;
         align-items: center;
@@ -572,8 +603,8 @@
     }
 
     figure img,
-    :is(p, div) > img:only-child:not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote),
-    a:only-child:not([data-mr-footnote="icon"]) > img:only-child:not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote),
+    :is(p, div) > img:only-child:not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote):not(.zhangyue-footnote):not(.epub-footnote),
+    a:only-child:not([data-mr-footnote="icon"]) > img:only-child:not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote):not(.zhangyue-footnote):not(.epub-footnote),
     img.viewport-img,
     img.mr-block-img {
         display: block;

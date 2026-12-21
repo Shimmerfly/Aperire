@@ -25,11 +25,14 @@ const FOOTNOTE_ACTIVE_CLASS = 'mr-footnote-active';
 const FOOTNOTE_WRAP_CLASS = 'mr-footnote-wrap';
 const FOOTNOTE_FALLBACK_CLASS = 'mr-footnote-fallback';
 
-const INLINE_FOOTNOTE_CLASS_RE = /(?:^|[\s_-])(?:qqreader-footnote|wr-footnote)(?:$|[\s_-])/i;
-const FOOTNOTE_ICON_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|footnote-icon|footnote-img|noteref)(?:$|[\s_-])/i;
-const NOTEREF_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote|noteref|footnote|footnote-ref|fn-ref|endnote|note-ref|qqreader-footnote|wr-footnote)(?:$|[\s_-])/i;
+const INLINE_FOOTNOTE_CLASS_RE = /(?:^|[\s_-])(?:qqreader-footnote|wr-footnote|zhangyue-footnote|epub-footnote|reader_footer_note|js_readerFooterNote)(?:$|[\s_-])/i;
+const FOOTNOTE_ICON_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|zhangyue-footnote|epub-footnote|reader_footer_note|js_readerFooterNote|footnote-icon|footnote-img|noteref)(?:$|[\s_-])/i;
+const NOTEREF_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote|noteref|footnote|footnote-ref|fn-ref|endnote|note-ref|qqreader-footnote|wr-footnote|zhangyue-footnote|epub-footnote|reader_footer_note|js_readerFooterNote|biblio-ref|glossref)(?:$|[\s_-])/i;
+const NUMERIC_LINK_TEXT_RE = /^[\s　]*[（(［\[【〔〈〖]?[\s　]*[0-9０-９]+(?:[〜～~-][0-9０-９]+)?[\s　]*[）)］\]】〕〉〗]?[\s　]*$/;
+const NAV_LIST_SIBLING_THRESHOLD = 2;
+const NAV_LIST_ANCESTOR_DEPTH = 3;
 const BACKLINK_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote-link|backlink|footnote-back|footnote-backref|reversefootnote|note-back)(?:$|[\s_-])/i;
-const NOTE_TARGET_HINT_RE = /(?:^|[\s_-])(?:duokan-footnote-item|duokan-footnote-content|footnote|endnote|rearnote|note|fn|zhushi|zhu)(?:$|[\s_\d-])/i;
+const NOTE_TARGET_HINT_RE = /(?:^|[\s_-])(?:duokan-footnote-item|duokan-footnote-content|footnote|endnote|rearnote|note|fn|zhushi|zhu|biblioentry|glossdef)(?:$|[\s_\d-])/i;
 const SHORT_NOTEREF_TEXT_RE = /^(?:[\[\(（【〔*†‡§¶#注註]*\d{1,4}[\]\)）】〕*†‡§¶]*|[*†‡§¶]+|[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]|[⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇]|[\[\(（【〔]?[注註][\]\)）】〕]?)$/;
 const BACKLINK_TEXT_RE = /^(?:[↩↵↑⇧^←↖⤴]+|\[?(?:返回|回正文|回到正文|back|return|top)\]?|\[\d+\]|\(\d+\)|\d+)$/i;
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
@@ -89,6 +92,8 @@ function cleanFootnoteText(raw: string): string {
 
 function readInlineFootnoteAttr(el: Element): string | null {
     const candidates = [
+        safeGetAttribute(el, 'zy-footnote'),
+        safeGetAttribute(el, 'data-wr-footernote'),
         safeGetAttribute(el, 'alt'),
         safeGetAttribute(el, 'data-footnote'),
         safeGetAttribute(el, 'data-note'),
@@ -109,8 +114,20 @@ function isInlineFootnoteElement(el: Element | null): boolean {
     if (el.classList?.contains(FOOTNOTE_WRAP_CLASS)) return true;
     const cls = getClassString(el);
     if (INLINE_FOOTNOTE_CLASS_RE.test(cls)) return true;
-    if (safeHasAttribute(el, 'data-footnote') || safeHasAttribute(el, 'data-note')) {
-        const tag = el.tagName?.toUpperCase() || '';
+    const tag = el.tagName?.toUpperCase() || '';
+    if (
+        tag === 'A' &&
+        /(?:^|[\s_-])duokan-footnote(?:$|[\s_-])/i.test(cls) &&
+        !safeGetAttribute(el, 'href')?.trim()
+    ) {
+        return true;
+    }
+    if (
+        safeHasAttribute(el, 'data-footnote') ||
+        safeHasAttribute(el, 'data-note') ||
+        safeHasAttribute(el, 'zy-footnote') ||
+        safeHasAttribute(el, 'data-wr-footernote')
+    ) {
         if (tag === 'IMG' || tag === 'SPAN' || tag === 'SUP' || tag === 'A') {
             return true;
         }
@@ -128,8 +145,10 @@ export function isFootnoteIconElement(el: Element | null): boolean {
     if (safeGetAttribute(parent, FOOTNOTE_KIND_ATTR) === 'icon') return true;
     if (FOOTNOTE_ICON_CLASS_RE.test(getClassString(parent))) return true;
     if (parent.tagName?.toUpperCase() === 'A') {
-        if (getEpubTypeTokens(parent).includes('noteref')) return true;
-        if (safeGetAttribute(parent, 'role')?.toLowerCase() === 'doc-noteref') return true;
+        const parentTypes = getEpubTypeTokens(parent);
+        if (parentTypes.some((t) => t === 'noteref' || t === 'biblioref' || t === 'glossref')) return true;
+        const parentRole = safeGetAttribute(parent, 'role')?.toLowerCase() || '';
+        if (parentRole === 'doc-noteref' || parentRole === 'doc-biblioref' || parentRole === 'doc-glossref') return true;
     }
     return false;
 }
@@ -213,9 +232,37 @@ function isBacklinkAnchor(anchor: Element, triggerId?: string): boolean {
     return text.length <= MAX_BACKLINK_TEXT_LENGTH && BACKLINK_TEXT_RE.test(text);
 }
 
+function isNumericNavListLink(anchor: Element): boolean {
+    if (!NUMERIC_LINK_TEXT_RE.test(cleanFootnoteText(anchor.textContent || ''))) return false;
+    let container = anchor.parentElement;
+    for (let depth = 0; depth < NAV_LIST_ANCESTOR_DEPTH && container; depth++) {
+        if (typeof container.querySelectorAll === 'function') {
+            const links = container.querySelectorAll('a');
+            let count = 0;
+            for (let i = 0; i < links.length; i++) {
+                if (links[i] === anchor) continue;
+                if (NUMERIC_LINK_TEXT_RE.test(cleanFootnoteText(links[i].textContent || ''))) {
+                    count++;
+                    if (count >= NAV_LIST_SIBLING_THRESHOLD) return true;
+                }
+            }
+        }
+        container = container.parentElement;
+    }
+    return false;
+}
+
 function hasExplicitNoterefSemantics(anchor: Element): boolean {
-    if (getEpubTypeTokens(anchor).includes('noteref')) return true;
-    if (safeGetAttribute(anchor, 'role')?.toLowerCase() === 'doc-noteref') return true;
+    const epubTypes = getEpubTypeTokens(anchor);
+    if (
+        epubTypes.some((t) =>
+            t === 'noteref' || t === 'biblioref' || t === 'glossref'
+        )
+    ) {
+        return true;
+    }
+    const role = safeGetAttribute(anchor, 'role')?.toLowerCase() || '';
+    if (role === 'doc-noteref' || role === 'doc-biblioref' || role === 'doc-glossref') return true;
     const cls = getClassString(anchor);
     if (NOTEREF_CLASS_RE.test(cls) && !BACKLINK_CLASS_RE.test(cls)) return true;
     const img = typeof anchor.querySelector === 'function' ? anchor.querySelector('img') : null;
@@ -269,11 +316,28 @@ function looksLikeFootnoteTarget(
     for (const el of elementsToCheck) {
         if (!el) continue;
         const epubTypes = getEpubTypeTokens(el);
-        if (epubTypes.some((t) => t === 'footnote' || t === 'endnote' || t === 'rearnote' || t === 'note')) {
+        if (
+            epubTypes.some(
+                (t) =>
+                    t === 'footnote' ||
+                    t === 'endnote' ||
+                    t === 'rearnote' ||
+                    t === 'note' ||
+                    t === 'biblioentry' ||
+                    t === 'glossdef'
+            )
+        ) {
             return true;
         }
         const role = safeGetAttribute(el, 'role')?.toLowerCase() || '';
-        if (role === 'doc-footnote' || role === 'doc-endnote' || role === 'doc-rearnote' || role === 'note') {
+        if (
+            role === 'doc-footnote' ||
+            role === 'doc-endnote' ||
+            role === 'doc-rearnote' ||
+            role === 'doc-biblioentry' ||
+            role === 'doc-glossdef' ||
+            role === 'note'
+        ) {
             return true;
         }
         if (NOTE_TARGET_HINT_RE.test(getClassString(el)) || NOTE_TARGET_HINT_RE.test(el.id || '')) {
@@ -349,7 +413,7 @@ function resolveAnchorFootnote(anchorEl: Element, section: HTMLElement): Resolve
     if (!rawHref.startsWith('#') || rawHref.length <= 1) return null;
 
     const explicit = hasExplicitNoterefSemantics(anchorEl);
-    if (!explicit && !hasHeuristicNoterefShape(anchorEl)) return null;
+    if (!explicit && (isNumericNavListLink(anchorEl) || !hasHeuristicNoterefShape(anchorEl))) return null;
 
     const targetId = rawHref.slice(1);
     const targetEl = findAnchorElement(section, targetId);
@@ -455,14 +519,21 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
     }
 
     const inlineCandidates = section.querySelectorAll(
-        'img.qqreader-footnote, img.wr-footnote, [class*="qqreader-footnote"], [class*="wr-footnote"], [data-footnote], [data-note]'
+        'img.qqreader-footnote, img.wr-footnote, img.zhangyue-footnote, img.epub-footnote, [zy-footnote], [data-wr-footernote], [class*="qqreader-footnote"], [class*="wr-footnote"], [class*="zhangyue-footnote"], [class*="epub-footnote"], [class*="reader_footer_note"], [class*="js_readerFooterNote"], [data-footnote], [data-note], a.duokan-footnote:not([href])'
     );
     for (let i = 0; i < inlineCandidates.length; i++) {
         const el = inlineCandidates[i];
         if (el.classList?.contains(FOOTNOTE_WRAP_CLASS) || safeHasAttribute(el, FOOTNOTE_KIND_ATTR)) continue;
         if (typeof el.closest === 'function' && el.closest(`[${FOOTNOTE_KIND_ATTR}]`)) continue;
 
-        const noteText = readInlineFootnoteAttr(el);
+        const noteText =
+            readInlineFootnoteAttr(el) ??
+            (typeof el.querySelector === 'function'
+                ? (() => {
+                      const nestedImg = el.querySelector('img');
+                      return nestedImg ? readInlineFootnoteAttr(nestedImg) : null;
+                  })()
+                : null);
         if (!noteText) continue;
 
         if (el.tagName?.toUpperCase() === 'IMG') {
@@ -483,7 +554,16 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
             bindIconFallbackGuard(wrap, el);
         } else {
             const text = cleanFootnoteText(el.textContent || '');
-            el.setAttribute?.(FOOTNOTE_KIND_ATTR, text.length === 0 ? 'icon' : classifyTextTriggerKind(text));
+            const img = typeof el.querySelector === 'function' ? el.querySelector('img') : null;
+            if (img && text.length === 0) {
+                el.setAttribute?.(FOOTNOTE_KIND_ATTR, 'icon');
+                bindIconFallbackGuard(el, img);
+            } else if (text.length === 0) {
+                el.setAttribute?.(FOOTNOTE_KIND_ATTR, 'icon');
+                el.classList?.add?.(FOOTNOTE_FALLBACK_CLASS);
+            } else {
+                el.setAttribute?.(FOOTNOTE_KIND_ATTR, classifyTextTriggerKind(text));
+            }
         }
     }
 }
