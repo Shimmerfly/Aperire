@@ -3,6 +3,7 @@ package com.dollchestra.aperire.data.parser
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import com.dollchestra.aperire.data.parser.epub.EpubArchive
+import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
 import com.dollchestra.aperire.data.parser.mobi.MobiArchive
 import com.dollchestra.aperire.domain.book.BookFormat
 import java.io.File
@@ -57,6 +58,7 @@ object BookArchiveOpener {
         return when {
             BookFormat.isMobiFormat(format) -> MobiArchive.open(file)
             format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> EpubArchive.open(file)
+            format.equals(BookFormat.FB2.extension, ignoreCase = true) -> Fb2Archive.open(file)
             else -> error("Unsupported archive format: $format")
         }
     }
@@ -65,6 +67,7 @@ object BookArchiveOpener {
         return when {
             BookFormat.isMobiFormat(format) -> MobiArchive.open(pfd)
             format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> EpubArchive.open(pfd)
+            format.equals(BookFormat.FB2.extension, ignoreCase = true) -> Fb2Archive.open(pfd)
             else -> error("Unsupported archive format: $format")
         }
     }
@@ -73,6 +76,7 @@ object BookArchiveOpener {
         return when {
             BookFormat.isMobiFormat(format) -> MobiArchive.open(context, fileUri)
             format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> EpubArchive.open(context, fileUri)
+            format.equals(BookFormat.FB2.extension, ignoreCase = true) -> Fb2Archive.open(context, fileUri)
             else -> error("Unsupported archive format: $format")
         }
     }

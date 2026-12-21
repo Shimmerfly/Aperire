@@ -14,6 +14,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import com.caverock.androidsvg.SVG
 import com.dollchestra.aperire.domain.book.BookFileNotFoundException
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.FileDescriptorOpenFailedException
 import com.dollchestra.aperire.domain.book.StoragePermissionRevokedException
 import java.io.ByteArrayInputStream
@@ -473,6 +474,7 @@ object BookStorageHelper {
         "txt" -> "text/plain"
         "mobi" -> "application/x-mobipocket-ebook"
         "azw3" -> "application/vnd.amazon.ebook"
+        "fb2" -> "application/x-fictionbook+xml"
         else -> "application/octet-stream"
     }
 
@@ -488,10 +490,11 @@ object BookStorageHelper {
             .trim()
             .trim('.')
             .ifEmpty { "book" }
-        return if (normalizedExt.isNotEmpty() && !sanitized.endsWith(".$normalizedExt", ignoreCase = true)) {
-            "$sanitized.$normalizedExt"
+        val strippedBase = BookFormat.stripBookExtension(sanitized).ifBlank { sanitized }
+        return if (normalizedExt.isNotEmpty()) {
+            "$strippedBase.$normalizedExt"
         } else {
-            sanitized
+            strippedBase
         }
     }
 

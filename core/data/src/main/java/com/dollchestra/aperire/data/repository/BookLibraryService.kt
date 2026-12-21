@@ -23,6 +23,8 @@ import com.dollchestra.aperire.data.parser.BookSessionPool
 import com.dollchestra.aperire.data.parser.ParsedBook
 import com.dollchestra.aperire.data.parser.epub.EpubArchive
 import com.dollchestra.aperire.data.parser.epub.EpubParser
+import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
+import com.dollchestra.aperire.data.parser.fb2.Fb2Parser
 import com.dollchestra.aperire.data.parser.mobi.MobiArchive
 import com.dollchestra.aperire.data.parser.mobi.MobiParser
 import com.dollchestra.aperire.data.parser.TxtParser
@@ -302,8 +304,8 @@ class BookLibraryService(
             }
 
             val cleanTitle = title?.trim()?.takeIf(String::isNotEmpty)
-                ?: fileName.substringBeforeLast('.').ifBlank { fileName }
-            val ext = fileName.substringAfterLast('.', "").lowercase().takeIf(String::isNotBlank)
+                ?: BookFormat.stripBookExtension(fileName).ifBlank { fileName }
+            val ext = BookFormat.resolveExtension(fileName).takeIf(String::isNotBlank)
             val uuid = resolveUniqueBookUuid(null)
             val originType = BookSourceOrigin.inferFromUri(canonicalUri, isSandbox = false)
 
@@ -530,6 +532,7 @@ class BookLibraryService(
                 val parsedInfo = when (archive) {
                     is EpubArchive -> EpubParser.parseEpub(archive, row.book.title)
                     is MobiArchive -> MobiParser.parseMobi(archive, row.book.title, format)
+                    is Fb2Archive -> Fb2Parser.parse(archive, row.book.title)
                     else -> error("Unsupported archive type for metadata backfill: $format")
                 }
                 val updated = row.book.mergeParsedMetadataArchiveFirst(parsedInfo)
@@ -614,7 +617,7 @@ class BookLibraryService(
         }
 
         val extension = source.format.orEmpty().lowercase()
-        val cleanTitle = source.originalFileName.substringBeforeLast('.', row.book.title)
+        val cleanTitle = BookFormat.stripBookExtension(source.originalFileName).ifBlank { row.book.title }
 
         val newHash = try {
             BookStorageHelper.calculateFastFingerprint(context, localFileUri)
@@ -891,8 +894,8 @@ class BookLibraryService(
     ): Book {
         val targetRow = bookDao.getBookById(bookId)
             ?: error("Book $bookId not found")
-        val extension = displayName.substringAfterLast('.', "").lowercase()
-        val cleanTitle = displayName.substringBeforeLast('.')
+        val extension = BookFormat.resolveExtension(displayName)
+        val cleanTitle = BookFormat.stripBookExtension(displayName)
         val effectiveOriginUri = uri.toString()
 
         val previousSandboxFile = targetRow.source?.localFileUri
@@ -1570,8 +1573,8 @@ class BookLibraryService(
             return PreparedImportItem.Existing(row = existingByOrigin, updatedSource = updatedSource)
         }
 
-        val extension = displayName.substringAfterLast('.', "").lowercase()
-        val cleanTitle = displayName.substringBeforeLast('.')
+        val extension = BookFormat.resolveExtension(displayName)
+        val cleanTitle = BookFormat.stripBookExtension(displayName)
 
         return if (isReference) {
             prepareReferenceImportItem(
@@ -1904,7 +1907,11 @@ class BookLibraryService(
         lookup: ExistingBookLookup,
         skipCoverExtraction: Boolean
     ): ParsedBookPayload {
-        val resolvedExtension = resolveEffectiveFormatExtension(extension) { sniffFileHeader(file) }
+        val resolvedExtension = resolveEffectiveFormatExtension(
+            rawExtension = extension,
+            readHeader = { sniffFileHeader(file) },
+            readZipEntries = { sniffZipEntryNames(file) }
+        )
         return when {
             BookFormat.isArchiveFormat(resolvedExtension) -> {
                 BookArchiveOpener.open(file, resolvedExtension).use { archive ->
@@ -1947,7 +1954,11 @@ class BookLibraryService(
         lookup: ExistingBookLookup,
         skipCoverExtraction: Boolean
     ): ParsedBookPayload {
-        val resolvedExtension = resolveEffectiveFormatExtension(extension) { sniffPfdHeader(pfd) }
+        val resolvedExtension = resolveEffectiveFormatExtension(
+            rawExtension = extension,
+            readHeader = { sniffPfdHeader(pfd) },
+            readZipEntries = { sniffZipEntryNames(pfd) }
+        )
         return when {
             BookFormat.isArchiveFormat(resolvedExtension) -> {
                 var archive: BookArchive? = null
@@ -1991,18 +2002,26 @@ class BookLibraryService(
         }
     }
 
-    private fun resolveEffectiveFormatExtension(rawExtension: String, readHeader: () -> ByteArray?): String {
+    private fun resolveEffectiveFormatExtension(
+        rawExtension: String,
+        readHeader: () -> ByteArray?,
+        readZipEntries: (() -> List<String>)? = null
+    ): String {
         val normalized = rawExtension.trim().lowercase()
         if (BookFormat.fromExtension(normalized) != null) return normalized
+        if (normalized == "fb2.zip") return BookFormat.FB2.extension
         val header = runCatching { readHeader() }.getOrNull() ?: return normalized
         if (isZipMagicHeader(header)) {
-            return BookFormat.EPUB.extension
+            return sniffZipContainerFormat(header, readZipEntries)
         }
         if (header.size >= 68) {
             val ident = String(header, 60, 8, Charsets.ISO_8859_1)
             if (ident == "BOOKMOBI" || ident == "TEXtREAd") {
                 return BookFormat.MOBI.extension
             }
+        }
+        if (looksLikeFb2XmlHeader(header)) {
+            return BookFormat.FB2.extension
         }
         return normalized
     }
@@ -2015,10 +2034,77 @@ class BookLibraryService(
             header[3] == 0x04.toByte()
     }
 
+    private fun looksLikeFb2XmlHeader(header: ByteArray): Boolean {
+        if (header.isEmpty()) return false
+        val probe = String(header, 0, minOf(header.size, 1024), Charsets.ISO_8859_1)
+        val withoutBom = probe.removePrefix("﻿")
+        val trimmed = withoutBom.trimStart()
+        if (trimmed.startsWith("<?xml", ignoreCase = true)) {
+            val declEnd = trimmed.indexOf("?>")
+            if (declEnd >= 0 && trimmed.indexOf("<FictionBook", 0, ignoreCase = true) >= 0) return true
+        }
+        return trimmed.contains("<FictionBook", ignoreCase = true)
+    }
+
+    private fun sniffZipContainerFormat(
+        header: ByteArray,
+        readZipEntries: (() -> List<String>)?
+    ): String {
+        val entries = runCatching { readZipEntries?.invoke() }.getOrNull().orEmpty()
+        if (entries.any { it.equals("META-INF/container.xml", ignoreCase = true) }) {
+            return BookFormat.EPUB.extension
+        }
+        if (entries.any { it.endsWith(".fb2", ignoreCase = true) }) {
+            return BookFormat.FB2.extension
+        }
+        return BookFormat.EPUB.extension
+    }
+
     private fun sniffFileHeader(file: File): ByteArray? {
         val buf = ByteArray(68)
         val read = FileInputStream(file).use { it.read(buf) }
         return if (read > 0) buf.copyOf(read) else null
+    }
+
+    private fun sniffZipEntryNames(file: File): List<String> {
+        val zip = org.apache.commons.compress.archivers.zip.ZipFile.builder()
+            .setFile(file)
+            .setIgnoreLocalFileHeader(true)
+            .get()
+        return zip.use { zf ->
+            val names = ArrayList<String>()
+            val entries = zf.entries
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!entry.isDirectory) names.add(entry.name.replace('\\', '/'))
+            }
+            names
+        }
+    }
+
+    private fun sniffZipEntryNames(pfd: ParcelFileDescriptor): List<String> {
+        val channel = FileInputStream(pfd.fileDescriptor).channel
+        val originalPos = runCatching { channel.position() }.getOrNull()
+        return try {
+            channel.position(0L)
+            val zip = org.apache.commons.compress.archivers.zip.ZipFile.builder()
+                .setSeekableByteChannel(channel)
+                .setIgnoreLocalFileHeader(true)
+                .get()
+            zip.use { zf ->
+                val names = ArrayList<String>()
+                val entries = zf.entries
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!entry.isDirectory) names.add(entry.name.replace('\\', '/'))
+                }
+                names
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        } finally {
+            if (originalPos != null) runCatching { channel.position(originalPos) }
+        }
     }
 
     private fun sniffPfdHeader(pfd: ParcelFileDescriptor): ByteArray? {
@@ -2065,6 +2151,7 @@ class BookLibraryService(
         val info = when (archive) {
             is EpubArchive -> EpubParser.parseEpub(archive, cleanTitle)
             is MobiArchive -> MobiParser.parseMobi(archive, cleanTitle, extension)
+            is Fb2Archive -> Fb2Parser.parse(archive, cleanTitle)
             else -> error("Unsupported archive type: $extension")
         }
         val finalUuid = fixedBookUuid ?: lookup.reserveUuid(info.bookUuid)
@@ -2376,7 +2463,7 @@ data class ExistingBookFingerprints(
 ) {
     companion object {
         fun normalizeTitle(rawTitle: String): String =
-            rawTitle.trim().substringBeforeLast('.').lowercase().trim()
+            BookFormat.stripBookExtension(rawTitle.trim()).lowercase().trim()
     }
 
     fun matches(uriString: String?, name: String, size: Long, fileHash: String? = null): Boolean {

@@ -12,6 +12,7 @@ import com.dollchestra.aperire.data.remote.onedrive.OneDriveAuthManager
 import com.dollchestra.aperire.data.remote.onedrive.OneDriveClient
 import com.dollchestra.aperire.data.remote.s3.S3Client
 import com.dollchestra.aperire.data.remote.webdav.WebDavClient
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.library.CloudImportSource
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
 import com.dollchestra.aperire.domain.system.CloudServiceType
@@ -223,7 +224,7 @@ internal fun matchesCloudBookFilter(
     supportedExtensions: Set<String>,
     minBytes: Long,
 ): Boolean {
-    val ext = fileName.substringAfterLast('.', "").lowercase()
+    val ext = BookFormat.resolveExtension(fileName)
     if (ext.isEmpty() || ext !in supportedExtensions) return false
     if (minBytes > 0L && sizeBytes in 1 until minBytes) return false
     return true

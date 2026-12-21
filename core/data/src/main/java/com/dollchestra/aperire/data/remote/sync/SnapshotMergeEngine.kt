@@ -267,7 +267,8 @@ internal class SnapshotMergeEngine(
             coverHash != null -> CoverProbeState.UNPROBED
             else -> CoverProbeState.MISSING
         }
-        val fallbackTitle = remote.portableSource?.originalFileName?.substringBeforeLast('.')
+        val fallbackTitle = remote.portableSource?.originalFileName
+            ?.let { com.dollchestra.aperire.domain.book.BookFormat.stripBookExtension(it) }
             ?.takeIf(String::isNotBlank) ?: remote.bookUuid.take(8)
         val createdAt = remote.createdAt.takeIf { it > 0L } ?: now
         val shelfUpdatedAt = remote.shelfStateUpdatedAt.takeIf { it > 0L } ?: createdAt

@@ -19,6 +19,7 @@ import com.dollchestra.aperire.data.remote.GoogleAuthResolutionRequiredException
 import com.dollchestra.aperire.data.repository.ExistingBookFingerprints
 import com.dollchestra.aperire.data.storage.ScannedFile
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.StoragePermissionRevokedException
 import com.dollchestra.aperire.domain.book.formatFileSize
 import com.dollchestra.aperire.domain.library.BookManagementSettings
@@ -93,8 +94,8 @@ data class ImportCandidateBook(
     val cloudSource: CloudImportSource? = null,
     val transferStatus: TransferStatus? = null,
     val transferProgress: Float? = null,
-    val displayTitle: String = name.substringBeforeLast('.', name),
-    val extension: String = name.substringAfterLast('.', "").uppercase(Locale.US),
+    val displayTitle: String = BookFormat.stripBookExtension(name).ifBlank { name },
+    val extension: String = BookFormat.resolveExtension(name).uppercase(Locale.US),
     val formattedSize: String = size.formatFileSize(),
     val formattedDate: String? = formatImportDate(lastModified)
 ) {
@@ -1135,7 +1136,7 @@ class BookImportViewModel(application: Application) : AndroidViewModel(applicati
 
             val validFiles = uris.mapNotNull { uri ->
                 val info = getFileInfoFromUri(context, uri)
-                val ext = info.name.substringAfterLast('.', "").lowercase()
+                val ext = BookFormat.resolveExtension(info.name)
                 if (ext in supportedExtensions) info else null
             }
             if (validFiles.isEmpty()) return@launch

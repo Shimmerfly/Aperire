@@ -312,6 +312,8 @@ fun BookImportScreen(
                     "application/epub+zip",
                     "application/x-mobipocket-ebook",
                     "application/vnd.amazon.ebook",
+                    "application/x-fictionbook+xml",
+                    "application/fb2+zip",
                     "application/octet-stream",
                     "*/*"
                 )

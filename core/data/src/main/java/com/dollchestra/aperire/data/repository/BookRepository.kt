@@ -29,6 +29,8 @@ import com.dollchestra.aperire.data.parser.BookSessionPool
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.epub.EpubArchive
 import com.dollchestra.aperire.data.parser.epub.EpubParser
+import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
+import com.dollchestra.aperire.data.parser.fb2.Fb2Parser
 import com.dollchestra.aperire.data.parser.mobi.MobiArchive
 import com.dollchestra.aperire.data.parser.mobi.MobiParser
 import com.dollchestra.aperire.data.parser.TxtParser
@@ -920,6 +922,7 @@ class BookRepository internal constructor(
                     when (archive) {
                         is EpubArchive -> EpubParser.readCoverBytes(archive)
                         is MobiArchive -> MobiParser.readCoverBytes(archive)
+                        is Fb2Archive -> Fb2Parser.readCoverBytes(archive)
                         else -> null
                     }
                 }
@@ -1038,6 +1041,7 @@ class BookRepository internal constructor(
                     when (archive) {
                         is EpubArchive -> EpubParser.readCoverBytes(archive)
                         is MobiArchive -> MobiParser.readCoverBytes(archive)
+                        is Fb2Archive -> Fb2Parser.readCoverBytes(archive)
                         else -> null
                     }
                 }

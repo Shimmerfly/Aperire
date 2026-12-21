@@ -186,7 +186,7 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         descRes = R.string.book_management_min_size_desc,
         icon = AperireIcons.FilterAlt,
         target = SettingsSearchTarget.OpenCategory(SettingsCategory.BookManagement),
-        extraKeywords = listOf("epub", "txt", "mobi", "azw3", "size", "过滤", "格式"),
+        extraKeywords = listOf("epub", "txt", "mobi", "azw3", "fb2", "size", "过滤", "格式"),
     ),
     SettingsSearchEntry(
         id = "book_mgmt_extensions",

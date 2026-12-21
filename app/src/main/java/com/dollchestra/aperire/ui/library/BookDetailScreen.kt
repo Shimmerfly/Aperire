@@ -1121,6 +1121,8 @@ fun BookDetailContent(
                                             "application/epub+zip",
                                             "text/plain",
                                             "application/x-mobipocket-ebook",
+                                            "application/x-fictionbook+xml",
+                                            "application/fb2+zip",
                                             "application/octet-stream",
                                             "*/*"
                                         )

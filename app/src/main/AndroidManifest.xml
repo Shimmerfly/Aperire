@@ -56,6 +56,10 @@
                 <data android:mimeType="application/x-mobi8-ebook" />
                 <data android:mimeType="application/vnd.amazon.mobi8-ebook" />
                 <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/x-fictionbook+xml" />
+                <data android:mimeType="application/x-fictionbook" />
+                <data android:mimeType="text/fb2+xml" />
+                <data android:mimeType="application/fb2+zip" />
             </intent-filter>
 
             <!-- 兼容文件管理器/聊天软件以通用 MIME 下发后缀文件 (API 31+ 原生 pathSuffix) -->
@@ -75,6 +79,10 @@
                 <data android:pathSuffix=".MOBI" />
                 <data android:pathSuffix=".azw3" />
                 <data android:pathSuffix=".AZW3" />
+                <data android:pathSuffix=".fb2" />
+                <data android:pathSuffix=".FB2" />
+                <data android:pathSuffix=".fb2.zip" />
+                <data android:pathSuffix=".FB2.ZIP" />
             </intent-filter>
 
             <!-- 外部单本/多本分享导入 -->
@@ -89,6 +97,10 @@
                 <data android:mimeType="application/x-mobi8-ebook" />
                 <data android:mimeType="application/vnd.amazon.mobi8-ebook" />
                 <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/x-fictionbook+xml" />
+                <data android:mimeType="application/x-fictionbook" />
+                <data android:mimeType="text/fb2+xml" />
+                <data android:mimeType="application/fb2+zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>

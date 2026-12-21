@@ -96,7 +96,7 @@ import com.dollchestra.aperire.ui.settings.WebDavConfigurationContent
 // region 1. Constants & Editorial Print Header
 
 private object OnboardingStepDefaults {
-    val SupportedFormats = listOf("EPUB", "MOBI", "AZW3", "TXT")
+    val SupportedFormats = listOf("EPUB", "MOBI", "AZW3", "FB2", "TXT")
     val CloudServiceOrder = listOf(
         CloudServiceType.GoogleDrive,
         CloudServiceType.OneDrive,

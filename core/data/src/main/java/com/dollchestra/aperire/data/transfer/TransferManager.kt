@@ -28,6 +28,7 @@ import com.dollchestra.aperire.data.repository.BookLibraryService
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.data.repository.ImportBookRequest
 import com.dollchestra.aperire.data.storage.BookStorageHelper
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.StoragePermissionRevokedException
 import com.dollchestra.aperire.domain.extension.ExtensionDownloadRequest
 import com.dollchestra.aperire.domain.library.CloudDownloadRequest
@@ -294,7 +295,7 @@ class TransferManager(
                     direction = TransferDirection.Download,
                     fileName = request.fileName,
                     displayTitle = request.displayTitle.ifBlank {
-                        request.fileName.substringBeforeLast('.', request.fileName)
+                        BookFormat.stripBookExtension(request.fileName).ifBlank { request.fileName }
                     },
                     serviceType = request.source.serviceType,
                     source = request.source,
@@ -366,7 +367,7 @@ class TransferManager(
                     direction = TransferDirection.Upload,
                     fileName = safeFileName,
                     displayTitle = request.displayTitle.ifBlank {
-                        safeFileName.substringBeforeLast('.', safeFileName)
+                        BookFormat.stripBookExtension(safeFileName).ifBlank { safeFileName }
                     },
                     serviceType = request.destination.serviceType,
                     uploadDestination = request.destination,
@@ -432,7 +433,7 @@ class TransferManager(
                     direction = TransferDirection.LocalImport,
                     fileName = request.fileName,
                     displayTitle = request.displayTitle.ifBlank {
-                        request.fileName.substringBeforeLast('.', request.fileName)
+                        BookFormat.stripBookExtension(request.fileName).ifBlank { request.fileName }
                     },
                     serviceType = null,
                     localFileUri = request.uriString,

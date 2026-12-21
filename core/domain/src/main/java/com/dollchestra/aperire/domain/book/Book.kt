@@ -19,7 +19,8 @@ enum class BookFormat(
     TXT("txt", "TXT"),
     EPUB("epub", "EPUB"),
     MOBI("mobi", "MOBI"),
-    AZW3("azw3", "AZW3");
+    AZW3("azw3", "AZW3"),
+    FB2("fb2", "FB2");
 
     val isArchiveBased: Boolean
         get() = this != TXT
@@ -40,6 +41,24 @@ enum class BookFormat(
 
         fun isMobiFormat(ext: String): Boolean {
             return fromExtension(ext)?.isMobiFamily == true
+        }
+
+        fun resolveExtension(fileName: String): String {
+            val trimmed = fileName.trim()
+            if (trimmed.endsWith(".fb2.zip", ignoreCase = true)) return FB2.extension
+            return trimmed.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        }
+
+        fun stripBookExtension(fileName: String): String {
+            val trimmed = fileName.trim()
+            if (trimmed.endsWith(".fb2.zip", ignoreCase = true)) {
+                return trimmed.dropLast(".fb2.zip".length).ifBlank { trimmed }
+            }
+            val lastDot = trimmed.lastIndexOf('.')
+            if (lastDot <= 0) return trimmed
+            if (lastDot == trimmed.length - 1) return trimmed.dropLast(1).ifBlank { trimmed }
+            val ext = trimmed.substring(lastDot + 1).lowercase(Locale.ROOT)
+            return if (fromExtension(ext) != null) trimmed.substring(0, lastDot) else trimmed
         }
     }
 }
