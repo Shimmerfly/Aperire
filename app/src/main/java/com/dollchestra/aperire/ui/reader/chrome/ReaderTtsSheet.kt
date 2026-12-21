@@ -74,6 +74,7 @@ fun ReaderTtsSheet(
     onCommitSpeechRate: (Float) -> Unit,
     onCommitPitch: (Float) -> Unit,
     onToggleAutoFollow: (Boolean) -> Unit,
+    onToggleStopOnExitReader: (Boolean) -> Unit,
     onSelectSleepTimer: (Int) -> Unit,
     onSelectEngine: (String) -> Unit,
     onSelectVoice: (String) -> Unit,
@@ -102,6 +103,7 @@ fun ReaderTtsSheet(
             onCommitSpeechRate = onCommitSpeechRate,
             onCommitPitch = onCommitPitch,
             onToggleAutoFollow = onToggleAutoFollow,
+            onToggleStopOnExitReader = onToggleStopOnExitReader,
             onSelectSleepTimer = onSelectSleepTimer,
             onSelectEngine = onSelectEngine,
             onSelectVoice = onSelectVoice,
@@ -125,6 +127,7 @@ internal fun ReaderTtsSheetContent(
     onCommitSpeechRate: (Float) -> Unit,
     onCommitPitch: (Float) -> Unit,
     onToggleAutoFollow: (Boolean) -> Unit,
+    onToggleStopOnExitReader: (Boolean) -> Unit,
     onSelectSleepTimer: (Int) -> Unit,
     onSelectEngine: (String) -> Unit,
     onSelectVoice: (String) -> Unit,
@@ -162,6 +165,7 @@ internal fun ReaderTtsSheetContent(
                     onCommitSpeechRate = onCommitSpeechRate,
                     onCommitPitch = onCommitPitch,
                     onToggleAutoFollow = onToggleAutoFollow,
+                    onToggleStopOnExitReader = onToggleStopOnExitReader,
                     onSelectSleepTimer = onSelectSleepTimer,
                     onOpenEnginePicker = { onNavigatePage(TtsSheetPage.EnginePicker) },
                     onOpenVoicePicker = { onNavigatePage(TtsSheetPage.VoicePicker) }
@@ -222,6 +226,7 @@ private fun TtsSheetMainPage(
     onCommitSpeechRate: (Float) -> Unit,
     onCommitPitch: (Float) -> Unit,
     onToggleAutoFollow: (Boolean) -> Unit,
+    onToggleStopOnExitReader: (Boolean) -> Unit,
     onSelectSleepTimer: (Int) -> Unit,
     onOpenEnginePicker: () -> Unit,
     onOpenVoicePicker: () -> Unit
@@ -327,6 +332,14 @@ private fun TtsSheetMainPage(
                                 subtitle = stringResource(R.string.reader_tts_auto_follow_desc),
                                 checked = state.autoFollow,
                                 onCheckedChange = onToggleAutoFollow
+                            )
+                        }
+                        item(key = "stopOnExitReader") {
+                            SegmentedSwitchItem(
+                                title = stringResource(R.string.reader_tts_stop_on_exit),
+                                subtitle = stringResource(R.string.reader_tts_stop_on_exit_desc),
+                                checked = state.stopOnExitReader,
+                                onCheckedChange = onToggleStopOnExitReader
                             )
                         }
                     }

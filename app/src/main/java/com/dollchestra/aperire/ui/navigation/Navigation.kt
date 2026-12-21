@@ -127,6 +127,11 @@ private const val Z_READER = 1f
 private const val Z_REGULAR_OVERLAY = 2f
 private const val Z_COVER_FLIGHT = 3f
 
+data class OpenReaderBookRequest(
+    val id: Long,
+    val bookId: Long,
+)
+
 /**
  * 应用根级导航与统一舞台宿主。
  *
@@ -140,6 +145,8 @@ fun AperireNavigation(
     discoverViewModel: DiscoverViewModel = viewModel(),
     appearanceSettings: AppearanceSettings = AppearanceSettings(),
     openTransfersTrigger: Int = 0,
+    pendingOpenReaderBookRequest: OpenReaderBookRequest? = null,
+    onConsumeOpenReaderBookRequest: (Long) -> Unit = {},
     pendingExternalBookRequest: ExternalBookRequest? = null,
     onConsumeExternalBookRequest: (Long) -> Unit = {},
     pendingExternalUrlRequest: ExternalUrlRequest? = null,
@@ -157,6 +164,7 @@ fun AperireNavigation(
 
     val onboardingStore = remember(application) { AppDataRegistry.onboardingSettingsStore(application) }
     val hasExternalLaunchTarget = openTransfersTrigger != 0 ||
+        pendingOpenReaderBookRequest != null ||
         pendingExternalBookRequest != null ||
         pendingExternalUrlRequest != null
     val shouldStartWithOnboarding = remember {
@@ -199,6 +207,7 @@ fun AperireNavigation(
 
     val latestOnReaderFullscreenChanged by rememberUpdatedState(onReaderFullscreenChanged)
     val latestOnStartupResumeReady by rememberUpdatedState(onStartupResumeReady)
+    val latestOnConsumeOpenReaderBookRequest by rememberUpdatedState(onConsumeOpenReaderBookRequest)
     val latestOnConsumeExternalBookRequest by rememberUpdatedState(onConsumeExternalBookRequest)
     val latestOnConsumeExternalUrlRequest by rememberUpdatedState(onConsumeExternalUrlRequest)
     val currentAppearanceSettings by rememberUpdatedState(appearanceSettings)
@@ -349,6 +358,23 @@ fun AperireNavigation(
             } else {
                 navigateTo(TransfersRoute)
             }
+        }
+    }
+
+    LaunchedEffect(pendingOpenReaderBookRequest?.id) {
+        val request = pendingOpenReaderBookRequest ?: return@LaunchedEffect
+        latestOnConsumeOpenReaderBookRequest(request.id)
+        if (regularBackStack.firstOrNull() == OnboardingRoute) {
+            completeOnboarding(null)
+        }
+        val bookExists = withContext(Dispatchers.IO) {
+            AppDataRegistry.bookRepository(application).getBook(request.bookId) != null
+        }
+        if (bookExists) {
+            navigator.openOrFocusReaderBook(
+                bookId = request.bookId,
+                context = currentTransitionContext,
+            )
         }
     }
 
@@ -1043,6 +1069,41 @@ internal class NavigationState(
                 ReaderStageState.Closed -> Unit
             }
         }
+    }
+
+    fun openOrFocusReaderBook(
+        bookId: Long,
+        context: StageTransitionContext,
+    ) {
+        val currentBookId = activeReaderBookIdOverride ?: visibleRoute?.bookId
+        when (val current = readerStageState) {
+            is ReaderStageState.Content -> {
+                if (!current.isClosing && currentBookId == bookId) return
+            }
+            is ReaderStageState.Cover -> {
+                if ((current.phase == CoverFlightPhase.Opening || current.phase == CoverFlightPhase.Active) &&
+                    currentBookId == bookId
+                ) {
+                    return
+                }
+            }
+            is ReaderStageState.Suspended -> {
+                if (currentBookId == bookId) {
+                    stageController.completePendingCloseNow()
+                    stageController.reset()
+                    while (regularBackStack.size > current.baseRegularStackSize) {
+                        regularBackStack.removeAt(regularBackStack.lastIndex)
+                    }
+                    resumeSuspendedReader()
+                    return
+                }
+            }
+            ReaderStageState.Closed -> Unit
+        }
+        openReader(
+            route = ReaderRoute(bookId = bookId, isOpeningAsCover = false),
+            context = context,
+        )
     }
 
     fun openReader(

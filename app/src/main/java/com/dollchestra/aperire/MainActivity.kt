@@ -34,9 +34,11 @@ import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
+import com.dollchestra.aperire.data.tts.TtsPlaybackService
 import com.dollchestra.aperire.ui.navigation.AperireNavigation
 import com.dollchestra.aperire.ui.navigation.ExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.ExternalUrlRequest
+import com.dollchestra.aperire.ui.navigation.OpenReaderBookRequest
 import com.dollchestra.aperire.ui.navigation.extractExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.extractExternalUrlRequest
 import com.dollchestra.aperire.ui.reader.HardwareKeyManager
@@ -60,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private val hardwareKeyManager = HardwareKeyManager()
     private var isSplashCleared by mutableStateOf(false)
     private var openTransfersTrigger by mutableIntStateOf(0)
+    private var pendingOpenReaderBookRequest by mutableStateOf<OpenReaderBookRequest?>(null)
+    private var nextOpenReaderBookRequestId = 0L
     private var pendingExternalBookRequest by mutableStateOf<ExternalBookRequest?>(null)
     private var nextExternalBookRequestId = 0L
     private var pendingExternalUrlRequest by mutableStateOf<ExternalUrlRequest?>(null)
@@ -85,6 +89,15 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(TransferForegroundService.EXTRA_OPEN_TRANSFERS, false) == true) {
             intent.removeExtra(TransferForegroundService.EXTRA_OPEN_TRANSFERS)
             openTransfersTrigger += 1
+        }
+        val openTtsBookId = intent?.getLongExtra(TtsPlaybackService.EXTRA_OPEN_TTS_BOOK_ID, -1L) ?: -1L
+        if (openTtsBookId > 0L) {
+            intent?.removeExtra(TtsPlaybackService.EXTRA_OPEN_TTS_BOOK_ID)
+            nextOpenReaderBookRequestId += 1L
+            pendingOpenReaderBookRequest = OpenReaderBookRequest(
+                id = nextOpenReaderBookRequestId,
+                bookId = openTtsBookId,
+            )
         }
         val externalRequest = extractExternalBookRequest(
             intent = intent,
@@ -133,6 +146,7 @@ class MainActivity : ComponentActivity() {
         handleLaunchIntent(intent)
 
         val hasLaunchOverride = openTransfersTrigger != 0 ||
+            pendingOpenReaderBookRequest != null ||
             pendingExternalBookRequest != null ||
             pendingExternalUrlRequest != null
         val startupResumeBookId = if (savedInstanceState == null && !hasLaunchOverride) {
@@ -214,6 +228,12 @@ class MainActivity : ComponentActivity() {
                             AperireNavigation(
                                 appearanceSettings = appearanceSettings,
                                 openTransfersTrigger = openTransfersTrigger,
+                                pendingOpenReaderBookRequest = pendingOpenReaderBookRequest,
+                                onConsumeOpenReaderBookRequest = { consumedId ->
+                                    if (pendingOpenReaderBookRequest?.id == consumedId) {
+                                        pendingOpenReaderBookRequest = null
+                                    }
+                                },
                                 pendingExternalBookRequest = pendingExternalBookRequest,
                                 onConsumeExternalBookRequest = { consumedId ->
                                     if (pendingExternalBookRequest?.id == consumedId) {

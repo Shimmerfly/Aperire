@@ -572,6 +572,7 @@ data class ReadingSettings(
     val ttsEngineId: String = "",
     val ttsVoiceId: String = "",
     val ttsAutoFollow: Boolean = true,
+    val ttsStopOnExitReader: Boolean = false,
 
     val volumeKeyTurn: Boolean = true,
     val reverseVolumeKeys: Boolean = false,

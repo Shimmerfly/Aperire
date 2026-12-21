@@ -554,6 +554,8 @@
     <string name="reader_tts_next_sentence">下一句</string>
     <string name="reader_tts_auto_follow">跟随定位</string>
     <string name="reader_tts_auto_follow_desc">随朗读进度自动翻页定位</string>
+    <string name="reader_tts_stop_on_exit">退出阅读时停止</string>
+    <string name="reader_tts_stop_on_exit_desc">离开阅读页后自动停止朗读</string>
     <string name="reader_tts_options">朗读选项</string>
     <string name="reader_tts_section_playback">播放</string>
     <string name="reader_tts_section_voice">语音</string>

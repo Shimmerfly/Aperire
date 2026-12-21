@@ -143,6 +143,7 @@ class ReadingSettingsStore(context: Context) {
         val TTS_ENGINE_ID = stringPreferencesKey("tts_engine_id")
         val TTS_VOICE_ID = stringPreferencesKey("tts_voice_id")
         val TTS_AUTO_FOLLOW = booleanPreferencesKey("tts_auto_follow")
+        val TTS_STOP_ON_EXIT_READER = booleanPreferencesKey("tts_stop_on_exit_reader")
 
         // 通用按键与触控反馈
         val VOLUME_KEY_TURN = booleanPreferencesKey("volume_key_turn")
@@ -431,6 +432,7 @@ class ReadingSettingsStore(context: Context) {
                 ttsEngineId = preferences[Keys.TTS_ENGINE_ID] ?: default.ttsEngineId,
                 ttsVoiceId = preferences[Keys.TTS_VOICE_ID] ?: default.ttsVoiceId,
                 ttsAutoFollow = preferences[Keys.TTS_AUTO_FOLLOW] ?: default.ttsAutoFollow,
+                ttsStopOnExitReader = preferences[Keys.TTS_STOP_ON_EXIT_READER] ?: default.ttsStopOnExitReader,
                 volumeKeyTurn = preferences[Keys.VOLUME_KEY_TURN] ?: default.volumeKeyTurn,
                 reverseVolumeKeys = preferences[Keys.REVERSE_VOLUME_KEYS] ?: default.reverseVolumeKeys,
                 mouseWheelTurn = preferences[Keys.MOUSE_WHEEL_TURN] ?: default.mouseWheelTurn,
@@ -630,6 +632,7 @@ class ReadingSettingsStore(context: Context) {
         this[Keys.TTS_ENGINE_ID] = settings.ttsEngineId
         this[Keys.TTS_VOICE_ID] = settings.ttsVoiceId
         this[Keys.TTS_AUTO_FOLLOW] = settings.ttsAutoFollow
+        this[Keys.TTS_STOP_ON_EXIT_READER] = settings.ttsStopOnExitReader
         this[Keys.VOLUME_KEY_TURN] = settings.volumeKeyTurn
         this[Keys.REVERSE_VOLUME_KEYS] = settings.reverseVolumeKeys
         this[Keys.MOUSE_WHEEL_TURN] = settings.mouseWheelTurn
@@ -1351,6 +1354,9 @@ class ReadingSettingsStore(context: Context) {
     suspend fun updateTtsVoiceId(voiceId: String) = updateKey(Keys.TTS_VOICE_ID, voiceId)
 
     suspend fun updateTtsAutoFollow(autoFollow: Boolean) = updateKey(Keys.TTS_AUTO_FOLLOW, autoFollow)
+
+    suspend fun updateTtsStopOnExitReader(stopOnExitReader: Boolean) =
+        updateKey(Keys.TTS_STOP_ON_EXIT_READER, stopOnExitReader)
 
     suspend fun resetToDefaults() {
         context.readingDataStore.edit { it.clear() }

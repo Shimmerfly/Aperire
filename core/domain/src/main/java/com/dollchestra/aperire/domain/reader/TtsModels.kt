@@ -126,6 +126,7 @@ data class TtsHighlightTarget(
 data class TtsPlaybackState(
     val bookId: Long? = null,
     val bookTitle: String = "",
+    val bookCoverPath: String? = null,
     val chapterIndex: Int = 0,
     val chapterTitle: String = "",
     val status: TtsPlaybackStatus = TtsPlaybackStatus.Idle,
@@ -135,6 +136,7 @@ data class TtsPlaybackState(
     val speechRate: Float = ReadingSettings.DEFAULT_TTS_SPEECH_RATE,
     val pitch: Float = ReadingSettings.DEFAULT_TTS_PITCH,
     val autoFollow: Boolean = true,
+    val stopOnExitReader: Boolean = false,
     val sleepTimerMinutes: Int = 0,
     val activeEngineId: String = "",
     val activeVoiceId: String = "",

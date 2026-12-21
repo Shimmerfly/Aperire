@@ -1237,6 +1237,8 @@ class ReaderViewModel(
 
     fun setTtsAutoFollow(enabled: Boolean) { ttsController?.setAutoFollow(enabled) }
 
+    fun setTtsStopOnExitReader(enabled: Boolean) { ttsController?.setStopOnExitReader(enabled) }
+
     fun selectTtsEngine(engineId: String) { ttsController?.selectEngine(engineId) }
 
     fun selectTtsVoice(voiceId: String) { ttsController?.selectVoice(voiceId) }
@@ -2490,6 +2492,8 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
+        val exitedBookId = _uiState.value.book?.id
+        ttsController?.onReaderExited(exitedBookId)
         val wasEphemeral = isEphemeralActive
         val settledSession = if (wasEphemeral) null else settleReadingSessionOnClear()
         val pending = if (wasEphemeral) null else currentReadingProgress()

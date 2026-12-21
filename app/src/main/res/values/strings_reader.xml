@@ -563,6 +563,8 @@
     <string name="reader_tts_next_sentence">Next sentence</string>
     <string name="reader_tts_auto_follow">Follow speech</string>
     <string name="reader_tts_auto_follow_desc">Turn pages automatically to follow speech</string>
+    <string name="reader_tts_stop_on_exit">Stop on exit</string>
+    <string name="reader_tts_stop_on_exit_desc">Stop playback when leaving the reader</string>
     <string name="reader_tts_options">Read aloud options</string>
     <string name="reader_tts_section_playback">Playback</string>
     <string name="reader_tts_section_voice">Voice</string>

@@ -55,6 +55,7 @@ class TtsPlaybackController(
     private val onServiceStateChanged: (Boolean) -> Unit = {},
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val pauseIdleTimeoutMs: Long = DEFAULT_PAUSE_IDLE_TIMEOUT_MS,
 ) {
 
     private val appContext: Context = context.applicationContext
@@ -83,6 +84,7 @@ class TtsPlaybackController(
     private var hasAudioFocus: Boolean = false
     private var pausedByAudioFocus: Boolean = false
     private var sleepTimerJob: Job? = null
+    private var pauseIdleTimeoutJob: Job? = null
     private var nextChapterPreloadJob: Job? = null
     private var preloadedNextChapter: LoadedChapterSegments? = null
     private var catalogLoaded: Boolean = false
@@ -151,7 +153,8 @@ class TtsPlaybackController(
                     current.copy(
                         speechRate = settings.ttsSpeechRate,
                         pitch = settings.ttsPitch,
-                        autoFollow = settings.ttsAutoFollow
+                        autoFollow = settings.ttsAutoFollow,
+                        stopOnExitReader = settings.ttsStopOnExitReader
                     )
                 }
             }
@@ -303,6 +306,25 @@ class TtsPlaybackController(
         }
     }
 
+    fun setStopOnExitReader(enabled: Boolean) {
+        scope.launch {
+            _state.update { it.copy(stopOnExitReader = enabled) }
+            settingsStore.updateTtsStopOnExitReader(enabled)
+        }
+    }
+
+    fun onReaderExited(bookId: Long?) {
+        if (bookId == null) return
+        scope.launch {
+            commandMutex.withLock {
+                val current = _state.value
+                if (current.stopOnExitReader && current.isActive && current.bookId == bookId) {
+                    stopInternal()
+                }
+            }
+        }
+    }
+
     fun selectEngine(engineId: String) {
         scope.launch {
             commandMutex.withLock {
@@ -427,13 +449,15 @@ class TtsPlaybackController(
             it.copy(
                 bookId = book.id,
                 bookTitle = book.title,
+                bookCoverPath = book.coverPath,
                 chapterIndex = clampedChapter,
                 chapterTitle = chapters.getOrNull(clampedChapter)?.title.orEmpty(),
                 status = TtsPlaybackStatus.Preparing,
                 errorReason = null,
                 speechRate = settings.ttsSpeechRate,
                 pitch = settings.ttsPitch,
-                autoFollow = settings.ttsAutoFollow
+                autoFollow = settings.ttsAutoFollow,
+                stopOnExitReader = settings.ttsStopOnExitReader
             )
         }
         syncServiceState(true)
@@ -491,6 +515,7 @@ class TtsPlaybackController(
             it.copy(
                 bookId = book.id,
                 bookTitle = book.title,
+                bookCoverPath = book.coverPath,
                 chapterIndex = loaded.chapterIndex,
                 chapterTitle = chapters.getOrNull(loaded.chapterIndex)?.title.orEmpty(),
                 segments = loaded.segments,
@@ -516,15 +541,18 @@ class TtsPlaybackController(
             abandonAudioFocus()
         }
         _state.update { it.copy(status = TtsPlaybackStatus.Paused, errorReason = null) }
+        schedulePauseIdleTimeoutLocked()
         syncServiceState(true)
     }
 
     private fun resumeInternal() {
         val current = _state.value
         if (current.segments.isEmpty() || current.bookId == null) return
+        cancelPauseIdleTimeoutLocked()
         if (isTruePaused) {
             if (!requestAudioFocus()) {
                 _state.update { it.copy(status = TtsPlaybackStatus.Paused) }
+                schedulePauseIdleTimeoutLocked()
                 return
             }
             if (activeBackend.resume()) {
@@ -552,6 +580,7 @@ class TtsPlaybackController(
             current.copy(
                 bookId = null,
                 bookTitle = "",
+                bookCoverPath = null,
                 chapterIndex = 0,
                 chapterTitle = "",
                 status = TtsPlaybackStatus.Idle,
@@ -572,6 +601,8 @@ class TtsPlaybackController(
         persistCurrentSegmentProgress(force = false)
         if (autoplay) {
             speakCurrentSegmentLocked()
+        } else if (_state.value.status == TtsPlaybackStatus.Paused) {
+            schedulePauseIdleTimeoutLocked()
         }
     }
 
@@ -636,6 +667,7 @@ class TtsPlaybackController(
             speakCurrentSegmentLocked()
         } else {
             _state.update { it.copy(status = TtsPlaybackStatus.Paused) }
+            schedulePauseIdleTimeoutLocked()
             syncServiceState(true)
         }
     }
@@ -655,9 +687,11 @@ class TtsPlaybackController(
 
         if (!requestAudioFocus()) {
             _state.update { it.copy(status = TtsPlaybackStatus.Paused) }
+            schedulePauseIdleTimeoutLocked()
             return
         }
 
+        cancelPauseIdleTimeoutLocked()
         val epoch = playbackEpoch.incrementAndGet()
         isTruePaused = false
         enqueuedUpToIndex = -1
@@ -791,11 +825,31 @@ class TtsPlaybackController(
         val nextEpoch = playbackEpoch.incrementAndGet()
         isTruePaused = false
         enqueuedUpToIndex = -1
+        cancelPauseIdleTimeoutLocked()
         nextChapterPreloadJob?.cancel()
         nextChapterPreloadJob = null
         preloadedNextChapter = null
         activeBackend.stop()
         return nextEpoch
+    }
+
+    private fun schedulePauseIdleTimeoutLocked() {
+        cancelPauseIdleTimeoutLocked()
+        if (pauseIdleTimeoutMs <= 0L) return
+        val expectedEpoch = playbackEpoch.get()
+        pauseIdleTimeoutJob = scope.launch {
+            delay(pauseIdleTimeoutMs)
+            commandMutex.withLock {
+                if (expectedEpoch == playbackEpoch.get() && _state.value.status == TtsPlaybackStatus.Paused) {
+                    stopInternal()
+                }
+            }
+        }
+    }
+
+    private fun cancelPauseIdleTimeoutLocked() {
+        pauseIdleTimeoutJob?.cancel()
+        pauseIdleTimeoutJob = null
     }
 
     // endregion
@@ -974,16 +1028,18 @@ class TtsPlaybackController(
             speechRate = settings.ttsSpeechRate,
             pitch = settings.ttsPitch,
             autoFollow = settings.ttsAutoFollow,
+            stopOnExitReader = settings.ttsStopOnExitReader,
             activeEngineId = settings.ttsEngineId,
             activeVoiceId = settings.ttsVoiceId
         )
 
     // endregion
 
-    private companion object {
-        const val TAG = "TtsPlaybackController"
-        const val SECONDS_PER_MINUTE = 60
-        const val LOOKAHEAD_SEGMENTS = 1
-        const val CHAPTER_PRELOAD_THRESHOLD = 2
+    companion object {
+        private const val TAG = "TtsPlaybackController"
+        private const val SECONDS_PER_MINUTE = 60
+        private const val LOOKAHEAD_SEGMENTS = 1
+        private const val CHAPTER_PRELOAD_THRESHOLD = 2
+        const val DEFAULT_PAUSE_IDLE_TIMEOUT_MS = 10L * 60L * 1000L
     }
 }
