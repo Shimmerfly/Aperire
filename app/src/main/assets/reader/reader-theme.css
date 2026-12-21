@@ -247,47 +247,12 @@
 
     hr {
         border: 0;
-        width: 100%;
-        height: 15px;
-        margin: calc(var(--reader-para-spacing) * 1.8) auto;
+        border-block-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+        inline-size: min(72%, 360px);
+        block-size: 0;
+        margin-block: calc(var(--reader-para-spacing) * 1.8);
+        margin-inline: auto;
         clear: both;
-        background-color: currentColor;
-        opacity: 0.78;
-        --mr-hr-vine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 840 26' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='f' x1='0' y1='0' x2='840' y2='0' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.05' stop-color='%23fff' stop-opacity='0.78'/%3E%3Cstop offset='0.12' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.88' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.95' stop-color='%23fff' stop-opacity='0.78'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='0' y='0' width='840' height='26'%3E%3Crect width='840' height='26' fill='url(%23f)'/%3E%3C/mask%3E%3C/defs%3E%3Cg mask='url(%23m)' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 14.5C66 17 106 18 160 17.5C226 16.5 268 8 336 8.5C376 9 398 13 420 13C442 13 464 9 504 8.5C572 8 614 16.5 680 17.5C734 18 774 17 822 14.5' stroke-width='1.15' opacity='0.54'/%3E%3Cpath d='M2 13C62 13 102 8 158 8.5C224 9 266 18 334 17.5C376 17 398 13 420 13C442 13 464 17 506 17.5C574 18 616 9 682 8.5C738 8 778 13 838 13' stroke-width='1.65' opacity='0.92'/%3E%3Cpath d='M244 13C239 19 248 23.5 253 20.5C255.5 19 254 16 251 16.8M596 13C601 19 592 23.5 587 20.5C584.5 19 586 16 589 16.8' stroke-width='0.95' opacity='0.58'/%3E%3Cg fill='%23000' stroke='none'%3E%3Cpath d='M336 8.5C327 4.2 316 2.5 308 2.5C312 6.8 323 8.5 336 8.5ZM504 8.5C513 4.2 524 2.5 532 2.5C528 6.8 517 8.5 504 8.5Z' opacity='0.82'/%3E%3Cpath d='M158 8.5C150 5 140 3.5 133 3.5C137 7 146 8.5 158 8.5ZM682 8.5C690 5 700 3.5 707 3.5C703 7 694 8.5 682 8.5Z' opacity='0.72'/%3E%3Cpath d='M384 11C378 7.5 371 6 366 6C368.5 9.5 375.5 11 384 11ZM456 11C462 7.5 469 6 474 6C471.5 9.5 464.5 11 456 11Z' opacity='0.76'/%3E%3Ccircle cx='278' cy='10' r='1.15' opacity='0.52'/%3E%3Ccircle cx='562' cy='10' r='1.15' opacity='0.52'/%3E%3Ccircle cx='202' cy='16.5' r='1.05' opacity='0.42'/%3E%3Ccircle cx='638' cy='16.5' r='1.05' opacity='0.42'/%3E%3C/g%3E%3Cg fill='%23000' fill-opacity='0.18' stroke='%23000' stroke-width='0.95' opacity='0.72'%3E%3Cpath d='M334 17.5C325 21.8 314 23.5 306 23.5C310 19.2 321 17.5 334 17.5ZM506 17.5C515 21.8 526 23.5 534 23.5C530 19.2 519 17.5 506 17.5Z'/%3E%3Cpath d='M160 17.5C152 21 142 22.5 135 22.5C139 19 148 17.5 160 17.5ZM680 17.5C688 21 698 22.5 705 22.5C701 19 692 17.5 680 17.5Z'/%3E%3C/g%3E%3C/g%3E%3Cg%3E%3Ccircle cx='420' cy='13' r='6.8' stroke='%23000' stroke-width='0.75' opacity='0.16'/%3E%3Cpath d='M420 10.2C417.8 7.2 418.2 4 420 2.5C421.8 4 422.2 7.2 420 10.2ZM420 15.8C417.8 18.8 418.2 22 420 23.5C421.8 22 422.2 18.8 420 15.8ZM417 13C412 10.8 406.5 11.2 403.5 13C406.5 14.8 412 15.2 417 13ZM423 13C428 10.8 433.5 11.2 436.5 13C433.5 14.8 428 15.2 423 13Z' fill='%23000' opacity='0.9'/%3E%3Ccircle cx='420' cy='13' r='1.8' stroke='%23000' stroke-width='1.2' fill='none'/%3E%3C/g%3E%3C/svg%3E");
-        -webkit-mask-image: var(--mr-hr-vine);
-        mask-image: var(--mr-hr-vine);
-        -webkit-mask-repeat: no-repeat;
-        mask-repeat: no-repeat;
-        -webkit-mask-position: center;
-        mask-position: center;
-        -webkit-mask-size: min(100%, 440px) auto;
-        mask-size: min(100%, 440px) auto;
-    }
-
-    @media (min-width: 520px) {
-        hr {
-            --mr-hr-wings: linear-gradient(
-                to right,
-                transparent 0%,
-                rgba(0, 0, 0, 0.45) 8%,
-                rgba(0, 0, 0, 0.45) calc(50% - 216px),
-                transparent calc(50% - 212px),
-                transparent calc(50% + 212px),
-                rgba(0, 0, 0, 0.45) calc(50% + 216px),
-                rgba(0, 0, 0, 0.45) 92%,
-                transparent 100%
-            );
-            -webkit-mask-image: var(--mr-hr-vine), var(--mr-hr-wings);
-            mask-image: var(--mr-hr-vine), var(--mr-hr-wings);
-            -webkit-mask-repeat: no-repeat, no-repeat;
-            mask-repeat: no-repeat, no-repeat;
-            -webkit-mask-position: center, center;
-            mask-position: center, center;
-            -webkit-mask-size: min(100%, 440px) auto, 100% 1px;
-            mask-size: min(100%, 440px) auto, 100% 1px;
-            -webkit-mask-composite: source-over;
-            mask-composite: add;
-        }
     }
 
     /* Lists & Definition Lists */
@@ -676,16 +641,6 @@ body.writing-vertical-rl,
     text-orientation: mixed;
     -webkit-text-orientation: mixed;
     text-emphasis-position: over right;
-}
-
-.writing-vertical-rl hr {
-    width: 1px;
-    height: min(72%, 360px);
-    margin: auto calc(var(--reader-para-spacing) * 1.8);
-    -webkit-mask-image: none;
-    mask-image: none;
-    background: linear-gradient(to bottom, transparent 0%, currentColor 18%, currentColor 82%, transparent 100%);
-    opacity: 0.45;
 }
 
 /* Isolated chapter stage (BFC prevents first/last child margin collapse) */
@@ -1169,8 +1124,9 @@ body.override-layout :is(p:empty, p:has(> br:only-child)) {
     text-indent: 0 !important;
 }
 
+/* Keeps the theme rule winning over publisher stylesheets that stretch hr to 100% width */
 body.override-layout hr {
-    inline-size: 100% !important;
+    inline-size: min(72%, 360px) !important;
     margin-inline: auto !important;
 }
 
@@ -1202,7 +1158,7 @@ body.filter-colors section.mr-chapter:not(.mr-fixed-layout) :not(svg, svg *, img
 
 body.filter-colors hr {
     color: var(--reader-fg) !important;
-    border-color: currentColor !important;
+    border-color: color-mix(in srgb, var(--reader-fg) 28%, transparent) !important;
 }
 
 body.filter-colors :is(table, th, td, blockquote) {
