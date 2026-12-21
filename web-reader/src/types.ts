@@ -72,6 +72,7 @@ export interface PaletteState {
     imgBrightness: number;
     isDark?: boolean;
     darkImageMode?: DarkImageMode;
+    accentHex?: string;
 }
 
 export interface CustomFontDto {

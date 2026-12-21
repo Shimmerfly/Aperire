@@ -49,6 +49,12 @@ export interface ReaderOutboundEventMap {
         height?: number;
         rect?: NormalizedImageRect;
     };
+    FOOTNOTE_TAP: {
+        text: string;
+        label?: string;
+        anchorId?: string;
+        rect?: NormalizedImageRect;
+    };
     PREV_CHAPTER: Record<string, never>;
     NEXT_CHAPTER: Record<string, never>;
     HAPTIC: { type: 'boundary' | 'turn' };
@@ -108,6 +114,7 @@ export interface InboundApplyPaletteCommand {
     imgBrightness?: number;
     isDark?: boolean;
     darkImageMode?: 'original' | 'dimmed' | 'deep_dimmed' | 'invert';
+    accentHex?: string;
 }
 
 export interface InboundApplyTypographyCommand {
@@ -189,6 +196,10 @@ export interface InboundClearSelectionCommand {
     type: 'CLEAR_SELECTION';
 }
 
+export interface InboundClearFootnoteHighlightCommand {
+    type: 'CLEAR_FOOTNOTE_HIGHLIGHT';
+}
+
 export interface InboundSetSearchHighlightsCommand {
     type: 'SET_SEARCH_HIGHLIGHTS';
     query: string;
@@ -230,6 +241,7 @@ export type ReaderInboundCommand =
     | InboundTurnPageCommand
     | InboundSeekInChapterCommand
     | InboundClearSelectionCommand
+    | InboundClearFootnoteHighlightCommand
     | InboundSetSearchHighlightsCommand
     | InboundSetTtsHighlightCommand
     | InboundSetAutoScrollCommand;
@@ -336,6 +348,22 @@ export const Bridge = {
             alt: alt || undefined,
             width: width && width > 0 ? Math.round(width) : undefined,
             height: height && height > 0 ? Math.round(height) : undefined,
+            rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined
+        });
+    },
+
+    onFootnoteTap(
+        text: string,
+        label?: string,
+        anchorId?: string,
+        rect?: NormalizedImageRect
+    ): void {
+        const trimmed = text?.trim();
+        if (!trimmed) return;
+        this.sendEvent('FOOTNOTE_TAP', {
+            text: trimmed,
+            label: label?.trim() || undefined,
+            anchorId: anchorId?.trim() || undefined,
             rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined
         });
     },
@@ -489,6 +517,7 @@ export function validateInboundCommand(cmd: any): boolean {
                 (cmd.mode === undefined || cmd.mode === 'preview' || cmd.mode === 'commit' || cmd.mode === 'cancel')
             );
         case 'CLEAR_SELECTION':
+        case 'CLEAR_FOOTNOTE_HIGHLIGHT':
             return true;
         case 'SET_SEARCH_HIGHLIGHTS':
             return typeof cmd.query === 'string';

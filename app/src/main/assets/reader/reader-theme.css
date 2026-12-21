@@ -22,6 +22,7 @@
     /* Keep shell transparent until APPLY_PALETTE arrives to prevent light-flash in dark mode */
     --reader-bg: transparent;
     --reader-fg: inherit;
+    --reader-accent: #2F6F9F;
     --reader-img-brightness: 1.0;
 
     /* Typography (updated dynamically by theme.ts) */
@@ -57,6 +58,7 @@
 
 :root.dark-mode {
     color-scheme: dark;
+    --reader-accent: #7CC0F0;
 
     /* Search Highlights (Dark) */
     --reader-search-hit-bg: rgba(251, 191, 36, 0.28);
@@ -481,7 +483,7 @@
         text-decoration: none;
     }
 
-    a:not(:has(img, svg)):not([role="doc-noteref"]):not(.duokan-footnote):not(.noteref):not(.footnote) {
+    a:not(:has(img, svg)):not([role="doc-noteref"]):not([epub\:type~="noteref"]):not(.duokan-footnote):not(.noteref):not(.footnote) {
         text-decoration: underline dotted;
         text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
         text-underline-offset: 0.22em;
@@ -493,16 +495,27 @@
         background-color: color-mix(in srgb, currentColor 10%, transparent);
     }
 
-    sup > a,
-    a[role="doc-noteref"],
-    a.duokan-footnote,
-    a.noteref,
-    a.footnote {
+    :is(sup > a, a[role="doc-noteref"], a[epub\:type~="noteref"], a.duokan-footnote, a.noteref, a.footnote):not(:has(img, svg)) {
         text-decoration: none;
         padding: 0 0.28em;
         margin: 0 0.08em;
         border-radius: 3px;
         background-color: color-mix(in srgb, currentColor 11%, transparent);
+    }
+
+    img.mr-footnote-icon,
+    img.duokan-footnote,
+    img.qqreader-footnote,
+    img.wr-footnote {
+        display: inline-block;
+        width: auto;
+        height: 1.05em;
+        max-block-size: 1.25em;
+        vertical-align: -0.15em;
+        margin-inline: 0.14em;
+        margin-block: 0;
+        border-radius: 2px;
+        cursor: pointer;
     }
 
     /* Media & Illustrations */
@@ -523,7 +536,7 @@
     }
 
     /* Broken image graceful fallback (rendered by Chromium only when src fails) */
-    img:not(.mr-inline-img)::before {
+    img:not(.mr-inline-img):not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote)::before {
         content: "";
         display: block;
         position: absolute;
@@ -532,7 +545,7 @@
         border-radius: 4px;
     }
 
-    img:not(.mr-inline-img)::after {
+    img:not(.mr-inline-img):not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote)::after {
         content: "🖼 " attr(alt);
         display: flex;
         align-items: center;
@@ -559,8 +572,8 @@
     }
 
     figure img,
-    :is(p, div) > img:only-child,
-    a:only-child > img:only-child,
+    :is(p, div) > img:only-child:not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote),
+    a:only-child:not([data-mr-footnote="icon"]) > img:only-child:not(.mr-footnote-icon):not(.duokan-footnote):not(.qqreader-footnote):not(.wr-footnote),
     img.viewport-img,
     img.mr-block-img {
         display: block;
@@ -842,8 +855,127 @@ body.scroll-mode.writing-vertical-rl {
 }
 
 /* ==========================================================================
-   4. Text Layer Dimming, Search & TTS Highlights
+   4. Text Layer Dimming, Footnote Affordance, Search & TTS Highlights
    ========================================================================== */
+[data-mr-footnote="icon"] {
+    position: relative;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    vertical-align: -0.14em;
+    margin-inline: 0.14em;
+    padding: 1px;
+    border: 0 !important;
+    border-radius: 5px;
+    text-decoration: none !important;
+    background-color: transparent !important;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 120ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+[data-mr-footnote="icon"] > img {
+    display: block !important;
+    width: auto;
+    height: 1.05em;
+    max-block-size: 1.3em;
+    margin: 0 !important;
+    padding: 0 !important;
+    vertical-align: middle;
+    border-radius: 2px;
+}
+
+[data-mr-footnote="icon"]:not(.mr-footnote-fallback)::after {
+    content: "";
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    bottom: -2.5px;
+    height: 1.5px;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--reader-accent) 76%, transparent);
+    pointer-events: none;
+    transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+[data-mr-footnote="icon"]:active {
+    transform: scale(0.92);
+}
+
+[data-mr-footnote="icon"].mr-footnote-fallback > img {
+    display: none !important;
+}
+
+[data-mr-footnote="icon"].mr-footnote-fallback::after {
+    content: "注";
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: system-ui, -apple-system, sans-serif !important;
+    font-style: normal !important;
+    font-weight: 600 !important;
+    font-size: 0.68em !important;
+    line-height: 1 !important;
+    min-width: 1.5em;
+    height: 1.5em;
+    padding: 0 0.24em;
+    border-radius: 999px;
+    color: var(--reader-accent) !important;
+    background-color: color-mix(in srgb, var(--reader-accent) 13%, transparent) !important;
+}
+
+[data-mr-footnote="badge"] {
+    display: inline-block;
+    font-style: normal;
+    font-weight: 500;
+    font-size: 0.76em;
+    line-height: 1.15;
+    vertical-align: 0.22em;
+    padding: 0.04em 0.3em;
+    margin-inline: 0.1em;
+    border-radius: 4px;
+    color: var(--reader-accent) !important;
+    text-decoration: none !important;
+    background-color: color-mix(in srgb, var(--reader-accent) 11%, transparent) !important;
+    user-select: none;
+    cursor: pointer;
+    transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+:is(sup, sub) > [data-mr-footnote="badge"] {
+    font-size: 0.92em;
+    vertical-align: baseline;
+}
+
+[data-mr-footnote="phrase"] {
+    text-decoration: underline dotted !important;
+    text-decoration-color: color-mix(in srgb, var(--reader-accent) 72%, transparent) !important;
+    text-underline-offset: 0.22em !important;
+    text-decoration-thickness: 1.25px !important;
+    border-radius: 3px;
+    padding-inline: 0.06em;
+    cursor: pointer;
+    transition: background-color 160ms ease;
+}
+
+[data-mr-footnote="icon"].mr-footnote-active {
+    background-color: color-mix(in srgb, var(--reader-accent) 16%, transparent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--reader-accent) 42%, transparent);
+}
+
+[data-mr-footnote="icon"].mr-footnote-active:not(.mr-footnote-fallback)::after {
+    background-color: var(--reader-accent);
+}
+
+[data-mr-footnote="badge"].mr-footnote-active {
+    background-color: color-mix(in srgb, var(--reader-accent) 24%, transparent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--reader-accent) 30%, transparent);
+}
+
+[data-mr-footnote="phrase"].mr-footnote-active {
+    background-color: color-mix(in srgb, var(--reader-accent) 18%, transparent) !important;
+}
+
 ::highlight(mr-read-zone) {
     color: color-mix(in srgb, var(--reader-fg) 35%, transparent);
 }

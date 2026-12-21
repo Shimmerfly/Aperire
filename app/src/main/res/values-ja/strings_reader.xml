@@ -42,6 +42,13 @@
     <string name="reader_image_save_failed">保存に失敗しました</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
 
+    <!-- リーダー注釈ポップアップ (Reader Footnote Popup) -->
+    <string name="reader_footnote_title">注釈</string>
+    <string name="reader_footnote_title_with_label">注釈 %1$s</string>
+    <string name="reader_footnote_copy">コピー</string>
+    <string name="reader_footnote_copied_toast">注釈をコピーしました</string>
+    <string name="reader_footnote_jump_to_source">原注へ移動</string>
+
     <!-- リーダー設定カテゴリー (Reader Settings Sheet Categories) -->
     <string name="reader_settings_title">リーダー設定</string>
     <string name="reader_settings_cat_typography">組版</string>

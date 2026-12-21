@@ -120,8 +120,10 @@ fun ReaderWebCanvas(
     }
     val coroutineScope = rememberCoroutineScope()
 
+    val primaryColor = MaterialTheme.colorScheme.primary
     val bgHex = remember(readingColors.background) { readingColors.background.toRgbHex() }
     val fgHex = remember(readingColors.onBackground) { readingColors.onBackground.toRgbHex() }
+    val accentHex = remember(primaryColor) { primaryColor.toRgbHex() }
     val bookVirtualBase = remember(book.bookUuid) { BookAssetProvider.getVirtualDomain(book.bookUuid) }
 
     val latestStateRef = rememberUpdatedState(state)
@@ -375,6 +377,7 @@ fun ReaderWebCanvas(
             isDark = readingColors.isDark,
             resolvedLayout = resolvedLayout,
             virtualOrigin = READER_VIRTUAL_ORIGIN,
+            accentHex = accentHex,
         )
     }
 

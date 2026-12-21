@@ -141,6 +141,7 @@ import com.dollchestra.aperire.ui.reader.chrome.formatAutoScrollLinesPerSec
 import com.dollchestra.aperire.ui.reader.chrome.ReaderBrightnessPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDock
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDockPanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderFootnotePopoverOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderJumpTrailOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationSheet
 import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationTab
@@ -684,6 +685,14 @@ fun ReaderScreen(
                                 )
                             }
                         },
+                        onFootnoteTap = { event ->
+                            if (uiState.contentState is BookContentState.Ready) {
+                                if (chromeMode is ReaderChromeMode.TextSelection) {
+                                    engineController?.clearSelection()
+                                }
+                                chromeMode = chromeMode.reduce(ChromeEvent.OpenFootnote(event))
+                            }
+                        },
                         onPrevChapter = {
                             if (uiState.contentState is BookContentState.Ready && uiState.currentChapterIndex > 0) {
                                 chromeMode = chromeMode.reduce(ChromeEvent.ChapterChanged)
@@ -829,6 +838,38 @@ fun ReaderScreen(
                             }
                         }
                     }
+                }
+
+                if (isContentReady) {
+                    val activeFootnote = (chromeMode as? ReaderChromeMode.Modal.Footnote)?.event
+                    LaunchedEffect(activeFootnote != null, engineController) {
+                        if (activeFootnote == null) {
+                            engineController?.clearFootnoteHighlight()
+                        }
+                    }
+                    ReaderFootnotePopoverOverlay(
+                        footnote = activeFootnote,
+                        canvasBoundsInRoot = canvasBoundsInRoot,
+                        settings = settings,
+                        onCopy = { text ->
+                            clipboardManager.setText(AnnotatedString(text))
+                            if (settings.hapticFeedback) haptics.confirm()
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.reader_footnote_copied_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onJumpToSource = if (uiState.currentChapterIndex in uiState.chapters.indices) {
+                            { anchorId ->
+                                chromeMode = chromeMode.reduce(ChromeEvent.DismissModal)
+                                modalsActions.onSelectChapter(uiState.currentChapterIndex, anchorId)
+                            }
+                        } else {
+                            null
+                        },
+                        onDismiss = { chromeMode = chromeMode.reduce(ChromeEvent.DismissModal) }
+                    )
                 }
 
                 ReaderEyeCareOverlay(
@@ -2516,12 +2557,13 @@ sealed interface ReaderChromeMode {
         data object TtsSettings : Modal
         data object AutoTurnSettings : Modal
         data class Gallery(val preview: BookImagePreview) : Modal
+        data class Footnote(val event: ReaderOutboundEvent.FootnoteTap) : Modal
     }
 
     val showsSystemBars: Boolean
         get() = when (this) {
             is Controls -> true
-            is Modal -> this !is Modal.Gallery
+            is Modal -> this !is Modal.Gallery && this !is Modal.Footnote
             is Immersive, is TextSelection -> false
         }
 
@@ -2538,6 +2580,7 @@ sealed interface ReaderChromeMode {
         ChromeEvent.OpenTtsSettings -> Modal.TtsSettings
         ChromeEvent.OpenAutoTurnSettings -> Modal.AutoTurnSettings
         is ChromeEvent.OpenGallery -> Modal.Gallery(event.preview)
+        is ChromeEvent.OpenFootnote -> Modal.Footnote(event.event)
         ChromeEvent.OpenSearch -> Modal.Search
         ChromeEvent.OpenReadAloud -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud))
         ChromeEvent.DismissModal -> when (this) {
@@ -2574,6 +2617,7 @@ sealed interface ChromeEvent {
     data object OpenTtsSettings : ChromeEvent
     data object OpenAutoTurnSettings : ChromeEvent
     data class OpenGallery(val preview: BookImagePreview) : ChromeEvent
+    data class OpenFootnote(val event: ReaderOutboundEvent.FootnoteTap) : ChromeEvent
     data object OpenSearch : ChromeEvent
     data object OpenReadAloud : ChromeEvent
     data object DismissModal : ChromeEvent
@@ -2821,6 +2865,12 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
                 mode.preview.width,
                 mode.preview.height
             )
+            is ReaderChromeMode.Modal.Footnote -> listOf(
+                "footnote",
+                mode.event.text,
+                mode.event.label.orEmpty(),
+                mode.event.anchorId.orEmpty()
+            )
         }
     },
     restore = { saved ->
@@ -2856,6 +2906,22 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
                     val width = saved.getOrNull(4) as? Int ?: 0
                     val height = saved.getOrNull(5) as? Int ?: 0
                     ReaderChromeMode.Modal.Gallery(BookImagePreview(url, alt, width, height))
+                } else {
+                    ReaderChromeMode.Immersive
+                }
+            }
+            "footnote" -> {
+                val text = saved.getOrNull(1) as? String
+                if (!text.isNullOrBlank()) {
+                    val label = (saved.getOrNull(2) as? String)?.ifBlank { null }
+                    val anchorId = (saved.getOrNull(3) as? String)?.ifBlank { null }
+                    ReaderChromeMode.Modal.Footnote(
+                        ReaderOutboundEvent.FootnoteTap(
+                            text = text,
+                            label = label,
+                            anchorId = anchorId
+                        )
+                    )
                 } else {
                     ReaderChromeMode.Immersive
                 }

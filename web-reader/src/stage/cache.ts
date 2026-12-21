@@ -1,6 +1,7 @@
 import type { ChapterBundlePayload, ReaderMemoryBudget, ReaderPreloadScope } from '../types';
 import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore } from '../store';
 import { annotateSectionIfEnabled } from './blank-lines';
+import { decorateFootnotesInSection } from '../footnote';
 
 const IMG_SRC_GLOBAL_REGEX = /<img\b[^>]*?\bsrc=["']([^"']+)["']/gi;
 const MAX_PREPARED_SECTION_CHARS = 96 * 1024;
@@ -296,6 +297,7 @@ export class ChapterCache {
         const section = parseChapterSection(bundle, chapterIndex);
         if (!section) return;
         annotateSectionIfEnabled(section, readerStore.getState().typography.styleClasses);
+        decorateFootnotesInSection(section);
         this.preparedSections.set(chapterIndex, section);
         this.trimPreparedSections(chapterIndex);
     }

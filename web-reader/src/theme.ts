@@ -18,6 +18,7 @@ export function applyPaletteToDom(palette: PaletteState): void {
     if (typeof root.style?.setProperty === 'function') {
         if (palette.bgHex) root.style.setProperty('--reader-bg', palette.bgHex, 'important');
         if (palette.fgHex) root.style.setProperty('--reader-fg', palette.fgHex, 'important');
+        if (palette.accentHex) root.style.setProperty('--reader-accent', palette.accentHex, 'important');
         root.style.setProperty('--reader-img-brightness', `${palette.imgBrightness ?? 1.0}`, 'important');
         root.style.setProperty('color-scheme', isDark ? 'dark' : 'light');
     }

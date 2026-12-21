@@ -74,6 +74,7 @@ internal fun ReportSnapshotObstruction(active: Boolean = true) {
 
 interface ReaderEngineHandle {
     fun clearSelection()
+    fun clearFootnoteHighlight()
     fun locateTtsHighlight(target: TtsHighlightTarget)
     fun seekInChapter(
         progress: Float,
@@ -104,6 +105,7 @@ data class ReaderCanvasState(
     val onDoubleTap: (() -> Unit)? = null,
     val onCoverLongPress: ((coverRectInRoot: Rect?, coverBitmap: ImageBitmap?) -> Unit)? = null,
     val onImageLongPress: ((ReaderOutboundEvent.ImageLongPress) -> Unit)? = null,
+    val onFootnoteTap: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
     val onPrevChapter: () -> Unit,
     val onNextChapter: () -> Unit,
     val prevBook: Book? = null,

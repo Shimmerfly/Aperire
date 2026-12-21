@@ -662,6 +662,10 @@ private val DECORATIVE_TOKEN_REGEX = Regex(
     """\b(gaiji|emoji|ornament|divider|icon|line|logo|badge|bullet)\b""",
     RegexOption.IGNORE_CASE
 )
+private val FOOTNOTE_ICON_CLASS_REGEX = Regex(
+    """(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|footnote-icon|footnote-img|noteref)(?:$|[\s_-])""",
+    RegexOption.IGNORE_CASE
+)
 
 private fun normalizeUrlForSchemeCheck(rawUrl: String): String =
     rawUrl.filterNot { it.isWhitespace() || it.code < 0x20 }.trim()
@@ -1219,6 +1223,20 @@ private fun appendAspectRatioStyle(node: Element, width: Int, height: Int) {
     node.attr("style", nextStyle)
 }
 
+private fun isFootnoteIconElement(node: Element): Boolean {
+    if (FOOTNOTE_ICON_CLASS_REGEX.containsMatchIn(node.className())) return true
+    val parent = node.parent() ?: return false
+    if (FOOTNOTE_ICON_CLASS_REGEX.containsMatchIn(parent.className())) return true
+    if (parent.normalName() == "a") {
+        val epubType = parent.attr("epub:type")
+        val role = parent.attr("role")
+        if (epubType.contains("noteref", ignoreCase = true) || role.equals("doc-noteref", ignoreCase = true)) {
+            return true
+        }
+    }
+    return false
+}
+
 private fun maybeCollectImgIllustration(
     node: Element,
     resolvedPath: String,
@@ -1229,6 +1247,7 @@ private fun maybeCollectImgIllustration(
     blockIdx: Int,
     outIllustrations: MutableList<BookIllustration>
 ): Boolean {
+    if (isFootnoteIconElement(node)) return false
     val validDims = w > 0 && h > 0 && checkQualifyingIllustration(w, h)
     if (!validDims) return false
     val combinedClass = "${node.className()} ${node.parent()?.className().orEmpty()}"
@@ -1253,6 +1272,11 @@ private fun maybeCollectImgIllustration(
 }
 
 private fun classifyImageContainer(node: Element, w: Int, h: Int) {
+    if (isFootnoteIconElement(node)) {
+        node.addClass("mr-inline-img")
+        node.addClass("mr-footnote-icon")
+        return
+    }
     val parent = node.parent() ?: return
     val parentTag = parent.normalName()
     val isDirectSingleChild = parent.children().size == 1 && parent.ownText().isBlank()

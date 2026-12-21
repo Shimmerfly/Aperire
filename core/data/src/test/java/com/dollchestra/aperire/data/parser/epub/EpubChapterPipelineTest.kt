@@ -923,4 +923,57 @@ class EpubChapterPipelineTest {
             assertEquals(516, illustrations[0].height)
         }
     }
+
+    @Test
+    fun testFootnoteIconsAreExcludedFromIllustrationsAndMarkedInline() {
+        val tempZip = File.createTempFile("test_footnote_icons_", ".epub").apply { deleteOnExit() }
+        val pngHeader200 = byteArrayOf(
+            0x89.toByte(), 0x50.toByte(), 0x4E.toByte(), 0x47.toByte(),
+            0x0D.toByte(), 0x0A.toByte(), 0x1A.toByte(), 0x0A.toByte(),
+            0x00, 0x00, 0x00, 0x0D,
+            'I'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(),
+            0x00, 0x00, 0x00, 0xC8.toByte(), // 200
+            0x00, 0x00, 0x00, 0xC8.toByte(), // 200
+            0x08, 0x06, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        )
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Images/note.png"))
+            zip.write(pngHeader200)
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+                <body>
+                    <p>
+                        多看注释<a class="duokan-footnote" href="#note_1" id="noteref_1"><img id="dk" class="duokan-footnote" src="../Images/note.png"/></a>
+                        微信注释<img id="wx" class="qqreader-footnote" alt="制：地名。" src="../Images/note.png"/>
+                        EPUB3注释<a epub:type="noteref" href="#note_2"><img id="e3" src="../Images/note.png"/></a>
+                    </p>
+                </body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 101L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val html = pipeline.processChapterHtml(archive, 101L, "OEBPS/Text/ch1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parse(html)
+
+            for (id in listOf("dk", "wx", "e3")) {
+                val img = doc.getElementById(id)!!
+                assertTrue("$id 应获得 mr-inline-img 类", img.hasClass("mr-inline-img"))
+                assertTrue("$id 应获得 mr-footnote-icon 类", img.hasClass("mr-footnote-icon"))
+                assertFalse("$id 不应被标为块级插图", img.hasClass("mr-block-img"))
+            }
+            assertEquals("微信读书弹注 alt 文本应原样保留", "制：地名。", doc.getElementById("wx")!!.attr("alt"))
+
+            val illustrations = pipeline.harvestChapterIllustrations(archive, 101L, chapter)
+            assertTrue("200x200 弹注图标不应进入插图画廊", illustrations.isEmpty())
+        }
+    }
 }

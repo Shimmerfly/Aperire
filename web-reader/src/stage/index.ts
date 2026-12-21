@@ -5,6 +5,7 @@ import { PagedLayout } from './paged-layout';
 import { ScrollLayout } from './scroll-layout';
 import { ChapterCache, parseChapterSection } from './cache';
 import { annotateSectionIfEnabled } from './blank-lines';
+import { clearActiveFootnoteHighlight, decorateFootnotesInSection } from '../footnote';
 import { Bridge } from '../bridge';
 import { readerStore, getMetadata, isPaged, isVerticalWriting, isRtlProgression, getScrollStepFraction, isScrollGuideLineEnabled, usesNativePageTurnAnimation } from '../store';
 import { subscribeViewportResize, upsertHeadStyle } from '../theme';
@@ -433,6 +434,7 @@ export class StageManager {
         const section = this.resolveActiveSection();
         if (section && styleClasses) {
             annotateSectionIfEnabled(section, styleClasses);
+            decorateFootnotesInSection(section);
         }
         if (!this.hasMountedStage()) return;
         this.pagedLayout.markDirty();
@@ -472,6 +474,10 @@ export class StageManager {
 
     scrollToBlock(blockIndex: number): void {
         this.getActiveLayoutEngine().scrollToBlock(blockIndex);
+    }
+
+    getActiveSection(): HTMLElement | null {
+        return this.resolveActiveSection();
     }
 
     scrollToAnchor(anchor: string): boolean {
@@ -743,6 +749,7 @@ export class StageManager {
                 this.updateFixedLayoutScale(newSection);
             } else {
                 annotateSectionIfEnabled(newSection, readerStore.getState().typography.styleClasses);
+                decorateFootnotesInSection(newSection);
             }
         }
 
@@ -844,6 +851,7 @@ export class StageManager {
 
     async navigate(options: NavigationOptions): Promise<void> {
         clearSelection();
+        clearActiveFootnoteHighlight();
         const {
             requestId,
             chapterIndex,
@@ -1197,6 +1205,7 @@ export class StageManager {
 
     resetStage(preserveCache: boolean = false): void {
         clearSelection();
+        clearActiveFootnoteHighlight();
         clearSearchHighlights();
         clearTtsHighlight();
         this.activeSearchAnchor = null;

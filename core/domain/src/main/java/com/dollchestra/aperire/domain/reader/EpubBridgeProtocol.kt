@@ -270,7 +270,8 @@ sealed class ReaderInboundCommand {
         val fgHex: String,
         val imgBrightness: Float = 1.0f,
         val isDark: Boolean = false,
-        val darkImageMode: ReaderDarkImageMode = ReaderDarkImageMode.DIMMED
+        val darkImageMode: ReaderDarkImageMode = ReaderDarkImageMode.DIMMED,
+        val accentHex: String? = null
     ) : ReaderInboundCommand()
 
     @Serializable
@@ -350,6 +351,10 @@ sealed class ReaderInboundCommand {
     @Serializable
     @SerialName("CLEAR_SELECTION")
     data object ClearSelection : ReaderInboundCommand()
+
+    @Serializable
+    @SerialName("CLEAR_FOOTNOTE_HIGHLIGHT")
+    data object ClearFootnoteHighlight : ReaderInboundCommand()
 
     @Serializable
     @SerialName("APPLY_CUSTOM_CSS")
@@ -501,6 +506,15 @@ sealed class ReaderOutboundEvent {
         val alt: String? = null,
         val width: Int = 0,
         val height: Int = 0,
+        val rect: NormalizedRect? = null
+    ) : ReaderOutboundEvent()
+
+    @Serializable
+    @SerialName("FOOTNOTE_TAP")
+    data class FootnoteTap(
+        val text: String,
+        val label: String? = null,
+        val anchorId: String? = null,
         val rect: NormalizedRect? = null
     ) : ReaderOutboundEvent()
 
@@ -685,13 +699,15 @@ object EpubSliceMapper {
         bgHex: String,
         fgHex: String,
         isDark: Boolean,
-        darkImageMode: DarkImageMode = DarkImageMode.Dimmed
+        darkImageMode: DarkImageMode = DarkImageMode.Dimmed,
+        accentHex: String? = null
     ): ReaderInboundCommand.ApplyPalette = ReaderInboundCommand.ApplyPalette(
         bgHex = bgHex,
         fgHex = fgHex,
         imgBrightness = mapImageBrightness(isDark, darkImageMode),
         isDark = isDark,
-        darkImageMode = mapDarkImageMode(darkImageMode)
+        darkImageMode = mapDarkImageMode(darkImageMode),
+        accentHex = accentHex
     )
 
     fun mapCustomFonts(

@@ -62,6 +62,7 @@ class WebEngineControllerTest {
         onToggleControls: () -> Unit = {},
         onDoubleTap: (() -> Unit)? = null,
         onImageLongPress: ((ReaderOutboundEvent.ImageLongPress) -> Unit)? = null,
+        onFootnoteTap: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
         onPrevChapter: () -> Unit = {},
         onNextChapter: () -> Unit = {},
         onHaptic: (String) -> Unit = {},
@@ -75,6 +76,7 @@ class WebEngineControllerTest {
             onToggleControls = onToggleControls,
             onDoubleTap = onDoubleTap,
             onImageLongPress = onImageLongPress,
+            onFootnoteTap = onFootnoteTap,
             onPrevChapter = onPrevChapter,
             onNextChapter = onNextChapter,
             onProgressUpdate = onProgressUpdate ?: { _, _, _, _, _, _, _, _ -> },
@@ -226,6 +228,8 @@ class WebEngineControllerTest {
         var clickedAlt: String? = null
         var clickedWidth = 0
         var clickedHeight = 0
+        var footnoteText = ""
+        var footnoteAnchor: String? = null
         var hapticType = ""
 
         val controller = createTestController(
@@ -236,6 +240,10 @@ class WebEngineControllerTest {
                 clickedAlt = event.alt
                 clickedWidth = event.width
                 clickedHeight = event.height
+            },
+            onFootnoteTap = { event ->
+                footnoteText = event.text
+                footnoteAnchor = event.anchorId
             },
             onHaptic = { hapticType = it }
         )
@@ -250,6 +258,13 @@ class WebEngineControllerTest {
                 height = 800
             )
         )
+        controller.handleOutboundEvent(
+            ReaderOutboundEvent.FootnoteTap(
+                text = "Duokan footnote body",
+                label = "[1]",
+                anchorId = "note_1"
+            )
+        )
         controller.handleOutboundEvent(ReaderOutboundEvent.Haptic(type = HapticFeedbackType.TURN))
 
         assertTrue(controlsToggled)
@@ -258,6 +273,8 @@ class WebEngineControllerTest {
         assertEquals("Alt text", clickedAlt)
         assertEquals(600, clickedWidth)
         assertEquals(800, clickedHeight)
+        assertEquals("Duokan footnote body", footnoteText)
+        assertEquals("note_1", footnoteAnchor)
         assertEquals("turn", hapticType)
     }
 

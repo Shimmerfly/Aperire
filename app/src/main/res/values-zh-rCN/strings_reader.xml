@@ -42,6 +42,13 @@
     <string name="reader_image_save_failed">保存失败</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
 
+    <!-- 阅读器弹注浮层 (Reader Footnote Popup) -->
+    <string name="reader_footnote_title">注释</string>
+    <string name="reader_footnote_title_with_label">注释 %1$s</string>
+    <string name="reader_footnote_copy">复制</string>
+    <string name="reader_footnote_copied_toast">已复制注释</string>
+    <string name="reader_footnote_jump_to_source">跳至原注</string>
+
     <!-- 阅读器设置面板分类 (Reader Settings Sheet Categories) -->
     <string name="reader_settings_title">阅读设置</string>
     <string name="reader_settings_cat_typography">排版</string>

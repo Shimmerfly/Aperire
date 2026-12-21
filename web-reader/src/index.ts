@@ -1,5 +1,6 @@
 import { initGestures } from './gestures';
 import { initSelection, clearSelection } from './selection';
+import { clearActiveFootnoteHighlight } from './footnote';
 import { stageManager } from './stage';
 import { initViewportVars, syncAllThemeToDom, applyCustomCssToDom } from './theme';
 import {
@@ -80,6 +81,7 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 imgBrightness: cmd.imgBrightness ?? 1.0,
                 isDark: cmd.isDark ?? false,
                 darkImageMode: cmd.darkImageMode ?? 'dimmed',
+                ...(cmd.accentHex ? { accentHex: cmd.accentHex } : {}),
             });
             break;
         case 'APPLY_TYPOGRAPHY': {
@@ -210,6 +212,9 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
         }
         case 'CLEAR_SELECTION':
             clearSelection();
+            break;
+        case 'CLEAR_FOOTNOTE_HIGHLIGHT':
+            clearActiveFootnoteHighlight();
             break;
         case 'SET_SEARCH_HIGHLIGHTS':
             stageManager.setSearchHighlights({

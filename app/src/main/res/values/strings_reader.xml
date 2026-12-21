@@ -42,6 +42,13 @@
     <string name="reader_image_save_failed">Save failed</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
 
+    <!-- Reader Footnote Popup -->
+    <string name="reader_footnote_title">Footnote</string>
+    <string name="reader_footnote_title_with_label">Footnote %1$s</string>
+    <string name="reader_footnote_copy">Copy</string>
+    <string name="reader_footnote_copied_toast">Footnote copied</string>
+    <string name="reader_footnote_jump_to_source">Jump to note</string>
+
     <!-- Reader Settings Sheet Categories -->
     <string name="reader_settings_title">Reader settings</string>
     <string name="reader_settings_cat_typography">Typography</string>
