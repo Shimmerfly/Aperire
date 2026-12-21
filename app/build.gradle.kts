@@ -267,7 +267,7 @@ android {
                 "META-INF/androidx/**/LICENSE.txt",
                 "META-INF/jsoup/LICENSE",
                 "META-INF/*.version",
-                "kotlin/**/*.kotlin_builtins",
+                "**/*.kotlin_builtins",
                 "DebugProbesKt.bin",
             )
         }
