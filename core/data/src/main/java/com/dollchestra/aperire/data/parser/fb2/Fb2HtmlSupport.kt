@@ -7,10 +7,9 @@ internal data class Fb2ChapterDraft(
     val index: Int,
     val path: String,
     val title: String,
-    val bodyHtml: String,
-    val wordCount: Long
+    val bodyHtml: String
 ) {
-    fun toChapter(): Chapter = Chapter(
+    fun toChapter(wordCount: Long): Chapter = Chapter(
         bookId = 0L,
         index = index,
         title = title,
@@ -45,7 +44,6 @@ internal object Fb2HtmlSupport {
     private val XML_INVALID_CHARS = Regex("""[\u0000-\u0008\u000B\u000C\u000E-\u001F]""")
     private val WHITESPACE_REGEX = Regex("""\s+""")
     private val INLINE_WHITESPACE_REGEX = Regex("""[ \t\r\n]+""")
-    private val TAG_REGEX = Regex("""<[^>]+>""")
 
     val HREF_HASH_REGEX = Regex("""href="#([^"]+)"""")
 
@@ -63,10 +61,7 @@ internal object Fb2HtmlSupport {
         return unescaped.replace(INLINE_WHITESPACE_REGEX, " ").trim()
     }
 
-    fun countWords(html: String): Long {
-        val text = html.replace(TAG_REGEX, " ")
-        return WordCounter.countWords(text)
-    }
+    fun countWords(html: String): Long = WordCounter.countHtml(html)
 
     fun escape(raw: String): String {
         val cleaned = XML_INVALID_CHARS.replace(raw, "")

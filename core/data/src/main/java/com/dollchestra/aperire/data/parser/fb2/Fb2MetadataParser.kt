@@ -8,7 +8,7 @@ import java.util.Locale
 
 internal object Fb2MetadataParser {
 
-    fun parse(document: Fb2Document, fallbackTitle: String): Fb2Metadata {
+    fun parse(document: Fb2Document): Fb2Metadata {
         val description = document.description
         val titleInfo = description?.firstChild("title-info")
         val publishInfo = description?.firstChild("publish-info")
@@ -94,18 +94,13 @@ internal object Fb2MetadataParser {
         return cleaned.split('-').firstOrNull()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
     }
 
+    private val ISBN_NON_DIGIT_REGEX = Regex("""[^0-9Xx]""")
+
     private fun normalizeIsbn(raw: String): String {
         return raw.trim()
             .replace("ISBN", "", ignoreCase = true)
-            .replace(Regex("""[^0-9Xx]"""), "")
+            .replace(ISBN_NON_DIGIT_REGEX, "")
     }
 
-    private fun normalizeText(raw: String): String {
-        val unescaped = if (raw.contains('&')) {
-            org.jsoup.parser.Parser.unescapeEntities(raw, false)
-        } else raw
-        return unescaped.replace(WHITESPACE_REGEX, " ").trim()
-    }
-
-    private val WHITESPACE_REGEX = Regex("""\s+""")
+    private fun normalizeText(raw: String): String = Fb2HtmlSupport.normalizeText(raw)
 }

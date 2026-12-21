@@ -21,7 +21,6 @@ import java.util.zip.Inflater
 internal data class MobiChapterDescriptor(
     val index: Int,
     val path: String,
-    val title: String,
     val byteLength: Long
 )
 
@@ -49,13 +48,16 @@ class MobiArchive private constructor(
     private val resourceCache = object : LruCache<String, ByteArray>(RESOURCE_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
+    private val chapterBytesCache = object : LruCache<String, ByteArray>(CHAPTER_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
 
     internal val headers: MobiBookHeaders
     internal val isKf8: Boolean
     internal val coverPath: String?
 
     private val decompressor: MobiRecordDecompressor
-    private val recordLengths: IntArray
+    private val textRecordCount: Int
     private val recordStartOffsets: LongArray
     private var indexedRecordCount = 0
 
@@ -69,15 +71,16 @@ class MobiArchive private constructor(
     private val kf8Intervals = ArrayList<Kf8OffsetRange>()
     private val mobi6Sections = ArrayList<Mobi6SectionSpec>()
     private val chapterIndexByPath = HashMap<String, Int>()
-    private val cachedMobi6NcxTable: IndxTable?
+    private val sectionsLock = Any()
+    @Volatile
+    private var sectionsBuilt = false
+    private val ncxLock = Any()
+    @Volatile
+    private var cachedNcxTable: IndxTable? = null
 
     private val parsedCatalog: Pair<List<MobiChapterDescriptor>, List<TocNode>> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        buildCatalogMetadata(
-            pdb = pdb,
-            active = headers.active,
-            coverPath = coverPath,
-            state = MobiCatalogState(isKf8, cachedMobi6NcxTable, kf8Sections, kf8FragToSection, kf8Intervals, mobi6Sections)
-        )
+        ensureSectionsBuilt()
+        buildCatalogMetadata(ensureNcxTable())
     }
     internal val chapters: List<MobiChapterDescriptor> get() = parsedCatalog.first
     internal val tocTree: List<TocNode> get() = parsedCatalog.second
@@ -88,9 +91,9 @@ class MobiArchive private constructor(
         isKf8 = active.isKf8
 
         decompressor = buildDecompressor(pdb, active)
-        val count = active.textRecordCount.coerceAtLeast(0)
-        recordLengths = IntArray(count) { -1 }
-        recordStartOffsets = LongArray(count + 1)
+        val maxTextRecords = (pdb.recordCount - active.firstTextRecord).coerceAtLeast(0)
+        textRecordCount = active.textRecordCount.coerceIn(0, maxTextRecords)
+        recordStartOffsets = LongArray(textRecordCount + 1)
 
         resourceStart = headers.resourceStart
         resourceEndExclusive = if (resourceStart in 1 until pdb.recordCount) {
@@ -104,12 +107,24 @@ class MobiArchive private constructor(
         }
 
         coverPath = resolveCoverPath()
+    }
 
-        cachedMobi6NcxTable = if (isKf8) {
-            buildKf8Sections()
-            null
-        } else {
-            buildMobi6Sections()
+    private fun ensureSectionsBuilt() {
+        if (sectionsBuilt) return
+        synchronized(sectionsLock) {
+            if (sectionsBuilt) return
+            if (isKf8) buildKf8Sections() else buildMobi6Sections()
+            ensureNcxTable()
+            sectionsBuilt = true
+        }
+    }
+
+    private fun ensureNcxTable(): IndxTable? {
+        cachedNcxTable?.let { return it }
+        return synchronized(ncxLock) {
+            cachedNcxTable ?: headers.active.resolveRecordIndex(headers.active.ncxIndex)
+                ?.let { IndxParser.parse(pdb, it, headers.active.charset) }
+                ?.also { cachedNcxTable = it }
         }
     }
 
@@ -118,15 +133,18 @@ class MobiArchive private constructor(
             if (maxBytes <= 0) {
                 textRecordCache.evictAll()
                 resourceCache.evictAll()
+                chapterBytesCache.evictAll()
             } else {
-                textRecordCache.trimToSize(maxBytes / 2)
-                resourceCache.trimToSize(maxBytes / 2)
+                textRecordCache.trimToSize(maxBytes / 3)
+                resourceCache.trimToSize(maxBytes / 3)
+                chapterBytesCache.trimToSize(maxBytes / 3)
             }
         }
     }
 
     override fun hasEntry(path: String): Boolean {
         checkNotClosed()
+        ensureSectionsBuilt()
         val key = entryKey(path)
         return chapterIndexByPath.containsKey(key) ||
             resolveFlowEntry(key) != null ||
@@ -135,8 +153,9 @@ class MobiArchive private constructor(
 
     override fun readBytes(path: String): ByteArray {
         checkNotClosed()
+        ensureSectionsBuilt()
         val key = entryKey(path)
-        chapterIndexByPath[key]?.let { return renderChapterBytes(it) }
+        chapterIndexByPath[key]?.let { return renderChapterBytesCached(key, it) }
 
         synchronized(cacheLock) { resourceCache.get(key) }?.let { return it }
 
@@ -148,6 +167,15 @@ class MobiArchive private constructor(
             synchronized(cacheLock) { resourceCache.put(key, data) }
         }
         return data
+    }
+
+    private fun renderChapterBytesCached(key: String, chapterIndex: Int): ByteArray {
+        synchronized(cacheLock) { chapterBytesCache.get(key) }?.let { return it }
+        val rendered = renderChapterBytes(chapterIndex)
+        if (rendered.size <= MAX_ENTRY_CACHE_SIZE) {
+            synchronized(cacheLock) { chapterBytesCache.put(key, rendered) }
+        }
+        return rendered
     }
 
     override fun readBytesOrNull(path: String): ByteArray? {
@@ -170,6 +198,7 @@ class MobiArchive private constructor(
     override fun readTextPrefix(path: String, maxBytes: Int): String {
         checkNotClosed()
         if (maxBytes <= 0) return ""
+        ensureSectionsBuilt()
         val key = entryKey(path)
         val chapterIdx = chapterIndexByPath[key]
         if (chapterIdx != null) {
@@ -198,6 +227,7 @@ class MobiArchive private constructor(
     override fun splitHref(href: String): Pair<String, String?> {
         checkNotClosed()
         if (href.isEmpty()) return Pair("", null)
+        ensureSectionsBuilt()
         val pathWithoutPipe = href.substringBefore('|')
         val normBase = normalizePath(pathWithoutPipe)
         val normKey = normBase.lowercase()
@@ -222,6 +252,7 @@ class MobiArchive private constructor(
      */
     internal fun countSectionWords(sectionIndex: Int): Long {
         checkNotClosed()
+        ensureSectionsBuilt()
         val charset = headers.active.charset
         val isUtf8 = charset == Charsets.UTF_8
         return if (isKf8) {
@@ -245,6 +276,7 @@ class MobiArchive private constructor(
         synchronized(cacheLock) {
             textRecordCache.evictAll()
             resourceCache.evictAll()
+            chapterBytesCache.evictAll()
         }
         pdb.close()
     }
@@ -265,9 +297,8 @@ class MobiArchive private constructor(
     }
 
     private fun ensureTextIndexedUpTo(targetByteOffset: Long): Long = synchronized(decodeLock) {
-        while (indexedRecordCount < recordLengths.size && recordStartOffsets[indexedRecordCount] < targetByteOffset) {
+        while (indexedRecordCount < textRecordCount && recordStartOffsets[indexedRecordCount] < targetByteOffset) {
             val decoded = readDecompressedTextRecord(indexedRecordCount)
-            recordLengths[indexedRecordCount] = decoded.size
             recordStartOffsets[indexedRecordCount + 1] = recordStartOffsets[indexedRecordCount] + decoded.size
             indexedRecordCount++
         }
@@ -275,7 +306,7 @@ class MobiArchive private constructor(
     }
 
     private fun readTextSlice(startOffset: Long, length: Long): ByteArray {
-        if (length <= 0L || recordLengths.isEmpty()) return ByteArray(0)
+        if (length <= 0L || textRecordCount == 0) return ByteArray(0)
         val safeStart = startOffset.coerceAtLeast(0L)
         val requestedEnd = safeStart + length
         val availableEnd = ensureTextIndexedUpTo(requestedEnd)
@@ -377,7 +408,7 @@ class MobiArchive private constructor(
 
         for (i in 1 until fdstFlows.size) {
             val (start, end) = fdstFlows[i]
-            flowSlotsByIndex[i] = FlowSlot(i, start, end)
+            flowSlotsByIndex[i] = FlowSlot(start, end)
         }
 
         val skelTable = active.resolveRecordIndex(active.skeletonIndex)?.let { IndxParser.parse(pdb, it, active.charset) }
@@ -420,7 +451,7 @@ class MobiArchive private constructor(
             // KF8 FRAG tags[6][0] 相对于所属 skeleton 末尾 (skelPos + skelLen)
             val fragPos = skelEnd + (frag.tags[6]?.getOrNull(0)?.toLong() ?: 0L)
             val fragLen = frag.tags[6]?.getOrNull(1)?.toLong() ?: 0L
-            sectionFrags.add(Kf8FragSpec(fragCursor, insertPos, fragPos, fragLen))
+            sectionFrags.add(Kf8FragSpec(insertPos, fragPos, fragLen))
             if (fragLen > 0L) kf8Intervals.add(Kf8OffsetRange(fragPos, fragPos + fragLen, sectionIdx))
             kf8FragToSection[fragCursor] = sectionIdx
             fragCursor++
@@ -466,15 +497,12 @@ class MobiArchive private constructor(
 
     // region 4. MOBI6 Structure, Single-Pass Splitting & Rewriting
 
-    private fun buildMobi6Sections(): IndxTable? {
+    private fun buildMobi6Sections() {
         val (totalLen, pageBreaks) = indexAndFindMobi6PageBreaks()
-        var fallbackNcx: IndxTable? = null
         val rawSplitPoints = if (pageBreaks.isNotEmpty()) {
             pageBreaks
         } else {
-            fallbackNcx = headers.active.resolveRecordIndex(headers.active.ncxIndex)
-                ?.let { IndxParser.parse(pdb, it, headers.active.charset) }
-            fallbackNcx?.entries
+            ensureNcxTable()?.entries
                 ?.mapNotNull { it.tags[1]?.firstOrNull()?.toLong() }
                 ?.filter { it in 1L until totalLen }
                 ?.distinct()
@@ -490,7 +518,6 @@ class MobiArchive private constructor(
             mobi6Sections.add(Mobi6SectionSpec(idx, path, range.first, range.second))
             chapterIndexByPath[entryKey(path)] = idx
         }
-        return fallbackNcx
     }
 
     /**
@@ -503,11 +530,10 @@ class MobiArchive private constructor(
         var tailLen = 0
         var totalLen = 0L
 
-        for (recIdx in 0 until recordLengths.size) {
+        for (recIdx in 0 until textRecordCount) {
             val recBytes = readDecompressedTextRecord(recIdx)
             val recStart = totalLen
             if (recIdx >= indexedRecordCount) {
-                recordLengths[recIdx] = recBytes.size
                 recordStartOffsets[recIdx + 1] = recStart + recBytes.size
                 indexedRecordCount = recIdx + 1
             }
@@ -558,6 +584,40 @@ class MobiArchive private constructor(
         return assembleKf8PrefixBytes(spec, maxBytes, ::readTextSlice)
     }
 
+    private fun buildCatalogMetadata(ncxTable: IndxTable?): Pair<List<MobiChapterDescriptor>, List<TocNode>> {
+        return if (isKf8) {
+            val tocTree = if (ncxTable != null && ncxTable.entries.isNotEmpty()) {
+                buildTocFromNcx(ncxTable) { entry ->
+                    val fid = entry.tags[6]?.firstOrNull()
+                    if (fid != null && kf8FragToSection.containsKey(fid)) {
+                        kf8FragToSection[fid]
+                    } else {
+                        entry.tags[1]?.firstOrNull()?.toLong()?.let { resolveKf8SectionByOffset(kf8Intervals, it) }
+                    }
+                }
+            } else emptyList()
+            val descriptors = kf8Sections.map { sec ->
+                val totalBytes = sec.skelLength + sec.fragments.sumOf { it.length }
+                MobiChapterDescriptor(sec.index, sec.path, totalBytes)
+            }
+            Pair(descriptors, tocTree)
+        } else {
+            val tocTree = if (ncxTable != null && ncxTable.entries.isNotEmpty()) {
+                buildTocFromNcx(ncxTable) { entry ->
+                    entry.tags[1]?.firstOrNull()?.toLong()?.let { findMobi6SectionForOffset(mobi6Sections, it) }
+                }
+            } else emptyList()
+            val descriptors = mobi6Sections.map { sec ->
+                MobiChapterDescriptor(
+                    index = sec.index,
+                    path = sec.path,
+                    byteLength = (sec.endOffset - sec.startOffset).coerceAtLeast(0L)
+                )
+            }
+            Pair(descriptors, tocTree)
+        }
+    }
+
     private fun checkNotClosed() {
         check(!isClosed) { "MobiArchive is closed" }
     }
@@ -579,8 +639,8 @@ class MobiArchive private constructor(
 }
 
 private data class ResourceSlot(val recordIndex: Int, val path: String, val isFont: Boolean)
-private data class FlowSlot(val flowIndex: Int, val startOffset: Long, val endOffset: Long)
-private data class Kf8FragSpec(val fid: Int, val insertOffset: Long, val startOffset: Long, val length: Long)
+private data class FlowSlot(val startOffset: Long, val endOffset: Long)
+private data class Kf8FragSpec(val insertOffset: Long, val startOffset: Long, val length: Long)
 private data class Kf8OffsetRange(val start: Long, val end: Long, val sectionIndex: Int)
 private data class Kf8SectionSpec(
     val index: Int,
@@ -599,6 +659,7 @@ private data class Mobi6SectionSpec(
 private val MISSING_RESOURCE_SENTINEL = Any()
 private const val TEXT_RECORD_CACHE_BYTES = 8 * 1024 * 1024
 private const val RESOURCE_CACHE_BYTES = 8 * 1024 * 1024
+private const val CHAPTER_CACHE_BYTES = 4 * 1024 * 1024
 private const val MAX_ENTRY_CACHE_SIZE = 512 * 1024
 private const val MAX_MOBI6_SECTION_BYTES = 200 * 1024L
 private const val RESOURCE_SNIFF_BYTES = 32
@@ -697,62 +758,6 @@ private fun findRecordContaining(recordStartOffsets: LongArray, indexedRecordCou
         }
     }
     return lo.coerceIn(0, (indexedRecordCount - 1).coerceAtLeast(0))
-}
-
-private class MobiCatalogState(
-    val isKf8: Boolean,
-    val cachedMobi6NcxTable: IndxTable?,
-    val kf8Sections: List<Kf8SectionSpec>,
-    val kf8FragToSection: Map<Int, Int>,
-    val kf8Intervals: List<Kf8OffsetRange>,
-    val mobi6Sections: List<Mobi6SectionSpec>
-)
-
-private fun buildCatalogMetadata(
-    pdb: PdbReader,
-    active: MobiSectionHeader,
-    coverPath: String?,
-    state: MobiCatalogState
-): Pair<List<MobiChapterDescriptor>, List<TocNode>> {
-    val ncxTable = if (!state.isKf8 && state.cachedMobi6NcxTable != null) {
-        state.cachedMobi6NcxTable
-    } else {
-        active.resolveRecordIndex(active.ncxIndex)?.let { IndxParser.parse(pdb, it, active.charset) }
-    }
-    val titleBySection = HashMap<Int, String>()
-    return if (state.isKf8) {
-        val tocTree = if (ncxTable != null && ncxTable.entries.isNotEmpty()) {
-            buildTocFromNcx(ncxTable) { entry ->
-                val fid = entry.tags[6]?.firstOrNull()
-                if (fid != null && state.kf8FragToSection.containsKey(fid)) {
-                    state.kf8FragToSection[fid]
-                } else {
-                    entry.tags[1]?.firstOrNull()?.toLong()?.let { resolveKf8SectionByOffset(state.kf8Intervals, it) }
-                }
-            }.also { collectFirstTitles(it, titleBySection) }
-        } else emptyList()
-        val descriptors = state.kf8Sections.map { sec ->
-            val totalBytes = sec.skelLength + sec.fragments.sumOf { it.length }
-            val fallbackTitle = if (sec.index == 0 && coverPath != null && totalBytes < 2048) "Cover" else "Section ${sec.index + 1}"
-            MobiChapterDescriptor(sec.index, sec.path, titleBySection[sec.index] ?: fallbackTitle, totalBytes)
-        }
-        Pair(descriptors, tocTree)
-    } else {
-        val tocTree = if (ncxTable != null && ncxTable.entries.isNotEmpty()) {
-            buildTocFromNcx(ncxTable) { entry ->
-                entry.tags[1]?.firstOrNull()?.toLong()?.let { findMobi6SectionForOffset(state.mobi6Sections, it) }
-            }.also { collectFirstTitles(it, titleBySection) }
-        } else emptyList()
-        val descriptors = state.mobi6Sections.map { sec ->
-            MobiChapterDescriptor(
-                index = sec.index,
-                path = sec.path,
-                title = titleBySection[sec.index] ?: "Section ${sec.index + 1}",
-                byteLength = (sec.endOffset - sec.startOffset).coerceAtLeast(0L)
-            )
-        }
-        Pair(descriptors, tocTree)
-    }
 }
 
 private fun resolveKf8SectionByOffset(kf8Intervals: List<Kf8OffsetRange>, bytePos: Long): Int? {
@@ -1282,14 +1287,6 @@ private fun buildTocFromNcx(
         levelStack.add(node)
     }
     return roots.map { it.toTocNode() }
-}
-
-private fun collectFirstTitles(nodes: List<TocNode>, out: MutableMap<Int, String>) {
-    for (node in nodes) {
-        val ch = node.targetChapterIndex
-        if (ch != null && !out.containsKey(ch) && node.title.isNotBlank()) out[ch] = node.title
-        if (node.children.isNotEmpty()) collectFirstTitles(node.children, out)
-    }
 }
 
 private fun isSentinelRecord(prefix: ByteArray): Boolean {

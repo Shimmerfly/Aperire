@@ -77,9 +77,6 @@ internal object Fb2BlockRenderer {
     }
 
     private fun renderFallback(node: Fb2Node, ctx: Fb2RenderContext): String {
-        if (BLOCK_TAGS.contains(node.tagName)) {
-            return renderFlowChildren(node, ctx)
-        }
         val content = renderInline(node, ctx)
         return if (content.isBlank()) "" else "<p>$content</p>"
     }

@@ -112,6 +112,7 @@ internal object IndxParser {
 
         for (i in 0 until entryCount) {
             val start = entryOffsets[i]
+            if (start >= rec.size) continue
             val end = entryOffsets[i + 1].coerceIn(start, rec.size)
             if (start >= end) continue
 

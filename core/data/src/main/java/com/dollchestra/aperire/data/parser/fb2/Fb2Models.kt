@@ -19,10 +19,9 @@ internal data class Fb2ConvertedBook(
     val rights: String?,
     val coverPath: String?,
     val chapters: List<Chapter>,
-    val chapterHtmlByPath: Map<String, String>,
+    val chapterBytesByPath: Map<String, ByteArray>,
     val tocTree: List<TocNode>,
-    val wordCount: Long,
-    val css: String
+    val wordCount: Long
 )
 
 internal data class Fb2Metadata(

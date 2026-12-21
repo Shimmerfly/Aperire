@@ -21,7 +21,7 @@ internal class PdbFormatException(message: String, cause: Throwable? = null) : I
 internal class PdbReader private constructor(
     private val channel: SeekableByteChannel,
     private val fileLength: Long,
-    private val pfdToClose: ParcelFileDescriptor? = null,
+    private val pfdStreamToClose: ParcelFileDescriptor.AutoCloseInputStream? = null,
     val sourceUri: String = ""
 ) : AutoCloseable {
 
@@ -31,8 +31,6 @@ internal class PdbReader private constructor(
     private var isClosed = false
 
     val name: String
-    val type: String
-    val creator: String
     val recordCount: Int
     private val recordOffsets: LongArray
 
@@ -42,8 +40,6 @@ internal class PdbReader private constructor(
         }
         val header = readRangeLocked(0L, PDB_HEADER_SIZE)
         name = readNullTerminatedAscii(header, 0, 32)
-        type = readAscii(header, 60, 4)
-        creator = readAscii(header, 64, 4)
         recordCount = readU16BE(header, 76)
 
         if (recordCount <= 0) {
@@ -64,14 +60,6 @@ internal class PdbReader private constructor(
             offsets[i] = offset
         }
         recordOffsets = offsets
-    }
-
-    fun recordSize(index: Int): Int {
-        checkNotClosed()
-        if (index !in 0 until recordCount) return 0
-        val start = recordOffsets[index]
-        val end = if (index + 1 < recordCount) recordOffsets[index + 1] else fileLength
-        return (end - start).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
     fun readRecord(index: Int): ByteArray {
@@ -111,18 +99,9 @@ internal class PdbReader private constructor(
             if (isClosed) return
             isClosed = true
         }
-        var firstError: Throwable? = null
-        try {
-            synchronized(ioLock) { channel.close() }
-        } catch (t: Throwable) {
-            firstError = t
+        synchronized(ioLock) {
+            if (pfdStreamToClose != null) pfdStreamToClose.close() else channel.close()
         }
-        try {
-            pfdToClose?.close()
-        } catch (t: Throwable) {
-            if (firstError == null) firstError = t else firstError.addSuppressed(t)
-        }
-        firstError?.let { throw it }
     }
 
     private fun checkNotClosed() {
@@ -166,13 +145,17 @@ internal class PdbReader private constructor(
         }
 
         fun open(pfd: ParcelFileDescriptor, sourceUri: String = ""): PdbReader {
-            var channel: FileChannel? = null
+            val stream = ParcelFileDescriptor.AutoCloseInputStream(pfd)
             return try {
-                channel = FileInputStream(pfd.fileDescriptor).channel
-                PdbReader(channel = channel, fileLength = channel.size(), pfdToClose = pfd, sourceUri = sourceUri)
+                val channel = stream.channel
+                PdbReader(
+                    channel = channel,
+                    fileLength = channel.size(),
+                    pfdStreamToClose = stream,
+                    sourceUri = sourceUri
+                )
             } catch (t: Throwable) {
-                runCatching { channel?.close() }
-                runCatching { pfd.close() }
+                runCatching { stream.close() }
                 throw t
             }
         }

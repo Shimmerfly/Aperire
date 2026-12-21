@@ -1,10 +1,7 @@
 package com.dollchestra.aperire.data.parser.fb2
 
-import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.countWords
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.escape
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.escapeAttr
-import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.idAttr
-import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.normalizeInlineText
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.normalizeText
 import java.util.Locale
 
@@ -55,11 +52,19 @@ internal object Fb2SectionRenderer {
     }
 
     fun hasMeaningfulContent(node: Fb2Node): Boolean {
-        if (node.text().isNotBlank()) return true
-        if (node.childNodesBy("image").isNotEmpty()) return true
-        if (node.childNodesBy("empty-line").isNotEmpty()) return true
-        if (node.childNodesBy("table").isNotEmpty()) return true
+        if (hasRenderedContent(node)) return true
         return node.childNodesBy("section").any(::hasMeaningfulContent)
+    }
+
+    private fun hasRenderedContent(node: Fb2Node): Boolean {
+        if (node.tagName == "image" || node.tagName == "empty-line" || node.tagName == "table") return true
+        for (child in node.childNodes()) {
+            when (child) {
+                is PullText -> if (child.value.isNotBlank()) return true
+                is Fb2Node -> if (hasRenderedContent(child)) return true
+            }
+        }
+        return false
     }
 
     fun collectIds(node: Fb2Node, out: MutableSet<String>) {
@@ -196,7 +201,7 @@ internal object Fb2SectionRenderer {
         val title = notesBodies.firstNotNullOfOrNull { body ->
             body.firstChild("title")?.text()?.trim()?.takeIf { it.isNotEmpty() }
         } ?: DEFAULT_NOTES_TITLE
-        return Fb2ChapterDraft(index, path, title, html, countWords(html)) to emptyList()
+        return Fb2ChapterDraft(index, path, title, html) to emptyList()
     }
 
     fun chapterPath(index: Int): String = "chapters/ch${(index + 1).toString().padStart(4, '0')}.xhtml"
@@ -243,8 +248,6 @@ internal object Fb2SectionRenderer {
         val alt = node.attr("alt").trim()
         return """<img class="fb2-inline-image" src="../$path" alt="${escapeAttr(alt)}"/>"""
     }
-
-    fun inlineTextNodeText(raw: String): String = escape(normalizeInlineText(raw))
 
     const val DEFAULT_COVER_TITLE = "封面"
     const val DEFAULT_NOTES_TITLE = "注释"

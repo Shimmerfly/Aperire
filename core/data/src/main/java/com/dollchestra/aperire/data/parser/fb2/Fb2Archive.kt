@@ -6,7 +6,6 @@ import androidx.collection.LruCache
 import com.dollchestra.aperire.data.parser.AbstractBookArchive
 import com.dollchestra.aperire.data.parser.trimIncompleteUtf8TrailingBytes
 import com.dollchestra.aperire.data.storage.BookStorageHelper
-import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ReaderPathMath.normalizePath
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -28,8 +27,7 @@ import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
  * - `images/<name>`：`<binary>` 按需懒解码图片。
  */
 class Fb2Archive private constructor(
-    containerBytes: ByteArray,
-    private val pfdToClose: ParcelFileDescriptor? = null
+    containerBytes: ByteArray
 ) : AbstractBookArchive() {
 
     @Volatile
@@ -44,9 +42,13 @@ class Fb2Archive private constructor(
     private val documentNode: Fb2Document
     internal val binaries: Fb2BinaryIndex
 
-    private val convertedBook: Fb2ConvertedBook
-    private val chapterBytesByPath: Map<String, ByteArray>
-    private val cssBytes: ByteArray
+    private val convertedBook: Fb2ConvertedBook by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        Fb2XmlReader.convertDocument(documentNode, binaries)
+    }
+    private val chapterBytesByPath: Map<String, ByteArray> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        convertedBook.chapterBytesByPath.mapKeys { (path, _) -> entryKey(path) }
+    }
+    private val cssBytes: ByteArray = Fb2HtmlSupport.buildCss().toByteArray(Charsets.UTF_8)
     private val imagePathToId: Map<String, String>
 
     val bookUuid: String
@@ -57,31 +59,10 @@ class Fb2Archive private constructor(
         documentNode = Fb2XmlReader.parseDocument(containerBytes, charset)
         binaries = Fb2Binaries.index(documentNode)
 
-        val metadata = Fb2MetadataParser.parse(documentNode, DEFAULT_FALLBACK_TITLE)
-        val converted = Fb2HtmlConverter.convert(
-            document = documentNode,
-            binaries = binaries,
-            metadata = metadata,
-            fallbackTitle = metadata.title.ifBlank { DEFAULT_FALLBACK_TITLE }
-        )
-        convertedBook = converted
-        coverPath = converted.coverPath
-
-        val chapters = LinkedHashMap<String, ByteArray>()
-        for (chapter in converted.chapters) {
-            val body = converted.chapterHtmlByPath[chapter.primaryResourcePath].orEmpty()
-            val html = Fb2HtmlConverter.wrapChapterDocument(body, chapter.title)
-            chapters[entryKey(chapter.primaryResourcePath)] = html.toByteArray(Charsets.UTF_8)
-        }
-        chapterBytesByPath = chapters
-        cssBytes = converted.css.toByteArray(Charsets.UTF_8)
+        val metadata = Fb2MetadataParser.parse(documentNode)
+        coverPath = Fb2SectionRenderer.resolveCoverPath(documentNode, binaries)
         imagePathToId = binaries.pathByOriginalId.entries.associate { (id, path) -> entryKey(path) to id }
         bookUuid = deriveBookUuid(metadata, containerBytes)
-    }
-
-    internal fun document(): Fb2Document {
-        checkNotClosed()
-        return documentNode
     }
 
     internal fun converted(): Fb2ConvertedBook {
@@ -92,7 +73,9 @@ class Fb2Archive private constructor(
     fun readCoverBytes(): ByteArray? {
         checkNotClosed()
         val cover = coverPath ?: return null
-        return readBytesOrNull(cover)
+        val raw = readImageBytesOrNull(entryKey(cover)) ?: return null
+        if (raw.size > MAX_COVER_BYTES) return null
+        return raw
     }
 
     override fun trimCache(maxBytes: Int) {
@@ -104,9 +87,7 @@ class Fb2Archive private constructor(
     override fun hasEntry(path: String): Boolean {
         checkNotClosed()
         val key = entryKey(path)
-        return chapterBytesByPath.containsKey(key) ||
-            key == CSS_ENTRY_KEY ||
-            resolveImageId(key) != null
+        return hasEntryKey(key)
     }
 
     override fun readBytes(path: String): ByteArray {
@@ -114,36 +95,19 @@ class Fb2Archive private constructor(
         val key = entryKey(path)
         chapterBytesByPath[key]?.let { return it }
         if (key == CSS_ENTRY_KEY) return cssBytes
+        return readImageBytesOrNull(key) ?: error("Entry '$path' not found in FB2 archive")
+    }
 
-        val imageId = resolveImageId(key) ?: error("Entry '$path' not found in FB2 archive")
+    private fun readImageBytesOrNull(key: String): ByteArray? {
+        val imageId = resolveImageId(key) ?: return null
         synchronized(cacheLock) { imageCache.get(imageId) }?.let { return it }
-        val ref = binaries.refsById[imageId] ?: error("Entry '$path' not found in FB2 archive")
+        val ref = binaries.refsById[imageId] ?: return null
         val decoded = Fb2Binaries.decode(ref) ?: error("Failed to decode FB2 binary '$imageId'")
         if (decoded.size <= MAX_IMAGE_CACHE_ENTRY_BYTES) {
             synchronized(cacheLock) { imageCache.put(imageId, decoded) }
         }
         return decoded
     }
-
-    override fun readBytesOrNull(path: String): ByteArray? {
-        checkNotClosed()
-        if (!hasEntry(path)) return null
-        return runCatching { readBytes(path) }.getOrNull()
-    }
-
-    override fun readText(path: String, charset: Charset): String {
-        val raw = readBytes(path)
-        return if (raw.isEmpty()) "" else String(raw, charset)
-    }
-
-    override fun readTextOrNull(path: String, charset: Charset): String? {
-        checkNotClosed()
-        if (!hasEntry(path)) return null
-        return runCatching { readText(path, charset) }.getOrNull()
-    }
-
-    override fun readTextLenient(path: String, charset: Charset): String =
-        readText(path, Charsets.UTF_8)
 
     override fun readTextPrefix(path: String, maxBytes: Int): String {
         checkNotClosed()
@@ -153,12 +117,6 @@ class Fb2Archive private constructor(
         val limit = minOf(raw.size, maxBytes)
         val trimmed = trimIncompleteUtf8TrailingBytes(raw, limit)
         return String(raw, 0, trimmed, Charsets.UTF_8)
-    }
-
-    override fun <T> useEntryStream(path: String, block: (InputStream) -> T): T? {
-        checkNotClosed()
-        val bytes = readBytesOrNull(path) ?: return null
-        return ByteArrayInputStream(bytes).use(block)
     }
 
     override fun splitHref(href: String): Pair<String, String?> {
@@ -180,7 +138,6 @@ class Fb2Archive private constructor(
         if (isClosed) return
         isClosed = true
         synchronized(cacheLock) { imageCache.evictAll() }
-        pfdToClose?.close()
     }
 
     private fun entryKey(path: String): String = normalizePath(path).lowercase()
@@ -199,10 +156,10 @@ class Fb2Archive private constructor(
     companion object {
         internal const val DEFAULT_FALLBACK_TITLE = "FB2"
         private const val MAX_CONTAINER_BYTES = 64 * 1024 * 1024L
+        private const val MAX_COVER_BYTES = 32 * 1024 * 1024
         private const val MAX_IMAGE_CACHE_ENTRY_BYTES = 4 * 1024 * 1024
         private const val IMAGE_CACHE_BYTES = 16 * 1024 * 1024
-        const val CSS_ENTRY_PATH = "styles/fb2.css"
-        private const val CSS_ENTRY_KEY = CSS_ENTRY_PATH
+        private const val CSS_ENTRY_KEY = Fb2HtmlSupport.CSS_ENTRY_PATH
         private const val BUNDLE_CHUNK = 32 * 1024
         private const val MAX_ZIP_CANDIDATE_BYTES = 64 * 1024 * 1024L
 
@@ -222,13 +179,11 @@ class Fb2Archive private constructor(
         }
 
         fun open(pfd: ParcelFileDescriptor): Fb2Archive {
-            var ownsPfd = true
-            return try {
-                val bytes = readContainerFromPfd(pfd)
-                Fb2Archive(bytes, pfdToClose = pfd).also { ownsPfd = false }
-            } finally {
-                if (ownsPfd) runCatching { pfd.close() }
+            val bytes = ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                val raw = readBounded(input, MAX_CONTAINER_BYTES, "FB2 container")
+                if (isZipMagic(raw)) extractFb2FromZipBytes(raw) else raw
             }
+            return Fb2Archive(bytes)
         }
 
         fun open(context: Context, fileUri: String): Fb2Archive {
@@ -236,19 +191,6 @@ class Fb2Archive private constructor(
             if (sandboxFile != null) return open(sandboxFile)
             val pfd = BookStorageHelper.openFileDescriptor(context, fileUri)
             return open(pfd)
-        }
-
-        internal fun openBytes(bytes: ByteArray): Fb2Archive {
-            if (isZipMagic(bytes)) return Fb2Archive(extractFb2FromZipBytes(bytes))
-            return Fb2Archive(bytes)
-        }
-
-        private fun readContainerFromPfd(pfd: ParcelFileDescriptor): ByteArray {
-            val bytes = FileInputStream(pfd.fileDescriptor).use { input ->
-                readBounded(input, MAX_CONTAINER_BYTES, "FB2 container")
-            }
-            if (isZipMagic(bytes)) return extractFb2FromZipBytes(bytes)
-            return bytes
         }
 
         private fun readHeader(file: File): ByteArray {

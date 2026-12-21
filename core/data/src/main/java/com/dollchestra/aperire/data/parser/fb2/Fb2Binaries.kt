@@ -6,7 +6,7 @@ import java.util.Locale
 internal data class Fb2BinaryRef(
     val id: String,
     val contentType: String,
-    val base64: String
+    val source: Fb2Node
 )
 
 internal data class Fb2BinaryIndex(
@@ -58,10 +58,9 @@ internal object Fb2Binaries {
     ): Int {
         val normalizedId = normalizeId(originalId)
         if (normalizedId.isEmpty() || normalizedId in refs) return collisionCounter
-        val base64 = binary.textContent().filterNot(Char::isWhitespace)
-        if (base64.isEmpty()) return collisionCounter
+        if (!hasNonBlankContent(binary)) return collisionCounter
         val contentType = binary.attr("content-type").trim()
-        refs[normalizedId] = Fb2BinaryRef(id = normalizedId, contentType = contentType, base64 = base64)
+        refs[normalizedId] = Fb2BinaryRef(id = normalizedId, contentType = contentType, source = binary)
 
         val extension = extensionFor(contentType, normalizedId)
         val baseName = sanitizeFileName(normalizedId)
@@ -81,9 +80,9 @@ internal object Fb2Binaries {
     }
 
     fun decode(ref: Fb2BinaryRef): ByteArray? {
-        val decoded = runCatching { Base64.getDecoder().decode(ref.base64) }.getOrNull()
-            ?: runCatching { Base64.getMimeDecoder().decode(ref.base64) }.getOrNull()
-            ?: return null
+        val base64 = ref.source.textContent()
+        val decoder = Base64.getMimeDecoder()
+        val decoded = runCatching { decoder.decode(base64.toByteArray(Charsets.ISO_8859_1)) }.getOrNull() ?: return null
         return if (decoded.size in 1..MAX_BINARY_DECODED_BYTES) decoded else null
     }
 
@@ -104,6 +103,16 @@ internal object Fb2Binaries {
 
     fun normalizeId(rawId: String): String {
         return rawId.trim().removePrefix("#").replace('\\', '/').trim('/')
+    }
+
+    private fun hasNonBlankContent(node: Fb2Node): Boolean {
+        for (child in node.childNodes()) {
+            when (child) {
+                is PullText -> if (child.value.isNotBlank()) return true
+                is Fb2Node -> if (hasNonBlankContent(child)) return true
+            }
+        }
+        return false
     }
 
     private fun extensionFor(contentType: String, id: String): String {

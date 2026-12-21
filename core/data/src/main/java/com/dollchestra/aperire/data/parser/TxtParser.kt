@@ -5,12 +5,8 @@ import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.domain.book.WordCounter
-import com.dollchestra.aperire.domain.reader.BookSearchMatch
-import com.dollchestra.aperire.domain.reader.BookSearchOptions
-import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
-import com.dollchestra.aperire.domain.reader.ReaderJson
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -83,20 +79,8 @@ object TxtParser {
         )
     )
 
-    fun loadChapterBundleJson(
-        channel: FileChannel,
-        charsetName: String,
-        chapter: Chapter
-    ): String = encodeChapterBundleJson(chapter.index, loadChapterHtml(channel, charsetName, chapter))
-
     fun resolveCharset(charsetName: String): Charset =
         runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
-
-    fun encodeChapterBundleJson(chapterIndex: Int, sectionHtml: String): String =
-        ReaderJson.encodeToString(
-            ChapterBundlePayload.serializer(),
-            ChapterBundlePayload(chapterIndex = chapterIndex, sectionHtml = sectionHtml)
-        )
 
     fun loadChapterSnippet(
         channel: FileChannel,
@@ -133,36 +117,6 @@ object TxtParser {
         val normalized = ChineseScriptConverter.convertText(rawText, conversionMode)
         return splitNonBlankLines(normalized)
     }
-
-    fun searchChapter(
-        channel: FileChannel,
-        charsetName: String,
-        chapter: Chapter,
-        query: String,
-        maxMatches: Int = Int.MAX_VALUE,
-        options: BookSearchOptions = BookSearchOptions(),
-        conversionMode: ChineseConversionMode = ChineseConversionMode.None
-    ): List<BookSearchMatch> {
-        if (query.isEmpty() || maxMatches <= 0 || chapter.byteLength <= 0L) return emptyList()
-        val effectiveQuery = ChineseScriptConverter.convertText(query, conversionMode)
-        val rawText = readChannelText(channel, charsetName, chapter.startByteOffset, chapter.byteLength)
-            .removePrefix(UTF8_BOM)
-        val normalized = ChineseScriptConverter.convertText(rawText, conversionMode)
-        if (normalized.indexOf(effectiveQuery, ignoreCase = !options.matchCase) < 0) return emptyList()
-
-        val displayTitle = ChineseScriptConverter.convertText(chapter.title, conversionMode)
-        return BookSearchSnippetExtractor.findMatchesInBlocks(
-            chapterIndex = chapter.index,
-            chapterTitle = displayTitle,
-            blocks = splitNonBlankLines(normalized),
-            query = effectiveQuery,
-            maxMatches = maxMatches,
-            options = options
-        )
-    }
-
-    internal fun escapeHtml(text: String): String =
-        buildString(text.length) { appendEscapedHtml(this, text, 0, text.length) }
 
     internal fun parseContentToHtml(
         rawContent: String,

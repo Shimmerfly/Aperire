@@ -1,11 +1,12 @@
 package com.dollchestra.aperire.data.parser.fb2
 
+import com.dollchestra.aperire.data.parser.detectXmlDeclaredCharset
+import com.dollchestra.aperire.data.parser.hasUtf8Bom
+import com.dollchestra.aperire.data.parser.isValidUtf8
 import java.io.IOException
 import java.nio.charset.Charset
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
-import org.jsoup.nodes.TextNode
-import org.jsoup.nodes.CDataNode
 import org.jsoup.parser.Parser
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
@@ -17,14 +18,8 @@ internal object Fb2XmlReader {
     fun resolveCharset(bytes: ByteArray): Charset {
         detectBomCharset(bytes)?.let { return it }
         val sampleLen = minOf(bytes.size, PROBE_BYTES)
-        val header = String(bytes, 0, sampleLen, Charsets.ISO_8859_1)
-        val declared = XML_ENCODING_REGEX.find(header)?.groupValues?.get(1)?.trim()
-        val supportedDeclared = declared?.let { name ->
-            runCatching { Charset.forName(name) }.getOrNull()
-        }
-        if (supportedDeclared != null) return supportedDeclared
-        val utf8Probe = bytes.copyOfRange(0, minOf(bytes.size, PROBE_BYTES))
-        return if (isValidUtf8Strict(utf8Probe)) Charsets.UTF_8 else CHARSET_WINDOWS_1251
+        detectXmlDeclaredCharset(bytes, sampleLen)?.let { return it }
+        return if (isValidUtf8(bytes, 0, sampleLen)) Charsets.UTF_8 else CHARSET_WINDOWS_1251
     }
 
     fun decode(bytes: ByteArray, charset: Charset): String {
@@ -130,71 +125,19 @@ internal object Fb2XmlReader {
         return null
     }
 
-    private fun hasUtf8Bom(bytes: ByteArray): Boolean =
-        bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
-
-    private fun isValidUtf8Strict(bytes: ByteArray): Boolean {
-        var i = 0
-        val len = bytes.size
-        while (i < len) {
-            val b0 = bytes[i].toInt() and 0xFF
-            val step = when (b0) {
-                in 0x00..0x7F -> 1
-                in 0xC2..0xDF -> if (hasContinuations(bytes, i, 1)) 2 else -1
-                in 0xE1..0xEC, in 0xEE..0xEF -> if (hasContinuations(bytes, i, 2)) 3 else -1
-                0xE0 -> if (isValidE0(bytes, i)) 3 else -1
-                0xED -> if (isValidEd(bytes, i)) 3 else -1
-                in 0xF1..0xF3 -> if (hasContinuations(bytes, i, 3)) 4 else -1
-                0xF0 -> if (isValidF0(bytes, i)) 4 else -1
-                0xF4 -> if (isValidF4(bytes, i)) 4 else -1
-                else -> -1
-            }
-            if (step < 0) return false
-            i += step
-        }
-        return i == len
+    fun convertDocument(document: Fb2Document, binaries: Fb2BinaryIndex): Fb2ConvertedBook {
+        val metadata = Fb2MetadataParser.parse(document)
+        return Fb2HtmlConverter.convert(
+            document = document,
+            binaries = binaries,
+            metadata = metadata,
+            fallbackTitle = metadata.title.ifBlank { Fb2Archive.DEFAULT_FALLBACK_TITLE }
+        )
     }
-
-    private fun hasContinuations(bytes: ByteArray, index: Int, count: Int): Boolean {
-        if (index + count >= bytes.size) return false
-        for (offset in 1..count) {
-            if (!isContinuation(bytes[index + offset])) return false
-        }
-        return true
-    }
-
-    private fun isValidE0(bytes: ByteArray, index: Int): Boolean {
-        if (index + 2 >= bytes.size) return false
-        val b1 = bytes[index + 1].toInt() and 0xFF
-        return b1 >= 0xA0 && isContinuation(bytes[index + 1]) && isContinuation(bytes[index + 2])
-    }
-
-    private fun isValidEd(bytes: ByteArray, index: Int): Boolean {
-        if (index + 2 >= bytes.size) return false
-        val b1 = bytes[index + 1].toInt() and 0xFF
-        return b1 <= 0x9F && isContinuation(bytes[index + 1]) && isContinuation(bytes[index + 2])
-    }
-
-    private fun isValidF0(bytes: ByteArray, index: Int): Boolean {
-        if (index + 3 >= bytes.size) return false
-        val b1 = bytes[index + 1].toInt() and 0xFF
-        return b1 >= 0x90 && isContinuation(bytes[index + 1]) &&
-            isContinuation(bytes[index + 2]) && isContinuation(bytes[index + 3])
-    }
-
-    private fun isValidF4(bytes: ByteArray, index: Int): Boolean {
-        if (index + 3 >= bytes.size) return false
-        val b1 = bytes[index + 1].toInt() and 0xFF
-        return b1 <= 0x8F && isContinuation(bytes[index + 1]) &&
-            isContinuation(bytes[index + 2]) && isContinuation(bytes[index + 3])
-    }
-
-    private fun isContinuation(b: Byte): Boolean = (b.toInt() and 0xC0) == 0x80
 
     private val CHARSET_WINDOWS_1251: Charset by lazy {
         runCatching { Charset.forName("windows-1251") }.getOrElse { Charsets.ISO_8859_1 }
     }
-    private val XML_ENCODING_REGEX = Regex("""<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 }
 
 internal sealed class NXmlNode {
@@ -270,12 +213,7 @@ internal class JsoupNode(private val el: Element) : Fb2Node(el.normalName(), emp
 }
 
 internal class Fb2Document(val root: Fb2Node) {
-    val description: Fb2Node? get() = root.firstChild("description")
-    val bodies: List<Fb2Node> get() = root.childNodesBy("body")
-    val binaries: List<Fb2Node> get() = root.childNodesBy("binary")
-
-    fun binaryById(id: String): Fb2Node? {
-        val normalized = id.removePrefix("#").trim()
-        return binaries.firstOrNull { it.attr("id") == normalized }
-    }
+    val description: Fb2Node? by lazy(LazyThreadSafetyMode.PUBLICATION) { root.firstChild("description") }
+    val bodies: List<Fb2Node> by lazy(LazyThreadSafetyMode.PUBLICATION) { root.childNodesBy("body") }
+    val binaries: List<Fb2Node> by lazy(LazyThreadSafetyMode.PUBLICATION) { root.childNodesBy("binary") }
 }

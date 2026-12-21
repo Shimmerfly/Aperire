@@ -1,5 +1,7 @@
 package com.dollchestra.aperire.data.parser
 
+import java.nio.charset.Charset
+
 /** 返回排除采样末尾不完整 UTF-8 字符后的有效字节长度。 */
 internal fun trimIncompleteUtf8TrailingBytes(bytes: ByteArray, length: Int = bytes.size): Int {
     val size = length.coerceIn(0, bytes.size)
@@ -79,3 +81,12 @@ internal fun hasUtf8Bom(bytes: ByteArray, offset: Int = 0, length: Int = bytes.s
         bytes[offset] == 0xEF.toByte() &&
         bytes[offset + 1] == 0xBB.toByte() &&
         bytes[offset + 2] == 0xBF.toByte()
+
+internal val XML_ENCODING_DECL_REGEX = Regex("""<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+
+internal fun detectXmlDeclaredCharset(bytes: ByteArray, sampleLength: Int): Charset? {
+    if (sampleLength <= 0) return null
+    val header = String(bytes, 0, minOf(bytes.size, sampleLength), Charsets.ISO_8859_1)
+    val declared = XML_ENCODING_DECL_REGEX.find(header)?.groupValues?.get(1)?.trim() ?: return null
+    return runCatching { Charset.forName(declared) }.getOrNull()
+}

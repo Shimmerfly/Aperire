@@ -27,25 +27,18 @@ internal data class MobiSectionHeader(
     val compression: Int,
     val textLength: Long,
     val textRecordCount: Int,
-    val recordSize: Int,
-    val encryptionType: Int,
-    val textEncoding: Int,
     val charset: Charset,
     val uniqueId: Long,
     val fileVersion: Int,
-    val firstNonBookIndex: Int,
     val firstImageIndex: Int,
     val huffRecordOffset: Int,
     val huffRecordCount: Int,
     val extraDataFlags: Int,
     val ncxIndex: Int,
     val fdstIndex: Int,
-    val fdstCount: Int,
     val fragmentIndex: Int,
     val skeletonIndex: Int,
-    val guideIndex: Int,
     val kf8BoundaryOffset: Int?,
-    val resourceCount: Int?,
     val metadata: MobiMetadata
 ) {
     val isKf8: Boolean get() = fileVersion >= 8
@@ -129,7 +122,6 @@ internal object MobiHeaderParser {
         val compression = readU16BE(record, 0)
         val textLength = readU32BE(record, 4)
         val textRecordCount = readU16BE(record, 8)
-        val recordSize = readU16BE(record, 10).takeIf { it > 0 } ?: 4096
         val encryptionType = readU16BE(record, 12)
 
         if (encryptionType != 0) {
@@ -143,25 +135,18 @@ internal object MobiHeaderParser {
                 compression = compression,
                 textLength = textLength,
                 textRecordCount = textRecordCount,
-                recordSize = recordSize,
-                encryptionType = 0,
-                textEncoding = ENCODING_UTF8,
                 charset = Charsets.UTF_8,
                 uniqueId = 0L,
                 fileVersion = 1,
-                firstNonBookIndex = textRecordCount + 1,
                 firstImageIndex = MobiSectionHeader.NO_INDEX,
                 huffRecordOffset = MobiSectionHeader.NO_INDEX,
                 huffRecordCount = 0,
                 extraDataFlags = 0,
                 ncxIndex = MobiSectionHeader.NO_INDEX,
                 fdstIndex = MobiSectionHeader.NO_INDEX,
-                fdstCount = 0,
                 fragmentIndex = MobiSectionHeader.NO_INDEX,
                 skeletonIndex = MobiSectionHeader.NO_INDEX,
-                guideIndex = MobiSectionHeader.NO_INDEX,
                 kf8BoundaryOffset = null,
-                resourceCount = null,
                 metadata = MobiMetadata(
                     title = pdbName,
                     author = null,
@@ -185,7 +170,6 @@ internal object MobiHeaderParser {
         val charset = resolveCharset(textEncoding)
         val uniqueId = readU32BE(record, 32)
         val fileVersion = readU32BE(record, 36).toInt()
-        val firstNonBookIndex = readOptionalIndex(record, 80)
         val fullNameOffset = readU32BE(record, 84).toInt()
         val fullNameLength = readU32BE(record, 88).toInt()
         val localeCode = readU32BE(record, 92).toInt()
@@ -202,12 +186,10 @@ internal object MobiHeaderParser {
 
         val isKf8 = fileVersion >= 8
         val fdstIndex = if (isKf8 && headerLength >= 180) readOptionalIndex(record, 192) else MobiSectionHeader.NO_INDEX
-        val fdstCount = if (isKf8 && headerLength >= 184) readU32BE(record, 196).toInt() else 0
         val extraDataFlags = if (headerLength >= 228 && record.size >= 244) readU16BE(record, 242) else 0
         val ncxIndex = if (headerLength >= 232 && record.size >= 248) readOptionalIndex(record, 244) else MobiSectionHeader.NO_INDEX
         val fragmentIndex = if (isKf8 && headerLength >= 236 && record.size >= 252) readOptionalIndex(record, 248) else MobiSectionHeader.NO_INDEX
         val skeletonIndex = if (isKf8 && headerLength >= 240 && record.size >= 256) readOptionalIndex(record, 252) else MobiSectionHeader.NO_INDEX
-        val guideIndex = if (isKf8 && headerLength >= 248 && record.size >= 264) readOptionalIndex(record, 260) else MobiSectionHeader.NO_INDEX
 
         val exth = if ((exthFlags and 0x40) != 0) {
             parseExth(record, 16 + headerLength, charset)
@@ -241,25 +223,18 @@ internal object MobiHeaderParser {
             compression = compression,
             textLength = textLength,
             textRecordCount = textRecordCount,
-            recordSize = recordSize,
-            encryptionType = 0,
-            textEncoding = textEncoding,
             charset = charset,
             uniqueId = uniqueId,
             fileVersion = fileVersion,
-            firstNonBookIndex = firstNonBookIndex,
             firstImageIndex = firstImageIndex,
             huffRecordOffset = huffRecordOffset,
             huffRecordCount = huffRecordCount,
             extraDataFlags = extraDataFlags,
             ncxIndex = ncxIndex,
             fdstIndex = fdstIndex,
-            fdstCount = fdstCount,
             fragmentIndex = fragmentIndex,
             skeletonIndex = skeletonIndex,
-            guideIndex = guideIndex,
             kf8BoundaryOffset = exth.kf8Boundary,
-            resourceCount = exth.resourceCount,
             metadata = metadata
         )
     }
@@ -278,7 +253,6 @@ internal object MobiHeaderParser {
         var authorSort: String? = null,
         var language: String? = null,
         var kf8Boundary: Int? = null,
-        var resourceCount: Int? = null,
         var coverOffset: Int? = null,
         var thumbnailOffset: Int? = null,
         var hasFakeCover: Boolean = false
@@ -312,7 +286,6 @@ internal object MobiHeaderParser {
                 109 -> result.rights = decodeExthString(record, payloadStart, payloadLen, charset)
                 112 -> result.source = decodeExthString(record, payloadStart, payloadLen, charset)
                 121 -> readExthU32(record, payloadStart, payloadLen)?.let { result.kf8Boundary = it }
-                125 -> readExthU32(record, payloadStart, payloadLen)?.let { result.resourceCount = it }
                 201 -> readExthU32(record, payloadStart, payloadLen)?.let { result.coverOffset = it }
                 202 -> readExthU32(record, payloadStart, payloadLen)?.let { result.thumbnailOffset = it }
                 203 -> readExthU32(record, payloadStart, payloadLen)?.let { result.hasFakeCover = (it == 1) }

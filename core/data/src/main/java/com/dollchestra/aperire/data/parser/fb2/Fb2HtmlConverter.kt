@@ -14,8 +14,6 @@ internal object Fb2HtmlConverter {
 
     private const val MAX_CHAPTERS = 2000
 
-    fun cssEntryPath(): String = CSS_ENTRY_PATH
-
     fun convert(
         document: Fb2Document,
         binaries: Fb2BinaryIndex,
@@ -51,10 +49,12 @@ internal object Fb2HtmlConverter {
         appendNotesChapter(notesBodies, context, drafts, tocNodes)
 
         val finalDrafts = drafts.map { draft ->
-            val rewritten = rewriteAnchors(draft.bodyHtml, idToChapterPath, draft.path)
-            draft.copy(bodyHtml = rewritten, wordCount = countWords(rewritten))
+            draft.copy(bodyHtml = rewriteAnchors(draft.bodyHtml, idToChapterPath, draft.path))
         }
-        val chapters = finalDrafts.map { it.toChapter() }
+        val chapters = finalDrafts.map { it.toChapter(countWords(it.bodyHtml)) }
+        val chapterBytesByPath = finalDrafts.associate { draft ->
+            draft.path to wrapChapterDocument(draft.bodyHtml, draft.title).toByteArray(Charsets.UTF_8)
+        }
         val finalToc = mapTocBuilders(tocNodes, chapters)
         return Fb2ConvertedBook(
             title = docTitle,
@@ -70,10 +70,9 @@ internal object Fb2HtmlConverter {
             rights = metadata.rights,
             coverPath = coverPath,
             chapters = chapters,
-            chapterHtmlByPath = finalDrafts.associate { it.path to it.bodyHtml },
+            chapterBytesByPath = chapterBytesByPath,
             tocTree = finalToc,
-            wordCount = chapters.sumOf { it.charCount },
-            css = buildCss()
+            wordCount = chapters.sumOf { it.charCount }
         )
     }
 
@@ -90,7 +89,7 @@ internal object Fb2HtmlConverter {
         if (coverPath == null) return
         val coverHtml = Fb2SectionRenderer.coverHtml(coverPath)
         val coverIndex = drafts.size
-        drafts.add(Fb2ChapterDraft(coverIndex, chapterPath(coverIndex), DEFAULT_COVER_TITLE, coverHtml, countWords(coverHtml)))
+        drafts.add(Fb2ChapterDraft(coverIndex, chapterPath(coverIndex), DEFAULT_COVER_TITLE, coverHtml))
         tocNodes.add(Fb2TocNodeBuilder(title = DEFAULT_COVER_TITLE, chapterIndex = coverIndex, anchorId = null))
     }
 
@@ -105,9 +104,9 @@ internal object Fb2HtmlConverter {
         val index = drafts.size
         val path = chapterPath(index)
         val html = Fb2SectionRenderer.convertFlowContainer(mainBody, context.withChapterPath(path))
-        val firstSection = document.bodies.firstOrNull()?.childNodesBy("section")?.firstOrNull()
+        val firstSection = mainBody?.childNodesBy("section")?.firstOrNull()
         val title = Fb2SectionRenderer.sectionTitle(firstSection) ?: docTitle
-        drafts.add(Fb2ChapterDraft(index, path, title, html, countWords(html)))
+        drafts.add(Fb2ChapterDraft(index, path, title, html))
         tocNodes.add(Fb2TocNodeBuilder(title = title, chapterIndex = index, anchorId = null))
     }
 
@@ -139,7 +138,7 @@ internal object Fb2HtmlConverter {
         val html = Fb2SectionRenderer.convertSection(section, sectionContext, includeRootTitle = true)
         val resolvedTitle = Fb2SectionRenderer.sectionTitle(section)
             ?: if (html.isBlank()) return else Fb2SectionRenderer.defaultSectionTitle(index)
-        drafts.add(Fb2ChapterDraft(index, path, resolvedTitle, html, countWords(html)))
+        drafts.add(Fb2ChapterDraft(index, path, resolvedTitle, html))
         val sectionAnchor = section.attr("id").trim().takeIf { it.isNotEmpty() }
         tocNodes.add(
             Fb2TocNodeBuilder(

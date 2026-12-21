@@ -312,7 +312,7 @@ object BookSessionPool {
                         )
                     }
                 }
-            } else if (book.format.equals("txt", ignoreCase = true)) {
+            } else if (book.format.equals(BookFormat.TXT.extension, ignoreCase = true)) {
                 val channel = session.resolveTxtChannel() ?: return@withSession
                 for (idx in chapterIndices) {
                     val ch = chapters.getOrNull(idx) ?: continue
