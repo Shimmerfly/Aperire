@@ -1,11 +1,6 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,13 +12,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -67,10 +61,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -101,16 +99,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.LocalSheetDismissAction
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.SheetDismissStyle
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
-import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -154,9 +150,12 @@ fun ReaderSearchSheet(
     onRemoveHistoryQuery: (String) -> Unit,
     onClearHistory: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSearchBarBoundsOnScreen: (Rect) -> Unit = {},
+    onBeforeAnimatedDismissToDock: () -> Unit = {},
 ) {
     val isExpandedSideSheet = currentAperireAdaptiveLayout().isExpanded
+    var isDissolvingToDock by remember { mutableStateOf(false) }
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
@@ -164,6 +163,7 @@ fun ReaderSearchSheet(
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
     ) {
+        val sheetDismissAction = LocalSheetDismissAction.current
         ReaderSearchSheetContent(
             searchState = searchState,
             currentChapterIndex = currentChapterIndex,
@@ -175,10 +175,16 @@ fun ReaderSearchSheet(
             onRequestChapterMatches = onRequestChapterMatches,
             onSelectMatch = { match ->
                 onSelectMatch(match)
-                if (!isExpandedSideSheet) onDismiss()
+                if (!isExpandedSideSheet) {
+                    isDissolvingToDock = true
+                    onBeforeAnimatedDismissToDock()
+                    sheetDismissAction?.invoke(SheetDismissStyle.Dissolve) ?: onDismiss()
+                }
             },
             onRemoveHistoryQuery = onRemoveHistoryQuery,
             onClearHistory = onClearHistory,
+            onSearchBarBoundsOnScreen = onSearchBarBoundsOnScreen,
+            hideSearchInputBar = isDissolvingToDock,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -199,7 +205,9 @@ fun ReaderSearchSheetContent(
     onSelectMatch: (BookSearchMatch) -> Unit,
     onRemoveHistoryQuery: (String) -> Unit,
     onClearHistory: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSearchBarBoundsOnScreen: (Rect) -> Unit = {},
+    hideSearchInputBar: Boolean = false,
 ) {
     val haptics = AperireHaptics.current
     val focusRequester = remember { FocusRequester() }
@@ -252,6 +260,7 @@ fun ReaderSearchSheetContent(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
+        val currentView = LocalView.current
         SearchInputBar(
             textFieldState = textFieldState,
             onSubmit = {
@@ -272,7 +281,14 @@ fun ReaderSearchSheetContent(
                 }
                 keyboardController?.show()
             },
-            focusRequester = focusRequester
+            focusRequester = focusRequester,
+            modifier = Modifier
+                .onGloballyPositioned { coords ->
+                    computeBoundsOnScreen(currentView, coords)?.let(onSearchBarBoundsOnScreen)
+                }
+                .graphicsLayer {
+                    alpha = if (hideSearchInputBar) 0f else 1f
+                }
         )
 
         SearchControlsRow(
@@ -445,8 +461,7 @@ private fun SearchResultsAutoAnchorEffect(
 }
 
 @Composable
-fun ReaderSearchMiniBar(
-    visible: Boolean,
+fun ReaderSearchDockContent(
     searchState: BookSearchState,
     onOpenSheet: () -> Unit,
     onPrevMatch: () -> Unit,
@@ -463,150 +478,143 @@ fun ReaderSearchMiniBar(
     }
     val canStep = total > 1
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically(
-            animationSpec = MotionTokens.smoothPlacement(),
-            initialOffsetY = { it }
-        ) + fadeIn(animationSpec = MotionTokens.smoothPlacement()),
-        exit = slideOutVertically(
-            animationSpec = MotionTokens.smoothPlacement(),
-            targetOffsetY = { it }
-        ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .fillMaxSize()
+            .padding(start = 10.dp, end = 4.dp)
     ) {
-        ReportSnapshotObstruction()
-        Box(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .displayCutoutPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = DockMetrics.BottomMargin),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Surface(
-                shape = PillShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .aperireDropShadow(shape = PillShape, level = AperireShadowLevel.Panel)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(vertical = 7.dp)
+                .clip(PillShape)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.reader_search_open_results)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(PillShape)
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = stringResource(R.string.reader_search_open_results)
-                            ) {
-                                haptics.click()
-                                onOpenSheet()
-                            }
-                            .padding(horizontal = 4.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = searchState.query.trim(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (total > 0) {
-                            Surface(
-                                shape = PillShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                AperireTickerText(
-                                    text = stringResource(R.string.reader_search_counter_position, activePos, total),
-                                    numericAnchor = activePos.toDouble(),
-                                    motion = AperireTickerMotion.Snappy,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    label = "reader_search_minibar_counter",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
+                    haptics.click()
+                    onOpenSheet()
+                }
+                .padding(horizontal = 8.dp)
+        ) {
+            Icon(
+                imageVector = AperireIcons.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
 
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onPrevMatch()
-                        },
-                        enabled = canStep,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.reader_search_prev_match),
-                            tint = if (canStep) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+            Text(
+                text = searchState.query.trim(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
 
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onNextMatch()
-                        },
-                        enabled = canStep,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.reader_search_next_match),
-                            tint = if (canStep) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onCloseSearch()
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Close,
-                            contentDescription = stringResource(R.string.reader_search_exit),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+            if (total > 0) {
+                Surface(
+                    shape = PillShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    AperireTickerText(
+                        text = stringResource(R.string.reader_search_counter_position, activePos, total),
+                        numericAnchor = activePos.toDouble(),
+                        motion = AperireTickerMotion.Snappy,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        label = "reader_search_minibar_counter",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
             }
         }
+
+        IconButton(
+            onClick = {
+                haptics.click()
+                onPrevMatch()
+            },
+            enabled = canStep,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = AperireIcons.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.reader_search_prev_match),
+                tint = if (canStep) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                },
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        IconButton(
+            onClick = {
+                haptics.click()
+                onNextMatch()
+            },
+            enabled = canStep,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = AperireIcons.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.reader_search_next_match),
+                tint = if (canStep) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                },
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        IconButton(
+            onClick = {
+                haptics.click()
+                onCloseSearch()
+            },
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = AperireIcons.Close,
+                contentDescription = stringResource(R.string.reader_search_exit),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun ReaderSearchMiniBar(
+    visible: Boolean,
+    searchState: BookSearchState,
+    onOpenSheet: () -> Unit,
+    onPrevMatch: () -> Unit,
+    onNextMatch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ReaderStandaloneDockContainer(
+        visible = visible,
+        modifier = modifier
+    ) {
+        ReaderSearchDockContent(
+            searchState = searchState,
+            onOpenSheet = onOpenSheet,
+            onPrevMatch = onPrevMatch,
+            onNextMatch = onNextMatch,
+            onCloseSearch = onCloseSearch
+        )
     }
 }
 
