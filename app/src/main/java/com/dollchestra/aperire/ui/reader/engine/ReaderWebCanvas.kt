@@ -1,8 +1,12 @@
 package com.dollchestra.aperire.ui.reader.engine
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.widget.FrameLayout
 import com.dollchestra.aperire.data.diagnostics.AppLog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -69,6 +74,8 @@ import com.dollchestra.aperire.ui.reader.ReaderFrameRateEffect
 import com.dollchestra.aperire.ui.reader.ReaderFrameRateMode
 import com.dollchestra.aperire.ui.reader.ReaderNavigationPhase
 import com.dollchestra.aperire.ui.reader.ReaderVolumeKeyEffect
+import com.dollchestra.aperire.ui.reader.resolveEyeCareCompositedColor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
@@ -77,6 +84,76 @@ private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
 private val AUTO_TURN_PROGRESS_BAR_HEIGHT = 2.dp
 
 private class AcquiredWebViewHolder(var value: AcquiredReaderWebView? = null)
+
+// 承载内缩版心 WebView 并将左右页边距内的起手触摸透明转发给 WebView，避免边缘翻页死区。
+private class ReaderWebHostLayout(context: Context) : FrameLayout(context) {
+    var webView: ReaderWebView? = null
+        private set
+    private var forwardingMarginGesture: Boolean = false
+
+    fun attachWebView(view: ReaderWebView, leftMarginPx: Int, rightMarginPx: Int) {
+        if (webView === view && view.parent === this) {
+            setHorizontalMargins(leftMarginPx, rightMarginPx)
+            return
+        }
+        detachWebView()
+        (view.parent as? ViewGroup)?.removeView(view)
+        val lp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            leftMargin = leftMarginPx
+            rightMargin = rightMarginPx
+        }
+        addView(view, lp)
+        webView = view
+    }
+
+    fun setHorizontalMargins(leftMarginPx: Int, rightMarginPx: Int) {
+        val child = webView ?: return
+        val lp = (child.layoutParams as? LayoutParams)
+            ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        if (lp.leftMargin != leftMarginPx || lp.rightMargin != rightMarginPx) {
+            lp.leftMargin = leftMarginPx
+            lp.rightMargin = rightMarginPx
+            child.layoutParams = lp
+        }
+    }
+
+    fun detachWebView(): ReaderWebView? {
+        val child = webView
+        webView = null
+        forwardingMarginGesture = false
+        if (child != null && child.parent === this) {
+            removeView(child)
+        }
+        return child
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val child = webView
+        if (child == null || child.parent !== this) {
+            forwardingMarginGesture = false
+            return super.dispatchTouchEvent(ev)
+        }
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            forwardingMarginGesture = child.width > 0 && (ev.x < child.left || ev.x >= child.right)
+        }
+        if (!forwardingMarginGesture) {
+            return super.dispatchTouchEvent(ev)
+        }
+        val dx = -child.left.toFloat()
+        val dy = -child.top.toFloat()
+        ev.offsetLocation(dx, dy)
+        val handled = try {
+            child.dispatchTouchEvent(ev)
+        } finally {
+            ev.offsetLocation(-dx, -dy)
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            forwardingMarginGesture = false
+        }
+        return handled
+    }
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -109,11 +186,17 @@ fun ReaderWebCanvas(
         chapter
     }
     val context = LocalContext.current
-    val density = LocalDensity.current.density
+    val densityState = LocalDensity.current
+    val density = densityState.density
+    val horizontalInsets = LocalReaderContentHorizontalInsets.current
+    val contentLeftIntPx = with(densityState) { horizontalInsets.left.toPx().roundToInt().coerceAtLeast(0) }
+    val contentRightIntPx = with(densityState) { horizontalInsets.right.toPx().roundToInt().coerceAtLeast(0) }
     val haptics = AperireHaptics.current
     val readingColors = LocalReadingColors.current
+    val effectivePaperColor = remember(readingColors.background, settings.eyeCareWarmth, readingColors.isDark) {
+        resolveEyeCareCompositedColor(readingColors.background, settings.eyeCareWarmth, readingColors.isDark)
+    }
     val isPowerSaveMode = LocalPowerSaveMode.current
-    val latestPowerSaveMode by rememberUpdatedState(isPowerSaveMode)
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleStarted by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -151,6 +234,8 @@ fun ReaderWebCanvas(
     var postDragResumeEpoch by remember(sessionKey) { mutableLongStateOf(0L) }
     var isPostDragResumeDelay by remember(sessionKey) { mutableStateOf(false) }
     val autoTurnProgressFraction = remember(sessionKey) { mutableFloatStateOf(0f) }
+    val overlayWidthState = remember(sessionKey) { mutableFloatStateOf(0f) }
+    var outerBoundsInRoot by remember(sessionKey) { mutableStateOf(Rect.Zero) }
     lateinit var pageTurnController: NativePageTurnController
 
     val handleNextChapterRequest: () -> Unit = {
@@ -242,7 +327,6 @@ fun ReaderWebCanvas(
             host = object : NativePageTurnHost {
                 override val currentAnimation get() = latestStateRef.value.settings.pageTurnAnimation
                 override val isPagedMode get() = latestStateRef.value.settings.pageMode == PageMode.Paged
-                override val isPowerSaveMode get() = latestPowerSaveMode
                 override val isRtlProgression get() = latestResolvedLayout.isRtl
                 override val isCaptureAllowed: Boolean
                     get() = latestWindowClearRef.value &&
@@ -257,6 +341,10 @@ fun ReaderWebCanvas(
                 override val isAtLastPageInChapter: Boolean
                     get() = activeWebViewHolder.value?.webView?.isAtLastPageInChapter ?: true
                 override val density: Float get() = latestDensityRef.value
+                override val overlayWidthPx: Float
+                    get() = overlayWidthState.floatValue.takeIf { it > 1f }
+                        ?: activeWebViewHolder.value?.webView?.width?.toFloat()
+                        ?: 0f
                 override val webView: ReaderWebView? get() = activeWebViewHolder.value?.webView
 
                 override fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean) {
@@ -475,12 +563,14 @@ fun ReaderWebCanvas(
         }
     }
 
-    LaunchedEffect(pageTurnController, visualStyleSignature) {
-        pageTurnController.updateStyleSignature(visualStyleSignature)
+    val snapshotStyleSignature = remember(visualStyleSignature, settings.eyeCareWarmth) {
+        31 * visualStyleSignature + settings.eyeCareWarmth.toBits()
+    }
+    LaunchedEffect(pageTurnController, snapshotStyleSignature) {
+        pageTurnController.updateStyleSignature(snapshotStyleSignature)
     }
 
     val isNativePagedActive = settings.pageMode == PageMode.Paged &&
-        !isPowerSaveMode &&
         settings.pageTurnAnimation.usesNativeSnapshot
     LaunchedEffect(pageTurnController, isNativePagedActive, isWindowClearForSnapshot, isBookPainted) {
         if (!isNativePagedActive) {
@@ -627,16 +717,32 @@ fun ReaderWebCanvas(
     }
     ReaderFrameRateEffect(mode = readerFrameRateMode)
 
+    LaunchedEffect(outerBoundsInRoot, contentLeftIntPx, contentRightIntPx) {
+        if (outerBoundsInRoot == Rect.Zero) return@LaunchedEffect
+        val webLeft = (outerBoundsInRoot.left + contentLeftIntPx).coerceAtMost(outerBoundsInRoot.right)
+        val webRight = (outerBoundsInRoot.right - contentRightIntPx).coerceAtLeast(webLeft)
+        latestStateRef.value.onCanvasBoundsChanged?.invoke(
+            Rect(
+                left = webLeft,
+                top = outerBoundsInRoot.top,
+                right = webRight,
+                bottom = outerBoundsInRoot.bottom,
+            )
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned { coordinates ->
-                latestStateRef.value.onCanvasBoundsChanged?.invoke(coordinates.boundsInRoot())
+                overlayWidthState.floatValue = coordinates.size.width.toFloat()
+                outerBoundsInRoot = coordinates.boundsInRoot()
             }
     ) {
         key(webViewRecreateEpoch, controller) {
             AndroidView(
                 factory = { ctx ->
+                    val hostLayout = ReaderWebHostLayout(ctx)
                     val activeBridgeHandler = controller.prepareActiveBridgeHandler()
                     val acquired = ReaderEngineWarmup.acquireWebView(ctx, activeBridgeHandler)
                     activeWebViewHolder.value = acquired
@@ -767,13 +873,16 @@ fun ReaderWebCanvas(
                             onExplicitSeekDispatched = { lastDispatchedSeekId = it },
                         )
                     }
+                    hostLayout.attachWebView(acquired.webView, contentLeftIntPx, contentRightIntPx)
+                    hostLayout
                 },
-                update = { webView ->
+                update = { hostLayout ->
+                    hostLayout.setHorizontalMargins(contentLeftIntPx, contentRightIntPx)
+                    val webView = hostLayout.webView ?: return@AndroidView
                     webView.isScrollMode = isScrollMode
                     webView.isVerticalWriting = resolvedLayout.isVertical
                     webView.isRtlProgression = resolvedLayout.isRtl
                     webView.useNativePageTurn = !isScrollMode &&
-                        !isPowerSaveMode &&
                         settings.pageTurnAnimation.usesNativeSnapshot
                     webView.mouseWheelTurnEnabled = settings.mouseWheelTurn
                     webView.pullThresholdDp = settings.dampedPullSensitivity.thresholdDp
@@ -783,7 +892,8 @@ fun ReaderWebCanvas(
                     webView.canPullPrev = (isDampedChapterPull && hasPrevChapter) || (!hasPrevChapter && canPullPrevBook)
                     webView.canPullNext = (isDampedChapterPull && hasNextChapter) || (!hasNextChapter && canPullNextBook)
                 },
-                onRelease = { webView ->
+                onRelease = { hostLayout ->
+                    val webView = hostLayout.detachWebView()
                     pageTurnController.cancelAndClear()
                     val shellReadyNow = controller.isReady
                     val paintedBeforeRelease = controller.paintedBookUuid.value != null
@@ -792,7 +902,7 @@ fun ReaderWebCanvas(
                     val appliedStyleSnapshot = controller.exportAppliedStyleSnapshot()
                     controller.detachWebView()
                     val acquired = activeWebViewHolder.value
-                    if (acquired != null && acquired.webView === webView) {
+                    if (acquired != null && (webView == null || acquired.webView === webView)) {
                         activeWebViewHolder.value = null
                         ReaderEngineWarmup.releaseWebView(
                             acquired = acquired,
@@ -808,9 +918,11 @@ fun ReaderWebCanvas(
 
         NativePageTurnOverlay(
             transition = pageTurnController.activeTransition,
-            paperColor = readingColors.background,
+            paperColor = effectivePaperColor,
             isDark = readingColors.isDark,
             modifier = Modifier.fillMaxSize(),
+            contentLeftPx = contentLeftIntPx.toFloat(),
+            contentRightPx = contentRightIntPx.toFloat(),
         )
 
         if (isTimedAutoTurnActive && settings.autoTurnShowProgress && !autoTurnSuspended) {

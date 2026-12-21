@@ -16,6 +16,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -158,19 +159,29 @@ fun rememberBuiltInReaderThemes(): List<ReaderThemeItem> {
     }
 }
 
+internal fun resolveEyeCareOverlayTint(warmth: Float, isDark: Boolean): Color? {
+    val clamped = warmth.coerceIn(
+        ReadingSettings.MIN_EYE_CARE_WARMTH,
+        ReadingSettings.MAX_EYE_CARE_WARMTH
+    )
+    if (clamped <= EYE_CARE_MIN_VISIBLE_WARMTH) return null
+    val maxAlpha = if (isDark) EYE_CARE_MAX_ALPHA_DARK else EYE_CARE_MAX_ALPHA_LIGHT
+    return EYE_CARE_WARM_TINT.copy(alpha = clamped * maxAlpha)
+}
+
+internal fun resolveEyeCareCompositedColor(
+    background: Color,
+    warmth: Float,
+    isDark: Boolean
+): Color = resolveEyeCareOverlayTint(warmth, isDark)?.compositeOver(background) ?: background
+
 @Composable
 fun ReaderEyeCareOverlay(
     warmth: Float,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val clamped = warmth.coerceIn(
-        ReadingSettings.MIN_EYE_CARE_WARMTH,
-        ReadingSettings.MAX_EYE_CARE_WARMTH
-    )
-    if (clamped <= EYE_CARE_MIN_VISIBLE_WARMTH) return
-    val maxAlpha = if (isDark) EYE_CARE_MAX_ALPHA_DARK else EYE_CARE_MAX_ALPHA_LIGHT
-    val tint = EYE_CARE_WARM_TINT.copy(alpha = clamped * maxAlpha)
+    val tint = resolveEyeCareOverlayTint(warmth, isDark) ?: return
     Spacer(
         modifier = modifier
             .fillMaxSize()

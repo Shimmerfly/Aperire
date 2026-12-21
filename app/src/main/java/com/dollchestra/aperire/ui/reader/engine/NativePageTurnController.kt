@@ -65,12 +65,13 @@ internal class ActivePageTurnState(
 internal interface NativePageTurnHost {
     val currentAnimation: PageTurnAnimation
     val isPagedMode: Boolean
-    val isPowerSaveMode: Boolean
     val isRtlProgression: Boolean
     val isCaptureAllowed: Boolean
     val isAtFirstPageInChapter: Boolean
     val isAtLastPageInChapter: Boolean
     val density: Float
+    val overlayWidthPx: Float
+        get() = webView?.width?.toFloat() ?: 0f
     val webView: ReaderWebView?
     fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean)
     fun onChapterBoundaryTurn(forward: Boolean) {}
@@ -166,7 +167,7 @@ internal class NativePageTurnController(
     ): Boolean {
         if (isDisposed || !isNativeAnimationActive() || !host.isCaptureAllowed) return false
         val wv = host.webView ?: return false
-        val width = wv.width.toFloat()
+        val width = resolveViewportWidth(wv)
         val height = wv.height.toFloat()
         if (width <= 1f || height <= 1f) return false
 
@@ -219,7 +220,7 @@ internal class NativePageTurnController(
         val state = activeTransition ?: return
         if (!isDragging) return
         val wv = host.webView ?: return
-        val width = wv.width.toFloat().coerceAtLeast(1f)
+        val width = resolveViewportWidth(wv)
         val height = wv.height.toFloat().coerceAtLeast(1f)
         state.progress = PageTurnMath.computeDragProgress(
             dx = x - dragDownX,
@@ -239,7 +240,7 @@ internal class NativePageTurnController(
         isDragging = false
 
         val wv = host.webView
-        val width = wv?.width?.toFloat()?.coerceAtLeast(1f) ?: 1080f
+        val width = resolveViewportWidth(wv)
         val height = wv?.height?.toFloat()?.coerceAtLeast(1f) ?: 1920f
         val finalProgress = PageTurnMath.computeDragProgress(
             dx = x - dragDownX,
@@ -336,7 +337,7 @@ internal class NativePageTurnController(
 
         val resolved = resolveTransitionSource(anim, forward, expectedKey)
         if (resolved != null) {
-            startProgrammaticAnimation(anim, resolved.first, forward, resolved.second, tapFractionY, wv.width.toFloat())
+            startProgrammaticAnimation(anim, resolved.first, forward, resolved.second, tapFractionY, resolveViewportWidth(wv))
             return
         }
 
@@ -390,7 +391,7 @@ internal class NativePageTurnController(
     // region 3. Animation & Zero-Flicker Handoff
 
     private fun isNativeAnimationActive(): Boolean =
-        host.isPagedMode && !host.isPowerSaveMode && host.currentAnimation.usesNativeSnapshot
+        host.isPagedMode && host.currentAnimation.usesNativeSnapshot
 
     private fun resolveTransitionSource(
         anim: PageTurnAnimation,
@@ -410,7 +411,7 @@ internal class NativePageTurnController(
     private fun isIdleForCapture(): Boolean = activeTransition == null && !isDragging
 
     private fun isAnimationEligible(anim: PageTurnAnimation): Boolean =
-        !host.isPowerSaveMode && host.currentAnimation == anim && host.isPagedMode && host.isCaptureAllowed
+        host.currentAnimation == anim && host.isPagedMode && host.isCaptureAllowed
 
     private fun isTransitionActive(state: ActivePageTurnState, gen: Long): Boolean =
         !isDisposed && transitionGeneration == gen && activeTransition === state
@@ -464,7 +465,7 @@ internal class NativePageTurnController(
                 forward = forward,
                 bitmap = cached.second,
                 anchorYFraction = tapFractionY,
-                viewportWidth = latestWv.width.toFloat(),
+                viewportWidth = resolveViewportWidth(latestWv),
             )
             return
         }
@@ -489,7 +490,7 @@ internal class NativePageTurnController(
                 forward = forward,
                 bitmap = captured,
                 anchorYFraction = tapFractionY,
-                viewportWidth = webView.width.toFloat(),
+                viewportWidth = resolveViewportWidth(webView),
             )
         } else {
             host.turnWebPage(forward = forward, instant = true, silent = false)
@@ -683,6 +684,11 @@ internal class NativePageTurnController(
         if (snapshots.currentBitmapFor(latestKey) != null) return
         snapshots.captureNow(latestWv, latestKey, gen)
     }
+
+    private fun resolveViewportWidth(webView: ReaderWebView?): Float =
+        host.overlayWidthPx.takeIf { it > 1f }
+            ?: webView?.width?.toFloat()?.coerceAtLeast(1f)
+            ?: 1080f
 
     private fun currentExpectedKey(webView: ReaderWebView): PageSnapshotKey? {
         if (knownChapterIndex < 0 || webView.width <= 1 || webView.height <= 1) return null

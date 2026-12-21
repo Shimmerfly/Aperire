@@ -24,7 +24,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
@@ -61,6 +63,15 @@ internal class SnapshotObstructionTracker {
 }
 
 internal val LocalSnapshotObstructionTracker = compositionLocalOf<SnapshotObstructionTracker?> { null }
+
+@Immutable
+internal data class ReaderContentHorizontalInsets(
+    val left: Dp = 0.dp,
+    val right: Dp = 0.dp,
+)
+
+internal val LocalReaderContentHorizontalInsets =
+    compositionLocalOf { ReaderContentHorizontalInsets() }
 
 @Composable
 internal fun ReportSnapshotObstruction(active: Boolean = true) {
