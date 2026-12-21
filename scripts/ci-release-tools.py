@@ -117,17 +117,65 @@ def resolve_monotonic_timestamp_code(target_repo: str, tag: str | None, query_to
 
 
 def cmd_resolve_release(args: argparse.Namespace) -> None:
-    raw_tag = args.tag or os.environ.get("INPUT_TAG") or os.environ.get("REF_NAME") or ""
-    if not raw_tag:
-        raise ValueError("Missing release tag")
+    event_name = os.environ.get("EVENT_NAME", "")
+    input_tag = args.tag or os.environ.get("INPUT_TAG") or ""
+    head_sha = os.environ.get("HEAD_SHA", "")
+    repo = os.environ.get("REPO", "")
+    gh_token = os.environ.get("GH_TOKEN", "")
+    gh_env = {**os.environ, "GH_TOKEN": gh_token} if gh_token else None
+
+    def gh_api(endpoint: str, jq: str) -> str:
+        return run_cmd(["gh", "api", endpoint, "--jq", jq], env=gh_env)
+
+    def tag_exists(tag: str) -> bool:
+        if not repo or not gh_token:
+            return False
+        proc = subprocess.run(
+            ["gh", "api", f"repos/{repo}/git/ref/tags/{tag}"],
+            capture_output=True,
+            text=True,
+            env=gh_env,
+        )
+        return proc.returncode == 0
+
+    if input_tag:
+        raw_tag = input_tag if input_tag.startswith("v") else f"v{input_tag}"
+        sha = head_sha
+        if repo and gh_token:
+            sha = gh_api(f"repos/{repo}/commits/{raw_tag}", ".sha")
+        should_release = "true"
+        exists = "true"
+    else:
+        subject = run_cmd(["git", "log", "-1", "--format=%s", "HEAD"], check=False)
+        release_match = re.match(r"^chore\(release\):\s*v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\s*$", subject)
+        if not release_match:
+            write_github_output({"should_release": "false"})
+            print(f"Commit subject is not a release commit ({subject!r}); skipping release.")
+            return
+        version_name = release_match.group(1)
+        gradle_path = Path("app/build.gradle.kts")
+        if gradle_path.is_file():
+            gradle_version = read_base_version(gradle_path)
+            if gradle_version != version_name:
+                raise ValueError(
+                    f"Release commit version {version_name} does not match app/build.gradle.kts versionName {gradle_version}"
+                )
+        raw_tag = f"v{version_name}"
+        sha = head_sha
+        exists = "true" if tag_exists(raw_tag) else "false"
+        should_release = "true"
+
     version_name = raw_tag[1:] if raw_tag.startswith("v") else raw_tag
     version_code, is_prerelease = compute_semver_version_code(version_name)
     write_github_output(
         {
+            "should_release": should_release,
             "tag": raw_tag,
             "name": version_name,
             "code": str(version_code),
             "prerelease": "true" if is_prerelease else "false",
+            "sha": sha,
+            "tag_exists": exists,
         }
     )
 

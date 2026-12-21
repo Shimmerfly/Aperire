@@ -143,13 +143,13 @@ cd Aperire
 
 ### リリースとバージョニング
 
-リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。[`CHANGELOG.md`](../../CHANGELOG.md) を更新して `v*` タグをプッシュすると、`Aperire-<version>.apk` への署名、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期が自動実行されます。
+リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。`app/build.gradle.kts` の `versionName` と [`CHANGELOG.md`](../../CHANGELOG.md) を更新し、`chore(release): vX.Y.Z` としてコミットして `main` にプッシュすると、main CI 成功後に Release ワークフローが Android Lint の実行、`Aperire-<version>.apk` への署名、`vX.Y.Z` タグの作成、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期を自動実行します。
 
-ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（[`.github/workflows/personal-release.yml`](../../.github/workflows/personal-release.yml) によりコード変更なしで対応しています）。
+ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によりコード変更なしで対応しています）。
 
 ## アーキテクチャ
 
-Aperire は 4 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージを組み合わせています：
+Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージを組み合わせています：
 
 ```text
 :app — アプリシェル、Compose 画面＆リーダーエンジン

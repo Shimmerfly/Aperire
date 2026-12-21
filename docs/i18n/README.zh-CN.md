@@ -143,13 +143,13 @@ cd Aperire
 
 ### 版本发布与个人构建
 
-版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：更新 [`CHANGELOG.md`](../../CHANGELOG.md) 并推送 `v*` 标签后将自动签名 `Aperire-<version>.apk`、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
+版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：更新 `app/build.gradle.kts` 的 `versionName` 与 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交并推送到 `main`；main CI 通过后，Release 工作流将运行 Android Lint、构建并签名 `Aperire-<version>.apk`、创建 `vX.Y.Z` 标签、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
 
-如需使用自己的 Google Cloud 项目启用完整的 Google Drive 目录浏览权限（`drive.readonly`），请参阅 [个人构建指南](../personal-drive-build.md)（通过 [`.github/workflows/personal-release.yml`](../../.github/workflows/personal-release.yml) 零代码修改即可支持）。
+如需使用自己的 Google Cloud 项目启用完整的 Google Drive 目录浏览权限（`drive.readonly`），请参阅 [个人构建指南](../personal-drive-build.md)（通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 零代码修改即可支持）。
 
 ## 架构设计
 
-Aperire 通过 4 个 Gradle 模块在编译期强制约束单向边界，并搭配隔离的 TypeScript 阅读舞台引擎：
+Aperire 通过 5 个 Gradle 模块在编译期强制约束单向边界，并搭配隔离的 TypeScript 阅读舞台引擎：
 
 ```text
 :app — 应用宿主、Compose 页面与阅读器引擎

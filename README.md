@@ -143,13 +143,13 @@ All build, check, and test tasks run directly via `./gradlew` and `bun`:
 
 ### Releases & Versioning
 
-Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml): updating [`CHANGELOG.md`](CHANGELOG.md) and pushing a `v*` tag signs `Aperire-<version>.apk`, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
+Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml): update `app/build.gradle.kts` `versionName` and [`CHANGELOG.md`](CHANGELOG.md), commit with `chore(release): vX.Y.Z`, and push to `main`. Once main CI passes, the release workflow runs Android Lint and builds the signed `Aperire-<version>.apk`, creates the `vX.Y.Z` tag, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
 
-Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (supported via [`.github/workflows/personal-release.yml`](.github/workflows/personal-release.yml) with zero code changes).
+Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (supported via [`.github/workflows/release.yml`](.github/workflows/release.yml) with zero code changes).
 
 ## Architecture
 
-Aperire enforces strict unidirectional boundaries across four Gradle modules paired with an isolated TypeScript reading stage:
+Aperire enforces strict unidirectional boundaries across five Gradle modules paired with an isolated TypeScript reading stage:
 
 ```text
 :app — Application Shell, Compose Screens & Reader Engine

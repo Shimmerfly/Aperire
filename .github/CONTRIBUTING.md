@@ -136,4 +136,4 @@ For maintainers producing local release artifacts:
 # Output: app/build/outputs/apk/release/app-release.apk
 ```
 
-Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `CHANGELOG.md` and pushing a `v*` tag triggers verification, signs the APK with GitHub Repository Secrets, and publishes the release with `SHA256SUMS.txt` and build provenance attestation.
+Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `app/build.gradle.kts` `versionName` and `CHANGELOG.md` in a `chore(release): vX.Y.Z` commit pushed to `main` triggers (after main CI succeeds) Android Lint, signed APK build with GitHub Repository Secrets, tag creation, and publication with `SHA256SUMS.txt` and build provenance attestation.
