@@ -1,11 +1,5 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,16 +28,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedRadioItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
@@ -51,7 +43,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import kotlinx.coroutines.flow.StateFlow
 
 private object TtsSheetDefaults {
@@ -98,19 +89,11 @@ fun ReaderTtsSheet(
 
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
-        dismissOnBackPress = activePage == TtsSheetPage.Main,
         fixedHeightFraction = 0.72f,
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
         modifier = modifier,
     ) {
-        val subPageBackState = rememberNavigationEventState(NavigationEventInfo.None)
-        ScopedNavigationBackHandler(
-            state = subPageBackState,
-            isBackEnabled = activePage != TtsSheetPage.Main,
-            onBackComplete = { activePage = TtsSheetPage.Main }
-        )
-
         ReaderTtsSheetContent(
             state = state,
             sleepTimerRemainingFlow = sleepTimerRemainingFlow,
@@ -156,22 +139,17 @@ internal fun ReaderTtsSheetContent(
         bottom = 16.dp
     )
 
-    AnimatedContent(
-        targetState = activePage,
-        transitionSpec = {
-            val forward = targetState != TtsSheetPage.Main && initialState == TtsSheetPage.Main
-            val dir = if (forward) 1 else -1
-            (slideInHorizontally(
-                animationSpec = MotionTokens.SmoothPlacementIntOffset,
-                initialOffsetX = { (it * 0.22f * dir).toInt() }
-            ) + fadeIn(MotionTokens.SmoothPlacementFloat)).togetherWith(
-                slideOutHorizontally(
-                    animationSpec = MotionTokens.SmoothPlacementIntOffset,
-                    targetOffsetX = { (-it * 0.22f * dir).toInt() }
-                ) + fadeOut(MotionTokens.SmoothPlacementFloat)
-            )
-        },
-        label = "reader_tts_sheet_page",
+    val backStack = remember(activePage) {
+        if (activePage == TtsSheetPage.Main) {
+            listOf(TtsSheetPage.Main)
+        } else {
+            listOf(TtsSheetPage.Main, activePage)
+        }
+    }
+
+    AperireSheetDrillDownHost(
+        backStack = backStack,
+        onPop = { onNavigatePage(TtsSheetPage.Main) },
         modifier = modifier.fillMaxSize()
     ) { page ->
         when (page) {

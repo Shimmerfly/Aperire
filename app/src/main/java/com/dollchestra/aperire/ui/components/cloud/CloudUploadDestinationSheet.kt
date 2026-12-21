@@ -68,6 +68,7 @@ import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
@@ -78,6 +79,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
 import kotlinx.coroutines.launch
+
+private sealed interface CloudUploadSheetPage {
+    data object Destination : CloudUploadSheetPage
+    data class DirectoryPicker(val serviceType: CloudServiceType) : CloudUploadSheetPage
+}
 
 /**
  * 本地书籍上传目标目录选择底部抽屉。
@@ -147,7 +153,7 @@ fun CloudUploadDestinationSheet(
         mutableStateOf<Map<CloudServiceType, CloudScanDirectory>>(emptyMap())
     }
     var selectedDirectory by remember { mutableStateOf<CloudScanDirectory?>(null) }
-    var showDirectoryPicker by remember { mutableStateOf(false) }
+    var activePickerService by remember { mutableStateOf<CloudServiceType?>(null) }
     var isAuthorizing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -253,15 +259,46 @@ fun CloudUploadDestinationSheet(
         onPauseOrDispose {}
     }
 
+    val backStack = remember(activePickerService) {
+        if (activePickerService == null) {
+            listOf(CloudUploadSheetPage.Destination)
+        } else {
+            listOf(
+                CloudUploadSheetPage.Destination,
+                CloudUploadSheetPage.DirectoryPicker(activePickerService!!),
+            )
+        }
+    }
+
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        maxHeightFraction = 0.80f,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
+        AperireSheetDrillDownHost(
+            backStack = backStack,
+            onPop = { activePickerService = null },
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            when (page) {
+                is CloudUploadSheetPage.DirectoryPicker -> {
+                    CloudDirectoryPickerContent(
+                        serviceType = page.serviceType,
+                        showRootBackButton = true,
+                        onNavigateBack = { activePickerService = null },
+                        onDirectorySelected = { picked ->
+                            customDirectoryByService = customDirectoryByService + (page.serviceType to picked)
+                            selectedDirectory = picked
+                            activePickerService = null
+                        },
+                        onCancel = { activePickerService = null },
+                    )
+                }
+                CloudUploadSheetPage.Destination -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
             Text(
                 text = stringResource(R.string.cloud_upload_sheet_title),
                 style = MaterialTheme.typography.titleLarge,
@@ -489,7 +526,7 @@ fun CloudUploadDestinationSheet(
                         }
 
                         ExpressiveSegmentedListItem(
-                            onClick = { showDirectoryPicker = true },
+                            onClick = { activePickerService = targetService },
                             shapes = ListItemDefaults.expressiveSegmentedShapes(
                                 index = serviceDirectories.size,
                                 count = totalItems
@@ -697,19 +734,8 @@ fun CloudUploadDestinationSheet(
                 }
             }
         }
-    }
-
-    val pickerService = selectedService
-    if (showDirectoryPicker && pickerService != null) {
-        CloudDirectoryPickerSheet(
-            serviceType = pickerService,
-            onDirectorySelected = { picked ->
-                customDirectoryByService = customDirectoryByService + (pickerService to picked)
-                selectedDirectory = picked
-                showDirectoryPicker = false
-            },
-            onDismissRequest = { showDirectoryPicker = false }
-        )
+            }
+        }
     }
 }
 

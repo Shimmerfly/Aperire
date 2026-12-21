@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,19 +19,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,6 +55,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.SettingsSectionsScope
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.reader.DefaultReaderFontOptions
@@ -90,6 +91,7 @@ private object TypographySliderDefaults {
 fun ReaderTypographySettings(
     modifier: Modifier = Modifier,
     viewModel: ReaderSettingsViewModel = viewModel(),
+    onOpenDisableCssFilters: () -> Unit = {},
     onNavigateToCustomCss: () -> Unit = {},
     onNavigateToFontSettings: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -102,6 +104,7 @@ fun ReaderTypographySettings(
     TypographySettingsContent(
         settingsProvider = { settingsState.value },
         onAction = viewModel::onTypographyAction,
+        onOpenDisableCssFilters = onOpenDisableCssFilters,
         onNavigateToCustomCss = onNavigateToCustomCss,
         onNavigateToFontSettings = onNavigateToFontSettings,
         contentPadding = contentPadding,
@@ -120,6 +123,7 @@ internal fun TypographySettingsContent(
     onNavigateToCustomCss: () -> Unit,
     onNavigateToFontSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDisableCssFilters: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: DockScrollToTopController? = null,
@@ -130,8 +134,6 @@ internal fun TypographySettingsContent(
         listState = listState,
         onRemainingDistancePx = onScrollRemainingPx,
     )
-
-    var showDisableCssSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         state = listState,
@@ -155,19 +157,10 @@ internal fun TypographySettingsContent(
             )
             advancedSection(
                 settingsProvider = settingsProvider,
-                onOpenDisableCssSheet = { showDisableCssSheet = true },
+                onOpenDisableCssSheet = onOpenDisableCssFilters,
                 onNavigateToCustomCss = onNavigateToCustomCss
             )
         }
-    }
-
-    if (showDisableCssSheet) {
-        val disabledFilters = rememberSetting(settingsProvider) { it.disabledCssFilters }
-        DisabledCssFiltersSheet(
-            disabledFilters = disabledFilters,
-            onDismiss = { showDisableCssSheet = false },
-            onToggleFilter = { onAction(TypographyAction.ToggleDisabledCssFilter(it)) }
-        )
     }
 }
 
@@ -515,51 +508,94 @@ private fun SettingsSectionsScope.advancedSection(
 // region 2. 弹窗与派生辅助
 
 @Composable
-private fun DisabledCssFiltersSheet(
+internal fun DisabledCssFiltersSheet(
     disabledFilters: Set<BookCssStyleFilter>,
     onDismiss: () -> Unit,
-    onToggleFilter: (BookCssStyleFilter) -> Unit
+    onToggleFilter: (BookCssStyleFilter) -> Unit,
 ) {
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
     ) {
-        Column(
+        DisabledCssFiltersContent(
+            disabledFilters = disabledFilters,
+            onToggleFilter = onToggleFilter,
+            onConfirm = onDismiss,
+        )
+    }
+}
+
+@Composable
+internal fun DisabledCssFiltersContent(
+    disabledFilters: Set<BookCssStyleFilter>,
+    onToggleFilter: (BookCssStyleFilter) -> Unit,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    onConfirm: (() -> Unit)? = null,
+) {
+    val haptics = AperireHaptics.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(bottom = 14.dp),
         ) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = {
+                        haptics.click()
+                        onBack()
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.ArrowBack,
+                        contentDescription = stringResource(DesignSystemR.string.action_back),
+                    )
+                }
+            }
             Text(
                 text = stringResource(R.string.reader_settings_disable_css_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 14.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+        }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
-                    items(
-                        items = BookCssStyleFilter.entries,
-                        key = { it.name }
-                    ) { filter ->
-                        SegmentedSwitchItem(
-                            title = stringResource(filter.titleRes),
-                            subtitle = stringResource(filter.descRes),
-                            checked = filter in disabledFilters,
-                            onCheckedChange = { onToggleFilter(filter) }
-                        )
-                    }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = if (onConfirm == null) 16.dp else 0.dp)
+        ) {
+            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                items(
+                    items = BookCssStyleFilter.entries,
+                    key = { it.name }
+                ) { filter ->
+                    SegmentedSwitchItem(
+                        title = stringResource(filter.titleRes),
+                        subtitle = stringResource(filter.descRes),
+                        checked = filter in disabledFilters,
+                        onCheckedChange = { onToggleFilter(filter) }
+                    )
                 }
             }
+        }
 
+        if (onConfirm != null) {
             Spacer(modifier = Modifier.height(16.dp))
 
             Button(
-                onClick = onDismiss,
+                onClick = onConfirm,
                 shape = PillShape,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -127,7 +127,7 @@ import androidx.navigationevent.NavigationEvent
 import com.dollchestra.aperire.ui.navigation.LocalCoverAnchorVisibleProvider
 import com.dollchestra.aperire.ui.navigation.ACTIVITY_OFFSET_DP
 import com.dollchestra.aperire.ui.navigation.ACTIVITY_TRANSITION_MILLIS
-import com.dollchestra.aperire.ui.navigation.NavigationBackGestureHandler
+import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.navigation.computeAospVerticalShift
 import com.dollchestra.aperire.ui.navigation.createAospGestureInterpolator
 import com.dollchestra.aperire.ui.navigation.rememberAospEmphasizedEasing

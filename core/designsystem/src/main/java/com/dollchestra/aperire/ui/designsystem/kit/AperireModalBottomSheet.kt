@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,6 +140,28 @@ class SliderPeekController {
 val LocalSliderPeekController = staticCompositionLocalOf<SliderPeekController?> { null }
 val LocalSliderPeekProgress = staticCompositionLocalOf { ZERO_PEEK_PROGRESS }
 
+@Stable
+internal class SheetBackInterceptState {
+    private val handlers = mutableStateListOf<() -> Unit>()
+
+    val hasActiveInterceptor: Boolean
+        get() = handlers.isNotEmpty()
+
+    fun register(onPop: () -> Unit): () -> Unit {
+        handlers.add(onPop)
+        return { handlers.remove(onPop) }
+    }
+
+    fun popTop(): Boolean {
+        val top = handlers.lastOrNull() ?: return false
+        top()
+        return true
+    }
+}
+
+internal val LocalSheetBackInterceptState = staticCompositionLocalOf<SheetBackInterceptState?> { null }
+internal val LocalSheetContainerColor = staticCompositionLocalOf { Color.Unspecified }
+
 @Composable
 fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modifier {
     if (LocalSliderPeekController.current == null) return this
@@ -228,7 +251,10 @@ private fun StandardModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val currentDismissible by rememberUpdatedState(dismissible)
+    val currentDismissOnBackPress by rememberUpdatedState(dismissOnBackPress)
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val backInterceptState = remember { SheetBackInterceptState() }
+    val effectiveDismissOnBackPress = dismissOnBackPress && !backInterceptState.hasActiveInterceptor
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = EXPANDED_ONLY_SHEET_VALUES,
@@ -263,8 +289,8 @@ private fun StandardModalBottomSheet(
             }
         }
     }
-    val properties = remember(dismissOnBackPress) {
-        ModalBottomSheetProperties(shouldDismissOnBackPress = dismissOnBackPress)
+    val properties = remember(effectiveDismissOnBackPress) {
+        ModalBottomSheetProperties(shouldDismissOnBackPress = effectiveDismissOnBackPress)
     }
     val dragHandleContent: @Composable () -> Unit = remember(peekController, peekProgressProvider) {
         {
@@ -283,8 +309,12 @@ private fun StandardModalBottomSheet(
     }
     val sheetBodyContent: @Composable ColumnScope.() -> Unit = {
         SheetEscapeDismissEffect(
-            enabled = dismissOnBackPress && dismissible,
-            onDismiss = handleDismiss,
+            enabled = (dismissOnBackPress && dismissible) || backInterceptState.hasActiveInterceptor,
+            onEscape = {
+                if (!backInterceptState.popTop() && currentDismissOnBackPress && currentDismissible) {
+                    handleDismiss()
+                }
+            },
         )
         val body: @Composable () -> Unit = {
             Column(
@@ -296,12 +326,18 @@ private fun StandardModalBottomSheet(
         }
         if (peekController != null) {
             CompositionLocalProvider(
+                LocalSheetBackInterceptState provides backInterceptState,
+                LocalSheetContainerColor provides containerColor,
                 LocalSliderPeekController provides peekController,
                 LocalSliderPeekProgress provides peekProgressProvider,
                 content = body,
             )
         } else {
-            body()
+            CompositionLocalProvider(
+                LocalSheetBackInterceptState provides backInterceptState,
+                LocalSheetContainerColor provides containerColor,
+                content = body,
+            )
         }
     }
 
@@ -360,10 +396,10 @@ private fun ModalBottomSheetHost(
 @Composable
 private fun SheetEscapeDismissEffect(
     enabled: Boolean,
-    onDismiss: () -> Unit,
+    onEscape: () -> Unit,
 ) {
     val view = LocalView.current
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnEscape by rememberUpdatedState(onEscape)
     DisposableEffect(view, enabled) {
         val window = generateSequence<Any>(view) { (it as? View)?.parent }
             .firstNotNullOfOrNull { it as? DialogWindowProvider }
@@ -379,7 +415,7 @@ private fun SheetEscapeDismissEffect(
                             return true
                         }
                         if (event.action == AndroidKeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                            currentOnDismiss()
+                            currentOnEscape()
                         }
                         return true
                     }
@@ -460,6 +496,8 @@ private fun AdaptiveModalSideSheet(
     val currentDismissible by rememberUpdatedState(dismissible)
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentPeekController by rememberUpdatedState(peekController)
+    val backInterceptState = remember { SheetBackInterceptState() }
+    val effectiveDismissOnBackPress = dismissOnBackPress && !backInterceptState.hasActiveInterceptor
 
     // 0f = 完全展开，1f = 位于屏外；单一进度源驱动进出场与遮罩透明度
     val revealProgress = remember { Animatable(1f) }
@@ -514,7 +552,7 @@ private fun AdaptiveModalSideSheet(
 
     ScopedNavigationBackHandler(
         progressState = backProgressState,
-        isBackEnabled = dismissible && dismissOnBackPress && !isDismissing,
+        isBackEnabled = dismissible && effectiveDismissOnBackPress && !isDismissing,
         onBackComplete = animateDismiss,
     )
 
@@ -545,6 +583,8 @@ private fun AdaptiveModalSideSheet(
         .only(horizontalSide + WindowInsetsSides.Bottom)
 
     CompositionLocalProvider(
+        LocalSheetBackInterceptState provides backInterceptState,
+        LocalSheetContainerColor provides containerColor,
         LocalSliderPeekController provides peekController,
         LocalSliderPeekProgress provides peekProgressProvider,
     ) {

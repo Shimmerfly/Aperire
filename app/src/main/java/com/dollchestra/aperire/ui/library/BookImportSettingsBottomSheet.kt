@@ -1,11 +1,5 @@
 package com.dollchestra.aperire.ui.library
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.library.BookManagementSettings
@@ -44,18 +36,18 @@ import com.dollchestra.aperire.domain.library.ImportSortOrder
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.components.cloud.BookFormatFilterGrid
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryListSection
+import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryPickerContent
 import com.dollchestra.aperire.ui.components.cloud.DirectoryListSection
 import com.dollchestra.aperire.ui.components.cloud.formatFileSizeLabel
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.SortOptionsSection
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 
 private val SheetHorizontalPadding = 20.dp
 private val SheetVerticalPadding = 8.dp
@@ -71,6 +63,12 @@ private const val SUMMARY_SEPARATOR = " · "
 enum class BookImportSettingsPage {
     Overview,
     Directories
+}
+
+private sealed interface BookImportSettingsSheetRoute {
+    data object Overview : BookImportSettingsSheetRoute
+    data object Directories : BookImportSettingsSheetRoute
+    data class CloudDirectoryPicker(val serviceType: CloudServiceType) : BookImportSettingsSheetRoute
 }
 
 val ImportSortBy.labelRes: Int
@@ -101,50 +99,47 @@ fun BookImportSettingsBottomSheet(
     onMinFileSizeKbChange: (Int) -> Unit,
     onRequestAddScanDirectory: () -> Unit,
     onRemoveScanDirectory: (String) -> Unit,
-    onRequestAddCloudScanDirectory: (CloudServiceType) -> Unit = {},
+    onAddCloudScanDirectory: (CloudScanDirectory) -> Unit = {},
     onRemoveCloudScanDirectory: (String) -> Unit = {},
     onNavigateToAccounts: () -> Unit = {},
     onRequestAddExcludedDirectory: () -> Unit,
     onRemoveExcludedDirectory: (String) -> Unit,
     onDismissRequest: () -> Unit
 ) {
-    var currentPage by remember(initialPage) { mutableStateOf(initialPage) }
-    val canReturnToOverview = initialPage == BookImportSettingsPage.Overview &&
-        currentPage == BookImportSettingsPage.Directories
+    var routeStack by remember(initialPage) {
+        mutableStateOf<List<BookImportSettingsSheetRoute>>(
+            listOf(
+                when (initialPage) {
+                    BookImportSettingsPage.Overview -> BookImportSettingsSheetRoute.Overview
+                    BookImportSettingsPage.Directories -> BookImportSettingsSheetRoute.Directories
+                }
+            )
+        )
+    }
 
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        dismissOnBackPress = !canReturnToOverview,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         maxHeightFraction = SHEET_MAX_HEIGHT_FRACTION,
     ) {
-        val backEventState = rememberNavigationEventState(NavigationEventInfo.None)
-        ScopedNavigationBackHandler(
-            state = backEventState,
-            isBackEnabled = canReturnToOverview,
-            onBackComplete = { currentPage = BookImportSettingsPage.Overview },
-        )
-        AnimatedContent(
-            targetState = currentPage,
-            transitionSpec = {
-                val isForward = targetState == BookImportSettingsPage.Directories
-                val enterSlide = slideInHorizontally(
-                    animationSpec = MotionTokens.smoothPlacement(),
-                    initialOffsetX = { if (isForward) it / 3 else -it / 3 },
-                ) + fadeIn(MotionTokens.SmoothPlacementFloat)
-                val exitSlide = slideOutHorizontally(
-                    animationSpec = MotionTokens.smoothPlacement(),
-                    targetOffsetX = { if (isForward) -it / 4 else it / 4 },
-                ) + fadeOut(MotionTokens.SnappyNoBounceFloat)
-                enterSlide togetherWith exitSlide
+        AperireSheetDrillDownHost(
+            backStack = routeStack,
+            onPop = {
+                if (routeStack.size > 1) {
+                    routeStack = routeStack.dropLast(1)
+                }
             },
-            label = "book_import_settings_page",
-        ) { page ->
-            when (page) {
-                BookImportSettingsPage.Overview -> {
+            modifier = Modifier.fillMaxWidth(),
+        ) { route ->
+            when (route) {
+                BookImportSettingsSheetRoute.Overview -> {
                     ImportSettingsOverviewPage(
                         settings = settings,
-                        onOpenDirectories = { currentPage = BookImportSettingsPage.Directories },
+                        onOpenDirectories = {
+                            if (routeStack.last() != BookImportSettingsSheetRoute.Directories) {
+                                routeStack = routeStack + BookImportSettingsSheetRoute.Directories
+                            }
+                        },
                         onImportGroupByDirectoryChange = onImportGroupByDirectoryChange,
                         onImportSortByChange = onImportSortByChange,
                         onImportSortOrderChange = onImportSortOrderChange,
@@ -153,7 +148,7 @@ fun BookImportSettingsBottomSheet(
                         onMinFileSizeKbChange = onMinFileSizeKbChange,
                     )
                 }
-                BookImportSettingsPage.Directories -> {
+                BookImportSettingsSheetRoute.Directories -> {
                     ImportSettingsDirectoriesPage(
                         scanDirectories = settings.scanDirectories,
                         cloudScanDirectories = settings.cloudScanDirectories,
@@ -161,14 +156,44 @@ fun BookImportSettingsBottomSheet(
                         persistedUris = persistedUris,
                         configuredCloudServices = configuredCloudServices,
                         showBackButton = initialPage == BookImportSettingsPage.Overview,
-                        onBack = { currentPage = BookImportSettingsPage.Overview },
+                        onBack = {
+                            if (routeStack.size > 1) {
+                                routeStack = routeStack.dropLast(1)
+                            }
+                        },
                         onRequestAddScanDirectory = onRequestAddScanDirectory,
                         onRemoveScanDirectory = onRemoveScanDirectory,
-                        onRequestAddCloudScanDirectory = onRequestAddCloudScanDirectory,
+                        onRequestAddCloudScanDirectory = { serviceType ->
+                            if (routeStack.last() !is BookImportSettingsSheetRoute.CloudDirectoryPicker) {
+                                routeStack = routeStack + BookImportSettingsSheetRoute.CloudDirectoryPicker(serviceType)
+                            }
+                        },
                         onRemoveCloudScanDirectory = onRemoveCloudScanDirectory,
                         onNavigateToAccounts = onNavigateToAccounts,
                         onRequestAddExcludedDirectory = onRequestAddExcludedDirectory,
                         onRemoveExcludedDirectory = onRemoveExcludedDirectory,
+                    )
+                }
+                is BookImportSettingsSheetRoute.CloudDirectoryPicker -> {
+                    CloudDirectoryPickerContent(
+                        serviceType = route.serviceType,
+                        showRootBackButton = true,
+                        onNavigateBack = {
+                            if (routeStack.size > 1) {
+                                routeStack = routeStack.dropLast(1)
+                            }
+                        },
+                        onDirectorySelected = { dir ->
+                            onAddCloudScanDirectory(dir)
+                            if (routeStack.size > 1) {
+                                routeStack = routeStack.dropLast(1)
+                            }
+                        },
+                        onCancel = {
+                            if (routeStack.size > 1) {
+                                routeStack = routeStack.dropLast(1)
+                            }
+                        },
                     )
                 }
             }

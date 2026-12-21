@@ -45,6 +45,8 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsCategory
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsDock
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsPanel
+import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSubPage
+import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSubPageSheet
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsViewModel
 import com.dollchestra.aperire.ui.reader.settings.TypographyAction
 
@@ -61,6 +63,7 @@ fun ReaderSettingsScreen(
     val settingsState = viewModel.settings.collectAsStateWithLifecycle()
     val hasCustomTypography by remember { derivedStateOf { settingsState.value.hasCustomTypography() } }
     var selectedCategory by rememberSaveable { mutableStateOf(ReaderSettingsCategory.Typography) }
+    var activeSubPage by remember { mutableStateOf<ReaderSettingsSubPage?>(null) }
     var showResetTypographyDialog by remember { mutableStateOf(false) }
     val scrollToTopController = rememberDockScrollToTopController()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -116,6 +119,7 @@ fun ReaderSettingsScreen(
             selectedCategory = selectedCategory,
             onCategorySelected = handleCategorySelected,
             viewModel = viewModel,
+            onOpenSubPage = { activeSubPage = it },
             onNavigateToCustomCss = handleNavigateToCustomCss,
             onNavigateToFontSettings = handleNavigateToFontSettings,
             showBottomDock = false,
@@ -123,6 +127,14 @@ fun ReaderSettingsScreen(
             onScrollRemainingPx = onScrollRemainingPx,
             contentPadding = contentPadding,
             modifier = Modifier.fillMaxSize()
+        )
+    }
+
+    activeSubPage?.let { subPage ->
+        ReaderSettingsSubPageSheet(
+            subPage = subPage,
+            viewModel = viewModel,
+            onDismiss = { activeSubPage = null },
         )
     }
 

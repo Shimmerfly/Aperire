@@ -1,13 +1,7 @@
 package com.dollchestra.aperire.ui.discover
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,8 +51,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.extension.DateRangeFilterValue
@@ -73,8 +65,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -92,6 +84,11 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 private const val REMOTE_SEARCH_DEBOUNCE_MS = 250L
+
+private sealed interface DiscoverFilterSheetPage {
+    data object Root : DiscoverFilterSheetPage
+    data class SubPicker(val fieldKey: String) : DiscoverFilterSheetPage
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,13 +130,6 @@ fun DiscoverFilterSheet(
         )
     }
 
-    val subPickerBackState = rememberNavigationEventState(NavigationEventInfo.None)
-    ScopedNavigationBackHandler(
-        state = subPickerBackState,
-        isBackEnabled = activeSubPickerKey != null,
-        onBackComplete = { activeSubPickerKey = null },
-    )
-
     var expandedGroups by remember(visible, groups) {
         mutableStateOf(
             buildMap {
@@ -151,28 +141,26 @@ fun DiscoverFilterSheet(
         )
     }
 
+    val backStack = remember(activeSubPickerKey) {
+        if (activeSubPickerKey == null) {
+            listOf(DiscoverFilterSheetPage.Root)
+        } else {
+            listOf(DiscoverFilterSheetPage.Root, DiscoverFilterSheetPage.SubPicker(activeSubPickerKey!!))
+        }
+    }
+
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
         maxHeightFraction = 0.88f,
         modifier = modifier,
     ) {
-        AnimatedContent(
-            targetState = activeSubPickerKey,
-            transitionSpec = {
-                val isForward = targetState != null
-                val enterSlide = slideInHorizontally(
-                    animationSpec = MotionTokens.smoothPlacement(),
-                    initialOffsetX = { if (isForward) it / 3 else -it / 3 },
-                ) + fadeIn(MotionTokens.SmoothPlacementFloat)
-                val exitSlide = slideOutHorizontally(
-                    animationSpec = MotionTokens.smoothPlacement(),
-                    targetOffsetX = { if (isForward) -it / 4 else it / 4 },
-                ) + fadeOut(MotionTokens.SnappyNoBounceFloat)
-                enterSlide togetherWith exitSlide
-            },
-            label = "discover_filter_sheet_page",
-        ) { subPickerKey ->
-            val subSpec = subPickerKey?.let { key -> sheetSpecs.firstOrNull { it.key == key } }
+        AperireSheetDrillDownHost(
+            backStack = backStack,
+            onPop = { activeSubPickerKey = null },
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val subSpec = (page as? DiscoverFilterSheetPage.SubPicker)?.fieldKey
+                ?.let { key -> sheetSpecs.firstOrNull { it.key == key } }
             if (subSpec != null) {
                 DiscoverFilterSubPickerPage(
                     spec = subSpec,

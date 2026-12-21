@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.DEFAULT_CUSTOM_TAP_GRID_ACTIONS
 import com.dollchestra.aperire.domain.reader.DampedPullSensitivity
@@ -169,6 +171,8 @@ fun ReaderControlsSettings(
     modifier: Modifier = Modifier,
     viewModel: ReaderSettingsViewModel = viewModel(),
     isRtlReading: Boolean? = null,
+    onOpenCustomTapGrid: () -> Unit = {},
+    onOpenKeyboardShortcuts: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: DockScrollToTopController? = null,
@@ -180,6 +184,8 @@ fun ReaderControlsSettings(
         settingsProvider = { settingsState.value },
         onAction = viewModel::onControlsAction,
         isRtlReading = isRtlReading,
+        onOpenCustomTapGrid = onOpenCustomTapGrid,
+        onOpenKeyboardShortcuts = onOpenKeyboardShortcuts,
         contentPadding = contentPadding,
         modifier = modifier,
         listState = listState,
@@ -195,6 +201,8 @@ internal fun ControlsSettingsContent(
     onAction: (ControlsAction) -> Unit,
     modifier: Modifier = Modifier,
     isRtlReading: Boolean? = null,
+    onOpenCustomTapGrid: () -> Unit = {},
+    onOpenKeyboardShortcuts: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: DockScrollToTopController? = null,
@@ -211,8 +219,6 @@ internal fun ControlsSettingsContent(
     val tapZoneLayout = rememberSetting(settingsProvider) { it.tapZoneLayout }
     val volumeKeyTurn = rememberSetting(settingsProvider) { it.volumeKeyTurn }
     val mouseWheelTurn = rememberSetting(settingsProvider) { it.mouseWheelTurn }
-    var showCustomGridEditor by remember { mutableStateOf(false) }
-    var showKeyboardShortcutsSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         state = listState,
@@ -432,7 +438,7 @@ internal fun ControlsSettingsContent(
                             config = previewConfig,
                             isRtl = isRtl,
                             onSelectLayout = { onAction(ControlsAction.SelectTapZoneLayout(it)) },
-                            onOpenCustomGridEditor = { showCustomGridEditor = true }
+                            onOpenCustomGridEditor = onOpenCustomTapGrid
                         )
 
                         SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
@@ -444,7 +450,7 @@ internal fun ControlsSettingsContent(
                                     title = stringResource(R.string.reader_settings_tap_zone_edit_grid),
                                     subtitle = stringResource(R.string.reader_settings_tap_zone_edit_hint),
                                     icon = AperireIcons.Edit,
-                                    onClick = { showCustomGridEditor = true }
+                                    onClick = onOpenCustomTapGrid
                                 )
                             }
 
@@ -599,7 +605,7 @@ internal fun ControlsSettingsContent(
                                 stringResource(R.string.reader_settings_keyboard_shortcuts_default)
                             },
                             icon = AperireIcons.Edit,
-                            onClick = { showKeyboardShortcutsSheet = true }
+                            onClick = onOpenKeyboardShortcuts
                         )
                     }
                 }
@@ -655,31 +661,6 @@ internal fun ControlsSettingsContent(
                 }
             }
         }
-    }
-
-    if (showCustomGridEditor) {
-        val initialSettings = remember { settingsProvider() }
-        CustomTapGridEditorSheet(
-            initialSettings = initialSettings,
-            onSave = { x1, x2, y1, y2, actions ->
-                onAction(ControlsAction.SaveCustomTapGrid(x1, x2, y1, y2, actions))
-                showCustomGridEditor = false
-            },
-            onDismiss = { showCustomGridEditor = false }
-        )
-    }
-
-    if (showKeyboardShortcutsSheet) {
-        val currentSettings = settingsProvider()
-        val effectiveRtl = isRtlReading ?: (currentSettings.writingMode == WritingMode.VerticalRtl)
-        ReaderKeyboardShortcutsSheet(
-            overrides = currentSettings.keyboardShortcutOverrides,
-            isRtlProgression = effectiveRtl,
-            onOverridesChange = { updated ->
-                onAction(ControlsAction.UpdateKeyboardShortcutOverrides(updated))
-            },
-            onDismiss = { showKeyboardShortcutsSheet = false }
-        )
     }
 }
 
@@ -1696,7 +1677,7 @@ private fun buildSelectionCellPath(
 }
 
 @Composable
-private fun CustomTapGridEditorSheet(
+internal fun CustomTapGridEditorSheet(
     initialSettings: ReadingSettings,
     onSave: (x1: Float, x2: Float, y1: Float, y2: Float, actions: List<ReaderTapAction>) -> Unit,
     onDismiss: () -> Unit,
@@ -1716,6 +1697,7 @@ internal fun CustomTapGridEditorContent(
     initialSettings: ReadingSettings,
     onSave: (x1: Float, x2: Float, y1: Float, y2: Float, actions: List<ReaderTapAction>) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     initialSelectedIndices: Set<Int> = setOf(ControlsDefaults.GridCenterCellIndex),
     initialMultiSelect: Boolean = false,
 ) {
@@ -1758,6 +1740,7 @@ internal fun CustomTapGridEditorContent(
     ) {
         GridEditorHeaderRow(
             isResetEnabled = isModified,
+            onBack = onBack,
             onReset = {
                 x1 = ReadingSettings.DEFAULT.customTapGridX1
                 x2 = ReadingSettings.DEFAULT.customTapGridX2
@@ -1997,15 +1980,31 @@ private fun toggleGridCellSelection(
 @Composable
 private fun GridEditorHeaderRow(
     isResetEnabled: Boolean,
+    onBack: (() -> Unit)?,
     onReset: () -> Unit,
 ) {
+    val haptics = AperireHaptics.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
+        if (onBack != null) {
+            IconButton(
+                onClick = {
+                    haptics.click()
+                    onBack()
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = AperireIcons.ArrowBack,
+                    contentDescription = stringResource(DesignSystemR.string.action_back),
+                )
+            }
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),

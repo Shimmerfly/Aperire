@@ -18,16 +18,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -48,10 +45,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.navigationevent.NavigationEvent
-import androidx.navigationevent.NavigationEventHandler
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import com.dollchestra.aperire.ui.designsystem.kit.isNavigationBackScopeEnabled
+import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -707,61 +701,6 @@ internal fun PredictiveBackSessionHandler(
             session?.onCommit()
         },
     )
-}
-
-/**
- * 基于 [NavigationEventHandler] 的同步预测式返回桥接器，面向命令式物理转场控制器。
- *
- * 直接接收系统手势同步回调，避免 `LaunchedEffect` 观察 `transitionState` 与 `onBackCompleted` 产生帧竞态及宿主逐帧重组。
- */
-@Composable
-internal fun NavigationBackGestureHandler(
-    enabled: Boolean,
-    onBackStart: (NavigationEvent) -> Unit = {},
-    onBackProgress: (NavigationEvent) -> Unit = {},
-    onBackCancel: () -> Unit = {},
-    onBackComplete: () -> Unit,
-) {
-    val dispatcherOwner = LocalNavigationEventDispatcherOwner.current ?: return
-    val effectiveEnabled = enabled && isNavigationBackScopeEnabled()
-    val currentOnBackStart by rememberUpdatedState(onBackStart)
-    val currentOnBackProgress by rememberUpdatedState(onBackProgress)
-    val currentOnBackCancel by rememberUpdatedState(onBackCancel)
-    val currentOnBackComplete by rememberUpdatedState(onBackComplete)
-
-    val handler = remember {
-        object : NavigationEventHandler<NavigationEventInfo>(
-            initialInfo = NavigationEventInfo.None,
-            isBackEnabled = effectiveEnabled,
-        ) {
-            override fun onBackStarted(event: NavigationEvent) {
-                currentOnBackStart(event)
-            }
-
-            override fun onBackProgressed(event: NavigationEvent) {
-                currentOnBackProgress(event)
-            }
-
-            override fun onBackCancelled() {
-                currentOnBackCancel()
-            }
-
-            override fun onBackCompleted() {
-                currentOnBackComplete()
-            }
-        }
-    }
-
-    SideEffect {
-        handler.isBackEnabled = effectiveEnabled
-    }
-
-    DisposableEffect(dispatcherOwner, handler) {
-        dispatcherOwner.navigationEventDispatcher.addHandler(handler)
-        onDispose {
-            handler.remove()
-        }
-    }
 }
 
 // endregion
