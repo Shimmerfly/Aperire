@@ -81,67 +81,6 @@
     <string name="palette_preview_copied">%1$s をコピーしました</string>
     <string name="palette_preview_clipboard_label">カラーコード</string>
 
-    <!-- カラーロールとパレット -->
-    <string name="color_role_palette_primary">プライマリ</string>
-    <string name="color_role_palette_secondary">セカンダリ</string>
-    <string name="color_role_palette_tertiary">ターシャリ</string>
-    <string name="color_role_palette_neutral">ニュートラル</string>
-    <string name="color_role_palette_neutral_variant">ニュートラル バリアント</string>
-
-    <string name="color_role_primary">プライマリ</string>
-    <string name="color_role_on_primary">オン プライマリ</string>
-    <string name="color_role_primary_container">プライマリ コンテナ</string>
-    <string name="color_role_on_primary_container">オン プライマリ コンテナ</string>
-
-    <string name="color_role_secondary">セカンダリ</string>
-    <string name="color_role_on_secondary">オン セカンダリ</string>
-    <string name="color_role_secondary_container">セカンダリ コンテナ</string>
-    <string name="color_role_on_secondary_container">オン セカンダリ コンテナ</string>
-
-    <string name="color_role_tertiary">ターシャリ</string>
-    <string name="color_role_on_tertiary">オン ターシャリ</string>
-    <string name="color_role_tertiary_container">ターシャリ コンテナ</string>
-    <string name="color_role_on_tertiary_container">オン ターシャリ コンテナ</string>
-
-    <string name="color_role_error">エラー</string>
-    <string name="color_role_on_error">オン エラー</string>
-    <string name="color_role_error_container">エラー コンテナ</string>
-    <string name="color_role_on_error_container">オン エラー コンテナ</string>
-
-    <string name="color_role_primary_fixed">プライマリ フィックス</string>
-    <string name="color_role_primary_fixed_dim">プライマリ フィックス ディム</string>
-    <string name="color_role_on_primary_fixed">オン プライマリ フィックス</string>
-    <string name="color_role_on_primary_fixed_variant">オン プライマリ フィックス バリアント</string>
-
-    <string name="color_role_secondary_fixed">セカンダリ フィックス</string>
-    <string name="color_role_secondary_fixed_dim">セカンダリ フィックス ディム</string>
-    <string name="color_role_on_secondary_fixed">オン セカンダリ フィックス</string>
-    <string name="color_role_on_secondary_fixed_variant">オン セカンダリ フィックス バリアント</string>
-
-    <string name="color_role_tertiary_fixed">ターシャリ フィックス</string>
-    <string name="color_role_tertiary_fixed_dim">ターシャリ フィックス ディム</string>
-    <string name="color_role_on_tertiary_fixed">オン ターシャリ フィックス</string>
-    <string name="color_role_on_tertiary_fixed_variant">オン ターシャリ フィックス バリアント</string>
-
-    <string name="color_role_surface_dim">サーフェス ディム</string>
-    <string name="color_role_surface">サーフェス</string>
-    <string name="color_role_surface_bright">サーフェス ブライト</string>
-    <string name="color_role_surface_container_lowest">コンテナ 最低</string>
-    <string name="color_role_surface_container_low">コンテナ 低</string>
-    <string name="color_role_surface_container">コンテナ</string>
-    <string name="color_role_surface_container_high">コンテナ 高</string>
-    <string name="color_role_surface_container_highest">コンテナ 最高</string>
-    <string name="color_role_on_surface">オン サーフェス</string>
-    <string name="color_role_on_surface_variant">オン サーフェス バリアント</string>
-    <string name="color_role_outline">アウトライン</string>
-    <string name="color_role_outline_variant">アウトライン バリアント</string>
-
-    <string name="color_role_inverse_surface">反転サーフェス</string>
-    <string name="color_role_inverse_on_surface">反転オン サーフェス</string>
-    <string name="color_role_inverse_primary">反転プライマリ</string>
-    <string name="color_role_scrim">スクリム</string>
-    <string name="color_role_shadow">シャドウ</string>
-
     <!-- ストレージとキャッシュ明細 (Storage & Cache Breakdown) -->
     <string name="data_backup_title">ストレージとキャッシュ</string>
     <string name="data_backup_storage_breakdown">ストレージ内訳</string>

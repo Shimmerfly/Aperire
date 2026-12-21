@@ -133,11 +133,11 @@ private enum class PreviewMenuPage(@get:StringRes val titleRes: Int) {
 private data class ToneSwatch(val tone: Int, val color: Color, val hex: String)
 
 @Immutable
-private data class TonalPaletteData(@get:StringRes val nameRes: Int, val tones: List<ToneSwatch>)
+private data class TonalPaletteData(val name: String, val tones: List<ToneSwatch>)
 
 @Immutable
 private data class RoleTileSpec(
-    @get:StringRes val nameRes: Int,
+    val name: String,
     val bgColor: Color,
     val contentColor: Color,
     val hex: String = bgColor.toHex(),
@@ -225,14 +225,14 @@ fun PalettePreviewScreen(
     val shadowColor = remember(dynamicScheme) { Color(dynamicScheme.shadow) }
     val tonalPalettes = remember(dynamicScheme) {
         listOf(
-            R.string.color_role_palette_primary to dynamicScheme.primaryPalette,
-            R.string.color_role_palette_secondary to dynamicScheme.secondaryPalette,
-            R.string.color_role_palette_tertiary to dynamicScheme.tertiaryPalette,
-            R.string.color_role_palette_neutral to dynamicScheme.neutralPalette,
-            R.string.color_role_palette_neutral_variant to dynamicScheme.neutralVariantPalette,
-        ).map { (nameRes, palette) ->
+            "Primary" to dynamicScheme.primaryPalette,
+            "Secondary" to dynamicScheme.secondaryPalette,
+            "Tertiary" to dynamicScheme.tertiaryPalette,
+            "Neutral" to dynamicScheme.neutralPalette,
+            "Neutral Variant" to dynamicScheme.neutralVariantPalette,
+        ).map { (name, palette) ->
             TonalPaletteData(
-                nameRes = nameRes,
+                name = name,
                 tones = PalettePreviewDefaults.StandardTones.map { tone ->
                     val argb = palette.tone(tone)
                     ToneSwatch(tone = tone, color = Color(argb), hex = argb.toRgbHex())
@@ -829,7 +829,7 @@ private fun TonalPalettesGrid(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = stringResource(palette.nameRes),
+                        text = palette.name,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -872,7 +872,7 @@ private fun TonalPalettesGrid(
                             .padding(horizontal = 2.dp),
                     ) {
                         Text(
-                            text = stringResource(palette.nameRes),
+                            text = palette.name,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -1014,8 +1014,8 @@ private fun SemanticInverseAndUtilitiesBlock(
     modifier: Modifier = Modifier,
 ) {
     val inverseTiles = remember(scheme) { scheme.inverseRoleTiles() }
-    val scrimTile = remember(scheme) { RoleTileSpec(R.string.color_role_scrim, scheme.scrim, Color.White) }
-    val shadowTile = remember(shadowColor) { RoleTileSpec(R.string.color_role_shadow, shadowColor, Color.White) }
+    val scrimTile = remember(scheme) { RoleTileSpec("Scrim", scheme.scrim, Color.White) }
+    val shadowTile = remember(shadowColor) { RoleTileSpec("Shadow", shadowColor, Color.White) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1079,7 +1079,7 @@ private fun SemanticTile(
     ) {
         Column(verticalArrangement = Arrangement.Center) {
             Text(
-                text = stringResource(spec.nameRes),
+                text = spec.name,
                 color = spec.contentColor,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
@@ -1099,77 +1099,77 @@ private fun SemanticTile(
 
 private fun ColorScheme.accentRoleColumns(): List<List<RoleTileSpec>> = listOf(
     listOf(
-        RoleTileSpec(R.string.color_role_primary, primary, onPrimary),
-        RoleTileSpec(R.string.color_role_on_primary, onPrimary, primary),
-        RoleTileSpec(R.string.color_role_primary_container, primaryContainer, onPrimaryContainer),
-        RoleTileSpec(R.string.color_role_on_primary_container, onPrimaryContainer, primaryContainer),
+        RoleTileSpec("Primary", primary, onPrimary),
+        RoleTileSpec("On Primary", onPrimary, primary),
+        RoleTileSpec("Primary Container", primaryContainer, onPrimaryContainer),
+        RoleTileSpec("On Primary Container", onPrimaryContainer, primaryContainer),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_secondary, secondary, onSecondary),
-        RoleTileSpec(R.string.color_role_on_secondary, onSecondary, secondary),
-        RoleTileSpec(R.string.color_role_secondary_container, secondaryContainer, onSecondaryContainer),
-        RoleTileSpec(R.string.color_role_on_secondary_container, onSecondaryContainer, secondaryContainer),
+        RoleTileSpec("Secondary", secondary, onSecondary),
+        RoleTileSpec("On Secondary", onSecondary, secondary),
+        RoleTileSpec("Secondary Container", secondaryContainer, onSecondaryContainer),
+        RoleTileSpec("On Secondary Container", onSecondaryContainer, secondaryContainer),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_tertiary, tertiary, onTertiary),
-        RoleTileSpec(R.string.color_role_on_tertiary, onTertiary, tertiary),
-        RoleTileSpec(R.string.color_role_tertiary_container, tertiaryContainer, onTertiaryContainer),
-        RoleTileSpec(R.string.color_role_on_tertiary_container, onTertiaryContainer, tertiaryContainer),
+        RoleTileSpec("Tertiary", tertiary, onTertiary),
+        RoleTileSpec("On Tertiary", onTertiary, tertiary),
+        RoleTileSpec("Tertiary Container", tertiaryContainer, onTertiaryContainer),
+        RoleTileSpec("On Tertiary Container", onTertiaryContainer, tertiaryContainer),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_error, error, onError),
-        RoleTileSpec(R.string.color_role_on_error, onError, error),
-        RoleTileSpec(R.string.color_role_error_container, errorContainer, onErrorContainer),
-        RoleTileSpec(R.string.color_role_on_error_container, onErrorContainer, errorContainer),
+        RoleTileSpec("Error", error, onError),
+        RoleTileSpec("On Error", onError, error),
+        RoleTileSpec("Error Container", errorContainer, onErrorContainer),
+        RoleTileSpec("On Error Container", onErrorContainer, errorContainer),
     ),
 )
 
 private fun ColorScheme.fixedRoleColumns(): List<List<RoleTileSpec>> = listOf(
     listOf(
-        RoleTileSpec(R.string.color_role_primary_fixed, primaryFixed, onPrimaryFixed),
-        RoleTileSpec(R.string.color_role_primary_fixed_dim, primaryFixedDim, onPrimaryFixed),
-        RoleTileSpec(R.string.color_role_on_primary_fixed, onPrimaryFixed, primaryFixed),
-        RoleTileSpec(R.string.color_role_on_primary_fixed_variant, onPrimaryFixedVariant, primaryFixed),
+        RoleTileSpec("Primary Fixed", primaryFixed, onPrimaryFixed),
+        RoleTileSpec("Primary Fixed Dim", primaryFixedDim, onPrimaryFixed),
+        RoleTileSpec("On Primary Fixed", onPrimaryFixed, primaryFixed),
+        RoleTileSpec("On Primary Fixed Variant", onPrimaryFixedVariant, primaryFixed),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_secondary_fixed, secondaryFixed, onSecondaryFixed),
-        RoleTileSpec(R.string.color_role_secondary_fixed_dim, secondaryFixedDim, onSecondaryFixed),
-        RoleTileSpec(R.string.color_role_on_secondary_fixed, onSecondaryFixed, secondaryFixed),
-        RoleTileSpec(R.string.color_role_on_secondary_fixed_variant, onSecondaryFixedVariant, secondaryFixed),
+        RoleTileSpec("Secondary Fixed", secondaryFixed, onSecondaryFixed),
+        RoleTileSpec("Secondary Fixed Dim", secondaryFixedDim, onSecondaryFixed),
+        RoleTileSpec("On Secondary Fixed", onSecondaryFixed, secondaryFixed),
+        RoleTileSpec("On Secondary Fixed Variant", onSecondaryFixedVariant, secondaryFixed),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_tertiary_fixed, tertiaryFixed, onTertiaryFixed),
-        RoleTileSpec(R.string.color_role_tertiary_fixed_dim, tertiaryFixedDim, onTertiaryFixed),
-        RoleTileSpec(R.string.color_role_on_tertiary_fixed, onTertiaryFixed, tertiaryFixed),
-        RoleTileSpec(R.string.color_role_on_tertiary_fixed_variant, onTertiaryFixedVariant, tertiaryFixed),
+        RoleTileSpec("Tertiary Fixed", tertiaryFixed, onTertiaryFixed),
+        RoleTileSpec("Tertiary Fixed Dim", tertiaryFixedDim, onTertiaryFixed),
+        RoleTileSpec("On Tertiary Fixed", onTertiaryFixed, tertiaryFixed),
+        RoleTileSpec("On Tertiary Fixed Variant", onTertiaryFixedVariant, tertiaryFixed),
     ),
 )
 
 private fun ColorScheme.surfaceRoleRows(): List<List<RoleTileSpec>> = listOf(
     listOf(
-        RoleTileSpec(R.string.color_role_surface_dim, surfaceDim, onSurface),
-        RoleTileSpec(R.string.color_role_surface, surface, onSurface),
-        RoleTileSpec(R.string.color_role_surface_bright, surfaceBright, onSurface),
+        RoleTileSpec("Surface Dim", surfaceDim, onSurface),
+        RoleTileSpec("Surface", surface, onSurface),
+        RoleTileSpec("Surface Bright", surfaceBright, onSurface),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_surface_container_lowest, surfaceContainerLowest, onSurface),
-        RoleTileSpec(R.string.color_role_surface_container_low, surfaceContainerLow, onSurface),
-        RoleTileSpec(R.string.color_role_surface_container, surfaceContainer, onSurface),
-        RoleTileSpec(R.string.color_role_surface_container_high, surfaceContainerHigh, onSurface),
-        RoleTileSpec(R.string.color_role_surface_container_highest, surfaceContainerHighest, onSurface),
+        RoleTileSpec("Lowest", surfaceContainerLowest, onSurface),
+        RoleTileSpec("Low", surfaceContainerLow, onSurface),
+        RoleTileSpec("Container", surfaceContainer, onSurface),
+        RoleTileSpec("High", surfaceContainerHigh, onSurface),
+        RoleTileSpec("Highest", surfaceContainerHighest, onSurface),
     ),
     listOf(
-        RoleTileSpec(R.string.color_role_on_surface, onSurface, surface),
-        RoleTileSpec(R.string.color_role_on_surface_variant, onSurfaceVariant, surface),
-        RoleTileSpec(R.string.color_role_outline, outline, surface),
-        RoleTileSpec(R.string.color_role_outline_variant, outlineVariant, onSurface),
+        RoleTileSpec("On Surface", onSurface, surface),
+        RoleTileSpec("On Surface Variant", onSurfaceVariant, surface),
+        RoleTileSpec("Outline", outline, surface),
+        RoleTileSpec("Outline Variant", outlineVariant, onSurface),
     ),
 )
 
 private fun ColorScheme.inverseRoleTiles(): List<RoleTileSpec> = listOf(
-    RoleTileSpec(R.string.color_role_inverse_surface, inverseSurface, inverseOnSurface),
-    RoleTileSpec(R.string.color_role_inverse_on_surface, inverseOnSurface, inverseSurface),
-    RoleTileSpec(R.string.color_role_inverse_primary, inversePrimary, inverseSurface),
+    RoleTileSpec("Inverse Surface", inverseSurface, inverseOnSurface),
+    RoleTileSpec("Inverse On Surface", inverseOnSurface, inverseSurface),
+    RoleTileSpec("Inverse Primary", inversePrimary, inverseSurface),
 )
 
 private fun copyColorToClipboard(context: Context, hex: String) {

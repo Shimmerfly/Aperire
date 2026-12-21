@@ -81,67 +81,6 @@
     <string name="palette_preview_copied">Copied %1$s</string>
     <string name="palette_preview_clipboard_label">Color code</string>
 
-    <!-- Color Roles & Palettes -->
-    <string name="color_role_palette_primary">Primary</string>
-    <string name="color_role_palette_secondary">Secondary</string>
-    <string name="color_role_palette_tertiary">Tertiary</string>
-    <string name="color_role_palette_neutral">Neutral</string>
-    <string name="color_role_palette_neutral_variant">Neutral Variant</string>
-
-    <string name="color_role_primary">Primary</string>
-    <string name="color_role_on_primary">On Primary</string>
-    <string name="color_role_primary_container">Primary Container</string>
-    <string name="color_role_on_primary_container">On Primary Container</string>
-
-    <string name="color_role_secondary">Secondary</string>
-    <string name="color_role_on_secondary">On Secondary</string>
-    <string name="color_role_secondary_container">Secondary Container</string>
-    <string name="color_role_on_secondary_container">On Secondary Container</string>
-
-    <string name="color_role_tertiary">Tertiary</string>
-    <string name="color_role_on_tertiary">On Tertiary</string>
-    <string name="color_role_tertiary_container">Tertiary Container</string>
-    <string name="color_role_on_tertiary_container">On Tertiary Container</string>
-
-    <string name="color_role_error">Error</string>
-    <string name="color_role_on_error">On Error</string>
-    <string name="color_role_error_container">Error Container</string>
-    <string name="color_role_on_error_container">On Error Container</string>
-
-    <string name="color_role_primary_fixed">Primary Fixed</string>
-    <string name="color_role_primary_fixed_dim">Primary Fixed Dim</string>
-    <string name="color_role_on_primary_fixed">On Primary Fixed</string>
-    <string name="color_role_on_primary_fixed_variant">On Primary Fixed Variant</string>
-
-    <string name="color_role_secondary_fixed">Secondary Fixed</string>
-    <string name="color_role_secondary_fixed_dim">Secondary Fixed Dim</string>
-    <string name="color_role_on_secondary_fixed">On Secondary Fixed</string>
-    <string name="color_role_on_secondary_fixed_variant">On Secondary Fixed Variant</string>
-
-    <string name="color_role_tertiary_fixed">Tertiary Fixed</string>
-    <string name="color_role_tertiary_fixed_dim">Tertiary Fixed Dim</string>
-    <string name="color_role_on_tertiary_fixed">On Tertiary Fixed</string>
-    <string name="color_role_on_tertiary_fixed_variant">On Tertiary Fixed Variant</string>
-
-    <string name="color_role_surface_dim">Surface Dim</string>
-    <string name="color_role_surface">Surface</string>
-    <string name="color_role_surface_bright">Surface Bright</string>
-    <string name="color_role_surface_container_lowest">Lowest</string>
-    <string name="color_role_surface_container_low">Low</string>
-    <string name="color_role_surface_container">Container</string>
-    <string name="color_role_surface_container_high">High</string>
-    <string name="color_role_surface_container_highest">Highest</string>
-    <string name="color_role_on_surface">On Surface</string>
-    <string name="color_role_on_surface_variant">On Surface Variant</string>
-    <string name="color_role_outline">Outline</string>
-    <string name="color_role_outline_variant">Outline Variant</string>
-
-    <string name="color_role_inverse_surface">Inverse Surface</string>
-    <string name="color_role_inverse_on_surface">Inverse On Surface</string>
-    <string name="color_role_inverse_primary">Inverse Primary</string>
-    <string name="color_role_scrim">Scrim</string>
-    <string name="color_role_shadow">Shadow</string>
-
     <!-- Storage & Cache Breakdown -->
     <string name="data_backup_title">Storage &amp; cache</string>
     <string name="data_backup_storage_breakdown">Storage breakdown</string>
