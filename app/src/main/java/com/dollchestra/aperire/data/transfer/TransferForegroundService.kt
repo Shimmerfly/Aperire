@@ -179,7 +179,7 @@ class TransferForegroundService : Service() {
 
         val progress = snapshot.overallProgress
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(contentIntent)

@@ -350,7 +350,7 @@ class TtsPlaybackService : Service() {
         }
 
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(contentTitle)
             .setContentText(contentText)
             .setSubText(state.chapterTitle.takeIf { it.isNotBlank() && it != contentText })
