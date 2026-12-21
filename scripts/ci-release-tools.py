@@ -466,7 +466,7 @@ def cmd_prune_caches(args: argparse.Namespace) -> None:
     print(f"Pruned {deleted} superseded main caches ({reclaimed / 1048576:.1f} MB reclaimed).")
 
 
-def format_markdown_for_telegram_html(markdown: str, max_chars: int = 3300) -> str:
+def format_markdown_for_telegram_html(markdown: str) -> str:
     """Convert GitHub release markdown (including bilingual sections) into compact Telegram HTML."""
     lines_out: list[str] = []
     commit_link_re = re.compile(r"\s*\(\[([0-9a-f]{7,40})\]\(https://github\.com/[^)]+/commit/[^)]+\)\)")
@@ -540,11 +540,125 @@ def format_markdown_for_telegram_html(markdown: str, max_chars: int = 3300) -> s
             continue
         lines_out.append(format_inline(stripped))
 
-    body = "\n".join(lines_out).strip()
-    if len(body) <= max_chars:
-        return body
-    truncated = body[:max_chars].rsplit("\n", 1)[0].rstrip()
-    return f"{truncated}\n\n<i>… Full changelog on GitHub Release.</i>"
+    return "\n".join(lines_out).strip()
+
+
+TELEGRAM_UTF16_LIMIT = 4096
+TELEGRAM_CHUNK_BUDGET = 3700
+
+_HTML_TAG_RE = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>")
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _merge_stack(carried: list[tuple[str, str]], content: str) -> list[tuple[str, str]]:
+    """Apply HTML tags in `content` on top of carried open tags as (name, opening markup) pairs."""
+    stack = list(carried)
+    for match in _HTML_TAG_RE.finditer(content):
+        closing, name = match.group(1), match.group(2)
+        if closing:
+            for idx in range(len(stack) - 1, -1, -1):
+                if stack[idx][0] == name:
+                    del stack[idx:]
+                    break
+        else:
+            stack.append((name, match.group(0)))
+    return stack
+
+
+def _closing_len(stack: list[tuple[str, str]]) -> int:
+    return sum(_utf16_len(f"</{name}>") for name, _ in stack)
+
+
+def _suffix(stack: list[tuple[str, str]]) -> str:
+    return "".join(f"</{name}>" for name, _ in reversed(stack))
+
+
+def _split_long_line(line: str, budget: int) -> list[str]:
+    """Split a single over-budget line while keeping Telegram HTML tags balanced."""
+    pieces: list[str] = []
+    current = ""
+    open_stack: list[tuple[str, str]] = []
+    i = 0
+    while i < len(line):
+        if line[i] == "<":
+            match = _HTML_TAG_RE.match(line, i)
+            if match:
+                token = match.group(0)
+                closing = match.group(1) == "/"
+                next_stack = list(open_stack)
+                if closing:
+                    for idx in range(len(next_stack) - 1, -1, -1):
+                        if next_stack[idx][0] == match.group(2):
+                            del next_stack[idx:]
+                            break
+                else:
+                    next_stack.append((match.group(2), token))
+                projected_stack = next_stack
+                if current and _utf16_len(current + token) + _closing_len(projected_stack) > budget:
+                    pieces.append(current + _suffix(open_stack))
+                    current = "".join(opening for _, opening in open_stack)
+                    continue
+                current += token
+                open_stack = next_stack
+                i = match.end()
+                continue
+        char = line[i]
+        if current and _utf16_len(current + char) + _closing_len(open_stack) > budget:
+            pieces.append(current + _suffix(open_stack))
+            current = "".join(opening for _, opening in open_stack)
+            continue
+        current += char
+        i += 1
+    if current:
+        pieces.append(current + _suffix(open_stack))
+    return pieces
+
+
+def split_telegram_html(body: str, budget: int = TELEGRAM_CHUNK_BUDGET) -> list[str]:
+    """Split Telegram HTML into <= budget UTF-16-unit chunks on line boundaries, keeping tags balanced."""
+    if _utf16_len(body) <= budget:
+        return [body] if body else []
+
+    chunks: list[str] = []
+    buf_lines: list[str] = []
+    carried_open: list[tuple[str, str]] = []
+
+    def render_chunk(lines: list[str]) -> tuple[str, list[tuple[str, str]]]:
+        content = "\n".join(lines)
+        end_stack = _merge_stack(carried_open, content)
+        prefix = "".join(opening for _, opening in carried_open)
+        closing = "".join(f"</{name}>" for name, _ in reversed(end_stack))
+        return prefix + content + closing, end_stack
+
+    def flush() -> None:
+        nonlocal buf_lines, carried_open
+        if not buf_lines:
+            return
+        text, end_stack = render_chunk(buf_lines)
+        chunks.append(text)
+        carried_open = end_stack
+        buf_lines = []
+
+    for line in body.split("\n"):
+        if buf_lines:
+            candidate, _ = render_chunk(buf_lines + [line])
+            if _utf16_len(candidate) <= budget:
+                buf_lines.append(line)
+                continue
+            flush()
+        rendered_line, _ = render_chunk([line])
+        if _utf16_len(rendered_line) > budget:
+            overhead = sum(_utf16_len(opening) for _, opening in carried_open) + _closing_len(carried_open)
+            for piece in _split_long_line(line, max(1, budget - overhead)):
+                buf_lines.append(piece)
+                flush()
+            continue
+        buf_lines.append(line)
+    flush()
+    return chunks
 
 
 def cmd_notify_telegram(args: argparse.Namespace) -> None:
@@ -585,7 +699,10 @@ def cmd_notify_telegram(args: argparse.Namespace) -> None:
     parts = [title, meta]
     if formatted_body:
         parts.extend(["", formatted_body])
-    text = "\n".join(parts)
+    full_text = "\n".join(parts)
+    chunks = split_telegram_html(full_text)
+    if not chunks:
+        chunks = [full_text]
 
     if is_prerelease:
         keyboard = [
@@ -605,47 +722,57 @@ def cmd_notify_telegram(args: argparse.Namespace) -> None:
             ],
         ]
 
-    payload: dict[str, object] = {
-        "chat_id": int(chat_id) if re.fullmatch(r"-?\d+", chat_id) else chat_id,
-        "text": text,
-        "parse_mode": "HTML",
-        "link_preview_options": {"is_disabled": True},
-        "reply_markup": {"inline_keyboard": keyboard},
-    }
-    if thread_id:
-        payload["message_thread_id"] = int(thread_id)
+    total = len(chunks)
+    payloads: list[dict[str, object]] = []
+    for index, chunk in enumerate(chunks, start=1):
+        text = chunk
+        if total > 1:
+            text = f"{chunk}\n<i>({index}/{total})</i>"
+        payload: dict[str, object] = {
+            "chat_id": int(chat_id) if re.fullmatch(r"-?\d+", chat_id) else chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "link_preview_options": {"is_disabled": True},
+        }
+        if index == total:
+            payload["reply_markup"] = {"inline_keyboard": keyboard}
+        if thread_id:
+            payload["message_thread_id"] = int(thread_id)
+        payloads.append(payload)
 
     if args.dry_run:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(json.dumps(payloads, ensure_ascii=False, indent=2))
         return
 
     endpoint = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-    body_bytes = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        endpoint,
-        data=body_bytes,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
-    last_err = ""
-    for attempt in range(1, 4):
-        try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                if resp_data.get("ok"):
-                    msg_id = resp_data.get("result", {}).get("message_id")
-                    print(f"Sent Telegram release notification (message_id={msg_id}).")
-                    return
-                last_err = f"Telegram API returned ok=false: {resp_data.get('description', 'unknown error')}"
-        except urllib.error.HTTPError as err:
-            err_body = err.read().decode("utf-8", errors="replace")
-            last_err = f"HTTP {err.code}: {err_body}"
-        except urllib.error.URLError as err:
-            last_err = f"Network error: {err.reason}"
-        if attempt < 3:
-            time.sleep(3 * attempt)
-    raise RuntimeError(f"Failed to send Telegram release notification: {last_err}")
+    for payload in payloads:
+        body_bytes = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=body_bytes,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        last_err = ""
+        for attempt in range(1, 4):
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8"))
+                    if resp_data.get("ok"):
+                        msg_id = resp_data.get("result", {}).get("message_id")
+                        print(f"Sent Telegram release notification chunk (message_id={msg_id}).")
+                        break
+                    last_err = f"Telegram API returned ok=false: {resp_data.get('description', 'unknown error')}"
+            except urllib.error.HTTPError as err:
+                err_body = err.read().decode("utf-8", errors="replace")
+                last_err = f"HTTP {err.code}: {err_body}"
+            except urllib.error.URLError as err:
+                last_err = f"Network error: {err.reason}"
+            if attempt < 3:
+                time.sleep(3 * attempt)
+        else:
+            raise RuntimeError(f"Failed to send Telegram release notification: {last_err}")
+    print(f"Sent {total} Telegram release notification message(s).")
 
 
 def main() -> int:
