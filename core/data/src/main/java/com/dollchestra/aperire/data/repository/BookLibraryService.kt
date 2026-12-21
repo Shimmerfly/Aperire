@@ -2037,7 +2037,7 @@ class BookLibraryService(
     private fun looksLikeFb2XmlHeader(header: ByteArray): Boolean {
         if (header.isEmpty()) return false
         val probe = String(header, 0, minOf(header.size, 1024), Charsets.ISO_8859_1)
-        val withoutBom = probe.removePrefix("﻿")
+        val withoutBom = probe.removePrefix("\uFEFF")
         val trimmed = withoutBom.trimStart()
         if (trimmed.startsWith("<?xml", ignoreCase = true)) {
             val declEnd = trimmed.indexOf("?>")

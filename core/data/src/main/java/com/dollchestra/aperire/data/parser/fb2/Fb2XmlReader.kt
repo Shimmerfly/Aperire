@@ -35,7 +35,7 @@ internal object Fb2XmlReader {
             else -> 0
         }
         val text = String(bytes, bomLength, bytes.size - bomLength, charset)
-        return text.removePrefix("﻿")
+        return text.removePrefix("\uFEFF")
     }
 
     fun parseDocument(bytes: ByteArray, charset: Charset): Fb2Document {
