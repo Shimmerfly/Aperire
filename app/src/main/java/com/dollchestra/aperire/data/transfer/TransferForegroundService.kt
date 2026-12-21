@@ -35,6 +35,7 @@ class TransferForegroundService : Service() {
     private lateinit var transferManager: TransferManager
     private lateinit var notificationManager: NotificationManager
     private var stateObserverJob: Job? = null
+    private var foregroundStarted = false
     private var lastNotifyUptimeMs = 0L
     private var lastNotifiedDoneCount = -1
     private var lastNotifiedIndicatorState: TransferTopBarIndicatorState? = null
@@ -48,8 +49,10 @@ class TransferForegroundService : Service() {
         stateObserverJob = serviceScope.launch {
             transferManager.snapshot.collect { snapshot ->
                 if (!snapshot.isForegroundServiceActive) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    if (foregroundStarted) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 } else {
                     val now = SystemClock.elapsedRealtime()
                     val structuralChange = snapshot.activeBatchDoneCount != lastNotifiedDoneCount ||
@@ -66,20 +69,23 @@ class TransferForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val snapshot = transferManager.snapshot.value
         when (intent?.action) {
             ACTION_PAUSE_ALL -> transferManager.pauseAll()
             ACTION_CANCEL_ALL -> transferManager.cancelAllActive()
             else -> {
-                val snapshot = transferManager.snapshot.value
-                if (snapshot.isForegroundServiceActive) {
+                val startedAsForeground = intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) == true
+                if (snapshot.isForegroundServiceActive || startedAsForeground) {
                     lastNotifyUptimeMs = SystemClock.elapsedRealtime()
                     lastNotifiedDoneCount = snapshot.activeBatchDoneCount
                     lastNotifiedIndicatorState = snapshot.indicatorState
                     postForegroundNotification(snapshot)
-                } else {
-                    stopSelf()
                 }
             }
+        }
+        if (!transferManager.snapshot.value.isForegroundServiceActive) {
+            if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
         return START_NOT_STICKY
     }
@@ -107,6 +113,7 @@ class TransferForegroundService : Service() {
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
+            foregroundStarted = true
         } catch (e: ForegroundServiceStartNotAllowedException) {
             fallbackPostNotification(notification, e)
         } catch (e: SecurityException) {
@@ -125,6 +132,7 @@ class TransferForegroundService : Service() {
         } catch (_: IllegalStateException) {
             // Ignore notification fallback failure when service context is tearing down.
         }
+        stopSelf()
     }
 
     private fun buildNotification(snapshot: TransferSnapshot): Notification {
@@ -220,11 +228,13 @@ class TransferForegroundService : Service() {
         private const val NOTIFICATION_THROTTLE_MS = 350L
 
         const val EXTRA_OPEN_TRANSFERS = "extra_open_transfers"
+        private const val EXTRA_STARTED_AS_FOREGROUND = "extra_started_as_foreground"
         private const val ACTION_PAUSE_ALL = "com.dollchestra.aperire.transfer.PAUSE_ALL"
         private const val ACTION_CANCEL_ALL = "com.dollchestra.aperire.transfer.CANCEL_ALL"
 
         fun start(context: Context) {
             val intent = Intent(context.applicationContext, TransferForegroundService::class.java)
+                .putExtra(EXTRA_STARTED_AS_FOREGROUND, true)
             runCatching {
                 context.applicationContext.startForegroundService(intent)
             }.onFailure { t ->
