@@ -198,19 +198,7 @@ class AboutSettingsViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(activeSheet = AboutSheetState.None) }
     }
 
-    fun buildReportIssueUrl(): String {
-        val device = listOf(Build.MANUFACTURER, Build.MODEL)
-            .filter { it.isNotBlank() }
-            .distinct()
-            .joinToString(" ")
-        return AppUpdateRepository.buildPrefilledIssueUrl(
-            versionName = installedVersionName,
-            versionCode = installedVersionCode,
-            androidRelease = Build.VERSION.RELEASE.orEmpty(),
-            sdkInt = Build.VERSION.SDK_INT,
-            deviceModel = device,
-        )
-    }
+    fun buildReportIssueUrl(): String = AppUpdateRepository.GITHUB_ISSUE_TEMPLATE_CHOOSER
 
     private companion object {
         const val TAG = "AboutSettingsViewModel"

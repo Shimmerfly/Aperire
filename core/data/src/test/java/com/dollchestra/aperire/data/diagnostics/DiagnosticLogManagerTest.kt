@@ -3,10 +3,7 @@ package com.dollchestra.aperire.data.diagnostics
 import android.content.Context
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
-import com.dollchestra.aperire.data.repository.AppUpdateRepository
 import java.io.File
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,47 +122,5 @@ class DiagnosticLogManagerTest {
 
         DiagnosticLogManager.clearAllLogs(context)
         assertNull(DiagnosticLogManager.readPendingCrashReport(context))
-    }
-
-    @Test
-    fun buildPrefilledCrashIssueUrl_embedsRedactedCrashAndEnvironmentSummary() {
-        val env = DiagnosticEnvironmentSnapshot(
-            appVersionName = "0.1.1",
-            appVersionCode = 1L,
-            buildType = "release",
-            packageName = "com.dollchestra.aperire",
-            androidVersion = "16",
-            apiLevel = 36,
-            deviceModel = "Google Pixel 9",
-            supportedAbis = "arm64-v8a",
-            localeTag = "en-US",
-            webView = WebViewPackageSnapshot("com.google.android.webview", "134.0.0.0"),
-        )
-        val rawCrash = buildString {
-            appendLine("=== Aperire Uncaught Exception ===")
-            appendLine("Time: 2026-12-07 20:00:00.000")
-            appendLine("Thread: main")
-            appendLine()
-            appendLine("java.lang.IllegalStateException: Boom for alice@example.com")
-            repeat(80) { index ->
-                appendLine("\tat com.dollchestra.aperire.Reader.step$index(Reader.kt:$index)")
-            }
-        }
-
-        val url = AppUpdateRepository.buildPrefilledCrashIssueUrl(
-            env = env,
-            crashText = rawCrash,
-            engineSummary = "poolWarmed=true, poolReady=true, renderCrashes=0",
-        )
-
-        assertTrue(url.startsWith("${AppUpdateRepository.GITHUB_NEW_ISSUE}?"))
-        val decoded = URLDecoder.decode(url, StandardCharsets.UTF_8.name())
-        assertTrue(decoded.contains("title=[Crash] java.lang.IllegalStateException:"))
-        assertTrue(decoded.contains("labels=bug"))
-        assertTrue(decoded.contains("Aperire 0.1.1 (1) [release]"))
-        assertTrue(decoded.contains("com.google.android.webview 134.0.0.0"))
-        assertTrue(decoded.contains("a***@example.com"))
-        assertFalse(decoded.contains("alice@example.com"))
-        assertTrue(decoded.contains("…(truncated)…"))
     }
 }

@@ -373,19 +373,15 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
-    fun buildPrefilledIssueUrl_encodesEnvironmentDetails() {
-        val url = AppUpdateRepository.buildPrefilledIssueUrl(
-            versionName = "0.1.0",
-            versionCode = 1L,
-            androidRelease = "15",
-            sdkInt = 35,
-            deviceModel = "Google Pixel 9",
+    fun issueTemplateUrls_useGitHubIssueForms() {
+        assertEquals(
+            "https://github.com/sayakaho/Aperire/issues/new/choose",
+            AppUpdateRepository.GITHUB_ISSUE_TEMPLATE_CHOOSER,
         )
-
-        assertTrue(url.startsWith("${AppUpdateRepository.GITHUB_NEW_ISSUE}?body="))
-        assertTrue(url.contains("Aperire+0.1.0+%281%29"))
-        assertTrue(url.contains("API+35"))
-        assertTrue(url.contains("Pixel+9"))
+        assertEquals(
+            "https://github.com/sayakaho/Aperire/issues/new?template=bug_report.yml",
+            AppUpdateRepository.GITHUB_NEW_BUG_REPORT_ISSUE,
+        )
     }
 
     private fun mockHttpClient(code: Int, body: String): OkHttpClient =

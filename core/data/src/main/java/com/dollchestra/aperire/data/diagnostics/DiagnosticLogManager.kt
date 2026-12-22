@@ -78,7 +78,6 @@ object DiagnosticLogManager {
     private const val MAX_EXPORT_CRASH_FILES = 3
     private const val MAX_EXIT_INFO_COUNT = 5
     private const val MAX_CRASH_HEADLINE_CHARS = 120
-    private const val MAX_CRASH_SNIPPET_CHARS = 1_400
 
     private val writeLock = Any()
     private val crashHandlerInstalled = AtomicBoolean(false)
@@ -261,13 +260,6 @@ object DiagnosticLogManager {
         } else {
             sanitized.take(MAX_CRASH_HEADLINE_CHARS - 1).trimEnd() + "…"
         }
-    }
-
-    fun extractCrashSnippet(crashText: String, maxChars: Int = MAX_CRASH_SNIPPET_CHARS): String {
-        val sanitized = DiagnosticLogSanitizer.sanitize(crashText).trim()
-        if (sanitized.length <= maxChars) return sanitized
-        val budget = (maxChars - 16).coerceAtLeast(0)
-        return sanitized.take(budget).trimEnd() + "\n…(truncated)…"
     }
 
     fun clearAllLogs(context: Context? = appContext) {

@@ -8,6 +8,8 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report an issue. Please fill in as much detail as possible so we can reproduce and fix it quickly.
+        Diagnostic logs are available in Settings → Developer Options → Diagnostic Logs.
+        If a specific book triggers the issue, please do not upload copyrighted files publicly; you can zip a sample (under 25 MB) and attach it here, or email it to contact@dollchestra.com.
 
   - type: input
     id: app_version
@@ -28,6 +30,20 @@ body:
       required: true
 
   - type: dropdown
+    id: affected_area
+    attributes:
+      label: Affected Area
+      description: Which part of the app does this affect?
+      options:
+        - Bookshelf
+        - Reader
+        - Discover & extensions
+        - Settings
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
     id: book_format
     attributes:
       label: Book Format (if applicable)
@@ -36,8 +52,22 @@ body:
         - EPUB
         - MOBI
         - AZW3
+        - AZW
+        - FB2
         - TXT
         - Multiple formats
+    validations:
+      required: false
+
+  - type: dropdown
+    id: source_file
+    attributes:
+      label: Can you share the book file?
+      description: If yes, attach a zipped sample (under 25 MB) to this issue with a link here, or email it to contact@dollchestra.com.
+      options:
+        - Not applicable
+        - Yes, I can attach a zipped sample or email it
+        - No
     validations:
       required: false
 
@@ -73,7 +103,7 @@ body:
     id: logs
     attributes:
       label: Diagnostic Logs / Screenshots
-      description: Optional logs exported from Settings → Developer Options → Diagnostic Logs, or drag-and-drop screenshots here.
+      description: Paste logs exported from Settings → Developer Options → Diagnostic Logs, or drag-and-drop screenshots here.
       render: text
     validations:
       required: false

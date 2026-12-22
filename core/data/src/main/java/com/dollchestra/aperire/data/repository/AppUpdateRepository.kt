@@ -5,12 +5,8 @@ import android.content.pm.PackageManager
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.domain.system.UpdateChannel
 import com.dollchestra.aperire.domain.system.VersionMath
-import com.dollchestra.aperire.data.diagnostics.DiagnosticEnvironmentSnapshot
-import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import java.io.File
 import java.io.IOException
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -322,6 +318,8 @@ class AppUpdateRepository(
         const val GITHUB_NIGHTLY_RELEASE = "$GITHUB_RELEASES/tag/nightly"
         const val GITHUB_ISSUES = "$GITHUB_REPO/issues"
         const val GITHUB_NEW_ISSUE = "$GITHUB_ISSUES/new"
+        const val GITHUB_ISSUE_TEMPLATE_CHOOSER = "$GITHUB_NEW_ISSUE/choose"
+        const val GITHUB_NEW_BUG_REPORT_ISSUE = "$GITHUB_NEW_ISSUE?template=bug_report.yml"
         const val GITHUB_LICENSE = "$GITHUB_REPO/blob/main/LICENSE"
         const val GITHUB_PRIVACY_POLICY = "$GITHUB_REPO/blob/main/PRIVACY.md"
         const val GITHUB_THIRD_PARTY_NOTICES = "$GITHUB_REPO/blob/main/THIRD_PARTY_NOTICES.md"
@@ -329,8 +327,6 @@ class AppUpdateRepository(
 
         private const val DEFAULT_GITHUB_REPO = "sayakaho/Aperire"
         private const val NIGHTLY_RELEASE_TAG = "nightly"
-        private const val MAX_ISSUE_TITLE_CHARS = 100
-        private const val MAX_ISSUE_CRASH_SNIPPET_CHARS = 1_200
         private const val GITHUB_API_HOST = "api.github.com"
         private const val GITHUB_ACCEPT_HEADER = "application/vnd.github+json"
         private const val GITHUB_ASSET_BINARY_ACCEPT_HEADER = "application/octet-stream"
@@ -463,78 +459,6 @@ class AppUpdateRepository(
             val base = rawName.substringAfterLast('/').substringAfterLast('\\')
             val cleaned = base.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "aperire-update.apk" }
             return if (cleaned.endsWith(".apk", ignoreCase = true)) cleaned else "$cleaned.apk"
-        }
-
-        fun buildPrefilledIssueUrl(
-            versionName: String,
-            versionCode: Long,
-            androidRelease: String,
-            sdkInt: Int,
-            deviceModel: String,
-        ): String {
-            val body = buildString {
-                appendLine("### Environment")
-                appendLine("- App: Aperire $versionName ($versionCode)")
-                appendLine("- Android: $androidRelease (API $sdkInt)")
-                appendLine("- Device: $deviceModel")
-                appendLine()
-                appendLine("### Description")
-                appendLine()
-            }
-            val encodedBody = URLEncoder.encode(body, StandardCharsets.UTF_8.name())
-            return "$GITHUB_NEW_ISSUE?body=$encodedBody"
-        }
-
-        fun buildPrefilledCrashIssueUrl(
-            env: DiagnosticEnvironmentSnapshot,
-            crashText: String?,
-            engineSummary: String? = null,
-        ): String {
-            val headline = crashText?.let(DiagnosticLogManager::extractCrashHeadline)
-            val rawTitle = if (!headline.isNullOrBlank()) {
-                "[Crash] $headline"
-            } else {
-                "[Bug] Diagnostic report"
-            }
-            val title = if (rawTitle.length <= MAX_ISSUE_TITLE_CHARS) {
-                rawTitle
-            } else {
-                rawTitle.take(MAX_ISSUE_TITLE_CHARS - 1).trimEnd() + "…"
-            }
-            val webViewText = env.webView?.let { "${it.packageName} ${it.versionName}" } ?: "Unavailable"
-            val body = buildString {
-                appendLine("### Environment")
-                appendLine("- App: Aperire ${env.appVersionName} (${env.appVersionCode}) [${env.buildType}]")
-                appendLine("- Android: ${env.androidVersion} (API ${env.apiLevel})")
-                appendLine("- Device: ${env.deviceModel} (${env.supportedAbis})")
-                appendLine("- WebView: $webViewText")
-                if (!engineSummary.isNullOrBlank()) {
-                    appendLine("- Reader Engine: $engineSummary")
-                }
-                appendLine()
-                appendLine("### Steps to Reproduce")
-                appendLine()
-                if (!crashText.isNullOrBlank()) {
-                    val snippet = DiagnosticLogManager.extractCrashSnippet(
-                        crashText = crashText,
-                        maxChars = MAX_ISSUE_CRASH_SNIPPET_CHARS,
-                    )
-                    appendLine("### Crash Log (Redacted)")
-                    appendLine("```text")
-                    appendLine(snippet)
-                    appendLine("```")
-                    appendLine()
-                    appendLine("> You can also attach the full redacted diagnostic report exported from Aperire.")
-                } else {
-                    appendLine("### Description")
-                    appendLine()
-                    appendLine("> Attach the redacted diagnostic report exported from Aperire if relevant.")
-                }
-            }
-            val encodedTitle = URLEncoder.encode(title, StandardCharsets.UTF_8.name())
-            val encodedLabels = URLEncoder.encode("bug", StandardCharsets.UTF_8.name())
-            val encodedBody = URLEncoder.encode(body, StandardCharsets.UTF_8.name())
-            return "$GITHUB_NEW_ISSUE?title=$encodedTitle&labels=$encodedLabels&body=$encodedBody"
         }
 
         private fun parseApkAssets(assetsArray: JSONArray?): List<ReleaseApkAsset> {
