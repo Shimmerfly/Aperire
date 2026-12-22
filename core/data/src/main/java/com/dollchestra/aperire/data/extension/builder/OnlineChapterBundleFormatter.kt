@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.extension.builder
 
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
+import com.dollchestra.aperire.data.parser.HtmlBlockExtractor
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
@@ -28,10 +29,6 @@ data class FormattedOnlineChapter(
 object OnlineChapterBundleFormatter {
 
     const val PROXY_IMAGE_PREFIX = "ext-img/"
-
-    /** Aligns with web-reader/src/utils.ts BLOCK_SELECTOR and EpubParser.SEARCH_BLOCK_SELECTOR. */
-    private const val SEARCH_BLOCK_SELECTOR =
-        "p, h1, h2, h3, h4, h5, h6, blockquote, pre, div.paragraph, div.image-wrapper, div.center, div.illust, figure, img, svg:has(image)"
 
     private const val DANGEROUS_TAG_SELECTOR =
         "script, iframe, object, embed, form, input, button, textarea, select, style, link, meta, base, noscript, applet"
@@ -118,20 +115,7 @@ object OnlineChapterBundleFormatter {
             resourcePrefix = "/",
             groupTitle = groupTitle,
         )
-        val doc = Jsoup.parseBodyFragment(formatted.payload.sectionHtml)
-        doc.select("script, style, rt, rp").remove()
-        val root = doc.body()
-        val matchedElements = root.select(SEARCH_BLOCK_SELECTOR)
-        val matchedSet = matchedElements.toHashSet()
-        val blocks = ArrayList<String>(matchedElements.size)
-        for (el in matchedElements) {
-            val hasNestedBlock = el.children().any { child ->
-                child in matchedSet || child.selectFirst(SEARCH_BLOCK_SELECTOR) != null
-            }
-            val text = if (hasNestedBlock) el.ownText().trim() else el.text().trim()
-            blocks.add(text)
-        }
-        return blocks
+        return HtmlBlockExtractor.extractBlocksFromFragment(formatted.payload.sectionHtml)
     }
 
     fun countReadableChars(content: RemoteChapterContent): Long {
@@ -152,26 +136,8 @@ object OnlineChapterBundleFormatter {
         return count.coerceAtLeast(1L)
     }
 
-    fun extractSnippet(content: RemoteChapterContent, maxLength: Int): String {
-        if (maxLength <= 0) return ""
-        val doc = Jsoup.parseBodyFragment(content.bodyHtml)
-        doc.select("script, style, rt, rp").remove()
-        val sb = StringBuilder(maxLength)
-        var lastWasSpace = true
-        for (ch in doc.text()) {
-            if (ch.isWhitespace()) {
-                if (!lastWasSpace) {
-                    sb.append(' ')
-                    lastWasSpace = true
-                }
-            } else {
-                sb.append(ch)
-                lastWasSpace = false
-            }
-            if (sb.length >= maxLength) break
-        }
-        return sb.toString().trim()
-    }
+    fun extractSnippet(content: RemoteChapterContent, maxLength: Int): String =
+        HtmlBlockExtractor.extractVisibleSnippet(content.bodyHtml, maxLength, isFragment = true)
 
     fun extractSearchBlocks(
         content: RemoteChapterContent,

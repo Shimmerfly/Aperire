@@ -37,11 +37,7 @@ internal object IndxParser {
         val encoding = readU32BE(header, 28).toInt()
         val numCncx = readU32BE(header, 52).toInt().coerceAtLeast(0)
 
-        val charset = when (encoding) {
-            65001 -> Charsets.UTF_8
-            1252 -> runCatching { Charset.forName("windows-1252") }.getOrElse { Charsets.ISO_8859_1 }
-            else -> fallbackCharset
-        }
+        val charset = MobiHeaderParser.resolveMobiCharset(encoding, fallbackCharset)
 
         val (numControlBytes, tagDefs) = parseTagx(header, headerLen)
         val entries = ArrayList<IndxEntry>()

@@ -174,7 +174,8 @@ object TxtParser {
             if (sampleBytes[0] == 0xFE.toByte() && sampleBytes[1] == 0xFF.toByte()) return Charsets.UTF_16BE
         }
         val validUtf8Len = trimIncompleteUtf8TrailingBytes(sampleBytes)
-        return if (isValidUtf8(sampleBytes, 0, validUtf8Len)) Charsets.UTF_8 else CHARSET_GB18030
+        if (isValidUtf8(sampleBytes, 0, validUtf8Len)) return Charsets.UTF_8
+        return LegacyCharsetSniffer.detect(sampleBytes, trimTrailing = true) ?: CHARSET_GB18030
     }
 
     internal fun matchChapterTitle(line: String): String? =

@@ -78,6 +78,33 @@ class EpubArchiveTest {
     }
 
     @Test
+    fun testCharsetHealingForWindows1251Koi8RAndWindows1252WithoutDeclaration() {
+        val tempZip = File.createTempFile("test_charset_cyrillic_latin_", ".epub").apply { deleteOnExit() }
+        val ruHtml = "<html><body><p>Привет, мир! В магистратуре изучают классическую литературу.</p></body></html>"
+        val frHtml = "<html><body><p>Café résumé naïve — “Über” et déjà vu en été.</p></body></html>"
+
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("Text/ru1251.xhtml"))
+            zip.write(ruHtml.toByteArray(Charset.forName("windows-1251")))
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("Text/ru_koi8r.xhtml"))
+            zip.write(ruHtml.toByteArray(Charset.forName("KOI8-R")))
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("Text/fr1252.xhtml"))
+            zip.write(frHtml.toByteArray(Charset.forName("windows-1252")))
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            assertEquals(ruHtml, archive.readText("Text/ru1251.xhtml"))
+            assertEquals(ruHtml, archive.readText("Text/ru_koi8r.xhtml"))
+            assertEquals(frHtml, archive.readText("Text/fr1252.xhtml"))
+        }
+    }
+
+    @Test
     fun testLargeIllustrationCacheRetention() {
         val tempZip = File.createTempFile("test_lru_large_image_", ".epub").apply { deleteOnExit() }
         // 构造一个 2MB 的高清彩插虚拟二进制数据

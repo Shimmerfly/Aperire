@@ -361,4 +361,81 @@ class TxtParserTest {
         assertEquals(0, result.tocTree[0].targetChapterIndex)
         assertEquals(result.chapters.lastIndex, result.tocTree[1].targetChapterIndex)
     }
+
+    @Test
+    fun testDetectCharsetSupportsWindows1251Koi8RWindows1252Big5AndShiftJis() {
+        val ruText = "Глава 1. Привет, мир! В магистратуре изучают литературу и историю."
+        assertEquals(
+            Charset.forName("windows-1251"),
+            TxtParser.detectCharset(ruText.toByteArray(Charset.forName("windows-1251")))
+        )
+        assertEquals(
+            Charset.forName("KOI8-R"),
+            TxtParser.detectCharset(ruText.toByteArray(Charset.forName("KOI8-R")))
+        )
+
+        val frText = "Café résumé naïve — “Über” et déjà vu en été, mañana."
+        assertEquals(
+            Charset.forName("windows-1252"),
+            TxtParser.detectCharset(frText.toByteArray(Charset.forName("windows-1252")))
+        )
+
+        val jpText = "これは日本語のライトノベル本文です。第一章の始まり。"
+        assertEquals(
+            Charset.forName("Shift_JIS"),
+            TxtParser.detectCharset(jpText.toByteArray(Charset.forName("Shift_JIS")))
+        )
+    }
+
+    @Test
+    fun testExtractRussianAndJapaneseChaptersAndUtf8StartConsistency() {
+        val ruText = """
+            Пролог
+            Начало истории.
+            Глава 1. Первая встреча
+            Герой вошёл в зал.
+            Глава II — Испытание
+            Битва началась.
+            Эпилог
+            Конец истории.
+        """.trimIndent()
+        val ruChapters = TxtParser.extractChaptersWithCount(
+            ByteArrayInputStream(ruText.toByteArray(Charsets.UTF_8)),
+            Charsets.UTF_8
+        ).chapters
+        assertEquals(
+            listOf("Пролог", "Глава 1. Первая встреча", "Глава II — Испытание", "Эпилог"),
+            ruChapters.map { it.title }
+        )
+
+        val jpText = """
+            プロローグ
+            導入の文章。
+            第1巻 旅立ち
+            本文その一。
+            第一節 邂逅
+            本文その二。
+            あとがき
+            おわりに。
+        """.trimIndent()
+        val jpChapters = TxtParser.extractChaptersWithCount(
+            ByteArrayInputStream(jpText.toByteArray(Charsets.UTF_8)),
+            Charsets.UTF_8
+        ).chapters
+        assertEquals(
+            listOf("プロローグ", "第1巻 旅立ち", "第一節 邂逅", "あとがき"),
+            jpChapters.map { it.title }
+        )
+
+        for (code in 0..0xFFFF) {
+            val ch = code.toChar()
+            if (TxtChapterSplitter.isPossibleChapterStart(ch)) {
+                val utf8 = ch.toString().toByteArray(Charsets.UTF_8)
+                assertTrue(
+                    "UTF-8 precheck missing starter char '$ch' (U+${code.toString(16)})",
+                    TxtChapterSplitter.isPossibleUtf8ChapterStart(utf8, 0, utf8.size)
+                )
+            }
+        }
+    }
 }

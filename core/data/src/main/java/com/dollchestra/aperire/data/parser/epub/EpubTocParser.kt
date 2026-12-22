@@ -36,7 +36,8 @@ internal object EpubTocParser {
 
     internal fun sniffHtmlHeading(html: String, bookTitle: String): String? {
         val raw = HEADING_REGEX.find(html)?.groupValues?.get(1) ?: return null
-        return HTML_TAG_REGEX.replace(raw, "").trim().takeIf {
+        val plain = Parser.unescapeEntities(HTML_TAG_REGEX.replace(raw, ""), false).trim()
+        return plain.takeIf {
             it.isNotEmpty() && it.length <= MAX_HEADING_LENGTH && !it.equals(bookTitle, ignoreCase = true)
         }
     }
@@ -474,7 +475,7 @@ internal object EpubTocParser {
 
     private fun extractTocFromNav(archive: EpubArchive, navItem: EpubManifestItem): List<EpubTocItem> {
         val navBaseDir = if (navItem.fullPath.contains('/')) navItem.fullPath.substringBeforeLast('/') + "/" else ""
-        val doc = Jsoup.parse(archive.readTextLenient(navItem.fullPath))
+        val doc = Jsoup.parse(normalizeRawChapterHtml(archive.readTextLenient(navItem.fullPath)))
 
         val tocNav = doc.select("*|nav").firstOrNull { nav ->
             nav.attributes().any { attr ->

@@ -1436,8 +1436,6 @@ class BookRepository internal constructor(
                     session = session,
                     archive = archive,
                     chapter = chapter,
-                    effectiveQuery = acc.effectiveQuery,
-                    options = acc.options,
                     conversionMode = acc.conversionMode
                 )
                 acc.record(chapter, blocks, acc.shouldMaterialize(scanIdx, chapter.index))
@@ -1601,18 +1599,14 @@ class BookRepository internal constructor(
         session: BookSession,
         archive: BookArchive,
         chapter: Chapter,
-        effectiveQuery: String,
-        options: BookSearchOptions,
         conversionMode: ChineseConversionMode
-    ): List<String>? {
+    ): List<String> {
         session.getCachedSearchBlocks(chapter.index, conversionMode)?.let { return it }
-        val extracted = EpubParser.extractSearchBlocksIfCandidate(
+        val extracted = EpubParser.extractSearchBlocks(
             archive = archive,
             chapter = chapter,
-            effectiveQuery = effectiveQuery,
-            options = options,
             conversionMode = conversionMode
-        ) ?: return null
+        )
         session.putCachedSearchBlocks(chapter.index, conversionMode, extracted)
         return extracted
     }

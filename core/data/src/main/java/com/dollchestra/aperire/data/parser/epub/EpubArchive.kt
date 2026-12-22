@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import androidx.collection.LruCache
 import com.dollchestra.aperire.data.parser.AbstractBookArchive
+import com.dollchestra.aperire.data.parser.LegacyCharsetSniffer
 import com.dollchestra.aperire.data.parser.hasUtf8Bom
 import com.dollchestra.aperire.data.parser.isValidUtf8
 import com.dollchestra.aperire.data.parser.trimIncompleteUtf8TrailingBytes
@@ -408,23 +409,41 @@ class EpubArchive private constructor(
             tryDecodeStrict(raw, bom.charset, bom.length, raw.size - bom.length, trimTrailing)?.let { return it }
         }
 
-        val detected = detectEncoding(raw)
-        if (detected != null && detected != Charsets.UTF_8 && detected != bom?.charset) {
-            tryDecodeStrict(raw, detected, 0, raw.size, trimTrailing)?.let { return it }
-        }
-
-        val fallbacks = if (trimTrailing) PREFIX_FALLBACK_CHARSETS else FULL_FALLBACK_CHARSETS
-        for (fallback in fallbacks) {
-            tryDecodeStrict(raw, fallback, 0, raw.size, trimTrailing)?.let { return it }
-        }
+        val declared = detectEncoding(raw)
+        val sniffed = LegacyCharsetSniffer.detect(
+            bytes = raw,
+            trimTrailing = trimTrailing,
+            requireFullStrictDecode = true
+        )
+        tryDecodeCandidateCharsets(raw, bom?.charset, declared, sniffed, trimTrailing)?.let { return it }
 
         if (lenient) {
-            val fallbackCharset = bom?.charset ?: detected ?: Charsets.UTF_8
+            val fallbackCharset = bom?.charset ?: declared ?: sniffed ?: Charsets.UTF_8
             val offset = if (bom != null && fallbackCharset == bom.charset) bom.length else 0
             return decodeLenient(raw, fallbackCharset, offset)
         }
 
         throw EpubEncodingException(path, "Failed to decode entry '$path' using strict charset waterfall")
+    }
+
+    private fun tryDecodeCandidateCharsets(
+        raw: ByteArray,
+        bomCharset: Charset?,
+        declared: Charset?,
+        sniffed: Charset?,
+        trimTrailing: Boolean
+    ): String? {
+        val fallbacks = if (trimTrailing) PREFIX_FALLBACK_CHARSETS else FULL_FALLBACK_CHARSETS
+        val ordered = LinkedHashSet<Charset>(fallbacks.size + 2)
+        if (declared != null && declared != Charsets.UTF_8 && declared != bomCharset) ordered.add(declared)
+        if (sniffed != null && sniffed != Charsets.UTF_8 && sniffed != bomCharset) ordered.add(sniffed)
+        for (fallback in fallbacks) {
+            if (fallback != bomCharset) ordered.add(fallback)
+        }
+        for (candidate in ordered) {
+            tryDecodeStrict(raw, candidate, 0, raw.size, trimTrailing)?.let { return it }
+        }
+        return null
     }
 
     private fun tryDecodeStrict(
@@ -614,26 +633,20 @@ class EpubArchive private constructor(
         private val HEX_STRIP_REGEX = Regex("""[^0-9a-fA-F]""")
         private val WHITESPACE_STRIP_REGEX = Regex("""\s+""")
 
-        private val CHARSET_GB18030: Charset by lazy {
-            runCatching { Charset.forName("GB18030") }.getOrElse { Charset.forName("GBK") }
-        }
-        private val CHARSET_SHIFT_JIS: Charset by lazy {
-            runCatching { Charset.forName("Shift-JIS") }.getOrElse { Charset.forName("Windows-31J") }
-        }
         private val PREFIX_FALLBACK_CHARSETS: List<Charset> by lazy {
-            listOf(CHARSET_GB18030, CHARSET_SHIFT_JIS)
+            listOf(LegacyCharsetSniffer.CHARSET_GB18030, LegacyCharsetSniffer.CHARSET_SHIFT_JIS)
         }
         private val FULL_FALLBACK_CHARSETS: List<Charset> by lazy {
             listOfNotNull(
-                CHARSET_GB18030,
-                CHARSET_SHIFT_JIS,
+                LegacyCharsetSniffer.CHARSET_GB18030,
+                LegacyCharsetSniffer.CHARSET_SHIFT_JIS,
                 runCatching { Charset.forName("Big5") }.getOrNull(),
                 runCatching { Charset.forName("EUC-JP") }.getOrNull(),
                 runCatching { Charset.forName("EUC-KR") }.getOrNull()
             )
         }
         private val LEGACY_ZIP_NAME_CHARSETS: List<Charset> by lazy {
-            listOf(CHARSET_GB18030, CHARSET_SHIFT_JIS)
+            listOf(LegacyCharsetSniffer.CHARSET_GB18030, LegacyCharsetSniffer.CHARSET_SHIFT_JIS)
         }
 
         fun open(file: File): EpubArchive {

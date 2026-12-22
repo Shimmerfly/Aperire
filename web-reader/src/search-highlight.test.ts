@@ -272,4 +272,74 @@ describe('search-highlight', () => {
         const activeRange = highlightStore.get('mr-search-active')?.ranges[0] as unknown as MockRange;
         expect(activeRange.startOffset).toBe(5);
     });
+
+    it('normalizes Unicode yo/soft-hyphen/stress-mark/nbsp, preserves offsets across case-length changes and br tags', () => {
+        const ruNode = new MockText('В\u00A0ма\u00ADги\u00ADстра\u00ADту\u00ADре стоит Ёлка и за\u0301мок.');
+        const trNode = new MockText('İstanbul city');
+        const brBefore = new MockText('Hello');
+        const brAfter = new MockText('world');
+        const block0 = new MockElement('p', [ruNode]);
+        const block1 = new MockElement('p', [trNode]);
+        const block2 = new MockElement('p', [brBefore, new MockElement('br'), brAfter]);
+        const section = new MockElement('section', [block0, block1, block2]);
+        section.setQueryBlocks([block0, block1, block2]);
+
+        const ruPhrase = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'в магистратуре',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        });
+        expect(ruPhrase.totalMatches).toBe(1);
+        const ruRange = highlightStore.get('mr-search-active')?.ranges[0] as unknown as MockRange;
+        expect(ruRange.startOffset).toBe(0);
+        expect(ruRange.endOffset).toBe('В\u00A0ма\u00ADги\u00ADстра\u00ADту\u00ADре'.length);
+
+        const yoMatch = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'елка',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        });
+        expect(yoMatch.totalMatches).toBe(1);
+
+        const stressWholeWord = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'замок',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0,
+            wholeWord: true
+        });
+        expect(stressWholeWord.totalMatches).toBe(1);
+
+        const trMatch = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'city',
+            activeChapterIndex: 0,
+            activeBlockIndex: 1,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        });
+        expect(trMatch.totalMatches).toBe(1);
+        const trRange = highlightStore.get('mr-search-active')?.ranges[0] as unknown as MockRange;
+        expect(trRange.startContainer).toBe(trNode);
+        expect(trRange.startOffset).toBe('İstanbul '.length);
+        expect(trRange.endOffset).toBe('İstanbul city'.length);
+
+        const brMatch = applySearchHighlightsToSection(section as unknown as HTMLElement, 0, {
+            query: 'hello world',
+            activeChapterIndex: 0,
+            activeBlockIndex: 2,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        });
+        expect(brMatch.totalMatches).toBe(1);
+        const brRange = highlightStore.get('mr-search-active')?.ranges[0] as unknown as MockRange;
+        expect(brRange.startContainer).toBe(brBefore);
+        expect(brRange.startOffset).toBe(0);
+        expect(brRange.endContainer).toBe(brAfter);
+        expect(brRange.endOffset).toBe(5);
+    });
 });

@@ -1,7 +1,7 @@
 import { THEME_MANAGED_CLASSES } from './types';
 
-/** 段落级内容块 CSS 选择器，用于二分进度探查与 blockIndex 定位 */
-export const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, div.paragraph, div.image-wrapper, div.center, div.illust, figure, img, svg:has(image)';
+/** 段落级内容块 CSS 选择器，与 Native 端 HtmlBlockExtractor.BLOCK_SELECTOR 严格一致 */
+export const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, td, th, dt, dd, figcaption, footer, address, div.paragraph, div.image-wrapper, div.center, div.illust, div:not(:has(p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, td, th, dt, dd, figcaption, footer, address, div, figure, img, svg)), figure, img, svg:has(image)';
 
 export interface VisibleBlock {
     index: number;
@@ -312,7 +312,7 @@ export function findFirstVisibleBlock(
 }
 
 function readCleanBlockText(element: HTMLElement): string {
-    if (typeof element.querySelector === 'function' && element.querySelector('rt, rp') !== null) {
+    if (typeof element.querySelector === 'function' && element.querySelector('rt, rp, br') !== null) {
         const parts: string[] = [];
         const walk = (node: Node): void => {
             if (node.nodeType === 3) {
@@ -322,6 +322,10 @@ function readCleanBlockText(element: HTMLElement): string {
             if (node.nodeType === 1) {
                 const tag = (node as Element).tagName;
                 if (tag === 'RT' || tag === 'RP') return;
+                if (tag === 'BR') {
+                    parts.push(' ');
+                    return;
+                }
                 const children = node.childNodes;
                 for (let i = 0; i < children.length; i++) walk(children[i]);
             }

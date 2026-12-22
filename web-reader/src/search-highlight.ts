@@ -22,13 +22,19 @@ export interface SearchHighlightResult {
 }
 
 interface TextSegment {
-    node: Text;
+    node: Text | null;
     text: string;
 }
 
 export interface BlockTextModel {
     normalized: string;
     locateRange: (start: number, end: number) => Range | null;
+}
+
+interface SearchTextProjection {
+    folded: string;
+    mapStart: (foldedIndex: number) => number;
+    mapEndExclusive: (foldedEndExclusive: number) => number;
 }
 
 interface FoundMatch {
@@ -50,7 +56,9 @@ interface SectionHighlightCache {
 const HIGHLIGHT_HIT_NAME = 'mr-search-hit';
 const HIGHLIGHT_ACTIVE_NAME = 'mr-search-active';
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'RT', 'RP']);
-const WHITESPACE_NEEDS_NORM_REGEX = /^\s|\s$|[\r\n\t]|\s{2,}/;
+const WHITESPACE_NEEDS_NORM_REGEX = /^\s|\s$|[\r\n\t\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]|\s{2,}/;
+const SEARCH_SPECIAL_CHAR_REGEX = /[\u00AD\u0301\u0401\u0451\u0130\p{M}]/u;
+const COMBINING_MARK_REGEX = /\p{M}/u;
 let cachedSectionHighlights: SectionHighlightCache | null = null;
 
 export function supportsCustomHighlightApi(): boolean {
@@ -93,16 +101,13 @@ function collectBlockSegments(
             const el = child as HTMLElement;
             if (SKIP_TAGS.has(el.tagName)) continue;
             if (el !== rootBlock && blockSet.has(el)) continue;
+            if (el.tagName === 'BR') {
+                segments.push({ node: null, text: ' ' });
+                continue;
+            }
             collectBlockSegments(el, rootBlock, blockSet, segments);
         }
     }
-}
-
-function containsAllTokens(haystack: string, tokens: readonly string[]): boolean {
-    for (let i = 0; i < tokens.length; i++) {
-        if (haystack.indexOf(tokens[i]) < 0) return false;
-    }
-    return true;
 }
 
 function isCjkOrIdeographCode(code: number): boolean {
@@ -122,7 +127,7 @@ function isWordChar(ch: string): boolean {
     if (code >= 48 && code <= 57) return true;
     if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) return true;
     if (isCjkOrIdeographCode(code)) return false;
-    return /[\p{L}\p{N}]/u.test(ch);
+    return /[\p{L}\p{N}\p{M}]/u.test(ch);
 }
 
 function hasWholeWordBoundaries(text: string, start: number, end: number): boolean {
@@ -132,11 +137,78 @@ function hasWholeWordBoundaries(text: string, start: number, end: number): boole
     return true;
 }
 
+function normalizeClusterForSearch(cluster: string, matchCase: boolean): string {
+    const nfc = cluster.length === 1 ? cluster : cluster.normalize('NFC');
+    let cleaned = '';
+    for (let i = 0; i < nfc.length; i++) {
+        const ch = nfc[i];
+        if (ch === '\u00AD' || ch === '\u0301') continue;
+        if (ch === 'ё') {
+            cleaned += 'е';
+        } else if (ch === 'Ё') {
+            cleaned += 'Е';
+        } else {
+            cleaned += ch;
+        }
+    }
+    if (!cleaned) return '';
+    return matchCase ? cleaned : cleaned.toLowerCase();
+}
+
+export function projectTextForSearch(normalized: string, matchCase: boolean): SearchTextProjection {
+    if (!normalized) {
+        return { folded: '', mapStart: (i) => i, mapEndExclusive: (e) => e };
+    }
+    if (!SEARCH_SPECIAL_CHAR_REGEX.test(normalized)) {
+        const folded = matchCase ? normalized : normalized.toLowerCase();
+        if (folded.length === normalized.length) {
+            return { folded, mapStart: (i) => i, mapEndExclusive: (e) => e };
+        }
+    }
+
+    const foldedChars: string[] = [];
+    const origStart: number[] = [];
+    const origEnd: number[] = [];
+    const len = normalized.length;
+    let i = 0;
+
+    while (i < len) {
+        const clusterStart = i;
+        const cp = normalized.codePointAt(i)!;
+        let clusterEnd = i + (cp > 0xFFFF ? 2 : 1);
+        while (clusterEnd < len) {
+            const nextCp = normalized.codePointAt(clusterEnd)!;
+            const nextStep = nextCp > 0xFFFF ? 2 : 1;
+            const nextChar = normalized.slice(clusterEnd, clusterEnd + nextStep);
+            if (!COMBINING_MARK_REGEX.test(nextChar)) break;
+            clusterEnd += nextStep;
+        }
+        i = clusterEnd;
+
+        const out = normalizeClusterForSearch(normalized.slice(clusterStart, clusterEnd), matchCase);
+        for (let k = 0; k < out.length; k++) {
+            foldedChars.push(out[k]);
+            origStart.push(clusterStart);
+            origEnd.push(clusterEnd);
+        }
+    }
+
+    return {
+        folded: foldedChars.join(''),
+        mapStart: (foldedIndex: number) => origStart[foldedIndex] ?? 0,
+        mapEndExclusive: (foldedEndExclusive: number) => origEnd[foldedEndExclusive - 1] ?? normalized.length
+    };
+}
+
+function normalizeSearchQuery(query: string, matchCase: boolean): string {
+    const collapsed = query.trim().replace(/\s+/g, ' ');
+    if (!collapsed) return '';
+    return projectTextForSearch(collapsed, matchCase).folded;
+}
+
 export function buildBlockTextModel(
     block: HTMLElement,
-    blockSet: Set<HTMLElement>,
-    prefilterTokens?: readonly string[],
-    matchCase: boolean = false
+    blockSet: Set<HTMLElement>
 ): BlockTextModel | null {
     if (typeof document === 'undefined' || typeof document.createRange !== 'function') {
         return null;
@@ -147,19 +219,14 @@ export function buildBlockTextModel(
     if (segments.length === 0) return null;
 
     let rawTotal = '';
+    let hasSyntheticBr = false;
     for (let i = 0; i < segments.length; i++) {
+        if (segments[i].node === null) hasSyntheticBr = true;
         rawTotal += segments[i].text;
     }
     if (!rawTotal) return null;
 
-    if (prefilterTokens && prefilterTokens.length > 0) {
-        const prefilterHaystack = matchCase ? rawTotal : rawTotal.toLowerCase();
-        if (!containsAllTokens(prefilterHaystack, prefilterTokens)) {
-            return null;
-        }
-    }
-
-    if (!WHITESPACE_NEEDS_NORM_REGEX.test(rawTotal)) {
+    if (!hasSyntheticBr && !WHITESPACE_NEEDS_NORM_REGEX.test(rawTotal)) {
         const offsets = new Array<number>(segments.length);
         let acc = 0;
         for (let i = 0; i < segments.length; i++) {
@@ -168,10 +235,12 @@ export function buildBlockTextModel(
         }
         const findPos = (offset: number, isEnd: boolean): { node: Text; offset: number } | null => {
             for (let i = 0; i < segments.length; i++) {
+                const segNode = segments[i].node;
+                if (!segNode) continue;
                 const start = offsets[i];
                 const len = segments[i].text.length;
                 if ((isEnd ? offset <= start + len : offset < start + len) || i === segments.length - 1) {
-                    return { node: segments[i].node, offset: Math.max(0, Math.min(len, offset - start)) };
+                    return { node: segNode, offset: Math.max(0, Math.min(len, offset - start)) };
                 }
             }
             return null;
@@ -198,11 +267,22 @@ export function buildBlockTextModel(
 
     let hasContent = false;
     let pendingSpace = false;
-    let pendingSeg = 0;
+    let pendingSeg = -1;
     let pendingOff = 0;
+    let lastRealSeg = -1;
+    let lastRealOff = 0;
 
     for (let sIdx = 0; sIdx < segments.length; sIdx++) {
-        const text = segments[sIdx].text;
+        const seg = segments[sIdx];
+        if (seg.node === null) {
+            if (hasContent && !pendingSpace) {
+                pendingSpace = true;
+                pendingSeg = lastRealSeg;
+                pendingOff = lastRealOff;
+            }
+            continue;
+        }
+        const text = seg.text;
         for (let oIdx = 0; oIdx < text.length; oIdx++) {
             const ch = text[oIdx];
             if (/\s/.test(ch)) {
@@ -215,13 +295,15 @@ export function buildBlockTextModel(
             }
             if (pendingSpace) {
                 chars.push(' ');
-                startSeg.push(pendingSeg);
-                startOff.push(pendingOff);
+                startSeg.push(pendingSeg >= 0 ? pendingSeg : sIdx);
+                startOff.push(pendingSeg >= 0 ? pendingOff : oIdx);
                 endSeg.push(sIdx);
                 endOff.push(oIdx);
                 pendingSpace = false;
             }
             hasContent = true;
+            lastRealSeg = sIdx;
+            lastRealOff = oIdx + 1;
             chars.push(ch);
             startSeg.push(sIdx);
             startOff.push(oIdx);
@@ -238,7 +320,7 @@ export function buildBlockTextModel(
             if (start < 0 || end <= start || end > chars.length) return null;
             const sSeg = segments[startSeg[start]];
             const eSeg = segments[endSeg[end - 1]];
-            if (!sSeg || !eSeg) return null;
+            if (!sSeg?.node || !eSeg?.node) return null;
             const range = document.createRange();
             range.setStart(sSeg.node, startOff[start]);
             range.setEnd(eSeg.node, endOff[end - 1]);
@@ -313,27 +395,35 @@ export function applySearchHighlightsToSection(
         }
 
         const blockSet = new Set(blocks);
-        const needle = matchCase ? query : query.toLowerCase();
-        const prefilterTokens = needle.split(/\s+/).filter(Boolean);
+        const needle = normalizeSearchQuery(query, matchCase);
+        if (!needle) {
+            cachedSectionHighlights = { section, chapterIndex, query, matchCase, wholeWord, matches: [] };
+            return { totalMatches: 0, activeAnchor: null };
+        }
         matches = [];
         let occurrenceInChapter = 0;
 
         for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-            const model = buildBlockTextModel(blocks[blockIndex], blockSet, prefilterTokens, matchCase);
+            const model = buildBlockTextModel(blocks[blockIndex], blockSet);
             if (!model) continue;
 
-            const haystack = matchCase ? model.normalized : model.normalized.toLowerCase();
+            const projected = projectTextForSearch(model.normalized, matchCase);
+            const haystack = projected.folded;
+            if (haystack.length < needle.length) continue;
             let searchFrom = 0;
             let occurrenceInBlock = 0;
 
             while (searchFrom <= haystack.length - needle.length) {
                 const found = haystack.indexOf(needle, searchFrom);
                 if (found < 0) break;
-                if (wholeWord && !hasWholeWordBoundaries(model.normalized, found, found + needle.length)) {
+                if (wholeWord && !hasWholeWordBoundaries(haystack, found, found + needle.length)) {
                     searchFrom = found + 1;
                     continue;
                 }
-                const range = model.locateRange(found, found + needle.length);
+                const range = model.locateRange(
+                    projected.mapStart(found),
+                    projected.mapEndExclusive(found + needle.length)
+                );
                 if (range) {
                     matches.push({
                         blockIndex,

@@ -925,6 +925,47 @@ class EpubChapterPipelineTest {
     }
 
     @Test
+    fun testHarvestIllustrationsAlignsBlockIndexWithDomBlockOrder() {
+        val tempZip = File.createTempFile("test_illust_block_index_", ".epub").apply { deleteOnExit() }
+        val pngHeader200 = byteArrayOf(
+            0x89.toByte(), 0x50.toByte(), 0x4E.toByte(), 0x47.toByte(),
+            0x0D.toByte(), 0x0A.toByte(), 0x1A.toByte(), 0x0A.toByte(),
+            0x00, 0x00, 0x00, 0x0D,
+            'I'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(),
+            0x00, 0x00, 0x00, 0xC8.toByte(),
+            0x00, 0x00, 0x00, 0xC8.toByte(),
+            0x08, 0x06, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        )
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Images/scene.png"))
+            zip.write(pngHeader200)
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html><body>
+                    <h1>Title</h1>
+                    <p>First paragraph</p>
+                    <p>Second paragraph</p>
+                    <figure><img src="../Images/scene.png" alt="Scene"/></figure>
+                </body></html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 102L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val illustrations = pipeline.harvestChapterIllustrations(archive, 102L, chapter)
+            assertEquals(1, illustrations.size)
+            // DOM BLOCK_SELECTOR order: 0=h1, 1=p, 2=p, 3=figure, 4=img
+            assertEquals(4, illustrations[0].blockIndex)
+        }
+    }
+
+    @Test
     fun testFootnoteIconsAreExcludedFromIllustrationsAndMarkedInline() {
         val tempZip = File.createTempFile("test_footnote_icons_", ".epub").apply { deleteOnExit() }
         val pngHeader200 = byteArrayOf(

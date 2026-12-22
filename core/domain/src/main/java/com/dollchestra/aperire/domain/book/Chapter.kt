@@ -77,7 +77,7 @@ data class Chapter(
         } ?: "chapter_${index}.html"
 
     val isCover: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        index == 0 && (hasCoverMarker(title) || resourcePaths.any { hasCoverMarker(it) })
+        index == 0 && (hasCoverMarker(title) || resourcePaths.any { hasCoverMarker(it.substringBefore('#')) })
     }
 }
 

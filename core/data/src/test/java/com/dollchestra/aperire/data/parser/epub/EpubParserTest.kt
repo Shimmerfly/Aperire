@@ -339,4 +339,105 @@ class EpubParserTest {
             assertTrue(hits[0].snippet.contains("книге"))
         }
     }
+
+    @Test
+    fun testExtractChapterSnippetNormalizesSelfClosingTitleAndDecodesNumericEntities() {
+        val tempZip = File.createTempFile("test_snippet_xhtml_", ".epub").apply { deleteOnExit() }
+        val html = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml">
+            <head><title/><link rel="stylesheet" href="style.css"/></head>
+            <body><p>&#1055;&#1088;&#1080;&#1074;&#1077;&#1090;&nbsp;&mdash;&nbsp;мир!<br/>Вторая строка.</p></body>
+            </html>
+        """.trimIndent()
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OPS/ch1.xhtml"))
+            zip.write(html.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val snippet = EpubParser.extractChapterSnippet(archive, listOf("OPS/ch1.xhtml"), 60)
+            assertEquals("Привет — мир! Вторая строка.", snippet)
+        }
+    }
+
+    @Test
+    fun testSearchChapterMatchesNbspBrCalibreDivListTableAndFooterBlocks() {
+        val tempZip = File.createTempFile("test_search_blocks_extended_", ".epub").apply { deleteOnExit() }
+        val html = """
+            <html><body>
+                <div class="calibre1">Учился в&nbsp;магистратуре и ел ёлку.</div>
+                <ul><li><span>Пункт</span><p>Вложенный параграф</p></li></ul>
+                <table><tr><td>Ячейка<br/>таблицы</td></tr></table>
+                <footer class="fb2-author">Автор книги</footer>
+            </body></html>
+        """.trimIndent()
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OPS/ch1.xhtml"))
+            zip.write(html.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = com.dollchestra.aperire.domain.book.Chapter(
+                bookId = 1L,
+                index = 0,
+                title = "Ch1",
+                resourcePath = "OPS/ch1.xhtml"
+            )
+            assertEquals(1, EpubParser.searchChapter(archive, chapter, "в магистратуре").size)
+            assertEquals(1, EpubParser.searchChapter(archive, chapter, "елку").size)
+            assertEquals(1, EpubParser.searchChapter(archive, chapter, "Ячейка таблицы").size)
+            assertEquals(1, EpubParser.searchChapter(archive, chapter, "Автор книги").size)
+            val blocks = EpubParser.extractChapterBlocks(archive, chapter)
+            assertTrue(blocks.contains("Пункт"))
+            assertTrue(blocks.contains("Вложенный параграф"))
+        }
+    }
+
+    @Test
+    fun testEpub3NavWithSelfClosingTitlePreservesToc() {
+        val tempZip = File.createTempFile("test_nav_self_closing_title_", ".epub").apply { deleteOnExit() }
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+            zip.write("""
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                    <rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>
+            """.trimIndent().toByteArray())
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("content.opf"))
+            zip.write("""
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                    <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Nav Test</dc:title></metadata>
+                    <manifest>
+                        <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+                        <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+                    </manifest>
+                    <spine><itemref idref="c1"/></spine>
+                </package>
+            """.trimIndent().toByteArray())
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("nav.xhtml"))
+            zip.write("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+                <head><title/><link rel="stylesheet" href="nav.css"/></head>
+                <body><nav epub:type="toc"><ol><li><a href="ch1.xhtml">Глава 1</a></li></ol></nav></body>
+                </html>
+            """.trimIndent().toByteArray())
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("ch1.xhtml"))
+            zip.write("<html><body><p>Текст</p></body></html>".toByteArray())
+            zip.closeEntry()
+        }
+
+        val parsed = EpubParser.parseEpub(tempZip, "Fallback")
+        assertEquals(1, parsed.chapters.size)
+        assertEquals("Глава 1", parsed.chapters[0].title)
+    }
 }

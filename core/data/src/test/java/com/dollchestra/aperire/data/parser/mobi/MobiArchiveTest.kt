@@ -547,6 +547,32 @@ class MobiArchiveTest {
         }
     }
 
+    @Test
+    fun `decodes MOBI6 with Windows-1251 encoding for Russian text and metadata`() {
+        val cp1251 = java.nio.charset.Charset.forName("windows-1251")
+        val html = "<html><body><h1>Глава 1</h1><p>Привет, магистратура!</p></body></html>"
+        val htmlBytes = html.toByteArray(cp1251)
+        val record0 = buildMobiHeaderRecord(
+            fileVersion = 6,
+            compression = MobiCompression.COMPRESSION_NONE,
+            textLength = htmlBytes.size,
+            textRecordCount = 1,
+            encoding = 1251,
+            fullName = "Русская книга",
+            exthRecords = listOf(100 to "Иван Иванов".toByteArray(cp1251))
+        )
+        val pdb = buildPdb("ru_mobi", listOf(record0, htmlBytes))
+
+        MobiArchive.openBytes(pdb).use { archive ->
+            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "mobi")
+            assertEquals("Русская книга", parsed.title)
+            assertEquals("Иван Иванов", parsed.author)
+            val chHtml = archive.readText(parsed.chapters[0].primaryResourcePath)
+            assertTrue(chHtml.contains("Привет, магистратура!"))
+            assertEquals(1, EpubParser.searchChapter(archive, parsed.chapters[0], "магистратура").size)
+        }
+    }
+
     // region Synthetic PDB / MOBI / INDX Builders
 
     private data class NcxSpec(val label: String, val depth: Int, val fid: Int)
@@ -585,12 +611,14 @@ class MobiArchiveTest {
         ncxIndex: Int = -1,
         fragmentIndex: Int = -1,
         skeletonIndex: Int = -1,
+        encoding: Int = 65001,
         fullName: String,
         exthRecords: List<Pair<Int, ByteArray>> = emptyList()
     ): ByteArray {
         val mobiHeaderLen = 248
+        val charset = MobiHeaderParser.resolveMobiCharset(encoding)
         val exthBytes = if (exthRecords.isNotEmpty()) buildExth(exthRecords) else ByteArray(0)
-        val fullNameBytes = fullName.toByteArray(Charsets.UTF_8)
+        val fullNameBytes = fullName.toByteArray(charset)
         val fullNameOffset = 16 + mobiHeaderLen + exthBytes.size
 
         val rec = ByteArray(fullNameOffset + fullNameBytes.size + 4)
@@ -603,7 +631,7 @@ class MobiArchiveTest {
         System.arraycopy("MOBI".toByteArray(Charsets.ISO_8859_1), 0, rec, 16, 4)
         writeU32BE(rec, 20, mobiHeaderLen.toLong())
         writeU32BE(rec, 24, 2L)
-        writeU32BE(rec, 28, 65001L)
+        writeU32BE(rec, 28, encoding.toLong())
         writeU32BE(rec, 32, 123456L)
         writeU32BE(rec, 36, fileVersion.toLong())
         writeU32BE(rec, 80, (textRecordCount + 1).toLong())

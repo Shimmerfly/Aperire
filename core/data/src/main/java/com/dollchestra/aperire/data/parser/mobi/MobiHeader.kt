@@ -64,12 +64,6 @@ internal data class MobiBookHeaders(
 internal object MobiHeaderParser {
 
     private const val UNSIGNED_NONE = 0xFFFF_FFFFL
-    private const val ENCODING_CP1252 = 1252
-    private const val ENCODING_UTF8 = 65001
-
-    private val CHARSET_CP1252: Charset by lazy {
-        runCatching { Charset.forName("windows-1252") }.getOrElse { Charsets.ISO_8859_1 }
-    }
 
     fun parse(pdb: PdbReader): MobiBookHeaders {
         val primaryRecord = pdb.readRecord(0)
@@ -167,7 +161,7 @@ internal object MobiHeaderParser {
 
         val headerLength = readU32BE(record, 20).toInt()
         val textEncoding = readU32BE(record, 28).toInt()
-        val charset = resolveCharset(textEncoding)
+        val charset = resolveMobiCharset(textEncoding)
         val uniqueId = readU32BE(record, 32)
         val fileVersion = readU32BE(record, 36).toInt()
         val fullNameOffset = readU32BE(record, 84).toInt()
@@ -317,11 +311,32 @@ internal object MobiHeaderParser {
         return if (v == UNSIGNED_NONE) MobiSectionHeader.NO_INDEX else v.toInt()
     }
 
-    private fun resolveCharset(encoding: Int): Charset {
-        return when (encoding) {
-            ENCODING_UTF8 -> Charsets.UTF_8
-            ENCODING_CP1252 -> CHARSET_CP1252
-            else -> Charsets.UTF_8
+    private val MOBI_CODEPAGE_NAMES = mapOf(
+        1252 to "windows-1252",
+        1251 to "windows-1251",
+        1250 to "windows-1250",
+        1253 to "windows-1253",
+        1254 to "windows-1254",
+        1255 to "windows-1255",
+        1256 to "windows-1256",
+        1257 to "windows-1257",
+        1258 to "windows-1258",
+        936 to "GB18030",
+        54936 to "GB18030",
+        932 to "Shift-JIS",
+        950 to "Big5",
+        949 to "EUC-KR",
+        20866 to "KOI8-R",
+        21866 to "KOI8-U",
+        28591 to "ISO-8859-1",
+        28595 to "ISO-8859-5"
+    )
+
+    internal fun resolveMobiCharset(encoding: Int, fallback: Charset = Charsets.UTF_8): Charset {
+        if (encoding == 65001) return Charsets.UTF_8
+        val name = MOBI_CODEPAGE_NAMES[encoding] ?: return fallback
+        return runCatching { Charset.forName(name) }.getOrElse {
+            if (encoding == 1252) Charsets.ISO_8859_1 else fallback
         }
     }
 
