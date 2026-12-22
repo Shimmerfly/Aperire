@@ -256,7 +256,7 @@ object EpubParser {
     }
 
     private fun extractBlocksFromHtml(html: String, out: MutableList<String>) {
-        val doc = Jsoup.parse(html)
+        val doc = Jsoup.parse(normalizeRawChapterHtml(html))
         doc.select("script, style, rt, rp").remove()
         val body = doc.body()
         val matchedElements = body.select(SEARCH_BLOCK_SELECTOR)

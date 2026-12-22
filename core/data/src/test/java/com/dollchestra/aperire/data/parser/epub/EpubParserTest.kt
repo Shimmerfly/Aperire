@@ -310,7 +310,33 @@ class EpubParserTest {
             }
         }
     }
+
+    @Test
+    fun testSearchChapterHandlesSelfClosingTitleAndXmlProlog() {
+        val tempZip = File.createTempFile("test_search_xhtml_prolog_", ".epub").apply { deleteOnExit() }
+        val html = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml">
+            <head><title/><link rel="stylesheet" href="style.css" type="text/css"/></head>
+            <body class="z"><span id="id1"><p class="p1">В книге есть ответ.</p></span></body>
+            </html>
+        """.trimIndent()
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OPS/ch1.xhtml"))
+            zip.write(html.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = com.dollchestra.aperire.domain.book.Chapter(
+                bookId = 1L,
+                index = 0,
+                title = "Ch1",
+                resourcePath = "OPS/ch1.xhtml"
+            )
+            val hits = EpubParser.searchChapter(archive, chapter, "книге", 10)
+            assertEquals(1, hits.size)
+            assertTrue(hits[0].snippet.contains("книге"))
+        }
+    }
 }
-
-
-

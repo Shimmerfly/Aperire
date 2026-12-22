@@ -989,7 +989,7 @@ private fun isRelativeResourceUrl(url: String): Boolean {
         )
 }
 
-private fun normalizeRawChapterHtml(html: String): String {
+internal fun normalizeRawChapterHtml(html: String): String {
     var result = html.removePrefix("\uFEFF")
     val firstNonWs = result.indexOfFirst { !it.isWhitespace() }
     if (firstNonWs != -1 && result.startsWith("<?xml", firstNonWs, ignoreCase = true)) {
