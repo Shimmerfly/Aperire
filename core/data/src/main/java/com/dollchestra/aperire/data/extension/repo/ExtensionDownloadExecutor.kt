@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.BookCategoryCrossRef
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookManifestEntity
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookmarkEntity
@@ -226,12 +227,14 @@ class ExtensionDownloadExecutor(
                     coverProbeState = if (committedCover != null) CoverProbeState.READY else CoverProbeState.MISSING,
                     wordCount = initialWordCount,
                     totalChapters = episodes.size,
-                    subtitle = detail.subtitle?.takeIf { it.isNotBlank() },
-                    sourceUrl = detail.webUrl.takeIf { it.isNotBlank() },
-                    language = detail.language.takeIf { it.isNotBlank() },
-                    subjects = subjects,
-                    pageProgressionDirection = pageProgression,
-                    primaryWritingMode = writingMode,
+                    metadataJson = BookMetadataPayload(
+                        subtitle = detail.subtitle?.takeIf { it.isNotBlank() },
+                        sourceUrl = detail.webUrl.takeIf { it.isNotBlank() },
+                        language = detail.language.takeIf { it.isNotBlank() },
+                        subjects = subjects,
+                        pageProgressionDirection = pageProgression,
+                        primaryWritingMode = writingMode,
+                    ).encodeOrNull(),
                     metadataUpdatedAt = now,
                     createdAt = now,
                 )
@@ -424,7 +427,7 @@ class ExtensionDownloadExecutor(
             workId = workId,
             detail = detail,
             existingBinding = existingBinding,
-            fallbackSourceUrl = updatedBookEntity.sourceUrl.orEmpty(),
+            fallbackSourceUrl = updatedBookEntity.metadata().sourceUrl.orEmpty(),
             chapterCount = remapped.built.chapters.size,
             now = now,
         )
@@ -845,19 +848,23 @@ private fun buildSyncedBookEntity(
     committedCover: Pair<String, String>?,
     now: Long,
 ): BookEntity {
+    val existingMeta = existing.metadata()
     val (writingMode, pageProgression) = detail?.let {
         OnlineTocMapper.resolveWritingLayoutHints(it.writingMode)
-    } ?: (existing.primaryWritingMode to existing.pageProgressionDirection)
+    } ?: (existingMeta.primaryWritingMode to existingMeta.pageProgressionDirection)
+    val nextMeta = existingMeta.copy(
+        subtitle = detail?.subtitle?.takeIf { it.isNotBlank() } ?: existingMeta.subtitle,
+        sourceUrl = detail?.webUrl?.takeIf { it.isNotBlank() } ?: existingMeta.sourceUrl,
+        language = detail?.language?.takeIf { it.isNotBlank() } ?: existingMeta.language,
+        subjects = detail?.let(::buildSubjectsString) ?: existingMeta.subjects,
+        primaryWritingMode = writingMode,
+        pageProgressionDirection = pageProgression,
+    )
     return existing.copy(
         title = detail?.title?.takeIf { it.isNotBlank() } ?: existing.title,
         author = detail?.authorName?.takeIf { it.isNotBlank() } ?: existing.author,
         description = detail?.description?.takeIf { it.isNotBlank() } ?: existing.description,
-        subtitle = detail?.subtitle?.takeIf { it.isNotBlank() } ?: existing.subtitle,
-        sourceUrl = detail?.webUrl?.takeIf { it.isNotBlank() } ?: existing.sourceUrl,
-        language = detail?.language?.takeIf { it.isNotBlank() } ?: existing.language,
-        subjects = detail?.let(::buildSubjectsString) ?: existing.subjects,
-        primaryWritingMode = writingMode,
-        pageProgressionDirection = pageProgression,
+        metadataJson = nextMeta.encodeOrNull(),
         totalChapters = built.chapters.size,
         wordCount = resolvedWordCount.coerceAtLeast(built.totalEstimatedChars),
         coverPath = committedCover?.second ?: existing.coverPath,

@@ -10,6 +10,7 @@ import androidx.collection.LruCache
 import androidx.room.withTransaction
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.db.AppDatabase
+import com.dollchestra.aperire.data.db.BookCoverRef
 import com.dollchestra.aperire.data.db.BookDao
 import com.dollchestra.aperire.data.db.BookEntity
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
@@ -268,6 +269,10 @@ class BookRepository internal constructor(
 
     suspend fun getAllReferencedCoverHashes(): List<String> = withContext(ioDispatcher) {
         bookDao.getAllReferencedCoverHashes()
+    }
+
+    suspend fun getAllCoverRefs(): List<BookCoverRef> = withContext(ioDispatcher) {
+        bookDao.getAllCoverRefs()
     }
 
     internal fun evictAllCache() {

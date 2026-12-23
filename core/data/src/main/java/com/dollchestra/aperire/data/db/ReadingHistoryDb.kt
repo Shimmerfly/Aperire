@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.Flow
         )
     ],
     indices = [
-        Index(value = ["bookId", "endedAt"]),
+        Index(value = ["bookId", "endedAt", "startedAt"]),
         Index(value = ["endedAt", "startedAt"])
     ]
 )

@@ -120,9 +120,9 @@ open class StorageInspector(
     }
 
     suspend fun cleanOrphanCovers(bookRepository: BookRepository): OrphanCoverCleanupResult {
-        val books = bookRepository.getAllBooksIncludingArchivedSnapshot()
-        val activeHashes = books.mapNotNull { it.coverHash?.takeIf(String::isNotBlank) }.toSet()
-        val activeCovers = books.mapNotNull { it.coverPath?.takeIf(String::isNotEmpty) }.toSet()
+        val refs = bookRepository.getAllCoverRefs()
+        val activeHashes = refs.mapNotNull { it.coverHash?.takeIf(String::isNotBlank) }.toSet()
+        val activeCovers = refs.mapNotNull { it.coverPath?.takeIf(String::isNotEmpty) }.toSet()
         return cleanOrphanCovers(activeHashes, activeCovers)
     }
 

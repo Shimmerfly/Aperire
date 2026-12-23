@@ -3,6 +3,7 @@ package com.dollchestra.aperire.data.remote.sync
 import android.content.Context
 import com.dollchestra.aperire.data.db.BookDao
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookTombstoneEntity
@@ -288,23 +289,7 @@ internal class SnapshotMergeEngine(
             coverProbeState = coverProbeState,
             wordCount = remote.wordCount.coerceAtLeast(0L),
             totalChapters = remote.totalChapters.coerceAtLeast(0),
-            originalTitle = remote.originalTitle,
-            titleSort = remote.titleSort,
-            authorSort = remote.authorSort,
-            subtitle = remote.subtitle,
-            illustrator = remote.illustrator,
-            translator = remote.translator,
-            publisher = remote.publisher,
-            publishDate = remote.publishDate,
-            extent = remote.extent,
-            publicationType = remote.publicationType,
-            sourceUrl = remote.sourceUrl,
-            isbn = remote.isbn,
-            language = remote.language,
-            subjects = remote.subjects,
-            rights = remote.rights,
-            pageProgressionDirection = remote.pageProgressionDirection,
-            primaryWritingMode = remote.primaryWritingMode,
+            metadataJson = remote.toMetadataPayload().encodeOrNull(),
             metadataUpdatedAt = remote.metadataUpdatedAt.takeIf { it > 0L } ?: now,
             createdAt = createdAt,
             lastReadAt = remote.lastReadAt
@@ -454,6 +439,9 @@ internal class SnapshotMergeEngine(
         } else {
             local.seriesPosition ?: remote.seriesPosition
         }
+        val mergedMetadataJson = local.metadata()
+            .mergeWith(remote.toMetadataPayload(), preferOther = preferRemote)
+            .encodeOrNull()
         return local.copy(
             title = nextTitle,
             author = pickText(local.author, remote.author),
@@ -462,24 +450,28 @@ internal class SnapshotMergeEngine(
             seriesPosition = nextSeriesPos,
             wordCount = maxOf(local.wordCount, remote.wordCount),
             totalChapters = maxOf(local.totalChapters, remote.totalChapters),
-            originalTitle = pickText(local.originalTitle, remote.originalTitle),
-            titleSort = pickText(local.titleSort, remote.titleSort),
-            authorSort = pickText(local.authorSort, remote.authorSort),
-            subtitle = pickText(local.subtitle, remote.subtitle),
-            illustrator = pickText(local.illustrator, remote.illustrator),
-            translator = pickText(local.translator, remote.translator),
-            publisher = pickText(local.publisher, remote.publisher),
-            publishDate = pickText(local.publishDate, remote.publishDate),
-            extent = pickText(local.extent, remote.extent),
-            publicationType = pickText(local.publicationType, remote.publicationType),
-            sourceUrl = pickText(local.sourceUrl, remote.sourceUrl),
-            isbn = pickText(local.isbn, remote.isbn),
-            language = pickText(local.language, remote.language),
-            subjects = pickText(local.subjects, remote.subjects),
-            rights = pickText(local.rights, remote.rights),
-            pageProgressionDirection = pickText(local.pageProgressionDirection, remote.pageProgressionDirection),
-            primaryWritingMode = pickText(local.primaryWritingMode, remote.primaryWritingMode),
+            metadataJson = mergedMetadataJson,
             metadataUpdatedAt = maxOf(local.metadataUpdatedAt, remote.metadataUpdatedAt)
         )
     }
+
+    private fun SnapshotBookRecord.toMetadataPayload(): BookMetadataPayload = BookMetadataPayload(
+        originalTitle = originalTitle,
+        titleSort = titleSort,
+        authorSort = authorSort,
+        subtitle = subtitle,
+        illustrator = illustrator,
+        translator = translator,
+        publisher = publisher,
+        publishDate = publishDate,
+        extent = extent,
+        publicationType = publicationType,
+        sourceUrl = sourceUrl,
+        isbn = isbn,
+        language = language,
+        subjects = subjects,
+        rights = rights,
+        pageProgressionDirection = pageProgressionDirection,
+        primaryWritingMode = primaryWritingMode,
+    )
 }

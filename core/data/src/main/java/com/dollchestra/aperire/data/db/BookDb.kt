@@ -49,70 +49,59 @@ data class BookEntity(
     val coverProbeState: CoverProbeState = CoverProbeState.UNPROBED,
     val wordCount: Long = 0L,
     val totalChapters: Int = 0,
-    val originalTitle: String? = null,
-    val titleSort: String? = null,
-    val authorSort: String? = null,
-    val subtitle: String? = null,
-    val illustrator: String? = null,
-    val translator: String? = null,
-    val publisher: String? = null,
-    val publishDate: String? = null,
-    val extent: String? = null,
-    val publicationType: String? = null,
-    val sourceUrl: String? = null,
-    val isbn: String? = null,
-    val language: String? = null,
-    val subjects: String? = null,
-    val rights: String? = null,
-    val pageProgressionDirection: String? = null,
-    val primaryWritingMode: String? = null,
+    val metadataJson: String? = null,
     val metadataUpdatedAt: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val lastReadAt: Long = 0L
 ) {
+    fun metadata(): BookMetadataPayload = BookMetadataPayload.decode(metadataJson)
+
     fun toDomain(
         source: BookSourceEntity? = null,
         manifest: BookManifestEntity? = null
-    ): Book = Book(
-        id = id,
-        bookUuid = bookUuid,
-        shelfState = shelfState,
-        shelfStateUpdatedAt = shelfStateUpdatedAt,
-        title = title,
-        author = author,
-        description = description,
-        series = series,
-        seriesPosition = seriesPosition,
-        coverPath = coverPath,
-        coverHash = coverHash,
-        coverUpdatedAt = coverUpdatedAt,
-        coverProbeState = coverProbeState,
-        wordCount = wordCount,
-        totalChapters = totalChapters,
-        originalTitle = originalTitle,
-        titleSort = titleSort,
-        authorSort = authorSort,
-        subtitle = subtitle,
-        illustrator = illustrator,
-        translator = translator,
-        publisher = publisher,
-        publishDate = publishDate,
-        extent = extent,
-        publicationType = publicationType,
-        sourceUrl = sourceUrl,
-        isbn = isbn,
-        language = language,
-        subjects = subjects,
-        rights = rights,
-        pageProgressionDirection = pageProgressionDirection,
-        primaryWritingMode = primaryWritingMode,
-        metadataUpdatedAt = metadataUpdatedAt,
-        createdAt = createdAt,
-        lastReadAt = lastReadAt,
-        source = source?.toDomain(),
-        tocJson = manifest?.tocJson,
-        illustrationsJson = manifest?.illustrationsJson
-    )
+    ): Book {
+        val meta = metadata()
+        return Book(
+            id = id,
+            bookUuid = bookUuid,
+            shelfState = shelfState,
+            shelfStateUpdatedAt = shelfStateUpdatedAt,
+            title = title,
+            author = author,
+            description = description,
+            series = series,
+            seriesPosition = seriesPosition,
+            coverPath = coverPath,
+            coverHash = coverHash,
+            coverUpdatedAt = coverUpdatedAt,
+            coverProbeState = coverProbeState,
+            wordCount = wordCount,
+            totalChapters = totalChapters,
+            originalTitle = meta.originalTitle,
+            titleSort = meta.titleSort,
+            authorSort = meta.authorSort,
+            subtitle = meta.subtitle,
+            illustrator = meta.illustrator,
+            translator = meta.translator,
+            publisher = meta.publisher,
+            publishDate = meta.publishDate,
+            extent = meta.extent,
+            publicationType = meta.publicationType,
+            sourceUrl = meta.sourceUrl,
+            isbn = meta.isbn,
+            language = meta.language,
+            subjects = meta.subjects,
+            rights = meta.rights,
+            pageProgressionDirection = meta.pageProgressionDirection,
+            primaryWritingMode = meta.primaryWritingMode,
+            metadataUpdatedAt = metadataUpdatedAt,
+            createdAt = createdAt,
+            lastReadAt = lastReadAt,
+            source = source?.toDomain(),
+            tocJson = manifest?.tocJson,
+            illustrationsJson = manifest?.illustrationsJson
+        )
+    }
 
     companion object {
         fun fromDomain(book: Book): BookEntity = BookEntity(
@@ -131,23 +120,7 @@ data class BookEntity(
             coverProbeState = book.coverProbeState,
             wordCount = book.wordCount,
             totalChapters = book.totalChapters,
-            originalTitle = book.originalTitle,
-            titleSort = book.titleSort,
-            authorSort = book.authorSort,
-            subtitle = book.subtitle,
-            illustrator = book.illustrator,
-            translator = book.translator,
-            publisher = book.publisher,
-            publishDate = book.publishDate,
-            extent = book.extent,
-            publicationType = book.publicationType,
-            sourceUrl = book.sourceUrl,
-            isbn = book.isbn,
-            language = book.language,
-            subjects = book.subjects,
-            rights = book.rights,
-            pageProgressionDirection = book.pageProgressionDirection,
-            primaryWritingMode = book.primaryWritingMode,
+            metadataJson = BookMetadataPayload.fromDomain(book).encodeOrNull(),
             metadataUpdatedAt = book.metadataUpdatedAt,
             createdAt = book.createdAt,
             lastReadAt = book.lastReadAt
@@ -175,7 +148,6 @@ data class BookEntity(
         )
     ],
     indices = [
-        Index(value = ["originType"]),
         Index(value = ["originUri"]),
         Index(value = ["fileHash"]),
         Index(value = ["originalFileName", "fileSize"])
@@ -458,6 +430,11 @@ data class BookFingerprintProjection(
     val fileHash: String?
 )
 
+data class BookCoverRef(
+    val coverHash: String?,
+    val coverPath: String?
+)
+
 @Dao
 interface BookDao {
 
@@ -570,9 +547,6 @@ interface BookDao {
     @Query("UPDATE books SET shelfState = :shelfState, shelfStateUpdatedAt = :updatedAt WHERE id IN (:ids)")
     suspend fun updateShelfState(ids: Collection<Long>, shelfState: ShelfState, updatedAt: Long): Int
 
-    @Query("DELETE FROM books WHERE id = :id")
-    suspend fun deleteBook(id: Long): Int
-
     @Query("DELETE FROM books WHERE id IN (:ids)")
     suspend fun deleteBooks(ids: Collection<Long>): Int
 
@@ -603,6 +577,15 @@ interface BookDao {
     @Query("SELECT DISTINCT coverHash FROM books WHERE coverHash IS NOT NULL AND coverHash != ''")
     suspend fun getAllReferencedCoverHashes(): List<String>
 
+    @Query(
+        """
+        SELECT coverHash, coverPath FROM books
+        WHERE (coverHash IS NOT NULL AND coverHash != '')
+           OR (coverPath IS NOT NULL AND coverPath != '')
+        """
+    )
+    suspend fun getAllCoverRefs(): List<BookCoverRef>
+
     @Query("SELECT * FROM books WHERE coverHash IN (:coverHashes)")
     suspend fun getBooksByCoverHashes(coverHashes: Collection<String>): List<BookEntity>
 
@@ -617,9 +600,6 @@ interface BookDao {
 
     @Upsert
     suspend fun upsertSources(sources: List<BookSourceEntity>): List<Long>
-
-    @Query("SELECT * FROM book_sources WHERE bookId = :bookId LIMIT 1")
-    suspend fun getSource(bookId: Long): BookSourceEntity?
 
     @Query("DELETE FROM book_sources WHERE bookId IN (:bookIds)")
     suspend fun deleteSourcesByBookIds(bookIds: Collection<Long>): Int
@@ -642,12 +622,6 @@ interface BookDao {
 
     @Query("SELECT * FROM book_fingerprints")
     suspend fun getAllFingerprints(): List<BookFingerprintEntity>
-
-    @Query("SELECT * FROM book_fingerprints WHERE bookId = :bookId")
-    suspend fun getFingerprintsForBook(bookId: Long): List<BookFingerprintEntity>
-
-    @Query("SELECT * FROM book_fingerprints WHERE fileHash IN (:hashes)")
-    suspend fun getFingerprintsByHashes(hashes: Collection<String>): List<BookFingerprintEntity>
 
     @Upsert
     suspend fun upsertTombstones(tombstones: List<BookTombstoneEntity>): List<Long>

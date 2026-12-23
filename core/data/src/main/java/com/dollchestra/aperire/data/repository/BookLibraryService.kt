@@ -11,6 +11,7 @@ import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.BookCategoryCrossRef
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
 import com.dollchestra.aperire.data.db.BookManifestEntity
 import com.dollchestra.aperire.data.db.BookSourceEntity
@@ -2289,23 +2290,7 @@ class BookLibraryService(
                 coverProbeState = payload.coverProbeState,
                 wordCount = parsed.wordCount,
                 totalChapters = parsed.chapters.size,
-                originalTitle = parsed.originalTitle,
-                titleSort = parsed.titleSort,
-                authorSort = parsed.authorSort,
-                subtitle = parsed.subtitle,
-                illustrator = parsed.illustrator,
-                translator = parsed.translator,
-                publisher = parsed.publisher,
-                publishDate = parsed.publishDate,
-                extent = parsed.extent,
-                publicationType = parsed.publicationType,
-                sourceUrl = parsed.sourceUrl,
-                isbn = parsed.isbn,
-                language = parsed.language,
-                subjects = parsed.subjects,
-                rights = parsed.rights,
-                pageProgressionDirection = parsed.pageProgressionDirection,
-                primaryWritingMode = parsed.primaryWritingMode,
+                metadataJson = parsed.toMetadataPayload().encodeOrNull(),
                 metadataUpdatedAt = now,
                 createdAt = now
             )
@@ -2405,36 +2390,33 @@ class BookLibraryService(
     /**
      * 档案元数据优先合并：已有非空字段绝不被重新解析的源文件覆盖，仅补全空缺项。
      */
-    private fun BookEntity.mergeParsedMetadataArchiveFirst(parsed: ParsedBook): BookEntity =
-        mergeCoreMetadataArchiveFirst(parsed).mergePublicationMetadataArchiveFirst(parsed)
-
-    private fun BookEntity.mergeCoreMetadataArchiveFirst(parsed: ParsedBook): BookEntity = copy(
+    private fun BookEntity.mergeParsedMetadataArchiveFirst(parsed: ParsedBook): BookEntity = copy(
         title = title.ifBlank { parsed.title },
         author = author?.takeIf(String::isNotBlank) ?: parsed.author,
         description = description?.takeIf(String::isNotBlank) ?: parsed.description,
         series = series?.takeIf(String::isNotBlank) ?: parsed.series,
         seriesPosition = seriesPosition ?: parsed.seriesPosition,
-        originalTitle = originalTitle?.takeIf(String::isNotBlank) ?: parsed.originalTitle,
-        titleSort = titleSort?.takeIf(String::isNotBlank) ?: parsed.titleSort,
-        authorSort = authorSort?.takeIf(String::isNotBlank) ?: parsed.authorSort,
-        subtitle = subtitle?.takeIf(String::isNotBlank) ?: parsed.subtitle,
-        illustrator = illustrator?.takeIf(String::isNotBlank) ?: parsed.illustrator,
-        translator = translator?.takeIf(String::isNotBlank) ?: parsed.translator
+        metadataJson = metadata().mergeWith(parsed.toMetadataPayload(), preferOther = false).encodeOrNull(),
     )
 
-    private fun BookEntity.mergePublicationMetadataArchiveFirst(parsed: ParsedBook): BookEntity = copy(
-        publisher = publisher?.takeIf(String::isNotBlank) ?: parsed.publisher,
-        publishDate = publishDate?.takeIf(String::isNotBlank) ?: parsed.publishDate,
-        extent = extent?.takeIf(String::isNotBlank) ?: parsed.extent,
-        publicationType = publicationType?.takeIf(String::isNotBlank) ?: parsed.publicationType,
-        sourceUrl = sourceUrl?.takeIf(String::isNotBlank) ?: parsed.sourceUrl,
-        isbn = isbn?.takeIf(String::isNotBlank) ?: parsed.isbn,
-        language = language?.takeIf(String::isNotBlank) ?: parsed.language,
-        subjects = subjects?.takeIf(String::isNotBlank) ?: parsed.subjects,
-        rights = rights?.takeIf(String::isNotBlank) ?: parsed.rights,
-        pageProgressionDirection = pageProgressionDirection?.takeIf(String::isNotBlank)
-            ?: parsed.pageProgressionDirection,
-        primaryWritingMode = primaryWritingMode?.takeIf(String::isNotBlank) ?: parsed.primaryWritingMode
+    private fun ParsedBook.toMetadataPayload(): BookMetadataPayload = BookMetadataPayload(
+        originalTitle = originalTitle,
+        titleSort = titleSort,
+        authorSort = authorSort,
+        subtitle = subtitle,
+        illustrator = illustrator,
+        translator = translator,
+        publisher = publisher,
+        publishDate = publishDate,
+        extent = extent,
+        publicationType = publicationType,
+        sourceUrl = sourceUrl,
+        isbn = isbn,
+        language = language,
+        subjects = subjects,
+        rights = rights,
+        pageProgressionDirection = pageProgressionDirection,
+        primaryWritingMode = primaryWritingMode,
     )
 
     private fun ParsedBook.toChapterEntities(bookId: Long): List<ChapterEntity> =

@@ -242,8 +242,159 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate1To4_runsFullAutoAndManualMigrationChain() {
-        val dbName = "migration-v1-v4.db"
+    fun migrate5To6_packsMetadataJson_preservesAllChildTables_enforcesCascade_andUpgradesIndexes() {
+        val dbName = "migration-v5-v6.db"
+        helper.createDatabase(dbName, 5).apply {
+            execSQL(
+                """
+                INSERT INTO books (
+                    id, bookUuid, shelfState, shelfStateUpdatedAt, title, author, description,
+                    series, seriesPosition, coverPath, coverHash, coverUpdatedAt, coverProbeState,
+                    wordCount, totalChapters, originalTitle, titleSort, authorSort, subtitle,
+                    illustrator, translator, publisher, publishDate, extent, publicationType,
+                    sourceUrl, isbn, language, subjects, rights, pageProgressionDirection,
+                    primaryWritingMode, metadataUpdatedAt, createdAt, lastReadAt
+                ) VALUES (
+                    1, 'uuid-rich', 'ON_SHELF', 2000, '狼与香辛料', '支仓冻砂', '旅行商人与贤狼',
+                    '狼与香辛料', 1.0, 'covers/aabb.webp', 'aabb', 2500, 'READY',
+                    120000, 5, '狼と香辛料', 'langyuxiangxinliao', 'zhicangdongsha', '副标题',
+                    '文仓十', '译者A', '电击文库', '2006-02-10', '320页', '轻小说',
+                    'https://example.com/spice', '978-4-8402-3302-6', 'ja', '奇幻,经济',
+                    'All rights reserved', 'rtl', 'vertical-rl', 3000, 1000, 9000
+                )
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO books (
+                    id, bookUuid, shelfState, shelfStateUpdatedAt, title,
+                    coverUpdatedAt, coverProbeState, wordCount, totalChapters,
+                    metadataUpdatedAt, createdAt, lastReadAt
+                ) VALUES (
+                    2, 'uuid-minimal', 'ON_SHELF', 1000, '极简纯文本',
+                    0, 'MISSING', 8000, 1,
+                    1000, 1000, 2000
+                )
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO book_sources (
+                    bookId, originType, originUri, originalFileName, fileHash, fileSize, format, charset, fileLastModified, attachedAt
+                ) VALUES (1, 'LOCAL_SANDBOX', '/books/1.epub', '1.epub', 'hash-1', 4096, 'epub', 'UTF-8', 1000, 1000)
+                """.trimIndent()
+            )
+            execSQL(
+                "INSERT INTO book_fingerprints (bookId, fileHash, fileSize, format, recordedAt) VALUES (1, 'hash-1', 4096, 'epub', 1000)"
+            )
+            execSQL(
+                "INSERT INTO book_manifests (bookId, tocJson, illustrationsJson) VALUES (1, '[]', '[]')"
+            )
+            execSQL(
+                "INSERT INTO chapters (bookId, `index`, title, startByteOffset, byteLength, charCount) VALUES (1, 0, '第一章', 0, 500, 250)"
+            )
+            execSQL(
+                """
+                INSERT INTO reading_progress (
+                    bookId, resumeChapterIndex, resumeCharOffset, resumeChapterProgress, resumeProgressPercent,
+                    readChapterIndex, readCharOffset, readChapterProgress, readProgressPercent, updatedAt
+                ) VALUES (1, 0, 42, 0.5, 0.5, 0, 42, 0.5, 0.5, 9000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO reading_history (
+                    bookId, startedAt, endedAt, startChapterIndex, endChapterIndex, startChapterTitle, endChapterTitle
+                ) VALUES (1, 7000, 9000, 0, 0, '第一章', '第一章')
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO bookmarks (id, bookmarkUuid, bookId, chapterIndex, charOffset, chapterTitle, title, snippet, createdAt)
+                VALUES (1, 'bm-rich', 1, 0, 10, '第一章', '书签', '片段', 8000)
+                """.trimIndent()
+            )
+            execSQL("INSERT INTO categories (id, name, displayOrder, createdAt, updatedAt) VALUES (1, '轻小说', 0, 1000, 1000)")
+            execSQL("INSERT INTO book_category_cross_ref (bookId, categoryId) VALUES (1, 1)")
+            execSQL(
+                """
+                INSERT INTO remote_book_bindings (
+                    bookUuid, extensionId, remoteWorkId, remoteUrl, workStatus,
+                    lastSyncedAt, latestKnownChapterCount, hasUnreadRemoteUpdate
+                ) VALUES ('uuid-rich', 'ext.demo', 'w-1', 'https://example.com/w1', 'Ongoing', 3000, 5, 0)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO remote_chapter_cache (
+                    bookUuid, chapterId, orderIndex, title, localFileName, contentHash, fetchedAt
+                ) VALUES ('uuid-rich', 'c-1', 0, '第一章', 'c1.json', 'h1', 3000)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(dbName, 6, true, AppDatabase.MIGRATION_5_6)
+        migrated.query("PRAGMA foreign_key_check").use { cursor ->
+            assertFalse("Foreign key violation detected after v5->v6 migration", cursor.moveToFirst())
+        }
+        migrated.close()
+
+        val roomDb = openMigratedRoomDb(dbName)
+        try {
+            runBlocking {
+                val richRow = roomDb.bookDao().getBookByUuid("uuid-rich")!!
+                val rich = richRow.toDomain(roomDb.bookDao().getManifest(richRow.book.id))
+                assertEquals("狼と香辛料", rich.originalTitle)
+                assertEquals("langyuxiangxinliao", rich.titleSort)
+                assertEquals("zhicangdongsha", rich.authorSort)
+                assertEquals("副标题", rich.subtitle)
+                assertEquals("文仓十", rich.illustrator)
+                assertEquals("译者A", rich.translator)
+                assertEquals("电击文库", rich.publisher)
+                assertEquals("2006-02-10", rich.publishDate)
+                assertEquals("320页", rich.extent)
+                assertEquals("轻小说", rich.publicationType)
+                assertEquals("https://example.com/spice", rich.sourceUrl)
+                assertEquals("978-4-8402-3302-6", rich.isbn)
+                assertEquals("ja", rich.language)
+                assertEquals("奇幻,经济", rich.subjects)
+                assertEquals("All rights reserved", rich.rights)
+                assertEquals("rtl", rich.pageProgressionDirection)
+                assertEquals("vertical-rl", rich.primaryWritingMode)
+
+                val minimalRow = roomDb.bookDao().getBookByUuid("uuid-minimal")!!
+                assertNull("Books without extended metadata should store NULL metadataJson", minimalRow.book.metadataJson)
+
+                assertNotNull(richRow.source)
+                assertEquals(1, roomDb.bookDao().getAllFingerprints().size)
+                assertNotNull(roomDb.bookDao().getManifest(1L))
+                assertEquals(1, roomDb.bookDao().getChapters(1L).size)
+                assertNotNull(roomDb.bookDao().getProgress(1L))
+                assertEquals(1, roomDb.readingHistoryDao().getAllHistories().size)
+                assertEquals(1, roomDb.bookmarkDao().getBookmarksForBookSnapshot(1L).size)
+                assertEquals(1, roomDb.categoryDao().getAllBookCategoryCrossRefsSnapshot().size)
+                assertNotNull(roomDb.remoteBookDao().getBindingByBookUuid("uuid-rich"))
+                assertEquals(1, roomDb.remoteBookDao().getChaptersForBook("uuid-rich").size)
+
+                // 验证重建后的 books 表仍完整触发全部外键 CASCADE 删除
+                roomDb.bookDao().deleteBooks(listOf(1L))
+                assertTrue(roomDb.bookDao().getChapters(1L).isEmpty())
+                assertNull(roomDb.bookDao().getProgress(1L))
+                assertTrue(roomDb.readingHistoryDao().getAllHistories().isEmpty())
+                assertTrue(roomDb.bookmarkDao().getBookmarksForBookSnapshot(1L).isEmpty())
+                assertTrue(roomDb.categoryDao().getAllBookCategoryCrossRefsSnapshot().isEmpty())
+                assertNull(roomDb.remoteBookDao().getBindingByBookUuid("uuid-rich"))
+                assertTrue(roomDb.remoteBookDao().getChaptersForBook("uuid-rich").isEmpty())
+            }
+        } finally {
+            roomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate1To6_runsFullAutoAndManualMigrationChain() {
+        val dbName = "migration-v1-v6.db"
         helper.createDatabase(dbName, 1).apply {
             execSQL(
                 """
@@ -284,13 +435,23 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun v4Queries_useCompositeIndexes_resolveChapterTitlesViaJoin_andUpsertHistoryAtomically() {
+    fun v6Queries_useCompositeIndexes_resolveChapterTitlesViaJoin_andConfigureSqlitePragmas() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val roomDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         try {
             val sqlDb = roomDb.openHelper.writableDatabase
+            AppDatabase.configureSqliteConnection(sqlDb)
+
+            sqlDb.query("PRAGMA synchronous").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1, c.getInt(0))
+            }
+            sqlDb.query("PRAGMA temp_store").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(2, c.getInt(0))
+            }
 
             val shelfPlan = explainQueryPlan(
                 sqlDb,
@@ -316,6 +477,19 @@ class AppDatabaseMigrationTest {
             assertFalse(
                 "Unexpected temp B-tree sort: $historyPlan",
                 historyPlan.contains("USE TEMP B-TREE FOR ORDER BY")
+            )
+
+            val bookHistoryPlan = explainQueryPlan(
+                sqlDb,
+                "SELECT * FROM reading_history WHERE bookId = 1 ORDER BY endedAt DESC, startedAt DESC"
+            )
+            assertTrue(
+                "Expected per-book covering history index, got: $bookHistoryPlan",
+                bookHistoryPlan.contains("index_reading_history_bookId_endedAt_startedAt")
+            )
+            assertFalse(
+                "Unexpected temp B-tree sort for per-book history: $bookHistoryPlan",
+                bookHistoryPlan.contains("USE TEMP B-TREE FOR ORDER BY")
             )
 
             val hashPlan = explainQueryPlan(
