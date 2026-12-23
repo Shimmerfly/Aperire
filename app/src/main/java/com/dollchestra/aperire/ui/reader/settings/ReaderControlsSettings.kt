@@ -117,7 +117,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.fadeDuringSliderPeek
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
@@ -263,9 +262,7 @@ internal fun ControlsSettingsContent(
                         orderedItems = PageMode.entries,
                         transition = SwitchTransition.SharedAxis(clip = false),
                         label = "page_mode_content",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(StandaloneSegmentShape),
+                        modifier = Modifier.fillMaxWidth(),
                     ) { mode ->
                         when (mode) {
                             PageMode.Paged -> {

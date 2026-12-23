@@ -73,7 +73,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -454,9 +453,7 @@ fun CloudUploadDestinationSheet(
                     orderedItems = availableServices,
                     transition = SwitchTransition.SharedAxis(clip = false),
                     label = "cloud_upload_service_directories",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(StandaloneSegmentShape),
+                    modifier = Modifier.fillMaxWidth(),
                 ) { targetService ->
                     val serviceDirectories = targetService?.let { candidateDirectoriesByService[it] }.orEmpty()
                     val totalItems = serviceDirectories.size + 1

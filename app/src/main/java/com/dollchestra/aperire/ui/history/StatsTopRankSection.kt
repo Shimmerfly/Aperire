@@ -51,7 +51,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
@@ -121,8 +120,7 @@ fun LazyListScope.statsTopRankItems(
             label = "stats_rank_dimension_transition",
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = StatsTopRankDefaults.HorizontalPadding)
-                .clip(StandaloneSegmentShape),
+                .padding(horizontal = StatsTopRankDefaults.HorizontalPadding),
         ) { dimension ->
             when (dimension) {
                 StatsRankDimension.Books -> {
