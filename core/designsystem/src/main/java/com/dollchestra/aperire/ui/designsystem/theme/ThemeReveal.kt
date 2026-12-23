@@ -139,8 +139,11 @@ class ThemeRevealController(
 
     private val progressAnimatable = Animatable(0f)
 
-    internal val revealProgress: Float
+    val revealProgress: Float
         get() = progressAnimatable.value
+
+    val isRevealing: Boolean
+        get() = overlaySnapshot != null
 
     internal fun recordTouchOrigin(position: Offset) {
         lastTouchOrigin = position

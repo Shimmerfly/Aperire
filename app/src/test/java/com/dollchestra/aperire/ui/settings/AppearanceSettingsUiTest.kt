@@ -176,6 +176,45 @@ class AppearanceSettingsUiTest {
     }
 
     @Test
+    fun appearanceSettings_heroThemeModeSelectorSwitchesModeAndGatesAmoled() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var settings by mutableStateOf(AppearanceSettings(darkMode = DarkModePreference.System))
+
+        composeRule.setContent {
+            AperireTheme(appearanceSettings = settings) {
+                AppearanceSettingsContent(
+                    settings = settings,
+                    onAction = { action ->
+                        if (action is AppearanceAction.SelectDarkMode) {
+                            settings = settings.copy(darkMode = action.mode)
+                        }
+                    },
+                )
+            }
+        }
+
+        val systemLabel = context.getString(R.string.appearance_theme_mode_system)
+        val lightLabel = context.getString(R.string.appearance_theme_mode_light)
+        val darkLabel = context.getString(R.string.appearance_theme_mode_dark)
+        val amoledTitle = context.getString(R.string.appearance_amoled_black)
+
+        composeRule.onNodeWithText(systemLabel).assertIsSelected()
+        composeRule.onNodeWithText(amoledTitle).assertIsEnabled()
+
+        composeRule.onNodeWithText(lightLabel).performClick()
+        composeRule.waitForIdle()
+        assertEquals(DarkModePreference.Light, settings.darkMode)
+        composeRule.onNodeWithText(lightLabel).assertIsSelected()
+        composeRule.onNodeWithText(amoledTitle).assertIsNotEnabled()
+
+        composeRule.onNodeWithText(darkLabel).performClick()
+        composeRule.waitForIdle()
+        assertEquals(DarkModePreference.Dark, settings.darkMode)
+        composeRule.onNodeWithText(darkLabel).assertIsSelected()
+        composeRule.onNodeWithText(amoledTitle).assertIsEnabled()
+    }
+
+    @Test
     fun appearanceSettings_appIconSelectorDispatchesSelectedIcon() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var currentIcon by mutableStateOf(AppIcon.Light)
