@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dollchestra.aperire.data.AppDataRegistry
+import com.dollchestra.aperire.domain.system.AppIcon
 import com.dollchestra.aperire.domain.system.AppLanguage
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
@@ -25,13 +26,18 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
 
     private val appearanceStore = AppDataRegistry.appearanceSettingsStore(application)
     private val languageStore = AppDataRegistry.appLanguageStore(application)
+    private val appIconManager = AppIconManager(application)
 
     val settings: StateFlow<AppearanceSettings> = appearanceStore.settingsState
 
     private val _currentLanguage = MutableStateFlow(languageStore.peekCached() ?: AppLanguage.System)
     val currentLanguage: StateFlow<AppLanguage> = _currentLanguage.asStateFlow()
 
+    private val _currentAppIcon = MutableStateFlow(appIconManager.readCurrent())
+    val currentAppIcon: StateFlow<AppIcon> = _currentAppIcon.asStateFlow()
+
     private var languageLoadJob: Job? = null
+    private val iconWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     init {
         languageLoadJob = viewModelScope.launch {
@@ -72,6 +78,14 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         languageLoadJob = null
         _currentLanguage.value = language
         return languageStore.apply(language)
+    }
+
+    fun setAppIcon(icon: AppIcon) {
+        if (_currentAppIcon.value == icon) return
+        _currentAppIcon.value = icon
+        viewModelScope.launch(iconWriteDispatcher) {
+            appIconManager.apply(icon)
+        }
     }
 
     private fun updateAppearance(field: String, block: suspend () -> Unit) {

@@ -36,6 +36,16 @@
     <string name="appearance_language_zh_hans">简体中文</string>
     <string name="appearance_language_zh_hant">繁體中文</string>
     <string name="appearance_language_ja">日本語</string>
+    <string name="appearance_app_icon">应用图标</string>
+    <string name="appearance_app_icon_light">浅色</string>
+    <string name="appearance_app_icon_dark">深色</string>
+    <string name="appearance_app_icon_christmas">圣诞</string>
+    <string name="appearance_app_icon_monet">莫奈海盐</string>
+    <string name="appearance_app_icon_sepia">羊皮书卷</string>
+    <string name="appearance_app_icon_wisteria">紫藤暮色</string>
+    <string name="appearance_app_icon_porcelain">青花霁蓝</string>
+    <string name="appearance_app_icon_paper">宣纸水墨</string>
+    <string name="appearance_app_icon_botanical">茶绿森系</string>
     <string name="appearance_seed_color_custom">自定义颜色</string>
     <string name="appearance_seed_color_system_dynamic">系统动态壁纸色彩</string>
     <string name="appearance_seed_color_dialog_title">自定义主题色</string>

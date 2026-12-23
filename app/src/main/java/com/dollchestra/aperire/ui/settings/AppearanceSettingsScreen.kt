@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,8 +44,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
+import com.dollchestra.aperire.domain.system.AppIcon
 import com.dollchestra.aperire.domain.system.AppLanguage
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
@@ -121,6 +125,10 @@ private object AppearanceDefaults {
     val MockupDockCircleSize = 34.dp
     val MockupDockPillHeight = 36.dp
     val ExcerptLineFractions = floatArrayOf(0.92f, 0.78f, 0.55f)
+    // 放大裁剪自适应图标 108dp 画布外围遮罩留白区，以匹配桌面实际显示比例
+    const val APP_ICON_ADAPTIVE_CROP_SCALE = 108f / 72f
+    val IconSwatchInset = 3.dp
+    val IconSwatchUnselectedInset = 1.dp
     const val MOCKUP_PROGRESS_RATIO = 0.68f
     const val MOCKUP_SKELETON_ALPHA = 0.5f
     const val MOCKUP_DOCK_SURFACE_ALPHA = 0.94f
@@ -135,6 +143,7 @@ sealed interface AppearanceAction {
     data class SelectSpecVersion(val spec: ColorSpecVersion) : AppearanceAction
     data class SelectContrastLevel(val level: ContrastLevelPreference) : AppearanceAction
     data class SelectLanguage(val language: AppLanguage) : AppearanceAction
+    data class SelectAppIcon(val icon: AppIcon) : AppearanceAction
     data object ResetToDefaults : AppearanceAction
     data object NavigateToPalettePreview : AppearanceAction
     data object NavigateBack : AppearanceAction
@@ -149,6 +158,7 @@ fun AppearanceSettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val currentAppIcon by viewModel.currentAppIcon.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val systemInDark = isSystemInDarkTheme()
     val themeRevealController = LocalThemeRevealController.current
@@ -156,6 +166,7 @@ fun AppearanceSettingsScreen(
     AppearanceSettingsContent(
         settings = settings,
         currentLanguage = currentLanguage,
+        currentAppIcon = currentAppIcon,
         modifier = modifier,
         onAction = { action ->
             when (action) {
@@ -189,6 +200,7 @@ fun AppearanceSettingsScreen(
                         context.findActivity()?.recreate()
                     }
                 }
+                is AppearanceAction.SelectAppIcon -> viewModel.setAppIcon(action.icon)
                 AppearanceAction.ResetToDefaults -> {
                     val shouldReveal = settings.hasSurfaceDifference(AppearanceSettings.DEFAULT, systemInDark)
                     themeRevealController.runWithReveal(shouldReveal) {
@@ -211,6 +223,7 @@ fun AppearanceSettingsContent(
     onAction: (AppearanceAction) -> Unit,
     modifier: Modifier = Modifier,
     currentLanguage: AppLanguage = AppLanguage.System,
+    currentAppIcon: AppIcon = AppIcon.Default,
 ) {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
@@ -344,6 +357,17 @@ fun AppearanceSettingsContent(
                         labelProvider = { stringResource(it.labelRes) },
                     )
                 }
+            }
+
+            item(key = "app_icon_header") {
+                SectionHeader(title = stringResource(R.string.appearance_app_icon))
+            }
+
+            item(key = "app_icon_selector") {
+                AppIconSelectorSection(
+                    selectedIcon = currentAppIcon,
+                    onSelectIcon = { onAction(AppearanceAction.SelectAppIcon(it)) },
+                )
             }
 
             item(key = "color_system_header") {
@@ -578,7 +602,59 @@ private fun CmfTertiarySeedItem(
 
 // endregion
 
-// region 3. 色彩选择与底层 Swatch 组件
+// region 3. 图标与色彩选择组件
+
+@Composable
+private fun AppIconSelectorSection(
+    selectedIcon: AppIcon,
+    onSelectIcon: (AppIcon) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = AperireListSpacing.BlockGap),
+        horizontalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon.entries.forEach { icon ->
+            val isSelected = icon == selectedIcon
+            SquareSwatchContainer(
+                isSelected = isSelected,
+                onClick = { onSelectIcon(icon) },
+                containerColor = if (isSelected) {
+                    MaterialTheme.colorScheme.surface
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                contentDescription = stringResource(icon.labelRes),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(if (isSelected) AppearanceDefaults.IconSwatchInset else AppearanceDefaults.IconSwatchUnselectedInset)
+                        .clip(AppearanceDefaults.SwatchShape),
+                ) {
+                    Image(
+                        painter = painterResource(icon.backgroundRes),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Image(
+                        painter = painterResource(icon.foregroundRes),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
+                                scaleY = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun SeedColorFourZoneRow(
@@ -995,6 +1071,23 @@ private fun AppearanceSettingsContentPreview() {
             settings = AppearanceSettings(),
             onAction = {},
         )
+    }
+}
+
+@Preview(name = "App Icon Selector Preview", showBackground = true)
+@Composable
+private fun AppIconSelectorPreview() {
+    AperireTheme {
+        Box(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.canvasContainer)
+                .padding(16.dp),
+        ) {
+            AppIconSelectorSection(
+                selectedIcon = AppIcon.Christmas,
+                onSelectIcon = {},
+            )
+        }
     }
 }
 

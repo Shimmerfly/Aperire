@@ -36,6 +36,16 @@
     <string name="appearance_language_zh_hans">简体中文</string>
     <string name="appearance_language_zh_hant">繁體中文</string>
     <string name="appearance_language_ja">日本語</string>
+    <string name="appearance_app_icon">App icon</string>
+    <string name="appearance_app_icon_light">Light</string>
+    <string name="appearance_app_icon_dark">Dark</string>
+    <string name="appearance_app_icon_christmas">Christmas</string>
+    <string name="appearance_app_icon_monet">Monet Sea Salt</string>
+    <string name="appearance_app_icon_sepia">Parchment</string>
+    <string name="appearance_app_icon_wisteria">Wisteria Dusk</string>
+    <string name="appearance_app_icon_porcelain">Cobalt Porcelain</string>
+    <string name="appearance_app_icon_paper">Ink &amp; Paper</string>
+    <string name="appearance_app_icon_botanical">Botanical Tea</string>
     <string name="appearance_seed_color_custom">Custom color</string>
     <string name="appearance_seed_color_system_dynamic">System dynamic color</string>
     <string name="appearance_seed_color_dialog_title">Custom theme color</string>

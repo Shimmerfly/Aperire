@@ -30,6 +30,7 @@ import com.dollchestra.aperire.domain.stats.StatsDistributionDimension
 import com.dollchestra.aperire.domain.stats.StatsPeriod
 import com.dollchestra.aperire.domain.stats.StatsRankDimension
 import com.dollchestra.aperire.domain.reader.BookCssStyleFilter
+import com.dollchestra.aperire.domain.system.AppIcon
 import com.dollchestra.aperire.domain.system.AppLanguage
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
 import com.dollchestra.aperire.domain.system.ContrastLevelPreference
@@ -46,6 +47,20 @@ val AppLanguage.labelRes: Int
         AppLanguage.SimplifiedChinese -> R.string.appearance_language_zh_hans
         AppLanguage.TraditionalChinese -> R.string.appearance_language_zh_hant
         AppLanguage.Japanese -> R.string.appearance_language_ja
+    }
+
+@get:StringRes
+val AppIcon.labelRes: Int
+    get() = when (this) {
+        AppIcon.Light -> R.string.appearance_app_icon_light
+        AppIcon.Dark -> R.string.appearance_app_icon_dark
+        AppIcon.Christmas -> R.string.appearance_app_icon_christmas
+        AppIcon.Monet -> R.string.appearance_app_icon_monet
+        AppIcon.Sepia -> R.string.appearance_app_icon_sepia
+        AppIcon.Wisteria -> R.string.appearance_app_icon_wisteria
+        AppIcon.Porcelain -> R.string.appearance_app_icon_porcelain
+        AppIcon.Paper -> R.string.appearance_app_icon_paper
+        AppIcon.Botanical -> R.string.appearance_app_icon_botanical
     }
 
 @get:StringRes
