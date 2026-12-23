@@ -37,6 +37,7 @@ import com.dollchestra.aperire.data.storage.filterScannedFiles
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFileNotFoundException
 import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.BookStorageException
 import com.dollchestra.aperire.domain.book.Chapter
@@ -2388,16 +2389,97 @@ class BookLibraryService(
     }
 
     /**
-     * 档案元数据优先合并：已有非空字段绝不被重新解析的源文件覆盖，仅补全空缺项。
+     * 从本地源文件重新提取原始书目元数据并清除用户编辑态标记（不修改正文/章节/阅读进度/封面）。
      */
-    private fun BookEntity.mergeParsedMetadataArchiveFirst(parsed: ParsedBook): BookEntity = copy(
-        title = title.ifBlank { parsed.title },
-        author = author?.takeIf(String::isNotBlank) ?: parsed.author,
-        description = description?.takeIf(String::isNotBlank) ?: parsed.description,
-        series = series?.takeIf(String::isNotBlank) ?: parsed.series,
-        seriesPosition = seriesPosition ?: parsed.seriesPosition,
-        metadataJson = metadata().mergeWith(parsed.toMetadataPayload(), preferOther = false).encodeOrNull(),
-    )
+    suspend fun restoreOriginalBookMetadata(bookId: Long): Result<Book> = withContext(Dispatchers.IO) {
+        bookLockFor(bookId).withLock {
+            runCatching {
+                val row = bookDao.getBookById(bookId)
+                    ?: throw BookFileNotFoundException("book:$bookId")
+                val source = row.source
+                val localFileUri = source?.localFileUri?.takeIf(String::isNotBlank)
+                    ?: throw BookFileNotFoundException("book:$bookId")
+                val format = source.format.orEmpty().lowercase()
+                val fallbackTitle = BookFormat.stripBookExtension(source.originalFileName)
+                    .ifBlank { row.book.title }
+                val existingMeta = row.book.metadata()
+                val now = System.currentTimeMillis()
+
+                val restoredEntity = if (BookFormat.isArchiveFormat(format)) {
+                    BookArchiveOpener.open(context, localFileUri, format).use { archive ->
+                        val parsed = when (archive) {
+                            is EpubArchive -> EpubParser.parseEpub(archive, fallbackTitle)
+                            is MobiArchive -> MobiParser.parseMobi(archive, fallbackTitle, format)
+                            is Fb2Archive -> Fb2Parser.parse(archive, fallbackTitle)
+                            else -> error("Unsupported archive format for metadata restore: $format")
+                        }
+                        val restoredMeta = parsed.toMetadataPayload().copy(
+                            pageProgressionDirection = parsed.pageProgressionDirection ?: existingMeta.pageProgressionDirection,
+                            primaryWritingMode = parsed.primaryWritingMode ?: existingMeta.primaryWritingMode,
+                            editedFields = null,
+                        )
+                        row.book.copy(
+                            title = parsed.title.ifBlank { fallbackTitle },
+                            author = parsed.author,
+                            description = parsed.description,
+                            series = parsed.series,
+                            seriesPosition = parsed.seriesPosition,
+                            metadataJson = restoredMeta.encodeOrNull(),
+                            metadataUpdatedAt = now,
+                        )
+                    }
+                } else {
+                    val preservedLayoutMeta = BookMetadataPayload(
+                        pageProgressionDirection = existingMeta.pageProgressionDirection,
+                        primaryWritingMode = existingMeta.primaryWritingMode,
+                    )
+                    row.book.copy(
+                        title = fallbackTitle,
+                        author = null,
+                        description = null,
+                        series = null,
+                        seriesPosition = null,
+                        metadataJson = preservedLayoutMeta.encodeOrNull(),
+                        metadataUpdatedAt = now,
+                    )
+                }
+
+                val manifest = db.withTransaction {
+                    bookDao.updateBook(restoredEntity)
+                    bookDao.getManifest(bookId)
+                }
+                val domain = restoredEntity.toDomain(source = source, manifest = manifest)
+                bookRepository.cache.putBook(domain, includesManifest = manifest != null)
+                domain
+            }
+        }
+    }
+
+    /**
+     * 档案元数据优先合并：用户显式编辑/清空过的字段绝不被覆写，其余已有非空字段保持优先、仅补全空缺项。
+     */
+    private fun BookEntity.mergeParsedMetadataArchiveFirst(parsed: ParsedBook): BookEntity {
+        val currentMeta = metadata()
+        val edited = currentMeta.editedFields.orEmpty()
+        fun keepOrFill(field: BookMetadataField, currentVal: String?, parsedVal: String?): String? {
+            if (field.storageKey in edited) return currentVal?.takeIf(String::isNotBlank)
+            return currentVal?.takeIf(String::isNotBlank) ?: parsedVal
+        }
+        val nextSeries = keepOrFill(BookMetadataField.Series, series, parsed.series)
+        val nextSeriesPos = when {
+            nextSeries.isNullOrBlank() -> null
+            BookMetadataField.SeriesPosition.storageKey in edited -> seriesPosition
+            else -> seriesPosition ?: parsed.seriesPosition
+        }
+        return copy(
+            title = if (BookMetadataField.Title.storageKey in edited) title.ifBlank { parsed.title } else title.ifBlank { parsed.title },
+            author = keepOrFill(BookMetadataField.Author, author, parsed.author),
+            description = keepOrFill(BookMetadataField.Description, description, parsed.description),
+            series = nextSeries,
+            seriesPosition = nextSeriesPos,
+            metadataJson = currentMeta.mergeWith(parsed.toMetadataPayload(), preferOther = false).encodeOrNull(),
+        )
+    }
 
     private fun ParsedBook.toMetadataPayload(): BookMetadataPayload = BookMetadataPayload(
         originalTitle = originalTitle,

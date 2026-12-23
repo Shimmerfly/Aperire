@@ -1,0 +1,110 @@
+package com.dollchestra.aperire.domain.book
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BookMetadataEditTest {
+
+    @Test
+    fun sanitize_normalizesCreatorsSubjectsIsbnLanguageAndSeries() {
+        val raw = BookMetadataDraft(
+            title = "  ソードアート・オンライン  ",
+            author = "Tolkien, J. R. R. / 川原礫 / 川原礫",
+            series = "   ",
+            seriesPosition = 3f,
+            subjects = "轻小说，科幻、 轻小说 ; 冒险",
+            isbn = "ISBN: 978-4-04-867760-8",
+            language = "zh_cn",
+        )
+        val sanitized = BookMetadataSanitizer.sanitize(raw)
+
+        assertEquals("ソードアート・オンライン", sanitized.title)
+        assertEquals("Tolkien, J. R. R. / 川原礫", sanitized.author)
+        assertNull(sanitized.series)
+        assertNull(sanitized.seriesPosition)
+        assertEquals("轻小说, 科幻, 冒险", sanitized.subjects)
+        assertEquals("978-4-04-867760-8", sanitized.isbn)
+        assertEquals("zh-CN", sanitized.language)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sanitize_rejectsBlankTitle() {
+        BookMetadataSanitizer.sanitize(BookMetadataDraft(title = "   "))
+    }
+
+    @Test
+    fun isValidIsbn_validatesIsbn10AndIsbn13() {
+        assertTrue(BookMetadataSanitizer.isValidIsbn("978-4-04-867760-8"))
+        assertTrue(BookMetadataSanitizer.isValidIsbn("0-306-40615-2"))
+        assertTrue(BookMetadataSanitizer.isValidIsbn("0-8044-2957-X"))
+        assertFalse(BookMetadataSanitizer.isValidIsbn("978-4-04-867760-9"))
+        assertFalse(BookMetadataSanitizer.isValidIsbn("12345"))
+    }
+
+    @Test
+    fun computeChangedFields_detectsEditsAndExplicitClears() {
+        val original = Book(
+            id = 1L,
+            title = "Old Title",
+            author = "Author A",
+            publisher = "Old Pub",
+            series = "Series X",
+            seriesPosition = 1f,
+        )
+        val draft = BookMetadataSanitizer.sanitize(
+            BookMetadataDraft.fromBook(original).copy(
+                title = "New Title",
+                publisher = null,
+                series = null,
+                seriesPosition = null,
+            )
+        )
+        val changed = BookMetadataSanitizer.computeChangedFields(original, draft)
+        assertEquals(
+            setOf(
+                BookMetadataField.Title,
+                BookMetadataField.Publisher,
+                BookMetadataField.Series,
+                BookMetadataField.SeriesPosition,
+            ),
+            changed,
+        )
+    }
+
+    @Test
+    fun metadataLookupDiff_selectsOnlyEmptyFieldsByDefaultAndAppliesSeriesBeforePosition() {
+        val current = BookMetadataDraft(
+            title = "刀剑神域 1",
+            author = "川原砾",
+        )
+        val candidate = RemoteMetadataCandidate(
+            id = "ndl_1",
+            source = MetadataSearchSource.Ndl,
+            displayTitle = "ソードアート・オンライン 1",
+            fields = mapOf(
+                BookMetadataField.Title to "ソードアート・オンライン 1",
+                BookMetadataField.Author to "川原礫",
+                BookMetadataField.Illustrator to "abec",
+                BookMetadataField.Series to "電撃文庫",
+                BookMetadataField.SeriesPosition to "1",
+                BookMetadataField.Publisher to "KADOKAWA",
+            ),
+        )
+        val diffs = MetadataLookupHelper.buildFieldDiffs(current, candidate)
+        val selectedByDefault = diffs.filter { it.isInitiallySelected }.map { it.field }.toSet()
+        assertFalse(BookMetadataField.Title in selectedByDefault)
+        assertFalse(BookMetadataField.Author in selectedByDefault)
+        assertTrue(BookMetadataField.Illustrator in selectedByDefault)
+        assertTrue(BookMetadataField.Series in selectedByDefault)
+        assertTrue(BookMetadataField.SeriesPosition in selectedByDefault)
+
+        val applied = MetadataLookupHelper.applySelectedFields(current, candidate, selectedByDefault)
+        assertEquals("刀剑神域 1", applied.title)
+        assertEquals("abec", applied.illustrator)
+        assertEquals("電撃文庫", applied.series)
+        assertEquals(1f, applied.seriesPosition)
+    }
+}

@@ -651,6 +651,7 @@ class SyncCoordinator(
             rights = rights,
             pageProgressionDirection = pageProgressionDirection,
             primaryWritingMode = primaryWritingMode,
+            editedMetadataFields = editedMetadataFields.takeIf { it.isNotEmpty() },
             coverHash = coverHash,
             coverUpdatedAt = coverUpdatedAt,
             metadataUpdatedAt = metadataUpdatedAt,

@@ -16,6 +16,7 @@ import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
 import com.dollchestra.aperire.data.extension.repo.ExtensionRepositoryManager
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.transfer.TransferManager
+import com.dollchestra.aperire.data.remote.BookMetadataSearchService
 import com.dollchestra.aperire.data.remote.CoverSearchService
 import com.dollchestra.aperire.data.repository.AnnotationRepository
 import com.dollchestra.aperire.data.repository.BookLibraryService
@@ -24,13 +25,19 @@ import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookExportOptions
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.BookMetadataDraft
+import com.dollchestra.aperire.domain.book.BookMetadataField
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverSearchSource
+import com.dollchestra.aperire.domain.book.MetadataSearchSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
+import com.dollchestra.aperire.domain.book.RemoteMetadataCandidate
 import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.domain.book.buildFullTocTree
 import com.dollchestra.aperire.domain.book.extractCloudDirectoryPath
@@ -167,6 +174,18 @@ data class BookExportSpec(
     val mimeType: String
 )
 
+internal enum class BookExportMode {
+    ExportToUri,
+    ShareFile,
+}
+
+data class MetadataLibrarySuggestions(
+    val authors: List<String> = emptyList(),
+    val series: List<String> = emptyList(),
+    val publishers: List<String> = emptyList(),
+    val subjects: List<String> = emptyList(),
+)
+
 data class BookDetailUiState(
     val loadState: BookDetailLoadState = BookDetailLoadState.Loading,
     val isDescriptionExpanded: Boolean = false,
@@ -234,6 +253,7 @@ class BookDetailViewModel(
     private val categoryRepository: CategoryRepository = AppDataRegistry.categoryRepository(application),
     private val bookshelfSettingsStore: BookshelfSettingsStore = AppDataRegistry.bookshelfSettingsStore(application),
     private val coverSearchService: CoverSearchService? = AppDataRegistry.coverSearchService(application),
+    private val metadataSearchService: BookMetadataSearchService? = AppDataRegistry.bookMetadataSearchService(application),
     private val transferManager: TransferManager = AppDataRegistry.transferManager(application),
     private val extensionDownloadExecutor: ExtensionDownloadExecutor = AppDataRegistry.extensionDownloadExecutor(application),
     private val extensionRepositoryManager: ExtensionRepositoryManager = AppDataRegistry.extensionRepositoryManager(application),
@@ -986,28 +1006,107 @@ class BookDetailViewModel(
         }
     }
 
-    fun resolveExportSpec(book: Book): BookExportSpec {
-        val effectiveFormat = if (!book.hasLocalSource && book.isOnlineStreamable) {
-            BookFormat.EPUB.extension
-        } else {
-            book.format
+    fun resolveExportSpec(
+        book: Book,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): BookExportSpec {
+        val isOnlineBook = !book.hasLocalSource && book.isOnlineStreamable
+        val isConvertingTxt = book.hasLocalSource &&
+            options.convertTxtToEpub &&
+            book.format.equals(BookFormat.TXT.extension, ignoreCase = true)
+        val effectiveFormat = when {
+            isOnlineBook || isConvertingTxt -> BookFormat.EPUB.extension
+            book.originalFileName.endsWith(".fb2.zip", ignoreCase = true) -> "fb2.zip"
+            else -> book.format
         }
+        val preferTitle = (options.injectMetadata || isOnlineBook || isConvertingTxt) &&
+            BookMetadataField.Title.storageKey in book.editedMetadataFields
+        val mimeFormat = if (effectiveFormat == "fb2.zip") BookFormat.FB2.extension else effectiveFormat
         return BookExportSpec(
             bookId = book.id,
             fileName = BookStorageHelper.resolveExportFileName(
                 title = book.title,
                 originalFileName = book.originalFileName,
-                format = effectiveFormat
+                format = effectiveFormat,
+                preferTitle = preferTitle,
             ),
-            mimeType = BookStorageHelper.resolveBookMimeType(effectiveFormat)
+            mimeType = BookStorageHelper.resolveBookMimeType(mimeFormat)
         )
     }
 
-    suspend fun exportBookToUri(bookId: Long, destinationUri: Uri): Result<Unit> =
-        bookRepository.exportBookToUri(bookId, destinationUri)
+    suspend fun exportBookToUri(
+        bookId: Long,
+        destinationUri: Uri,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): Result<Unit> = bookRepository.exportBookToUri(bookId, destinationUri, options)
 
-    suspend fun prepareShareBook(bookId: Long): Result<PreparedShareBook> =
-        bookRepository.prepareShareableBookFile(bookId)
+    suspend fun prepareShareBook(
+        bookId: Long,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): Result<PreparedShareBook> = bookRepository.prepareShareableBookFile(bookId, options)
+
+    suspend fun updateBookMetadata(draft: BookMetadataDraft): Result<Book> {
+        return bookRepository.updateBookMetadata(_activeBookId.value, draft)
+            .onSuccess(::applyUpdatedBookWithMetadata)
+    }
+
+    suspend fun restoreOriginalMetadata(): Result<Book> {
+        return bookLibraryService.restoreOriginalBookMetadata(_activeBookId.value)
+            .onSuccess(::applyUpdatedBookWithMetadata)
+    }
+
+    suspend fun searchRemoteMetadata(
+        query: String,
+        source: MetadataSearchSource,
+    ): Result<List<RemoteMetadataCandidate>> {
+        val service = metadataSearchService
+            ?: return Result.failure(IllegalStateException("Metadata search service unavailable"))
+        return service.search(query, source)
+    }
+
+    suspend fun enrichRemoteMetadataCandidate(
+        candidate: RemoteMetadataCandidate,
+    ): RemoteMetadataCandidate {
+        val service = metadataSearchService ?: return candidate
+        return service.enrichCandidate(candidate)
+    }
+
+    suspend fun applyCoverFromRemoteUrl(url: String, referer: String? = null): Result<Book> {
+        val service = coverSearchService
+            ?: return Result.failure(IllegalStateException("Cover search service unavailable"))
+        val bytes = service.fetchImageBytes(url, referer).getOrElse { return Result.failure(it) }
+        return applyCoverFromBytes(bytes)
+    }
+
+    fun buildLibraryMetadataSuggestions(): MetadataLibrarySuggestions {
+        val books = allBooks.value
+        val authors = LinkedHashMap<String, Int>()
+        val series = LinkedHashMap<String, Int>()
+        val publishers = LinkedHashMap<String, Int>()
+        val subjects = LinkedHashMap<String, Int>()
+        for (item in books) {
+            BookMetadataSanitizer.splitCreators(item.author).forEach { name ->
+                authors[name] = (authors[name] ?: 0) + 1
+            }
+            item.series?.trim()?.takeIf { it.isNotEmpty() }?.let { s ->
+                series[s] = (series[s] ?: 0) + 1
+            }
+            item.publisher?.trim()?.takeIf { it.isNotEmpty() }?.let { pub ->
+                publishers[pub] = (publishers[pub] ?: 0) + 1
+            }
+            BookMetadataSanitizer.splitSubjects(item.subjects).forEach { tag ->
+                subjects[tag] = (subjects[tag] ?: 0) + 1
+            }
+        }
+        fun topKeys(counts: Map<String, Int>, limit: Int): List<String> =
+            counts.entries.sortedByDescending { it.value }.take(limit).map { it.key }
+        return MetadataLibrarySuggestions(
+            authors = topKeys(authors, 40),
+            series = topKeys(series, 40),
+            publishers = topKeys(publishers, 30),
+            subjects = topKeys(subjects, 40),
+        )
+    }
 
     fun purgeBook(onPurged: () -> Unit) {
         val targetId = _activeBookId.value
@@ -1085,6 +1184,18 @@ class BookDetailViewModel(
         if (currentReady.book.id != updatedBook.id) return
         _uiState.value = _uiState.value.copy(
             loadState = currentReady.copy(book = updatedBook)
+        )
+    }
+
+    private fun applyUpdatedBookWithMetadata(updatedBook: Book) {
+        val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return
+        if (currentReady.book.id != updatedBook.id) return
+        _uiState.value = _uiState.value.copy(
+            loadState = currentReady.copy(
+                book = updatedBook,
+                metadataItems = buildMetadataItems(updatedBook),
+                fileItems = buildFileItems(updatedBook, currentReady.chapters),
+            )
         )
     }
 

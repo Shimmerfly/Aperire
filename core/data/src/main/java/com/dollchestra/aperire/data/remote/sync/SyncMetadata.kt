@@ -112,6 +112,7 @@ data class SnapshotBookRecord(
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null,
+    val editedMetadataFields: Set<String>? = null,
     val coverHash: String? = null,
     val coverUpdatedAt: Long = 0L,
     val metadataUpdatedAt: Long = 0L,

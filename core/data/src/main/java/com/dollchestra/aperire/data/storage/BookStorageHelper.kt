@@ -482,10 +482,15 @@ object BookStorageHelper {
     fun resolveExportFileName(
         title: String,
         originalFileName: String,
-        format: String
+        format: String,
+        preferTitle: Boolean = false,
     ): String {
         val normalizedExt = format.trim().lowercase().trimStart('.')
-        val rawCandidate = originalFileName.trim().ifEmpty { title.trim() }.ifEmpty { "book" }
+        val rawCandidate = if (preferTitle) {
+            title.trim().ifEmpty { originalFileName.trim() }
+        } else {
+            originalFileName.trim().ifEmpty { title.trim() }
+        }.ifEmpty { "book" }
         val sanitized = rawCandidate
             .replace(ILLEGAL_FILE_NAME_CHARS, "_")
             .trim()

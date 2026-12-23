@@ -252,6 +252,7 @@ data class Book(
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null,
+    val editedMetadataFields: Set<String> = emptySet(),
     val metadataUpdatedAt: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val lastReadAt: Long = 0L,
@@ -284,6 +285,9 @@ data class Book(
 
     val canExportEpub: Boolean
         get() = hasLocalSource || isOnlineStreamable
+
+    val isMetadataUserEdited: Boolean
+        get() = editedMetadataFields.isNotEmpty()
 
     fun parseOnlineExtensionKey(): Pair<String, String>? {
         if (!isOnlineStreamable) return null

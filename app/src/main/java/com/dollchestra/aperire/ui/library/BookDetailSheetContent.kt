@@ -170,6 +170,7 @@ internal fun BookDetailSheet(
     bottomPadding: Dp,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    onOpenMetadataEditor: (() -> Unit)? = null,
     onRequestAttachLocalSource: (() -> Unit)? = null,
     onOpenDiscoverWorkDetail: ((extensionId: String, workId: String, title: String) -> Unit)? = null,
     onCheckRemoteUpdates: (() -> Unit)? = null,
@@ -639,10 +640,30 @@ internal fun BookDetailSheet(
 
                     if (hasMetadataSection) {
                         item(key = "section_header_metadata") {
-                            SectionHeader(
-                                title = stringResource(R.string.book_detail_section_metadata),
-                                modifier = Modifier.padding(horizontal = horizontalPadding)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = horizontalPadding)
+                            ) {
+                                SectionHeader(
+                                    title = stringResource(R.string.book_detail_section_metadata),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (onOpenMetadataEditor != null) {
+                                    IconButton(
+                                        onClick = onOpenMetadataEditor,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AperireIcons.Edit,
+                                            contentDescription = stringResource(R.string.book_detail_edit_metadata),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         item(key = "metadata_group") {

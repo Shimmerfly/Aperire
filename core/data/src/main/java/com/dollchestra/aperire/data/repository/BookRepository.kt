@@ -3,6 +3,7 @@ package com.dollchestra.aperire.data.repository
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.SystemClock
@@ -15,6 +16,7 @@ import com.dollchestra.aperire.data.db.BookDao
 import com.dollchestra.aperire.data.db.BookEntity
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
 import com.dollchestra.aperire.data.db.BookManifestEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookTombstoneEntity
 import com.dollchestra.aperire.data.db.BookWithSource
@@ -28,19 +30,26 @@ import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.BookSession
 import com.dollchestra.aperire.data.parser.BookSessionPool
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
+import com.dollchestra.aperire.data.parser.TxtToEpubExporter
 import com.dollchestra.aperire.data.parser.epub.EpubArchive
+import com.dollchestra.aperire.data.parser.epub.EpubMetadataInjector
 import com.dollchestra.aperire.data.parser.epub.EpubParser
 import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
+import com.dollchestra.aperire.data.parser.fb2.Fb2MetadataInjector
 import com.dollchestra.aperire.data.parser.fb2.Fb2Parser
 import com.dollchestra.aperire.data.parser.mobi.MobiArchive
 import com.dollchestra.aperire.data.parser.mobi.MobiParser
 import com.dollchestra.aperire.data.parser.TxtParser
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookExportOptions
 import com.dollchestra.aperire.domain.book.BookFileNotFoundException
 import com.dollchestra.aperire.domain.book.BookFingerprint
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.BookMetadataDraft
+import com.dollchestra.aperire.domain.book.BookMetadataField
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.BookTombstone
 import com.dollchestra.aperire.domain.book.Chapter
@@ -735,11 +744,87 @@ class BookRepository internal constructor(
         }
     }
 
-    suspend fun exportBookToUri(bookId: Long, destinationUri: Uri): Result<Unit> = withContext(ioDispatcher) {
+    /**
+     * 更新用户编辑的书目元数据：规范化字段、累积 `editedFields` 防重解析/云同步复活，并刷新内存热缓存。
+     */
+    suspend fun updateBookMetadata(
+        bookId: Long,
+        draft: BookMetadataDraft
+    ): Result<Book> = withContext(ioDispatcher) {
+        runCatching {
+            val sanitized = BookMetadataSanitizer.sanitize(draft)
+            val now = clock()
+            val updatedDomain = db.withTransaction {
+                val row = bookDao.getBookById(bookId)
+                    ?: throw BookFileNotFoundException("book:$bookId")
+                val manifest = bookDao.getManifest(bookId)
+                val existingDomain = row.toDomain(manifest)
+                val changedFields = BookMetadataSanitizer.computeChangedFields(existingDomain, sanitized)
+                if (changedFields.isEmpty()) {
+                    return@withTransaction existingDomain
+                }
+                val existingMeta = row.book.metadata()
+                val nextEditedFields = (existingMeta.editedFields.orEmpty() + changedFields.map { it.storageKey })
+                val nextMeta = BookMetadataPayload(
+                    originalTitle = sanitized.originalTitle,
+                    titleSort = sanitized.titleSort,
+                    authorSort = sanitized.authorSort,
+                    subtitle = sanitized.subtitle,
+                    illustrator = sanitized.illustrator,
+                    translator = sanitized.translator,
+                    publisher = sanitized.publisher,
+                    publishDate = sanitized.publishDate,
+                    extent = sanitized.extent,
+                    publicationType = sanitized.publicationType,
+                    sourceUrl = sanitized.sourceUrl,
+                    isbn = sanitized.isbn,
+                    language = sanitized.language,
+                    subjects = sanitized.subjects,
+                    rights = sanitized.rights,
+                    pageProgressionDirection = existingMeta.pageProgressionDirection,
+                    primaryWritingMode = existingMeta.primaryWritingMode,
+                    editedFields = nextEditedFields,
+                )
+                val updatedEntity = row.book.copy(
+                    title = sanitized.title,
+                    author = sanitized.author,
+                    description = sanitized.description,
+                    series = sanitized.series,
+                    seriesPosition = sanitized.seriesPosition,
+                    metadataJson = nextMeta.encodeOrNull(),
+                    metadataUpdatedAt = now,
+                )
+                bookDao.updateBook(updatedEntity)
+                updatedEntity.toDomain(source = row.source, manifest = manifest)
+            }
+            cache.putBook(
+                updatedDomain,
+                includesManifest = updatedDomain.tocJson != null || !updatedDomain.hasLocalSource
+            )
+            updatedDomain
+        }
+    }
+
+    suspend fun exportBookToUri(
+        bookId: Long,
+        destinationUri: Uri,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): Result<Unit> = withContext(ioDispatcher) {
         runCatching {
             val book = getBook(bookId) ?: throw BookFileNotFoundException("book:$bookId")
             when {
-                book.hasLocalSource -> BookStorageHelper.exportBookToUri(context, book.fileUri, destinationUri)
+                book.hasLocalSource -> {
+                    val repackaged = buildRepackagedStagingIfNeeded(book, options)
+                    if (repackaged != null) {
+                        try {
+                            BookStorageHelper.exportBookToUri(context, repackaged.absolutePath, destinationUri)
+                        } finally {
+                            repackaged.delete()
+                        }
+                    } else {
+                        BookStorageHelper.exportBookToUri(context, book.fileUri, destinationUri)
+                    }
+                }
                 book.isOnlineStreamable -> AppDataRegistry.extensionDownloadExecutor(context)
                     .exportBookAsEpub(bookId, destinationUri)
                 else -> throw BookFileNotFoundException(book.fileUri.ifBlank { "book:$bookId" })
@@ -747,18 +832,36 @@ class BookRepository internal constructor(
         }
     }
 
-    suspend fun prepareShareableBookFile(bookId: Long): Result<PreparedShareBook> = withContext(ioDispatcher) {
+    suspend fun prepareShareableBookFile(
+        bookId: Long,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): Result<PreparedShareBook> = withContext(ioDispatcher) {
         runCatching {
             val book = getBook(bookId) ?: throw BookFileNotFoundException("book:$bookId")
             when {
                 book.hasLocalSource -> {
+                    val isConvertingTxt = options.convertTxtToEpub &&
+                        book.format.equals(BookFormat.TXT.extension, ignoreCase = true)
+                    val effectiveFormat = if (isConvertingTxt) BookFormat.EPUB.extension else book.format
+                    val preferTitle = (options.injectMetadata || isConvertingTxt) &&
+                        BookMetadataField.Title.storageKey in book.editedMetadataFields
                     val fileName = BookStorageHelper.resolveExportFileName(
                         title = book.title,
                         originalFileName = book.originalFileName,
-                        format = book.format
+                        format = effectiveFormat,
+                        preferTitle = preferTitle,
                     )
-                    val mimeType = BookStorageHelper.resolveBookMimeType(book.format)
-                    val stagedFile = BookStorageHelper.stageShareableBookFile(context, book.fileUri, fileName)
+                    val mimeType = BookStorageHelper.resolveBookMimeType(effectiveFormat)
+                    val repackaged = buildRepackagedStagingIfNeeded(book, options)
+                    val stagedFile = if (repackaged != null) {
+                        try {
+                            BookStorageHelper.stageShareableBookFile(context, repackaged.absolutePath, fileName)
+                        } finally {
+                            repackaged.delete()
+                        }
+                    } else {
+                        BookStorageHelper.stageShareableBookFile(context, book.fileUri, fileName)
+                    }
                     PreparedShareBook(
                         file = stagedFile,
                         fileName = fileName,
@@ -769,6 +872,138 @@ class BookRepository internal constructor(
                     .prepareShareableOnlineEpub(bookId)
                 else -> throw BookFileNotFoundException(book.fileUri.ifBlank { "book:$bookId" })
             }
+        }
+    }
+
+    private suspend fun buildRepackagedStagingIfNeeded(
+        book: Book,
+        options: BookExportOptions,
+    ): File? {
+        if (!options.requiresRepackage) return null
+        val format = book.format.trim().lowercase()
+        return when {
+            format == BookFormat.EPUB.extension -> buildInjectedEpubStaging(book, options)
+            format == BookFormat.FB2.extension && options.injectMetadata -> buildInjectedFb2Staging(book)
+            format == BookFormat.TXT.extension && options.convertTxtToEpub -> buildTxtToEpubStaging(book, options)
+            else -> null
+        }
+    }
+
+    private suspend fun buildInjectedEpubStaging(
+        book: Book,
+        options: BookExportOptions,
+    ): File? {
+        val dirtyFields = if (options.injectMetadata) {
+            val edited = book.editedMetadataFields.mapNotNull(BookMetadataField::fromStorageKey).toSet()
+            edited.ifEmpty { BookMetadataField.entries.toSet() }
+        } else {
+            emptySet()
+        }
+        val coverJpegBytes = if (options.injectCover) encodeCurrentCoverAsJpeg(book.id) else null
+        if (dirtyFields.isEmpty() && coverJpegBytes == null) return null
+
+        val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
+        val outputFile = File(stagingDir, "injected_${book.id}_${System.currentTimeMillis()}.epub")
+        return withLocalSourceFile(stagingDir, book, "epub") { sourceFile ->
+            var succeeded = false
+            try {
+                EpubMetadataInjector.injectToFile(
+                    sourceEpubFile = sourceFile,
+                    outputFile = outputFile,
+                    book = book,
+                    dirtyFields = dirtyFields,
+                    coverJpegBytes = coverJpegBytes,
+                )
+                succeeded = true
+                outputFile
+            } finally {
+                if (!succeeded) outputFile.delete()
+            }
+        }
+    }
+
+    private suspend fun buildInjectedFb2Staging(book: Book): File {
+        val dirtyFields = book.editedMetadataFields
+            .mapNotNull(BookMetadataField::fromStorageKey)
+            .toSet()
+            .ifEmpty { BookMetadataField.entries.toSet() }
+        val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
+        val ext = if (book.originalFileName.endsWith(".fb2.zip", ignoreCase = true)) "fb2.zip" else "fb2"
+        val outputFile = File(stagingDir, "injected_${book.id}_${System.currentTimeMillis()}.$ext")
+        return withLocalSourceFile(stagingDir, book, ext) { sourceFile ->
+            var succeeded = false
+            try {
+                Fb2MetadataInjector.injectToFile(
+                    sourceFile = sourceFile,
+                    outputFile = outputFile,
+                    book = book,
+                    dirtyFields = dirtyFields,
+                )
+                succeeded = true
+                outputFile
+            } finally {
+                if (!succeeded) outputFile.delete()
+            }
+        }
+    }
+
+    private suspend fun buildTxtToEpubStaging(
+        book: Book,
+        options: BookExportOptions,
+    ): File {
+        val chapters = getChapters(book.id)
+        val coverJpegBytes = if (options.injectCover) encodeCurrentCoverAsJpeg(book.id) else null
+        val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
+        val outputFile = File(stagingDir, "txt2epub_${book.id}_${System.currentTimeMillis()}.epub")
+        return withLocalSourceFile(stagingDir, book, "txt") { sourceFile ->
+            var succeeded = false
+            try {
+                TxtToEpubExporter.exportToEpub(
+                    sourceTxtFile = sourceFile,
+                    outputFile = outputFile,
+                    book = book,
+                    chapters = chapters,
+                    coverJpegBytes = coverJpegBytes,
+                )
+                succeeded = true
+                outputFile
+            } finally {
+                if (!succeeded) outputFile.delete()
+            }
+        }
+    }
+
+    private inline fun <T> withLocalSourceFile(
+        stagingDir: File,
+        book: Book,
+        ext: String,
+        block: (File) -> T,
+    ): T {
+        val sandboxFile = BookStorageHelper.getSandboxFileOrNull(context, book.fileUri)
+        if (sandboxFile != null && sandboxFile.isFile) {
+            return block(sandboxFile)
+        }
+        val tempSourceCopy = File(stagingDir, "src_${book.id}_${System.currentTimeMillis()}.$ext")
+        return try {
+            BookStorageHelper.openInputStream(context, book.fileUri).use { input ->
+                tempSourceCopy.outputStream().use { out -> input.copyTo(out) }
+            }
+            block(tempSourceCopy)
+        } finally {
+            tempSourceCopy.delete()
+        }
+    }
+
+    private suspend fun encodeCurrentCoverAsJpeg(bookId: Long): ByteArray? {
+        val rawCoverBytes = readCoverBytes(bookId) ?: return null
+        val bitmap = BitmapFactory.decodeByteArray(rawCoverBytes, 0, rawCoverBytes.size) ?: return null
+        return try {
+            java.io.ByteArrayOutputStream().use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)) return null
+                out.toByteArray().takeIf { it.isNotEmpty() }
+            }
+        } finally {
+            bitmap.recycle()
         }
     }
 

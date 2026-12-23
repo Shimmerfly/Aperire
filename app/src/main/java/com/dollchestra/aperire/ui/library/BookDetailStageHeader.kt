@@ -1193,6 +1193,7 @@ internal fun BookDetailTopActionBar(
     onCopyRemotePath: (String) -> Unit,
     onOpenTransfers: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditMetadata: (() -> Unit)? = null,
     onMarkComplete: (() -> Unit)? = null,
     onResetProgress: (() -> Unit)? = null,
     onReparseBook: (() -> Unit)? = null,
@@ -1345,6 +1346,7 @@ internal fun BookDetailTopActionBar(
                 isFinished = isFinished,
                 isReparsing = isReparsing,
                 onCopyTitle = onCopyTitle,
+                onEditMetadata = onEditMetadata,
                 onMarkComplete = onMarkComplete,
                 onResetProgress = onResetProgress,
                 onReparseBook = onReparseBook,
@@ -1888,6 +1890,7 @@ private fun BookDetailMoreDropdownMenu(
     isFinished: Boolean,
     isReparsing: Boolean,
     onCopyTitle: () -> Unit,
+    onEditMetadata: (() -> Unit)? = null,
     onMarkComplete: (() -> Unit)? = null,
     onResetProgress: (() -> Unit)? = null,
     onReparseBook: (() -> Unit)? = null,
@@ -1961,6 +1964,21 @@ private fun BookDetailMoreDropdownMenu(
             null
         }
     ) {
+        if (onEditMetadata != null) {
+            AperireMenuItem(
+                text = stringResource(R.string.book_detail_edit_metadata),
+                leadingIcon = {
+                    Icon(
+                        imageVector = AperireIcons.Edit,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    onDismissRequest()
+                    onEditMetadata()
+                }
+            )
+        }
         if (onUploadToCloud != null) {
             AperireMenuItem(
                 text = stringResource(R.string.book_detail_upload_to_cloud),

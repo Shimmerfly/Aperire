@@ -10,6 +10,7 @@ import com.dollchestra.aperire.data.db.BookTombstoneEntity
 import com.dollchestra.aperire.data.db.BookWithSource
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ShelfState
 import java.io.File
@@ -427,26 +428,39 @@ internal class SnapshotMergeEngine(
 
     private fun mergeBookMetadata(local: BookEntity, remote: SnapshotBookRecord): BookEntity {
         val preferRemote = remote.metadataUpdatedAt > local.metadataUpdatedAt
-        fun pickText(localVal: String?, remoteVal: String?): String? {
+        val localMeta = local.metadata()
+        val remoteMeta = remote.toMetadataPayload()
+        val winnerEdited = if (preferRemote) {
+            remoteMeta.editedFields.orEmpty()
+        } else {
+            localMeta.editedFields.orEmpty()
+        }
+        fun pickText(field: BookMetadataField, localVal: String?, remoteVal: String?): String? {
             val l = localVal?.takeIf(String::isNotBlank)
             val r = remoteVal?.takeIf(String::isNotBlank)
+            if (field.storageKey in winnerEdited) {
+                return if (preferRemote) r else l
+            }
             return if (preferRemote) r ?: l else l ?: r
         }
 
         val nextTitle = if (preferRemote) remote.title.ifBlank { local.title } else local.title.ifBlank { remote.title }
-        val nextSeriesPos = if (preferRemote) {
-            remote.seriesPosition ?: local.seriesPosition
-        } else {
-            local.seriesPosition ?: remote.seriesPosition
+        val nextSeries = pickText(BookMetadataField.Series, local.series, remote.series)
+        val nextSeriesPos = when {
+            nextSeries.isNullOrBlank() -> null
+            BookMetadataField.SeriesPosition.storageKey in winnerEdited ->
+                if (preferRemote) remote.seriesPosition else local.seriesPosition
+            preferRemote -> remote.seriesPosition ?: local.seriesPosition
+            else -> local.seriesPosition ?: remote.seriesPosition
         }
-        val mergedMetadataJson = local.metadata()
-            .mergeWith(remote.toMetadataPayload(), preferOther = preferRemote)
+        val mergedMetadataJson = localMeta
+            .mergeWith(remoteMeta, preferOther = preferRemote)
             .encodeOrNull()
         return local.copy(
             title = nextTitle,
-            author = pickText(local.author, remote.author),
-            description = pickText(local.description, remote.description),
-            series = pickText(local.series, remote.series),
+            author = pickText(BookMetadataField.Author, local.author, remote.author),
+            description = pickText(BookMetadataField.Description, local.description, remote.description),
+            series = nextSeries,
             seriesPosition = nextSeriesPos,
             wordCount = maxOf(local.wordCount, remote.wordCount),
             totalChapters = maxOf(local.totalChapters, remote.totalChapters),
@@ -473,5 +487,6 @@ internal class SnapshotMergeEngine(
         rights = rights,
         pageProgressionDirection = pageProgressionDirection,
         primaryWritingMode = primaryWritingMode,
+        editedFields = editedMetadataFields?.takeIf { it.isNotEmpty() },
     )
 }

@@ -1,5 +1,8 @@
 package com.dollchestra.aperire.data.extension.builder
 
+import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookMetadataDraft
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.extension.RemoteWorkDetail
 import com.dollchestra.aperire.domain.extension.WritingModeHint
 import java.io.File
@@ -33,6 +36,7 @@ data class Epub3BuildSpec(
     val detail: RemoteWorkDetail,
     val chapters: List<Epub3ChapterInput>,
     val assets: List<Epub3Asset> = emptyList(),
+    val bookMetadata: Book? = null,
 )
 
 /**
@@ -155,7 +159,6 @@ object Epub3Builder {
         isVertical: Boolean,
         modified: String,
     ): String = buildString {
-        val detail = spec.detail
         val ppd = if (isVertical) "rtl" else "ltr"
         appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
         appendLine(
@@ -163,27 +166,9 @@ object Epub3Builder {
                 """unique-identifier="bookid" xml:lang="${xmlEscape(lang)}">"""
         )
         appendLine("""  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">""")
-        appendLine("""    <dc:identifier id="bookid">urn:uuid:${xmlEscape(spec.bookUuid)}</dc:identifier>""")
-        appendLine("""    <dc:title>${xmlEscape(detail.title)}</dc:title>""")
-        if (detail.authorName.isNotBlank()) {
-            appendLine("""    <dc:creator>${xmlEscape(detail.authorName)}</dc:creator>""")
-        }
-        appendLine("""    <dc:language>${xmlEscape(lang)}</dc:language>""")
-        if (detail.description.isNotBlank()) {
-            appendLine("""    <dc:description>${xmlEscape(detail.description)}</dc:description>""")
-        }
-        if (detail.webUrl.isNotBlank()) {
-            appendLine("""    <dc:source>${xmlEscape(detail.webUrl)}</dc:source>""")
-        }
-        detail.genre?.takeIf { it.isNotBlank() }?.let { genre ->
-            appendLine("""    <dc:subject>${xmlEscape(genre)}</dc:subject>""")
-        }
-        for (tag in detail.tags) {
-            if (tag.label.isNotBlank()) {
-                appendLine("""    <dc:subject>${xmlEscape(tag.label)}</dc:subject>""")
-            }
-        }
-        appendLine("""    <meta property="dcterms:modified">${xmlEscape(modified)}</meta>""")
+        appendOpfIdentifiersAndTitles(spec)
+        appendOpfCreators(spec)
+        appendOpfSeriesAndPublication(spec, lang, modified)
         appendLine("""  </metadata>""")
 
         appendLine("""  <manifest>""")
@@ -207,6 +192,102 @@ object Epub3Builder {
         }
         appendLine("""  </spine>""")
         appendLine("""</package>""")
+    }
+
+    private fun StringBuilder.appendOpfIdentifiersAndTitles(spec: Epub3BuildSpec) {
+        val detail = spec.detail
+        val meta = spec.bookMetadata
+        val mainTitle = meta?.title?.takeIf { it.isNotBlank() } ?: detail.title
+        val subtitle = meta?.subtitle?.takeIf { it.isNotBlank() } ?: detail.subtitle?.takeIf { it.isNotBlank() }
+        val originalTitle = meta?.originalTitle?.takeIf { it.isNotBlank() }
+        val titleSort = meta?.titleSort?.takeIf { it.isNotBlank() }
+        val isbn = meta?.isbn?.let(BookMetadataSanitizer::normalizeIsbn)
+
+        appendLine("""    <dc:identifier id="bookid">urn:uuid:${xmlEscape(spec.bookUuid)}</dc:identifier>""")
+        if (isbn != null) {
+            appendLine("""    <dc:identifier id="isbn">urn:isbn:${xmlEscape(isbn)}</dc:identifier>""")
+            appendLine("""    <meta refines="#isbn" property="identifier-type" scheme="onix:codelist5">15</meta>""")
+        }
+        appendLine("""    <dc:title id="title-main">${xmlEscape(mainTitle)}</dc:title>""")
+        appendLine("""    <meta refines="#title-main" property="title-type">main</meta>""")
+        if (titleSort != null) {
+            appendLine("""    <meta refines="#title-main" property="file-as">${xmlEscape(titleSort)}</meta>""")
+            appendLine("""    <meta name="calibre:title_sort" content="${xmlEscape(titleSort)}"/>""")
+        }
+        if (subtitle != null) {
+            appendLine("""    <dc:title id="title-sub">${xmlEscape(subtitle)}</dc:title>""")
+            appendLine("""    <meta refines="#title-sub" property="title-type">subtitle</meta>""")
+        }
+        if (originalTitle != null) {
+            appendLine("""    <dc:title id="title-alt">${xmlEscape(originalTitle)}</dc:title>""")
+            appendLine("""    <meta refines="#title-alt" property="title-type">alternative</meta>""")
+        }
+    }
+
+    private fun StringBuilder.appendOpfCreators(spec: Epub3BuildSpec) {
+        val meta = spec.bookMetadata
+        val authors = BookMetadataSanitizer.splitCreators(meta?.author ?: spec.detail.authorName)
+        val authorSort = meta?.authorSort?.takeIf { it.isNotBlank() }
+        val illustrators = BookMetadataSanitizer.splitCreators(meta?.illustrator)
+        val translators = BookMetadataSanitizer.splitCreators(meta?.translator)
+        var seq = 1
+        fun emitRole(names: List<String>, role: String, fileAs: String?) {
+            names.forEachIndexed { idx, name ->
+                val id = "${role}_${idx + 1}"
+                appendLine("""    <dc:creator id="$id">${xmlEscape(name)}</dc:creator>""")
+                appendLine("""    <meta refines="#$id" property="role" scheme="marc:relators">$role</meta>""")
+                appendLine("""    <meta refines="#$id" property="display-seq">${seq++}</meta>""")
+                if (idx == 0 && fileAs != null) {
+                    appendLine("""    <meta refines="#$id" property="file-as">${xmlEscape(fileAs)}</meta>""")
+                }
+            }
+        }
+        emitRole(authors, "aut", authorSort)
+        if (authorSort != null) {
+            appendLine("""    <meta name="calibre:author_sort" content="${xmlEscape(authorSort)}"/>""")
+        }
+        emitRole(illustrators, "ill", null)
+        emitRole(translators, "trl", null)
+    }
+
+    private fun StringBuilder.appendOpfSeriesAndPublication(
+        spec: Epub3BuildSpec,
+        lang: String,
+        modified: String,
+    ) {
+        val detail = spec.detail
+        val meta = spec.bookMetadata
+        val series = meta?.series?.takeIf { it.isNotBlank() }
+        val seriesPosition = meta?.seriesPosition?.let(BookMetadataDraft::formatSeriesPosition)
+        if (series != null) {
+            appendLine("""    <meta property="belongs-to-collection" id="series-main">${xmlEscape(series)}</meta>""")
+            appendLine("""    <meta refines="#series-main" property="collection-type">series</meta>""")
+            if (seriesPosition != null) {
+                appendLine("""    <meta refines="#series-main" property="group-position">${xmlEscape(seriesPosition)}</meta>""")
+            }
+            appendLine("""    <meta name="calibre:series" content="${xmlEscape(series)}"/>""")
+            if (seriesPosition != null) {
+                appendLine("""    <meta name="calibre:series_index" content="${xmlEscape(seriesPosition)}"/>""")
+            }
+        }
+        appendLine("""    <dc:language>${xmlEscape(lang)}</dc:language>""")
+        val description = meta?.description?.takeIf { it.isNotBlank() } ?: detail.description.takeIf { it.isNotBlank() }
+        description?.let { appendLine("""    <dc:description>${xmlEscape(it)}</dc:description>""") }
+        meta?.publisher?.takeIf { it.isNotBlank() }?.let { appendLine("""    <dc:publisher>${xmlEscape(it)}</dc:publisher>""") }
+        meta?.publishDate?.takeIf { it.isNotBlank() }?.let { appendLine("""    <dc:date>${xmlEscape(it)}</dc:date>""") }
+        meta?.publicationType?.takeIf { it.isNotBlank() }?.let { appendLine("""    <dc:type>${xmlEscape(it)}</dc:type>""") }
+        meta?.extent?.takeIf { it.isNotBlank() }?.let { appendLine("""    <dc:extent>${xmlEscape(it)}</dc:extent>""") }
+        meta?.rights?.takeIf { it.isNotBlank() }?.let { appendLine("""    <dc:rights>${xmlEscape(it)}</dc:rights>""") }
+        val sourceUrl = meta?.sourceUrl?.takeIf { it.isNotBlank() } ?: detail.webUrl.takeIf { it.isNotBlank() }
+        sourceUrl?.let { appendLine("""    <link rel="related" href="${xmlEscape(it)}"/>""") }
+        val subjects = meta?.subjects?.let(BookMetadataSanitizer::splitSubjects)
+            ?.takeIf { it.isNotEmpty() }
+            ?: buildList {
+                detail.genre?.takeIf { it.isNotBlank() }?.let(::add)
+                detail.tags.mapNotNull { it.label.takeIf(String::isNotBlank) }.forEach(::add)
+            }.distinct()
+        subjects.forEach { tag -> appendLine("""    <dc:subject>${xmlEscape(tag)}</dc:subject>""") }
+        appendLine("""    <meta property="dcterms:modified">${xmlEscape(modified)}</meta>""")
     }
 
     private fun navXhtml(spec: Epub3BuildSpec, lang: String): String = buildString {

@@ -94,6 +94,7 @@ data class BookEntity(
             rights = meta.rights,
             pageProgressionDirection = meta.pageProgressionDirection,
             primaryWritingMode = meta.primaryWritingMode,
+            editedMetadataFields = meta.editedFields.orEmpty(),
             metadataUpdatedAt = metadataUpdatedAt,
             createdAt = createdAt,
             lastReadAt = lastReadAt,

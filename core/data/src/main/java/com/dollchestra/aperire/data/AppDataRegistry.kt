@@ -22,6 +22,7 @@ import com.dollchestra.aperire.data.preferences.WebDavConfigStore
 import com.dollchestra.aperire.data.remote.transfer.CloudDirectoryScanner
 import com.dollchestra.aperire.data.remote.transfer.CloudScanCacheStore
 import com.dollchestra.aperire.data.transfer.TransferManager
+import com.dollchestra.aperire.data.remote.BookMetadataSearchService
 import com.dollchestra.aperire.data.remote.CoverSearchService
 import com.dollchestra.aperire.data.remote.google.GoogleAuthManager
 import com.dollchestra.aperire.data.remote.google.GoogleDriveClient
@@ -229,6 +230,9 @@ object AppDataRegistry {
         val coverSearchService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             CoverSearchService(sharedOkHttpClient)
         }
+        val bookMetadataSearchService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            BookMetadataSearchService(sharedOkHttpClient)
+        }
         val ttsBackendRegistry by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             TtsBackendRegistry(context).also { config.onTtsBackendRegistryCreated(context, it) }
         }
@@ -386,6 +390,9 @@ object AppDataRegistry {
     fun appUpdateManager(context: Context): AppUpdateManager = holder(context).appUpdateManager
 
     fun coverSearchService(context: Context): CoverSearchService = holder(context).coverSearchService
+
+    fun bookMetadataSearchService(context: Context): BookMetadataSearchService =
+        holder(context).bookMetadataSearchService
 
     fun ttsBackendRegistry(context: Context): TtsBackendRegistry = holder(context).ttsBackendRegistry
 

@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.db
 
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -30,6 +31,7 @@ data class BookMetadataPayload(
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null,
+    val editedFields: Set<String>? = null,
 ) {
     val isEmpty: Boolean
         get() = originalTitle == null &&
@@ -48,7 +50,11 @@ data class BookMetadataPayload(
             subjects == null &&
             rights == null &&
             pageProgressionDirection == null &&
-            primaryWritingMode == null
+            primaryWritingMode == null &&
+            editedFields.isNullOrEmpty()
+
+    fun isFieldEdited(field: BookMetadataField): Boolean =
+        editedFields?.contains(field.storageKey) == true
 
     fun normalizedOrNull(): BookMetadataPayload? {
         val cleaned = BookMetadataPayload(
@@ -69,34 +75,45 @@ data class BookMetadataPayload(
             rights = rights.nonBlankOrNull(),
             pageProgressionDirection = pageProgressionDirection.nonBlankOrNull(),
             primaryWritingMode = primaryWritingMode.nonBlankOrNull(),
+            editedFields = editedFields?.filter { it.isNotBlank() }?.toSet()?.takeIf { it.isNotEmpty() },
         )
         return cleaned.takeUnless { it.isEmpty }
     }
 
     fun mergeWith(other: BookMetadataPayload, preferOther: Boolean): BookMetadataPayload {
-        fun pick(primary: String?, fallback: String?): String? {
+        val winner = if (preferOther) other else this
+        val winnerEdited = winner.editedFields.orEmpty()
+        fun pick(field: BookMetadataField?, primary: String?, fallback: String?): String? {
             val a = primary.nonBlankOrNull()
             val b = fallback.nonBlankOrNull()
+            if (field != null && field.storageKey in winnerEdited) {
+                return if (preferOther) b else a
+            }
             return if (preferOther) b ?: a else a ?: b
         }
+        val mergedEditedFields = when {
+            winnerEdited.isNotEmpty() -> winnerEdited
+            else -> (editedFields.orEmpty() + other.editedFields.orEmpty()).takeIf { it.isNotEmpty() }
+        }
         return BookMetadataPayload(
-            originalTitle = pick(originalTitle, other.originalTitle),
-            titleSort = pick(titleSort, other.titleSort),
-            authorSort = pick(authorSort, other.authorSort),
-            subtitle = pick(subtitle, other.subtitle),
-            illustrator = pick(illustrator, other.illustrator),
-            translator = pick(translator, other.translator),
-            publisher = pick(publisher, other.publisher),
-            publishDate = pick(publishDate, other.publishDate),
-            extent = pick(extent, other.extent),
-            publicationType = pick(publicationType, other.publicationType),
-            sourceUrl = pick(sourceUrl, other.sourceUrl),
-            isbn = pick(isbn, other.isbn),
-            language = pick(language, other.language),
-            subjects = pick(subjects, other.subjects),
-            rights = pick(rights, other.rights),
-            pageProgressionDirection = pick(pageProgressionDirection, other.pageProgressionDirection),
-            primaryWritingMode = pick(primaryWritingMode, other.primaryWritingMode),
+            originalTitle = pick(BookMetadataField.OriginalTitle, originalTitle, other.originalTitle),
+            titleSort = pick(BookMetadataField.TitleSort, titleSort, other.titleSort),
+            authorSort = pick(BookMetadataField.AuthorSort, authorSort, other.authorSort),
+            subtitle = pick(BookMetadataField.Subtitle, subtitle, other.subtitle),
+            illustrator = pick(BookMetadataField.Illustrator, illustrator, other.illustrator),
+            translator = pick(BookMetadataField.Translator, translator, other.translator),
+            publisher = pick(BookMetadataField.Publisher, publisher, other.publisher),
+            publishDate = pick(BookMetadataField.PublishDate, publishDate, other.publishDate),
+            extent = pick(BookMetadataField.Extent, extent, other.extent),
+            publicationType = pick(BookMetadataField.PublicationType, publicationType, other.publicationType),
+            sourceUrl = pick(BookMetadataField.SourceUrl, sourceUrl, other.sourceUrl),
+            isbn = pick(BookMetadataField.Isbn, isbn, other.isbn),
+            language = pick(BookMetadataField.Language, language, other.language),
+            subjects = pick(BookMetadataField.Subjects, subjects, other.subjects),
+            rights = pick(BookMetadataField.Rights, rights, other.rights),
+            pageProgressionDirection = pick(null, pageProgressionDirection, other.pageProgressionDirection),
+            primaryWritingMode = pick(null, primaryWritingMode, other.primaryWritingMode),
+            editedFields = mergedEditedFields?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -140,6 +157,7 @@ data class BookMetadataPayload(
             rights = book.rights,
             pageProgressionDirection = book.pageProgressionDirection,
             primaryWritingMode = book.primaryWritingMode,
+            editedFields = book.editedMetadataFields.takeIf { it.isNotEmpty() },
         )
 
         private fun String?.nonBlankOrNull(): String? = this?.takeIf(String::isNotBlank)

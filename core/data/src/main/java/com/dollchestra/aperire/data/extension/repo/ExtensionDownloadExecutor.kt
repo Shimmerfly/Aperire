@@ -26,6 +26,7 @@ import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverProbeState
@@ -687,6 +688,7 @@ private class OnlineEpubExporter(
                 detail = detail,
                 chapters = chapterInputs,
                 assets = assets,
+                bookMetadata = target.book,
             ),
             outputFile = epubFile,
         )
@@ -849,21 +851,31 @@ private fun buildSyncedBookEntity(
     now: Long,
 ): BookEntity {
     val existingMeta = existing.metadata()
+    val edited = existingMeta.editedFields.orEmpty()
+    fun pickSynced(field: BookMetadataField, remoteVal: String?, localVal: String?): String? {
+        if (field.storageKey in edited) return localVal
+        return remoteVal?.takeIf { it.isNotBlank() } ?: localVal
+    }
     val (writingMode, pageProgression) = detail?.let {
         OnlineTocMapper.resolveWritingLayoutHints(it.writingMode)
     } ?: (existingMeta.primaryWritingMode to existingMeta.pageProgressionDirection)
     val nextMeta = existingMeta.copy(
-        subtitle = detail?.subtitle?.takeIf { it.isNotBlank() } ?: existingMeta.subtitle,
-        sourceUrl = detail?.webUrl?.takeIf { it.isNotBlank() } ?: existingMeta.sourceUrl,
-        language = detail?.language?.takeIf { it.isNotBlank() } ?: existingMeta.language,
-        subjects = detail?.let(::buildSubjectsString) ?: existingMeta.subjects,
+        subtitle = pickSynced(BookMetadataField.Subtitle, detail?.subtitle, existingMeta.subtitle),
+        sourceUrl = pickSynced(BookMetadataField.SourceUrl, detail?.webUrl, existingMeta.sourceUrl),
+        language = pickSynced(BookMetadataField.Language, detail?.language, existingMeta.language),
+        subjects = pickSynced(BookMetadataField.Subjects, detail?.let(::buildSubjectsString), existingMeta.subjects),
         primaryWritingMode = writingMode,
         pageProgressionDirection = pageProgression,
     )
+    val nextTitle = if (BookMetadataField.Title.storageKey in edited) {
+        existing.title
+    } else {
+        detail?.title?.takeIf { it.isNotBlank() } ?: existing.title
+    }
     return existing.copy(
-        title = detail?.title?.takeIf { it.isNotBlank() } ?: existing.title,
-        author = detail?.authorName?.takeIf { it.isNotBlank() } ?: existing.author,
-        description = detail?.description?.takeIf { it.isNotBlank() } ?: existing.description,
+        title = nextTitle,
+        author = pickSynced(BookMetadataField.Author, detail?.authorName, existing.author),
+        description = pickSynced(BookMetadataField.Description, detail?.description, existing.description),
         metadataJson = nextMeta.encodeOrNull(),
         totalChapters = built.chapters.size,
         wordCount = resolvedWordCount.coerceAtLeast(built.totalEstimatedChars),
@@ -871,7 +883,7 @@ private fun buildSyncedBookEntity(
         coverHash = committedCover?.first ?: existing.coverHash,
         coverUpdatedAt = if (committedCover != null) now else existing.coverUpdatedAt,
         coverProbeState = if (committedCover != null) CoverProbeState.READY else existing.coverProbeState,
-        metadataUpdatedAt = now,
+        metadataUpdatedAt = if (edited.isNotEmpty()) existing.metadataUpdatedAt else now,
     )
 }
 

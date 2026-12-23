@@ -82,6 +82,7 @@ internal object EpubMetadataParser {
         var typeEl: Element? = null
         var languageEl: Element? = null
         var rightsEl: Element? = null
+        var sourceEl: Element? = null
         var relatedLinkHref: String? = null
 
         fun addElement(el: Element) {
@@ -105,6 +106,7 @@ internal object EpubMetadataParser {
                 "type" -> if (typeEl == null) typeEl = el
                 "language" -> if (languageEl == null) languageEl = el
                 "rights" -> if (rightsEl == null) rightsEl = el
+                "source" -> if (sourceEl == null) sourceEl = el
                 "link" -> if (relatedLinkHref == null && el.attr("rel").equals("related", ignoreCase = true)) {
                     relatedLinkHref = el.attr("href").trim().ifEmpty { null }
                 }
@@ -154,6 +156,7 @@ internal object EpubMetadataParser {
         val publishDate = EpubPublicationExtractor.extractPublishDateFromList(buckets.dates, buckets.metas)
         val sourceUrl = buckets.relatedLinkHref
             ?: doc.selectFirst("*|link[rel=related][href]")?.attr("href")?.trim()?.ifEmpty { null }
+            ?: buckets.sourceEl?.text()?.let(EpubPublicationExtractor::cleanText)
 
         val manifest = EpubCoverSniffer.parseManifest(doc, opfDir)
         val spineEl = packageEl?.children()?.firstOrNull { it.localTagName().equals("spine", ignoreCase = true) }
