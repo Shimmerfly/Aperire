@@ -197,4 +197,4 @@ sequenceDiagram
    - 在 `MainActivity.onTrimMemory(level)` 中调用 `ReaderEngineWarmup.trimMemory(level)`，在系统内存紧张时按级别回收预热池中的空闲 WebView 实例。
 6. **全局交互开关与启动图标同步**:
    - 通过 `InteractionSettingsStore` 下发 `LocalHapticFeedbackEnabled` 与 `LocalPredictiveBackEnabled`，统一控制全局触感反馈与预测性返回手势。
-   - 启动与前台期间由 `AppIconManager.syncIfNeeded` 对齐桌面别名组件状态（先启用目标图标再关闭其余别名），依据 `AppIconSettingsStore` 中的基础图标与节日窗口策略（如圣诞窗口 `12-20 ~ 12-26`）自动应用当期节日图标。
+   - 启动与前台期间由 `AppIconManager.syncIfNeeded` 对齐桌面别名组件状态（先启用目标图标再关闭其余别名），依据 `AppIconSettingsStore` 中的基础图标与节日窗口策略（如圣诞窗口 `12-18 ~ 12-28`）自动应用当期节日图标。

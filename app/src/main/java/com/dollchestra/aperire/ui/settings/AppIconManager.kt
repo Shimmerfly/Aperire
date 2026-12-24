@@ -3,12 +3,32 @@ package com.dollchestra.aperire.ui.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.icu.util.Calendar
+import android.icu.util.ChineseCalendar
+import android.icu.util.TimeZone
 import androidx.annotation.DrawableRes
 import com.dollchestra.aperire.MainActivity
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.preferences.AppIconSettingsStore
 import com.dollchestra.aperire.domain.system.AppIcon
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+
+private val CHINESE_NEW_YEAR_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
+private val CHINESE_NEW_YEAR_TZ: TimeZone = TimeZone.getTimeZone("Asia/Shanghai")
+
+/** 农历正月初一在东八区对应的公历日期，按当年 6 月 1 日锁定农历年（不受闰月影响），由 ICU 实时推算。 */
+internal fun chineseNewYearDay(year: Int): LocalDate {
+    val calendar = ChineseCalendar(CHINESE_NEW_YEAR_TZ)
+    calendar.timeInMillis = LocalDate.of(year, 6, 1).atStartOfDay(CHINESE_NEW_YEAR_ZONE).toInstant().toEpochMilli()
+    val extendedYear = calendar.get(Calendar.EXTENDED_YEAR)
+    calendar.clear()
+    calendar.set(Calendar.EXTENDED_YEAR, extendedYear)
+    calendar.set(Calendar.MONTH, 0)
+    calendar.set(Calendar.DAY_OF_MONTH, 1)
+    return Instant.ofEpochMilli(calendar.timeInMillis).atZone(CHINESE_NEW_YEAR_ZONE).toLocalDate()
+}
 
 @get:DrawableRes
 internal val AppIcon.backgroundRes: Int
@@ -70,7 +90,7 @@ internal class AppIconManager(context: Context) {
     ): AppIcon = synchronized(applyLock) {
         val current = readCurrent()
         val preference = store.seedBaseIconIfUnset(current)
-        val target = preference.resolveEffectiveIcon(today)
+        val target = preference.resolveEffectiveIcon(today, ::chineseNewYearDay)
         if (current != target) {
             apply(target)
         }

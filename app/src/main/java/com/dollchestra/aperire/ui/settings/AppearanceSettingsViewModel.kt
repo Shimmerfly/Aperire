@@ -103,14 +103,14 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
 
     fun setAppIcon(icon: AppIcon) {
         val today = LocalDate.now()
-        val updated = appIconStore.update { it.onUserSelectIcon(icon, today) }
-        applyResolvedAppIcon(updated.resolveEffectiveIcon(today))
+        val updated = appIconStore.update { it.onUserSelectIcon(icon, today, ::chineseNewYearDay) }
+        applyResolvedAppIcon(updated.resolveEffectiveIcon(today, ::chineseNewYearDay))
     }
 
     fun setAutoHolidayIcon(enabled: Boolean) {
         val today = LocalDate.now()
         val updated = appIconStore.update { it.onAutoHolidayChanged(enabled) }
-        applyResolvedAppIcon(updated.resolveEffectiveIcon(today))
+        applyResolvedAppIcon(updated.resolveEffectiveIcon(today, ::chineseNewYearDay))
     }
 
     private fun applyResolvedAppIcon(target: AppIcon) {
