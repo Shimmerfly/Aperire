@@ -280,7 +280,7 @@ private fun patchScalarFields(
     if (BookMetadataField.Language in dirtyFields) {
         book.language?.trim()?.takeIf { it.isNotEmpty() }?.let { patchLanguage(helper, it) }
     }
-    if (BookMetadataField.Subjects in dirtyFields) patchSubjects(helper, book.subjects)
+    if (BookMetadataField.Subjects in dirtyFields) patchSubjects(helper, book.subjectList)
     if (BookMetadataField.Rights in dirtyFields) patchSingleDcText(helper, "rights", book.rights)
     if (BookMetadataField.PublicationType in dirtyFields) patchSingleDcText(helper, "type", book.publicationType)
     if (BookMetadataField.Extent in dirtyFields) patchSingleDcText(helper, "extent", book.extent)
@@ -376,9 +376,9 @@ private fun patchCreatorGroup(helper: OpfDomHelper, book: Book) {
         }
     }
 
-    emitCreators(BookMetadataSanitizer.splitCreators(book.author), "aut", authorSort)
-    emitCreators(BookMetadataSanitizer.splitCreators(book.illustrator), "ill", null)
-    emitCreators(BookMetadataSanitizer.splitCreators(book.translator), "trl", null)
+    emitCreators(book.authors, "aut", authorSort)
+    emitCreators(book.illustrators, "ill", null)
+    emitCreators(book.translators, "trl", null)
     BookMetadataSanitizer.normalizeExtraCreators(book.extraCreators).forEachIndexed { idx, extra ->
         val el = helper.appendDcElement("contributor", extra.name)
         val marcRole = extra.role.marcRelator
@@ -513,12 +513,12 @@ private fun patchLanguage(helper: OpfDomHelper, language: String) {
     }
 }
 
-private fun patchSubjects(helper: OpfDomHelper, subjects: String?) {
+private fun patchSubjects(helper: OpfDomHelper, subjects: List<String>) {
     val existing = helper.childrenByLocalName("subject")
     val removedIds = existing.mapNotNull { it.getAttribute("id").trim().ifEmpty { null } }.toSet()
     existing.forEach(helper::removeNode)
     helper.removeRefiningMetas(removedIds)
-    BookMetadataSanitizer.splitSubjects(subjects).forEach { tag ->
+    BookMetadataSanitizer.normalizeNameList(subjects).forEach { tag ->
         helper.appendDcElement("subject", tag)
     }
 }

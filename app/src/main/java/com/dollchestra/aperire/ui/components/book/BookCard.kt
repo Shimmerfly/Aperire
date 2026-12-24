@@ -95,6 +95,7 @@ import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.selectableCardGesture
@@ -571,7 +572,7 @@ private fun GridBookCard(
             null
         },
         subtitleContent = {
-            val authorText = book.author?.takeIf { it.isNotBlank() } ?: book.format.uppercase()
+            val authorText = rememberFormattedCreatorList(book.authors) ?: book.format.uppercase()
             Text(
                 text = authorText,
                 style = MaterialTheme.typography.labelSmall,
@@ -683,7 +684,7 @@ private fun ListBookCard(
                         preserveVolumeSuffix = true,
                     )
 
-                    val author = book.author
+                    val author = rememberFormattedCreatorList(book.authors)
                     if (!author.isNullOrBlank()) {
                         Text(
                             text = author,
@@ -1022,13 +1023,14 @@ private fun ListBookGroupHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            val authorText = remember(group.type, group.books) {
+            val groupAuthors = remember(group.type, group.books) {
                 if (group.type == BookshelfGroupBy.Series) {
-                    group.books.firstOrNull { !it.author.isNullOrBlank() }?.author?.trim()
+                    group.books.firstOrNull { it.authors.isNotEmpty() }?.authors.orEmpty()
                 } else {
-                    null
+                    emptyList()
                 }
             }
+            val authorText = rememberFormattedCreatorList(groupAuthors)
 
             if (!authorText.isNullOrBlank()) {
                 Text(
@@ -1425,9 +1427,10 @@ private fun GalleryBookItem(
                 showScrim = true,
             )
     ) {
+        val formattedAuthor = rememberFormattedCreatorList(book.authors)
         BookCoverArtwork(
             title = book.title,
-            author = book.author,
+            author = formattedAuthor,
             bookId = book.id,
             coverPath = book.coverPath,
             shape = coverShape,

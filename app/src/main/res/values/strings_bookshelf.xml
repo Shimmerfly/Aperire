@@ -2,6 +2,7 @@
     <!-- Bookshelf Home -->
     <string name="bookshelf_title">Bookshelf</string>
     <string name="bookshelf_unknown_book">Unknown book</string>
+    <string name="creator_list_separator">"; "</string>
     <plurals name="book_total_chapters">
         <item quantity="one">%1$d chapter</item>
         <item quantity="other">%1$d chapters</item>

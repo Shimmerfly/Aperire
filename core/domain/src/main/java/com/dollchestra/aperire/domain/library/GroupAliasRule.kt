@@ -77,19 +77,25 @@ data class GroupAliasRule(
     }
 
     fun matchesBook(book: Book, mergeCjkVariants: Boolean = true): Boolean {
-        val raw = when (scope) {
-            GroupAliasScope.Author -> book.author
-            GroupAliasScope.Series -> book.series
-        }?.trim().orEmpty()
-        if (raw.isEmpty()) return false
-
-        val bookKey = normalizeBookshelfGroupKey(
-            raw = raw,
-            mergeCjkVariants = mergeCjkVariants,
-            stripCreatorRoles = scope.stripCreatorRoles
-        )
-        if (bookKey.isEmpty()) return false
-        return bookKey in normalizedKeys(mergeCjkVariants)
+        val targetKeys = normalizedKeys(mergeCjkVariants)
+        if (targetKeys.isEmpty()) return false
+        return when (scope) {
+            GroupAliasScope.Author -> {
+                book.authors.any { name ->
+                    val key = normalizeBookshelfGroupKey(name, mergeCjkVariants, stripCreatorRoles = true)
+                    key.isNotEmpty() && key in targetKeys
+                } || book.author?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    val key = normalizeBookshelfGroupKey(raw, mergeCjkVariants, stripCreatorRoles = true)
+                    key.isNotEmpty() && key in targetKeys
+                } == true
+            }
+            GroupAliasScope.Series -> {
+                val raw = book.series?.trim().orEmpty()
+                if (raw.isEmpty()) return false
+                val key = normalizeBookshelfGroupKey(raw, mergeCjkVariants, stripCreatorRoles = false)
+                key.isNotEmpty() && key in targetKeys
+            }
+        }
     }
 
     fun normalizedKeys(mergeCjkVariants: Boolean = true): Set<String> {
@@ -407,19 +413,7 @@ fun countBooksMatchingAliasRule(
     if (books.isEmpty()) return 0
     val keys = rule.normalizedKeys(mergeCjkVariants)
     if (keys.isEmpty()) return 0
-    return books.count { book ->
-        val raw = when (rule.scope) {
-            GroupAliasScope.Author -> book.author
-            GroupAliasScope.Series -> book.series
-        }?.trim().orEmpty()
-        if (raw.isEmpty()) return@count false
-        val bookKey = normalizeBookshelfGroupKey(
-            raw = raw,
-            mergeCjkVariants = mergeCjkVariants,
-            stripCreatorRoles = rule.scope.stripCreatorRoles
-        )
-        bookKey in keys
-    }
+    return books.count { book -> rule.matchesBook(book, mergeCjkVariants) }
 }
 
 /**
@@ -444,18 +438,21 @@ fun extractGroupAliasSuggestions(
 
     val buckets = LinkedHashMap<String, MutableList<String>>()
     for (book in books) {
-        val raw = when (scope) {
-            GroupAliasScope.Author -> book.author
-            GroupAliasScope.Series -> book.series
-        }?.trim().orEmpty()
-        if (raw.isEmpty()) continue
-        val key = normalizeBookshelfGroupKey(
-            raw = raw,
-            mergeCjkVariants = mergeCjkVariants,
-            stripCreatorRoles = scope.stripCreatorRoles
-        )
-        if (key.isEmpty() || key in occupiedKeys) continue
-        buckets.getOrPut(key) { mutableListOf() }.add(raw)
+        val rawValues = when (scope) {
+            GroupAliasScope.Author -> book.authors
+            GroupAliasScope.Series -> listOfNotNull(book.series?.trim()?.takeIf { it.isNotEmpty() })
+        }
+        if (rawValues.isEmpty()) continue
+        val seenInBook = HashSet<String>(rawValues.size)
+        for (raw in rawValues) {
+            val key = normalizeBookshelfGroupKey(
+                raw = raw,
+                mergeCjkVariants = mergeCjkVariants,
+                stripCreatorRoles = scope.stripCreatorRoles
+            )
+            if (key.isEmpty() || key in occupiedKeys || !seenInBook.add(key)) continue
+            buckets.getOrPut(key) { mutableListOf() }.add(raw)
+        }
     }
 
     return buckets.entries

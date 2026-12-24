@@ -36,6 +36,7 @@ internal data class EpubManifestItem(
 internal data class EpubPackageInfo(
     val title: String,
     val author: String?,
+    val authors: List<String> = emptyList(),
     val description: String?,
     val series: String?,
     val seriesPosition: Float?,
@@ -47,7 +48,9 @@ internal data class EpubPackageInfo(
     val originalTitle: String? = null,
     val subtitle: String? = null,
     val illustrator: String? = null,
+    val illustrators: List<String> = emptyList(),
     val translator: String? = null,
+    val translators: List<String> = emptyList(),
     val publisher: String? = null,
     val publishDate: String? = null,
     val extent: String? = null,
@@ -56,6 +59,7 @@ internal data class EpubPackageInfo(
     val isbn: String? = null,
     val language: String? = null,
     val subjects: String? = null,
+    val subjectList: List<String> = emptyList(),
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null,
@@ -163,9 +167,11 @@ internal object EpubMetadataParser {
             ?: doc.selectFirst("*|spine")
         val spineResult = extractSpine(spineEl, manifest)
 
+        val subjectList = EpubPublicationExtractor.extractSubjectList(buckets.subjects)
         return EpubPackageInfo(
             title = titlesResult.mainTitle,
             author = creatorsResult.author,
+            authors = creatorsResult.authors,
             description = description,
             series = seriesResult.name,
             seriesPosition = seriesResult.position,
@@ -177,7 +183,9 @@ internal object EpubMetadataParser {
             originalTitle = titlesResult.originalTitle,
             subtitle = titlesResult.subtitle,
             illustrator = creatorsResult.illustrator,
+            illustrators = creatorsResult.illustrators,
             translator = creatorsResult.translator,
+            translators = creatorsResult.translators,
             publisher = publisher,
             publishDate = publishDate,
             extent = buckets.extentEl?.text()?.let(EpubPublicationExtractor::cleanText),
@@ -185,7 +193,8 @@ internal object EpubMetadataParser {
             sourceUrl = sourceUrl,
             isbn = EpubPublicationExtractor.extractIsbn(buckets.identifiers, buckets.metas),
             language = EpubPublicationExtractor.extractLanguage(buckets.languageEl?.text()),
-            subjects = EpubPublicationExtractor.extractSubjects(buckets.subjects),
+            subjects = subjectList.joinToString(", ").ifEmpty { null },
+            subjectList = subjectList,
             rights = buckets.rightsEl?.text()?.let(EpubPublicationExtractor::cleanText),
             pageProgressionDirection = spineResult.pageProgressionDirection
                 ?: EpubPublicationExtractor.extractPageProgressionDirection(buckets.metas, spineEl),

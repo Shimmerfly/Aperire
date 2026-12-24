@@ -1,13 +1,16 @@
 package com.dollchestra.aperire.ui.components
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.domain.book.BookImportOrigin
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.library.BookGroup
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
 import com.dollchestra.aperire.domain.library.BookshelfGridProgressStyle
@@ -297,7 +300,24 @@ val BookImportOrigin.searchFilterLabelRes: Int
     }
 
 @Composable
+fun rememberFormattedCreatorList(names: List<String>): String? {
+    val separator = stringResource(R.string.creator_list_separator)
+    return remember(names, separator) {
+        BookMetadataSanitizer.formatCreatorNames(names, separator)
+    }
+}
+
+fun formatCreatorListForContext(context: Context, names: List<String>): String? {
+    if (names.isEmpty()) return null
+    val separator = context.getString(R.string.creator_list_separator)
+    return BookMetadataSanitizer.formatCreatorNames(names, separator)
+}
+
+@Composable
 fun BookGroup.resolveDisplayName(): String {
+    if (type == BookshelfGroupBy.Author && displayAuthors.size >= 2) {
+        return rememberFormattedCreatorList(displayAuthors) ?: name
+    }
     if (type != BookshelfGroupBy.Origin) return name
     val origin = BookImportOrigin.fromRuleValue(key) ?: return name
     return stringResource(origin.labelRes)
@@ -305,9 +325,15 @@ fun BookGroup.resolveDisplayName(): String {
 
 @Composable
 fun BookshelfDisplayItem.SectionHeader.resolveDisplayTitle(): String {
+    val currentGroup = group
+    if (subGroupType == BookshelfGroupBy.Author && currentGroup != null && currentGroup.displayAuthors.size >= 2) {
+        return rememberFormattedCreatorList(currentGroup.displayAuthors)
+            ?: title
+            ?: stringResource(subGroupType.ungroupedSectionLabelRes)
+    }
     val rawTitle = title ?: return stringResource(subGroupType.ungroupedSectionLabelRes)
     if (subGroupType != BookshelfGroupBy.Origin) return rawTitle
-    val origin = BookImportOrigin.fromRuleValue(group?.key ?: rawTitle) ?: return rawTitle
+    val origin = BookImportOrigin.fromRuleValue(currentGroup?.key ?: rawTitle) ?: return rawTitle
     return stringResource(origin.labelRes)
 }
 

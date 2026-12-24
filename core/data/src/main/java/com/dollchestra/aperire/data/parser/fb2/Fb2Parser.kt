@@ -17,6 +17,7 @@ object Fb2Parser {
             format = BookFormat.FB2.extension,
             charset = archive.charset.name(),
             author = converted.author,
+            authors = converted.authors,
             description = converted.description,
             series = converted.series,
             seriesPosition = converted.seriesPosition,
@@ -30,6 +31,7 @@ object Fb2Parser {
             isbn = converted.isbn,
             language = converted.language,
             subjects = converted.subjects,
+            subjectList = converted.subjectList,
             rights = converted.rights
         )
     }

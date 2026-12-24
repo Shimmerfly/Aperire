@@ -137,14 +137,14 @@ object Fb2MetadataInjector {
     ) {
         if (BookMetadataField.Subjects in dirtyFields) {
             replaceAllChildren(titleInfoEl, "genre")
-            for (genre in BookMetadataSanitizer.splitSubjects(book.subjects)) {
+            for (genre in book.subjectList) {
                 val el = createElement(doc, fb2Ns, "genre").apply { textContent = genre }
                 insertInOrder(titleInfoEl, el, "genre", TITLE_INFO_ORDER)
             }
         }
         if (BookMetadataField.Author in dirtyFields) {
             replaceAllChildren(titleInfoEl, "author")
-            for (authorName in BookMetadataSanitizer.splitCreators(book.author)) {
+            for (authorName in book.authors) {
                 insertInOrder(titleInfoEl, buildAuthorElement(doc, fb2Ns, authorName), "author", TITLE_INFO_ORDER)
             }
         }

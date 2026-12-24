@@ -2,6 +2,7 @@
     <!-- 本棚ホームと表示 (Bookshelf Home) -->
     <string name="bookshelf_title">本棚</string>
     <string name="bookshelf_unknown_book">不明な本</string>
+    <string name="creator_list_separator">、</string>
     <plurals name="book_total_chapters">
         <item quantity="other">全 %1$d 章</item>
     </plurals>

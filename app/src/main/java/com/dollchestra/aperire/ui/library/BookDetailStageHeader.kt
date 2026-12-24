@@ -98,9 +98,9 @@ import com.dollchestra.aperire.domain.book.BookImportOrigin
 import com.dollchestra.aperire.domain.book.extractCloudDirectoryPath
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
 import com.dollchestra.aperire.ui.components.labelRes
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchSuggestionKind
-import com.dollchestra.aperire.domain.library.parseBookSubjects
 import com.dollchestra.aperire.ui.components.book.BookCardDefaults
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookImportOriginStatusGlyph
@@ -1500,12 +1500,15 @@ private fun HeaderFloatingIconButton(
 private fun rememberPinnedCreatorText(book: Book): String? {
     val illLabel = stringResource(R.string.book_detail_illustrator)
     val trlLabel = stringResource(R.string.book_detail_translator)
+    val authorsText = rememberFormattedCreatorList(book.authors)
+    val illustratorsText = rememberFormattedCreatorList(book.illustrators)
+    val translatorsText = rememberFormattedCreatorList(book.translators)
 
-    return remember(book.author, book.illustrator, book.translator, illLabel, trlLabel) {
-        book.author?.takeIf { it.isNotBlank() }
+    return remember(authorsText, illustratorsText, translatorsText, illLabel, trlLabel) {
+        authorsText
             ?: buildList {
-                book.illustrator?.takeIf { it.isNotBlank() }?.let { add("$illLabel $it") }
-                book.translator?.takeIf { it.isNotBlank() }?.let { add("$trlLabel $it") }
+                illustratorsText?.let { add("$illLabel $it") }
+                translatorsText?.let { add("$trlLabel $it") }
             }.takeIf { it.isNotEmpty() }?.joinToString("  ")
     }
 }
@@ -1707,75 +1710,66 @@ private fun BookDetailHeroMetaContent(
             )
         }
 
-        val author = targetBook.author?.trim()?.takeIf { it.isNotEmpty() }
-        val illustrator = targetBook.illustrator?.trim()?.takeIf { it.isNotEmpty() }
-        val illustratorNames = remember(illustrator) { parseBookSubjects(illustrator) }
-        val translator = targetBook.translator?.trim()?.takeIf { it.isNotEmpty() }
+        val authors = targetBook.authors
+        val illustratorNames = targetBook.illustrators
+        val translatorText = rememberFormattedCreatorList(targetBook.translators)
 
-        if (author != null) {
+        if (authors.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = author,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(PillShape)
-                    .clickable(onClickLabel = searchByEntityLabel) {
-                        onSearchByEntity(
-                            BookshelfSearchEntityFilter(
-                                kind = BookshelfSearchSuggestionKind.Author,
-                                value = author
-                            )
-                        )
-                    }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxWidth(0.92f)
+            ) {
+                authors.forEach { authorName ->
+                    Text(
+                        text = authorName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(PillShape)
+                            .clickable(onClickLabel = searchByEntityLabel) {
+                                onSearchByEntity(
+                                    BookshelfSearchEntityFilter(
+                                        kind = BookshelfSearchSuggestionKind.Author,
+                                        value = authorName
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
 
-        if (illustrator != null || translator != null) {
-            Spacer(modifier = Modifier.height(if (author != null) 2.dp else 6.dp))
+        if (illustratorNames.isNotEmpty() || translatorText != null) {
+            Spacer(modifier = Modifier.height(if (authors.isNotEmpty()) 2.dp else 6.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(0.92f)
             ) {
-                if (illustratorNames.size > 1) {
-                    illustratorNames.forEach { artist ->
-                        HeroSecondaryCredit(
-                            roleLabel = stringResource(R.string.book_detail_illustrator),
-                            names = artist,
-                            onClickLabel = searchByEntityLabel,
-                            onClick = {
-                                onSearchByEntity(
-                                    BookshelfSearchEntityFilter(
-                                        kind = BookshelfSearchSuggestionKind.Illustrator,
-                                        value = artist
-                                    )
-                                )
-                            }
-                        )
-                    }
-                } else if (illustrator != null) {
+                illustratorNames.forEach { artist ->
                     HeroSecondaryCredit(
                         roleLabel = stringResource(R.string.book_detail_illustrator),
-                        names = illustrator,
+                        names = artist,
                         onClickLabel = searchByEntityLabel,
                         onClick = {
                             onSearchByEntity(
                                 BookshelfSearchEntityFilter(
                                     kind = BookshelfSearchSuggestionKind.Illustrator,
-                                    value = illustrator
+                                    value = artist
                                 )
                             )
                         }
                     )
                 }
-                if (translator != null) {
+                if (translatorText != null) {
                     HeroSecondaryCredit(
                         roleLabel = stringResource(R.string.book_detail_translator),
-                        names = translator
+                        names = translatorText
                     )
                 }
             }

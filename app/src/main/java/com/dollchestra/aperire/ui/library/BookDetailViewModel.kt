@@ -95,6 +95,11 @@ sealed interface BookDetailMetadataItem {
         val isSecondary: Boolean = false
     ) : BookDetailMetadataItem
 
+    data class CreatorNames(
+        override val labelRes: Int,
+        val names: List<String>
+    ) : BookDetailMetadataItem
+
     data class Tags(
         override val labelRes: Int,
         val tags: List<String>
@@ -1203,9 +1208,9 @@ internal fun buildMetadataItems(book: Book): List<BookDetailMetadataItem> {
         book.extraCreators
             .groupBy { it.role }
             .forEach { (role, entries) ->
-                val joined = entries.map { it.name }.filter { it.isNotBlank() }.distinct().joinToString(" / ")
-                if (joined.isNotBlank()) {
-                    add(BookDetailMetadataItem.Text(role.labelRes(), joined))
+                val names = entries.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct()
+                if (names.isNotEmpty()) {
+                    add(BookDetailMetadataItem.CreatorNames(role.labelRes(), names))
                 }
             }
         book.publisher?.takeIf { it.isNotBlank() }?.let {
@@ -1230,11 +1235,8 @@ internal fun buildMetadataItems(book: Book): List<BookDetailMetadataItem> {
         if (urls.isNotEmpty()) {
             add(BookDetailMetadataItem.Links(R.string.book_detail_source_url, urls))
         }
-        book.subjects?.takeIf { it.isNotBlank() }?.let { subjects ->
-            val tags = subjects.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            if (tags.isNotEmpty()) {
-                add(BookDetailMetadataItem.Tags(R.string.book_detail_subjects, tags))
-            }
+        if (book.subjectList.isNotEmpty()) {
+            add(BookDetailMetadataItem.Tags(R.string.book_detail_subjects, book.subjectList))
         }
         book.rights?.takeIf { it.isNotBlank() }?.let {
             add(BookDetailMetadataItem.Text(R.string.book_detail_rights, it, isSecondary = true))

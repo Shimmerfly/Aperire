@@ -8,6 +8,7 @@ import java.util.Locale
 internal data class Fb2ConvertedBook(
     val title: String,
     val author: String?,
+    val authors: List<String> = emptyList(),
     val description: String?,
     val series: String?,
     val seriesPosition: Float?,
@@ -16,6 +17,7 @@ internal data class Fb2ConvertedBook(
     val isbn: String?,
     val language: String?,
     val subjects: String?,
+    val subjectList: List<String> = emptyList(),
     val rights: String?,
     val coverPath: String?,
     val chapters: List<Chapter>,
@@ -27,6 +29,7 @@ internal data class Fb2ConvertedBook(
 internal data class Fb2Metadata(
     val title: String,
     val author: String?,
+    val authors: List<String> = emptyList(),
     val description: String?,
     val series: String?,
     val seriesPosition: Float?,
@@ -35,5 +38,6 @@ internal data class Fb2Metadata(
     val isbn: String?,
     val language: String?,
     val subjects: String?,
+    val subjectList: List<String> = emptyList(),
     val rights: String?
 )

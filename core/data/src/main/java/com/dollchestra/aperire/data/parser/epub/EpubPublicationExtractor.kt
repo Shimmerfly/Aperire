@@ -221,8 +221,8 @@ internal object EpubPublicationExtractor {
     fun extractLanguage(raw: String?): String? =
         cleanText(raw)?.let(BookMetadataSanitizer::normalizeLanguageTag)
 
-    fun extractSubjects(subjectEls: List<Element>): String? {
-        if (subjectEls.isEmpty()) return null
+    fun extractSubjectList(subjectEls: List<Element>): List<String> {
+        if (subjectEls.isEmpty()) return emptyList()
         val tags = LinkedHashSet<String>()
         for (el in subjectEls) {
             val text = cleanText(el.text()) ?: continue
@@ -230,6 +230,11 @@ internal object EpubPublicationExtractor {
                 cleanText(part)?.let(tags::add)
             }
         }
+        return tags.toList()
+    }
+
+    fun extractSubjects(subjectEls: List<Element>): String? {
+        val tags = extractSubjectList(subjectEls)
         return tags.joinToString(SUBJECT_JOIN_SEPARATOR).ifEmpty { null }
     }
 

@@ -2,6 +2,7 @@
     <!-- 书架主页与视图 (Bookshelf Home) -->
     <string name="bookshelf_title">书架</string>
     <string name="bookshelf_unknown_book">未知书籍</string>
+    <string name="creator_list_separator">、</string>
     <plurals name="book_total_chapters">
         <item quantity="other">共 %1$d 章</item>
     </plurals>

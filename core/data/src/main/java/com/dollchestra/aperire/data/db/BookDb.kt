@@ -14,6 +14,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFingerprint
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.BookTombstone
@@ -61,13 +62,30 @@ data class BookEntity(
         manifest: BookManifestEntity? = null
     ): Book {
         val meta = metadata()
+        val resolvedAuthors = meta.authors
+            ?.let(BookMetadataSanitizer::normalizeNameList)
+            ?.takeIf { it.isNotEmpty() }
+            ?: BookMetadataSanitizer.splitCreators(author)
+        val resolvedIllustrators = meta.illustrators
+            ?.let(BookMetadataSanitizer::normalizeNameList)
+            ?.takeIf { it.isNotEmpty() }
+            ?: BookMetadataSanitizer.splitCreators(meta.illustrator)
+        val resolvedTranslators = meta.translators
+            ?.let(BookMetadataSanitizer::normalizeNameList)
+            ?.takeIf { it.isNotEmpty() }
+            ?: BookMetadataSanitizer.splitCreators(meta.translator)
+        val resolvedSubjects = meta.subjectList
+            ?.let(BookMetadataSanitizer::normalizeNameList)
+            ?.takeIf { it.isNotEmpty() }
+            ?: BookMetadataSanitizer.splitSubjects(meta.subjects)
         return Book(
             id = id,
             bookUuid = bookUuid,
             shelfState = shelfState,
             shelfStateUpdatedAt = shelfStateUpdatedAt,
             title = title,
-            author = author,
+            author = BookMetadataSanitizer.joinCreators(resolvedAuthors) ?: author,
+            authors = resolvedAuthors,
             description = description,
             series = series,
             seriesPosition = seriesPosition,
@@ -81,8 +99,10 @@ data class BookEntity(
             titleSort = meta.titleSort,
             authorSort = meta.authorSort,
             subtitle = meta.subtitle,
-            illustrator = meta.illustrator,
-            translator = meta.translator,
+            illustrator = BookMetadataSanitizer.joinCreators(resolvedIllustrators) ?: meta.illustrator,
+            illustrators = resolvedIllustrators,
+            translator = BookMetadataSanitizer.joinCreators(resolvedTranslators) ?: meta.translator,
+            translators = resolvedTranslators,
             extraCreators = meta.extraCreators.orEmpty(),
             publisher = meta.publisher,
             publishDate = meta.publishDate,
@@ -91,7 +111,8 @@ data class BookEntity(
             sourceUrl = meta.sourceUrl,
             isbn = meta.isbn,
             language = meta.language,
-            subjects = meta.subjects,
+            subjects = BookMetadataSanitizer.joinSubjects(resolvedSubjects) ?: meta.subjects,
+            subjectList = resolvedSubjects,
             rights = meta.rights,
             pageProgressionDirection = meta.pageProgressionDirection,
             primaryWritingMode = meta.primaryWritingMode,
@@ -112,7 +133,7 @@ data class BookEntity(
             shelfState = book.shelfState,
             shelfStateUpdatedAt = book.shelfStateUpdatedAt,
             title = book.title,
-            author = book.author,
+            author = BookMetadataSanitizer.joinCreators(book.authors) ?: book.author,
             description = book.description,
             series = book.series,
             seriesPosition = book.seriesPosition,

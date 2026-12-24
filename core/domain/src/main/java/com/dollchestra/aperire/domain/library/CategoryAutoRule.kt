@@ -212,11 +212,17 @@ internal class CompiledCategoryCondition private constructor(
         }
         if (!hasTarget) return false
         return when (field) {
-            CategoryRuleField.Author -> matchAliasAwareValue(
-                candidate = book.author,
-                scope = GroupAliasScope.Author
-            )
-            CategoryRuleField.Subject -> matchMultiValues(parseBookSubjects(book.subjects))
+            CategoryRuleField.Author -> {
+                val candidates = buildList {
+                    addAll(book.authors)
+                    book.author?.trim()?.takeIf { it.isNotEmpty() && it !in book.authors }?.let(::add)
+                }
+                matchAliasAwareValues(
+                    candidates = candidates,
+                    scope = GroupAliasScope.Author
+                )
+            }
+            CategoryRuleField.Subject -> matchMultiValues(book.subjectList)
             CategoryRuleField.Title -> matchSingleValue(book.title)
             CategoryRuleField.Series -> matchAliasAwareValue(
                 candidate = book.series,
@@ -233,8 +239,8 @@ internal class CompiledCategoryCondition private constructor(
 
     private fun matchPresence(book: Book): Boolean {
         val isEmpty = when (field) {
-            CategoryRuleField.Author -> book.author.isNullOrBlank()
-            CategoryRuleField.Subject -> parseBookSubjects(book.subjects).isEmpty()
+            CategoryRuleField.Author -> book.authors.isEmpty()
+            CategoryRuleField.Subject -> book.subjectList.isEmpty()
             CategoryRuleField.Title -> book.title.isBlank()
             CategoryRuleField.Series -> book.series.isNullOrBlank()
             CategoryRuleField.Publisher -> book.publisher.isNullOrBlank()
@@ -289,6 +295,21 @@ internal class CompiledCategoryCondition private constructor(
     private fun applyEqualityOperator(matchesExpected: Boolean): Boolean = when (operator) {
         CategoryRuleOperator.NOT_EQUALS -> !matchesExpected
         else -> matchesExpected
+    }
+
+    private fun matchAliasAwareValues(
+        candidates: List<String>,
+        scope: GroupAliasScope
+    ): Boolean {
+        val cleaned = candidates.mapNotNull { it.trim().takeIf(String::isNotEmpty) }
+        if (cleaned.isEmpty()) {
+            return operator == CategoryRuleOperator.NOT_EQUALS || operator == CategoryRuleOperator.NOT_CONTAINS
+        }
+        return when (operator) {
+            CategoryRuleOperator.NOT_EQUALS,
+            CategoryRuleOperator.NOT_CONTAINS -> cleaned.all { matchAliasAwareValue(it, scope) }
+            else -> cleaned.any { matchAliasAwareValue(it, scope) }
+        }
     }
 
     private fun matchAliasAwareValue(
@@ -776,14 +797,14 @@ data class CategoryRuleSuggestions(
             if (books.isEmpty()) return CategoryRuleSuggestions()
             return CategoryRuleSuggestions(
                 authors = rankAliasScopedValues(
-                    rawValues = books.mapNotNull { it.author },
+                    rawValues = books.flatMap { it.authors },
                     scope = GroupAliasScope.Author,
                     aliasIndex = aliasIndex,
                     mergeCjkVariants = mergeCjkVariants,
                     preferSimplifiedDisplay = preferSimplifiedDisplay
                 ),
                 subjects = rankDistinctValues(
-                    rawValues = books.flatMap { parseBookSubjects(it.subjects) },
+                    rawValues = books.flatMap { it.subjectList },
                     mergeCjkVariants = mergeCjkVariants,
                     preferSimplifiedDisplay = preferSimplifiedDisplay
                 ),

@@ -453,12 +453,18 @@ internal class SnapshotMergeEngine(
             preferRemote -> remote.seriesPosition ?: local.seriesPosition
             else -> local.seriesPosition ?: remote.seriesPosition
         }
-        val mergedMetadataJson = localMeta
-            .mergeWith(remoteMeta, preferOther = preferRemote)
-            .encodeOrNull()
+        val mergedMeta = localMeta.mergeWith(
+            other = remoteMeta,
+            preferOther = preferRemote,
+            selfLegacyAuthor = local.author,
+            otherLegacyAuthor = remote.author,
+        )
+        val mergedMetadataJson = mergedMeta.encodeOrNull()
+        val nextAuthor = mergedMeta.authors?.let(com.dollchestra.aperire.domain.book.BookMetadataSanitizer::joinCreators)
+            ?: pickText(BookMetadataField.Author, local.author, remote.author)
         return local.copy(
             title = nextTitle,
-            author = pickText(BookMetadataField.Author, local.author, remote.author),
+            author = nextAuthor,
             description = pickText(BookMetadataField.Description, local.description, remote.description),
             series = nextSeries,
             seriesPosition = nextSeriesPos,
@@ -474,8 +480,11 @@ internal class SnapshotMergeEngine(
         titleSort = titleSort,
         authorSort = authorSort,
         subtitle = subtitle,
+        authors = authors?.takeIf { it.isNotEmpty() },
         illustrator = illustrator,
+        illustrators = illustrators?.takeIf { it.isNotEmpty() },
         translator = translator,
+        translators = translators?.takeIf { it.isNotEmpty() },
         extraCreators = extraCreators?.takeIf { it.isNotEmpty() },
         publisher = publisher,
         publishDate = publishDate,
@@ -485,6 +494,7 @@ internal class SnapshotMergeEngine(
         isbn = isbn,
         language = language,
         subjects = subjects,
+        subjectList = subjectList?.takeIf { it.isNotEmpty() },
         rights = rights,
         pageProgressionDirection = pageProgressionDirection,
         primaryWritingMode = primaryWritingMode,

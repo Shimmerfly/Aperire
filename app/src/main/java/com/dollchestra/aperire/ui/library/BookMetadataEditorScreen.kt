@@ -179,7 +179,7 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
     var creatorEntries by mutableStateOf(buildInitialCreatorEntries(initialDraft))
     var pendingFocusCreatorId by mutableStateOf<Long?>(null)
 
-    var subjectTags by mutableStateOf(BookMetadataSanitizer.splitSubjects(initialDraft.subjects))
+    var subjectTags by mutableStateOf(BookMetadataSanitizer.normalizeNameList(initialDraft.subjectList))
     var pendingTagInput by mutableStateOf("")
 
     var sourceUrlEntries by mutableStateOf(buildInitialUrlEntries(initialDraft.sourceUrl))
@@ -221,12 +221,12 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
 
     val hasStaleSortKeys: Boolean
         get() {
-            val currentAuthor = BookMetadataSanitizer.partitionCreators(
+            val currentAuthors = BookMetadataSanitizer.partitionCreators(
                 creatorEntries.map { BookCreator(it.name, it.role) }
-            ).author.orEmpty()
+            ).authors
             val titleChanged = title.trim() != initialDraft.title.trim()
             val titleSortLegacy = titleSort.isNotBlank() && titleSort == initialDraft.titleSort.orEmpty()
-            val authorChanged = currentAuthor.trim() != baselineDraft.author.orEmpty().trim()
+            val authorChanged = currentAuthors != baselineDraft.authors
             val authorSortLegacy = authorSort.isNotBlank() && authorSort == initialDraft.authorSort.orEmpty()
             return (titleChanged && titleSortLegacy) || (authorChanged && authorSortLegacy)
         }
@@ -235,23 +235,29 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
         val partitioned = BookMetadataSanitizer.partitionCreators(
             creatorEntries.map { BookCreator(name = it.name, role = it.role) }
         )
-        val mergedTags = (subjectTags + BookMetadataSanitizer.splitSubjects(pendingTagInput)).distinct()
+        val mergedTags = BookMetadataSanitizer.normalizeNameList(
+            subjectTags + BookMetadataSanitizer.splitSubjects(pendingTagInput)
+        )
         return BookMetadataDraft(
             title = title,
             author = partitioned.author,
+            authors = partitioned.authors,
             description = description.ifBlank { null },
             series = series.ifBlank { null },
             seriesPosition = seriesPositionText.trim().toFloatOrNull()?.takeIf { it >= 0f },
             subtitle = subtitle.ifBlank { null },
             originalTitle = originalTitle.ifBlank { null },
             illustrator = partitioned.illustrator,
+            illustrators = partitioned.illustrators,
             translator = partitioned.translator,
+            translators = partitioned.translators,
             extraCreators = partitioned.extraCreators,
             publisher = publisher.ifBlank { null },
             publishDate = publishDate.ifBlank { null },
             isbn = isbn.ifBlank { null },
             language = language.ifBlank { null },
             subjects = BookMetadataSanitizer.joinSubjects(mergedTags),
+            subjectList = mergedTags,
             sourceUrl = BookMetadataSanitizer.joinSourceUrls(sourceUrlEntries.map { it.url }),
             rights = rights.ifBlank { null },
             titleSort = titleSort.ifBlank { null },
@@ -278,7 +284,7 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
         description = draft.description.orEmpty()
         creatorEntries = buildInitialCreatorEntries(draft)
         pendingFocusCreatorId = null
-        subjectTags = BookMetadataSanitizer.splitSubjects(draft.subjects)
+        subjectTags = BookMetadataSanitizer.normalizeNameList(draft.subjectList)
         pendingTagInput = ""
         sourceUrlEntries = buildInitialUrlEntries(draft.sourceUrl)
         pendingFocusUrlId = null
@@ -309,7 +315,10 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
     }
 
     fun updateCreatorName(id: Long, rawName: String) {
-        if (CREATOR_PASTE_SPLIT_REGEX.containsMatchIn(rawName)) {
+        val previousLen = creatorEntries.firstOrNull { it.id == id }?.name?.length ?: 0
+        // 仅在多字符粘贴时按分隔符拆行；手动单字输入允许在创作者名中保留 `/`（如 `Type/Moon`）
+        val isMultiCharPaste = rawName.length - previousLen > 1
+        if (isMultiCharPaste && CREATOR_PASTE_SPLIT_REGEX.containsMatchIn(rawName)) {
             val parts = BookMetadataSanitizer.splitCreators(rawName)
             if (parts.size > 1) {
                 creatorEntries = buildList(creatorEntries.size + parts.size - 1) {
@@ -378,11 +387,11 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
     }
 
     fun clearStaleSortKeys() {
-        val currentAuthor = BookMetadataSanitizer.partitionCreators(
+        val currentAuthors = BookMetadataSanitizer.partitionCreators(
             creatorEntries.map { BookCreator(it.name, it.role) }
-        ).author.orEmpty()
+        ).authors
         if (title.trim() != initialDraft.title.trim()) titleSort = ""
-        if (currentAuthor.trim() != baselineDraft.author.orEmpty().trim()) authorSort = ""
+        if (currentAuthors != baselineDraft.authors) authorSort = ""
     }
 
     fun onPendingTagInputChanged(raw: String) {
@@ -405,9 +414,9 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
 
     private fun buildInitialCreatorEntries(draft: BookMetadataDraft): List<EditableCreatorEntry> {
         val collected = BookMetadataSanitizer.collectAllCreators(
-            author = draft.author,
-            illustrator = draft.illustrator,
-            translator = draft.translator,
+            authors = draft.authors,
+            illustrators = draft.illustrators,
+            translators = draft.translators,
             extraCreators = draft.extraCreators,
         )
         return if (collected.isEmpty()) {
@@ -425,19 +434,24 @@ private class MetadataEditorFormState(val initialDraft: BookMetadataDraft) {
     private fun canonicalizeForCompare(draft: BookMetadataDraft): BookMetadataDraft {
         val partitioned = BookMetadataSanitizer.partitionCreators(
             BookMetadataSanitizer.collectAllCreators(
-                author = draft.author,
-                illustrator = draft.illustrator,
-                translator = draft.translator,
+                authors = draft.authors,
+                illustrators = draft.illustrators,
+                translators = draft.translators,
                 extraCreators = draft.extraCreators,
             )
         )
+        val cleanSubjects = BookMetadataSanitizer.normalizeNameList(draft.subjectList)
         return draft.copy(
             title = draft.title.trim(),
             author = partitioned.author,
+            authors = partitioned.authors,
             illustrator = partitioned.illustrator,
+            illustrators = partitioned.illustrators,
             translator = partitioned.translator,
+            translators = partitioned.translators,
             extraCreators = partitioned.extraCreators,
-            subjects = BookMetadataSanitizer.joinSubjects(BookMetadataSanitizer.splitSubjects(draft.subjects)),
+            subjects = BookMetadataSanitizer.joinSubjects(cleanSubjects),
+            subjectList = cleanSubjects,
             sourceUrl = BookMetadataSanitizer.joinSourceUrls(BookMetadataSanitizer.splitSourceUrls(draft.sourceUrl)),
         )
     }

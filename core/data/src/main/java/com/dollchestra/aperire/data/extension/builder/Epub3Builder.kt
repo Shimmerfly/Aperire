@@ -226,10 +226,11 @@ object Epub3Builder {
 
     private fun StringBuilder.appendOpfCreators(spec: Epub3BuildSpec) {
         val meta = spec.bookMetadata
-        val authors = BookMetadataSanitizer.splitCreators(meta?.author ?: spec.detail.authorName)
+        val authors = meta?.authors?.takeIf { it.isNotEmpty() }
+            ?: BookMetadataSanitizer.splitCreators(meta?.author ?: spec.detail.authorName)
         val authorSort = meta?.authorSort?.takeIf { it.isNotBlank() }
-        val illustrators = BookMetadataSanitizer.splitCreators(meta?.illustrator)
-        val translators = BookMetadataSanitizer.splitCreators(meta?.translator)
+        val illustrators = meta?.illustrators.orEmpty()
+        val translators = meta?.translators.orEmpty()
         var seq = 1
         fun emitRole(names: List<String>, role: String, fileAs: String?) {
             names.forEachIndexed { idx, name ->
@@ -280,7 +281,7 @@ object Epub3Builder {
         meta?.rights?.takeIf { it.isNotBlank() }?.let { appendLine("""    <dc:rights>${xmlEscape(it)}</dc:rights>""") }
         val sourceUrl = meta?.sourceUrl?.takeIf { it.isNotBlank() } ?: detail.webUrl.takeIf { it.isNotBlank() }
         sourceUrl?.let { appendLine("""    <link rel="related" href="${xmlEscape(it)}"/>""") }
-        val subjects = meta?.subjects?.let(BookMetadataSanitizer::splitSubjects)
+        val subjects = meta?.subjectList
             ?.takeIf { it.isNotEmpty() }
             ?: buildList {
                 detail.genre?.takeIf { it.isNotBlank() }?.let(::add)

@@ -1667,4 +1667,103 @@ class BookshelfTest {
         assertEquals(groupsSeed1.toSet(), groupsSeed2.toSet())
         assertTrue(groupsSeed1 != groupsSeed2)
     }
+
+    @Test
+    fun multiAuthorSearchFilter_matchesIndividualAuthorAndReplacesSingleAuthorFilter() {
+        val collab = Book(
+            id = 1L,
+            bookUuid = "u-1",
+            title = "Good Omens",
+            author = "Neil Gaiman / Terry Pratchett",
+            authors = listOf("Neil Gaiman", "Terry Pratchett"),
+        )
+        val solo = Book(
+            id = 2L,
+            bookUuid = "u-2",
+            title = "Sandman",
+            author = "Neil Gaiman",
+            authors = listOf("Neil Gaiman"),
+        )
+
+        val filterGaiman = BookshelfSearchFilter.EMPTY.withEntityFilter(
+            BookshelfSearchEntityFilter(BookshelfSearchSuggestionKind.Author, "Neil Gaiman")
+        )
+        assertTrue(collab.matchesSearchFilter(filterGaiman, progress = null))
+        assertTrue(solo.matchesSearchFilter(filterGaiman, progress = null))
+
+        // 作者维度保持单值替换语义
+        val replaced = filterGaiman.withEntityFilter(
+            BookshelfSearchEntityFilter(BookshelfSearchSuggestionKind.Author, "Terry Pratchett")
+        )
+        assertEquals(1, replaced.entities.size)
+        assertEquals("Terry Pratchett", replaced.entities.first().value)
+        assertTrue(collab.matchesSearchFilter(replaced, progress = null))
+        assertFalse(solo.matchesSearchFilter(replaced, progress = null))
+
+        val suggestions = buildBookshelfSearchSuggestions(
+            matchedBooks = listOf(collab, solo),
+            query = "",
+            scope = BookshelfSearchScope.Author,
+        )
+        assertEquals(listOf("Neil Gaiman", "Terry Pratchett"), suggestions.map { it.value })
+    }
+
+    @Test
+    fun groupByAuthor_sharesBookOnlyIntoExistingAuthorsWithoutSoloNoiseAndPreservesUniqueSectionKeys() {
+        val soloA = Book(id = 1L, bookUuid = "u-1", title = "Solo A", author = "AuthorA", authors = listOf("AuthorA"))
+        val collabAB = Book(
+            id = 2L,
+            bookUuid = "u-2",
+            title = "Collab AB",
+            author = "AuthorA / AuthorB",
+            authors = listOf("AuthorA", "AuthorB"),
+        )
+        val collabSoloOnly = Book(
+            id = 3L,
+            bookUuid = "u-3",
+            title = "Collab XY",
+            author = "AuthorX / AuthorY",
+            authors = listOf("AuthorX", "AuthorY"),
+        )
+
+        // AuthorA 已有其他书，AuthorB 仅此一本 -> Collab AB 归入 AuthorA，不为 AuthorB 建单书噪音组；
+        // AuthorX / AuthorY 都仅此一本 -> 保留未拆分合著组，并带 displayAuthors 供本地化格式化
+        val settings = BookshelfSettings(groupBy = BookshelfGroupBy.Author)
+        val items = buildBookshelfDisplayItems(listOf(soloA, collabAB, collabSoloOnly), settings)
+        val groups = items.filterIsInstance<BookshelfDisplayItem.Group>().map { it.group }
+        assertEquals(2, groups.size)
+
+        val groupA = groups.first { it.name == "AuthorA" }
+        assertEquals(listOf(1L, 2L), groupA.books.map { it.id })
+        assertTrue(groups.none { it.name == "AuthorB" })
+
+        val groupXY = groups.first { it.displayAuthors == listOf("AuthorX", "AuthorY") }
+        assertEquals(listOf(3L), groupXY.books.map { it.id })
+
+        // 当 AuthorA 和 AuthorB 都各有其他书时，Collab AB 同时进入两组，且二级 Section 模式下条目 id 唯一
+        val soloB = Book(id = 4L, bookUuid = "u-4", title = "Solo B", author = "AuthorB", authors = listOf("AuthorB"))
+        val sharedGroups = buildBookshelfDisplayItems(listOf(soloA, soloB, collabAB), settings)
+            .filterIsInstance<BookshelfDisplayItem.Group>()
+            .map { it.group }
+        assertEquals(2, sharedGroups.size)
+        assertEquals(setOf(1L, 2L), sharedGroups.first { it.name == "AuthorA" }.books.map { it.id }.toSet())
+        assertEquals(setOf(4L, 2L), sharedGroups.first { it.name == "AuthorB" }.books.map { it.id }.toSet())
+
+        val parentDir = BookGroup(
+            type = BookshelfGroupBy.Directory,
+            name = "SharedDir",
+            books = listOf(soloA, soloB, collabAB),
+            key = "SharedDir",
+        )
+        val subItems = buildSubGroupDisplayItems(
+            parentGroup = parentDir,
+            settings = BookshelfSettings(
+                groupBy = BookshelfGroupBy.Directory,
+                subGroupBy = BookshelfGroupBy.Author,
+                subGroupStyle = BookshelfSubGroupStyle.Section,
+            ),
+        )
+        val allIds = subItems.map { it.id }
+        assertEquals(allIds.size, allIds.toSet().size)
+    }
 }

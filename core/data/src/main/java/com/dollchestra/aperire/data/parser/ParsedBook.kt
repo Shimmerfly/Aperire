@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.data.parser
 
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
 
@@ -11,6 +12,7 @@ data class ParsedBook(
     val format: String,
     val charset: String,
     val author: String? = null,
+    val authors: List<String> = BookMetadataSanitizer.splitCreators(author),
     val description: String? = null,
     val series: String? = null,
     val seriesPosition: Float? = null,
@@ -24,7 +26,9 @@ data class ParsedBook(
     val authorSort: String? = null,
     val subtitle: String? = null,
     val illustrator: String? = null,
+    val illustrators: List<String> = BookMetadataSanitizer.splitCreators(illustrator),
     val translator: String? = null,
+    val translators: List<String> = BookMetadataSanitizer.splitCreators(translator),
     val publisher: String? = null,
     val publishDate: String? = null,
     val extent: String? = null,
@@ -33,6 +37,7 @@ data class ParsedBook(
     val isbn: String? = null,
     val language: String? = null,
     val subjects: String? = null,
+    val subjectList: List<String> = BookMetadataSanitizer.splitSubjects(subjects),
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null

@@ -33,10 +33,13 @@ data class BookCreator(
 )
 
 data class PartitionedCreators(
-    val author: String?,
-    val illustrator: String?,
-    val translator: String?,
+    val authors: List<String>,
+    val illustrators: List<String>,
+    val translators: List<String>,
     val extraCreators: List<BookCreator>,
+    val author: String? = BookMetadataSanitizer.joinCreators(authors),
+    val illustrator: String? = BookMetadataSanitizer.joinCreators(illustrators),
+    val translator: String? = BookMetadataSanitizer.joinCreators(translators),
 )
 
 /**
@@ -75,19 +78,23 @@ enum class BookMetadataField(val storageKey: String) {
 data class BookMetadataDraft(
     val title: String,
     val author: String? = null,
+    val authors: List<String> = BookMetadataSanitizer.splitCreators(author),
     val description: String? = null,
     val series: String? = null,
     val seriesPosition: Float? = null,
     val subtitle: String? = null,
     val originalTitle: String? = null,
     val illustrator: String? = null,
+    val illustrators: List<String> = BookMetadataSanitizer.splitCreators(illustrator),
     val translator: String? = null,
+    val translators: List<String> = BookMetadataSanitizer.splitCreators(translator),
     val extraCreators: List<BookCreator> = emptyList(),
     val publisher: String? = null,
     val publishDate: String? = null,
     val isbn: String? = null,
     val language: String? = null,
     val subjects: String? = null,
+    val subjectList: List<String> = BookMetadataSanitizer.splitSubjects(subjects),
     val sourceUrl: String? = null,
     val rights: String? = null,
     val titleSort: String? = null,
@@ -106,14 +113,14 @@ data class BookMetadataDraft(
     companion object {
         private val FIELD_GETTERS: Map<BookMetadataField, (BookMetadataDraft) -> String?> = mapOf(
             BookMetadataField.Title to { it.title },
-            BookMetadataField.Author to { it.author },
+            BookMetadataField.Author to { BookMetadataSanitizer.joinCreators(it.authors) ?: it.author },
             BookMetadataField.Description to { it.description },
             BookMetadataField.Series to { it.series },
             BookMetadataField.SeriesPosition to { it.seriesPosition?.let(::formatSeriesPosition) },
             BookMetadataField.Subtitle to { it.subtitle },
             BookMetadataField.OriginalTitle to { it.originalTitle },
-            BookMetadataField.Illustrator to { it.illustrator },
-            BookMetadataField.Translator to { it.translator },
+            BookMetadataField.Illustrator to { BookMetadataSanitizer.joinCreators(it.illustrators) ?: it.illustrator },
+            BookMetadataField.Translator to { BookMetadataSanitizer.joinCreators(it.translators) ?: it.translator },
             BookMetadataField.ExtraCreators to {
                 BookMetadataSanitizer.formatExtraCreatorsSummary(it.extraCreators)
             },
@@ -121,7 +128,7 @@ data class BookMetadataDraft(
             BookMetadataField.PublishDate to { it.publishDate },
             BookMetadataField.Isbn to { it.isbn },
             BookMetadataField.Language to { it.language },
-            BookMetadataField.Subjects to { it.subjects },
+            BookMetadataField.Subjects to { BookMetadataSanitizer.joinSubjects(it.subjectList) ?: it.subjects },
             BookMetadataField.SourceUrl to { it.sourceUrl },
             BookMetadataField.Rights to { it.rights },
             BookMetadataField.TitleSort to { it.titleSort },
@@ -132,7 +139,10 @@ data class BookMetadataDraft(
 
         private val FIELD_SETTERS: Map<BookMetadataField, (BookMetadataDraft, String?) -> BookMetadataDraft> = mapOf(
             BookMetadataField.Title to { d, v -> d.copy(title = v ?: d.title) },
-            BookMetadataField.Author to { d, v -> d.copy(author = v) },
+            BookMetadataField.Author to { d, v ->
+                val list = BookMetadataSanitizer.splitCreators(v)
+                d.copy(author = BookMetadataSanitizer.joinCreators(list), authors = list)
+            },
             BookMetadataField.Description to { d, v -> d.copy(description = v) },
             BookMetadataField.Series to { d, v ->
                 d.copy(series = v, seriesPosition = if (v == null) null else d.seriesPosition)
@@ -142,8 +152,14 @@ data class BookMetadataDraft(
             },
             BookMetadataField.Subtitle to { d, v -> d.copy(subtitle = v) },
             BookMetadataField.OriginalTitle to { d, v -> d.copy(originalTitle = v) },
-            BookMetadataField.Illustrator to { d, v -> d.copy(illustrator = v) },
-            BookMetadataField.Translator to { d, v -> d.copy(translator = v) },
+            BookMetadataField.Illustrator to { d, v ->
+                val list = BookMetadataSanitizer.splitCreators(v)
+                d.copy(illustrator = BookMetadataSanitizer.joinCreators(list), illustrators = list)
+            },
+            BookMetadataField.Translator to { d, v ->
+                val list = BookMetadataSanitizer.splitCreators(v)
+                d.copy(translator = BookMetadataSanitizer.joinCreators(list), translators = list)
+            },
             BookMetadataField.ExtraCreators to { d, v ->
                 d.copy(extraCreators = BookMetadataSanitizer.parseExtraCreatorsSummary(v))
             },
@@ -151,7 +167,10 @@ data class BookMetadataDraft(
             BookMetadataField.PublishDate to { d, v -> d.copy(publishDate = v) },
             BookMetadataField.Isbn to { d, v -> d.copy(isbn = v) },
             BookMetadataField.Language to { d, v -> d.copy(language = v) },
-            BookMetadataField.Subjects to { d, v -> d.copy(subjects = v) },
+            BookMetadataField.Subjects to { d, v ->
+                val list = BookMetadataSanitizer.splitSubjects(v)
+                d.copy(subjects = BookMetadataSanitizer.joinSubjects(list), subjectList = list)
+            },
             BookMetadataField.SourceUrl to { d, v -> d.copy(sourceUrl = v) },
             BookMetadataField.Rights to { d, v -> d.copy(rights = v) },
             BookMetadataField.TitleSort to { d, v -> d.copy(titleSort = v) },
@@ -162,20 +181,24 @@ data class BookMetadataDraft(
 
         fun fromBook(book: Book): BookMetadataDraft = BookMetadataDraft(
             title = book.title,
-            author = book.author,
+            author = BookMetadataSanitizer.joinCreators(book.authors) ?: book.author,
+            authors = book.authors,
             description = book.description,
             series = book.series,
             seriesPosition = book.seriesPosition,
             subtitle = book.subtitle,
             originalTitle = book.originalTitle,
-            illustrator = book.illustrator,
-            translator = book.translator,
+            illustrator = BookMetadataSanitizer.joinCreators(book.illustrators) ?: book.illustrator,
+            illustrators = book.illustrators,
+            translator = BookMetadataSanitizer.joinCreators(book.translators) ?: book.translator,
+            translators = book.translators,
             extraCreators = book.extraCreators,
             publisher = book.publisher,
             publishDate = book.publishDate,
             isbn = book.isbn,
             language = book.language,
-            subjects = book.subjects,
+            subjects = BookMetadataSanitizer.joinSubjects(book.subjectList) ?: book.subjects,
+            subjectList = book.subjectList,
             sourceUrl = book.sourceUrl,
             rights = book.rights,
             titleSort = book.titleSort,
@@ -275,22 +298,30 @@ object BookMetadataSanitizer {
         } else {
             null
         }
+        val cleanAuthors = normalizeNameList(draft.authors)
+        val cleanIllustrators = normalizeNameList(draft.illustrators)
+        val cleanTranslators = normalizeNameList(draft.translators)
+        val cleanSubjects = normalizeNameList(draft.subjectList)
         return BookMetadataDraft(
             title = cleanTitle,
-            author = normalizeCreatorList(draft.author),
+            author = joinCreators(cleanAuthors),
+            authors = cleanAuthors,
             description = cleanMultiline(draft.description),
             series = cleanSeries,
             seriesPosition = cleanSeriesPosition,
             subtitle = cleanSingleLine(draft.subtitle),
             originalTitle = cleanSingleLine(draft.originalTitle),
-            illustrator = normalizeCreatorList(draft.illustrator),
-            translator = normalizeCreatorList(draft.translator),
+            illustrator = joinCreators(cleanIllustrators),
+            illustrators = cleanIllustrators,
+            translator = joinCreators(cleanTranslators),
+            translators = cleanTranslators,
             extraCreators = normalizeExtraCreators(draft.extraCreators),
             publisher = cleanSingleLine(draft.publisher),
             publishDate = cleanSingleLine(draft.publishDate),
             isbn = normalizeIsbn(draft.isbn),
             language = normalizeLanguageTag(draft.language),
-            subjects = normalizeSubjectList(draft.subjects),
+            subjects = joinSubjects(cleanSubjects),
+            subjectList = cleanSubjects,
             sourceUrl = normalizeSourceUrls(draft.sourceUrl),
             rights = cleanMultiline(draft.rights),
             titleSort = cleanSingleLine(draft.titleSort),
@@ -305,6 +336,26 @@ object BookMetadataSanitizer {
         val changed = LinkedHashSet<BookMetadataField>()
         for (field in BookMetadataField.entries) {
             when (field) {
+                BookMetadataField.Author -> {
+                    if (normalizeNameList(before.authors) != normalizeNameList(sanitized.authors)) {
+                        changed.add(field)
+                    }
+                }
+                BookMetadataField.Illustrator -> {
+                    if (normalizeNameList(before.illustrators) != normalizeNameList(sanitized.illustrators)) {
+                        changed.add(field)
+                    }
+                }
+                BookMetadataField.Translator -> {
+                    if (normalizeNameList(before.translators) != normalizeNameList(sanitized.translators)) {
+                        changed.add(field)
+                    }
+                }
+                BookMetadataField.Subjects -> {
+                    if (normalizeNameList(before.subjectList) != normalizeNameList(sanitized.subjectList)) {
+                        changed.add(field)
+                    }
+                }
                 BookMetadataField.SeriesPosition -> {
                     if (before.seriesPosition != sanitized.seriesPosition) {
                         changed.add(field)
@@ -327,6 +378,9 @@ object BookMetadataSanitizer {
         return changed
     }
 
+    fun normalizeNameList(names: Collection<String>): List<String> =
+        names.mapNotNull(::cleanSingleLine).distinct()
+
     fun splitCreators(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return raw.split(CREATOR_SPLIT_REGEX)
@@ -335,8 +389,13 @@ object BookMetadataSanitizer {
     }
 
     fun joinCreators(names: Collection<String>): String? {
-        val cleaned = names.mapNotNull(::cleanSingleLine).distinct()
+        val cleaned = normalizeNameList(names)
         return cleaned.takeIf { it.isNotEmpty() }?.joinToString(CREATOR_SEPARATOR)
+    }
+
+    fun formatCreatorNames(names: Collection<String>, separator: String): String? {
+        val cleaned = normalizeNameList(names)
+        return cleaned.takeIf { it.isNotEmpty() }?.joinToString(separator)
     }
 
     fun normalizeExtraCreators(creators: Collection<BookCreator>): List<BookCreator> {
@@ -356,20 +415,39 @@ object BookMetadataSanitizer {
         illustrator: String?,
         translator: String?,
         extraCreators: Collection<BookCreator> = emptyList(),
+    ): List<BookCreator> = collectAllCreators(
+        authors = splitCreators(author),
+        illustrators = splitCreators(illustrator),
+        translators = splitCreators(translator),
+        extraCreators = extraCreators,
+    )
+
+    fun collectAllCreators(
+        authors: Collection<String>,
+        illustrators: Collection<String>,
+        translators: Collection<String>,
+        extraCreators: Collection<BookCreator> = emptyList(),
     ): List<BookCreator> = buildList {
-        splitCreators(author).forEach { add(BookCreator(name = it, role = BookCreatorRole.Author)) }
-        splitCreators(illustrator).forEach { add(BookCreator(name = it, role = BookCreatorRole.Illustrator)) }
-        splitCreators(translator).forEach { add(BookCreator(name = it, role = BookCreatorRole.Translator)) }
+        normalizeNameList(authors).forEach { add(BookCreator(name = it, role = BookCreatorRole.Author)) }
+        normalizeNameList(illustrators).forEach { add(BookCreator(name = it, role = BookCreatorRole.Illustrator)) }
+        normalizeNameList(translators).forEach { add(BookCreator(name = it, role = BookCreatorRole.Translator)) }
         addAll(normalizeExtraCreators(extraCreators))
     }
 
-    fun partitionCreators(entries: Collection<BookCreator>): PartitionedCreators {
+    fun partitionCreators(
+        entries: Collection<BookCreator>,
+        splitEntryNames: Boolean = false,
+    ): PartitionedCreators {
         val authors = ArrayList<String>()
         val illustrators = ArrayList<String>()
         val translators = ArrayList<String>()
         val extras = ArrayList<BookCreator>()
         for (entry in entries) {
-            val names = splitCreators(entry.name)
+            val names = if (splitEntryNames) {
+                splitCreators(entry.name)
+            } else {
+                listOfNotNull(cleanSingleLine(entry.name))
+            }
             for (name in names) {
                 when (entry.role) {
                     BookCreatorRole.Author -> authors.add(name)
@@ -379,10 +457,13 @@ object BookMetadataSanitizer {
                 }
             }
         }
+        val cleanAuthors = normalizeNameList(authors)
+        val cleanIllustrators = normalizeNameList(illustrators)
+        val cleanTranslators = normalizeNameList(translators)
         return PartitionedCreators(
-            author = joinCreators(authors),
-            illustrator = joinCreators(illustrators),
-            translator = joinCreators(translators),
+            authors = cleanAuthors,
+            illustrators = cleanIllustrators,
+            translators = cleanTranslators,
             extraCreators = normalizeExtraCreators(extras),
         )
     }

@@ -20,8 +20,11 @@ data class BookMetadataPayload(
     val titleSort: String? = null,
     val authorSort: String? = null,
     val subtitle: String? = null,
+    val authors: List<String>? = null,
     val illustrator: String? = null,
+    val illustrators: List<String>? = null,
     val translator: String? = null,
+    val translators: List<String>? = null,
     val extraCreators: List<BookCreator>? = null,
     val publisher: String? = null,
     val publishDate: String? = null,
@@ -31,6 +34,7 @@ data class BookMetadataPayload(
     val isbn: String? = null,
     val language: String? = null,
     val subjects: String? = null,
+    val subjectList: List<String>? = null,
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null,
@@ -41,8 +45,11 @@ data class BookMetadataPayload(
             titleSort == null &&
             authorSort == null &&
             subtitle == null &&
+            authors.isNullOrEmpty() &&
             illustrator == null &&
+            illustrators.isNullOrEmpty() &&
             translator == null &&
+            translators.isNullOrEmpty() &&
             extraCreators.isNullOrEmpty() &&
             publisher == null &&
             publishDate == null &&
@@ -52,6 +59,7 @@ data class BookMetadataPayload(
             isbn == null &&
             language == null &&
             subjects == null &&
+            subjectList.isNullOrEmpty() &&
             rights == null &&
             pageProgressionDirection == null &&
             primaryWritingMode == null &&
@@ -61,13 +69,20 @@ data class BookMetadataPayload(
         editedFields?.contains(field.storageKey) == true
 
     fun normalizedOrNull(): BookMetadataPayload? {
+        val cleanAuthors = authors?.let(BookMetadataSanitizer::normalizeNameList)?.takeIf { it.isNotEmpty() }
+        val cleanIllustrators = illustrators?.let(BookMetadataSanitizer::normalizeNameList)?.takeIf { it.isNotEmpty() }
+        val cleanTranslators = translators?.let(BookMetadataSanitizer::normalizeNameList)?.takeIf { it.isNotEmpty() }
+        val cleanSubjects = subjectList?.let(BookMetadataSanitizer::normalizeNameList)?.takeIf { it.isNotEmpty() }
         val cleaned = BookMetadataPayload(
             originalTitle = originalTitle.nonBlankOrNull(),
             titleSort = titleSort.nonBlankOrNull(),
             authorSort = authorSort.nonBlankOrNull(),
             subtitle = subtitle.nonBlankOrNull(),
-            illustrator = illustrator.nonBlankOrNull(),
-            translator = translator.nonBlankOrNull(),
+            authors = cleanAuthors,
+            illustrator = cleanIllustrators?.let(BookMetadataSanitizer::joinCreators) ?: illustrator.nonBlankOrNull(),
+            illustrators = cleanIllustrators,
+            translator = cleanTranslators?.let(BookMetadataSanitizer::joinCreators) ?: translator.nonBlankOrNull(),
+            translators = cleanTranslators,
             extraCreators = extraCreators
                 ?.let(BookMetadataSanitizer::normalizeExtraCreators)
                 ?.takeIf { it.isNotEmpty() },
@@ -78,7 +93,8 @@ data class BookMetadataPayload(
             sourceUrl = sourceUrl.nonBlankOrNull(),
             isbn = isbn.nonBlankOrNull(),
             language = language.nonBlankOrNull(),
-            subjects = subjects.nonBlankOrNull(),
+            subjects = cleanSubjects?.let(BookMetadataSanitizer::joinSubjects) ?: subjects.nonBlankOrNull(),
+            subjectList = cleanSubjects,
             rights = rights.nonBlankOrNull(),
             pageProgressionDirection = pageProgressionDirection.nonBlankOrNull(),
             primaryWritingMode = primaryWritingMode.nonBlankOrNull(),
@@ -87,50 +103,140 @@ data class BookMetadataPayload(
         return cleaned.takeUnless { it.isEmpty }
     }
 
-    fun mergeWith(other: BookMetadataPayload, preferOther: Boolean): BookMetadataPayload {
+    fun mergeWith(
+        other: BookMetadataPayload,
+        preferOther: Boolean,
+        selfLegacyAuthor: String? = null,
+        otherLegacyAuthor: String? = null,
+    ): BookMetadataPayload {
         val winner = if (preferOther) other else this
         val winnerEdited = winner.editedFields.orEmpty()
-        fun pick(field: BookMetadataField?, primary: String?, fallback: String?): String? {
-            val a = primary.nonBlankOrNull()
-            val b = fallback.nonBlankOrNull()
-            if (field != null && field.storageKey in winnerEdited) {
-                return if (preferOther) b else a
-            }
-            return if (preferOther) b ?: a else a ?: b
-        }
-        fun pickExtraCreators(primary: List<BookCreator>?, fallback: List<BookCreator>?): List<BookCreator>? {
-            val a = primary?.let(BookMetadataSanitizer::normalizeExtraCreators)?.takeIf { it.isNotEmpty() }
-            val b = fallback?.let(BookMetadataSanitizer::normalizeExtraCreators)?.takeIf { it.isNotEmpty() }
-            if (BookMetadataField.ExtraCreators.storageKey in winnerEdited) {
-                return if (preferOther) b else a
-            }
-            return if (preferOther) b ?: a else a ?: b
-        }
-        val mergedEditedFields = when {
-            winnerEdited.isNotEmpty() -> winnerEdited
-            else -> (editedFields.orEmpty() + other.editedFields.orEmpty()).takeIf { it.isNotEmpty() }
-        }
-        return BookMetadataPayload(
-            originalTitle = pick(BookMetadataField.OriginalTitle, originalTitle, other.originalTitle),
-            titleSort = pick(BookMetadataField.TitleSort, titleSort, other.titleSort),
-            authorSort = pick(BookMetadataField.AuthorSort, authorSort, other.authorSort),
-            subtitle = pick(BookMetadataField.Subtitle, subtitle, other.subtitle),
-            illustrator = pick(BookMetadataField.Illustrator, illustrator, other.illustrator),
-            translator = pick(BookMetadataField.Translator, translator, other.translator),
-            extraCreators = pickExtraCreators(extraCreators, other.extraCreators),
-            publisher = pick(BookMetadataField.Publisher, publisher, other.publisher),
-            publishDate = pick(BookMetadataField.PublishDate, publishDate, other.publishDate),
-            extent = pick(BookMetadataField.Extent, extent, other.extent),
-            publicationType = pick(BookMetadataField.PublicationType, publicationType, other.publicationType),
-            sourceUrl = pick(BookMetadataField.SourceUrl, sourceUrl, other.sourceUrl),
-            isbn = pick(BookMetadataField.Isbn, isbn, other.isbn),
-            language = pick(BookMetadataField.Language, language, other.language),
-            subjects = pick(BookMetadataField.Subjects, subjects, other.subjects),
-            rights = pick(BookMetadataField.Rights, rights, other.rights),
-            pageProgressionDirection = pick(null, pageProgressionDirection, other.pageProgressionDirection),
-            primaryWritingMode = pick(null, primaryWritingMode, other.primaryWritingMode),
-            editedFields = mergedEditedFields?.takeIf { it.isNotEmpty() },
+        val mergedAuthors = mergeStringListField(
+            field = BookMetadataField.Author,
+            primaryList = authors,
+            primaryLegacy = selfLegacyAuthor,
+            otherList = other.authors,
+            otherLegacy = otherLegacyAuthor,
+            preferOther = preferOther,
+            winnerEdited = winnerEdited,
+            fallbackSplitter = BookMetadataSanitizer::splitCreators,
         )
+        val mergedIllustrators = mergeStringListField(
+            field = BookMetadataField.Illustrator,
+            primaryList = illustrators,
+            primaryLegacy = illustrator,
+            otherList = other.illustrators,
+            otherLegacy = other.illustrator,
+            preferOther = preferOther,
+            winnerEdited = winnerEdited,
+            fallbackSplitter = BookMetadataSanitizer::splitCreators,
+        )
+        val mergedTranslators = mergeStringListField(
+            field = BookMetadataField.Translator,
+            primaryList = translators,
+            primaryLegacy = translator,
+            otherList = other.translators,
+            otherLegacy = other.translator,
+            preferOther = preferOther,
+            winnerEdited = winnerEdited,
+            fallbackSplitter = BookMetadataSanitizer::splitCreators,
+        )
+        val mergedSubjects = mergeStringListField(
+            field = BookMetadataField.Subjects,
+            primaryList = subjectList,
+            primaryLegacy = subjects,
+            otherList = other.subjectList,
+            otherLegacy = other.subjects,
+            preferOther = preferOther,
+            winnerEdited = winnerEdited,
+            fallbackSplitter = BookMetadataSanitizer::splitSubjects,
+        )
+        val mergedEditedFields = winnerEdited.ifEmpty {
+            editedFields.orEmpty() + other.editedFields.orEmpty()
+        }.takeIf { it.isNotEmpty() }
+        fun pickText(field: BookMetadataField?, a: String?, b: String?): String? =
+            mergeTextField(field, a, b, preferOther, winnerEdited)
+        return BookMetadataPayload(
+            originalTitle = pickText(BookMetadataField.OriginalTitle, originalTitle, other.originalTitle),
+            titleSort = pickText(BookMetadataField.TitleSort, titleSort, other.titleSort),
+            authorSort = pickText(BookMetadataField.AuthorSort, authorSort, other.authorSort),
+            subtitle = pickText(BookMetadataField.Subtitle, subtitle, other.subtitle),
+            authors = mergedAuthors,
+            illustrator = mergedIllustrators?.let(BookMetadataSanitizer::joinCreators),
+            illustrators = mergedIllustrators,
+            translator = mergedTranslators?.let(BookMetadataSanitizer::joinCreators),
+            translators = mergedTranslators,
+            extraCreators = mergeExtraCreatorsField(extraCreators, other.extraCreators, preferOther, winnerEdited),
+            publisher = pickText(BookMetadataField.Publisher, publisher, other.publisher),
+            publishDate = pickText(BookMetadataField.PublishDate, publishDate, other.publishDate),
+            extent = pickText(BookMetadataField.Extent, extent, other.extent),
+            publicationType = pickText(BookMetadataField.PublicationType, publicationType, other.publicationType),
+            sourceUrl = pickText(BookMetadataField.SourceUrl, sourceUrl, other.sourceUrl),
+            isbn = pickText(BookMetadataField.Isbn, isbn, other.isbn),
+            language = pickText(BookMetadataField.Language, language, other.language),
+            subjects = mergedSubjects?.let(BookMetadataSanitizer::joinSubjects),
+            subjectList = mergedSubjects,
+            rights = pickText(BookMetadataField.Rights, rights, other.rights),
+            pageProgressionDirection = pickText(null, pageProgressionDirection, other.pageProgressionDirection),
+            primaryWritingMode = pickText(null, primaryWritingMode, other.primaryWritingMode),
+            editedFields = mergedEditedFields,
+        )
+    }
+
+    private fun mergeTextField(
+        field: BookMetadataField?,
+        primary: String?,
+        fallback: String?,
+        preferOther: Boolean,
+        winnerEdited: Set<String>,
+    ): String? {
+        val a = primary.nonBlankOrNull()
+        val b = fallback.nonBlankOrNull()
+        if (field != null && field.storageKey in winnerEdited) {
+            return if (preferOther) b else a
+        }
+        return if (preferOther) b ?: a else a ?: b
+    }
+
+    private fun mergeStringListField(
+        field: BookMetadataField,
+        primaryList: List<String>?,
+        primaryLegacy: String?,
+        otherList: List<String>?,
+        otherLegacy: String?,
+        preferOther: Boolean,
+        winnerEdited: Set<String>,
+        fallbackSplitter: (String?) -> List<String>,
+    ): List<String>? {
+        val a = resolveMergedList(primaryList, primaryLegacy, fallbackSplitter)
+        val b = resolveMergedList(otherList, otherLegacy, fallbackSplitter)
+        if (field.storageKey in winnerEdited) {
+            return if (preferOther) b else a
+        }
+        return if (preferOther) b ?: a else a ?: b
+    }
+
+    private fun resolveMergedList(
+        structured: List<String>?,
+        legacy: String?,
+        fallbackSplitter: (String?) -> List<String>,
+    ): List<String>? {
+        val normalized = structured?.let(BookMetadataSanitizer::normalizeNameList)?.takeIf { it.isNotEmpty() }
+        return normalized ?: fallbackSplitter(legacy).takeIf { it.isNotEmpty() }
+    }
+
+    private fun mergeExtraCreatorsField(
+        primary: List<BookCreator>?,
+        fallback: List<BookCreator>?,
+        preferOther: Boolean,
+        winnerEdited: Set<String>,
+    ): List<BookCreator>? {
+        val a = primary?.let(BookMetadataSanitizer::normalizeExtraCreators)?.takeIf { it.isNotEmpty() }
+        val b = fallback?.let(BookMetadataSanitizer::normalizeExtraCreators)?.takeIf { it.isNotEmpty() }
+        if (BookMetadataField.ExtraCreators.storageKey in winnerEdited) {
+            return if (preferOther) b else a
+        }
+        return if (preferOther) b ?: a else a ?: b
     }
 
     fun encodeOrNull(): String? {
@@ -155,29 +261,39 @@ data class BookMetadataPayload(
                 .getOrDefault(EMPTY)
         }
 
-        fun fromDomain(book: Book): BookMetadataPayload = BookMetadataPayload(
-            originalTitle = book.originalTitle,
-            titleSort = book.titleSort,
-            authorSort = book.authorSort,
-            subtitle = book.subtitle,
-            illustrator = book.illustrator,
-            translator = book.translator,
-            extraCreators = book.extraCreators
-                .let(BookMetadataSanitizer::normalizeExtraCreators)
-                .takeIf { it.isNotEmpty() },
-            publisher = book.publisher,
-            publishDate = book.publishDate,
-            extent = book.extent,
-            publicationType = book.publicationType,
-            sourceUrl = book.sourceUrl,
-            isbn = book.isbn,
-            language = book.language,
-            subjects = book.subjects,
-            rights = book.rights,
-            pageProgressionDirection = book.pageProgressionDirection,
-            primaryWritingMode = book.primaryWritingMode,
-            editedFields = book.editedMetadataFields.takeIf { it.isNotEmpty() },
-        )
+        fun fromDomain(book: Book): BookMetadataPayload {
+            val cleanAuthors = BookMetadataSanitizer.normalizeNameList(book.authors).takeIf { it.isNotEmpty() }
+            val cleanIllustrators = BookMetadataSanitizer.normalizeNameList(book.illustrators).takeIf { it.isNotEmpty() }
+            val cleanTranslators = BookMetadataSanitizer.normalizeNameList(book.translators).takeIf { it.isNotEmpty() }
+            val cleanSubjects = BookMetadataSanitizer.normalizeNameList(book.subjectList).takeIf { it.isNotEmpty() }
+            return BookMetadataPayload(
+                originalTitle = book.originalTitle,
+                titleSort = book.titleSort,
+                authorSort = book.authorSort,
+                subtitle = book.subtitle,
+                authors = cleanAuthors,
+                illustrator = cleanIllustrators?.let(BookMetadataSanitizer::joinCreators) ?: book.illustrator,
+                illustrators = cleanIllustrators,
+                translator = cleanTranslators?.let(BookMetadataSanitizer::joinCreators) ?: book.translator,
+                translators = cleanTranslators,
+                extraCreators = book.extraCreators
+                    .let(BookMetadataSanitizer::normalizeExtraCreators)
+                    .takeIf { it.isNotEmpty() },
+                publisher = book.publisher,
+                publishDate = book.publishDate,
+                extent = book.extent,
+                publicationType = book.publicationType,
+                sourceUrl = book.sourceUrl,
+                isbn = book.isbn,
+                language = book.language,
+                subjects = cleanSubjects?.let(BookMetadataSanitizer::joinSubjects) ?: book.subjects,
+                subjectList = cleanSubjects,
+                rights = book.rights,
+                pageProgressionDirection = book.pageProgressionDirection,
+                primaryWritingMode = book.primaryWritingMode,
+                editedFields = book.editedMetadataFields.takeIf { it.isNotEmpty() },
+            )
+        }
 
         private fun String?.nonBlankOrNull(): String? = this?.takeIf(String::isNotBlank)
     }

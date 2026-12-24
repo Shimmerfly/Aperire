@@ -130,13 +130,13 @@ private fun buildLibraryMetadataSuggestions(books: List<Book>): MetadataLibraryS
     val publishers = LinkedHashMap<String, Int>()
     val subjects = LinkedHashMap<String, Int>()
     for (item in books) {
-        BookMetadataSanitizer.splitCreators(item.author).forEach { name ->
+        item.authors.forEach { name ->
             authors[name] = (authors[name] ?: 0) + 1
         }
-        BookMetadataSanitizer.splitCreators(item.illustrator).forEach { name ->
+        item.illustrators.forEach { name ->
             authors[name] = (authors[name] ?: 0) + 1
         }
-        BookMetadataSanitizer.splitCreators(item.translator).forEach { name ->
+        item.translators.forEach { name ->
             authors[name] = (authors[name] ?: 0) + 1
         }
         item.extraCreators.forEach { creator ->
@@ -150,7 +150,7 @@ private fun buildLibraryMetadataSuggestions(books: List<Book>): MetadataLibraryS
         item.publisher?.trim()?.takeIf { it.isNotEmpty() }?.let { pub ->
             publishers[pub] = (publishers[pub] ?: 0) + 1
         }
-        BookMetadataSanitizer.splitSubjects(item.subjects).forEach { tag ->
+        item.subjectList.forEach { tag ->
             subjects[tag] = (subjects[tag] ?: 0) + 1
         }
     }

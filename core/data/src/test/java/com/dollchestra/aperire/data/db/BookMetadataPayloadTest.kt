@@ -49,4 +49,42 @@ class BookMetadataPayloadTest {
         assertEquals("Updated Rights", merged.rights)
         assertEquals(remoteNewer.editedFields, merged.editedFields)
     }
+
+    @Test
+    fun structuredLists_roundTripAndPreserveSlashInAuthorName() {
+        val payload = BookMetadataPayload(
+            authors = listOf("Type/Moon", "奈须蘑菇"),
+            illustrators = listOf("武内崇"),
+            translators = listOf("译者A", "译者B"),
+            subjectList = listOf("Sci-Fi, Fantasy", "奇幻"),
+        )
+        val encoded = payload.encodeOrNull()
+        val decoded = BookMetadataPayload.decode(encoded)
+
+        assertEquals(listOf("Type/Moon", "奈须蘑菇"), decoded.authors)
+        assertEquals(listOf("武内崇"), decoded.illustrators)
+        assertEquals(listOf("译者A", "译者B"), decoded.translators)
+        assertEquals(listOf("Sci-Fi, Fantasy", "奇幻"), decoded.subjectList)
+
+        val entity = BookEntity(
+            id = 1L,
+            bookUuid = "u-1",
+            title = "Test",
+            author = "Type/Moon / 奈须蘑菇",
+            metadataJson = encoded,
+        )
+        val domain = entity.toDomain()
+        assertEquals(listOf("Type/Moon", "奈须蘑菇"), domain.authors)
+        assertEquals(listOf("Sci-Fi, Fantasy", "奇幻"), domain.subjectList)
+
+        // 老库数据无 metadataJson 列表字段时自动兼容回退拆解
+        val legacyEntity = BookEntity(
+            id = 2L,
+            bookUuid = "u-2",
+            title = "Legacy",
+            author = "作者A / 作者B",
+            metadataJson = null,
+        )
+        assertEquals(listOf("作者A", "作者B"), legacyEntity.toDomain().authors)
+    }
 }

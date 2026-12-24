@@ -189,4 +189,42 @@ class BookMetadataEditTest {
             BookMetadataSanitizer.computeChangedFields(original, sanitized),
         )
     }
+
+    @Test
+    fun structuredCreatorAndSubjectLists_preserveLiteralSlashesAndCommas() {
+        val entries = listOf(
+            BookCreator("Type/Moon", BookCreatorRole.Author),
+            BookCreator("奈须蘑菇", BookCreatorRole.Author),
+        )
+        val partitioned = BookMetadataSanitizer.partitionCreators(entries)
+        assertEquals(listOf("Type/Moon", "奈须蘑菇"), partitioned.authors)
+
+        val draft = BookMetadataDraft(
+            title = "Fate",
+            authors = partitioned.authors,
+            subjectList = listOf("Sci-Fi, Fantasy", "Visual Novel"),
+        )
+        val sanitized = BookMetadataSanitizer.sanitize(draft)
+        assertEquals(listOf("Type/Moon", "奈须蘑菇"), sanitized.authors)
+        assertEquals(listOf("Sci-Fi, Fantasy", "Visual Novel"), sanitized.subjectList)
+
+        val book = Book(
+            id = 42L,
+            title = "Fate",
+            author = sanitized.author,
+            authors = sanitized.authors,
+            subjects = sanitized.subjects,
+            subjectList = sanitized.subjectList,
+        )
+        assertEquals(listOf("Type/Moon", "奈须蘑菇"), BookMetadataDraft.fromBook(book).authors)
+        assertEquals(listOf("Sci-Fi, Fantasy", "Visual Novel"), BookMetadataDraft.fromBook(book).subjectList)
+        assertEquals(
+            "Type/Moon、奈须蘑菇",
+            BookMetadataSanitizer.formatCreatorNames(book.authors, "、"),
+        )
+        assertEquals(
+            "Type/Moon, 奈须蘑菇",
+            BookMetadataSanitizer.formatCreatorNames(book.authors, ", "),
+        )
+    }
 }

@@ -8,6 +8,7 @@ import java.nio.charset.Charset
 internal data class MobiMetadata(
     val title: String,
     val author: String?,
+    val authors: List<String> = emptyList(),
     val titleSort: String? = null,
     val authorSort: String? = null,
     val publisher: String?,
@@ -16,6 +17,7 @@ internal data class MobiMetadata(
     val isbn: String?,
     val language: String?,
     val subjects: String?,
+    val subjectList: List<String> = emptyList(),
     val rights: String?,
     val sourceUrl: String?,
     val coverOffset: Int?,
@@ -197,9 +199,12 @@ internal object MobiHeaderParser {
         val title = exth.updatedTitle?.takeIf { it.isNotBlank() } ?: fullName.ifBlank { pdbName }
         val language = BookMetadataSanitizer.normalizeLanguageTag(exth.language) ?: mapKindleLocale(localeCode)
 
+        val authorList = BookMetadataSanitizer.normalizeNameList(exth.authors)
+        val subjectList = BookMetadataSanitizer.normalizeNameList(exth.subjects)
         val metadata = MobiMetadata(
             title = title,
-            author = exth.authors.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            author = BookMetadataSanitizer.joinCreators(authorList),
+            authors = authorList,
             titleSort = exth.titleSort,
             authorSort = exth.authorSort,
             publisher = exth.publisher,
@@ -207,7 +212,8 @@ internal object MobiHeaderParser {
             description = exth.description,
             isbn = exth.isbn,
             language = language,
-            subjects = exth.subjects.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            subjects = BookMetadataSanitizer.joinSubjects(subjectList),
+            subjectList = subjectList,
             rights = exth.rights,
             sourceUrl = exth.source,
             coverOffset = exth.coverOffset,
@@ -350,9 +356,12 @@ internal object MobiHeaderParser {
     }
 
     private fun mergeMetadata(primary: MobiMetadata, fallback: MobiMetadata): MobiMetadata {
+        val mergedAuthors = primary.authors.ifEmpty { fallback.authors }
+        val mergedSubjects = primary.subjectList.ifEmpty { fallback.subjectList }
         return MobiMetadata(
             title = primary.title.ifBlank { fallback.title },
             author = primary.author ?: fallback.author,
+            authors = mergedAuthors,
             titleSort = primary.titleSort ?: fallback.titleSort,
             authorSort = primary.authorSort ?: fallback.authorSort,
             publisher = primary.publisher ?: fallback.publisher,
@@ -361,6 +370,7 @@ internal object MobiHeaderParser {
             isbn = primary.isbn ?: fallback.isbn,
             language = primary.language ?: fallback.language,
             subjects = primary.subjects ?: fallback.subjects,
+            subjectList = mergedSubjects,
             rights = primary.rights ?: fallback.rights,
             sourceUrl = primary.sourceUrl ?: fallback.sourceUrl,
             coverOffset = primary.coverOffset ?: fallback.coverOffset,

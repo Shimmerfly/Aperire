@@ -87,14 +87,15 @@ class Fb2MetadataInjectorTest {
         Fb2Archive.open(out).use { archive ->
             val parsed = Fb2Parser.parse(archive, "fallback")
             assertEquals("银河铁道之夜", parsed.title)
-            assertEquals("宫泽贤治, Isaac Asimov", parsed.author)
+            assertEquals("宫泽贤治 / Isaac Asimov", parsed.author)
+            assertEquals(listOf("宫泽贤治", "Isaac Asimov"), parsed.authors)
             assertEquals("第一段简介\n第二段简介", parsed.description)
             assertEquals("经典文库", parsed.series)
             assertEquals(2f, parsed.seriesPosition)
             assertEquals("人民文学出版社", parsed.publisher)
             assertEquals("2024", parsed.publishDate)
             assertEquals("9787020000012", parsed.isbn)
-            assertEquals("zh", parsed.language)
+            assertEquals("zh-CN", parsed.language)
             assertEquals("文学, 科幻", parsed.subjects)
         }
     }

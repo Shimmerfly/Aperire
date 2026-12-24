@@ -38,6 +38,7 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFileNotFoundException
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookMetadataField
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.BookStorageException
 import com.dollchestra.aperire.domain.book.Chapter
@@ -2471,13 +2472,21 @@ class BookLibraryService(
             BookMetadataField.SeriesPosition.storageKey in edited -> seriesPosition
             else -> seriesPosition ?: parsed.seriesPosition
         }
+        val mergedMeta = currentMeta.mergeWith(
+            other = parsed.toMetadataPayload(),
+            preferOther = false,
+            selfLegacyAuthor = author,
+            otherLegacyAuthor = parsed.author,
+        )
+        val nextAuthor = mergedMeta.authors?.let(BookMetadataSanitizer::joinCreators)
+            ?: keepOrFill(BookMetadataField.Author, author, parsed.author)
         return copy(
             title = if (BookMetadataField.Title.storageKey in edited) title.ifBlank { parsed.title } else title.ifBlank { parsed.title },
-            author = keepOrFill(BookMetadataField.Author, author, parsed.author),
+            author = nextAuthor,
             description = keepOrFill(BookMetadataField.Description, description, parsed.description),
             series = nextSeries,
             seriesPosition = nextSeriesPos,
-            metadataJson = currentMeta.mergeWith(parsed.toMetadataPayload(), preferOther = false).encodeOrNull(),
+            metadataJson = mergedMeta.encodeOrNull(),
         )
     }
 
@@ -2486,8 +2495,11 @@ class BookLibraryService(
         titleSort = titleSort,
         authorSort = authorSort,
         subtitle = subtitle,
+        authors = authors.takeIf { it.isNotEmpty() },
         illustrator = illustrator,
+        illustrators = illustrators.takeIf { it.isNotEmpty() },
         translator = translator,
+        translators = translators.takeIf { it.isNotEmpty() },
         publisher = publisher,
         publishDate = publishDate,
         extent = extent,
@@ -2496,6 +2508,7 @@ class BookLibraryService(
         isbn = isbn,
         language = language,
         subjects = subjects,
+        subjectList = subjectList.takeIf { it.isNotEmpty() },
         rights = rights,
         pageProgressionDirection = pageProgressionDirection,
         primaryWritingMode = primaryWritingMode,

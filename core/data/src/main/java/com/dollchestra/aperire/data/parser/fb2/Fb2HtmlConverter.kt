@@ -60,6 +60,7 @@ internal object Fb2HtmlConverter {
         return Fb2ConvertedBook(
             title = docTitle,
             author = metadata.author,
+            authors = metadata.authors,
             description = metadata.description,
             series = metadata.series,
             seriesPosition = metadata.seriesPosition,
@@ -68,6 +69,7 @@ internal object Fb2HtmlConverter {
             isbn = metadata.isbn,
             language = metadata.language,
             subjects = metadata.subjects,
+            subjectList = metadata.subjectList,
             rights = metadata.rights,
             coverPath = coverPath,
             chapters = chapters,

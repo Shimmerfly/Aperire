@@ -110,6 +110,7 @@ import com.dollchestra.aperire.domain.library.RoamWorldBounds
 import com.dollchestra.aperire.domain.library.createRoamSpatialField
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.components.icon
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
@@ -2001,7 +2002,7 @@ private fun RoamSpotlightTagOverlay(
         val progressPercent = ((readingProgressMap[target.book.id]?.readProgressPercent ?: 0f) * 100f)
             .toInt()
             .coerceIn(0, 100)
-        val author = target.book.author?.trim().orEmpty()
+        val author = rememberFormattedCreatorList(target.book.authors).orEmpty()
 
         Surface(
             onClick = { onOpenBook(target.book) },

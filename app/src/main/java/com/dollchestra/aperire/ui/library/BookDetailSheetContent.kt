@@ -94,6 +94,7 @@ import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.ui.components.labelRes
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.discover.labelResOrNull
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchSuggestionKind
@@ -1461,6 +1462,28 @@ private fun MetadataRow(
                 }
             )
         }
+        is BookDetailMetadataItem.CreatorNames -> {
+            val formatted = rememberFormattedCreatorList(item.names).orEmpty()
+            ExpressiveSegmentedListItem(
+                selected = false,
+                onLongClick = { onCopyText(labelText, formatted) },
+                leadingContent = {
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(88.dp)
+                    )
+                },
+                content = {
+                    Text(
+                        text = formatted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            )
+        }
         is BookDetailMetadataItem.Text -> {
             val annotatedText = rememberLinkifiedText(
                 text = item.value,
@@ -1529,9 +1552,10 @@ internal fun BookDetailRemoveDialog(
     val coverTargetSizePx = remember(density) {
         resolveCoverTargetSizePx(coverWidth, density)
     }
-    val metaLine = remember(book.author, book.format) {
+    val formattedAuthors = rememberFormattedCreatorList(book.authors)
+    val metaLine = remember(formattedAuthors, book.format) {
         buildList {
-            book.author?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            formattedAuthors?.let(::add)
             book.format.trim().takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT)?.let(::add)
         }.joinToString(" · ")
     }

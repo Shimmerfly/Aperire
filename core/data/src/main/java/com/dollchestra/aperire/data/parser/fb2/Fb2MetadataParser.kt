@@ -14,7 +14,8 @@ internal object Fb2MetadataParser {
         val publishInfo = description?.firstChild("publish-info")
 
         val rawTitle = titleInfo?.firstChild("book-title")?.text()?.let(::normalizeText).orEmpty()
-        val author = extractAuthors(titleInfo)
+        val authors = extractAuthors(titleInfo)
+        val author = BookMetadataSanitizer.joinCreators(authors)
         val descriptionText = titleInfo?.firstChild("annotation")?.let(::extractAnnotation)
         val sequenceNode = titleInfo?.childNodesBy("sequence")?.firstOrNull()
         val series = sequenceNode?.attr("name")?.let(::normalizeText)?.takeIf { it.isNotEmpty() }
@@ -30,6 +31,7 @@ internal object Fb2MetadataParser {
         return Fb2Metadata(
             title = rawTitle,
             author = author,
+            authors = authors,
             description = descriptionText,
             series = series,
             seriesPosition = seriesPosition,
@@ -37,15 +39,16 @@ internal object Fb2MetadataParser {
             publishDate = publishDate,
             isbn = isbn,
             language = language,
-            subjects = genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            subjects = BookMetadataSanitizer.joinSubjects(genres),
+            subjectList = genres,
             rights = null
         )
     }
 
-    private fun extractAuthors(titleInfo: Fb2Node?): String? {
+    private fun extractAuthors(titleInfo: Fb2Node?): List<String> {
         val authors = titleInfo?.childNodesBy("author").orEmpty()
-        if (authors.isEmpty()) return null
-        val names = authors.mapNotNull { author ->
+        if (authors.isEmpty()) return emptyList()
+        return authors.mapNotNull { author ->
             val parts = listOf("first-name", "middle-name", "last-name")
                 .mapNotNull { part ->
                     author.firstChild(part)?.text()?.let(::normalizeText)?.takeIf { it.isNotEmpty() }
@@ -53,7 +56,6 @@ internal object Fb2MetadataParser {
             val full = parts.joinToString(if (parts.any(::containsCjk)) "" else " ").trim()
             full.ifEmpty { author.firstChild("nickname")?.text()?.let(::normalizeText)?.takeIf { it.isNotEmpty() } }
         }.distinct()
-        return names.joinToString(", ").ifEmpty { null }
     }
 
     private fun containsCjk(text: String): Boolean =

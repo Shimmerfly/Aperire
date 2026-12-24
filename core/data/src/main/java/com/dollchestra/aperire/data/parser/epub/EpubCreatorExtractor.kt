@@ -16,7 +16,10 @@ internal data class ExtractedCreators(
     val author: String?,
     val illustrator: String?,
     val translator: String?,
-    val fileAsAuthor: String? = null
+    val fileAsAuthor: String? = null,
+    val authors: List<String> = emptyList(),
+    val illustrators: List<String> = emptyList(),
+    val translators: List<String> = emptyList(),
 )
 
 internal object EpubCreatorExtractor {
@@ -154,9 +157,12 @@ internal object EpubCreatorExtractor {
 
         candidates.sortBy { it.displaySeq }
 
-        val authors = joinRoleNames(candidates, CreatorRole.AUTHOR)
-        val illustrators = joinRoleNames(candidates, CreatorRole.ILLUSTRATOR)
-        val translators = joinRoleNames(candidates, CreatorRole.TRANSLATOR)
+        val authorList = collectRoleNames(candidates, CreatorRole.AUTHOR)
+        val illustratorList = collectRoleNames(candidates, CreatorRole.ILLUSTRATOR)
+        val translatorList = collectRoleNames(candidates, CreatorRole.TRANSLATOR)
+        val authors = authorList.takeIf { it.isNotEmpty() }?.joinToString(CREATOR_JOIN_SEPARATOR)
+        val illustrators = illustratorList.takeIf { it.isNotEmpty() }?.joinToString(CREATOR_JOIN_SEPARATOR)
+        val translators = translatorList.takeIf { it.isNotEmpty() }?.joinToString(CREATOR_JOIN_SEPARATOR)
         val fileAsAuthor = candidates.asSequence()
             .filter { it.role == CreatorRole.AUTHOR }
             .mapNotNull { it.fileAs?.let(::cleanText) }
@@ -170,7 +176,10 @@ internal object EpubCreatorExtractor {
             author = authors,
             illustrator = illustrators,
             translator = translators,
-            fileAsAuthor = fileAsAuthor
+            fileAsAuthor = fileAsAuthor,
+            authors = authorList,
+            illustrators = illustratorList,
+            translators = translatorList,
         )
     }
 
@@ -205,12 +214,12 @@ internal object EpubCreatorExtractor {
 
     fun mapRoleKeyword(raw: String): CreatorRole? = ROLE_KEYWORD_MAP[raw.trim().lowercase()]
 
-    private fun joinRoleNames(sortedCandidates: List<CreatorCandidate>, role: CreatorRole): String? {
+    private fun collectRoleNames(sortedCandidates: List<CreatorCandidate>, role: CreatorRole): List<String> {
         val seen = LinkedHashSet<String>()
         for (c in sortedCandidates) {
             if (c.role == role) seen.add(c.name)
         }
-        return if (seen.isEmpty()) null else seen.joinToString(CREATOR_JOIN_SEPARATOR)
+        return if (seen.isEmpty()) emptyList() else seen.toList()
     }
 
     private fun parseCreatorElement(

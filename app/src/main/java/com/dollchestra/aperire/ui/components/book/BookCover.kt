@@ -58,6 +58,7 @@ import coil3.size.Precision
 import coil3.size.Scale as CoilScale
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.components.book.procedural.drawEditorialProceduralCover
 import com.dollchestra.aperire.ui.components.book.procedural.resolveProceduralCoverSpec
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
@@ -161,9 +162,10 @@ fun BookCover(
         surfaceModifier = anchorModifier,
         transitionState = transitionState,
     ) {
+        val formattedAuthor = rememberFormattedCreatorList(book.authors)
         BookCoverArtwork(
             title = book.title,
-            author = book.author,
+            author = formattedAuthor,
             bookId = book.id,
             coverPath = book.coverPath,
             shape = shape,
@@ -209,9 +211,10 @@ fun BookCoverCollage(
             }
             1 -> {
                 val single = previewBooks[0]
+                val singleAuthor = rememberFormattedCreatorList(single.authors)
                 BookCoverArtwork(
                     title = single.title,
-                    author = single.author,
+                    author = singleAuthor,
                     bookId = single.id,
                     coverPath = single.coverPath,
                     shape = containerShape,
@@ -249,9 +252,10 @@ fun BookCoverCollage(
                                 repeat(2) { col ->
                                     val book = previewBooks.getOrNull(row * 2 + col)
                                     if (book != null) {
+                                        val tileAuthor = rememberFormattedCreatorList(book.authors)
                                         BookCoverArtwork(
                                             title = book.title,
-                                            author = book.author,
+                                            author = tileAuthor,
                                             bookId = book.id,
                                             coverPath = book.coverPath,
                                             shape = tileShape,
