@@ -64,6 +64,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,6 +118,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,7 +145,12 @@ import com.dollchestra.aperire.domain.book.CoverSearchSource
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -182,6 +191,19 @@ private val ViewerAltTagBackground = Color.Black.copy(alpha = 0.62f)
 private val ViewerThumbnailBorderColor = Color.White.copy(alpha = 0.28f)
 private val ViewerPageCounterTextColor = Color.White.copy(alpha = 0.90f)
 private val ViewerContentColor = Color.White
+private val ViewerMenuWidth = 224.dp
+private val ViewerMenuSurfaceColor = Color(0xFF1E1F22)
+private val ViewerMenuOutlineColor = Color.White.copy(alpha = 0.45f)
+private val ViewerMenuMutedContentColor = Color.White.copy(alpha = 0.68f)
+private val ViewerMenuSegmentTrackColor = Color.White.copy(alpha = 0.08f)
+private val ViewerMenuSegmentSelectedColor = Color.White.copy(alpha = 0.20f)
+private val ViewerMenuSegmentSelectedBorderColor = Color.White.copy(alpha = 0.34f)
+private val ViewerHudDarkColorScheme = darkColorScheme(
+    surfaceContainerHigh = ViewerMenuSurfaceColor,
+    onSurface = ViewerContentColor,
+    onSurfaceVariant = ViewerMenuMutedContentColor,
+    outlineVariant = ViewerMenuOutlineColor
+)
 
 private val ViewerFlightSpring: FiniteAnimationSpec<Float> = spring(
     dampingRatio = 0.90f,
@@ -225,6 +247,13 @@ enum class TransparentCanvasMode {
     Checkerboard,
     DarkMatte
 }
+
+private val ViewerCanvasModeOptions: List<TransparentCanvasMode> = listOf(
+    TransparentCanvasMode.Paper,
+    TransparentCanvasMode.DarkMatte,
+    TransparentCanvasMode.DarkInvert,
+    TransparentCanvasMode.Checkerboard
+)
 
 data class DecodedGalleryImage(
     val bitmap: ImageBitmap,
@@ -643,6 +672,7 @@ fun BookImageViewer(
     )
 
     var showHud by remember(effectivePreview.url) { mutableStateOf(true) }
+    var showOverflowMenu by remember(effectivePreview.url) { mutableStateOf(false) }
     val tapHudAlphaState = animateFloatAsState(
         targetValue = if (showHud) 1f else 0f,
         animationSpec = tween(160),
@@ -769,6 +799,7 @@ fun BookImageViewer(
         )
         activeFlightImage = flightImg
         anchorRegistry?.activeHiddenKey = if (exitAnchor != null) item.anchorKey else null
+        showOverflowMenu = false
         showCoverCustomizer = false
         phase = ViewerTransitionPhase.Exiting
 
@@ -786,7 +817,8 @@ fun BookImageViewer(
 
     NavigationBackGestureHandler(
         enabled = (phase == ViewerTransitionPhase.Open || phase == ViewerTransitionPhase.Entering) &&
-            !showCoverCustomizer,
+            !showCoverCustomizer &&
+            !showOverflowMenu,
         onBackStart = { event ->
             predictiveBackProgress = event.progress
             predictiveSwipeEdge = event.swipeEdge
@@ -829,6 +861,7 @@ fun BookImageViewer(
     }
 
     LaunchedEffect(pagerState.currentPage, galleryItems.size, phase) {
+        showOverflowMenu = false
         val item = galleryItems.getOrNull(pagerState.currentPage)
         if (item != null) {
             viewerState.selectPage(pagerState.currentPage, item.key)
@@ -845,6 +878,12 @@ fun BookImageViewer(
         if (galleryItems.size > 1) {
             val targetIndex = (pagerState.currentPage - 2).coerceAtLeast(0)
             thumbnailListState.animateScrollToItem(targetIndex)
+        }
+    }
+
+    LaunchedEffect(showHud, phase) {
+        if (!showHud || phase != ViewerTransitionPhase.Open) {
+            showOverflowMenu = false
         }
     }
 
@@ -889,6 +928,7 @@ fun BookImageViewer(
                                 break
                             }
                             if (deltaY > 10f && dismissDragY <= 0f) {
+                                showOverflowMenu = false
                                 dismissReboundJob?.cancel()
                                 isDraggingDismiss = true
                             }
@@ -1005,22 +1045,8 @@ fun BookImageViewer(
                     .padding(horizontal = 12.dp)
             )
 
-            if (currentPageBackdropKind != ImageBackdropKind.Opaque) {
-                val activeCanvasMode = resolveEffectiveCanvasMode(currentPageBackdropKind, canvasModeOverride)
-                ViewerHudIconButton(
-                    icon = activeCanvasMode.icon(),
-                    contentDescription = stringResource(activeCanvasMode.labelRes()),
-                    enabled = hudInteractive,
-                    onClick = {
-                        canvasModeOverride = nextTransparentCanvasMode(
-                            kind = currentPageBackdropKind,
-                            current = activeCanvasMode
-                        )
-                    }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-
+            val showCanvasModeControls = currentPageBackdropKind != ImageBackdropKind.Opaque
+            val activeCanvasMode = resolveEffectiveCanvasMode(canvasModeOverride)
             val canCustomizeCover = currentItem?.isCover == true &&
                 book != null &&
                 onApplyCoverFromUri != null &&
@@ -1028,31 +1054,8 @@ fun BookImageViewer(
                 onLoadRemotePreviewBytes != null &&
                 onApplyCoverFromRemoteCandidate != null &&
                 onRestoreOriginalCover != null
-
-            if (canCustomizeCover) {
-                ViewerHudIconButton(
-                    icon = AperireIcons.AddPhotoAlternate,
-                    contentDescription = stringResource(R.string.reader_cover_customize),
-                    enabled = hudInteractive,
-                    onClick = { showCoverCustomizer = true }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            } else if (currentItem != null && !currentItem.isCover && onApplyCoverFromBytes != null) {
-                ViewerHudIconButton(
-                    icon = AperireIcons.AddPhotoAlternate,
-                    contentDescription = stringResource(R.string.reader_cover_set_as_cover),
-                    enabled = hudInteractive,
-                    onClick = {
-                        runCoverAction(closeSheetOnSuccess = false) {
-                            val bytes = withContext(Dispatchers.IO) {
-                                resolveImageBytes(currentItem.sourceUrlOrPath, onLoadImageBytes)
-                            }
-                            bytes != null && bytes.isNotEmpty() && onApplyCoverFromBytes(bytes).isSuccess
-                        }
-                    }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
+            val canSetAsCover = currentItem != null && !currentItem.isCover && onApplyCoverFromBytes != null
+            val hasOverflowMenu = canCustomizeCover || canSetAsCover || showCanvasModeControls
 
             if (onJumpToLocation != null && currentItem != null && !currentItem.isCover) {
                 ViewerHudIconButton(
@@ -1060,6 +1063,7 @@ fun BookImageViewer(
                     contentDescription = stringResource(R.string.reader_image_jump_to_location),
                     enabled = hudInteractive,
                     onClick = {
+                        showOverflowMenu = false
                         onJumpToLocation(
                             currentItem.chapterIndex,
                             currentItem.blockIndex,
@@ -1075,6 +1079,7 @@ fun BookImageViewer(
                 contentDescription = stringResource(R.string.reader_image_save),
                 enabled = hudInteractive,
                 onClick = {
+                    showOverflowMenu = false
                     val target = currentItem ?: return@ViewerHudIconButton
                     scope.launch {
                         val bytes = withContext(Dispatchers.IO) {
@@ -1091,6 +1096,46 @@ fun BookImageViewer(
                     }
                 }
             )
+
+            if (hasOverflowMenu) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box {
+                    ViewerHudIconButton(
+                        icon = AperireIcons.MoreVert,
+                        contentDescription = stringResource(R.string.reader_image_more_actions),
+                        enabled = hudInteractive,
+                        onClick = { showOverflowMenu = !showOverflowMenu }
+                    )
+
+                    ViewerOverflowMenu(
+                        expanded = showOverflowMenu && hudInteractive,
+                        onDismissRequest = { showOverflowMenu = false },
+                        canCustomizeCover = canCustomizeCover,
+                        canSetAsCover = canSetAsCover,
+                        showCanvasModeControls = showCanvasModeControls,
+                        activeCanvasMode = activeCanvasMode,
+                        isApplyingCover = isApplyingCover,
+                        onCustomizeCover = {
+                            showOverflowMenu = false
+                            showCoverCustomizer = true
+                        },
+                        onSetAsCover = {
+                            showOverflowMenu = false
+                            val target = currentItem ?: return@ViewerOverflowMenu
+                            val applyCover = onApplyCoverFromBytes ?: return@ViewerOverflowMenu
+                            runCoverAction(closeSheetOnSuccess = false) {
+                                val bytes = withContext(Dispatchers.IO) {
+                                    resolveImageBytes(target.sourceUrlOrPath, onLoadImageBytes)
+                                }
+                                bytes != null && bytes.isNotEmpty() && applyCover(bytes).isSuccess
+                            }
+                        },
+                        onSelectCanvasMode = { mode ->
+                            canvasModeOverride = mode
+                        }
+                    )
+                }
+            }
         }
 
         if (!currentItem?.alt.isNullOrBlank() || galleryItems.size > 1) {
@@ -1237,6 +1282,159 @@ private fun ViewerHudIconButton(
             imageVector = icon,
             contentDescription = contentDescription
         )
+    }
+}
+
+@Composable
+private fun ViewerOverflowMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    canCustomizeCover: Boolean,
+    canSetAsCover: Boolean,
+    showCanvasModeControls: Boolean,
+    activeCanvasMode: TransparentCanvasMode,
+    isApplyingCover: Boolean,
+    onCustomizeCover: () -> Unit,
+    onSetAsCover: () -> Unit,
+    onSelectCanvasMode: (TransparentCanvasMode) -> Unit
+) {
+    val hasCoverAction = canCustomizeCover || canSetAsCover
+    MaterialTheme(colorScheme = ViewerHudDarkColorScheme) {
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            direction = PopoverDirection.Below,
+            alignment = PopoverAlignment.End,
+            width = ViewerMenuWidth,
+            footer = if (hasCoverAction && showCanvasModeControls) {
+                {
+                    ViewerCanvasBackdropStrip(
+                        activeMode = activeCanvasMode,
+                        onSelectMode = onSelectCanvasMode
+                    )
+                }
+            } else {
+                null
+            }
+        ) {
+            if (canCustomizeCover) {
+                AperireMenuItem(
+                    text = stringResource(R.string.reader_cover_customize),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = AperireIcons.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    enabled = !isApplyingCover,
+                    onClick = onCustomizeCover
+                )
+            } else if (canSetAsCover) {
+                AperireMenuItem(
+                    text = stringResource(R.string.reader_cover_set_as_cover),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = AperireIcons.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    enabled = !isApplyingCover,
+                    onClick = onSetAsCover
+                )
+            } else if (showCanvasModeControls) {
+                ViewerCanvasBackdropStrip(
+                    activeMode = activeCanvasMode,
+                    onSelectMode = onSelectCanvasMode
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerCanvasBackdropStrip(
+    activeMode: TransparentCanvasMode,
+    onSelectMode: (TransparentCanvasMode) -> Unit
+) {
+    val haptics = AperireHaptics.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(R.string.reader_image_canvas_backdrop),
+                style = MaterialTheme.typography.labelMedium,
+                color = ViewerMenuMutedContentColor,
+                maxLines = 1
+            )
+            Text(
+                text = stringResource(activeMode.labelRes()),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = ViewerContentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(ViewerMenuSegmentTrackColor)
+                .padding(3.dp)
+        ) {
+            ViewerCanvasModeOptions.forEach { mode ->
+                val isSelected = mode == activeMode
+                val itemShape = RoundedCornerShape(9.dp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(itemShape)
+                        .background(if (isSelected) ViewerMenuSegmentSelectedColor else Color.Transparent)
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(
+                                    width = 1.dp,
+                                    color = ViewerMenuSegmentSelectedBorderColor,
+                                    shape = itemShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .semantics { semanticsSelected = isSelected }
+                        .clickable(role = Role.RadioButton) {
+                            if (!isSelected) {
+                                haptics.click()
+                                onSelectMode(mode)
+                            }
+                        }
+                ) {
+                    Icon(
+                        imageVector = mode.icon(),
+                        contentDescription = stringResource(mode.labelRes()),
+                        tint = if (isSelected) ViewerContentColor else ViewerMenuMutedContentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1604,7 +1802,7 @@ private fun BookImageFlightOverlay(
         ) {
             if (image != null) {
                 if (isTransparent) {
-                    val canvasMode = resolveEffectiveCanvasMode(backdropKind, canvasModeOverride)
+                    val canvasMode = resolveEffectiveCanvasMode(canvasModeOverride)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1784,7 +1982,7 @@ private fun GalleryZoomablePage(
                         .then(zoomModifier)
                 )
             } else {
-                val canvasMode = resolveEffectiveCanvasMode(currentImage.backdropKind, canvasModeOverride)
+                val canvasMode = resolveEffectiveCanvasMode(canvasModeOverride)
                 val aspectRatio = (currentImage.bitmap.width.toFloat() /
                     currentImage.bitmap.height.toFloat().coerceAtLeast(1f))
                     .coerceIn(0.1f, 10f)
@@ -1939,38 +2137,11 @@ private fun GalleryThumbnailCard(
 
 // region 4. 数据解析、几何换算、画板模式与位图工具
 
-internal fun defaultTransparentCanvasMode(kind: ImageBackdropKind): TransparentCanvasMode = when (kind) {
-    ImageBackdropKind.DarkMatte -> TransparentCanvasMode.DarkMatte
-    ImageBackdropKind.LightPaper, ImageBackdropKind.Opaque -> TransparentCanvasMode.Paper
-}
+internal fun defaultTransparentCanvasMode(): TransparentCanvasMode = TransparentCanvasMode.Paper
 
 internal fun resolveEffectiveCanvasMode(
-    kind: ImageBackdropKind,
     overrideMode: TransparentCanvasMode?
-): TransparentCanvasMode {
-    if (overrideMode == null) return defaultTransparentCanvasMode(kind)
-    return if (kind == ImageBackdropKind.DarkMatte && overrideMode == TransparentCanvasMode.DarkInvert) {
-        TransparentCanvasMode.DarkMatte
-    } else {
-        overrideMode
-    }
-}
-
-internal fun nextTransparentCanvasMode(
-    kind: ImageBackdropKind,
-    current: TransparentCanvasMode
-): TransparentCanvasMode = when (kind) {
-    ImageBackdropKind.DarkMatte -> when (current) {
-        TransparentCanvasMode.DarkMatte -> TransparentCanvasMode.Paper
-        TransparentCanvasMode.Paper -> TransparentCanvasMode.Checkerboard
-        else -> TransparentCanvasMode.DarkMatte
-    }
-    ImageBackdropKind.LightPaper, ImageBackdropKind.Opaque -> when (current) {
-        TransparentCanvasMode.Paper -> TransparentCanvasMode.DarkInvert
-        TransparentCanvasMode.DarkInvert -> TransparentCanvasMode.Checkerboard
-        else -> TransparentCanvasMode.Paper
-    }
-}
+): TransparentCanvasMode = overrideMode ?: defaultTransparentCanvasMode()
 
 internal data class GalleryImageItem(
     val key: String,

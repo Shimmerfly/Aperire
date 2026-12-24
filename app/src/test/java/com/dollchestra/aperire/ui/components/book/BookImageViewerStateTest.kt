@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.dollchestra.aperire.data.storage.ImageBackdropKind
 import com.dollchestra.aperire.domain.book.BookIllustration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -315,43 +314,20 @@ class BookImageViewerStateTest {
     }
 
     @Test
-    fun testTransparentCanvasModeCycleForDarkAndLightInkImages() {
+    fun testTransparentCanvasModeDefaultsToPaperAndRespectsOverride() {
+        assertEquals(TransparentCanvasMode.Paper, defaultTransparentCanvasMode())
+        assertEquals(TransparentCanvasMode.Paper, resolveEffectiveCanvasMode(null))
         assertEquals(
-            TransparentCanvasMode.Paper,
-            defaultTransparentCanvasMode(ImageBackdropKind.LightPaper)
+            TransparentCanvasMode.DarkMatte,
+            resolveEffectiveCanvasMode(TransparentCanvasMode.DarkMatte)
         )
         assertEquals(
             TransparentCanvasMode.DarkInvert,
-            nextTransparentCanvasMode(ImageBackdropKind.LightPaper, TransparentCanvasMode.Paper)
+            resolveEffectiveCanvasMode(TransparentCanvasMode.DarkInvert)
         )
         assertEquals(
             TransparentCanvasMode.Checkerboard,
-            nextTransparentCanvasMode(ImageBackdropKind.LightPaper, TransparentCanvasMode.DarkInvert)
-        )
-        assertEquals(
-            TransparentCanvasMode.Paper,
-            nextTransparentCanvasMode(ImageBackdropKind.LightPaper, TransparentCanvasMode.Checkerboard)
-        )
-
-        assertEquals(
-            TransparentCanvasMode.DarkMatte,
-            defaultTransparentCanvasMode(ImageBackdropKind.DarkMatte)
-        )
-        assertEquals(
-            TransparentCanvasMode.Paper,
-            nextTransparentCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.DarkMatte)
-        )
-        assertEquals(
-            TransparentCanvasMode.Checkerboard,
-            nextTransparentCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.Paper)
-        )
-        assertEquals(
-            TransparentCanvasMode.DarkMatte,
-            nextTransparentCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.Checkerboard)
-        )
-        assertEquals(
-            TransparentCanvasMode.DarkMatte,
-            resolveEffectiveCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.DarkInvert)
+            resolveEffectiveCanvasMode(TransparentCanvasMode.Checkerboard)
         )
     }
 }

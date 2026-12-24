@@ -38,8 +38,10 @@
     <string name="reader_image_viewer_close">Close</string>
     <string name="reader_image_jump_to_location">Jump to text position</string>
     <string name="reader_image_save">Save image</string>
+    <string name="reader_image_more_actions">More options</string>
     <string name="reader_image_saved">Saved to gallery</string>
     <string name="reader_image_save_failed">Save failed</string>
+    <string name="reader_image_canvas_backdrop">Canvas backdrop</string>
     <string name="reader_image_canvas_paper">Light paper backdrop</string>
     <string name="reader_image_canvas_dark_invert">Dark inverted backdrop</string>
     <string name="reader_image_canvas_checkerboard">Transparency grid backdrop</string>

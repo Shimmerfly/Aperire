@@ -38,8 +38,10 @@
     <string name="reader_image_viewer_close">閉じる</string>
     <string name="reader_image_jump_to_location">本文の位置へ移動</string>
     <string name="reader_image_save">画像を保存</string>
+    <string name="reader_image_more_actions">その他の操作</string>
     <string name="reader_image_saved">アルバムに保存しました</string>
     <string name="reader_image_save_failed">保存に失敗しました</string>
+    <string name="reader_image_canvas_backdrop">キャンバス背景</string>
     <string name="reader_image_canvas_paper">紙面背景</string>
     <string name="reader_image_canvas_dark_invert">ダーク反転背景</string>
     <string name="reader_image_canvas_checkerboard">透過グリッド背景</string>
