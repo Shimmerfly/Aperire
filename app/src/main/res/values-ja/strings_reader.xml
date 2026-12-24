@@ -115,7 +115,7 @@
     <string name="reader_settings_letter_spacing_val">%1$s sp</string>
     <string name="reader_settings_letter_spacing_min">-1.0 sp</string>
     <string name="reader_settings_letter_spacing_max">5.0 sp</string>
-    <string name="reader_settings_word_spacing">欧文単語間隔</string>
+    <string name="reader_settings_word_spacing">単語間隔</string>
     <string name="reader_settings_word_spacing_val">%1$s sp</string>
     <string name="reader_settings_word_spacing_min">0.0 sp</string>
     <string name="reader_settings_word_spacing_max">8.0 sp</string>
@@ -133,10 +133,10 @@
     <string name="reader_settings_punctuation_trim_all">すべて詰める</string>
     <string name="reader_settings_punctuation_trim_start">行頭のみ</string>
     <string name="reader_settings_punctuation_trim_none">オフ</string>
-    <string name="reader_settings_cjk_latin_spacing">和欧文間スペース</string>
-    <string name="reader_settings_cjk_latin_spacing_desc">日本語・中国語と英数字の間に自動で余白を空けます</string>
-    <string name="reader_settings_hyphenation">欧文ハイフネーション</string>
-    <string name="reader_settings_hyphenation_desc">行末の欧文単語をハイフンで自動分割します</string>
+    <string name="reader_settings_cjk_latin_spacing">混植の自動余白</string>
+    <string name="reader_settings_cjk_latin_spacing_desc">漢字・かな等とアルファベット・数字の間に自動で余白を空けます</string>
+    <string name="reader_settings_hyphenation">ハイフネーション</string>
+    <string name="reader_settings_hyphenation_desc">行末の長い単語をハイフンで自動分割します</string>
 
     <!-- テキスト処理 (Text Processing) -->
     <string name="reader_settings_section_text_processing">テキスト処理</string>

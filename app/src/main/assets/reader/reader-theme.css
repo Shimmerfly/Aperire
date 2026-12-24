@@ -36,7 +36,7 @@
     --reader-letter-spacing: 0px;
     --reader-word-spacing: 0px;
     --reader-indent: 2em;
-    --reader-text-align: justify;
+    --reader-text-align: initial;
     --reader-hyphens: auto;
     --reader-text-spacing-trim: space-all;
     --reader-text-autospace: no-autospace;
@@ -137,10 +137,16 @@
         text-emphasis-position: under right;
         hyphens: var(--reader-hyphens);
         -webkit-hyphens: var(--reader-hyphens);
+        hyphenate-limit-chars: 8 3 3;
+        hyphenate-limit-lines: 2;
     }
 
     :is(:lang(zh), :lang(ja), :lang(ko)) {
         line-break: strict;
+    }
+
+    body.align-auto :is(p, dd):is(:lang(zh), :lang(ja), :lang(ko)) {
+        text-align: justify;
     }
 
     :lang(ja) {
@@ -242,6 +248,15 @@
         margin-block-end: var(--reader-para-spacing);
         text-indent: var(--reader-indent);
         text-align: var(--reader-text-align);
+        text-wrap: pretty;
+    }
+
+    blockquote,
+    li,
+    dd,
+    dt,
+    figcaption {
+        text-wrap: pretty;
     }
 
     /* Keep empty pause paragraphs compact instead of double-spacing */
@@ -1086,6 +1101,8 @@ body.override-layout :where(
     word-spacing: var(--reader-word-spacing) !important;
     hyphens: var(--reader-hyphens) !important;
     -webkit-hyphens: var(--reader-hyphens) !important;
+    hyphenate-limit-chars: 8 3 3 !important;
+    hyphenate-limit-lines: 2 !important;
     text-spacing-trim: var(--reader-text-spacing-trim) !important;
     text-autospace: var(--reader-text-autospace) !important;
 }

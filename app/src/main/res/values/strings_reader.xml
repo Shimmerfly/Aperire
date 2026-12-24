@@ -115,7 +115,7 @@
     <string name="reader_settings_letter_spacing_val">%1$s sp</string>
     <string name="reader_settings_letter_spacing_min">-1.0 sp</string>
     <string name="reader_settings_letter_spacing_max">5.0 sp</string>
-    <string name="reader_settings_word_spacing">Latin word spacing</string>
+    <string name="reader_settings_word_spacing">Word spacing</string>
     <string name="reader_settings_word_spacing_val">%1$s sp</string>
     <string name="reader_settings_word_spacing_min">0.0 sp</string>
     <string name="reader_settings_word_spacing_max">8.0 sp</string>
@@ -134,10 +134,10 @@
     <string name="reader_settings_punctuation_trim_all">All</string>
     <string name="reader_settings_punctuation_trim_start">Line start</string>
     <string name="reader_settings_punctuation_trim_none">Off</string>
-    <string name="reader_settings_cjk_latin_spacing">CJK–Latin spacing</string>
-    <string name="reader_settings_cjk_latin_spacing_desc">Add subtle spacing between CJK and Latin or numbers</string>
-    <string name="reader_settings_hyphenation">Latin hyphenation</string>
-    <string name="reader_settings_hyphenation_desc">Break long Latin words across lines with hyphens</string>
+    <string name="reader_settings_cjk_latin_spacing">Mixed-script spacing</string>
+    <string name="reader_settings_cjk_latin_spacing_desc">Add subtle spacing between CJK scripts and letters or numbers</string>
+    <string name="reader_settings_hyphenation">Hyphenation</string>
+    <string name="reader_settings_hyphenation_desc">Break long words across lines with hyphens</string>
 
     <!-- Text Processing -->
     <string name="reader_settings_section_text_processing">Text processing</string>

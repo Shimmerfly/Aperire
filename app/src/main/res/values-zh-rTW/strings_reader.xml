@@ -93,7 +93,7 @@
     <string name="reader_font_settings_import_success">已匯入字型「%1$s」</string>
     <string name="reader_font_settings_import_failed">匯入字型失敗，請檢查檔案格式</string>
     <string name="reader_font_settings_fallback_section">備用字型清單</string>
-    <string name="reader_font_settings_fallback_desc">主字型缺字時依序遞補，適合中西文混排</string>
+    <string name="reader_font_settings_fallback_desc">主字型缺字時依序遞補，適合多語種混排</string>
     <string name="reader_font_settings_fallback_primary_tag">主字型</string>
     <string name="reader_font_settings_fallback_add">新增備用字型</string>
     <string name="reader_font_settings_fallback_move_up">上移</string>
@@ -115,7 +115,7 @@
     <string name="reader_settings_letter_spacing_val">%1$s sp</string>
     <string name="reader_settings_letter_spacing_min">-1.0 sp</string>
     <string name="reader_settings_letter_spacing_max">5.0 sp</string>
-    <string name="reader_settings_word_spacing">西文詞距</string>
+    <string name="reader_settings_word_spacing">詞距</string>
     <string name="reader_settings_word_spacing_val">%1$s sp</string>
     <string name="reader_settings_word_spacing_min">0.0 sp</string>
     <string name="reader_settings_word_spacing_max">8.0 sp</string>
@@ -125,7 +125,7 @@
     </plurals>
     <string name="reader_settings_indent_min">0</string>
     <string name="reader_settings_indent_max">4 字</string>
-    <string name="reader_settings_text_align">對齊方式</string>
+    <string name="reader_settings_text_align">文字對齊</string>
     <string name="reader_settings_align_auto">遵循原書</string>
     <string name="reader_settings_align_justify">左右對齊</string>
     <string name="reader_settings_align_left">靠左對齊</string>
@@ -133,10 +133,10 @@
     <string name="reader_settings_punctuation_trim_all">全部擠壓</string>
     <string name="reader_settings_punctuation_trim_start">僅行首擠壓</string>
     <string name="reader_settings_punctuation_trim_none">關閉</string>
-    <string name="reader_settings_cjk_latin_spacing">中西文自動留白</string>
-    <string name="reader_settings_cjk_latin_spacing_desc">在中日韓文字與英數字之間自動加入細微空隙</string>
-    <string name="reader_settings_hyphenation">西文斷字連字號</string>
-    <string name="reader_settings_hyphenation_desc">西文單字跨行時自動以連字號斷字</string>
+    <string name="reader_settings_cjk_latin_spacing">混排自動留白</string>
+    <string name="reader_settings_cjk_latin_spacing_desc">在中日韓文字與字母或數字之間加入細微空隙</string>
+    <string name="reader_settings_hyphenation">自動斷字</string>
+    <string name="reader_settings_hyphenation_desc">長單字跨行時自動以連字號斷開</string>
 
     <!-- 文字處理 (Text Processing) -->
     <string name="reader_settings_section_text_processing">文字處理</string>

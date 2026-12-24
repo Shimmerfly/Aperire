@@ -64,7 +64,7 @@ class ReadingSettingsTest {
         assertEquals(0f, settings.letterSpacingSp)
         assertEquals(0f, settings.wordSpacingSp)
         assertEquals(2f, settings.indentChars)
-        assertEquals(TextAlignMode.Justify, settings.textAlign)
+        assertEquals(TextAlignMode.Auto, settings.textAlign)
         assertTrue(settings.isHyphenationEnabled)
         assertFalse(settings.collapseBlankLines)
         assertTrue(settings.disabledCssFilters.isEmpty())

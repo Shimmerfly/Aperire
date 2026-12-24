@@ -609,7 +609,7 @@ data class ReadingSettings(
     val letterSpacingSp: Float = 0f,
     val wordSpacingSp: Float = 0f,
     val indentChars: Float = 2f,
-    val textAlign: TextAlignMode = TextAlignMode.Justify,
+    val textAlign: TextAlignMode = TextAlignMode.Auto,
     val isHyphenationEnabled: Boolean = true,
     val autoSpaceCjkLatin: Boolean = false,
     val punctuationTrim: PunctuationTrimMode = PunctuationTrimMode.All,

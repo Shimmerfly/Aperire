@@ -630,7 +630,7 @@ object EpubSliceMapper {
         disabledCssFilters: Collection<BookCssStyleFilter>,
         collapseBlankLines: Boolean = false,
         stripLeadingParagraphSpaces: Boolean = false,
-        textAlign: TextAlignMode = TextAlignMode.Justify
+        textAlign: TextAlignMode = TextAlignMode.Auto
     ): List<String> = buildList {
         if (overrideFont) add("override-font")
         if (overrideLayout) add("override-layout")

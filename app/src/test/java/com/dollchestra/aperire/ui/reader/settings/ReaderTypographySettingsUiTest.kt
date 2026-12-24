@@ -76,15 +76,15 @@ class ReaderTypographySettingsUiTest {
 
         val listNode = composeRule.onNode(hasScrollToNodeAction())
 
-        // 2. 对齐方式选择「遵循原书」
+        // 2. 对齐方式选择「左对齐」
         val alignTitle = context.getString(R.string.reader_settings_text_align)
-        val alignAuto = context.getString(R.string.reader_settings_align_auto)
+        val alignLeft = context.getString(R.string.reader_settings_align_left)
         listNode.performScrollToNode(hasText(alignTitle))
         composeRule.onNodeWithText(alignTitle).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(alignAuto).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(alignLeft).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(TextAlignMode.Auto, settings.textAlign)
+        assertEquals(TextAlignMode.Left, settings.textAlign)
 
         // 3. 标点挤压选择「仅行首挤压」
         val trimTitle = context.getString(R.string.reader_settings_punctuation_trim)

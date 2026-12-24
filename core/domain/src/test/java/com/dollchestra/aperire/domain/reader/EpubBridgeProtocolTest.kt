@@ -168,6 +168,7 @@ class EpubBridgeProtocolTest {
 
     @Test
     fun testTextAlignMapping() {
+        assertEquals(ReaderTextAlign.AUTO, EpubSliceMapper.mapTextAlign(TextAlignMode.Auto))
         assertEquals(ReaderTextAlign.LEFT, EpubSliceMapper.mapTextAlign(TextAlignMode.Left))
         assertEquals(ReaderTextAlign.JUSTIFY, EpubSliceMapper.mapTextAlign(TextAlignMode.Justify))
     }
@@ -189,12 +190,23 @@ class EpubBridgeProtocolTest {
                 BookCssStyleFilter.Alignment
             )
         )
-        assertEquals(listOf("override-font", "override-layout", "filter-colors", "filter-margins", "filter-align"), classes)
+        assertEquals(
+            listOf("override-font", "override-layout", "align-auto", "filter-colors", "filter-margins", "filter-align"),
+            classes
+        )
+
+        val defaultClasses = EpubSliceMapper.mapStyleClasses(
+            overrideFont = false,
+            overrideLayout = false,
+            disabledCssFilters = emptySet()
+        )
+        assertEquals(listOf("align-auto"), defaultClasses)
 
         val emptyClasses = EpubSliceMapper.mapStyleClasses(
             overrideFont = false,
             overrideLayout = false,
-            disabledCssFilters = emptySet()
+            disabledCssFilters = emptySet(),
+            textAlign = TextAlignMode.Justify
         )
         assertTrue(emptyClasses.isEmpty())
     }
