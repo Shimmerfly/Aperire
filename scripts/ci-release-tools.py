@@ -345,7 +345,7 @@ def cmd_render_release_notes(_args: argparse.Namespace) -> None:
         "### Download & Verification\n\n"
         "| File | Size | Min Android | Signed |\n"
         "| :--- | :--- | :--- | :--- |\n"
-        f"| [`{apk_name}`]({apk_url}) | `{apk_size}` | Android 12 (`API 31`)+ | Release Key + SLSA Provenance |\n\n"
+        f"| [`{apk_name}`]({apk_url}) | `{apk_size}` | Android 9 (`API 28`)+ | Release Key + SLSA Provenance |\n\n"
         "> [!TIP]\n"
         f"> {tip_line}\n\n"
         f"[![Nightly](https://img.shields.io/badge/Nightly-Pre--release-0F766E?logo=github)]({nightly_url})\n\n"
@@ -412,7 +412,7 @@ def cmd_render_nightly_notes(_args: argparse.Namespace) -> None:
         "| File | Version | Size | Min Android | Signed |\n"
         "| :--- | :--- | :--- | :--- | :--- |\n"
         f"| [`{apk_name}`]({apk_url}) | `{version_name}` (`{version_code}`) | `{apk_size}` | "
-        "Android 12 (`API 31`)+ | Nightly Key + SLSA Provenance |\n\n"
+        "Android 9 (`API 28`)+ | Nightly Key + SLSA Provenance |\n\n"
         f"{build_verification_details(apk_name, apk_sha256, repo)}"
     )
     notes_file = Path("release-dist/NIGHTLY_NOTES.md")
@@ -693,7 +693,7 @@ def cmd_notify_telegram(args: argparse.Namespace) -> None:
         if is_prerelease
         else f"🎉 <b>Aperire {html.escape(release_tag)}</b>"
     )
-    meta = f"<code>{html.escape(apk_name)}</code> · <code>{html.escape(apk_size)}</code> · Android 12+"
+    meta = f"<code>{html.escape(apk_name)}</code> · <code>{html.escape(apk_size)}</code> · Android 9+"
     formatted_body = format_markdown_for_telegram_html(raw_body) if raw_body else ""
 
     parts = [title, meta]
