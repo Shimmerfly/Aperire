@@ -14,11 +14,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
@@ -188,5 +195,38 @@ class AperireSegmentedListUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Sub Option").assertDoesNotExist()
         composeRule.onNodeWithText("Extra Block").assertDoesNotExist()
+    }
+
+    @Test
+    fun segmentedSwitchItem_deduplicatesSemanticsAndSupportsDirectSwitchToggle() {
+        var checked by mutableStateOf(false)
+
+        composeRule.setContent {
+            AperireTheme {
+                SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "switch") {
+                        SegmentedSwitchItem(
+                            title = "Direct Toggle",
+                            checked = checked,
+                            onCheckedChange = { checked = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isToggleable()).assertCountEquals(1)
+        composeRule.onNodeWithText("Direct Toggle").assertIsOff()
+
+        composeRule.onNodeWithText("Direct Toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Direct Toggle").assertIsOn()
+
+        composeRule.onNodeWithText("Direct Toggle").performTouchInput {
+            click(Offset(x = width - 24f, y = centerY))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Direct Toggle").assertIsOff()
     }
 }

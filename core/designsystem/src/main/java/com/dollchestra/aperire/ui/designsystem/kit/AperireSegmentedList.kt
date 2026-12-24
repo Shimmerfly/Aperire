@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -312,6 +313,7 @@ fun SegmentedSwitchItem(
         enabled = enabled,
         animatePressProgress = icon != null && leadingContent == null,
     )
+    val parentRippleConfig = LocalRippleConfiguration.current
     val defaultContainer = defaultSegmentedContainerColor()
     val defaultContent = MaterialTheme.colorScheme.onSurface
     val switchColors = ListItemDefaults.expressiveSegmentedColors(
@@ -343,12 +345,15 @@ fun SegmentedSwitchItem(
             content = { SegmentedItemTitle(title, enabled) },
             supportingContent = subtitle?.let { { SegmentedItemSubtitle(it, enabled) } },
             trailingContent = {
-                Switch(
-                    checked = checked,
-                    onCheckedChange = null,
-                    enabled = enabled,
-                    interactionSource = interactionSource
-                )
+                // 恢复原生 ripple 与独立交互源以保留滑块拖拽和状态层光晕，同时清除重复语义避免 TalkBack 二次聚焦
+                CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
+                    Switch(
+                        checked = checked,
+                        onCheckedChange = onCheckedChange,
+                        enabled = enabled,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
             },
             modifier = modifier
                 .fadeDuringSliderPeek()
