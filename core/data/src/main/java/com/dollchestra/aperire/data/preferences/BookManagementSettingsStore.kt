@@ -27,8 +27,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -59,11 +59,13 @@ class BookManagementSettingsStore(context: Context) {
     }
 
     val settingsFlow: Flow<BookManagementSettings> = context.bookManagementDataStore.data
-        .onStart { ensureExtensionsMigrated() }
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
-        .map { it.toBookManagementSettings() }
+        .map { preferences ->
+            scheduleMigrationIfNeeded(preferences)
+            preferences.toBookManagementSettings()
+        }
         .distinctUntilChanged()
 
     val settingsState: StateFlow<BookManagementSettings> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -78,12 +80,24 @@ class BookManagementSettingsStore(context: Context) {
         settingsState
     }
 
-    private suspend fun ensureExtensionsMigrated() {
+    private fun scheduleMigrationIfNeeded(preferences: Preferences) {
         if (migrationCompleted.get()) return
-        context.bookManagementDataStore.edit { preferences ->
-            migrateSupportedExtensions(preferences)
+        val seen = preferences[Keys.SEEN_EXTENSIONS].orEmpty()
+        if (MIGRATED_EXTENSIONS.all { it in seen }) {
+            migrationCompleted.set(true)
+            return
         }
-        migrationCompleted.set(true)
+        if (migrationCompleted.compareAndSet(false, true)) {
+            cacheScope.launch {
+                runCatching {
+                    context.bookManagementDataStore.edit { mutable ->
+                        migrateSupportedExtensions(mutable)
+                    }
+                }.onFailure {
+                    migrationCompleted.set(false)
+                }
+            }
+        }
     }
 
     suspend fun addScanDirectory(path: String) = addPath(Keys.SCAN_DIRECTORIES, path)
@@ -178,11 +192,13 @@ class BookManagementSettingsStore(context: Context) {
 
     private fun Preferences.toBookManagementSettings(): BookManagementSettings {
         val defaults = BookManagementSettings.DEFAULT
+        val seen = this[Keys.SEEN_EXTENSIONS].orEmpty()
+        val (mergedSupported, _) = mergeNewExtensionsIntoSupported(this[Keys.SUPPORTED_EXTENSIONS], seen)
         return BookManagementSettings(
             scanDirectories = parsePaths(this[Keys.SCAN_DIRECTORIES]),
             cloudScanDirectories = parseCloudDirectories(this[Keys.CLOUD_SCAN_DIRECTORIES]),
             excludedDirectories = parsePaths(this[Keys.EXCLUDED_DIRECTORIES]),
-            supportedExtensions = this[Keys.SUPPORTED_EXTENSIONS].orEmpty().ifEmpty { BookFormat.DEFAULT_EXTENSIONS },
+            supportedExtensions = mergedSupported.orEmpty().ifEmpty { BookFormat.DEFAULT_EXTENSIONS },
             minFileSizeKb = this[Keys.MIN_FILE_SIZE_KB] ?: defaults.minFileSizeKb,
             autoSyncOnLaunch = this[Keys.AUTO_SYNC_ON_LAUNCH] ?: defaults.autoSyncOnLaunch,
             syncCloudOnRefresh = this[Keys.SYNC_CLOUD_ON_REFRESH] ?: defaults.syncCloudOnRefresh,

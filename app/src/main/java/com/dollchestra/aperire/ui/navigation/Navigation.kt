@@ -147,6 +147,7 @@ fun AperireNavigation(
     historyViewModel: HistoryViewModel = viewModel(),
     discoverViewModel: DiscoverViewModel = viewModel(),
     appearanceSettings: AppearanceSettings = AppearanceSettings(),
+    startupResumeBookId: Long? = null,
     openTransfersTrigger: Int = 0,
     pendingOpenReaderBookRequest: OpenReaderBookRequest? = null,
     onConsumeOpenReaderBookRequest: (Long) -> Unit = {},
@@ -179,7 +180,7 @@ fun AperireNavigation(
     )
     val initialReaderKeys = remember {
         val resumeBookId = if (!shouldStartWithOnboarding && !hasExternalLaunchTarget) {
-            BookshelfSettingsStore.getStartupResumeReaderBookIdSync(application)
+            startupResumeBookId
         } else {
             null
         }

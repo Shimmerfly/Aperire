@@ -31,7 +31,6 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
 import com.dollchestra.aperire.data.transfer.TransferManager
-import com.dollchestra.aperire.data.tts.TtsPlaybackController
 import com.dollchestra.aperire.data.tts.TtsPlaybackService
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
@@ -98,12 +97,11 @@ fun NotificationPermissionHost() {
     val activity = remember(context) { context.findActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val ttsController = remember(appContext) { AppDataRegistry.ttsPlaybackController(appContext) }
+    val ttsActiveFlow = remember(appContext) { AppDataRegistry.observeTtsActive(appContext) }
     val transferManager = remember(appContext) { AppDataRegistry.transferManager(appContext) }
-    val controller = remember(appContext, ttsController, transferManager) {
+    val controller = remember(appContext, transferManager) {
         NotificationPermissionController(
             appContext = appContext,
-            ttsController = ttsController,
             transferManager = transferManager,
         )
     }
@@ -114,20 +112,17 @@ fun NotificationPermissionHost() {
         controller.onPermissionResult(activity = activity, isGranted = isGranted)
     }
 
-    LaunchedEffect(ttsController, activity) {
-        ttsController.state
-            .map { it.isActive }
-            .distinctUntilChanged()
-            .collect { isActive ->
-                if (isActive) {
-                    controller.requestForReason(
-                        context = context,
-                        activity = activity,
-                        reason = NotificationPermissionReason.TtsPlayback,
-                        launchSystemPrompt = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                    )
-                }
+    LaunchedEffect(ttsActiveFlow, activity) {
+        ttsActiveFlow.collect { isActive ->
+            if (isActive) {
+                controller.requestForReason(
+                    context = context,
+                    activity = activity,
+                    reason = NotificationPermissionReason.TtsPlayback,
+                    launchSystemPrompt = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                )
             }
+        }
     }
 
     LaunchedEffect(transferManager, activity) {
@@ -175,7 +170,6 @@ fun NotificationPermissionHost() {
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class NotificationPermissionController(
     private val appContext: Context,
-    private val ttsController: TtsPlaybackController,
     private val transferManager: TransferManager,
 ) {
     private val promptedReasons = mutableSetOf<NotificationPermissionReason>()
@@ -268,7 +262,7 @@ private class NotificationPermissionController(
     }
 
     private fun refreshActiveForegroundNotifications() {
-        if (ttsController.state.value.isActive) {
+        if (AppDataRegistry.isTtsActiveNow()) {
             TtsPlaybackService.startOrUpdate(appContext)
         }
         if (transferManager.snapshot.value.isForegroundServiceActive) {

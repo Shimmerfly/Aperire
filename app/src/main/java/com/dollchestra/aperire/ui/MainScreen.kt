@@ -53,7 +53,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -138,9 +137,11 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import com.dollchestra.aperire.ui.discover.DiscoverScreen
+import com.dollchestra.aperire.ui.discover.DiscoverUiState
 import com.dollchestra.aperire.ui.discover.DiscoverViewModel
 import com.dollchestra.aperire.ui.library.BookshelfScreen
 import com.dollchestra.aperire.ui.library.BookshelfViewModel
+import com.dollchestra.aperire.ui.history.HistoryLocatorState
 import com.dollchestra.aperire.ui.history.HistoryScreen
 import com.dollchestra.aperire.ui.history.HistoryViewModel
 import com.dollchestra.aperire.ui.navigation.AospStageTransitionController
@@ -222,6 +223,8 @@ private val DOCK_SEARCH_ACCESSORY_GAP = 3.5.dp
 private val DOCK_SEARCH_ACCESSORY_SLIDE = 14.dp
 private val DOCK_SEARCH_STRIP_ITEM_SPACING = 8.dp
 private val DOCK_SELECTION_HIDE_SLIDE = 20.dp
+private val DEFAULT_HISTORY_LOCATOR_STATE = HistoryLocatorState()
+private val DEFAULT_DISCOVER_UI_STATE = DiscoverUiState()
 
 // region 1. Contracts & Navigation Policy
 
@@ -298,8 +301,16 @@ fun MainScreen(
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var autoFocusSearchOnOpen by remember { mutableStateOf(true) }
     val searchBarState by bookshelfViewModel.searchBarState.collectAsStateWithLifecycle()
-    val historyLocatorState by historyViewModel.locatorState.collectAsStateWithLifecycle()
-    val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
+    val historyLocatorState = if (selectedTab == MainNavTab.History) {
+        historyViewModel.locatorState.collectAsStateWithLifecycle().value
+    } else {
+        DEFAULT_HISTORY_LOCATOR_STATE
+    }
+    val discoverUiState = if (selectedTab == MainNavTab.Discover) {
+        discoverViewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        DEFAULT_DISCOVER_UI_STATE
+    }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var settingsSearchGroup by rememberSaveable { mutableStateOf<SettingsSearchGroup?>(null) }
     var settingsSearchMatchCount by remember { mutableIntStateOf(0) }
@@ -309,12 +320,16 @@ fun MainScreen(
     val bookManagementSettings by remember(context) {
         AppDataRegistry.bookManagementSettingsStore(context).settingsState
     }.collectAsStateWithLifecycle()
-    val installedExtensions by remember(context) {
-        AppDataRegistry.extensionRepositoryManager(context).installedExtensions
-    }.collectAsStateWithLifecycle()
+    val hasEnabledExtensions = if (bookManagementSettings.discoverTabVisibility == DiscoverTabVisibility.Auto) {
+        remember(context) {
+            AppDataRegistry.extensionRepositoryManager(context).installedExtensions
+        }.collectAsStateWithLifecycle().value.any { it.enabled }
+    } else {
+        false
+    }
     val showDiscoverTab = resolveShowDiscoverTab(
         visibility = bookManagementSettings.discoverTabVisibility,
-        hasInstalledExtensions = installedExtensions.any { it.enabled },
+        hasInstalledExtensions = hasEnabledExtensions,
     )
     val visibleTabs = remember(showDiscoverTab) {
         if (showDiscoverTab) {
@@ -332,7 +347,7 @@ fun MainScreen(
             selectedTab = MainNavTab.Bookshelf
         }
     }
-    // 冷启动首帧仅挂载当前 Tab；待启动揭幕落稳后再释放 WebView 预热并分帧挂载其余 Tab，确保揭幕全程满帧。
+    // 仅挂载已访问 Tab；其余 Tab 在底部栏按下（onTabPrewarm）或选中时按需挂载，避免冷启动激活未访问页的数据库与网络开销。
     var mountedTabs by remember { mutableStateOf(setOf(selectedTab)) }
     val isSplashCleared = LocalStartupSplashCleared.current
     var isBookshelfInitialRevealDone by remember {
@@ -342,16 +357,9 @@ fun MainScreen(
         { isBookshelfInitialRevealDone = true }
     }
 
-    LaunchedEffect(isSplashCleared, isBookshelfInitialRevealDone, visibleTabs) {
+    LaunchedEffect(isSplashCleared, isBookshelfInitialRevealDone) {
         if (!isSplashCleared || !isBookshelfInitialRevealDone) return@LaunchedEffect
         AppWarmupCoordinator.onStartupRevealCompleted(context)
-        withFrameNanos { }
-        visibleTabs.forEach { tab ->
-            if (tab !in mountedTabs) {
-                mountedTabs = mountedTabs + tab
-                withFrameNanos { }
-            }
-        }
     }
 
     val focusManager = LocalFocusManager.current
@@ -413,16 +421,6 @@ fun MainScreen(
         },
     )
 
-    val googleAccountStore = remember(context) { AppDataRegistry.googleAccountStore(context.applicationContext) }
-    val oneDriveAccountStore = remember(context) { AppDataRegistry.oneDriveAccountStore(context.applicationContext) }
-    val webDavConfigStore = remember(context) { AppDataRegistry.webDavConfigStore(context.applicationContext) }
-    val s3ConfigStore = remember(context) { AppDataRegistry.s3ConfigStore(context.applicationContext) }
-    val userAvatarRepository = remember(context) { AppDataRegistry.userAvatarRepository(context.applicationContext) }
-    val googleProfile by googleAccountStore.profileFlow.collectAsStateWithLifecycle(initialValue = GoogleAccountProfile())
-    val oneDriveProfile by oneDriveAccountStore.profileFlow.collectAsStateWithLifecycle(initialValue = OneDriveAccountProfile())
-    val webDavConfig by webDavConfigStore.configFlow.collectAsStateWithLifecycle(initialValue = WebDavConfig())
-    val s3Config by s3ConfigStore.configFlow.collectAsStateWithLifecycle(initialValue = S3Config())
-    val userAvatar by userAvatarRepository.avatarFlow.collectAsStateWithLifecycle(initialValue = UserAvatar.DEFAULT)
     val tabSaveableStateHolder = rememberSaveableStateHolder()
 
     val appearanceStore = remember(context) { AppDataRegistry.appearanceSettingsStore(context.applicationContext) }
@@ -898,12 +896,7 @@ fun MainScreen(
                                             actions = themeToggleAction,
                                             scrollToTopController = scrollToTopControllers.getValue(MainNavTab.Discover),
                                         )
-                                        MainNavTab.Settings -> SettingsScreen(
-                                            googleProfile = googleProfile,
-                                            oneDriveProfile = oneDriveProfile,
-                                            webDavConfig = webDavConfig,
-                                            s3Config = s3Config,
-                                            userAvatar = userAvatar,
+                                        MainNavTab.Settings -> SettingsTabHost(
                                             onNavigateToCategory = onNavigateToSettingsCategory,
                                             onAccountClick = onAccountClick,
                                             onOpenRoute = onOpenRoute,
@@ -1031,6 +1024,55 @@ fun MainScreenContent(
             modifier = navBarModifier,
         )
     }
+}
+
+@Composable
+private fun SettingsTabHost(
+    onNavigateToCategory: (SettingsCategory) -> Unit,
+    onAccountClick: () -> Unit,
+    onOpenRoute: (RegularRoute) -> Unit,
+    searchQuery: String,
+    searchGroup: SettingsSearchGroup?,
+    isSearchActive: Boolean,
+    onSearchMatchCountChange: (Int) -> Unit,
+    onSearchResultNavigate: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    scrollToTopController: DockScrollToTopController,
+) {
+    val appContext = LocalContext.current.applicationContext
+    val googleProfile by remember(appContext) {
+        AppDataRegistry.googleAccountStore(appContext).profileFlow
+    }.collectAsStateWithLifecycle(initialValue = GoogleAccountProfile())
+    val oneDriveProfile by remember(appContext) {
+        AppDataRegistry.oneDriveAccountStore(appContext).profileFlow
+    }.collectAsStateWithLifecycle(initialValue = OneDriveAccountProfile())
+    val webDavConfig by remember(appContext) {
+        AppDataRegistry.webDavConfigStore(appContext).configFlow
+    }.collectAsStateWithLifecycle(initialValue = WebDavConfig())
+    val s3Config by remember(appContext) {
+        AppDataRegistry.s3ConfigStore(appContext).configFlow
+    }.collectAsStateWithLifecycle(initialValue = S3Config())
+    val userAvatar by remember(appContext) {
+        AppDataRegistry.userAvatarRepository(appContext).avatarFlow
+    }.collectAsStateWithLifecycle(initialValue = UserAvatar.DEFAULT)
+
+    SettingsScreen(
+        googleProfile = googleProfile,
+        oneDriveProfile = oneDriveProfile,
+        webDavConfig = webDavConfig,
+        s3Config = s3Config,
+        userAvatar = userAvatar,
+        onNavigateToCategory = onNavigateToCategory,
+        onAccountClick = onAccountClick,
+        onOpenRoute = onOpenRoute,
+        searchQuery = searchQuery,
+        searchGroup = searchGroup,
+        isSearchActive = isSearchActive,
+        onSearchMatchCountChange = onSearchMatchCountChange,
+        onSearchResultNavigate = onSearchResultNavigate,
+        actions = actions,
+        scrollToTopController = scrollToTopController,
+    )
 }
 
 @Composable

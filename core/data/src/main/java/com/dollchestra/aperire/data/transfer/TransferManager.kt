@@ -68,27 +68,41 @@ private val ILLEGAL_UPLOAD_FILENAME_CHARS = Regex("""[/\\:*?"<>|\r\n]""")
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransferManager(
     context: Context,
-    private val bookRepository: BookRepository,
-    private val bookLibraryService: BookLibraryService,
-    private val webDavConfigStore: WebDavConfigStore,
-    private val googleAccountStore: GoogleAccountStore,
-    private val googleAuthManager: GoogleAuthManager,
-    private val cloudDirectoryScanner: CloudDirectoryScanner? = null,
-    private val webDavClient: WebDavClient = WebDavClient(),
-    private val googleDriveClient: GoogleDriveClient = GoogleDriveClient(),
+    private val bookRepositoryProvider: () -> BookRepository,
+    private val bookLibraryServiceProvider: () -> BookLibraryService,
+    private val webDavConfigStoreProvider: () -> WebDavConfigStore,
+    private val googleAccountStoreProvider: () -> GoogleAccountStore,
+    private val googleAuthManagerProvider: () -> GoogleAuthManager,
+    private val cloudDirectoryScannerProvider: () -> CloudDirectoryScanner? = { null },
+    private val webDavClientProvider: () -> WebDavClient = { WebDavClient() },
+    private val googleDriveClientProvider: () -> GoogleDriveClient = { GoogleDriveClient() },
     private val queueStore: TransferQueueStore = TransferQueueStore(context),
     private val onForegroundNeededChanged: (Boolean) -> Unit = {},
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val oneDriveAccountStore: OneDriveAccountStore? = null,
-    private val oneDriveAuthManager: OneDriveAuthManager? = null,
-    private val oneDriveClient: OneDriveClient = OneDriveClient(),
-    private val s3ConfigStore: S3ConfigStore? = null,
-    private val s3Client: S3Client = S3Client(),
-    private val extensionDownloadExecutor: ExtensionDownloadExecutor? = null,
+    private val oneDriveAccountStoreProvider: () -> OneDriveAccountStore? = { null },
+    private val oneDriveAuthManagerProvider: () -> OneDriveAuthManager? = { null },
+    private val oneDriveClientProvider: () -> OneDriveClient = { OneDriveClient() },
+    private val s3ConfigStoreProvider: () -> S3ConfigStore? = { null },
+    private val s3ClientProvider: () -> S3Client = { S3Client() },
+    private val extensionDownloadExecutorProvider: () -> ExtensionDownloadExecutor? = { null },
     private val permissionExpiredMessageProvider: () -> String = {
         "File access permission expired. Select the file again."
     },
 ) {
+    private val bookRepository: BookRepository get() = bookRepositoryProvider()
+    private val bookLibraryService: BookLibraryService get() = bookLibraryServiceProvider()
+    private val webDavConfigStore: WebDavConfigStore get() = webDavConfigStoreProvider()
+    private val googleAccountStore: GoogleAccountStore get() = googleAccountStoreProvider()
+    private val googleAuthManager: GoogleAuthManager get() = googleAuthManagerProvider()
+    private val cloudDirectoryScanner: CloudDirectoryScanner? get() = cloudDirectoryScannerProvider()
+    private val webDavClient: WebDavClient get() = webDavClientProvider()
+    private val googleDriveClient: GoogleDriveClient get() = googleDriveClientProvider()
+    private val oneDriveAccountStore: OneDriveAccountStore? get() = oneDriveAccountStoreProvider()
+    private val oneDriveAuthManager: OneDriveAuthManager? get() = oneDriveAuthManagerProvider()
+    private val oneDriveClient: OneDriveClient get() = oneDriveClientProvider()
+    private val s3ConfigStore: S3ConfigStore? get() = s3ConfigStoreProvider()
+    private val s3Client: S3Client get() = s3ClientProvider()
+    private val extensionDownloadExecutor: ExtensionDownloadExecutor? get() = extensionDownloadExecutorProvider()
     companion object {
         private const val TAG = "TransferManager"
         private const val MAX_CONCURRENT_TRANSFERS = 2
@@ -135,9 +149,12 @@ class TransferManager(
     val pendingGoogleAuthScopes: StateFlow<List<String>?> = _pendingGoogleAuthScopes.asStateFlow()
 
     init {
-        isUnmeteredNetwork = queryIsUnmeteredNetwork()
-        registerNetworkMonitor()
         scope.launch(persistDispatcher) {
+            val unmetered = queryIsUnmeteredNetwork()
+            synchronized(stateLock) {
+                isUnmeteredNetwork = unmetered
+            }
+            registerNetworkMonitor()
             restorePersistedState()
         }
     }

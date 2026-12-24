@@ -52,10 +52,20 @@ data class RemoteRelease(
 }
 
 class AppUpdateRepository(
-    baseOkHttpClient: OkHttpClient = defaultOkHttpClient(),
+    private val baseOkHttpClientProvider: () -> OkHttpClient = ::defaultOkHttpClient,
     githubRepo: String = AppDataRegistry.config.updateGithubRepo,
     githubToken: String = AppDataRegistry.config.updateGithubToken,
 ) {
+    constructor(
+        baseOkHttpClient: OkHttpClient,
+        githubRepo: String = AppDataRegistry.config.updateGithubRepo,
+        githubToken: String = AppDataRegistry.config.updateGithubToken,
+    ) : this(
+        baseOkHttpClientProvider = { baseOkHttpClient },
+        githubRepo = githubRepo,
+        githubToken = githubToken,
+    )
+
     private val normalizedRepo: String = githubRepo.trim().trim('/').ifBlank { DEFAULT_GITHUB_REPO }
     private val normalizedToken: String = githubToken.trim()
     private val latestReleaseApiUrl: String = "https://api.github.com/repos/$normalizedRepo/releases/latest"
@@ -63,32 +73,36 @@ class AppUpdateRepository(
     private val releasesApiUrl: String = "https://api.github.com/repos/$normalizedRepo/releases"
     private val fallbackReleasesHtmlUrl: String = "https://github.com/$normalizedRepo/releases"
 
-    private val apiClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .connectTimeout(API_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(API_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .followSslRedirects(false)
-        .build()
+    private val apiClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        baseOkHttpClientProvider().newBuilder()
+            .connectTimeout(API_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(API_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .followSslRedirects(false)
+            .build()
+    }
 
-    private val downloadClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .connectTimeout(DOWNLOAD_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(DOWNLOAD_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .followSslRedirects(false)
-        .addNetworkInterceptor { chain ->
-            val request = chain.request()
-            if (!isTrustedDownloadUrl(request.url.toString())) {
-                throw IOException("Blocked untrusted APK download host")
+    private val downloadClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        baseOkHttpClientProvider().newBuilder()
+            .connectTimeout(DOWNLOAD_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(DOWNLOAD_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .followSslRedirects(false)
+            .addNetworkInterceptor { chain ->
+                val request = chain.request()
+                if (!isTrustedDownloadUrl(request.url.toString())) {
+                    throw IOException("Blocked untrusted APK download host")
+                }
+                val safeRequest = if (
+                    request.header("Authorization") != null &&
+                    !request.url.host.equals(GITHUB_API_HOST, ignoreCase = true)
+                ) {
+                    request.newBuilder().removeHeader("Authorization").build()
+                } else {
+                    request
+                }
+                chain.proceed(safeRequest)
             }
-            val safeRequest = if (
-                request.header("Authorization") != null &&
-                !request.url.host.equals(GITHUB_API_HOST, ignoreCase = true)
-            ) {
-                request.newBuilder().removeHeader("Authorization").build()
-            } else {
-                request
-            }
-            chain.proceed(safeRequest)
-        }
-        .build()
+            .build()
+    }
 
     suspend fun fetchLatestRelease(
         channel: UpdateChannel = UpdateChannel.STABLE,

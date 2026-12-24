@@ -110,6 +110,11 @@ class BookRepository internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
+    fun observeUnreadRemoteUpdateBookUuids(): Flow<Set<String>> =
+        db.remoteBookDao().observeUnreadRemoteUpdateBookUuids()
+            .map { it.toSet() }
+            .distinctUntilChanged()
+
     constructor(context: Context) : this(
         context = context,
         db = AppDatabase.getInstance(context),

@@ -85,6 +85,22 @@ internal class ExtensionAuthStateCache(
         onPersist(snapshot)
     }
 
+    fun hydrateInitialEntries(loaded: Map<String, CachedExtensionAuthEntry>) {
+        if (loaded.isEmpty()) return
+        synchronized(lock) {
+            var changed = false
+            for ((id, entry) in loaded) {
+                if (id !in generations && id !in entries) {
+                    entries[id] = entry
+                    changed = true
+                }
+            }
+            if (changed) {
+                publishLocked()
+            }
+        }
+    }
+
     suspend fun coalesceCheck(
         extensionId: String,
         force: Boolean = false,

@@ -143,6 +143,9 @@ interface RemoteBookDao {
     @Query("SELECT * FROM remote_book_bindings")
     fun observeAllBindings(): Flow<List<RemoteBookBindingEntity>>
 
+    @Query("SELECT bookUuid FROM remote_book_bindings WHERE hasUnreadRemoteUpdate = 1")
+    fun observeUnreadRemoteUpdateBookUuids(): Flow<List<String>>
+
     @Query(
         "UPDATE remote_book_bindings " +
             "SET hasUnreadRemoteUpdate = :hasUpdate, latestKnownChapterCount = :chapterCount " +

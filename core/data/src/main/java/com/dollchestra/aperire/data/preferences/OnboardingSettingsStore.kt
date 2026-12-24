@@ -59,6 +59,10 @@ class OnboardingSettingsStore(context: Context) {
     companion object {
         const val MAX_DOCK_REORDER_AUTO_PEEKS = 2
 
+        fun preloadSyncMirror(context: Context) {
+            context.applicationContext.getSharedPreferences(ONBOARDING_PREFS_NAME, Context.MODE_PRIVATE)
+        }
+
         fun isCompletedSync(context: Context): Boolean {
             return context.applicationContext
                 .getSharedPreferences(ONBOARDING_PREFS_NAME, Context.MODE_PRIVATE)

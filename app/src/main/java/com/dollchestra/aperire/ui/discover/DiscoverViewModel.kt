@@ -158,10 +158,18 @@ fun remoteWorkKey(extensionId: String, workId: String): String = "$extensionId::
 
 class DiscoverViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val extensionRepository = AppDataRegistry.extensionRepositoryManager(application)
-    private val downloadExecutor = AppDataRegistry.extensionDownloadExecutor(application)
-    private val bookRepository = AppDataRegistry.bookRepository(application)
-    private val transferManager = AppDataRegistry.transferManager(application)
+    private val extensionRepository by lazy(LazyThreadSafetyMode.NONE) {
+        AppDataRegistry.extensionRepositoryManager(application)
+    }
+    private val downloadExecutor by lazy(LazyThreadSafetyMode.NONE) {
+        AppDataRegistry.extensionDownloadExecutor(application)
+    }
+    private val bookRepository by lazy(LazyThreadSafetyMode.NONE) {
+        AppDataRegistry.bookRepository(application)
+    }
+    private val transferManager by lazy(LazyThreadSafetyMode.NONE) {
+        AppDataRegistry.transferManager(application)
+    }
 
     private val _uiState = MutableStateFlow(DiscoverUiState())
     val uiState: StateFlow<DiscoverUiState> = _uiState.asStateFlow()
@@ -183,15 +191,19 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
     private var loadJob: Job? = null
     private var authJob: Job? = null
     private val dynamicOptionJobs = HashMap<String, Job>()
+    private var observersStarted = false
     private var initializedExtension = false
 
-    init {
+    private fun ensureObserversStarted() {
+        if (observersStarted) return
+        observersStarted = true
         observeExtensions()
         observeAuthStatuses()
         observeLibraryBindings()
     }
 
     fun ensureLoaded() {
+        ensureObserversStarted()
         val state = _uiState.value
         if (state.selectedExtensionId != null && state.capabilities == null && !state.isLoading) {
             loadExtensionCapabilities(state.selectedExtensionId)
@@ -199,6 +211,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectExtension(extensionId: String) {
+        ensureObserversStarted()
         if (_uiState.value.selectedExtensionId == extensionId && _uiState.value.capabilities != null) {
             return
         }
@@ -537,15 +550,17 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openSearchWithTag(extensionId: String, tag: ClickableTag) {
+        initializedExtension = true
+        _uiState.update {
+            it.resetForContextChange(loading = true).copy(selectedExtensionId = extensionId)
+        }
+        ensureObserversStarted()
         _tabActivationRequests.tryEmit(
             DiscoverTabActivationRequest(openSearch = true, focusKeyboard = false),
         )
         loadJob?.cancel()
         val epoch = requestEpoch.incrementAndGet()
         loadJob = viewModelScope.launch {
-            _uiState.update {
-                it.resetForContextChange(loading = true).copy(selectedExtensionId = extensionId)
-            }
             val caps = runCatching { extensionRepository.getCapabilities(extensionId) }.getOrNull()
             if (epoch != requestEpoch.get()) return@launch
             if (caps == null) {

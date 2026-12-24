@@ -33,7 +33,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
-import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
 import com.dollchestra.aperire.data.tts.TtsPlaybackService
@@ -196,7 +195,6 @@ class MainActivity : ComponentActivity() {
 
         val appearanceStore = AppDataRegistry.appearanceSettingsStore(applicationContext)
         val interactionStore = AppDataRegistry.interactionSettingsStore(applicationContext)
-        InteractionSettingsStore.preloadSyncMirror(applicationContext)
 
         setContent {
             val appearanceSettings by appearanceStore.settingsState.collectAsState()
@@ -239,6 +237,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             AperireNavigation(
                                 appearanceSettings = appearanceSettings,
+                                startupResumeBookId = startupResumeBookId,
                                 openTransfersTrigger = openTransfersTrigger,
                                 pendingOpenReaderBookRequest = pendingOpenReaderBookRequest,
                                 onConsumeOpenReaderBookRequest = { consumedId ->

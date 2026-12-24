@@ -44,8 +44,7 @@ class InteractionSettingsStore(context: Context) {
         fun isHapticFeedbackEnabledSync(): Boolean = hapticFeedbackEnabledCache
 
         fun preloadSyncMirror(context: Context) {
-            val prefs = context.applicationContext.getSharedPreferences(INTERACTION_PREFS_NAME, Context.MODE_PRIVATE)
-            hapticFeedbackEnabledCache = prefs.getBoolean(KEY_HAPTIC_FEEDBACK_ENABLED, true)
+            context.applicationContext.getSharedPreferences(INTERACTION_PREFS_NAME, Context.MODE_PRIVATE)
         }
     }
 }

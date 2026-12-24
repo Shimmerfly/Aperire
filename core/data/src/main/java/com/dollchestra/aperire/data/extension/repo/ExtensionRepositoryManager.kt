@@ -43,6 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,8 +73,13 @@ data class InstalledExtensionRecord(
 
 class ExtensionRepositoryManager(
     context: Context,
-    private val httpClient: OkHttpClient,
+    private val httpClientProvider: () -> OkHttpClient,
 ) : ExtensionEngine {
+
+    constructor(context: Context, httpClient: OkHttpClient) : this(context, { httpClient })
+
+    private val httpClient: OkHttpClient
+        get() = httpClientProvider()
 
     companion object {
         private const val TAG = "ExtensionRepoManager"
@@ -120,27 +126,28 @@ class ExtensionRepositoryManager(
     private val _installedExtensions = MutableStateFlow<List<InstalledExtensionRecord>>(emptyList())
     val installedExtensions: StateFlow<List<InstalledExtensionRecord>> = _installedExtensions.asStateFlow()
 
-    private val authStateCache: ExtensionAuthStateCache
+    private val authStateCache: ExtensionAuthStateCache = ExtensionAuthStateCache(
+        scope = backgroundScope,
+        onPersist = { snapshot ->
+            backgroundScope.launch {
+                authCachePersistMutex.withLock {
+                    saveAuthCache(snapshot)
+                }
+            }
+        },
+    )
 
     val authStatuses: StateFlow<Map<String, ExtensionAuthStatus>>
         get() = authStateCache.authStatuses
 
-    init {
-        refreshRepositories()
-        val installed = refreshInstalledList()
-        val validIds = installed.mapTo(HashSet()) { it.manifest.id }
-        val loadedAuth = loadAuthCache().filterKeys { it in validIds }
-        authStateCache = ExtensionAuthStateCache(
-            initialEntries = loadedAuth,
-            scope = backgroundScope,
-            onPersist = { snapshot ->
-                backgroundScope.launch {
-                    authCachePersistMutex.withLock {
-                        saveAuthCache(snapshot)
-                    }
-                }
-            },
-        )
+    private val initialLoadJob: Job = backgroundScope.launch {
+        storageMutex.withLock {
+            refreshRepositories()
+            val installed = refreshInstalledList()
+            val validIds = installed.mapTo(HashSet()) { it.manifest.id }
+            val loadedAuth = loadAuthCache().filterKeys { it in validIds }
+            authStateCache.hydrateInitialEntries(loadedAuth)
+        }
     }
 
     fun cachedAuthStatus(extensionId: String): ExtensionAuthStatus? =
@@ -378,8 +385,10 @@ class ExtensionRepositoryManager(
         }
     }
 
-    override suspend fun getManifest(extensionId: String): ExtensionManifest =
-        findRecord(extensionId).manifest
+    override suspend fun getManifest(extensionId: String): ExtensionManifest {
+        initialLoadJob.join()
+        return findRecord(extensionId).manifest
+    }
 
     override suspend fun getCapabilities(extensionId: String): ExtensionCapabilities {
         capabilityCache[extensionId]?.let { return it }
@@ -425,6 +434,7 @@ class ExtensionRepositoryManager(
     override suspend fun matchUrl(url: String): ResolvedUrlMatch? {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return null
+        initialLoadJob.join()
         val payload = json.encodeToString(mapOf("url" to trimmed))
         for (record in listInstalledExtensions()) {
             if (!record.enabled) continue
@@ -652,6 +662,7 @@ class ExtensionRepositoryManager(
 
     private suspend fun runtimeFor(extensionId: String): ExtensionJsRuntime {
         runtimes[extensionId]?.let { return it }
+        initialLoadJob.join()
         val record = findRecord(extensionId)
         val scriptSource = withContext(Dispatchers.IO) { loadScriptSource(record) }
         val runtime = ExtensionJsRuntime(
