@@ -11,7 +11,7 @@ Ensure the following tools are installed on your workstation:
 | Tool | Version / Requirement | Purpose |
 | :--- | :--- | :--- |
 | **JDK** | JDK 21+ (Gradle Daemon; targets Java 17 bytecode) | Kotlin / Android compilation |
-| **Android SDK** | `compileSdk 37`, `targetSdk 36`, `minSdk 31` | Android framework runtime |
+| **Android SDK** | `compileSdk 37`, `targetSdk 36`, `minSdk 28` | Android framework runtime |
 | **Bun** | `>= 1.0` | TypeScript compilation & testing for `web-reader` and `extensions` |
 | **Android Studio** | Narwhal / Otter or newer recommended | Recommended IDE |
 

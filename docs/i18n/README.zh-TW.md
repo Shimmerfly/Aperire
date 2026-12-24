@@ -76,20 +76,20 @@
 
 - **穩定版（Stable）**：自 [Aperire 官方網站](https://aperire.dollchestra.com)（[直連 APK](https://dl.aperire.dollchestra.com/latest) · [SHA-256](https://dl.aperire.dollchestra.com/latest/sha256)）或 [GitHub Releases](https://github.com/sayakaho/Aperire/releases/latest) 下載最新簽署 APK（隨附 `SHA256SUMS.txt` 與 SLSA 建置溯源證明）。
 - **每日建置版（Nightly）**：由 `main` 分支自動建置的滾動預覽版，可至 [GitHub Nightly](https://github.com/sayakaho/Aperire/releases/tag/nightly) 取得（[直連 APK](https://github.com/sayakaho/Aperire/releases/download/nightly/Aperire-Nightly.apk)）——採用獨立套件名稱（`com.dollchestra.aperire.nightly`），可與穩定版並存安裝。
-- **系統需求**：Android 12（`API 31`）以上版本。
+- **系統需求**：Android 9（`API 28`）以上版本（建議 Android System WebView 105+）。
 - **App 內更新**：前往 **設定 → 關於 → 檢查更新** 即可偵測並安裝更新（可在 **更新頻道** 中切換發布通道）。
 
 ## 功能特色
 
 - **統一 Web 閱讀引擎（`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / 線上連載）**：由獨立 TypeScript 引擎（`web-reader`）驅動的高流暢度章節算繪，用戶端零 DOM 重排，同時支援本機檔案與按需線上串流載入及保守預載。
   - **分頁、上下捲動與直排右翻（Vertical-RTL）模式**：自由切換橫排多欄分頁、連續直向捲動與直排由右至左排版，搭配阻尼下拉換章手勢與雙層章節快取。
-  - **閱讀與研讀工具**：多層目錄樹、全書插畫藝廊、全文搜尋、書籤、選取文字操作（複製、搜尋、分享、朗讀與系統文字選單）、系統文字轉語音（TTS）朗讀、自動翻頁及繁簡中文轉換。
+  - **閱讀與研讀工具**：多層目錄樹、全書插畫藝廊（自適應透明/SVG 畫板）、全文搜尋、書籤、腳註彈窗、選取文字操作（複製、搜尋、分享、朗讀與系統文字選單）、支援鎖定畫面媒體控制與離開自動停止選項的系統文字轉語音（TTS）朗讀、自動翻頁及繁簡中文轉換。
 - **選用擴充引擎與「探索」**：零內建線上書源；在安裝擴充功能前，**探索**分頁預設隱藏（可至 **設定 → 書籍管理 → 探索分頁** 自訂顯示方式）。
   - **沙盒化 QuickJS 執行環境**：按需新增外部 HTTPS 擴充儲存庫並安裝第三方擴充功能，具備明確網域權限確認、清單層級網域白名單限制、主機請求速率限制、無 Cookie 公開圖片擷取、選用 Keystore 加密 WebView 登入 Cookie 及強制 SHA-256 完整性驗證。
 - **Material 3 Expressive 介面與深度自訂**：以 Jetpack Compose、Material 3 Expressive 設計系統與 Jetpack Navigation 3 打造（相依版本見 [`gradle/libs.versions.toml`](../../gradle/libs.versions.toml)），支援預測性返回手勢與封面展開閱讀轉場。
-  - **自適應視覺層級與動效**：滿版 Edge-to-Edge 版面、整合全域搜尋的懸浮導覽列、分段式設定清單、動態取色（`material-kolor`）、色階調色盤預覽與彈簧物理過場動畫。
+  - **自適應視覺層級與動效**：滿版 Edge-to-Edge 版面、統一膠囊式閱讀懸浮塢與無縫搜尋/TTS 過場、分段式設定清單、動態取色（`material-kolor`）、色階調色盤預覽、預測性返回與觸感回饋開關，以及支援節日自動切換的自訂桌面圖示。
   - **精選主題與自訂排版**：內建成對淺色／深色閱讀主題、自訂主題編輯、外部字型匯入（`TTF`/`OTF`），以及整合 Sora 編輯器的自訂 CSS 樣式編輯。
-- **書架、外部匯入、紀錄與統計**：支援從檔案管理員與通訊軟體直接開啟或分享匯入書籍（`ACTION_VIEW` / `ACTION_SEND`），統一管理本機與遠端書籍，支援自訂分類與自動分類規則、智慧 TXT 編碼偵測與正規表示式分章、閱讀紀錄時間軸及閱讀數據統計。
+- **書架、詮釋資料編輯、紀錄與統計**：支援從檔案管理員與通訊軟體直接開啟或分享匯入書籍（`ACTION_VIEW` / `ACTION_SEND`），支援結構化多作者與多角色創作者詮釋資料編輯及線上檢索補全（NDL、Bangumi、Google Books），匯出 EPUB/FB2 時注入詮釋資料與封面或將 TXT 轉為 EPUB；支援按獨立作者分組、自訂分類與自動分類規則、智慧 TXT 編碼偵測與分章、閱讀紀錄時間軸及閱讀數據統計。
 - **儲存空間管理、本機備份與雲端同步**：檢視單本書籍儲存空間佔用明細、排程本機自動備份，並可選擇透過 **Google Drive**、**OneDrive**、**WebDAV**（支援 `HTTPS` 與區域網路／NAS `HTTP` 及使用者自訂 CA 憑證）或 **S3 相容儲存服務**同步閱讀資料與傳輸書籍。
 - **多語言介面**：原生支援英文、簡體中文（`zh-rCN`）、繁體中文（`zh-rTW`）與日文（`ja`）。
 
@@ -97,7 +97,7 @@
 
 | 相依項目 | 版本／需求 | 適用範圍 |
 | :--- | :--- | :--- |
-| **Android 裝置／模擬器** | Android 12+（`minSdk 31`, `targetSdk 36`, `compileSdk 37`） | 執行環境 |
+| **Android 裝置／模擬器** | Android 9+（`minSdk 28`, `targetSdk 36`, `compileSdk 37`） | 執行環境 |
 | **JDK** | JDK 21+（Gradle Daemon；`compileOptions` 目標為 Java 17） | 建置 |
 | **Android Studio** | 建議 Narwhal / Otter 以上版本 | IDE |
 | **Bun** | `>= 1.x` | 打包 `web-reader`（由 Gradle 自動呼叫）及對 `extensions/sdk` 執行型別檢查 |

@@ -69,13 +69,14 @@ If you configure an S3-compatible object storage service (such as AWS S3, Cloudf
 - Your Secret Access Key is encrypted at rest on your device using Android Keystore (`AES-GCM`).
 - No intermediate server controlled by Aperire ever receives your credentials or files.
 
-### Online Cover Search
+### Online Cover & Metadata Lookup
 
-Online cover search is completely optional and never runs automatically in the background. When you explicitly search for a replacement cover in the book cover customizer, Aperire sends only the search query you enter directly to the provider you choose:
+Online cover search and book metadata lookup are completely optional and never run automatically in the background. When you explicitly search for a replacement cover or auto-fill book metadata, Aperire sends only the search query you enter (and an ISBN when you enrich a specific candidate) directly to the provider you choose:
 
 - **Bangumi** (`api.bgm.tv`)
 - **Google Books** (`www.googleapis.com/books/v1/volumes`)
-- **Bing Images** (`www.bing.com`)
+- **Bing Images** (`www.bing.com`, cover search only)
+- **National Diet Library NDL Search & OpenBD** (`ndlsearch.ndl.go.jp/api/opensearch` and `api.openbd.jp/v1/get`, metadata lookup only)
 
 Selected cover images are downloaded directly to your device's local app storage.
 
@@ -86,7 +87,7 @@ When you manually tap **Check for updates** or open **Changelog** in **Settings 
 ## 4. Permissions
 
 - **Storage / SAF (`ACTION_OPEN_DOCUMENT`, `ACTION_VIEW`, `ACTION_SEND`)**: Used only to read book files, custom fonts, or backup folders you explicitly select or share into Aperire.
-- **Network (`INTERNET`, `ACCESS_NETWORK_STATE`)**: Used only for user-initiated third-party extension repository fetches, Discover browsing and offline caching (if you install extensions), cloud sync, cloud folder transfers, online cover search, and manual app update/changelog checks.
+- **Network (`INTERNET`, `ACCESS_NETWORK_STATE`)**: Used only for user-initiated third-party extension repository fetches, Discover browsing and offline caching (if you install extensions), cloud sync, cloud folder transfers, online cover search & metadata lookup, and manual app update/changelog checks.
 - **Notifications & Foreground Services (`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`)**: Used only to display active Text-to-Speech (TTS) playback controls and book transfer/download progress.
 - **App Updates (`REQUEST_INSTALL_PACKAGES`)**: Used only when you explicitly download a new Aperire release in **Settings → About** and tap to launch Android's package installer for that APK.
 

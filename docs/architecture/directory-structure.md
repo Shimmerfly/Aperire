@@ -23,12 +23,12 @@ core/domain/src/main/java/com/dollchestra/aperire/domain/
 core/data/
 ├── schemas/                 # Room 数据库 Schema 导出目录（KSP 仅在此模块运行，无 Compose 编译器）
 ├── src/main/java/com/dollchestra/aperire/data/
-│   ├── db/                  # Room 数据库配置、DAO 与 Entity（含远程书目与章节缓存表）
-│   ├── diagnostics/         # 诊断日志采集与导出
+│   ├── db/                  # Room 数据库配置（v6）、DatabaseMigrations、BookMetadataPayload 与 DAO/Entity
+│   ├── diagnostics/         # 诊断日志采集与导出（含最低推荐 WebView 版本检测）
 │   ├── extension/           # QuickJS 沙箱运行时、域名白名单 HTTP 桥、HTML 清洗、加密 Cookie、热更新与离线下载
-│   ├── parser/              # EPUB / MOBI / AZW3 / AZW / FB2 / TXT 底层解码、TxtChapterSplitter、统一 BookArchive 与 BookSessionPool
-│   ├── preferences/         # DataStore Preferences 响应式偏好设置与硬件加密存储
-│   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、子树扫描、传输队列与封面搜索
+│   ├── parser/              # EPUB / MOBI / AZW3 / AZW / FB2 / TXT 解码、CharsetSniffer、HtmlBlockExtractor、元数据注入与导出
+│   ├── preferences/         # DataStore Preferences 与 SharedPreferences 偏好存储（外观/阅读/交互/桌面图标）及硬件加密
+│   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、子树扫描、传输队列、封面与元数据检索（BookMetadataSearchService / CoverSearchService / SafePublicDns）
 │   ├── repository/          # 面向 UI 供给的业务仓储（聚合 Room/DataStore 暴露只读 Flow）
 │   ├── storage/             # 沙箱文件存储、内容寻址封面库、定时备份与空间统计
 │   └── tts/                 # 系统 Text-to-Speech 播放调度控制器
@@ -55,10 +55,10 @@ app/src/main/java/com/dollchestra/aperire/
     ├── components/          # 业务耦合表现层组件（书籍卡片、云盘目录选择、分类编辑等）
     ├── discover/            # 发现页、作品详情、作者页、筛选抽屉与书源 WebView 登录
     ├── history/             # 阅读历史时间轴与统计页面
-    ├── library/             # 书架、书籍详情与导入扫描界面及 ViewModel
+    ├── library/             # 书架（含按独立作者分组）、详情、全屏元数据编辑器与在线检索、导出选项、导入扫描界面及 ViewModel
     ├── onboarding/          # 首次启动引导流程
     ├── reader/              # 单轨阅读器顶层容器、沉浸外壳（chrome）与排版画板（engine）
-    ├── settings/            # 外观主题、存储备份、云同步账户、外部扩展仓库管理与关于页面
+    ├── settings/            # 外观主题与启动图标、存储备份、云同步账户、外部扩展仓库管理与关于页面
     └── navigation/          # 强类型安全路由拓扑（基于 kotlinx.serialization）与转场
 
 config/
@@ -68,9 +68,10 @@ config/
 web-reader/                  # EPUB / MOBI / AZW3 / AZW / FB2 / TXT / 外部扩展在线连载 WebView 渲染微内核（TypeScript 实现，自动打包）
 ├── src/
 │   ├── bridge.ts            # Chromium JavaBridge 跨端事件收发调度
+│   ├── footnote.ts          # 脚注锚点解析与浮层弹窗（EPUB 3 / 出版商注释格式）
 │   ├── gestures.ts          # 水平多指触摸拦截与阻尼手势平滑处理
 │   ├── selection.ts         # 文本选区几何定位与原生工具栏锚点上报
-│   ├── search-highlight.ts  # 书内全文检索命中高亮
+│   ├── search-highlight.ts  # 书内全文检索命中高亮（与 BookSearchMatcher Unicode 折叠投影对齐）
 │   ├── tts-highlight.ts     # 系统 TTS 朗读段落实时追踪高亮
 │   ├── stage/               # 单章原子化排版舞台、有界 ChapterCache、分页/滚动/竖排 RTL、空行/多图/阅读区压暗
 │   ├── store.ts             # 响应式全局状态机
@@ -92,7 +93,7 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
   - 必须保持 **100% 纯 Kotlin 逻辑**；
   - 严禁引入任何 Android 平台框架类（无 `Context`、无 `View`、无 `Bitmap`、无任何 Compose UI 类型）。
 - **`domain/book/*`（图书客观内容领域）**：
-  - 图书实体、章节、目录树、阅读进度、批注与文件存储具象异常。
+  - 图书实体（含 `authors` 等结构化创作者列表）、章节、目录树、阅读进度、批注、文件存储具象异常，以及元数据编辑契约（`BookMetadataEdit.kt`：多角色 `BookCreator`、多来源 URL、ISBN 与语言归一化、`BookExportOptions`）与在线元数据检索模型（`MetadataSearch.kt`）。
 - **`domain/extension/*`（书源扩展契约领域）**：
   - 扩展清单、能力声明、筛选器/作品/章节 DTO、远程书目绑定模型与域名白名单/限流异常。
 - **`domain/library/*`（藏书馆与书架领域）**：
@@ -102,7 +103,7 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
 - **`domain/stats/*`（阅读统计领域）**：
   - 阅读时长、趋势与目标汇聚模型及纯计算逻辑（`ReadingStatistics.kt`）。
 - **`domain/system/*`（全局系统偏好与基础设施契约）**：
-  - 外观动态取色与明暗主题（`AppearanceSettings.kt`）、云同步服务与数据范围（`CloudSync.kt`、`DataScope.kt`）、开发者选项与日志脱敏（`DeveloperSettings.kt`、`DiagnosticLogSanitizer.kt`）、应用更新通道与版本比对（`UpdateChannel.kt`、`UpdateSettings.kt`、`VersionMath.kt`）。
+  - 外观动态取色与明暗主题（`AppearanceSettings.kt`）、桌面启动图标与节日窗口策略（`AppIcon.kt`：`AppIcon` / `AppIconPreference` / `HolidayWindow`）、云同步服务与数据范围（`CloudSync.kt`、`DataScope.kt`）、开发者选项与日志脱敏（`DeveloperSettings.kt`、`DiagnosticLogSanitizer.kt`）、应用更新通道与版本比对（`UpdateChannel.kt`、`UpdateSettings.kt`、`VersionMath.kt`）。
 
 ### 2.2 数据持久化层 (`data/`)
 
@@ -110,7 +111,7 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
   - 作为全应用唯一的物理生命周期与存储真理源（SSOT）；
   - 导入书籍时必须立即将 SAF 文档流拷贝至应用沙盒专属私有目录（`context.filesDir/books/{uuid}.*`），防止 URI 权限过期失效。
 - **终端结构直出原则 (Terminal Structured Output)**：
-  - 解析管道（`EpubChapterPipeline` 与 `TxtParser`）必须直接产出开箱即用的终端结构（变基绝对路径、DOM 碎片合并、包装规范 `<section class="mr-chapter">` 节点），严禁向 UI 输出半成品结构迫使视图层做二次 DOM 处理。
+  - 解析管道（`EpubChapterPipeline`、`Fb2HtmlConverter` 与 `TxtParser`）必须直接产出开箱即用的终端结构（变基绝对路径、DOM 碎片合并、语言与书写方向标注、包装规范 `<section class="mr-chapter">` 节点），严禁向 UI 输出半成品结构迫使视图层做二次 DOM 处理。
 - **DAO 返回约束**：
   - Room DAO 中的 `suspend` 挂起写操作必须显式返回 `Int`（受影响行数）或 `Long`（生成的 Row ID），严禁返回 `Unit`（规避 KSP 字节码签名异常）。
 

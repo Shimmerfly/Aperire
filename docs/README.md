@@ -16,7 +16,7 @@ Core subsystem designs, lifecycle contracts, and structural invariants across th
 - [**TXT Pipeline**](architecture/txt-pipeline.md) — Charset sniffing, two-tier `TxtChapterSplitter` scoring & chunking, `BookSessionPool` byte-offset seeking, and terminal structured HTML generation.
 - [**Web Reader Engine**](architecture/web-reader-engine.md) — Persistent App Shell (`shell.html`), Native GPU page turn (`NativePageTurnController`), bounded `ChapterCache`, online streaming chapters, and monotonic generation epochs.
 - [**Extension Engine**](architecture/extensions.md) — Neutral TypeScript Extension SDK, user-managed external HTTPS repositories, sandboxed QuickJS runtime, domain-whitelisted HTTP bridge, Keystore-encrypted WebView cookies, and EPUB3 offline caching.
-- [**Data Persistence & Database Architecture**](architecture/data-persistence.md) — 14-table Room v5 ER diagram (including remote book bindings and chapter cache), schema migrations, content-addressed cover store, and dual-track progress.
+- [**Data Persistence & Database Architecture**](architecture/data-persistence.md) — 14-table Room v6 ER diagram (compact `metadataJson` payload, remote book bindings & chapter cache), schema migrations, content-addressed cover store, and dual-track progress.
 - [**Cloud Synchronization & Convergence**](architecture/cloud-sync.md) — `.aperire` cold backups, multi-device convergence protocol, clock-drift guarded LWW, and Google Drive / OneDrive / WebDAV / S3-compatible sync & transfer queues.
 - [**Design System & Motion**](architecture/design-system.md) — `:core:designsystem` MD3E dynamic color & Pure Dark OLED ramp, `ThemeReveal`, `MotionTokens`, `AperireIcons` codegen workflow, and core kit contracts.
 

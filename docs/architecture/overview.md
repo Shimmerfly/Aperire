@@ -14,7 +14,7 @@
 | **01** | **格式解析与导入管线** | [book-ingestion-and-parsers.md](book-ingestion-and-parsers.md) | EPUB / MOBI / AZW3 / AZW / FB2 / TXT 解码、统一 `BookSessionPool`、本地/云端扫描与并发入库管线 | `core/data/.../parser/`, `storage/`<br/>`core/data/.../repository/BookLibraryService.kt` |
 | **02** | **TXT 数据流与 HTML 管道** | [txt-pipeline.md](txt-pipeline.md) | TXT 字符集嗅探、`TxtChapterSplitter` 双层分章、超长章切块、$O(1)$ 字节寻址与终端 HTML 包装 | `core/data/.../parser/TxtParser.kt`<br/>`core/data/.../parser/TxtChapterSplitter.kt` |
 | **03** | **统一 Web 阅读引擎** | [web-reader-engine.md](web-reader-engine.md) | 常驻 App Shell、Native GPU 翻页、单章舞台、有界缓存、终端结构契约与全双工手势阻尼 | `web-reader/src/`<br/>`app/.../ui/reader/` |
-| **04** | **数据持久化与存储** | [data-persistence.md](data-persistence.md) | SAF 沙箱隔离存储、Room v5 14 表响应式数据库、内容寻址封面库、DataStore 与硬件加密 | `core/data/.../repository/`<br/>`core/data/.../db/`, `storage/` |
+| **04** | **数据持久化与存储** | [data-persistence.md](data-persistence.md) | SAF 沙箱隔离存储、Room v6 14 表响应式数据库（`metadataJson` 紧凑载荷）、内容寻址封面库、DataStore 与硬件加密 | `core/data/.../repository/`<br/>`core/data/.../db/`, `storage/` |
 | **05** | **多设备云同步与传输** | [cloud-sync.md](cloud-sync.md) | `.aperire` 冷备、多端最终一致性、时钟漂移保护 LWW、Google Drive / OneDrive / WebDAV / S3 同步与传输队列 | `core/data/.../remote/`<br/>`core/domain/.../system/` |
 | **06** | **外部扩展与发现引擎** | [extensions.md](extensions.md) | 中立 TypeScript SDK、用户自添外部 HTTPS 仓库、QuickJS 沙箱、域名白名单、加密 Cookie 与 EPUB3 离线缓存（[开发者指南 →](../guides/extension-development.md)） | `extensions/sdk/`<br/>`core/data/.../extension/`, `app/.../ui/discover/` |
 | **07** | **MD3E 设计系统与动效** | [design-system.md](design-system.md) | 动态取色与 Pure Dark OLED 色阶、`ThemeReveal`、`MotionTokens`、`AperireIcons` 生成流与原子 Kit 契约 | `core/designsystem/`<br/>`scripts/icons.ts` |
@@ -114,7 +114,7 @@ flowchart TD
     subgraph Data ["Data Layer (:core:data)"]
         direction TB
         Repo["Repositories & BookLibraryService"]
-        DB["Room v5 Database & DataStore"]
+        DB["Room v6 Database & DataStore"]
         Parser["Parser Pipeline & BookSessionPool<br/>(EPUB / MOBI / AZW3 / AZW / FB2 / TXT)"]
         RemoteExt["Cloud Sync/Transfer · QuickJS Extensions · TTS"]
 
@@ -195,3 +195,6 @@ sequenceDiagram
    - 在后台 IO 协程中异步预热静态资产与最近阅读书籍的数据分片（`ReaderEngineWarmup.warmupStaticAssets` / `prewarmBookData`），消除首开阅读器时的阻塞抖动。
 5. **内存压力响应与回收**:
    - 在 `MainActivity.onTrimMemory(level)` 中调用 `ReaderEngineWarmup.trimMemory(level)`，在系统内存紧张时按级别回收预热池中的空闲 WebView 实例。
+6. **全局交互开关与启动图标同步**:
+   - 通过 `InteractionSettingsStore` 下发 `LocalHapticFeedbackEnabled` 与 `LocalPredictiveBackEnabled`，统一控制全局触感反馈与预测性返回手势。
+   - 启动与前台期间由 `AppIconManager.syncIfNeeded` 对齐桌面别名组件状态（先启用目标图标再关闭其余别名），依据 `AppIconSettingsStore` 中的基础图标与节日窗口策略（如圣诞窗口 `12-20 ~ 12-26`）自动应用当期节日图标。
