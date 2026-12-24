@@ -353,6 +353,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ReaderEngineWarmup.onAppBackground()
+        if (!isChangingConfigurations) {
+            AppWarmupCoordinator.onBackground(applicationContext)
+        }
     }
 
     override fun onTrimMemory(level: Int) {

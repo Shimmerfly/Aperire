@@ -57,13 +57,14 @@ val AppIcon.labelRes: Int
     get() = when (this) {
         AppIcon.Light -> R.string.appearance_app_icon_light
         AppIcon.Dark -> R.string.appearance_app_icon_dark
-        AppIcon.Christmas -> R.string.appearance_app_icon_christmas
         AppIcon.Monet -> R.string.appearance_app_icon_monet
         AppIcon.Sepia -> R.string.appearance_app_icon_sepia
         AppIcon.Wisteria -> R.string.appearance_app_icon_wisteria
         AppIcon.Porcelain -> R.string.appearance_app_icon_porcelain
         AppIcon.Paper -> R.string.appearance_app_icon_paper
         AppIcon.Botanical -> R.string.appearance_app_icon_botanical
+        AppIcon.Christmas -> R.string.appearance_app_icon_christmas
+        AppIcon.ChineseNewYear -> R.string.appearance_app_icon_chinese_new_year
     }
 
 @get:StringRes

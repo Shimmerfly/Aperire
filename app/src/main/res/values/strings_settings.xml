@@ -43,13 +43,16 @@
     <string name="appearance_app_icon">App icon</string>
     <string name="appearance_app_icon_light">Light</string>
     <string name="appearance_app_icon_dark">Dark</string>
-    <string name="appearance_app_icon_christmas">Christmas</string>
     <string name="appearance_app_icon_monet">Monet Sea Salt</string>
     <string name="appearance_app_icon_sepia">Parchment</string>
     <string name="appearance_app_icon_wisteria">Wisteria Dusk</string>
     <string name="appearance_app_icon_porcelain">Cobalt Porcelain</string>
     <string name="appearance_app_icon_paper">Ink &amp; Paper</string>
     <string name="appearance_app_icon_botanical">Botanical Tea</string>
+    <string name="appearance_app_icon_christmas">Christmas</string>
+    <string name="appearance_app_icon_chinese_new_year">Lunar New Year</string>
+    <string name="appearance_app_icon_auto_holiday">Holiday icon</string>
+    <string name="appearance_app_icon_auto_holiday_desc">Automatically switch to seasonal icons on holidays and restore afterward</string>
     <string name="appearance_seed_color_custom">Custom color</string>
     <string name="appearance_seed_color_system_dynamic">System dynamic color</string>
     <string name="appearance_seed_color_dialog_title">Custom theme color</string>

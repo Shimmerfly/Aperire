@@ -215,18 +215,22 @@ class AppearanceSettingsUiTest {
     }
 
     @Test
-    fun appearanceSettings_appIconSelectorDispatchesSelectedIcon() {
+    fun appearanceSettings_appIconSelectorDispatchesSelectedIconAndHolidaySwitch() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var currentIcon by mutableStateOf(AppIcon.Light)
+        var autoHolidayIcon by mutableStateOf(true)
 
         composeRule.setContent {
             AperireTheme {
                 AppearanceSettingsContent(
                     settings = AppearanceSettings(),
                     currentAppIcon = currentIcon,
+                    autoHolidayIcon = autoHolidayIcon,
                     onAction = { action ->
-                        if (action is AppearanceAction.SelectAppIcon) {
-                            currentIcon = action.icon
+                        when (action) {
+                            is AppearanceAction.SelectAppIcon -> currentIcon = action.icon
+                            is AppearanceAction.ToggleAutoHolidayIcon -> autoHolidayIcon = action.enabled
+                            else -> Unit
                         }
                     },
                 )
@@ -234,7 +238,9 @@ class AppearanceSettingsUiTest {
         }
 
         val iconSectionTitle = context.getString(R.string.appearance_app_icon)
+        val autoHolidayTitle = context.getString(R.string.appearance_app_icon_auto_holiday)
         val christmasLabel = context.getString(R.string.appearance_app_icon_christmas)
+        val chineseNewYearLabel = context.getString(R.string.appearance_app_icon_chinese_new_year)
         val botanicalLabel = context.getString(R.string.appearance_app_icon_botanical)
         val darkLabel = context.getString(R.string.appearance_app_icon_dark)
 
@@ -242,10 +248,15 @@ class AppearanceSettingsUiTest {
         listNode.performScrollToNode(hasText(iconSectionTitle))
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithContentDescription(christmasLabel).performClick()
+        composeRule.onNodeWithContentDescription(christmasLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(AppIcon.Christmas, currentIcon)
         composeRule.onNodeWithContentDescription(christmasLabel).assertIsSelected()
+
+        composeRule.onNodeWithContentDescription(chineseNewYearLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppIcon.ChineseNewYear, currentIcon)
+        composeRule.onNodeWithContentDescription(chineseNewYearLabel).assertIsSelected()
 
         composeRule.onNodeWithContentDescription(botanicalLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -256,6 +267,12 @@ class AppearanceSettingsUiTest {
         composeRule.waitForIdle()
         assertEquals(AppIcon.Dark, currentIcon)
         composeRule.onNodeWithContentDescription(darkLabel).assertIsSelected()
+
+        listNode.performScrollToNode(hasText(autoHolidayTitle))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(autoHolidayTitle).performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, autoHolidayIcon)
     }
 
     @Test

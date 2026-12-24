@@ -4,6 +4,7 @@ import android.content.Context
 import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
 import com.dollchestra.aperire.data.extension.repo.ExtensionRepositoryManager
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterAssetLoader
+import com.dollchestra.aperire.data.preferences.AppIconSettingsStore
 import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
 import com.dollchestra.aperire.data.preferences.BookManagementSettingsStore
@@ -111,6 +112,7 @@ object AppDataRegistry {
         val bookshelfSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { BookshelfSettingsStore(context) }
         val appearanceSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppearanceSettingsStore(context) }
         val interactionSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { InteractionSettingsStore(context) }
+        val appIconSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppIconSettingsStore(context) }
         val appLanguageStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppLanguageStore(context) }
         val onboardingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { OnboardingSettingsStore(context) }
         val developerSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { DeveloperSettingsStore(context) }
@@ -333,6 +335,8 @@ object AppDataRegistry {
     fun appearanceSettingsStore(context: Context): AppearanceSettingsStore = holder(context).appearanceSettingsStore
 
     fun interactionSettingsStore(context: Context): InteractionSettingsStore = holder(context).interactionSettingsStore
+
+    fun appIconSettingsStore(context: Context): AppIconSettingsStore = holder(context).appIconSettingsStore
 
     fun appLanguageStore(context: Context): AppLanguageStore = holder(context).appLanguageStore
 

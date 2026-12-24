@@ -13,12 +13,16 @@ import com.dollchestra.aperire.domain.system.ContrastLevelPreference
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.domain.system.PaletteStylePreference
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -26,6 +30,7 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
 
     private val appearanceStore = AppDataRegistry.appearanceSettingsStore(application)
     private val interactionStore = AppDataRegistry.interactionSettingsStore(application)
+    private val appIconStore = AppDataRegistry.appIconSettingsStore(application)
     private val languageStore = AppDataRegistry.appLanguageStore(application)
     private val appIconManager = AppIconManager(application)
 
@@ -39,10 +44,19 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _currentAppIcon = MutableStateFlow(appIconManager.readCurrent())
     val currentAppIcon: StateFlow<AppIcon> = _currentAppIcon.asStateFlow()
 
+    val autoHolidayIcon: StateFlow<Boolean> = appIconStore.preference
+        .map { it.autoHolidayIcon }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = appIconStore.preference.value.autoHolidayIcon,
+        )
+
     private var languageLoadJob: Job? = null
     private val iconWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     init {
+        appIconStore.seedBaseIconIfUnset(_currentAppIcon.value)
         languageLoadJob = viewModelScope.launch {
             val resolved = withContext(Dispatchers.IO) {
                 languageStore.readCurrent()
@@ -88,10 +102,22 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     }
 
     fun setAppIcon(icon: AppIcon) {
-        if (_currentAppIcon.value == icon) return
-        _currentAppIcon.value = icon
+        val today = LocalDate.now()
+        val updated = appIconStore.update { it.onUserSelectIcon(icon, today) }
+        applyResolvedAppIcon(updated.resolveEffectiveIcon(today))
+    }
+
+    fun setAutoHolidayIcon(enabled: Boolean) {
+        val today = LocalDate.now()
+        val updated = appIconStore.update { it.onAutoHolidayChanged(enabled) }
+        applyResolvedAppIcon(updated.resolveEffectiveIcon(today))
+    }
+
+    private fun applyResolvedAppIcon(target: AppIcon) {
+        if (_currentAppIcon.value == target) return
+        _currentAppIcon.value = target
         viewModelScope.launch(iconWriteDispatcher) {
-            appIconManager.apply(icon)
+            appIconManager.apply(target)
         }
     }
 

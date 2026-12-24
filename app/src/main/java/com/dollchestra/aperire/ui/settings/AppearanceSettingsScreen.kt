@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -107,6 +108,8 @@ private object AppearanceDefaults {
     val DropdownSwatchDiscSize = 24.dp
     val DropdownSwatchCoreSize = 9.dp
     val TertiaryPreviewSize = 28.dp
+    val IconGroupDividerWidth = 1.dp
+    val IconGroupDividerHeight = 36.dp
     // 放大裁剪自适应图标 108dp 画布外围遮罩留白区，以匹配桌面实际显示比例
     const val APP_ICON_ADAPTIVE_CROP_SCALE = 108f / 72f
 }
@@ -123,6 +126,7 @@ sealed interface AppearanceAction {
     data class SelectContrastLevel(val level: ContrastLevelPreference) : AppearanceAction
     data class SelectLanguage(val language: AppLanguage) : AppearanceAction
     data class SelectAppIcon(val icon: AppIcon) : AppearanceAction
+    data class ToggleAutoHolidayIcon(val enabled: Boolean) : AppearanceAction
     data object ResetToDefaults : AppearanceAction
     data object NavigateToPalettePreview : AppearanceAction
     data object NavigateBack : AppearanceAction
@@ -140,6 +144,7 @@ fun AppearanceSettingsScreen(
     val predictiveBackEnabled by viewModel.predictiveBackEnabled.collectAsStateWithLifecycle()
     val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val currentAppIcon by viewModel.currentAppIcon.collectAsStateWithLifecycle()
+    val autoHolidayIcon by viewModel.autoHolidayIcon.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val systemInDark = isSystemInDarkTheme()
     val themeRevealController = LocalThemeRevealController.current
@@ -148,6 +153,7 @@ fun AppearanceSettingsScreen(
         settings = settings,
         currentLanguage = currentLanguage,
         currentAppIcon = currentAppIcon,
+        autoHolidayIcon = autoHolidayIcon,
         hapticFeedbackEnabled = hapticFeedbackEnabled,
         predictiveBackEnabled = predictiveBackEnabled,
         modifier = modifier,
@@ -186,6 +192,7 @@ fun AppearanceSettingsScreen(
                     }
                 }
                 is AppearanceAction.SelectAppIcon -> viewModel.setAppIcon(action.icon)
+                is AppearanceAction.ToggleAutoHolidayIcon -> viewModel.setAutoHolidayIcon(action.enabled)
                 AppearanceAction.ResetToDefaults -> {
                     val shouldReveal = settings.hasSurfaceDifference(AppearanceSettings.DEFAULT, systemInDark)
                     themeRevealController.runWithReveal(shouldReveal) {
@@ -209,6 +216,7 @@ fun AppearanceSettingsContent(
     modifier: Modifier = Modifier,
     currentLanguage: AppLanguage = AppLanguage.System,
     currentAppIcon: AppIcon = AppIcon.Default,
+    autoHolidayIcon: Boolean = true,
     hapticFeedbackEnabled: Boolean = true,
     predictiveBackEnabled: Boolean = true,
 ) {
@@ -361,6 +369,20 @@ fun AppearanceSettingsContent(
                     selectedIcon = currentAppIcon,
                     onSelectIcon = { onAction(AppearanceAction.SelectAppIcon(it)) },
                 )
+            }
+
+            segmentedGroup(
+                keyPrefix = "appearance_app_icon_options",
+                bottomSpacing = AperireListSpacing.BlockGap,
+            ) {
+                item(key = "auto_holiday_icon") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_app_icon_auto_holiday),
+                        subtitle = stringResource(R.string.appearance_app_icon_auto_holiday_desc),
+                        checked = autoHolidayIcon,
+                        onCheckedChange = { onAction(AppearanceAction.ToggleAutoHolidayIcon(it)) },
+                    )
+                }
             }
 
             item(key = "color_system_header") {
@@ -610,36 +632,66 @@ private fun AppIconSelectorSection(
         horizontalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon.entries.forEach { icon ->
-            val isSelected = icon == selectedIcon
-            SquareSwatchContainer(
-                isSelected = isSelected,
-                onClick = { onSelectIcon(icon) },
-                containerColor = Color.Transparent,
-                contentDescription = stringResource(icon.labelRes),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(AppearanceDefaults.SwatchShape),
-                ) {
-                    Image(
-                        painter = painterResource(icon.backgroundRes),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+        AppIcon.RegularEntries.forEach { icon ->
+            AppIconSwatchItem(
+                icon = icon,
+                isSelected = icon == selectedIcon,
+                onSelectIcon = onSelectIcon,
+            )
+        }
+        if (AppIcon.HolidayEntries.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = AppearanceDefaults.IconGroupDividerWidth,
+                        height = AppearanceDefaults.IconGroupDividerHeight,
                     )
-                    Image(
-                        painter = painterResource(icon.foregroundRes),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
-                                scaleY = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
-                            },
-                    )
-                }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            AppIcon.HolidayEntries.forEach { icon ->
+                AppIconSwatchItem(
+                    icon = icon,
+                    isSelected = icon == selectedIcon,
+                    onSelectIcon = onSelectIcon,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun AppIconSwatchItem(
+    icon: AppIcon,
+    isSelected: Boolean,
+    onSelectIcon: (AppIcon) -> Unit,
+) {
+    SquareSwatchContainer(
+        isSelected = isSelected,
+        onClick = { onSelectIcon(icon) },
+        containerColor = Color.Transparent,
+        contentDescription = stringResource(icon.labelRes),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(AppearanceDefaults.SwatchShape),
+        ) {
+            Image(
+                painter = painterResource(icon.backgroundRes),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Image(
+                painter = painterResource(icon.foregroundRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
+                        scaleY = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
+                    },
+            )
         }
     }
 }

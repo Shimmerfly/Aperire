@@ -2,6 +2,7 @@ package com.dollchestra.aperire
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.db.AppDatabase
@@ -16,6 +17,7 @@ import com.dollchestra.aperire.ui.reader.engine.BookAssetProvider
 import com.dollchestra.aperire.ui.reader.engine.COVER_DECODE_MIN_HEIGHT
 import com.dollchestra.aperire.ui.reader.engine.COVER_DECODE_MIN_WIDTH
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
+import com.dollchestra.aperire.ui.settings.AppIconManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +41,7 @@ object AppWarmupCoordinator {
 
     private val BACKGROUND_SCHEDULE_SYNC_DELAY = 1_500.milliseconds
     private val STARTUP_REVEAL_WARMUP_FALLBACK = 1_500.milliseconds
+    private const val TAG = "AppWarmupCoordinator"
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val defaultScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -121,6 +124,19 @@ object AppWarmupCoordinator {
             if (!syncSettings.autoSyncEnabled || !syncSettings.autoSyncOnAppStart) return@launch
             if (!syncSettings.autoSyncScope.hasAnySelected) return@launch
             AppDataRegistry.cloudAutoSyncManager(appContext).requestPullOnForeground(syncSettings)
+        }
+    }
+
+    fun onBackground(context: Context) {
+        val appContext = context.applicationContext
+        ioScope.launch {
+            runCatching {
+                AppIconManager(appContext).syncIfNeeded(
+                    store = AppDataRegistry.appIconSettingsStore(appContext),
+                )
+            }.onFailure { error ->
+                Log.w(TAG, "Failed to sync holiday app icon on background", error)
+            }
         }
     }
 

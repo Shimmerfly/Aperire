@@ -46,13 +46,14 @@ class UiLabelsTest {
 
         assertEquals(R.string.appearance_app_icon_light, AppIcon.Light.labelRes)
         assertEquals(R.string.appearance_app_icon_dark, AppIcon.Dark.labelRes)
-        assertEquals(R.string.appearance_app_icon_christmas, AppIcon.Christmas.labelRes)
         assertEquals(R.string.appearance_app_icon_monet, AppIcon.Monet.labelRes)
         assertEquals(R.string.appearance_app_icon_sepia, AppIcon.Sepia.labelRes)
         assertEquals(R.string.appearance_app_icon_wisteria, AppIcon.Wisteria.labelRes)
         assertEquals(R.string.appearance_app_icon_porcelain, AppIcon.Porcelain.labelRes)
         assertEquals(R.string.appearance_app_icon_paper, AppIcon.Paper.labelRes)
         assertEquals(R.string.appearance_app_icon_botanical, AppIcon.Botanical.labelRes)
+        assertEquals(R.string.appearance_app_icon_christmas, AppIcon.Christmas.labelRes)
+        assertEquals(R.string.appearance_app_icon_chinese_new_year, AppIcon.ChineseNewYear.labelRes)
     }
 
     @Test

@@ -43,13 +43,16 @@
     <string name="appearance_app_icon">应用图标</string>
     <string name="appearance_app_icon_light">浅色</string>
     <string name="appearance_app_icon_dark">深色</string>
-    <string name="appearance_app_icon_christmas">圣诞</string>
     <string name="appearance_app_icon_monet">莫奈海盐</string>
     <string name="appearance_app_icon_sepia">羊皮书卷</string>
     <string name="appearance_app_icon_wisteria">紫藤暮色</string>
     <string name="appearance_app_icon_porcelain">青花霁蓝</string>
     <string name="appearance_app_icon_paper">宣纸水墨</string>
     <string name="appearance_app_icon_botanical">茶绿森系</string>
+    <string name="appearance_app_icon_christmas">圣诞</string>
+    <string name="appearance_app_icon_chinese_new_year">春节</string>
+    <string name="appearance_app_icon_auto_holiday">节日图标</string>
+    <string name="appearance_app_icon_auto_holiday_desc">节日期间自动切换限定图标，结束后恢复原图标</string>
     <string name="appearance_seed_color_custom">自定义颜色</string>
     <string name="appearance_seed_color_system_dynamic">系统动态壁纸色彩</string>
     <string name="appearance_seed_color_dialog_title">自定义主题色</string>

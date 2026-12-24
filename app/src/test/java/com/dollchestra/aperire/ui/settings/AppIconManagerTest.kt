@@ -2,7 +2,9 @@ package com.dollchestra.aperire.ui.settings
 
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import com.dollchestra.aperire.data.preferences.AppIconSettingsStore
 import com.dollchestra.aperire.domain.system.AppIcon
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,5 +37,42 @@ class AppIconManagerTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun syncIfNeededPreservesLegacySelectionSwitchesForHolidayAndRestoresAfterward() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val manager = AppIconManager(context)
+        val store = AppIconSettingsStore(context)
+
+        // Simulate a legacy user who already selected Dark before AppIconSettingsStore existed.
+        manager.apply(AppIcon.Dark)
+
+        assertEquals(AppIcon.Dark, manager.syncIfNeeded(store, LocalDate.of(2026, 12, 19)))
+        assertEquals(AppIcon.Dark, manager.readCurrent())
+        assertEquals(AppIcon.Dark, store.preference.value.baseIcon)
+
+        assertEquals(AppIcon.Christmas, manager.syncIfNeeded(store, LocalDate.of(2026, 12, 24)))
+        assertEquals(AppIcon.Christmas, manager.readCurrent())
+
+        assertEquals(AppIcon.Dark, manager.syncIfNeeded(store, LocalDate.of(2026, 12, 27)))
+        assertEquals(AppIcon.Dark, manager.readCurrent())
+    }
+
+    @Test
+    fun syncIfNeededRespectsManualOverrideDuringActiveHoliday() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val manager = AppIconManager(context)
+        val store = AppIconSettingsStore(context)
+        val christmasEve = LocalDate.of(2026, 12, 24)
+
+        manager.syncIfNeeded(store, christmasEve)
+        assertEquals(AppIcon.Christmas, manager.readCurrent())
+
+        store.update { it.onUserSelectIcon(AppIcon.Botanical, christmasEve) }
+        manager.apply(AppIcon.Botanical)
+
+        assertEquals(AppIcon.Botanical, manager.syncIfNeeded(store, LocalDate.of(2026, 12, 25)))
+        assertEquals(AppIcon.Botanical, manager.readCurrent())
     }
 }
