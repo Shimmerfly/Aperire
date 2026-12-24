@@ -409,7 +409,6 @@ jobs:
       version_code: ${{ steps.meta.outputs.code }}
       tag: ${{ steps.meta.outputs.tag }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
-      target_repo: ${{ steps.meta.outputs.target_repo }}
       cross_repo: ${{ steps.meta.outputs.cross_repo }}
     steps:
       - name: Checkout repository
@@ -533,12 +532,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ needs.build-personal-apk.outputs.cross_repo == 'true' && secrets.PERSONAL_RELEASE_TOKEN || github.token }}
-          TARGET_REPO: ${{ needs.build-personal-apk.outputs.target_repo }}
+          TARGET_REPO: ${{ vars.PERSONAL_RELEASE_REPO || github.repository }}
           RELEASE_TAG: ${{ needs.build-personal-apk.outputs.tag }}
           IS_PRERELEASE: ${{ needs.build-personal-apk.outputs.prerelease }}
           APK_NAME: ${{ needs.build-personal-apk.outputs.apk_name }}
           BODY_PATH: release-dist/PERSONAL_NOTES.md
         run: |
+          if [ -z "$TARGET_REPO" ] || [ "$TARGET_REPO" = "sayakaho/Aperire" ]; then
+            echo "Refusing to publish a personal drive.readonly APK to '${TARGET_REPO}'." >&2
+            exit 1
+          fi
           if gh release view "$RELEASE_TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" \
               "release-dist/${APK_NAME}" \
@@ -557,3 +560,4 @@ jobs:
               "release-dist/${APK_NAME}" \
               "release-dist/SHA256SUMS.txt" \
               "${FLAGS[@]}"
+          fi
