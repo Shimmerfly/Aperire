@@ -348,6 +348,8 @@ class EpubChapterPipeline(
 
         val primaryHead = primaryDoc.head()
         val primaryBody = primaryDoc.body()
+        val primaryLang = resolveDocumentLanguage(primaryDoc, primaryBody)
+        val primaryDir = resolveDocumentDir(primaryDoc, primaryBody)
 
         for (i in 1 until splitPaths.size) {
             val partPath = splitPaths[i]
@@ -387,8 +389,21 @@ class EpubChapterPipeline(
                     }
                 }
             }
-            partDoc.body().childNodes().toList().forEach { node ->
-                primaryBody.appendChild(node)
+            val partBody = partDoc.body()
+            val partLang = resolveDocumentLanguage(partDoc, partBody)?.takeIf { it != primaryLang }
+            val partDir = resolveDocumentDir(partDoc, partBody)?.takeIf { it != primaryDir }
+            if (partLang != null || partDir != null) {
+                val wrapper = primaryDoc.createElement("div")
+                if (partLang != null) wrapper.attr("lang", partLang)
+                if (partDir != null) wrapper.attr("dir", partDir)
+                partBody.childNodes().toList().forEach { node ->
+                    wrapper.appendChild(node)
+                }
+                primaryBody.appendChild(wrapper)
+            } else {
+                partBody.childNodes().toList().forEach { node ->
+                    primaryBody.appendChild(node)
+                }
             }
         }
 
@@ -861,6 +876,7 @@ private fun ensureStageSection(
 ): Element {
     val body = doc.body()
     val inheritedLang = resolveDocumentLanguage(doc, body)
+    val inheritedDir = resolveDocumentDir(doc, body)
     val existingSection = body.selectFirst("section.mr-chapter")
     if (existingSection != null) {
         existingSection.attr("id", "chapter-$chapterIndex")
@@ -871,6 +887,10 @@ private fun ensureStageSection(
         val sectionLang = extractNormalizedLangAttr(existingSection) ?: inheritedLang
         if (sectionLang != null) {
             existingSection.attr("lang", sectionLang)
+        }
+        val sectionDir = extractNormalizedDirAttr(existingSection) ?: inheritedDir
+        if (sectionDir != null) {
+            existingSection.attr("dir", sectionDir)
         }
         return existingSection
     }
@@ -884,6 +904,9 @@ private fun ensureStageSection(
     section.attr("data-chapter-index", chapterIndex.toString())
     if (inheritedLang != null) {
         section.attr("lang", inheritedLang)
+    }
+    if (inheritedDir != null) {
+        section.attr("dir", inheritedDir)
     }
 
     for (node in body.childNodes().toList()) {
@@ -899,6 +922,16 @@ private fun resolveDocumentLanguage(doc: Document, body: Element): String? =
 private fun extractNormalizedLangAttr(el: Element): String? {
     val raw = el.attr("lang").ifBlank { el.attr("xml:lang") }
     return BookMetadataSanitizer.normalizeLanguageTag(raw)
+}
+
+private fun resolveDocumentDir(doc: Document, body: Element): String? =
+    extractNormalizedDirAttr(body) ?: doc.selectFirst("html")?.let(::extractNormalizedDirAttr)
+
+private fun extractNormalizedDirAttr(el: Element): String? {
+    return when (el.attr("dir").trim().lowercase()) {
+        "ltr", "rtl", "auto" -> el.attr("dir").trim().lowercase()
+        else -> null
+    }
 }
 
 private fun rebaseExternalRootCssUrls(css: String, resourcePrefix: String): String {

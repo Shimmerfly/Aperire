@@ -83,20 +83,20 @@ internal object Fb2HtmlSupport {
     fun idAttr(id: String): String = if (id.isNotEmpty()) """ id="${escapeAttr(id)}"""" else ""
 
     fun buildCss(): String = """
-        body { margin: 0; padding: 0; line-height: 1.75; }
+        body { margin: 0; padding: 0; }
         .fb2-chapter { display: block; }
-        .fb2-subtitle { margin: 0.8em 0 0.4em; text-align: center; font-weight: 600; font-size: 1.05em; }
-        .fb2-epigraph { margin: 0.9em 0 1.1em auto; padding-left: 1.2em; max-width: 82%; font-style: italic; }
-        .fb2-author { margin-top: 0.4em; text-align: right; font-style: normal; }
-        .fb2-poem { margin: 1em 0; }
-        .fb2-stanza { margin: 0.65em 0; padding-left: 1em; }
-        .fb2-v { margin: 0.15em 0; text-indent: 0; }
-        .fb2-cite { margin: 0.9em 0 0.9em 1.2em; padding-left: 0.9em; border-left: 2px solid currentColor; opacity: 0.88; }
-        .fb2-empty-line { height: 1em; }
-        .fb2-image { margin: 1em 0; text-align: center; }
+        .fb2-subtitle { margin-block: 0.8em 0.4em; text-align: center; font-weight: 600; font-size: 1.05em; }
+        .fb2-epigraph { margin-block: 0.9em 1.1em; margin-inline: auto 0; padding-inline-start: 1.2em; max-inline-size: 82%; font-style: italic; }
+        .fb2-author { margin-block-start: 0.4em; text-align: end; font-style: normal; }
+        .fb2-poem { margin-block: 1em; }
+        .fb2-stanza { margin-block: 0.65em; padding-inline-start: 1em; }
+        .fb2-v { margin-block: 0.15em; text-indent: 0; }
+        .fb2-cite { margin-block: 0.9em; margin-inline: 1.2em 0; padding-inline-start: 0.9em; border-inline-start: 2px solid currentColor; opacity: 0.88; }
+        .fb2-empty-line { block-size: 1em; }
+        .fb2-image { margin-block: 1em; text-align: center; }
         .fb2-image img { max-width: 100%; height: auto; }
         .fb2-inline-image { vertical-align: middle; max-width: 1.6em; height: auto; }
-        .fb2-table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+        .fb2-table { width: 100%; border-collapse: collapse; margin-block: 1em; }
         .fb2-table th, .fb2-table td { border: 1px solid currentColor; padding: 0.35em 0.5em; vertical-align: top; }
         .fb2-note-ref { text-decoration: none; }
         .fb2-footnote { font-size: 0.92em; }

@@ -34,7 +34,7 @@ const NAV_LIST_ANCESTOR_DEPTH = 3;
 const BACKLINK_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote-link|backlink|footnote-back|footnote-backref|reversefootnote|note-back)(?:$|[\s_-])/i;
 const NOTE_TARGET_HINT_RE = /(?:^|[\s_-])(?:duokan-footnote-item|duokan-footnote-content|footnote|endnote|rearnote|note|fn|zhushi|zhu|biblioentry|glossdef)(?:$|[\s_\d-])/i;
 const SHORT_NOTEREF_TEXT_RE = /^(?:[\[\(（【〔*†‡§¶#注註]*\d{1,4}[\]\)）】〕*†‡§¶]*|[*†‡§¶]+|[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]|[⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇]|[\[\(（【〔]?[注註][\]\)）】〕]?)$/;
-const BACKLINK_TEXT_RE = /^(?:[↩↵↑⇧^←↖⤴]+|\[?(?:返回|回正文|回到正文|back|return|top)\]?|\[\d+\]|\(\d+\)|\d+)$/i;
+const BACKLINK_TEXT_RE = /^(?:[↩↵↑⇧^←↖⤴]+|\[?(?:返回|回正文|回到正文|back|return|top|назад|вернуться|戻る|zurück|retour|volver)\]?|\[\d+\]|\(\d+\)|\d+)$/i;
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
 const BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'ASIDE', 'DD', 'DT', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const HEADING_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
@@ -548,7 +548,7 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
             wrap.setAttribute(FOOTNOTE_KIND_ATTR, 'icon');
             wrap.setAttribute('data-footnote', noteText);
             wrap.setAttribute('role', 'button');
-            wrap.setAttribute('aria-label', '注');
+            wrap.setAttribute('aria-label', 'Note');
             parent.insertBefore(wrap, el);
             wrap.appendChild(el);
             bindIconFallbackGuard(wrap, el);

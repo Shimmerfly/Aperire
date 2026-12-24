@@ -44,9 +44,9 @@ object OnlineChapterBundleFormatter {
           -webkit-text-emphasis-style: filled dot;
         }
         ruby rt { font-size: 0.55em; }
-        .chapter-group { opacity: 0.72; margin-bottom: 0.4em; }
-        .chapter-title { margin-bottom: 1.4em; }
-        .author-note { opacity: 0.85; margin: 1.2em 0; padding: 0.8em; }
+        .chapter-group { opacity: 0.72; margin-block-end: 0.4em; }
+        .chapter-title { margin-block-end: 1.4em; }
+        .author-note { opacity: 0.85; margin-block: 1.2em; padding: 0.8em; }
     """.trimIndent()
 
     fun format(

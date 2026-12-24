@@ -365,7 +365,8 @@ data class Book(
         ResolvedWritingLayout.resolve(
             preference = preference,
             bookPrimaryWritingMode = primaryWritingMode,
-            bookPageProgressionDirection = pageProgressionDirection
+            bookPageProgressionDirection = pageProgressionDirection,
+            bookLanguage = language
         )
 }
 

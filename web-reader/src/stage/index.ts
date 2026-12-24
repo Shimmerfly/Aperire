@@ -18,6 +18,7 @@ import {
     getViewportWidth,
     scheduleFrame,
     cancelFrame,
+    syncBodyClasses,
     type FrameHandle
 } from '../utils';
 import { animateChapterTransition } from '../motion';
@@ -697,6 +698,7 @@ export class StageManager {
         if (anchors.length === 0) return undefined;
         const paged = isPaged();
         const vertical = isVerticalWriting();
+        const horizontalRtl = !vertical && isRtlProgression();
         const vw = Math.max(1, getViewportWidth());
         const vh = Math.max(1, getViewportHeight());
         const primaryExtent = vertical ? vh : vw;
@@ -709,7 +711,7 @@ export class StageManager {
             const rect = getElementFirstRect(el) ?? el.getBoundingClientRect?.();
             if (!rect) continue;
             if (paged) {
-                const axisStart = vertical ? rect.top : rect.left;
+                const axisStart = vertical ? rect.top : (horizontalRtl ? (vw - rect.right) : rect.left);
                 if (axisStart < primaryExtent - 2) {
                     activeId = id;
                 }
@@ -1208,6 +1210,7 @@ export class StageManager {
         clearActiveFootnoteHighlight();
         clearSearchHighlights();
         clearTtsHighlight();
+        this.searchHighlightTarget = null;
         this.activeSearchAnchor = null;
         this.activeTtsAnchor = null;
         this.ttsHighlightTarget = null;
@@ -1228,6 +1231,9 @@ export class StageManager {
             this.cache.clear();
         }
         if (typeof document !== 'undefined' && document.body) {
+            if (document.body.classList) {
+                syncBodyClasses([], LAYOUT_MANAGED_CLASSES);
+            }
             const sections = document.body.querySelectorAll<HTMLElement>('section.mr-chapter');
             if (preserveCache && this.currentChapterIndex >= 0 && sections.length > 0) {
                 const activeSection = sections[0];
@@ -1240,8 +1246,17 @@ export class StageManager {
                 sections.forEach((sec) => sec.remove());
             }
         }
-        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-            window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        if (typeof window !== 'undefined') {
+            if (!preserveCache && window.history?.replaceState && window.location?.pathname &&
+                window.location.pathname !== '/__aperire/shell.html'
+            ) {
+                try {
+                    window.history.replaceState(null, '', '/__aperire/shell.html');
+                } catch {}
+            }
+            if (typeof window.scrollTo === 'function') {
+                window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+            }
         }
         this.phase = { kind: 'uninitialized' };
         this.currentChapterIndex = -1;

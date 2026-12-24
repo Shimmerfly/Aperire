@@ -65,7 +65,9 @@ object MobiParser {
             isbn = meta.isbn,
             language = meta.language,
             subjects = meta.subjects,
-            rights = meta.rights
+            rights = meta.rights,
+            pageProgressionDirection = meta.pageProgressionDirection,
+            primaryWritingMode = meta.primaryWritingMode
         )
     }
 

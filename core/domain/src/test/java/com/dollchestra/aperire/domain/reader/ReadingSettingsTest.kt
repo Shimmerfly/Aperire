@@ -335,6 +335,26 @@ class ReadingSettingsTest {
             ResolvedWritingLayout.VERTICAL_RTL,
             ResolvedWritingLayout.resolve(WritingMode.VerticalRtl, "horizontal-tb", "ltr")
         )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Auto, null, "rtl", "ar")
+        )
+        assertEquals(
+            ResolvedWritingLayout.VERTICAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Auto, null, "rtl", "ja")
+        )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Auto, null, null, "he")
+        )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Horizontal, null, "rtl", "ar")
+        )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_LTR,
+            ResolvedWritingLayout.resolve(WritingMode.Horizontal, "vertical-rl", "rtl", "ja")
+        )
     }
 
     @Test

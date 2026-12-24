@@ -118,13 +118,13 @@
         background-color: color-mix(in srgb, currentColor 26%, transparent);
     }
 
-    /* CJK Kinsoku, Punctuation Trimming & Emphasis Marks */
+    /* Multi-script line-breaking, CJK Kinsoku, Punctuation Trimming & Emphasis Marks */
     body,
     p,
     div,
     article,
     section {
-        line-break: strict;
+        line-break: auto;
         word-break: normal;
         overflow-wrap: break-word;
         font-kerning: normal;
@@ -133,6 +133,10 @@
         text-emphasis-position: under right;
         hyphens: var(--reader-hyphens);
         -webkit-hyphens: var(--reader-hyphens);
+    }
+
+    :is(:lang(zh), :lang(ja), :lang(ko)) {
+        line-break: strict;
     }
 
     :lang(ja) {
@@ -298,7 +302,7 @@
     }
 
     q {
-        quotes: "“" "”" "‘" "’";
+        quotes: auto;
     }
 
     /* Superscript & Subscript (prevent uneven line-height expansion) */
@@ -343,7 +347,7 @@
 
     kbd {
         border: 1px solid currentColor;
-        border-bottom-width: 2px;
+        border-block-end-width: 2px;
         opacity: 0.85;
     }
 
@@ -360,7 +364,8 @@
         background-color: rgba(127, 127, 127, 0.08);
         padding: 0.75em 1em;
         border-radius: 6px;
-        margin: 0 0 var(--reader-para-spacing) 0;
+        margin-block: 0 var(--reader-para-spacing);
+        margin-inline: 0;
     }
 
     /* Tables */
@@ -368,15 +373,16 @@
         max-width: 100%;
         border-collapse: collapse;
         border-spacing: 0;
-        margin: calc(var(--reader-para-spacing) * 0.8) 0 var(--reader-para-spacing) 0;
+        margin-block: calc(var(--reader-para-spacing) * 0.8) var(--reader-para-spacing);
+        margin-inline: 0;
         font-variant-numeric: lining-nums tabular-nums;
     }
 
     caption {
         caption-side: top;
-        text-align: left;
+        text-align: start;
         font-weight: 600;
-        margin-bottom: 0.5em;
+        margin-block-end: 0.5em;
     }
 
     thead,
@@ -394,7 +400,7 @@
 
     th {
         font-weight: 600;
-        text-align: left;
+        text-align: start;
         background-color: rgba(127, 127, 127, 0.06);
     }
 
@@ -423,7 +429,7 @@
     }
 
     details {
-        margin-bottom: var(--reader-para-spacing);
+        margin-block-end: var(--reader-para-spacing);
         padding: 0.5em 0.75em;
         border: 1px solid rgba(127, 127, 127, 0.2);
         border-radius: 6px;
@@ -438,8 +444,8 @@
     }
 
     details[open] > summary {
-        border-bottom: 1px solid rgba(127, 127, 127, 0.18);
-        margin-bottom: 0.5em;
+        border-block-end: 1px solid rgba(127, 127, 127, 0.18);
+        margin-block-end: 0.5em;
     }
 
     /* Links & Light Novel Footnote / Noteref Affordance */
@@ -893,7 +899,7 @@ body.scroll-mode.writing-vertical-rl {
 }
 
 [data-mr-footnote="icon"].mr-footnote-fallback::after {
-    content: "注";
+    content: "*";
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -908,6 +914,10 @@ body.scroll-mode.writing-vertical-rl {
     border-radius: 999px;
     color: var(--reader-accent) !important;
     background-color: color-mix(in srgb, var(--reader-accent) 13%, transparent) !important;
+}
+
+:is(:lang(zh), :lang(ja)) [data-mr-footnote="icon"].mr-footnote-fallback::after {
+    content: "注";
 }
 
 [data-mr-footnote="badge"] {

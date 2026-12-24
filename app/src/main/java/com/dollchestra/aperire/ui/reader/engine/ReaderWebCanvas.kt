@@ -219,7 +219,7 @@ fun ReaderWebCanvas(
     val isStartupSplashCleared = LocalStartupSplashCleared.current
     val isPullOverlayActive = dampedPullController.isVisible || dampedPullController.isOverlayRendered
 
-    val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, settings.writingMode) {
+    val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, book.language, settings.writingMode) {
         book.resolveWritingLayout(settings.writingMode)
     }
     val latestResolvedLayout by rememberUpdatedState(resolvedLayout)

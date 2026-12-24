@@ -573,6 +573,32 @@ class MobiArchiveTest {
         }
     }
 
+    @Test
+    fun `extracts primary-writing-mode and page-progression-direction from EXTH 525 and 527`() {
+        val html = "<html><body><p>縦書き本文</p></body></html>"
+        val htmlBytes = html.toByteArray(Charsets.UTF_8)
+        val record0 = buildMobiHeaderRecord(
+            fileVersion = 6,
+            compression = MobiCompression.COMPRESSION_NONE,
+            textLength = htmlBytes.size,
+            textRecordCount = 1,
+            fullName = "Vertical Book",
+            exthRecords = listOf(
+                524 to "ja".toByteArray(Charsets.UTF_8),
+                525 to "vertical-rl".toByteArray(Charsets.UTF_8),
+                527 to "rtl".toByteArray(Charsets.UTF_8)
+            )
+        )
+        val pdb = buildPdb("vrtl_mobi", listOf(record0, htmlBytes))
+
+        MobiArchive.openBytes(pdb).use { archive ->
+            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw3")
+            assertEquals("ja", parsed.language)
+            assertEquals("vertical-rl", parsed.primaryWritingMode)
+            assertEquals("rtl", parsed.pageProgressionDirection)
+        }
+    }
+
     // region Synthetic PDB / MOBI / INDX Builders
 
     private data class NcxSpec(val label: String, val depth: Int, val fid: Int)

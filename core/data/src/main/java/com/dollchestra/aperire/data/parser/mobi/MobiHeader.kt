@@ -20,7 +20,9 @@ internal data class MobiMetadata(
     val sourceUrl: String?,
     val coverOffset: Int?,
     val thumbnailOffset: Int?,
-    val hasFakeCover: Boolean
+    val hasFakeCover: Boolean,
+    val primaryWritingMode: String? = null,
+    val pageProgressionDirection: String? = null
 )
 
 internal data class MobiSectionHeader(
@@ -210,7 +212,9 @@ internal object MobiHeaderParser {
             sourceUrl = exth.source,
             coverOffset = exth.coverOffset,
             thumbnailOffset = exth.thumbnailOffset,
-            hasFakeCover = exth.hasFakeCover
+            hasFakeCover = exth.hasFakeCover,
+            primaryWritingMode = normalizeMobiWritingMode(exth.primaryWritingMode),
+            pageProgressionDirection = normalizeMobiPageProgression(exth.pageProgressionDirection)
         )
 
         return MobiSectionHeader(
@@ -247,6 +251,8 @@ internal object MobiHeaderParser {
         var titleSort: String? = null,
         var authorSort: String? = null,
         var language: String? = null,
+        var primaryWritingMode: String? = null,
+        var pageProgressionDirection: String? = null,
         var kf8Boundary: Int? = null,
         var coverOffset: Int? = null,
         var thumbnailOffset: Int? = null,
@@ -288,6 +294,8 @@ internal object MobiHeaderParser {
                 508 -> result.titleSort = decodeExthString(record, payloadStart, payloadLen, charset)
                 517 -> result.authorSort = decodeExthString(record, payloadStart, payloadLen, charset)
                 524 -> result.language = decodeExthString(record, payloadStart, payloadLen, charset)
+                525 -> result.primaryWritingMode = decodeExthString(record, payloadStart, payloadLen, charset)
+                527 -> result.pageProgressionDirection = decodeExthString(record, payloadStart, payloadLen, charset)
             }
             pos += len
         }
@@ -357,8 +365,25 @@ internal object MobiHeaderParser {
             sourceUrl = primary.sourceUrl ?: fallback.sourceUrl,
             coverOffset = primary.coverOffset ?: fallback.coverOffset,
             thumbnailOffset = primary.thumbnailOffset ?: fallback.thumbnailOffset,
-            hasFakeCover = primary.hasFakeCover && fallback.hasFakeCover
+            hasFakeCover = primary.hasFakeCover && fallback.hasFakeCover,
+            primaryWritingMode = primary.primaryWritingMode ?: fallback.primaryWritingMode,
+            pageProgressionDirection = primary.pageProgressionDirection ?: fallback.pageProgressionDirection
         )
+    }
+
+    private fun normalizeMobiWritingMode(raw: String?): String? {
+        val cleaned = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        return when {
+            cleaned.contains("vertical") || cleaned.contains("horizontal") -> cleaned
+            else -> null
+        }
+    }
+
+    private fun normalizeMobiPageProgression(raw: String?): String? {
+        return when (raw?.trim()?.lowercase()) {
+            "ltr", "rtl" -> raw.trim().lowercase()
+            else -> null
+        }
     }
 
     private val KINDLE_PRIMARY_LANG_MAP: Map<Int, String> = mapOf(

@@ -1053,4 +1053,47 @@ class EpubChapterPipelineTest {
             assertEquals("de-DE", doc.getElementById("de")!!.attr("lang"))
         }
     }
+
+    @Test
+    fun testPreservesDocumentDirAndSplitPartLangAndDirAttributes() {
+        val tempZip = File.createTempFile("test_chapter_dir_", ".epub").apply { deleteOnExit() }
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Text/part1.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" lang="ar" dir="rtl">
+                <body><p>مرحبا بالعالم</p></body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/part2.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" lang="en" dir="ltr">
+                <body><p id="en-note">English appendix</p></body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(
+                bookId = 104L,
+                index = 0,
+                title = "Ch1",
+                resourcePath = "OEBPS/Text/part1.xhtml|OEBPS/Text/part2.xhtml"
+            )
+            val bundle = pipeline.processChapterBundle(archive, 104L, "OEBPS/Text/part1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parseBodyFragment(bundle.payload.sectionHtml)
+            val section = doc.selectFirst("section.mr-chapter")!!
+            assertEquals("ar", section.attr("lang"))
+            assertEquals("rtl", section.attr("dir"))
+            val noteWrapper = doc.getElementById("part1_en-note")!!.parent()!!
+            assertEquals("en", noteWrapper.attr("lang"))
+            assertEquals("ltr", noteWrapper.attr("dir"))
+        }
+    }
 }

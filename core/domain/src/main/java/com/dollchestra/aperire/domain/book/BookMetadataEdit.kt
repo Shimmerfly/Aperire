@@ -171,6 +171,10 @@ object BookMetadataSanitizer {
     private val MULTI_SPACE_REGEX = Regex("""[ \t]+""")
 
     private val NON_LINGUISTIC_LANG_CODES = setOf("und", "zxx", "mis", "mul")
+    private val RTL_SCRIPTS = setOf("Arab", "Hebr", "Syrc", "Thaa", "Nkoo", "Adlm", "Mend", "Rohg")
+    private val RTL_PRIMARY_LANGUAGES = setOf(
+        "ar", "arc", "ckb", "dv", "fa", "he", "ks", "nqo", "ps", "sd", "syr", "ug", "ur", "yi"
+    )
 
     // ISO 639-2/B bibliographic codes & legacy aliases not returned by Locale.getISO3Language()
     private val LEGACY_LANG_ALIASES = mapOf(
@@ -343,6 +347,16 @@ object BookMetadataSanitizer {
             }
         }
         return normalized.joinToString("-")
+    }
+
+    fun isRtlLanguageTag(raw: String?): Boolean {
+        val normalized = normalizeLanguageTag(raw) ?: return false
+        val parts = normalized.split('-')
+        val scriptSubtag = parts.drop(1).firstOrNull { it.length == 4 && isAsciiLetters(it) }
+        if (scriptSubtag != null) {
+            return scriptSubtag in RTL_SCRIPTS
+        }
+        return parts[0] in RTL_PRIMARY_LANGUAGES
     }
 
     private fun isAsciiLetters(value: String): Boolean =

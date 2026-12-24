@@ -322,6 +322,7 @@ fun ReaderScreen(
     val resolvedWritingLayout = remember(
         uiState.book?.primaryWritingMode,
         uiState.book?.pageProgressionDirection,
+        uiState.book?.language,
         settings.writingMode
     ) {
         uiState.book?.resolveWritingLayout(settings.writingMode)

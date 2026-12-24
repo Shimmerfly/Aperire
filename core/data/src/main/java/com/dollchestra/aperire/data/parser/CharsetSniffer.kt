@@ -345,31 +345,32 @@ internal object LegacyCharsetSniffer {
 
     private fun scoreCyrillic(decoded: String, nonAsciiBytes: Int): Double {
         var points = 0.0
-        var russianLetterCount = 0
+        var cyrillicLetterCount = 0
         for (i in decoded.indices) {
             val c = decoded[i]
             val code = c.code
             if (code >= 0x80) {
-                val isRussian = isRussianLower(c) || isRussianUpper(c)
-                if (isRussian) russianLetterCount++
+                val isLower = isCyrillicLower(c)
+                val isUpper = isCyrillicUpper(c)
+                if (isLower || isUpper) cyrillicLetterCount++
                 points += when {
-                    isRussian && isAdjacentToAsciiLetter(decoded, i) -> -5.0
+                    (isLower || isUpper) && isAdjacentToAsciiLetter(decoded, i) -> -5.0
                     c in COMMON_RUSSIAN_LOWER -> 5.2
-                    isRussianLower(c) -> 4.2
-                    isRussianUpper(c) -> 1.0
+                    isLower -> 4.2
+                    isUpper -> 1.0
                     c in RUSSIAN_PUNCTUATION -> 2.5
                     code in 0x2500..0x259F -> -8.0
                     else -> -6.0
                 }
             }
         }
-        if (russianLetterCount == 0 || (nonAsciiBytes >= 2 && russianLetterCount < 2)) return -1.0
+        if (cyrillicLetterCount == 0 || (nonAsciiBytes >= 2 && cyrillicLetterCount < 2)) return -1.0
         return points / nonAsciiBytes
     }
 
-    private fun isRussianLower(c: Char): Boolean = c in 'а'..'я' || c == 'ё'
+    private fun isCyrillicLower(c: Char): Boolean = c in '\u0430'..'\u045F' || c == '\u0491'
 
-    private fun isRussianUpper(c: Char): Boolean = c in 'А'..'Я' || c == 'Ё'
+    private fun isCyrillicUpper(c: Char): Boolean = c in '\u0400'..'\u042F' || c == '\u0490'
 
     private fun scoreWindows1252(decoded: String, nonAsciiBytes: Int): Double {
         var points = 0.0

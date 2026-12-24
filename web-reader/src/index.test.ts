@@ -997,6 +997,53 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
         expect(harness.sections.length).toBe(0);
     });
 
+    it('should map left align to logical start and purge stale book bodyClasses and search highlights on RESET_STAGE', async () => {
+        setupInboundBridge(handleReaderCommand);
+        bootstrap();
+        const doc = (globalThis as any).document;
+
+        handleReaderCommand({
+            type: 'APPLY_TYPOGRAPHY',
+            fontSizePx: 18,
+            lineHeight: 1.6,
+            paraSpacingPx: 12,
+            textAlign: 'left',
+            styleClasses: ['override-layout'],
+        });
+        expect(doc.documentElement.style.getPropertyValue('--reader-text-align')).toBe('start');
+
+        dispatchInboundBridge(JSON.stringify({
+            type: 'CONFIGURE_BOOK',
+            bookUuid: 'book-cleanup-a',
+            totalChapters: 1,
+            minChapterIndex: 0,
+            chapterUrls: ['https://reader.aperire.local/books/book-cleanup-a/ch0.xhtml?__chapter=0']
+        }));
+        stageManager.cache.set(0, {
+            ...buildChapterBundle(0, 2),
+            bodyClasses: ['publisher-custom-body', 'calibre-a']
+        });
+        dispatchInboundBridge(JSON.stringify({ type: 'NAVIGATE', requestId: 20, chapterIndex: 0 }));
+        await harness.flushAllRafs();
+        expect(doc.body.classList.contains('publisher-custom-body')).toBe(true);
+        expect(doc.body.classList.contains('override-layout')).toBe(true);
+
+        dispatchInboundBridge(JSON.stringify({
+            type: 'SET_SEARCH_HIGHLIGHTS',
+            query: 'Paragraph',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        }));
+
+        dispatchInboundBridge(JSON.stringify({ type: 'RESET_STAGE' }));
+        expect(doc.body.classList.contains('publisher-custom-body')).toBe(false);
+        expect(doc.body.classList.contains('calibre-a')).toBe(false);
+        expect(doc.body.classList.contains('override-layout')).toBe(true);
+        expect((stageManager as any).searchHighlightTarget).toBeNull();
+    });
+
     it('should handle palette, gestures, NAVIGATE errors, and throw on unsupported command types', async () => {
         spies.push(spyOn(console, 'error').mockImplementation(() => {}));
 

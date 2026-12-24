@@ -126,7 +126,7 @@ fun ReaderCoverCanvas(
     val coverBitmap = remember(coverBundle) { coverBundle?.cover?.asImageBitmap() }
     val backdropBitmap = remember(coverBundle) { coverBundle?.backdrop?.asImageBitmap() }
 
-    val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, settings.writingMode) {
+    val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, book.language, settings.writingMode) {
         book.resolveWritingLayout(settings.writingMode)
     }
     val isRtl = resolvedLayout.isRtl

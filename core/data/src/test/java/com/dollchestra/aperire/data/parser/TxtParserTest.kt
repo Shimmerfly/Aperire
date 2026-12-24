@@ -369,6 +369,11 @@ class TxtParserTest {
             Charset.forName("windows-1251"),
             TxtParser.detectCharset(ruText.toByteArray(Charset.forName("windows-1251")))
         )
+        val ukText = "Розділ 1. Київ — єдина історія України, їжак і ґрунт у лісі."
+        assertEquals(
+            Charset.forName("windows-1251"),
+            TxtParser.detectCharset(ukText.toByteArray(Charset.forName("windows-1251")))
+        )
         assertEquals(
             Charset.forName("KOI8-R"),
             TxtParser.detectCharset(ruText.toByteArray(Charset.forName("KOI8-R")))

@@ -51,12 +51,18 @@ export function computePagedPagination(
 
 export function findPagedVisibleBlock(
     containerOrBlocks: HTMLElement | readonly HTMLElement[],
-    _viewportSize?: number,
-    vertical: boolean = isVerticalWriting()
+    viewportSize?: number,
+    vertical: boolean = isVerticalWriting(),
+    horizontalRtl: boolean = !vertical && isRtlProgression()
 ): VisibleBlock | null {
+    const resolvedViewport = viewportSize ?? (vertical ? getViewportHeight() : getViewportWidth());
     return findFirstVisibleBlock(
         containerOrBlocks,
-        vertical ? (rect) => rect.bottom > 20 : (rect) => rect.right > 20
+        vertical
+            ? (rect) => rect.bottom > 20
+            : horizontalRtl
+                ? (rect) => rect.left < resolvedViewport - 20
+                : (rect) => rect.right > 20
     );
 }
 
@@ -131,7 +137,8 @@ export class PagedLayout extends BaseLayoutEngine {
     }
 
     getBaseTranslate(offset: number = this.currentOffsetX): { tx: number; ty: number } {
-        return isVerticalWriting() ? { tx: 0, ty: -offset } : { tx: -offset, ty: 0 };
+        if (isVerticalWriting()) return { tx: 0, ty: -offset };
+        return { tx: isRtlProgression() ? offset : -offset, ty: 0 };
     }
 
     isAtBoundary(forward: boolean): boolean {
@@ -221,14 +228,18 @@ export class PagedLayout extends BaseLayoutEngine {
         const idx = findPagedVisibleBlock(
             blocks,
             vertical ? this.metrics.viewportHeight : this.metrics.viewportWidth,
-            vertical
+            vertical,
+            !vertical && isRtlProgression()
         )?.index ?? 0;
         this.lastVisibleBlockIndex = idx;
         return idx;
     }
 
     private resolvePageOffsetForRect(rect: DOMRect, step: number, maxScroll: number): number {
-        const axisStart = isVerticalWriting() ? rect.top : rect.left;
+        const vertical = isVerticalWriting();
+        const axisStart = vertical
+            ? rect.top
+            : (isRtlProgression() ? (this.metrics.viewportWidth - rect.right) : rect.left);
         const targetPage = Math.max(0, Math.floor((axisStart + this.currentOffsetX + 2) / step));
         return Math.min(maxScroll, targetPage * step);
     }

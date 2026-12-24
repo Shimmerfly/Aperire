@@ -51,7 +51,9 @@ export function applyTypographyToDom(typography: TypographyState): void {
         if (typography.wordSpacingPx !== undefined) root.style.setProperty('--reader-word-spacing', `${typography.wordSpacingPx}px`, 'important');
         if (typography.indentEm !== undefined) root.style.setProperty('--reader-indent', `${typography.indentEm}em`, 'important');
         if (typography.textAlign) {
-            const cssAlign = typography.textAlign === 'auto' ? 'initial' : typography.textAlign;
+            const cssAlign = typography.textAlign === 'auto'
+                ? 'initial'
+                : (typography.textAlign === 'left' ? 'start' : typography.textAlign);
             root.style.setProperty('--reader-text-align', cssAlign, 'important');
         }
         if (typography.hyphens) root.style.setProperty('--reader-hyphens', typography.hyphens, 'important');
@@ -88,7 +90,7 @@ function prewarmActiveCustomFonts(
         if (prewarmedFontSignatures.has(signature)) continue;
         prewarmedFontSignatures.add(signature);
 
-        document.fonts.load(`${weight} 16px '${activeFont.id}'`, '阅读正文，。！？Ab12').catch(() => {
+        document.fonts.load(`${weight} 16px '${activeFont.id}'`).catch(() => {
             prewarmedFontSignatures.delete(signature);
         });
     }
@@ -158,6 +160,11 @@ export function applyLayoutClassesToDom(
 
     syncTarget(html);
     syncTarget(body);
+    if (!vertical && rtl) {
+        html.setAttribute?.('dir', 'rtl');
+    } else {
+        html.removeAttribute?.('dir');
+    }
 }
 
 export function setStyleClasses(classes: string[]): void {

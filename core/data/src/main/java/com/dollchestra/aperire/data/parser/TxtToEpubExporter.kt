@@ -72,7 +72,7 @@ object TxtToEpubExporter {
             authorName = book.author.orEmpty(),
             subtitle = book.subtitle,
             description = book.description.orEmpty(),
-            language = book.language?.takeIf { it.isNotBlank() } ?: "zh-CN",
+            language = book.language?.takeIf { it.isNotBlank() } ?: "und",
             writingMode = when (book.primaryWritingMode) {
                 "vertical-rl" -> WritingModeHint.VerticalRl
                 "horizontal-tb" -> WritingModeHint.HorizontalTb

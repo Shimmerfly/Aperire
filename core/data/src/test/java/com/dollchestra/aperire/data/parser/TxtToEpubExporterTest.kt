@@ -100,4 +100,28 @@ class TxtToEpubExporterTest {
             assertEquals(parsedTxt.chapters.size, parsedEpub.chapters.size)
         }
     }
+
+    @Test
+    fun exportToEpub_usesUndeterminedLanguageWhenBookLanguageIsUnset() {
+        val txtFile = tempFolder.newFile("russian.txt")
+        txtFile.writeText("Глава 1\nПривет, мир!\n", Charsets.UTF_8)
+        val parsedTxt = TxtParser.parseBook(txtFile, "russian")
+        val outEpub = File(tempFolder.root, "russian.epub")
+
+        TxtToEpubExporter.exportToEpub(
+            sourceTxtFile = txtFile,
+            outputFile = outEpub,
+            book = Book(id = 21L, bookUuid = "22222222-3333-4444-5555-666666666666", title = "Russian", language = null),
+            chapters = parsedTxt.chapters,
+        )
+
+        CommonsZipFile.builder().setFile(outEpub).get().use { zip ->
+            val opf = zip.getInputStream(zip.getEntry("OEBPS/content.opf")).use { it.readBytes().toString(Charsets.UTF_8) }
+            assertTrue(opf.contains("<dc:language>und</dc:language>"))
+        }
+        EpubArchive.open(outEpub).use { archive ->
+            val pkg = EpubMetadataParser.parsePackage(archive, "fallback")
+            assertEquals(null, pkg.language)
+        }
+    }
 }

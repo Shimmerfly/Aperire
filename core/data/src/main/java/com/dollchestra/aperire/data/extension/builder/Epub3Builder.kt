@@ -69,7 +69,7 @@ object Epub3Builder {
         val tempFile = File(outputFile.parentFile, "${outputFile.name}.tmp")
 
         val isVertical = spec.detail.writingMode == WritingModeHint.VerticalRl
-        val lang = spec.detail.language.ifBlank { "ja" }
+        val lang = spec.detail.language.trim().ifEmpty { "und" }
         val modified = MODIFIED_FORMATTER.format(Instant.now())
 
         var succeeded = false
@@ -148,9 +148,9 @@ object Epub3Builder {
         appendLine("  -webkit-text-emphasis-style: filled dot;")
         appendLine("}")
         appendLine("ruby rt { font-size: 0.55em; }")
-        appendLine(".chapter-group { opacity: 0.72; margin-bottom: 0.4em; }")
-        appendLine(".chapter-title { margin-bottom: 1.4em; }")
-        appendLine(".author-note { opacity: 0.85; margin: 1.2em 0; padding: 0.8em; }")
+        appendLine(".chapter-group { opacity: 0.72; margin-block-end: 0.4em; }")
+        appendLine(".chapter-title { margin-block-end: 1.4em; }")
+        appendLine(".author-note { opacity: 0.85; margin-block: 1.2em; padding: 0.8em; }")
     }
 
     private fun contentOpf(

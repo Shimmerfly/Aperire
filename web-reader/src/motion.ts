@@ -232,7 +232,8 @@ export function executePageTurnTransition(options: PageTurnOptions): Promise<voi
     if (isCurrentGeneration && !isCurrentGeneration()) return Promise.resolve();
 
     const isVerticalAxis = axis === 'y';
-    const toTranslateX = isVerticalAxis ? 0 : -toOffsetX;
+    const xSign = isRtl ? 1 : -1;
+    const toTranslateX = isVerticalAxis ? 0 : xSign * toOffsetX;
     const toTranslateY = isVerticalAxis ? -toOffsetX : 0;
 
     // cover/fade/curl 由 NativePageTurnController 负责，Web 侧回退时零延迟直达终态
@@ -249,7 +250,7 @@ export function executePageTurnTransition(options: PageTurnOptions): Promise<voi
         const remainingEnter = Math.max(0, vw - Math.min(vw, Math.abs(dragDx)));
         fromTranslateX = movingRightward ? -remainingEnter : remainingEnter;
     } else {
-        fromTranslateX = -fromOffsetX + dragDx;
+        fromTranslateX = xSign * fromOffsetX + dragDx;
     }
 
     const motionGen = bumpStageGeneration(stage);

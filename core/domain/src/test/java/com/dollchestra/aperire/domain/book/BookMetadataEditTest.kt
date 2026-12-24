@@ -126,4 +126,23 @@ class BookMetadataEditTest {
         assertEquals("電撃文庫", applied.series)
         assertEquals(1f, applied.seriesPosition)
     }
+
+    @Test
+    fun isRtlLanguageTag_distinguishesRtlLanguagesAndExplicitScripts() {
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("ar"))
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("ar-EG"))
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("he"))
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("iw"))
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("per"))
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("ur-PK"))
+        assertTrue(BookMetadataSanitizer.isRtlLanguageTag("ku-Arab"))
+
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag("ku-Latn"))
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag("ug-Latn"))
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag("ru"))
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag("ja"))
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag("zh-TW"))
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag("und"))
+        assertFalse(BookMetadataSanitizer.isRtlLanguageTag(null))
+    }
 }

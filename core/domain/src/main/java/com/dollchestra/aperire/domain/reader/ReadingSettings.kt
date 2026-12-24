@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.domain.reader
 
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import kotlinx.serialization.Serializable
 
@@ -77,17 +78,26 @@ data class ResolvedWritingLayout(
         fun resolve(
             preference: WritingMode,
             bookPrimaryWritingMode: String?,
-            bookPageProgressionDirection: String?
-        ): ResolvedWritingLayout = when (preference) {
-            WritingMode.Horizontal -> HORIZONTAL_LTR
-            WritingMode.VerticalRtl -> VERTICAL_RTL
-            WritingMode.Auto -> {
-                val wm = bookPrimaryWritingMode?.trim()?.lowercase().orEmpty()
-                val ppd = bookPageProgressionDirection?.trim()?.lowercase().orEmpty()
-                when {
+            bookPageProgressionDirection: String?,
+            bookLanguage: String? = null
+        ): ResolvedWritingLayout {
+            val wm = bookPrimaryWritingMode?.trim()?.lowercase().orEmpty()
+            val ppd = bookPageProgressionDirection?.trim()?.lowercase().orEmpty()
+            val isRtlLang = BookMetadataSanitizer.isRtlLanguageTag(bookLanguage)
+            return when (preference) {
+                WritingMode.VerticalRtl -> VERTICAL_RTL
+                WritingMode.Horizontal -> when {
+                    wm.contains("horizontal") && ppd == "rtl" -> HORIZONTAL_RTL
+                    isRtlLang && ppd != "ltr" -> HORIZONTAL_RTL
+                    else -> HORIZONTAL_LTR
+                }
+                WritingMode.Auto -> when {
                     wm.contains("vertical") -> VERTICAL_RTL
                     wm.contains("horizontal") && ppd == "rtl" -> HORIZONTAL_RTL
-                    ppd == "rtl" -> VERTICAL_RTL
+                    wm.contains("horizontal") -> HORIZONTAL_LTR
+                    ppd == "rtl" -> if (isRtlLang) HORIZONTAL_RTL else VERTICAL_RTL
+                    ppd == "ltr" -> HORIZONTAL_LTR
+                    isRtlLang -> HORIZONTAL_RTL
                     else -> HORIZONTAL_LTR
                 }
             }
