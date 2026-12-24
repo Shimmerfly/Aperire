@@ -79,6 +79,8 @@ import com.dollchestra.aperire.ui.library.BookDetailScreen
 import com.dollchestra.aperire.ui.library.BookDetailViewModel
 import com.dollchestra.aperire.ui.library.BookImportScreen
 import com.dollchestra.aperire.ui.library.BookImportViewModel
+import com.dollchestra.aperire.ui.library.BookMetadataEditorScreen
+import com.dollchestra.aperire.ui.library.BookMetadataEditorViewModel
 import com.dollchestra.aperire.ui.library.BookshelfUiState
 import com.dollchestra.aperire.ui.library.BookshelfViewModel
 import com.dollchestra.aperire.ui.library.TransfersScreen
@@ -1573,7 +1575,30 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
             onOpenDiscoverWorkDetail = { extId, workId, title ->
                 navigateTo(DiscoverWorkDetailRoute(extId, workId, title))
             },
+            onEditMetadata = { bookId -> navigateTo(BookMetadataEditorRoute(bookId)) },
             isEnteringTransitionProvider = isEnteringTransitionProvider,
+        )
+    }
+
+    entry<BookMetadataEditorRoute> { route ->
+        val bookshelfSnapshot = remember(route.bookId) {
+            bookshelfViewModel.uiState.value
+        }
+        val initialBook = remember(route.bookId, bookshelfSnapshot) {
+            bookshelfSnapshot.books.firstOrNull { it.id == route.bookId }
+        }
+        val editorViewModel: BookMetadataEditorViewModel = viewModel(
+            key = "BookMetadataEditorViewModel_${route.bookId}",
+            factory = BookMetadataEditorViewModel.provideFactory(
+                application = application,
+                bookId = route.bookId,
+                initialBook = initialBook,
+                initialAllBooks = bookshelfSnapshot.books.takeIf { it.isNotEmpty() },
+            ),
+        )
+        BookMetadataEditorScreen(
+            viewModel = editorViewModel,
+            onBack = popBackStack,
         )
     }
 }

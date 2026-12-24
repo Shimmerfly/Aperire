@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import androidx.collection.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,12 +38,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.data.storage.BitmapScaleMode
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookMetadataDraft
@@ -76,12 +80,14 @@ import com.dollchestra.aperire.ui.components.book.decodeBookThumbnailBitmap
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -90,6 +96,14 @@ import kotlinx.coroutines.withContext
 private const val METADATA_THUMB_CACHE_SIZE = 48
 private const val METADATA_THUMB_REQ_W = 140
 private const val METADATA_THUMB_REQ_H = 200
+private const val LOOKUP_SHEET_MAX_HEIGHT_FRACTION = 0.88f
+private val LOOKUP_BACK_BUTTON_SIZE = 40.dp
+private val LOOKUP_HEADER_MIN_HEIGHT = 40.dp
+
+private sealed interface MetadataLookupSheetRoute {
+    data object Search : MetadataLookupSheetRoute
+    data class Diff(val candidateId: String) : MetadataLookupSheetRoute
+}
 
 internal data class AppliedMetadataLookupResult(
     val updatedDraft: BookMetadataDraft,
@@ -114,55 +128,104 @@ internal fun BookMetadataLookupSheet(
     onApplyResult: (AppliedMetadataLookupResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
-
-    val suggestedQueries = remember(book.id, currentDraft.title, currentDraft.isbn, currentDraft.author, currentDraft.series) {
-        val virtualBook = book.copy(
-            title = currentDraft.title,
-            author = currentDraft.author,
-            series = currentDraft.series,
-            originalTitle = currentDraft.originalTitle,
-            isbn = currentDraft.isbn,
-        )
-        MetadataLookupHelper.buildSuggestedQueries(virtualBook)
+    val session = rememberMetadataLookupSessionState(
+        book = book,
+        onSearchMetadata = onSearchMetadata,
+        onEnrichCandidate = onEnrichCandidate,
+    )
+    var routeStack by remember(book.id) {
+        mutableStateOf<List<MetadataLookupSheetRoute>>(listOf(MetadataLookupSheetRoute.Search))
     }
-    var searchQuery by remember(book.id) {
-        mutableStateOf(
-            MetadataLookupHelper.buildInitialQuery(
-                book.copy(
-                    title = currentDraft.title,
-                    isbn = currentDraft.isbn,
+
+    LaunchedEffect(book.id) {
+        session.prepareForOpen(currentDraft)
+    }
+
+    fun popToSearch() {
+        if (routeStack.size <= 1) return
+        keyboardController?.hide()
+        session.cancelEnrichment()
+        routeStack = routeStack.dropLast(1)
+    }
+
+    AperireModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        maxHeightFraction = LOOKUP_SHEET_MAX_HEIGHT_FRACTION,
+    ) {
+        AperireSheetDrillDownHost(
+            backStack = routeStack,
+            onPop = ::popToSearch,
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+        ) { route ->
+            when (route) {
+                MetadataLookupSheetRoute.Search -> MetadataLookupSearchPage(
+                    book = book,
+                    currentDraft = currentDraft,
+                    session = session,
+                    onLoadPreviewBytes = onLoadPreviewBytes,
+                    onSelectCandidate = { candidate ->
+                        session.openCandidateDiff(candidate, currentDraft)
+                        val target = MetadataLookupSheetRoute.Diff(candidate.id)
+                        if (routeStack.last() != target) {
+                            routeStack = routeStack + target
+                        }
+                    },
+                    onClose = onDismiss,
                 )
-            )
+                is MetadataLookupSheetRoute.Diff -> MetadataLookupDiffPage(
+                    currentDraft = currentDraft,
+                    session = session,
+                    onBackToResults = ::popToSearch,
+                    onApplyResult = onApplyResult,
+                )
+            }
+        }
+    }
+}
+
+@Stable
+private class MetadataLookupSessionState(
+    private val book: Book,
+    private val scope: CoroutineScope,
+    private val onSearchMetadata: suspend (query: String, source: MetadataSearchSource) -> Result<List<RemoteMetadataCandidate>>,
+    private val onEnrichCandidate: suspend (RemoteMetadataCandidate) -> RemoteMetadataCandidate,
+) {
+    private var lastAutoQuery: String? = null
+    private var activeSearchJob: Job? = null
+    private var activeEnrichJob: Job? = null
+
+    var searchQuery by mutableStateOf("")
+    var selectedSource by mutableStateOf(MetadataSearchSource.Ndl)
+    var lookupState by mutableStateOf<MetadataLookupUiState>(MetadataLookupUiState.Idle)
+        private set
+
+    var inspectingCandidate by mutableStateOf<RemoteMetadataCandidate?>(null)
+        private set
+    var isEnriching by mutableStateOf(false)
+        private set
+    var selectedFields by mutableStateOf<Set<BookMetadataField>>(emptySet())
+        private set
+    var applyRemoteCover by mutableStateOf(false)
+        private set
+
+    private val resultCache = mutableStateMapOf<Pair<MetadataSearchSource, String>, List<RemoteMetadataCandidate>>()
+    val thumbCache = LruCache<String, ImageBitmap>(METADATA_THUMB_CACHE_SIZE)
+
+    fun prepareForOpen(currentDraft: BookMetadataDraft) {
+        val nextAutoQuery = MetadataLookupHelper.buildInitialQuery(
+            book.copy(title = currentDraft.title, isbn = currentDraft.isbn)
         )
-    }
-    var selectedSource by remember(book.id) {
-        mutableStateOf(MetadataSearchSource.Ndl)
-    }
-    var lookupState by remember(book.id) {
-        mutableStateOf<MetadataLookupUiState>(MetadataLookupUiState.Idle)
-    }
-    var activeSearchJob by remember { mutableStateOf<Job?>(null) }
-    var activeEnrichJob by remember { mutableStateOf<Job?>(null) }
-
-    var inspectingCandidate by remember { mutableStateOf<RemoteMetadataCandidate?>(null) }
-    var isEnriching by remember { mutableStateOf(false) }
-    var selectedFields by remember { mutableStateOf<Set<BookMetadataField>>(emptySet()) }
-    var applyRemoteCover by remember { mutableStateOf(false) }
-
-    val resultCache = remember(book.id) {
-        mutableStateMapOf<Pair<MetadataSearchSource, String>, List<RemoteMetadataCandidate>>()
-    }
-    val thumbCache = remember(book.id) {
-        LruCache<String, ImageBitmap>(METADATA_THUMB_CACHE_SIZE)
-    }
-
-    DisposableEffect(book.id, thumbCache) {
-        onDispose {
-            activeSearchJob?.cancel()
-            activeEnrichJob?.cancel()
-            thumbCache.evictAll()
+        val shouldSyncQuery = lastAutoQuery == null || searchQuery == lastAutoQuery
+        if (shouldSyncQuery) {
+            searchQuery = nextAutoQuery
+            lastAutoQuery = nextAutoQuery
+        }
+        if (searchQuery.isNotBlank() && (lookupState is MetadataLookupUiState.Idle || shouldSyncQuery)) {
+            triggerSearch(searchQuery, selectedSource)
         }
     }
 
@@ -173,12 +236,14 @@ internal fun BookMetadataLookupSheet(
     ) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
+            activeSearchJob?.cancel()
             lookupState = MetadataLookupUiState.Success(emptyList())
             return
         }
         val key = source to trimmed
         if (!forceRefresh) {
             resultCache[key]?.let { cached ->
+                activeSearchJob?.cancel()
                 lookupState = MetadataLookupUiState.Success(cached)
                 return
             }
@@ -199,8 +264,19 @@ internal fun BookMetadataLookupSheet(
         }
     }
 
-    fun openCandidateDiff(candidate: RemoteMetadataCandidate) {
+    fun selectSource(source: MetadataSearchSource) {
+        if (source != selectedSource) {
+            selectedSource = source
+            triggerSearch(searchQuery, source)
+        }
+    }
+
+    fun openCandidateDiff(
+        candidate: RemoteMetadataCandidate,
+        currentDraft: BookMetadataDraft,
+    ) {
         activeEnrichJob?.cancel()
+        isEnriching = false
         inspectingCandidate = candidate
         val initialDiffs = MetadataLookupHelper.buildFieldDiffs(currentDraft, candidate)
         selectedFields = initialDiffs.filter { it.isInitiallySelected }.map { it.field }.toSet()
@@ -230,91 +306,148 @@ internal fun BookMetadataLookupSheet(
         }
     }
 
-    LaunchedEffect(book.id) {
-        if (searchQuery.isNotBlank() && lookupState is MetadataLookupUiState.Idle) {
-            triggerSearch(searchQuery, selectedSource)
+    fun toggleField(field: BookMetadataField) {
+        selectedFields = if (field in selectedFields) {
+            selectedFields - field
+        } else {
+            selectedFields + field
         }
     }
 
-    AperireModalBottomSheet(
-        onDismissRequest = onDismiss,
-        maxHeightFraction = 0.88f,
-    ) {
-        val activeCandidate = inspectingCandidate
-        if (activeCandidate == null) {
-            MetadataLookupSearchPane(
-                searchQuery = searchQuery,
-                onQueryChange = { searchQuery = it },
-                onSubmitSearch = {
-                    keyboardController?.hide()
-                    triggerSearch(searchQuery, selectedSource, forceRefresh = true)
-                },
-                suggestedQueries = suggestedQueries,
-                onSelectSuggestion = { suggestion ->
-                    searchQuery = suggestion
-                    keyboardController?.hide()
-                    triggerSearch(suggestion, selectedSource)
-                },
-                selectedSource = selectedSource,
-                onSelectSource = { source ->
-                    if (source != selectedSource) {
-                        selectedSource = source
-                        triggerSearch(searchQuery, source)
-                    }
-                },
-                lookupState = lookupState,
-                thumbCache = thumbCache,
-                onLoadPreviewBytes = onLoadPreviewBytes,
-                onSelectCandidate = ::openCandidateDiff,
-                onClose = onDismiss,
-            )
-        } else {
-            val diffs = remember(currentDraft, activeCandidate) {
-                MetadataLookupHelper.buildFieldDiffs(currentDraft, activeCandidate)
-            }
-            MetadataLookupDiffPane(
-                candidate = activeCandidate,
-                diffs = diffs,
-                isEnriching = isEnriching,
-                selectedFields = selectedFields,
-                hasCoverOption = !activeCandidate.fullCoverUrl.isNullOrBlank(),
-                applyRemoteCover = applyRemoteCover,
-                onToggleField = { field ->
-                    selectedFields = if (field in selectedFields) {
-                        selectedFields - field
-                    } else {
-                        selectedFields + field
-                    }
-                },
-                onSelectEmptyOnly = {
-                    selectedFields = diffs.filter { it.isCurrentEmpty }.map { it.field }.toSet()
-                },
-                onSelectAll = {
-                    selectedFields = diffs.map { it.field }.toSet()
-                },
-                onToggleApplyCover = { applyRemoteCover = it },
-                onBackToResults = {
-                    activeEnrichJob?.cancel()
-                    isEnriching = false
-                    inspectingCandidate = null
-                },
-                onConfirmApply = {
-                    val updated = MetadataLookupHelper.applySelectedFields(
-                        current = currentDraft,
-                        candidate = activeCandidate,
-                        selectedFields = selectedFields,
-                    )
-                    onApplyResult(
-                        AppliedMetadataLookupResult(
-                            updatedDraft = updated,
-                            selectedCoverUrl = if (applyRemoteCover) activeCandidate.fullCoverUrl else null,
-                            selectedCoverReferer = if (applyRemoteCover) activeCandidate.coverReferer else null,
-                        )
-                    )
-                },
-            )
-        }
+    fun selectFields(fields: Set<BookMetadataField>) {
+        selectedFields = fields
     }
+
+    fun updateApplyRemoteCover(apply: Boolean) {
+        applyRemoteCover = apply
+    }
+
+    fun cancelEnrichment() {
+        activeEnrichJob?.cancel()
+        activeEnrichJob = null
+        isEnriching = false
+    }
+
+    fun dispose() {
+        activeSearchJob?.cancel()
+        activeEnrichJob?.cancel()
+        thumbCache.evictAll()
+    }
+}
+
+@Composable
+private fun rememberMetadataLookupSessionState(
+    book: Book,
+    onSearchMetadata: suspend (query: String, source: MetadataSearchSource) -> Result<List<RemoteMetadataCandidate>>,
+    onEnrichCandidate: suspend (RemoteMetadataCandidate) -> RemoteMetadataCandidate,
+): MetadataLookupSessionState {
+    val scope = rememberCoroutineScope()
+    val state = remember(book.id, scope, onSearchMetadata, onEnrichCandidate) {
+        MetadataLookupSessionState(
+            book = book,
+            scope = scope,
+            onSearchMetadata = onSearchMetadata,
+            onEnrichCandidate = onEnrichCandidate,
+        )
+    }
+    DisposableEffect(state) {
+        onDispose { state.dispose() }
+    }
+    return state
+}
+
+@Composable
+private fun MetadataLookupSearchPage(
+    book: Book,
+    currentDraft: BookMetadataDraft,
+    session: MetadataLookupSessionState,
+    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
+    onSelectCandidate: (RemoteMetadataCandidate) -> Unit,
+    onClose: () -> Unit,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val suggestedQueries = remember(book.id, currentDraft.title, currentDraft.isbn, currentDraft.author, currentDraft.series) {
+        val virtualBook = book.copy(
+            title = currentDraft.title,
+            author = currentDraft.author,
+            series = currentDraft.series,
+            originalTitle = currentDraft.originalTitle,
+            isbn = currentDraft.isbn,
+        )
+        MetadataLookupHelper.buildSuggestedQueries(virtualBook)
+    }
+
+    MetadataLookupSearchPane(
+        searchQuery = session.searchQuery,
+        onQueryChange = { session.searchQuery = it },
+        onSubmitSearch = {
+            keyboardController?.hide()
+            session.triggerSearch(session.searchQuery, session.selectedSource, forceRefresh = true)
+        },
+        suggestedQueries = suggestedQueries,
+        onSelectSuggestion = { suggestion ->
+            session.searchQuery = suggestion
+            keyboardController?.hide()
+            session.triggerSearch(suggestion, session.selectedSource)
+        },
+        selectedSource = session.selectedSource,
+        onSelectSource = session::selectSource,
+        lookupState = session.lookupState,
+        thumbCache = session.thumbCache,
+        onLoadPreviewBytes = onLoadPreviewBytes,
+        onSelectCandidate = { candidate ->
+            keyboardController?.hide()
+            onSelectCandidate(candidate)
+        },
+        onClose = {
+            keyboardController?.hide()
+            onClose()
+        },
+    )
+}
+
+@Composable
+private fun MetadataLookupDiffPage(
+    currentDraft: BookMetadataDraft,
+    session: MetadataLookupSessionState,
+    onBackToResults: () -> Unit,
+    onApplyResult: (AppliedMetadataLookupResult) -> Unit,
+) {
+    val activeCandidate = session.inspectingCandidate ?: return
+    val diffs = remember(currentDraft, activeCandidate) {
+        MetadataLookupHelper.buildFieldDiffs(currentDraft, activeCandidate)
+    }
+    MetadataLookupDiffPane(
+        candidate = activeCandidate,
+        diffs = diffs,
+        isEnriching = session.isEnriching,
+        selectedFields = session.selectedFields,
+        hasCoverOption = !activeCandidate.fullCoverUrl.isNullOrBlank(),
+        applyRemoteCover = session.applyRemoteCover,
+        onToggleField = session::toggleField,
+        onSelectEmptyOnly = {
+            session.selectFields(diffs.filter { it.isCurrentEmpty }.map { it.field }.toSet())
+        },
+        onSelectAll = {
+            session.selectFields(diffs.map { it.field }.toSet())
+        },
+        onToggleApplyCover = session::updateApplyRemoteCover,
+        onBackToResults = onBackToResults,
+        onConfirmApply = {
+            val updated = MetadataLookupHelper.applySelectedFields(
+                current = currentDraft,
+                candidate = activeCandidate,
+                selectedFields = session.selectedFields,
+            )
+            onApplyResult(
+                AppliedMetadataLookupResult(
+                    updatedDraft = updated,
+                    selectedCoverUrl = if (session.applyRemoteCover) activeCandidate.fullCoverUrl else null,
+                    selectedCoverReferer = if (session.applyRemoteCover) activeCandidate.coverReferer else null,
+                )
+            )
+        },
+    )
 }
 
 @Composable
@@ -340,17 +473,25 @@ private fun MetadataLookupSearchPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LOOKUP_HEADER_MIN_HEIGHT),
         ) {
             Text(
                 text = stringResource(R.string.book_metadata_lookup_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onClose) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(LOOKUP_BACK_BUTTON_SIZE),
+            ) {
                 Icon(
                     imageVector = AperireIcons.Close,
                     contentDescription = null,
@@ -362,6 +503,13 @@ private fun MetadataLookupSearchPane(
             value = searchQuery,
             onValueChange = onQueryChange,
             singleLine = true,
+            leadingIcon = {
+                Icon(
+                    imageVector = AperireIcons.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
             placeholder = {
                 Text(
                     text = stringResource(R.string.book_metadata_lookup_query_placeholder),
@@ -373,17 +521,31 @@ private fun MetadataLookupSearchPane(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }) {
-                            Icon(imageVector = AperireIcons.Close, contentDescription = null)
+                            Icon(
+                                imageVector = AperireIcons.Close,
+                                contentDescription = stringResource(R.string.book_metadata_clear_field),
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                     IconButton(onClick = onSubmitSearch) {
-                        Icon(imageVector = AperireIcons.Search, contentDescription = null)
+                        Icon(
+                            imageVector = AperireIcons.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
-            shape = ExpressiveShapes.medium,
+            shape = PillShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                unfocusedBorderColor = Color.Transparent,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -418,61 +580,84 @@ private fun MetadataLookupSearchPane(
         when (lookupState) {
             MetadataLookupUiState.Idle,
             MetadataLookupUiState.Loading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    shape = StandaloneSegmentShape,
+                    color = MaterialTheme.colorScheme.surfaceBright,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ContainedLoadingIndicator()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ContainedLoadingIndicator()
+                    }
                 }
             }
             is MetadataLookupUiState.Error -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    shape = StandaloneSegmentShape,
+                    color = MaterialTheme.colorScheme.surfaceBright,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = stringResource(
-                            R.string.book_metadata_lookup_failed,
-                            lookupState.message.orEmpty(),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.book_metadata_lookup_failed,
+                                lookupState.message.orEmpty(),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
             is MetadataLookupUiState.Success -> {
                 if (lookupState.items.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp),
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        shape = StandaloneSegmentShape,
+                        color = MaterialTheme.colorScheme.surfaceBright,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(R.string.book_metadata_lookup_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.book_metadata_lookup_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 200.dp, max = 460.dp),
+                            .weight(1f, fill = false),
                     ) {
-                        items(lookupState.items, key = { it.id }) { candidate ->
-                            MetadataCandidateRow(
-                                candidate = candidate,
-                                thumbCache = thumbCache,
-                                onLoadPreviewBytes = onLoadPreviewBytes,
-                                onClick = { onSelectCandidate(candidate) },
-                            )
+                        item(key = "lookup_candidates_group") {
+                            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                                items(lookupState.items, key = { it.id }) { candidate ->
+                                    MetadataCandidateSegmentedRow(
+                                        candidate = candidate,
+                                        thumbCache = thumbCache,
+                                        onLoadPreviewBytes = onLoadPreviewBytes,
+                                        onClick = { onSelectCandidate(candidate) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -482,7 +667,7 @@ private fun MetadataLookupSearchPane(
 }
 
 @Composable
-private fun MetadataCandidateRow(
+private fun MetadataCandidateSegmentedRow(
     candidate: RemoteMetadataCandidate,
     thumbCache: LruCache<String, ImageBitmap>,
     onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
@@ -506,28 +691,17 @@ private fun MetadataCandidateRow(
         }
     }
 
-    Surface(
-        shape = ExpressiveShapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ExpressiveShapes.medium)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-        ) {
+    ExpressiveSegmentedListItem(
+        selected = false,
+        onClick = onClick,
+        leadingContent = {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .width(46.dp)
                     .aspectRatio(BUNKOBON_ASPECT_RATIO)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 val bmp = thumbBitmap
                 if (bmp != null) {
@@ -546,11 +720,9 @@ private fun MetadataCandidateRow(
                     )
                 }
             }
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f),
-            ) {
+        },
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = candidate.displayTitle,
                     style = MaterialTheme.typography.titleSmall,
@@ -578,14 +750,15 @@ private fun MetadataCandidateRow(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-
+        },
+        trailingContent = {
             Icon(
                 imageVector = AperireIcons.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.outline,
             )
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -611,13 +784,19 @@ private fun MetadataLookupDiffPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LOOKUP_HEADER_MIN_HEIGHT),
         ) {
-            IconButton(onClick = onBackToResults) {
+            IconButton(
+                onClick = onBackToResults,
+                modifier = Modifier.size(LOOKUP_BACK_BUTTON_SIZE),
+            ) {
                 Icon(
                     imageVector = AperireIcons.ArrowBack,
-                    contentDescription = null,
+                    contentDescription = stringResource(DesignSystemR.string.action_back),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -672,24 +851,31 @@ private fun MetadataLookupDiffPane(
         }
 
         if (diffs.isEmpty() && !hasCoverOption) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp),
-                contentAlignment = Alignment.Center,
+            Surface(
+                shape = StandaloneSegmentShape,
+                color = MaterialTheme.colorScheme.surfaceBright,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(R.string.book_metadata_lookup_no_changes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.book_metadata_lookup_no_changes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 160.dp, max = 420.dp),
+                    .weight(1f, fill = false),
             ) {
                 if (diffs.isNotEmpty()) {
                     item(key = "diff_group") {

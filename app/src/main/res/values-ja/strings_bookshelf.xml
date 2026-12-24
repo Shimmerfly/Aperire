@@ -191,6 +191,14 @@
     <string name="book_metadata_section_core">基本情報</string>
     <string name="book_metadata_section_publication">出版・クレジット</string>
     <string name="book_metadata_section_advanced">並べ替え・拡張</string>
+    <string name="book_metadata_subsection_credits">タイトル・クレジット</string>
+    <string name="book_metadata_subsection_release">発行</string>
+    <string name="book_metadata_subsection_provenance">出典・権利</string>
+    <string name="book_metadata_subsection_sorting">並べ替え</string>
+    <string name="book_metadata_subsection_physical">版型・分量</string>
+    <string name="book_metadata_pending_cover_hint">保存時に表紙も置き換えます</string>
+    <string name="book_metadata_pending_cover_cancel">取り消す</string>
+    <string name="book_metadata_clear_field">クリア</string>
     <string name="book_metadata_field_title">タイトル</string>
     <string name="book_metadata_field_title_required">タイトルを入力してください</string>
     <string name="book_metadata_field_author">著者</string>

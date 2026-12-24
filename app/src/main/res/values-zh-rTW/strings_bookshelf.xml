@@ -191,6 +191,14 @@
     <string name="book_metadata_section_core">基本資訊</string>
     <string name="book_metadata_section_publication">出版與創作</string>
     <string name="book_metadata_section_advanced">排序與擴充</string>
+    <string name="book_metadata_subsection_credits">標題與創作者</string>
+    <string name="book_metadata_subsection_release">發行</string>
+    <string name="book_metadata_subsection_provenance">來源與版權</string>
+    <string name="book_metadata_subsection_sorting">排序</string>
+    <string name="book_metadata_subsection_physical">版本與篇幅</string>
+    <string name="book_metadata_pending_cover_hint">儲存後將同步替換封面</string>
+    <string name="book_metadata_pending_cover_cancel">取消</string>
+    <string name="book_metadata_clear_field">清除</string>
     <string name="book_metadata_field_title">書名</string>
     <string name="book_metadata_field_title_required">書名不可為空</string>
     <string name="book_metadata_field_author">作者</string>

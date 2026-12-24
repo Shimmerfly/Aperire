@@ -203,6 +203,14 @@
     <string name="book_metadata_section_core">Core</string>
     <string name="book_metadata_section_publication">Publication &amp; credits</string>
     <string name="book_metadata_section_advanced">Sorting &amp; extended</string>
+    <string name="book_metadata_subsection_credits">Titles &amp; credits</string>
+    <string name="book_metadata_subsection_release">Release</string>
+    <string name="book_metadata_subsection_provenance">Source &amp; rights</string>
+    <string name="book_metadata_subsection_sorting">Sorting</string>
+    <string name="book_metadata_subsection_physical">Edition &amp; extent</string>
+    <string name="book_metadata_pending_cover_hint">New cover queued for save</string>
+    <string name="book_metadata_pending_cover_cancel">Undo</string>
+    <string name="book_metadata_clear_field">Clear field</string>
     <string name="book_metadata_field_title">Title</string>
     <string name="book_metadata_field_title_required">Title cannot be empty</string>
     <string name="book_metadata_field_author">Author</string>

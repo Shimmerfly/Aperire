@@ -93,12 +93,9 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookExportOptions
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookImportOrigin
-import com.dollchestra.aperire.domain.book.BookMetadataDraft
 import com.dollchestra.aperire.domain.book.CoverSearchSource
-import com.dollchestra.aperire.domain.book.MetadataSearchSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
-import com.dollchestra.aperire.domain.book.RemoteMetadataCandidate
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
 import com.dollchestra.aperire.domain.extension.RemoteUpdateCheckResult
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
@@ -163,6 +160,7 @@ fun BookDetailScreen(
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     onOpenDiscoverWorkDetail: ((extensionId: String, workId: String, title: String) -> Unit)? = null,
+    onEditMetadata: ((bookId: Long) -> Unit)? = null,
     isEnteringTransitionProvider: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -212,12 +210,7 @@ fun BookDetailScreen(
         onResolveExportSpec = viewModel::resolveExportSpec,
         onExportBookToUri = viewModel::exportBookToUri,
         onPrepareShareBook = viewModel::prepareShareBook,
-        onBuildMetadataSuggestions = viewModel::buildLibraryMetadataSuggestions,
-        onSaveMetadataEdit = viewModel::updateBookMetadata,
-        onRestoreOriginalMetadata = viewModel::restoreOriginalMetadata,
-        onSearchRemoteMetadata = viewModel::searchRemoteMetadata,
-        onEnrichRemoteMetadata = viewModel::enrichRemoteMetadataCandidate,
-        onApplyCoverFromRemoteUrl = viewModel::applyCoverFromRemoteUrl,
+        onEditMetadata = onEditMetadata,
         onAction = { action ->
             dispatchBookDetailAction(
                 action = action,
@@ -321,12 +314,7 @@ fun BookDetailContent(
     onResolveExportSpec: ((Book, BookExportOptions) -> BookExportSpec)? = null,
     onExportBookToUri: (suspend (bookId: Long, destinationUri: Uri, options: BookExportOptions) -> Result<Unit>)? = null,
     onPrepareShareBook: (suspend (bookId: Long, options: BookExportOptions) -> Result<PreparedShareBook>)? = null,
-    onBuildMetadataSuggestions: (() -> MetadataLibrarySuggestions)? = null,
-    onSaveMetadataEdit: (suspend (BookMetadataDraft) -> Result<Book>)? = null,
-    onRestoreOriginalMetadata: (suspend () -> Result<Book>)? = null,
-    onSearchRemoteMetadata: (suspend (query: String, source: MetadataSearchSource) -> Result<List<RemoteMetadataCandidate>>)? = null,
-    onEnrichRemoteMetadata: (suspend (RemoteMetadataCandidate) -> RemoteMetadataCandidate)? = null,
-    onApplyCoverFromRemoteUrl: (suspend (url: String, referer: String?) -> Result<Book>)? = null,
+    onEditMetadata: ((bookId: Long) -> Unit)? = null,
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
     var showRemoveDialog by remember { mutableStateOf(false) }
@@ -335,7 +323,6 @@ fun BookDetailContent(
     var showCategoryDialog by remember { mutableStateOf(false) }
     var showCreateCategorySheet by remember { mutableStateOf(false) }
     var showFullTocSheet by remember { mutableStateOf(false) }
-    var showMetadataEditorSheet by remember { mutableStateOf(false) }
     var exportOptionsRequest by remember { mutableStateOf<Pair<Book, BookExportMode>?>(null) }
     var activeImagePreview by remember { mutableStateOf<BookImagePreview?>(null) }
     var pendingExportBookId by remember { mutableStateOf<Long?>(null) }
@@ -1037,8 +1024,8 @@ fun BookDetailContent(
                             onCopyTitle = { onAction(BookDetailAction.CopyText(displayBook.title, displayBook.title)) },
                             onCopyRemotePath = { path -> onAction(BookDetailAction.CopyText(remotePathLabel, path)) },
                             onOpenTransfers = onOpenTransfers,
-                            onEditMetadata = if (isSameAsCommitted && onSaveMetadataEdit != null) {
-                                { showMetadataEditorSheet = true }
+                            onEditMetadata = if (isSameAsCommitted && onEditMetadata != null) {
+                                { onEditMetadata(displayBook.id) }
                             } else {
                                 null
                             },
@@ -1162,11 +1149,6 @@ fun BookDetailContent(
                                 if (isSameAsCommitted) {
                                     showCategoryDialog = true
                                 }
-                            },
-                            onOpenMetadataEditor = if (isSameAsCommitted && onSaveMetadataEdit != null) {
-                                { showMetadataEditorSheet = true }
-                            } else {
-                                null
                             },
                             onCopyText = { label, text -> onAction(BookDetailAction.CopyText(label, text)) },
                             onSearchByEntity = { entity -> onAction(BookDetailAction.SearchByEntity(entity)) },
@@ -1439,31 +1421,6 @@ fun BookDetailContent(
                                     }
                                 )
                             }
-                        )
-                    }
-
-                    if (showMetadataEditorSheet && onSaveMetadataEdit != null) {
-                        val librarySuggestions = remember(showMetadataEditorSheet, book.id) {
-                            onBuildMetadataSuggestions?.invoke() ?: MetadataLibrarySuggestions()
-                        }
-                        BookMetadataEditorSheet(
-                            book = book,
-                            suggestions = librarySuggestions,
-                            onSave = onSaveMetadataEdit,
-                            onRestoreOriginal = onRestoreOriginalMetadata,
-                            onSearchRemoteMetadata = onSearchRemoteMetadata,
-                            onEnrichRemoteCandidate = onEnrichRemoteMetadata,
-                            onLoadRemotePreviewBytes = onLoadRemotePreviewBytes,
-                            onApplyRemoteCoverUrl = onApplyCoverFromRemoteUrl,
-                            onShowMessage = { msg ->
-                                snackbarScope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        message = msg,
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                }
-                            },
-                            onDismiss = { showMetadataEditorSheet = false },
                         )
                     }
 

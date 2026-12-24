@@ -93,6 +93,11 @@ data class BookDetailRoute(
 ) : RegularRoute
 
 @Serializable
+data class BookMetadataEditorRoute(
+    val bookId: Long,
+) : RegularRoute
+
+@Serializable
 data class DiscoverWorkDetailRoute(
     val extensionId: String,
     val workId: String,
