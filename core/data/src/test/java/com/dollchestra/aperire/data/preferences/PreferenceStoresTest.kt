@@ -568,4 +568,27 @@ class PreferenceStoresTest {
         val mirrored = BookshelfSettingsStore(context).settingsState.value
         assertEquals(persisted, mirrored)
     }
+
+    @Test
+    fun interactionStore_defaultsEnabledAndPersistsAcrossInstances() = runBlocking {
+        val store = InteractionSettingsStore(context)
+        assertTrue(store.hapticFeedbackEnabled.first())
+        assertTrue(store.predictiveBackEnabled.first())
+
+        store.setHapticFeedbackEnabled(false)
+        store.setPredictiveBackEnabled(false)
+        assertFalse(store.hapticFeedbackEnabled.value)
+        assertFalse(store.predictiveBackEnabled.value)
+        assertFalse(InteractionSettingsStore.isHapticFeedbackEnabledSync())
+
+        val reloaded = InteractionSettingsStore(context)
+        assertFalse(reloaded.hapticFeedbackEnabled.first())
+        assertFalse(reloaded.predictiveBackEnabled.first())
+
+        reloaded.setHapticFeedbackEnabled(true)
+        reloaded.setPredictiveBackEnabled(true)
+        assertTrue(InteractionSettingsStore.isHapticFeedbackEnabledSync())
+        assertTrue(InteractionSettingsStore(context).hapticFeedbackEnabled.first())
+        assertTrue(InteractionSettingsStore(context).predictiveBackEnabled.first())
+    }
 }

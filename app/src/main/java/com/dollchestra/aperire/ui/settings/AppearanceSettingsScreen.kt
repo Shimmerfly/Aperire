@@ -116,6 +116,8 @@ sealed interface AppearanceAction {
     data class SelectTertiarySeedColor(val hex: String?) : AppearanceAction
     data class SelectDarkMode(val mode: DarkModePreference) : AppearanceAction
     data class ToggleAmoledDark(val enabled: Boolean) : AppearanceAction
+    data class ToggleHapticFeedback(val enabled: Boolean) : AppearanceAction
+    data class TogglePredictiveBack(val enabled: Boolean) : AppearanceAction
     data class SelectPaletteStyle(val style: PaletteStylePreference) : AppearanceAction
     data class SelectSpecVersion(val spec: ColorSpecVersion) : AppearanceAction
     data class SelectContrastLevel(val level: ContrastLevelPreference) : AppearanceAction
@@ -134,6 +136,8 @@ fun AppearanceSettingsScreen(
     onNavigateToPalettePreview: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val predictiveBackEnabled by viewModel.predictiveBackEnabled.collectAsStateWithLifecycle()
     val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val currentAppIcon by viewModel.currentAppIcon.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -144,11 +148,15 @@ fun AppearanceSettingsScreen(
         settings = settings,
         currentLanguage = currentLanguage,
         currentAppIcon = currentAppIcon,
+        hapticFeedbackEnabled = hapticFeedbackEnabled,
+        predictiveBackEnabled = predictiveBackEnabled,
         modifier = modifier,
         onAction = { action ->
             when (action) {
                 AppearanceAction.NavigateBack -> onBack()
                 AppearanceAction.NavigateToPalettePreview -> onNavigateToPalettePreview()
+                is AppearanceAction.ToggleHapticFeedback -> viewModel.setHapticFeedbackEnabled(action.enabled)
+                is AppearanceAction.TogglePredictiveBack -> viewModel.setPredictiveBackEnabled(action.enabled)
                 is AppearanceAction.SelectSeedColor -> viewModel.setSeedColor(action.hex)
                 is AppearanceAction.SelectTertiarySeedColor -> viewModel.setTertiarySeedColor(action.hex)
                 is AppearanceAction.SelectDarkMode -> {
@@ -201,6 +209,8 @@ fun AppearanceSettingsContent(
     modifier: Modifier = Modifier,
     currentLanguage: AppLanguage = AppLanguage.System,
     currentAppIcon: AppIcon = AppIcon.Default,
+    hapticFeedbackEnabled: Boolean = true,
+    predictiveBackEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
@@ -237,7 +247,6 @@ fun AppearanceSettingsContent(
         }
     }
 
-    val isAmoledAvailable = normalizedSettings.darkMode != DarkModePreference.Light
     val hasCustomAppearance = normalizedSettings != AppearanceSettings.DEFAULT
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val density = LocalDensity.current
@@ -264,128 +273,135 @@ fun AppearanceSettingsContent(
         },
         modifier = modifier,
     ) { contentPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            AppearanceAtmosphereBackdrop(
-                selectedDarkMode = normalizedSettings.darkMode,
-                amoledDark = normalizedSettings.amoledDark && isAmoledAvailable,
-                scrollOffsetPx = { -(scrollBehavior.state.contentOffset) },
-            )
-
-            LazyColumn(
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.Top,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .aperireTopEdgeFade(
-                        scrollOffsetPxProvider = { -(scrollBehavior.state.contentOffset) - collapseFeatherOffsetPx },
-                    ),
-            ) {
-                item(key = "phone_mockup_hero") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                top = AppearanceDefaults.HeroTopPadding,
-                                bottom = AppearanceDefaults.HeroBottomPadding,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AppearanceHeroForeground(
-                            selectedDarkMode = normalizedSettings.darkMode,
-                            onSelectDarkMode = { onAction(AppearanceAction.SelectDarkMode(it)) },
-                        )
-                    }
-                }
-
-                item(key = "seed_color_row") {
-                    Box(modifier = Modifier.padding(bottom = AperireListSpacing.BlockGap)) {
-                        SeedColorFourZoneRow(
-                            selectedHex = normalizedSettings.seedColorHex,
-                            paletteStyle = effectiveStyle,
-                            specVersion = effectiveSpec,
-                            contrastLevel = normalizedSettings.contrastLevel,
-                            tertiarySeedColor = currentTertiarySeedColor,
-                            onColorSelected = { onAction(AppearanceAction.SelectSeedColor(it)) },
-                            onOpenCustomDialog = { showCustomColorDialog = true },
-                        )
-                    }
-                }
-
-                segmentedGroup(
-                    keyPrefix = "appearance_amoled_language",
-                    bottomSpacing = AperireListSpacing.BlockGap,
+        LazyColumn(
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.Top,
+            modifier = Modifier
+                .fillMaxSize()
+                .aperireTopEdgeFade(
+                    scrollOffsetPxProvider = { -(scrollBehavior.state.contentOffset) - collapseFeatherOffsetPx },
+                ),
+        ) {
+            item(key = "phone_mockup_hero") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = AppearanceDefaults.HeroTopPadding,
+                            bottom = AppearanceDefaults.HeroBottomPadding,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    item(key = "amoled_black") {
-                        SegmentedSwitchItem(
-                            title = stringResource(R.string.appearance_amoled_black),
-                            subtitle = stringResource(R.string.appearance_amoled_black_desc),
-                            checked = normalizedSettings.amoledDark && isAmoledAvailable,
-                            enabled = isAmoledAvailable,
-                            onCheckedChange = { onAction(AppearanceAction.ToggleAmoledDark(it)) },
-                        )
-                    }
-                    item(key = "appLanguage") {
-                        SegmentedDropdownItem(
-                            title = stringResource(R.string.appearance_language_title),
-                            selectedValue = currentLanguage,
-                            options = AppLanguage.entries,
-                            onOptionSelected = { onAction(AppearanceAction.SelectLanguage(it)) },
-                            labelProvider = { stringResource(it.labelRes) },
-                        )
-                    }
-                }
-
-                item(key = "app_icon_header") {
-                    SectionHeader(title = stringResource(R.string.appearance_app_icon))
-                }
-
-                item(key = "app_icon_selector") {
-                    AppIconSelectorSection(
-                        selectedIcon = currentAppIcon,
-                        onSelectIcon = { onAction(AppearanceAction.SelectAppIcon(it)) },
+                    AppearanceHeroForeground(
+                        selectedDarkMode = normalizedSettings.darkMode,
+                        onSelectDarkMode = { onAction(AppearanceAction.SelectDarkMode(it)) },
                     )
                 }
+            }
 
-                item(key = "color_system_header") {
-                    SectionHeader(title = stringResource(R.string.appearance_color_system_title))
+            item(key = "seed_color_row") {
+                Box(modifier = Modifier.padding(bottom = AperireListSpacing.BlockGap)) {
+                    SeedColorFourZoneRow(
+                        selectedHex = normalizedSettings.seedColorHex,
+                        paletteStyle = effectiveStyle,
+                        specVersion = effectiveSpec,
+                        contrastLevel = normalizedSettings.contrastLevel,
+                        tertiarySeedColor = currentTertiarySeedColor,
+                        onColorSelected = { onAction(AppearanceAction.SelectSeedColor(it)) },
+                        onOpenCustomDialog = { showCustomColorDialog = true },
+                    )
                 }
+            }
 
-                colorStyleSegmentedGroup(
-                    keyPrefix = "appearance_color_system",
-                    bottomSpacing = 0.dp,
-                    seedColor = currentSeedColor,
-                    selectedSpec = effectiveSpec,
-                    selectedStyle = effectiveStyle,
-                    selectedContrast = normalizedSettings.contrastLevel,
-                    tertiarySeedColor = currentTertiarySeedColor,
-                    onSpecSelected = { onAction(AppearanceAction.SelectSpecVersion(it)) },
-                    onStyleSelected = { onAction(AppearanceAction.SelectPaletteStyle(it)) },
-                    onContrastSelected = { onAction(AppearanceAction.SelectContrastLevel(it)) },
-                    extraItemsAfterStyle = {
-                        expandableItem(
-                            key = "cmfTertiarySeed",
-                            visible = cmfTertiaryDisplayColor != null,
-                        ) {
-                            CmfTertiarySeedItem(
-                                tertiarySeedHex = normalizedSettings.tertiarySeedColorHex,
-                                displayColor = cmfTertiaryDisplayColor ?: currentSeedColor,
-                                onPickColor = { showTertiaryColorDialog = true },
-                                onClearColor = { onAction(AppearanceAction.SelectTertiarySeedColor(null)) },
-                            )
-                        }
-                    },
-                    extraItemsAtEnd = {
-                        item(key = "palette_preview_entry") {
-                            SegmentedNavigationItem(
-                                title = stringResource(R.string.appearance_palette_preview_entry),
-                                subtitle = stringResource(R.string.appearance_palette_preview_entry_desc),
-                                icon = AperireIcons.Gradient,
-                                onClick = { onAction(AppearanceAction.NavigateToPalettePreview) },
-                            )
-                        }
-                    },
+            segmentedGroup(
+                keyPrefix = "appearance_amoled_language",
+                bottomSpacing = AperireListSpacing.BlockGap,
+            ) {
+                item(key = "amoled_black") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_amoled_black),
+                        subtitle = stringResource(R.string.appearance_amoled_black_desc),
+                        checked = normalizedSettings.amoledDark,
+                        onCheckedChange = { onAction(AppearanceAction.ToggleAmoledDark(it)) },
+                    )
+                }
+                item(key = "appLanguage") {
+                    SegmentedDropdownItem(
+                        title = stringResource(R.string.appearance_language_title),
+                        selectedValue = currentLanguage,
+                        options = AppLanguage.entries,
+                        onOptionSelected = { onAction(AppearanceAction.SelectLanguage(it)) },
+                        labelProvider = { stringResource(it.labelRes) },
+                    )
+                }
+                item(key = "haptic_feedback") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_haptic_feedback),
+                        subtitle = stringResource(R.string.appearance_haptic_feedback_desc),
+                        checked = hapticFeedbackEnabled,
+                        onCheckedChange = { onAction(AppearanceAction.ToggleHapticFeedback(it)) },
+                    )
+                }
+                item(key = "predictive_back") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_predictive_back),
+                        subtitle = stringResource(R.string.appearance_predictive_back_desc),
+                        checked = predictiveBackEnabled,
+                        onCheckedChange = { onAction(AppearanceAction.TogglePredictiveBack(it)) },
+                    )
+                }
+            }
+
+            item(key = "app_icon_header") {
+                SectionHeader(title = stringResource(R.string.appearance_app_icon))
+            }
+
+            item(key = "app_icon_selector") {
+                AppIconSelectorSection(
+                    selectedIcon = currentAppIcon,
+                    onSelectIcon = { onAction(AppearanceAction.SelectAppIcon(it)) },
                 )
             }
+
+            item(key = "color_system_header") {
+                SectionHeader(title = stringResource(R.string.appearance_color_system_title))
+            }
+
+            colorStyleSegmentedGroup(
+                keyPrefix = "appearance_color_system",
+                bottomSpacing = 0.dp,
+                seedColor = currentSeedColor,
+                selectedSpec = effectiveSpec,
+                selectedStyle = effectiveStyle,
+                selectedContrast = normalizedSettings.contrastLevel,
+                tertiarySeedColor = currentTertiarySeedColor,
+                onSpecSelected = { onAction(AppearanceAction.SelectSpecVersion(it)) },
+                onStyleSelected = { onAction(AppearanceAction.SelectPaletteStyle(it)) },
+                onContrastSelected = { onAction(AppearanceAction.SelectContrastLevel(it)) },
+                extraItemsAfterStyle = {
+                    expandableItem(
+                        key = "cmfTertiarySeed",
+                        visible = cmfTertiaryDisplayColor != null,
+                    ) {
+                        CmfTertiarySeedItem(
+                            tertiarySeedHex = normalizedSettings.tertiarySeedColorHex,
+                            displayColor = cmfTertiaryDisplayColor ?: currentSeedColor,
+                            onPickColor = { showTertiaryColorDialog = true },
+                            onClearColor = { onAction(AppearanceAction.SelectTertiarySeedColor(null)) },
+                        )
+                    }
+                },
+                extraItemsAtEnd = {
+                    item(key = "palette_preview_entry") {
+                        SegmentedNavigationItem(
+                            title = stringResource(R.string.appearance_palette_preview_entry),
+                            subtitle = stringResource(R.string.appearance_palette_preview_entry_desc),
+                            icon = AperireIcons.Gradient,
+                            onClick = { onAction(AppearanceAction.NavigateToPalettePreview) },
+                        )
+                    }
+                },
+            )
         }
     }
 

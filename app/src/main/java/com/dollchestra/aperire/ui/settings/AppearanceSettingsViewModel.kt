@@ -25,10 +25,13 @@ import kotlinx.coroutines.withContext
 class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appearanceStore = AppDataRegistry.appearanceSettingsStore(application)
+    private val interactionStore = AppDataRegistry.interactionSettingsStore(application)
     private val languageStore = AppDataRegistry.appLanguageStore(application)
     private val appIconManager = AppIconManager(application)
 
     val settings: StateFlow<AppearanceSettings> = appearanceStore.settingsState
+    val hapticFeedbackEnabled: StateFlow<Boolean> = interactionStore.hapticFeedbackEnabled
+    val predictiveBackEnabled: StateFlow<Boolean> = interactionStore.predictiveBackEnabled
 
     private val _currentLanguage = MutableStateFlow(languageStore.peekCached() ?: AppLanguage.System)
     val currentLanguage: StateFlow<AppLanguage> = _currentLanguage.asStateFlow()
@@ -71,6 +74,10 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
 
     fun resetToDefaults() =
         updateAppearance("reset") { appearanceStore.resetToDefaults() }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) = interactionStore.setHapticFeedbackEnabled(enabled)
+
+    fun setPredictiveBackEnabled(enabled: Boolean) = interactionStore.setPredictiveBackEnabled(enabled)
 
     /** 返回 `true` 表示需由调用方重建 Activity 以立即应用新语言（API 31–32）。 */
     fun setLanguage(language: AppLanguage): Boolean {

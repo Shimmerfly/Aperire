@@ -8,6 +8,7 @@ import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
+import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.warmupSeedPresetSwatches
@@ -58,6 +59,7 @@ object AppWarmupCoordinator {
         val appContext = context.applicationContext
 
         AppearanceSettingsStore.preloadSyncMirror(appContext)
+        InteractionSettingsStore.preloadSyncMirror(appContext)
         BookshelfSettingsStore.preloadStartupMirror(appContext)
         ReadingSettingsStore.preloadSyncMirror(appContext)
 
@@ -74,6 +76,7 @@ object AppWarmupCoordinator {
             }
         }
         ioScope.launch { AppDataRegistry.appearanceSettingsStore(appContext).warmup() }
+        AppDataRegistry.interactionSettingsStore(appContext)
         ioScope.launch { AppDataRegistry.bookshelfSettingsStore(appContext).warmup() }
         ioScope.launch {
             val readingStore = AppDataRegistry.readingSettingsStore(appContext)

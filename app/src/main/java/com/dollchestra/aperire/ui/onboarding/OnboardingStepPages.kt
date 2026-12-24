@@ -400,7 +400,6 @@ internal fun OnboardingAppearanceStep(
     val currentTertiarySeed = remember(settings.tertiarySeedColorHex) {
         parseOptionalHexColor(settings.tertiarySeedColorHex)
     }
-    val isAmoledAvailable = settings.darkMode != DarkModePreference.Light
 
     Column(
         verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
@@ -448,8 +447,7 @@ internal fun OnboardingAppearanceStep(
                 SegmentedSwitchItem(
                     title = stringResource(R.string.appearance_amoled_black),
                     subtitle = stringResource(R.string.appearance_amoled_black_desc),
-                    checked = settings.amoledDark && isAmoledAvailable,
-                    enabled = isAmoledAvailable,
+                    checked = settings.amoledDark,
                     onCheckedChange = { onAction(OnboardingAction.ToggleAmoledDark(it)) },
                 )
             }

@@ -205,7 +205,7 @@ class AppearanceSettingsUiTest {
         composeRule.waitForIdle()
         assertEquals(DarkModePreference.Light, settings.darkMode)
         composeRule.onNodeWithText(lightLabel).assertIsSelected()
-        composeRule.onNodeWithText(amoledTitle).assertIsNotEnabled()
+        composeRule.onNodeWithText(amoledTitle).assertIsEnabled()
 
         composeRule.onNodeWithText(darkLabel).performClick()
         composeRule.waitForIdle()

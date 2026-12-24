@@ -65,6 +65,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.ui.MainScreen
 import com.dollchestra.aperire.ui.components.TransferTopBarAction
+import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackFallback
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackScope
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -253,18 +254,26 @@ fun AperireNavigation(
         onDispose { navigator.disposeAll() }
     }
 
-    PredictiveBackSessionHandler(
-        enabled = navigator.isBackHandled,
-        createSession = {
-            navigator.beginPredictiveBack(
-                size = effectiveStageSize,
-                density = density,
-                isRtl = isRtl,
-                cornerRadius = view.windowCornerRadius(),
-                darkTheme = isDarkTheme,
-            )
+    CompositionLocalProvider(
+        LocalPredictiveBackFallback provides {
+            if (!navigator.isBackHandled) return@provides false
+            navigator.navigateBackFromPredictiveFallback(currentTransitionContext)
+            true
         },
-    )
+    ) {
+        PredictiveBackSessionHandler(
+            enabled = navigator.isBackHandled,
+            createSession = {
+                navigator.beginPredictiveBack(
+                    size = effectiveStageSize,
+                    density = density,
+                    isRtl = isRtl,
+                    cornerRadius = view.windowCornerRadius(),
+                    darkTheme = isDarkTheme,
+                )
+            },
+        )
+    }
 
     val navigateTo: (AperireRoute) -> Unit = remember(navigator, coverFlightCoordinator) {
         { route ->
@@ -1249,6 +1258,12 @@ internal class NavigationState(
             enteringTopKey = route.stageKey(),
             context = context,
         )
+    }
+
+    fun navigateBackFromPredictiveFallback(context: StageTransitionContext) {
+        val openedReader = visibleRoute != null
+        popBackStackByClick(context)
+        if (openedReader) onActiveReaderBookIdChanged(null)
     }
 
     fun popBackStackByClick(context: StageTransitionContext) {

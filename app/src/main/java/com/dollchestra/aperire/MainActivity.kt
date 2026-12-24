@@ -33,6 +33,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
+import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
 import com.dollchestra.aperire.data.tts.TtsPlaybackService
@@ -49,6 +50,8 @@ import com.dollchestra.aperire.ui.reader.VolumeKeyManager
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
 import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackEnabled
+import com.dollchestra.aperire.ui.designsystem.theme.LocalHapticFeedbackEnabled
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
 import com.dollchestra.aperire.ui.designsystem.theme.ThemeRevealHost
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -192,9 +195,13 @@ class MainActivity : ComponentActivity() {
         }
 
         val appearanceStore = AppDataRegistry.appearanceSettingsStore(applicationContext)
+        val interactionStore = AppDataRegistry.interactionSettingsStore(applicationContext)
+        InteractionSettingsStore.preloadSyncMirror(applicationContext)
 
         setContent {
             val appearanceSettings by appearanceStore.settingsState.collectAsState()
+            val hapticFeedbackEnabled by interactionStore.hapticFeedbackEnabled.collectAsState()
+            val predictiveBackEnabled by interactionStore.predictiveBackEnabled.collectAsState()
             var isReaderFullscreen by remember { mutableStateOf(startupResumeBookId != null) }
             val themeRevealController = rememberThemeRevealController()
 
@@ -224,6 +231,8 @@ class MainActivity : ComponentActivity() {
                         }
 
                         CompositionLocalProvider(
+                            LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
+                            LocalPredictiveBackEnabled provides predictiveBackEnabled,
                             LocalVolumeKeyDispatcher provides volumeKeyManager,
                             LocalReaderKeyDispatcher provides hardwareKeyManager,
                             LocalStartupSplashCleared provides isSplashCleared,

@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcherOwner
@@ -32,6 +33,10 @@ private data class WindowNavigationBackScope(
 )
 
 private val LocalWindowNavigationBackScope = compositionLocalOf<WindowNavigationBackScope?> { null }
+
+val LocalPredictiveBackEnabled = staticCompositionLocalOf { true }
+
+val LocalPredictiveBackFallback = staticCompositionLocalOf<(() -> Boolean)?> { null }
 
 private val ZeroBackProgress: () -> Float = { 0f }
 
@@ -109,6 +114,10 @@ fun NavigationBackGestureHandler(
 ) {
     val dispatcherOwner = LocalNavigationEventDispatcherOwner.current ?: return
     val effectiveEnabled = enabled && isNavigationBackScopeEnabled()
+    val predictiveBackEnabled = LocalPredictiveBackEnabled.current
+    val predictiveBackFallback = LocalPredictiveBackFallback.current
+    val currentPredictiveBackEnabled by rememberUpdatedState(predictiveBackEnabled)
+    val currentPredictiveBackFallback by rememberUpdatedState(predictiveBackFallback)
     val currentOnBackStart by rememberUpdatedState(onBackStart)
     val currentOnBackProgress by rememberUpdatedState(onBackProgress)
     val currentOnBackCancel by rememberUpdatedState(onBackCancel)
@@ -120,18 +129,22 @@ fun NavigationBackGestureHandler(
             isBackEnabled = effectiveEnabled,
         ) {
             override fun onBackStarted(event: NavigationEvent) {
+                if (!currentPredictiveBackEnabled) return
                 currentOnBackStart(event)
             }
 
             override fun onBackProgressed(event: NavigationEvent) {
+                if (!currentPredictiveBackEnabled) return
                 currentOnBackProgress(event)
             }
 
             override fun onBackCancelled() {
+                if (!currentPredictiveBackEnabled) return
                 currentOnBackCancel()
             }
 
             override fun onBackCompleted() {
+                if (!currentPredictiveBackEnabled && currentPredictiveBackFallback?.invoke() == true) return
                 currentOnBackComplete()
             }
         }
@@ -161,9 +174,10 @@ class PredictiveBackProgressState internal constructor(
     internal var commitGeneration by mutableLongStateOf(0L)
         private set
 
-    internal fun liveProgress(): Float =
-        (navigationState.transitionState as? NavigationEventTransitionState.InProgress)
-            ?.latestEvent?.progress?.coerceIn(0f, 1f) ?: 0f
+    internal fun liveProgress(): Float {
+        val state = navigationState.transitionState as? NavigationEventTransitionState.InProgress ?: return 0f
+        return state.latestEvent.progress.coerceIn(0f, 1f)
+    }
 
     internal fun onBackCommitted() {
         commitGeneration += 1L
@@ -221,7 +235,8 @@ fun rememberLatchedBackProgress(
     visible: Boolean,
     isActiveTarget: () -> Boolean = { true },
 ): () -> Float {
-    if (progressState == null) return ZeroBackProgress
+    val predictiveBackEnabled = LocalPredictiveBackEnabled.current
+    if (progressState == null || !predictiveBackEnabled) return ZeroBackProgress
     val holder = remember(progressState) { LatchedBackProgressHolder() }
     SideEffect {
         if (visible && holder.lockedProgress != null) {

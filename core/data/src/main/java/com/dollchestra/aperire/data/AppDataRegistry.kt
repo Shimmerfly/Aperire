@@ -10,6 +10,7 @@ import com.dollchestra.aperire.data.preferences.BookManagementSettingsStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.DeveloperSettingsStore
 import com.dollchestra.aperire.data.preferences.GoogleAccountStore
+import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
 import com.dollchestra.aperire.data.preferences.LocalBackupSettingsStore
 import com.dollchestra.aperire.data.preferences.OnboardingSettingsStore
 import com.dollchestra.aperire.data.preferences.OneDriveAccountStore
@@ -109,6 +110,7 @@ object AppDataRegistry {
         val readerSearchHistoryStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { ReaderSearchHistoryStore(context) }
         val bookshelfSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { BookshelfSettingsStore(context) }
         val appearanceSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppearanceSettingsStore(context) }
+        val interactionSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { InteractionSettingsStore(context) }
         val appLanguageStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppLanguageStore(context) }
         val onboardingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { OnboardingSettingsStore(context) }
         val developerSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { DeveloperSettingsStore(context) }
@@ -329,6 +331,8 @@ object AppDataRegistry {
     fun bookshelfSettingsStore(context: Context): BookshelfSettingsStore = holder(context).bookshelfSettingsStore
 
     fun appearanceSettingsStore(context: Context): AppearanceSettingsStore = holder(context).appearanceSettingsStore
+
+    fun interactionSettingsStore(context: Context): InteractionSettingsStore = holder(context).interactionSettingsStore
 
     fun appLanguageStore(context: Context): AppLanguageStore = holder(context).appLanguageStore
 

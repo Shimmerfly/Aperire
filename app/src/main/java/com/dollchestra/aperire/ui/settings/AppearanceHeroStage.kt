@@ -57,20 +57,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
-import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereBackdrop
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
-import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.roundToInt
 
 // region 1. 入口与契约
@@ -95,44 +92,8 @@ private object AppearanceHeroDefaults {
     const val MOCKUP_SKELETON_ALPHA = 0.5f
     const val MOCKUP_DOCK_SURFACE_ALPHA = 0.94f
 
-    const val BACKDROP_INTENSITY = 0.92f
-    const val BACKDROP_AMOLED_INTENSITY = 0.72f
     const val REVEAL_SLIDE_START = 0.3f
     const val SUN_RAY_COUNT = 8
-}
-
-/**
- * 复用历史/漫游页同款自然天光引擎的全屏背景：
- * 浅色呈现清朗日光（Day）、深色呈现静谧月光（Night）、跟随系统按当前明暗映射晨曦/暮色（Dawn / Dusk）。
- */
-@Composable
-internal fun AppearanceAtmosphereBackdrop(
-    selectedDarkMode: DarkModePreference,
-    amoledDark: Boolean,
-    scrollOffsetPx: () -> Float,
-    modifier: Modifier = Modifier,
-) {
-    val systemInDark = isSystemInDarkTheme()
-    val effectiveDark = resolveEffectiveDark(selectedDarkMode, systemInDark)
-    val ambientSecondsState = rememberThrottledAmbientClock()
-    val timeOfDay = when (selectedDarkMode) {
-        DarkModePreference.Light -> ReadingTimeOfDay.Day
-        DarkModePreference.Dark -> ReadingTimeOfDay.Night
-        DarkModePreference.System -> if (systemInDark) ReadingTimeOfDay.Dusk else ReadingTimeOfDay.Dawn
-    }
-    val intensityScale = if (effectiveDark && amoledDark) {
-        AppearanceHeroDefaults.BACKDROP_AMOLED_INTENSITY
-    } else {
-        AppearanceHeroDefaults.BACKDROP_INTENSITY
-    }
-
-    BotanicalAtmosphereBackdrop(
-        ambientSeconds = { ambientSecondsState.value },
-        scrollOffsetPx = scrollOffsetPx,
-        timeOfDay = timeOfDay,
-        intensityScale = intensityScale,
-        modifier = modifier,
-    )
 }
 
 /**
@@ -571,11 +532,6 @@ private fun AppearanceHeroLightPreview() {
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.canvasContainer),
         ) {
-            AppearanceAtmosphereBackdrop(
-                selectedDarkMode = DarkModePreference.Light,
-                amoledDark = false,
-                scrollOffsetPx = { 0f },
-            )
             AppearanceHeroForeground(
                 selectedDarkMode = DarkModePreference.Light,
                 onSelectDarkMode = {},
@@ -594,11 +550,6 @@ private fun AppearanceHeroSystemPreview() {
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.canvasContainer),
         ) {
-            AppearanceAtmosphereBackdrop(
-                selectedDarkMode = DarkModePreference.System,
-                amoledDark = false,
-                scrollOffsetPx = { 0f },
-            )
             AppearanceHeroForeground(
                 selectedDarkMode = DarkModePreference.System,
                 onSelectDarkMode = {},
@@ -623,11 +574,6 @@ private fun AppearanceHeroDarkPreview() {
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.canvasContainer),
         ) {
-            AppearanceAtmosphereBackdrop(
-                selectedDarkMode = DarkModePreference.Dark,
-                amoledDark = false,
-                scrollOffsetPx = { 0f },
-            )
             AppearanceHeroForeground(
                 selectedDarkMode = DarkModePreference.Dark,
                 onSelectDarkMode = {},
@@ -657,11 +603,6 @@ private fun AppearanceHeroAmoledPreview() {
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.canvasContainer),
         ) {
-            AppearanceAtmosphereBackdrop(
-                selectedDarkMode = DarkModePreference.Dark,
-                amoledDark = true,
-                scrollOffsetPx = { 0f },
-            )
             AppearanceHeroForeground(
                 selectedDarkMode = DarkModePreference.Dark,
                 onSelectDarkMode = {},

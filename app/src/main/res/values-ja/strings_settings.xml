@@ -36,6 +36,10 @@
     <string name="appearance_language_zh_hans">简体中文</string>
     <string name="appearance_language_zh_hant">繁體中文</string>
     <string name="appearance_language_ja">日本語</string>
+    <string name="appearance_haptic_feedback">触覚フィードバック</string>
+    <string name="appearance_haptic_feedback_desc">タップ、スイッチ、ドラッグ操作時に振動でフィードバックします</string>
+    <string name="appearance_predictive_back">予測バックジェスチャー</string>
+    <string name="appearance_predictive_back_desc">スワイプ中に遷移先をプレビューします。オフにすると指を離した時点で戻ります</string>
     <string name="appearance_app_icon">アプリアイコン</string>
     <string name="appearance_app_icon_light">ライト</string>
     <string name="appearance_app_icon_dark">ダーク</string>
