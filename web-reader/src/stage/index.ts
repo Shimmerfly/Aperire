@@ -18,6 +18,7 @@ import {
     getViewportWidth,
     scheduleFrame,
     cancelFrame,
+    scrollToInstant,
     syncBodyClasses,
     type FrameHandle
 } from '../utils';
@@ -1170,9 +1171,7 @@ export class StageManager {
             currentSection.style.transform = '';
         }
 
-        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-            window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
-        }
+        scrollToInstant(0, 0);
 
         if (currentSection) {
             const engine = this.getActiveLayoutEngine();
@@ -1254,9 +1253,7 @@ export class StageManager {
                     window.history.replaceState(null, '', '/__aperire/shell.html');
                 } catch {}
             }
-            if (typeof window.scrollTo === 'function') {
-                window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
-            }
+            scrollToInstant(0, 0);
         }
         this.phase = { kind: 'uninitialized' };
         this.currentChapterIndex = -1;

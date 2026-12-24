@@ -60,6 +60,7 @@ internal fun resolveHapticConstant(
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): Int {
     val isApi34Plus = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val isApi30Plus = sdkInt >= Build.VERSION_CODES.R
     return when (effect) {
         HapticEffect.Click -> HapticFeedbackConstants.VIRTUAL_KEY
         HapticEffect.ToggleOn ->
@@ -72,7 +73,8 @@ internal fun resolveHapticConstant(
             if (isApi34Plus) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
         HapticEffect.Threshold ->
             if (isApi34Plus) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.VIRTUAL_KEY
-        HapticEffect.Confirm -> HapticFeedbackConstants.CONFIRM
+        HapticEffect.Confirm ->
+            if (isApi30Plus) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
         HapticEffect.LongPress -> HapticFeedbackConstants.LONG_PRESS
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.fonts.Font as PlatformFont
 import android.graphics.fonts.FontFamily as PlatformFontFamily
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
@@ -292,21 +293,25 @@ fun resolveReaderFontFamily(
     }
 
     val loadedFamily = runCatching {
-        val platformFamilies = customFiles.mapNotNull { file ->
-            runCatching {
-                val font = PlatformFont.Builder(file).build()
-                PlatformFontFamily.Builder(font).build()
-            }.getOrNull()
-        }
-        if (platformFamilies.isEmpty()) {
-            Typeface.createFromFile(customFiles.first())
-        } else {
-            val builder = Typeface.CustomFallbackBuilder(platformFamilies.first())
-            for (i in 1 until platformFamilies.size) {
-                builder.addCustomFallback(platformFamilies[i])
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val platformFamilies = customFiles.mapNotNull { file ->
+                runCatching {
+                    val font = PlatformFont.Builder(file).build()
+                    PlatformFontFamily.Builder(font).build()
+                }.getOrNull()
             }
-            builder.setSystemFallback(systemFallback)
-            builder.build()
+            if (platformFamilies.isEmpty()) {
+                Typeface.createFromFile(customFiles.first())
+            } else {
+                val builder = Typeface.CustomFallbackBuilder(platformFamilies.first())
+                for (i in 1 until platformFamilies.size) {
+                    builder.addCustomFallback(platformFamilies[i])
+                }
+                builder.setSystemFallback(systemFallback)
+                builder.build()
+            }
+        } else {
+            Typeface.createFromFile(customFiles.first())
         }
     }.map { FontFamily(it) }.getOrNull()
 

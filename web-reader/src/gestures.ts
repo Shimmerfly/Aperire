@@ -14,6 +14,7 @@ import {
     getViewportHeight,
     scheduleFrame,
     cancelFrame,
+    scrollByInstant,
     type FrameHandle
 } from './utils';
 import { stageManager } from './stage';
@@ -766,10 +767,8 @@ export function initGestures(): () => void {
 
         if (isVerticalWriting() && Math.abs(deltaY) >= Math.abs(deltaX) && deltaY !== 0) {
             if (e.cancelable) e.preventDefault();
-            if (typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
-                const scrollLeftDelta = reverseWheel ? deltaY : -deltaY;
-                window.scrollBy({ left: scrollLeftDelta, top: 0, behavior: 'instant' });
-            }
+            const scrollLeftDelta = reverseWheel ? deltaY : -deltaY;
+            scrollByInstant(scrollLeftDelta, 0);
         }
     };
 

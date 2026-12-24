@@ -40,7 +40,10 @@ internal class AppIconManager(context: Context) {
     private val appContext = context.applicationContext
     private val packageManager = appContext.packageManager
     private val componentNames = AppIcon.entries.associateWith { icon ->
-        ComponentName(appContext, "${MainActivity::class.java.packageName}.${icon.aliasClassName}")
+        ComponentName(
+            appContext,
+            "${MainActivity::class.java.name.substringBeforeLast('.')}.${icon.aliasClassName}",
+        )
     }
 
     fun readCurrent(): AppIcon = AppIcon.entries.firstOrNull { icon ->

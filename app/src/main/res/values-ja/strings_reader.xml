@@ -653,4 +653,5 @@
     <string name="reader_online_error_network_desc">ネットワーク接続を確認して再試行してください</string>
     <string name="reader_online_action_retry">再試行</string>
     <string name="reader_online_action_login">ログイン</string>
+    <string name="reader_webview_outdated_toast">システム WebView（v%1$d）が古いため、完全な組版には v%2$d 以上への更新を推奨します</string>
 </resources>

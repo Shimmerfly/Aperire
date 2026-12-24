@@ -7,7 +7,11 @@ import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.widget.FrameLayout
+import android.widget.Toast
+import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.diagnostics.AppLog
+import com.dollchestra.aperire.data.diagnostics.MIN_RECOMMENDED_WEBVIEW_MAJOR
+import com.dollchestra.aperire.data.diagnostics.detectCurrentWebViewMajorVersion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +51,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,12 +81,14 @@ import com.dollchestra.aperire.ui.reader.ReaderNavigationPhase
 import com.dollchestra.aperire.ui.reader.ReaderVolumeKeyEffect
 import com.dollchestra.aperire.ui.reader.resolveEyeCareCompositedColor
 import kotlin.math.roundToInt
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 
 private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
 private const val MAX_LOCAL_PAINT_TIMEOUT_RETRIES = 1
 private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
 private val AUTO_TURN_PROGRESS_BAR_HEIGHT = 2.dp
+private val webViewOutdatedPrompted = AtomicBoolean(false)
 
 private class AcquiredWebViewHolder(var value: AcquiredReaderWebView? = null)
 
@@ -186,6 +193,30 @@ fun ReaderWebCanvas(
         chapter
     }
     val context = LocalContext.current
+    val resources = LocalResources.current
+    LaunchedEffect(Unit) {
+        if (!webViewOutdatedPrompted.get()) {
+            val major = detectCurrentWebViewMajorVersion()
+            if (major != null &&
+                major < MIN_RECOMMENDED_WEBVIEW_MAJOR &&
+                webViewOutdatedPrompted.compareAndSet(false, true)
+            ) {
+                AppLog.w(
+                    "ReaderWebCanvas",
+                    "Outdated system WebView detected: v$major (< $MIN_RECOMMENDED_WEBVIEW_MAJOR)",
+                )
+                Toast.makeText(
+                    context.applicationContext,
+                    resources.getString(
+                        R.string.reader_webview_outdated_toast,
+                        major,
+                        MIN_RECOMMENDED_WEBVIEW_MAJOR,
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
     val densityState = LocalDensity.current
     val density = densityState.density
     val horizontalInsets = LocalReaderContentHorizontalInsets.current

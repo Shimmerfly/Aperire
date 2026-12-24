@@ -56,7 +56,7 @@
                 <data android:mimeType="application/fb2+zip" />
             </intent-filter>
 
-            <!-- 兼容文件管理器/聊天软件以通用 MIME 下发后缀文件 (API 31+ 原生 pathSuffix) -->
+            <!-- 兼容文件管理器/聊天软件以通用 MIME 下发后缀文件 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -65,20 +65,35 @@
                 <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
-                <data android:pathSuffix=".epub" />
-                <data android:pathSuffix=".EPUB" />
-                <data android:pathSuffix=".txt" />
-                <data android:pathSuffix=".TXT" />
-                <data android:pathSuffix=".mobi" />
-                <data android:pathSuffix=".MOBI" />
-                <data android:pathSuffix=".azw3" />
-                <data android:pathSuffix=".AZW3" />
-                <data android:pathSuffix=".azw" />
-                <data android:pathSuffix=".AZW" />
-                <data android:pathSuffix=".fb2" />
-                <data android:pathSuffix=".FB2" />
-                <data android:pathSuffix=".fb2.zip" />
-                <data android:pathSuffix=".FB2.ZIP" />
+                <data android:pathPattern=".*\\.epub" />
+                <data android:pathPattern=".*\\..*\\.epub" />
+                <data android:pathPattern=".*\\..*\\..*\\.epub" />
+                <data android:pathPattern=".*\\.EPUB" />
+                <data android:pathPattern=".*\\..*\\.EPUB" />
+                <data android:pathPattern=".*\\.txt" />
+                <data android:pathPattern=".*\\..*\\.txt" />
+                <data android:pathPattern=".*\\..*\\..*\\.txt" />
+                <data android:pathPattern=".*\\.TXT" />
+                <data android:pathPattern=".*\\..*\\.TXT" />
+                <data android:pathPattern=".*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\.MOBI" />
+                <data android:pathPattern=".*\\..*\\.MOBI" />
+                <data android:pathPattern=".*\\.azw3" />
+                <data android:pathPattern=".*\\..*\\.azw3" />
+                <data android:pathPattern=".*\\..*\\..*\\.azw3" />
+                <data android:pathPattern=".*\\.AZW3" />
+                <data android:pathPattern=".*\\..*\\.AZW3" />
+                <data android:pathPattern=".*\\.azw" />
+                <data android:pathPattern=".*\\..*\\.azw" />
+                <data android:pathPattern=".*\\.AZW" />
+                <data android:pathPattern=".*\\.fb2" />
+                <data android:pathPattern=".*\\..*\\.fb2" />
+                <data android:pathPattern=".*\\.FB2" />
+                <data android:pathPattern=".*\\.fb2\\.zip" />
+                <data android:pathPattern=".*\\..*\\.fb2\\.zip" />
+                <data android:pathPattern=".*\\.FB2\\.ZIP" />
             </intent-filter>
 
             <!-- 外部单本/多本分享导入 -->

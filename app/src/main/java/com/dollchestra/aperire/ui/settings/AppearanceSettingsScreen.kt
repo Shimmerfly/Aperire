@@ -80,6 +80,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.FourZoneColors
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import com.dollchestra.aperire.ui.designsystem.theme.getSystemDynamicSwatch
+import com.dollchestra.aperire.ui.designsystem.theme.isSystemDynamicColorSupported
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.previewColorsForStyle
@@ -639,8 +640,15 @@ internal fun SeedColorFourZoneRow(
 ) {
     val scrollState = rememberScrollState()
     val context = LocalContext.current
-    val systemSwatch = remember(context) { getSystemDynamicSwatch(context) }
+    val systemSwatch = remember(context) {
+        if (isSystemDynamicColorSupported) getSystemDynamicSwatch(context) else null
+    }
     val effectiveTertiary = if (paletteStyle == PaletteStylePreference.Cmf) tertiarySeedColor else null
+    val effectiveSelectedHex = if (!isSystemDynamicColorSupported && selectedHex == SYSTEM_DYNAMIC_COLOR_HEX) {
+        DefaultSeedColorPresets.first().hex
+    } else {
+        selectedHex
+    }
 
     val presetSwatches = remember(paletteStyle, specVersion, contrastLevel, effectiveTertiary) {
         DefaultSeedColorPresets.map { preset ->
@@ -661,17 +669,19 @@ internal fun SeedColorFourZoneRow(
         horizontalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val isSystemSelected = selectedHex == SYSTEM_DYNAMIC_COLOR_HEX
-        FourZoneSquareSwatch(
-            colors = systemSwatch,
-            isSelected = isSystemSelected,
-            contentDescription = stringResource(R.string.appearance_seed_color_system_dynamic),
-            onClick = { onColorSelected(SYSTEM_DYNAMIC_COLOR_HEX) },
-        )
+        val isSystemSelected = systemSwatch != null && effectiveSelectedHex == SYSTEM_DYNAMIC_COLOR_HEX
+        if (systemSwatch != null) {
+            FourZoneSquareSwatch(
+                colors = systemSwatch,
+                isSelected = isSystemSelected,
+                contentDescription = stringResource(R.string.appearance_seed_color_system_dynamic),
+                onClick = { onColorSelected(SYSTEM_DYNAMIC_COLOR_HEX) },
+            )
+        }
 
         var matchedPreset = isSystemSelected
         DefaultSeedColorPresets.forEachIndexed { index, preset ->
-            val isSelected = preset.hex.equals(selectedHex, ignoreCase = true)
+            val isSelected = preset.hex.equals(effectiveSelectedHex, ignoreCase = true)
             if (isSelected) matchedPreset = true
             FourZoneSquareSwatch(
                 colors = presetSwatches[index],
@@ -682,9 +692,9 @@ internal fun SeedColorFourZoneRow(
         }
 
         if (!matchedPreset) {
-            val customFourZone = remember(selectedHex, paletteStyle, specVersion, contrastLevel, effectiveTertiary) {
+            val customFourZone = remember(effectiveSelectedHex, paletteStyle, specVersion, contrastLevel, effectiveTertiary) {
                 previewColorsForStyle(
-                    seed = parseHexColor(selectedHex),
+                    seed = parseHexColor(effectiveSelectedHex),
                     style = paletteStyle,
                     specVersion = specVersion,
                     contrastLevel = contrastLevel,

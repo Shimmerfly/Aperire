@@ -19,7 +19,7 @@ import {
     getElementFirstRect,
     getViewportWidth,
     getViewportHeight,
-    BLOCK_SELECTOR,
+    queryBlocks,
     type VisibleBlock
 } from '../utils';
 import {
@@ -156,7 +156,7 @@ export class PagedLayout extends BaseLayoutEngine {
 
     private ensureBlocksCached(sec: HTMLElement): void {
         if (this.blocksSection === sec) return;
-        this.cachedBlocks = Array.from(sec.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
+        this.cachedBlocks = queryBlocks(sec);
         this.blocksSection = sec;
     }
 

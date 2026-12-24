@@ -1,4 +1,4 @@
-import { BLOCK_SELECTOR, getElementFirstRect } from './utils';
+import { queryBlocks, getElementFirstRect } from './utils';
 
 export interface SearchHighlightTarget {
     query: string;
@@ -386,9 +386,7 @@ export function applySearchHighlightsToSection(
     } else {
         const blocks = cachedBlocks && cachedBlocks.length > 0
             ? cachedBlocks
-            : (typeof section.querySelectorAll === 'function'
-                ? Array.from(section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR))
-                : []);
+            : queryBlocks(section);
         if (blocks.length === 0) {
             cachedSectionHighlights = { section, chapterIndex, query, matchCase, wholeWord, matches: [] };
             return { totalMatches: 0, activeAnchor: null };

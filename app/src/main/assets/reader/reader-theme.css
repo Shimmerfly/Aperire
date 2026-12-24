@@ -22,7 +22,9 @@
     /* Keep shell transparent until APPLY_PALETTE arrives to prevent light-flash in dark mode */
     --reader-bg: transparent;
     --reader-fg: inherit;
+    --reader-fg-rgb: 28, 25, 23;
     --reader-accent: #2F6F9F;
+    --reader-accent-rgb: 47, 111, 159;
     --reader-img-brightness: 1.0;
 
     /* Typography (updated dynamically by theme.ts) */
@@ -58,7 +60,9 @@
 
 :root.dark-mode {
     color-scheme: dark;
+    --reader-fg-rgb: 229, 229, 229;
     --reader-accent: #7CC0F0;
+    --reader-accent-rgb: 124, 192, 240;
 
     /* Search Highlights (Dark) */
     --reader-search-hit-bg: rgba(251, 191, 36, 0.28);
@@ -110,12 +114,12 @@
 
     /* Adaptive Text Selection Highlight */
     ::selection {
-        background-color: color-mix(in srgb, currentColor 20%, transparent);
+        background-color: rgba(var(--reader-fg-rgb), 0.2);
         color: inherit;
     }
 
     .dark-mode ::selection {
-        background-color: color-mix(in srgb, currentColor 26%, transparent);
+        background-color: rgba(var(--reader-fg-rgb), 0.26);
     }
 
     /* Multi-script line-breaking, CJK Kinsoku, Punctuation Trimming & Emphasis Marks */
@@ -251,7 +255,7 @@
 
     hr {
         border: 0;
-        border-block-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+        border-block-start: 1px solid rgba(var(--reader-fg-rgb), 0.28);
         inline-size: min(72%, 360px);
         block-size: 0;
         margin-block: calc(var(--reader-para-spacing) * 1.8);
@@ -456,14 +460,14 @@
 
     a:not(:has(img, svg)):not([role="doc-noteref"]):not([role="doc-biblioref"]):not([role="doc-glossref"]):not([epub\:type~="noteref"]):not([epub\:type~="biblioref"]):not([epub\:type~="glossref"]):not(.duokan-footnote):not(.noteref):not(.footnote):not(.zhangyue-footnote):not(.epub-footnote) {
         text-decoration: underline dotted;
-        text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
+        text-decoration-color: rgba(var(--reader-fg-rgb), 0.42);
         text-underline-offset: 0.22em;
         text-decoration-thickness: 1px;
         border-radius: 2px;
     }
 
     a:not(:has(img, svg)):active {
-        background-color: color-mix(in srgb, currentColor 10%, transparent);
+        background-color: rgba(var(--reader-fg-rgb), 0.1);
     }
 
     :is(sup > a, a[role="doc-noteref"], a[role="doc-biblioref"], a[role="doc-glossref"], a[epub\:type~="noteref"], a[epub\:type~="biblioref"], a[epub\:type~="glossref"], a.duokan-footnote, a.noteref, a.footnote, a.zhangyue-footnote, a.epub-footnote):not(:has(img, svg)) {
@@ -471,7 +475,7 @@
         padding: 0 0.28em;
         margin: 0 0.08em;
         border-radius: 3px;
-        background-color: color-mix(in srgb, currentColor 11%, transparent);
+        background-color: rgba(var(--reader-fg-rgb), 0.11);
     }
 
     img.mr-footnote-icon,
@@ -885,7 +889,7 @@ body.scroll-mode.writing-vertical-rl {
     bottom: -2.5px;
     height: 1.5px;
     border-radius: 999px;
-    background-color: color-mix(in srgb, var(--reader-accent) 76%, transparent);
+    background-color: rgba(var(--reader-accent-rgb), 0.76);
     pointer-events: none;
     transition: background-color 160ms ease, opacity 160ms ease;
 }
@@ -913,7 +917,7 @@ body.scroll-mode.writing-vertical-rl {
     padding: 0 0.24em;
     border-radius: 999px;
     color: var(--reader-accent) !important;
-    background-color: color-mix(in srgb, var(--reader-accent) 13%, transparent) !important;
+    background-color: rgba(var(--reader-accent-rgb), 0.13) !important;
 }
 
 :is(:lang(zh), :lang(ja)) [data-mr-footnote="icon"].mr-footnote-fallback::after {
@@ -932,7 +936,7 @@ body.scroll-mode.writing-vertical-rl {
     border-radius: 4px;
     color: var(--reader-accent) !important;
     text-decoration: none !important;
-    background-color: color-mix(in srgb, var(--reader-accent) 11%, transparent) !important;
+    background-color: rgba(var(--reader-accent-rgb), 0.11) !important;
     user-select: none;
     cursor: pointer;
     transition: background-color 160ms ease, box-shadow 160ms ease;
@@ -945,7 +949,7 @@ body.scroll-mode.writing-vertical-rl {
 
 [data-mr-footnote="phrase"] {
     text-decoration: underline dotted !important;
-    text-decoration-color: color-mix(in srgb, var(--reader-accent) 72%, transparent) !important;
+    text-decoration-color: rgba(var(--reader-accent-rgb), 0.72) !important;
     text-underline-offset: 0.22em !important;
     text-decoration-thickness: 1.25px !important;
     border-radius: 3px;
@@ -955,8 +959,8 @@ body.scroll-mode.writing-vertical-rl {
 }
 
 [data-mr-footnote="icon"].mr-footnote-active {
-    background-color: color-mix(in srgb, var(--reader-accent) 16%, transparent) !important;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--reader-accent) 42%, transparent);
+    background-color: rgba(var(--reader-accent-rgb), 0.16) !important;
+    box-shadow: 0 0 0 2px rgba(var(--reader-accent-rgb), 0.42);
 }
 
 [data-mr-footnote="icon"].mr-footnote-active:not(.mr-footnote-fallback)::after {
@@ -964,16 +968,16 @@ body.scroll-mode.writing-vertical-rl {
 }
 
 [data-mr-footnote="badge"].mr-footnote-active {
-    background-color: color-mix(in srgb, var(--reader-accent) 24%, transparent) !important;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--reader-accent) 30%, transparent);
+    background-color: rgba(var(--reader-accent-rgb), 0.24) !important;
+    box-shadow: 0 0 0 2px rgba(var(--reader-accent-rgb), 0.3);
 }
 
 [data-mr-footnote="phrase"].mr-footnote-active {
-    background-color: color-mix(in srgb, var(--reader-accent) 18%, transparent) !important;
+    background-color: rgba(var(--reader-accent-rgb), 0.18) !important;
 }
 
 ::highlight(mr-read-zone) {
-    color: color-mix(in srgb, var(--reader-fg) 35%, transparent);
+    color: rgba(var(--reader-fg-rgb), 0.35);
 }
 
 ::highlight(mr-search-hit) {
@@ -1168,7 +1172,7 @@ body.filter-colors section.mr-chapter:not(.mr-fixed-layout) :not(svg, svg *, img
 
 body.filter-colors hr {
     color: var(--reader-fg) !important;
-    border-color: color-mix(in srgb, var(--reader-fg) 28%, transparent) !important;
+    border-color: rgba(var(--reader-fg-rgb), 0.28) !important;
 }
 
 body.filter-colors :is(table, th, td, blockquote) {

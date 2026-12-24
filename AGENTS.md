@@ -7,7 +7,7 @@
 
 Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, `TXT` & optional user-installed third-party extensions) built with **Jetpack Compose**, **Kotlin**, and **Material 3 Expressive (MD3E)**.
 
-- **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 31` (Android 12+) | `Java 17` target (`Gradle Daemon JDK 21+`)
+- **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 28` (Android 9+) | `Java 17` target (`Gradle Daemon JDK 21+`)
 - **Toolchain & Library Versions (SSOT)**: See [`gradle/libs.versions.toml`](gradle/libs.versions.toml), [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties), and [`app/build.gradle.kts`](app/build.gradle.kts).
 
 | Area | Tech Stack | Role / Scope |

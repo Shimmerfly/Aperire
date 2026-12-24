@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.data.transfer
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,9 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.app.ServiceCompat
 import com.dollchestra.aperire.MainActivity
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
@@ -108,14 +109,17 @@ class TransferForegroundService : Service() {
     private fun postForegroundNotification(snapshot: TransferSnapshot) {
         val notification = buildNotification(snapshot)
         try {
-            startForeground(
+            ServiceCompat.startForeground(
+                this,
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                } else {
+                    0
+                },
             )
             foregroundStarted = true
-        } catch (e: ForegroundServiceStartNotAllowedException) {
-            fallbackPostNotification(notification, e)
         } catch (e: SecurityException) {
             fallbackPostNotification(notification, e)
         } catch (e: IllegalStateException) {

@@ -79,7 +79,7 @@ android {
 
     defaultConfig {
         applicationId = "com.dollchestra.aperire"
-        minSdk = 31
+        minSdk = 28
         targetSdk = 36
         versionCode = providers.gradleProperty("aperireVersionCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("aperireVersionName").orNull?.takeIf { it.isNotBlank() }

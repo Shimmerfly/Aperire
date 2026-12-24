@@ -123,4 +123,18 @@ class DiagnosticLogManagerTest {
         DiagnosticLogManager.clearAllLogs(context)
         assertNull(DiagnosticLogManager.readPendingCrashReport(context))
     }
+
+    @Test
+    fun parseChromiumMajorVersion_handlesStandardAndMalformedStrings() {
+        assertEquals(124, parseChromiumMajorVersion("124.0.6367.179"))
+        assertEquals(95, parseChromiumMajorVersion("95.0.4638.74"))
+        assertEquals(105, parseChromiumMajorVersion(" 105.0 "))
+        assertNull(parseChromiumMajorVersion("unknown"))
+        assertNull(parseChromiumMajorVersion(""))
+        assertNull(parseChromiumMajorVersion(null))
+        assertEquals(
+            104,
+            WebViewPackageSnapshot("com.google.android.webview", "104.0.5112.97").majorVersion,
+        )
+    }
 }

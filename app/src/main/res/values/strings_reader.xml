@@ -662,4 +662,5 @@
     <string name="reader_online_error_network_desc">Check your connection and try again</string>
     <string name="reader_online_action_retry">Retry</string>
     <string name="reader_online_action_login">Sign in</string>
+    <string name="reader_webview_outdated_toast">System WebView (v%1$d) is outdated; update to v%2$d or newer for full layout support</string>
 </resources>

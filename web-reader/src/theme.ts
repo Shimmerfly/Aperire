@@ -9,6 +9,24 @@ import { readerStore, resolvePagedColumnCount } from './store';
 import { getViewportWidth, getViewportHeight } from './utils';
 import { refreshAdaptiveColors } from './adaptive-color';
 
+function parseHexToRgbTriplet(hex?: string | null): string | null {
+    if (!hex) return null;
+    const raw = hex.trim().replace(/^#/, '');
+    if (raw.length === 3 || raw.length === 4) {
+        const r = parseInt(raw[0] + raw[0], 16);
+        const g = parseInt(raw[1] + raw[1], 16);
+        const b = parseInt(raw[2] + raw[2], 16);
+        return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : `${r}, ${g}, ${b}`;
+    }
+    if (raw.length === 6 || raw.length === 8) {
+        const r = parseInt(raw.slice(0, 2), 16);
+        const g = parseInt(raw.slice(2, 4), 16);
+        const b = parseInt(raw.slice(4, 6), 16);
+        return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : `${r}, ${g}, ${b}`;
+    }
+    return null;
+}
+
 export function applyPaletteToDom(palette: PaletteState): void {
     if (typeof document === 'undefined' || !document.documentElement) return;
     if (!palette.bgHex && !palette.fgHex) return;
@@ -17,8 +35,16 @@ export function applyPaletteToDom(palette: PaletteState): void {
     const darkImageMode = palette.darkImageMode ?? 'dimmed';
     if (typeof root.style?.setProperty === 'function') {
         if (palette.bgHex) root.style.setProperty('--reader-bg', palette.bgHex, 'important');
-        if (palette.fgHex) root.style.setProperty('--reader-fg', palette.fgHex, 'important');
-        if (palette.accentHex) root.style.setProperty('--reader-accent', palette.accentHex, 'important');
+        if (palette.fgHex) {
+            root.style.setProperty('--reader-fg', palette.fgHex, 'important');
+            const fgRgb = parseHexToRgbTriplet(palette.fgHex);
+            if (fgRgb) root.style.setProperty('--reader-fg-rgb', fgRgb, 'important');
+        }
+        if (palette.accentHex) {
+            root.style.setProperty('--reader-accent', palette.accentHex, 'important');
+            const accentRgb = parseHexToRgbTriplet(palette.accentHex);
+            if (accentRgb) root.style.setProperty('--reader-accent-rgb', accentRgb, 'important');
+        }
         root.style.setProperty('--reader-img-brightness', `${palette.imgBrightness ?? 1.0}`, 'important');
         root.style.setProperty('color-scheme', isDark ? 'dark' : 'light');
     }

@@ -8,8 +8,22 @@ import org.junit.Test
 class HapticsTest {
 
     @Test
-    fun resolveHapticConstant_api31To33_usesSupportedFallbacks() {
-        for (sdk in Build.VERSION_CODES.S..Build.VERSION_CODES.TIRAMISU) {
+    fun resolveHapticConstant_api28To29_fallsBackConfirmToVirtualKey() {
+        for (sdk in Build.VERSION_CODES.P..Build.VERSION_CODES.Q) {
+            assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, resolveHapticConstant(HapticEffect.Click, sdk))
+            assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, resolveHapticConstant(HapticEffect.ToggleOn, sdk))
+            assertEquals(HapticFeedbackConstants.CLOCK_TICK, resolveHapticConstant(HapticEffect.ToggleOff, sdk))
+            assertEquals(HapticFeedbackConstants.CLOCK_TICK, resolveHapticConstant(HapticEffect.Tick, sdk))
+            assertEquals(HapticFeedbackConstants.CLOCK_TICK, resolveHapticConstant(HapticEffect.SubtleTick, sdk))
+            assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, resolveHapticConstant(HapticEffect.Threshold, sdk))
+            assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, resolveHapticConstant(HapticEffect.Confirm, sdk))
+            assertEquals(HapticFeedbackConstants.LONG_PRESS, resolveHapticConstant(HapticEffect.LongPress, sdk))
+        }
+    }
+
+    @Test
+    fun resolveHapticConstant_api30To33_usesSupportedFallbacks() {
+        for (sdk in Build.VERSION_CODES.R..Build.VERSION_CODES.TIRAMISU) {
             assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, resolveHapticConstant(HapticEffect.Click, sdk))
             assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, resolveHapticConstant(HapticEffect.ToggleOn, sdk))
             assertEquals(HapticFeedbackConstants.CLOCK_TICK, resolveHapticConstant(HapticEffect.ToggleOff, sdk))

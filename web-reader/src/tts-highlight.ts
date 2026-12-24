@@ -1,4 +1,4 @@
-import { BLOCK_SELECTOR, getElementFirstRect } from './utils';
+import { queryBlocks, getElementFirstRect } from './utils';
 import { buildBlockTextModel, supportsCustomHighlightApi } from './search-highlight';
 
 export interface TtsHighlightTarget {
@@ -43,9 +43,7 @@ export function applyTtsHighlightToSection(
 
     const blocks = cachedBlocks && cachedBlocks.length > 0
         ? cachedBlocks
-        : (typeof section.querySelectorAll === 'function'
-            ? Array.from(section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR))
-            : []);
+        : queryBlocks(section);
     if (target.blockIndex >= blocks.length) return null;
 
     const blockSet = new Set(blocks);

@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.designsystem.theme
 
 import android.content.Context
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -260,13 +261,22 @@ fun ContrastLevelPreference.toMaterialKolorContrast(): Contrast = when (this) {
     ContrastLevelPreference.High -> Contrast.High
 }
 
+val isSystemDynamicColorSupported: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 fun getSystemDynamicSwatch(context: Context): FourZoneColors {
-    val scheme = dynamicLightColorScheme(context)
-    return FourZoneColors(
-        primary = scheme.primary,
-        secondary = scheme.secondary,
-        tertiary = scheme.tertiary,
-        container = scheme.surfaceContainer
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val scheme = dynamicLightColorScheme(context)
+        return FourZoneColors(
+            primary = scheme.primary,
+            secondary = scheme.secondary,
+            tertiary = scheme.tertiary,
+            container = scheme.surfaceContainer
+        )
+    }
+    return previewColorsForStyle(
+        seed = DefaultSeedColorPresets.first().color,
+        style = PaletteStylePreference.TonalSpot,
     )
 }
 

@@ -26,7 +26,8 @@ import {
     getRtlScrollOffset,
     getViewportWidth,
     getViewportHeight,
-    BLOCK_SELECTOR,
+    queryBlocks,
+    scrollToInstant,
     type VisibleBlock
 } from '../utils';
 
@@ -256,9 +257,9 @@ export class ScrollLayout extends BaseLayoutEngine {
 
     private scrollToLogicalOffsetInstant(offset: number): void {
         if (isVerticalWriting()) {
-            window.scrollTo({ left: offset === 0 ? 0 : -offset, top: 0, behavior: 'instant' });
+            scrollToInstant(offset === 0 ? 0 : -offset, 0);
         } else {
-            window.scrollTo({ top: offset, behavior: 'instant' });
+            scrollToInstant(0, offset);
         }
     }
 
@@ -516,7 +517,7 @@ export class ScrollLayout extends BaseLayoutEngine {
         if (sec) {
             this.currentSection = sec;
             if (this.blocksSection !== sec) {
-                this.cachedBlocks = Array.from(sec.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
+                this.cachedBlocks = queryBlocks(sec);
                 this.blocksSection = sec;
             }
         }
@@ -550,7 +551,7 @@ export class ScrollLayout extends BaseLayoutEngine {
         entry.section.style.transform = '';
         entry.section.style.opacity = '1';
         syncBodyClasses(entry.newBodyClasses, LAYOUT_MANAGED_CLASSES);
-        this.cachedBlocks = Array.from(entry.section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
+        this.cachedBlocks = queryBlocks(entry.section);
         this.blocksSection = entry.section;
         this.lastVisibleBlockIndex = 0;
         this.resetSnippetCache();

@@ -17,9 +17,11 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
+import androidx.core.app.ServiceCompat
 import com.dollchestra.aperire.MainActivity
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
@@ -238,10 +240,15 @@ class TtsPlaybackService : Service() {
         val notification = buildNotification(state, contentIntent, coverBitmap, ongoing = shouldKeepForeground)
         if (shouldKeepForeground) {
             runCatching {
-                startForeground(
+                ServiceCompat.startForeground(
+                    this,
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    } else {
+                        0
+                    },
                 )
                 isInForeground = true
             }.onFailure { t ->
@@ -255,10 +262,15 @@ class TtsPlaybackService : Service() {
         // Satisfy startForegroundService() contract before detaching so paused media notifications stay swipe-dismissible.
         if (promotedByFgsStart && !isInForeground) {
             runCatching {
-                startForeground(
+                ServiceCompat.startForeground(
+                    this,
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    } else {
+                        0
+                    },
                 )
                 isInForeground = true
             }.onFailure { t ->

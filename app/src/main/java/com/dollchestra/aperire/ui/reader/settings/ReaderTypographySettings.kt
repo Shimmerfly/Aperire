@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
+import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.domain.reader.BookCssStyleFilter
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import com.dollchestra.aperire.domain.reader.CustomFontItem
@@ -428,21 +429,26 @@ private fun SettingsSectionsScope.textProcessingSection(
         titleRes = R.string.reader_settings_section_text_processing
     ) {
         segmentedGroup(key = "cleanup") {
-            item(key = "chineseConversion") {
-                val chineseConversion = rememberSetting(settingsProvider) { it.chineseConversion }
-                SegmentedDropdownItem(
-                    title = stringResource(R.string.reader_settings_chinese_conversion),
-                    selectedValue = chineseConversion,
-                    options = ChineseConversionMode.entries,
-                    onOptionSelected = { onAction(TypographyAction.SetChineseConversion(it)) },
-                    labelProvider = { mode ->
-                        when (mode) {
-                            ChineseConversionMode.None -> stringResource(R.string.reader_settings_chinese_conversion_none)
-                            ChineseConversionMode.ToSimplified -> stringResource(R.string.reader_settings_chinese_conversion_simplified)
-                            ChineseConversionMode.ToTraditional -> stringResource(R.string.reader_settings_chinese_conversion_traditional)
+            if (ChineseScriptConverter.isSupported) {
+                item(key = "chineseConversion") {
+                    val chineseConversion = rememberSetting(settingsProvider) { it.chineseConversion }
+                    SegmentedDropdownItem(
+                        title = stringResource(R.string.reader_settings_chinese_conversion),
+                        selectedValue = chineseConversion,
+                        options = ChineseConversionMode.entries,
+                        onOptionSelected = { onAction(TypographyAction.SetChineseConversion(it)) },
+                        labelProvider = { mode ->
+                            when (mode) {
+                                ChineseConversionMode.None ->
+                                    stringResource(R.string.reader_settings_chinese_conversion_none)
+                                ChineseConversionMode.ToSimplified ->
+                                    stringResource(R.string.reader_settings_chinese_conversion_simplified)
+                                ChineseConversionMode.ToTraditional ->
+                                    stringResource(R.string.reader_settings_chinese_conversion_traditional)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
 
             item(key = "stripLeadingSpaces") {

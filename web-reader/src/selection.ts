@@ -1,5 +1,5 @@
 import { Bridge } from './bridge';
-import { BLOCK_SELECTOR, scheduleFrame, cancelFrame, type FrameHandle } from './utils';
+import { closestBlock, queryBlocks, scheduleFrame, cancelFrame, type FrameHandle } from './utils';
 
 const SCROLL_DEBOUNCE_MS = 120;
 
@@ -59,14 +59,14 @@ function findBlockIndex(node: Node | null): { blockIndex: number; blockElement: 
     const el = (typeof Element !== 'undefined' && node instanceof Element) ? node : node.parentElement;
     if (!el || typeof el.closest !== 'function') return { blockIndex: 0, blockElement: null };
 
-    const block = el.closest<HTMLElement>(BLOCK_SELECTOR);
+    const block = closestBlock(el);
     if (!block) return { blockIndex: 0, blockElement: null };
 
     const section = block.closest('section.mr-chapter') || (typeof document !== 'undefined' ? document.body : null);
     if (!section || typeof section.querySelectorAll !== 'function') {
         return { blockIndex: 0, blockElement: block };
     }
-    const blocks = section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR);
+    const blocks = queryBlocks(section);
     for (let i = 0; i < blocks.length; i++) {
         if (blocks[i] === block) {
             return { blockIndex: i, blockElement: block };

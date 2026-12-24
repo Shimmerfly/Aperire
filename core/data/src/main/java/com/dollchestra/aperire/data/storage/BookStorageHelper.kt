@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.util.Base64
@@ -33,6 +34,14 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import java.security.MessageDigest
+
+internal val lossyWebpCompressFormat: Bitmap.CompressFormat
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Bitmap.CompressFormat.WEBP_LOSSY
+    } else {
+        @Suppress("DEPRECATION")
+        Bitmap.CompressFormat.WEBP
+    }
 
 data class CommittedCover(
     val coverHash: String,
@@ -208,7 +217,7 @@ object BookStorageHelper {
             val opaque = flattenToOpaqueBitmap(decoded)
             try {
                 java.io.ByteArrayOutputStream().use { out ->
-                    if (opaque.compress(Bitmap.CompressFormat.WEBP_LOSSY, BACKUP_COVER_WEBP_QUALITY, out)) {
+                    if (opaque.compress(lossyWebpCompressFormat, BACKUP_COVER_WEBP_QUALITY, out)) {
                         out.toByteArray().takeIf { it.isNotEmpty() }
                     } else {
                         null
@@ -352,7 +361,7 @@ object BookStorageHelper {
         try {
             outputFile.parentFile?.mkdirs()
             val encoded = DigestOutputStream(FileOutputStream(outputFile), md).use { out ->
-                opaqueBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, out)
+                opaqueBitmap.compress(lossyWebpCompressFormat, quality, out)
             }
             if (!encoded || !outputFile.isFile || outputFile.length() <= 0L) {
                 throw IOException("Failed to encode normalized cover WebP")

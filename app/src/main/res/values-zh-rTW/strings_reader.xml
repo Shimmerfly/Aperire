@@ -653,4 +653,5 @@
     <string name="reader_online_error_network_desc">請檢查網路連線後重試</string>
     <string name="reader_online_action_retry">重試</string>
     <string name="reader_online_action_login">前往登入</string>
+    <string name="reader_webview_outdated_toast">系統 WebView 版本過低（v%1$d），建議升級至 v%2$d 以上以獲得完整排版體驗</string>
 </resources>

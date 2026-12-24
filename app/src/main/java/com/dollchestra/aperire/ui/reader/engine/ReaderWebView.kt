@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import android.webkit.WebView
 import android.widget.EdgeEffect
 import androidx.core.graphics.withTranslation
+import androidx.core.widget.EdgeEffectCompat
 import com.dollchestra.aperire.domain.reader.DampedOverscrollMath
 import com.dollchestra.aperire.domain.reader.DampedPullDirection
 import com.dollchestra.aperire.domain.reader.PageTurnMath
@@ -637,25 +638,17 @@ open class ReaderWebView(context: Context) : WebView(context) {
         touchX: Float,
         touchY: Float,
     ) {
-        val viewWidth = width.toFloat().coerceAtLeast(1f)
-        val viewHeight = height.toFloat().coerceAtLeast(1f)
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
+        val xRatio = (touchX / w).coerceIn(0f, 1f)
+        val yRatio = (touchY / h).coerceIn(0f, 1f)
+        val pullY = (deltaPullPx / h) * EDGE_EFFECT_PULL_GAIN
+        val pullX = (deltaPullPx / w) * EDGE_EFFECT_PULL_GAIN
         when (dir) {
-            DampedPullDirection.Up -> {
-                val displacement = (touchX / viewWidth).coerceIn(0f, 1f)
-                bottomEdgeEffect.onPullDistance((deltaPullPx / viewHeight) * EDGE_EFFECT_PULL_GAIN, 1f - displacement)
-            }
-            DampedPullDirection.Down -> {
-                val displacement = (touchX / viewWidth).coerceIn(0f, 1f)
-                topEdgeEffect.onPullDistance((deltaPullPx / viewHeight) * EDGE_EFFECT_PULL_GAIN, displacement)
-            }
-            DampedPullDirection.Left -> {
-                val displacement = (touchY / viewHeight).coerceIn(0f, 1f)
-                rightEdgeEffect.onPullDistance((deltaPullPx / viewWidth) * EDGE_EFFECT_PULL_GAIN, displacement)
-            }
-            DampedPullDirection.Right -> {
-                val displacement = (touchY / viewHeight).coerceIn(0f, 1f)
-                leftEdgeEffect.onPullDistance((deltaPullPx / viewWidth) * EDGE_EFFECT_PULL_GAIN, 1f - displacement)
-            }
+            DampedPullDirection.Up -> EdgeEffectCompat.onPullDistance(bottomEdgeEffect, pullY, 1f - xRatio)
+            DampedPullDirection.Down -> EdgeEffectCompat.onPullDistance(topEdgeEffect, pullY, xRatio)
+            DampedPullDirection.Left -> EdgeEffectCompat.onPullDistance(rightEdgeEffect, pullX, yRatio)
+            DampedPullDirection.Right -> EdgeEffectCompat.onPullDistance(leftEdgeEffect, pullX, 1f - yRatio)
         }
         postInvalidateOnAnimation()
     }
