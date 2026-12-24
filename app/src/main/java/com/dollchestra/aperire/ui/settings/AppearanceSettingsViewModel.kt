@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.settings
 
+import androidx.activity.ComponentActivity
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -41,8 +42,13 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _currentLanguage = MutableStateFlow(languageStore.peekCached() ?: AppLanguage.System)
     val currentLanguage: StateFlow<AppLanguage> = _currentLanguage.asStateFlow()
 
-    private val _currentAppIcon = MutableStateFlow(appIconManager.readCurrent())
-    val currentAppIcon: StateFlow<AppIcon> = _currentAppIcon.asStateFlow()
+    val currentAppIcon: StateFlow<AppIcon> = appIconStore.preference
+        .map { preference -> preference.resolveEffectiveIcon(LocalDate.now(), ::chineseNewYearDay) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = appIconStore.preference.value.resolveEffectiveIcon(LocalDate.now(), ::chineseNewYearDay),
+        )
 
     val autoHolidayIcon: StateFlow<Boolean> = appIconStore.preference
         .map { it.autoHolidayIcon }
@@ -53,10 +59,8 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         )
 
     private var languageLoadJob: Job? = null
-    private val iconWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     init {
-        appIconStore.seedBaseIconIfUnset(_currentAppIcon.value)
         languageLoadJob = viewModelScope.launch {
             val resolved = withContext(Dispatchers.IO) {
                 languageStore.readCurrent()
@@ -101,22 +105,22 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         return languageStore.apply(language)
     }
 
-    fun setAppIcon(icon: AppIcon) {
+    fun setAppIcon(icon: AppIcon, activity: ComponentActivity? = null) {
         val today = LocalDate.now()
         val updated = appIconStore.update { it.onUserSelectIcon(icon, today, ::chineseNewYearDay) }
-        applyResolvedAppIcon(updated.resolveEffectiveIcon(today, ::chineseNewYearDay))
+        applyResolvedAppIcon(updated.resolveEffectiveIcon(today, ::chineseNewYearDay), activity)
     }
 
-    fun setAutoHolidayIcon(enabled: Boolean) {
+    fun setAutoHolidayIcon(enabled: Boolean, activity: ComponentActivity? = null) {
         val today = LocalDate.now()
         val updated = appIconStore.update { it.onAutoHolidayChanged(enabled) }
-        applyResolvedAppIcon(updated.resolveEffectiveIcon(today, ::chineseNewYearDay))
+        applyResolvedAppIcon(updated.resolveEffectiveIcon(today, ::chineseNewYearDay), activity)
     }
 
-    private fun applyResolvedAppIcon(target: AppIcon) {
-        if (_currentAppIcon.value == target) return
-        _currentAppIcon.value = target
-        viewModelScope.launch(iconWriteDispatcher) {
+    private fun applyResolvedAppIcon(target: AppIcon, activity: ComponentActivity?) {
+        if (activity != null) {
+            appIconManager.applyInteractive(activity, target)
+        } else {
             appIconManager.apply(target)
         }
     }

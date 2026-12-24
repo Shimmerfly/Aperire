@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.settings
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -191,8 +192,10 @@ fun AppearanceSettingsScreen(
                         context.findActivity()?.recreate()
                     }
                 }
-                is AppearanceAction.SelectAppIcon -> viewModel.setAppIcon(action.icon)
-                is AppearanceAction.ToggleAutoHolidayIcon -> viewModel.setAutoHolidayIcon(action.enabled)
+                is AppearanceAction.SelectAppIcon ->
+                    viewModel.setAppIcon(action.icon, context.findActivity() as? ComponentActivity)
+                is AppearanceAction.ToggleAutoHolidayIcon ->
+                    viewModel.setAutoHolidayIcon(action.enabled, context.findActivity() as? ComponentActivity)
                 AppearanceAction.ResetToDefaults -> {
                     val shouldReveal = settings.hasSurfaceDifference(AppearanceSettings.DEFAULT, systemInDark)
                     themeRevealController.runWithReveal(shouldReveal) {

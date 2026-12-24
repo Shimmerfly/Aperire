@@ -1,12 +1,20 @@
 package com.dollchestra.aperire.ui.settings
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.icu.util.Calendar
 import android.icu.util.ChineseCalendar
 import android.icu.util.TimeZone
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
 import com.dollchestra.aperire.MainActivity
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.preferences.AppIconSettingsStore
@@ -14,9 +22,11 @@ import com.dollchestra.aperire.domain.system.AppIcon
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.Executors
 
 private val CHINESE_NEW_YEAR_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
 private val CHINESE_NEW_YEAR_TZ: TimeZone = TimeZone.getTimeZone("Asia/Shanghai")
+private val mainHandler = Handler(Looper.getMainLooper())
 
 /** 农历正月初一在东八区对应的公历日期，按当年 6 月 1 日锁定农历年（不受闰月影响），由 ICU 实时推算。 */
 internal fun chineseNewYearDay(year: Int): LocalDate {
@@ -63,6 +73,7 @@ internal val AppIcon.foregroundRes: Int
 internal class AppIconManager(context: Context) {
     private val appContext = context.applicationContext
     private val packageManager = appContext.packageManager
+    private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
     private val componentNames = AppIcon.entries.associateWith { icon ->
         ComponentName(
             appContext,
@@ -74,30 +85,70 @@ internal class AppIconManager(context: Context) {
         icon != AppIcon.Default && isEnabled(icon)
     } ?: AppIcon.Default
 
-    fun apply(target: AppIcon) = synchronized(applyLock) {
-        // Enable the target before disabling peers so a launcher icon never disappears mid-switch.
-        setState(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-        AppIcon.entries.forEach { icon ->
-            if (icon != target) {
-                setState(icon, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-            }
-        }
-    }
-
     fun syncIfNeeded(
         store: AppIconSettingsStore,
         today: LocalDate = LocalDate.now(),
     ): AppIcon = synchronized(applyLock) {
-        val current = readCurrent()
-        val preference = store.seedBaseIconIfUnset(current)
+        val preference = store.seedBaseIconIfUnset(readCurrent())
         val target = preference.resolveEffectiveIcon(today, ::chineseNewYearDay)
-        if (current != target) {
-            apply(target)
-        }
+        applyLocked(target)
         target
     }
 
-    internal fun componentName(icon: AppIcon): ComponentName = componentNames.getValue(icon)
+    /**
+     * 前台手动切换图标。禁用当前任务根 alias 后，系统可能销毁原任务（进程存活）或直接杀进程。
+     * 先挂一个系统闹钟兜底拉起新 alias 任务，待系统处置窗口结束后若前台 Activity 仍存活则取消闹钟，
+     * 两种情况都不会把用户留在桌面；组件切换同步提交以避免 Activity 销毁导致协程取消而写一半。
+     */
+    fun applyInteractive(activity: ComponentActivity, target: AppIcon) {
+        val relaunch = relaunchPendingIntent(target)
+        if (readCurrent() == target) return
+        alarmManager.setWindow(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + RELAUNCH_DELAY_MS,
+            RELAUNCH_WINDOW_MS,
+            relaunch,
+        )
+        ioExecutor.execute {
+            synchronized(applyLock) {
+                applyLocked(target)
+            }
+            mainHandler.postDelayed({
+                val stillForeground = !activity.isFinishing &&
+                    !activity.isDestroyed &&
+                    activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (stillForeground) {
+                    alarmManager.cancel(relaunch)
+                }
+            }, VERIFY_SURVIVAL_DELAY_MS)
+        }
+    }
+
+    internal fun apply(target: AppIcon) = synchronized(applyLock) {
+        applyLocked(target)
+    }
+
+    private fun applyLocked(target: AppIcon) {
+        // Enable the target before disabling peers so a launcher icon never disappears mid-switch.
+        setState(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+        AppIcon.entries.forEach { icon ->
+            if (icon != target) setState(icon, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+        }
+    }
+
+    private fun relaunchPendingIntent(target: AppIcon): PendingIntent {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            component = componentNames.getValue(target)
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        return PendingIntent.getActivity(
+            appContext,
+            RELAUNCH_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     private fun isEnabled(icon: AppIcon): Boolean =
         packageManager.getComponentEnabledSetting(componentName(icon)) ==
@@ -105,15 +156,18 @@ internal class AppIconManager(context: Context) {
 
     private fun setState(icon: AppIcon, state: Int) {
         if (packageManager.getComponentEnabledSetting(componentName(icon)) != state) {
-            packageManager.setComponentEnabledSetting(
-                componentName(icon),
-                state,
-                PackageManager.DONT_KILL_APP,
-            )
+            packageManager.setComponentEnabledSetting(componentName(icon), state, PackageManager.DONT_KILL_APP)
         }
     }
 
+    internal fun componentName(icon: AppIcon): ComponentName = componentNames.getValue(icon)
+
     private companion object {
         val applyLock = Any()
+        val ioExecutor = Executors.newSingleThreadExecutor()
+        const val RELAUNCH_REQUEST_CODE = 4101
+        const val RELAUNCH_DELAY_MS = 900L
+        const val RELAUNCH_WINDOW_MS = 300L
+        const val VERIFY_SURVIVAL_DELAY_MS = 500L
     }
 }
