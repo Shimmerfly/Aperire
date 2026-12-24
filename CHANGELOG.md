@@ -4,6 +4,45 @@ All notable changes to **Aperire** are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8](https://github.com/sayakaho/Aperire/compare/v0.1.7...v0.1.8) (2026-12-25)
+
+<!-- lang:en -->
+### What's New
+- **Book Metadata Editor & Multi-Author Support**: Added a full-screen metadata editor with online API auto-fill, multi-role creators, multiple source URLs, and metadata injection on export; structured multi-author storage also enables per-author detail chips and smart bookshelf grouping.
+- **Android 9 Compatibility**: Lowered the minimum supported Android version to Android 9 (API 28) and hardened compatibility for older WebView engines ([#34](https://github.com/sayakaho/Aperire/issues/34)).
+- **App Icon Picker & Holiday Scheduling**: Customize the launcher icon in Appearance settings, with optional automatic icon switching for Christmas and Lunar New Year.
+- **Interaction & Theme Controls**: Added global haptic feedback and predictive back gesture toggles in Appearance settings ([#33](https://github.com/sayakaho/Aperire/issues/33)), redesigned the theme preview header with a reveal-synced mode dock, and allowed preconfiguring AMOLED pure black while in light mode.
+- **TTS Media Controls**: Enhanced system media playback controls and added an option to stop TTS automatically when exiting the reader.
+
+### Improvements & Fixes
+- **Reader Chrome & Page Turns**: Unified the floating dock capsule with smoother transitions to search and TTS panels, extended horizontal page-turn effects edge-to-edge while preserving native page turns in power-save mode, and reorganized secondary gallery actions into a dark HUD menu with adaptive artboards for transparent/SVG images.
+- **Typography, RTL & Search**: Refined native reader typography with `Auto` alignment by default, improved book language propagation and RTL/vertical layout handling across formats, and fixed EPUB/legacy-charset search extraction so self-closing tags or encoding differences no longer miss matches ([#32](https://github.com/sayakaho/Aperire/issues/32)).
+- **Startup & Parsing Performance**: Deferred non-critical initialization and removed eager main-thread I/O for faster app startup, alongside lazy archive initialization for MOBI and FB2 books.
+- **UI Polish & Reporting**: Refined monochrome launcher icons and added a dedicated transparent notification icon, fixed switch-row ripple/tapping and splash/task behavior during app icon switching, and routed in-app bug reports directly to GitHub issue forms.
+<!-- /lang:en -->
+
+<details>
+<summary>简体中文更新日志</summary>
+
+<!-- lang:zh-CN -->
+### 新功能
+- **书本元数据编辑与多作者支持**：新增全屏元数据编辑器，支持在线检索自动填充、多角色创作者、多来源链接及导出时回写元数据；同步支持结构化多作者存储、详情页分作者标签跳转与智能分组。
+- **兼容至 Android 9**：最低系统要求降至 Android 9（API 28），并增强对旧版 WebView 的兼容保障 ([#34](https://github.com/sayakaho/Aperire/issues/34))。
+- **应用图标切换与节日换标**：支持在外观设置中切换多种应用图标样式，并可开启圣诞节与春节期间的自动节日图标切换。
+- **交互与主题控制**：外观设置新增全局触感反馈与预测性返回开关 ([#33](https://github.com/sayakaho/Aperire/issues/33))，重设计主题预览头部与联动切换栏，并支持在浅色模式下预先切换 AMOLED 纯黑开关。
+- **朗读媒体控制**：增强系统媒体通知栏控制体验，并新增退出阅读器时自动停止朗读的开关。
+
+### 改进与修复
+- **阅读器底栏与翻页体验**：统一底部悬浮胶囊栏并实现搜索与朗读面板的无缝过渡；横向翻页动效延伸至屏幕边缘（省电模式下保留原生翻页）；图库次要操作收纳进深色 HUD 更多菜单，并为透明/SVG 插画补全自适应画板。
+- **排版、RTL 与全书搜索**：优化原生阅读排版细节并将对齐默认设为自动，修正多格式书籍语言与 RTL/竖排布局传递，修复 EPUB 自闭合标签及传统编码探测导致的全文搜索漏检问题 ([#32](https://github.com/sayakaho/Aperire/issues/32))。
+- **启动与解析性能**：移除启动阶段的主线程阻塞 I/O 并延后非首屏初始化以加快冷启动，同时对 MOBI 与 FB2 改用按需懒加载解析。
+- **界面细节与反馈**：优化单色桌面图标与状态栏专用透明通知图标，修复开关项水波纹与切换图标时的闪屏/任务栈丢失问题，并将应用内问题反馈直接引导至 GitHub Issue 表单。
+<!-- /lang:zh-CN -->
+
+</details>
+
+**Full Changelog**: [`v0.1.7...v0.1.8`](https://github.com/sayakaho/Aperire/compare/v0.1.7...v0.1.8)
+
 ## [0.1.7](https://github.com/sayakaho/Aperire/compare/v0.1.6...v0.1.7) (2026-12-21)
 
 <!-- lang:en -->
