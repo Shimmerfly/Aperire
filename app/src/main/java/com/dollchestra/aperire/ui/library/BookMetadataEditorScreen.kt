@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +70,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -76,6 +79,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -497,6 +501,18 @@ internal fun BookMetadataEditorContent(
 ) {
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    var hasImeBeenVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(isImeVisible) {
+        if (isImeVisible) {
+            hasImeBeenVisible = true
+        } else if (hasImeBeenVisible) {
+            hasImeBeenVisible = false
+            focusManager.clearFocus()
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val form = remember(book.id, book.metadataUpdatedAt) {
         MetadataEditorFormState(BookMetadataDraft.fromBook(book))
@@ -516,6 +532,7 @@ internal fun BookMetadataEditorContent(
 
     fun requestBack() {
         if (isSaving) return
+        focusManager.clearFocus()
         keyboardController?.hide()
         if (form.hasUnsavedChanges()) {
             showDiscardConfirm = true
@@ -655,7 +672,7 @@ private fun RowScope.MetadataEditorTopBarActions(
             enabled = !isSaving,
         ) {
             Icon(
-                imageVector = AperireIcons.Restore,
+                imageVector = AperireIcons.Refresh,
                 contentDescription = stringResource(R.string.book_metadata_restore_original),
             )
         }
@@ -725,8 +742,8 @@ private fun MetadataEditorFormBody(
         verticalArrangement = Arrangement.spacedBy(SECTION_SPACING),
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
         if (form.pendingRemoteCover != null) {
@@ -2051,6 +2068,23 @@ private fun InlineBorderlessInput(
         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor)
+    val focusManager = LocalFocusManager.current
+    val usesCustomAction = onKeyboardAction != null ||
+        keyboardOptions.imeAction == ImeAction.Done ||
+        keyboardOptions.imeAction == ImeAction.Next
+    val effectiveKeyboardAction: KeyboardActionHandler? = if (!usesCustomAction) {
+        null
+    } else {
+        KeyboardActionHandler { imeAction ->
+            if (onKeyboardAction != null) {
+                onKeyboardAction.onKeyboardAction(imeAction)
+            }
+            when (keyboardOptions.imeAction) {
+                ImeAction.Next -> if (!focusManager.moveFocus(FocusDirection.Next)) focusManager.clearFocus()
+                else -> focusManager.clearFocus()
+            }
+        }
+    }
     val lineLimits = if (singleLine) {
         TextFieldLineLimits.SingleLine
     } else {
@@ -2067,7 +2101,7 @@ private fun InlineBorderlessInput(
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = keyboardOptions,
-        onKeyboardAction = onKeyboardAction,
+        onKeyboardAction = effectiveKeyboardAction,
         inputTransformation = inputTransformation,
         decorator = { innerTextField ->
             Box(
