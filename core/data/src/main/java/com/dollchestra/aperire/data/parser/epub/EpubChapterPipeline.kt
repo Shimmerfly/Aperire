@@ -5,6 +5,7 @@ import com.dollchestra.aperire.data.parser.BookArchive
 import com.dollchestra.aperire.data.parser.CachedChapterBundle
 import com.dollchestra.aperire.data.parser.HtmlBlockExtractor
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
@@ -859,12 +860,17 @@ private fun ensureStageSection(
     isSingleIllustration: Boolean = false
 ): Element {
     val body = doc.body()
+    val inheritedLang = resolveDocumentLanguage(doc, body)
     val existingSection = body.selectFirst("section.mr-chapter")
     if (existingSection != null) {
         existingSection.attr("id", "chapter-$chapterIndex")
         existingSection.attr("data-chapter-index", chapterIndex.toString())
         if (isSingleIllustration && !existingSection.hasClass("mr-single-illustration-chapter")) {
             existingSection.addClass("mr-single-illustration-chapter")
+        }
+        val sectionLang = extractNormalizedLangAttr(existingSection) ?: inheritedLang
+        if (sectionLang != null) {
+            existingSection.attr("lang", sectionLang)
         }
         return existingSection
     }
@@ -876,12 +882,23 @@ private fun ensureStageSection(
     section.attr("class", "$baseClass$singleIllustClass")
     section.attr("id", "chapter-$chapterIndex")
     section.attr("data-chapter-index", chapterIndex.toString())
+    if (inheritedLang != null) {
+        section.attr("lang", inheritedLang)
+    }
 
     for (node in body.childNodes().toList()) {
         section.appendChild(node)
     }
     body.appendChild(section)
     return section
+}
+
+private fun resolveDocumentLanguage(doc: Document, body: Element): String? =
+    extractNormalizedLangAttr(body) ?: doc.selectFirst("html")?.let(::extractNormalizedLangAttr)
+
+private fun extractNormalizedLangAttr(el: Element): String? {
+    val raw = el.attr("lang").ifBlank { el.attr("xml:lang") }
+    return BookMetadataSanitizer.normalizeLanguageTag(raw)
 }
 
 private fun rebaseExternalRootCssUrls(css: String, resourcePrefix: String): String {
@@ -1143,6 +1160,20 @@ private fun sanitizeAndMaybeRebaseAttributes(
         }
     }
     attrsToRemove?.forEach { el.removeAttr(it) }
+    syncNormalizedLangAttribute(el)
+}
+
+private fun syncNormalizedLangAttribute(el: Element) {
+    val hasLang = el.hasAttr("lang")
+    val hasXmlLang = el.hasAttr("xml:lang")
+    if (!hasLang && !hasXmlLang) return
+    val normalized = BookMetadataSanitizer.normalizeLanguageTag(if (hasLang) el.attr("lang") else null)
+        ?: BookMetadataSanitizer.normalizeLanguageTag(if (hasXmlLang) el.attr("xml:lang") else null)
+    if (normalized != null) {
+        el.attr("lang", normalized)
+    } else if (hasLang) {
+        el.removeAttr("lang")
+    }
 }
 
 private fun shouldRemoveChapterAttribute(lowerKey: String, value: String, isAnchor: Boolean): Boolean {

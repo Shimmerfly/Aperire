@@ -1025,4 +1025,32 @@ class EpubChapterPipelineTest {
             assertTrue("200x200 弹注图标不应进入插图画廊", illustrations.isEmpty())
         }
     }
+
+    @Test
+    fun testPreservesChapterAndInlineLanguageAttributes() {
+        val tempZip = File.createTempFile("test_chapter_lang_", ".epub").apply { deleteOnExit() }
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="rus">
+                <body>
+                    <p>Привет, <span id="quote" xml:lang="fre">bonjour</span> и <em id="de" lang="de_de">Hallo</em>.</p>
+                </body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 103L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val bundle = pipeline.processChapterBundle(archive, 103L, "OEBPS/Text/ch1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parseBodyFragment(bundle.payload.sectionHtml)
+            val section = doc.selectFirst("section.mr-chapter")!!
+            assertEquals("ru", section.attr("lang"))
+            assertEquals("fr", doc.getElementById("quote")!!.attr("lang"))
+            assertEquals("de-DE", doc.getElementById("de")!!.attr("lang"))
+        }
+    }
 }

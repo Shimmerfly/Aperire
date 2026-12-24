@@ -329,7 +329,8 @@ class WebEngineControllerTest {
             chapters = chapters,
             seekRequestId = 10L,
             initialProgress = 0.25f,
-            initialCharOffset = 40
+            initialCharOffset = 40,
+            bookLanguage = "rus"
         )
 
         assertTrue(transport.loadedUrls.isEmpty())
@@ -340,6 +341,15 @@ class WebEngineControllerTest {
         val cfg = transport.sentCommands[cfgIdx] as ReaderInboundCommand.ConfigureBook
         assertEquals(BOOK_UUID, cfg.bookUuid)
         assertEquals(4, cfg.totalChapters)
+        assertEquals("ru", cfg.language)
+
+        // Same language is deduplicated; editing book language emits an updated ConfigureBook
+        val countBeforeSync = transport.sentCommands.size
+        controller.syncBookLanguage(BOOK_UUID, chapters, "ru")
+        assertEquals(countBeforeSync, transport.sentCommands.size)
+        controller.syncBookLanguage(BOOK_UUID, chapters, "de_DE")
+        val updatedCfg = transport.sentCommands.last() as ReaderInboundCommand.ConfigureBook
+        assertEquals("de-DE", updatedCfg.language)
         val nav = transport.sentCommands[navIdx] as ReaderInboundCommand.Navigate
         assertEquals(10L, nav.requestId)
         assertEquals(1, nav.chapterIndex)

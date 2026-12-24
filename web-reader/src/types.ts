@@ -121,6 +121,7 @@ export interface MetadataState {
     chapterUrls: (string | null)[];
     memoryBudget?: ReaderMemoryBudget;
     conservativePreload?: boolean;
+    language?: string;
 }
 
 export interface ReaderState {

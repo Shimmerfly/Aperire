@@ -5,6 +5,7 @@ import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.HREF_HASH_REGEX
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.buildCss
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.countWords
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.escape
+import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.escapeAttr
 import com.dollchestra.aperire.data.parser.fb2.Fb2SectionRenderer.DEFAULT_COVER_TITLE
 import com.dollchestra.aperire.data.parser.fb2.Fb2SectionRenderer.chapterPath
 import com.dollchestra.aperire.domain.book.Chapter
@@ -53,7 +54,7 @@ internal object Fb2HtmlConverter {
         }
         val chapters = finalDrafts.map { it.toChapter(countWords(it.bodyHtml)) }
         val chapterBytesByPath = finalDrafts.associate { draft ->
-            draft.path to wrapChapterDocument(draft.bodyHtml, draft.title).toByteArray(Charsets.UTF_8)
+            draft.path to wrapChapterDocument(draft.bodyHtml, draft.title, metadata.language).toByteArray(Charsets.UTF_8)
         }
         val finalToc = mapTocBuilders(tocNodes, chapters)
         return Fb2ConvertedBook(
@@ -76,10 +77,14 @@ internal object Fb2HtmlConverter {
         )
     }
 
-    fun wrapChapterDocument(bodyHtml: String, title: String): String =
-        "<!DOCTYPE html><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta charset=\"utf-8\"/>" +
+    fun wrapChapterDocument(bodyHtml: String, title: String, language: String? = null): String {
+        val langAttr = language?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { """ lang="${escapeAttr(it)}"""" }
+            .orEmpty()
+        return "<!DOCTYPE html><html xmlns=\"http://www.w3.org/1999/xhtml\"$langAttr><head><meta charset=\"utf-8\"/>" +
             "<title>${escape(title)}</title><link rel=\"stylesheet\" href=\"../$CSS_ENTRY_PATH\"/></head>" +
             "<body><section class=\"fb2-chapter\">$bodyHtml</section></body></html>"
+    }
 
     private fun appendCoverChapter(
         coverPath: String?,

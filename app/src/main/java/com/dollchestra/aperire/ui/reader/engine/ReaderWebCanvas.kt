@@ -611,8 +611,18 @@ fun ReaderWebCanvas(
                 targetAnchor = targetAnchor,
                 tocAnchors = chapterTocAnchors,
                 conservativePreload = conservativePreload,
+                bookLanguage = book.language,
             )
         }
+    }
+
+    LaunchedEffect(book.bookUuid, book.language) {
+        controller.syncBookLanguage(
+            bookUuid = book.bookUuid,
+            chapters = chapters,
+            bookLanguage = book.language,
+            conservativePreload = !book.hasLocalSource && book.isOnlineStreamable,
+        )
     }
 
     LaunchedEffect(assetProvider, warmupChapter.index, isBookPainted) {
@@ -1024,6 +1034,7 @@ private fun dispatchInitialChapter(
         targetAnchor = if (isWarmupOnCover) null else state.uiState.targetAnchor,
         tocAnchors = chapterTocAnchors,
         conservativePreload = !currentBook.hasLocalSource && currentBook.isOnlineStreamable,
+        bookLanguage = currentBook.language,
     )
 }
 

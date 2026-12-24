@@ -77,6 +77,7 @@ export const DEFAULT_READER_STATE: Readonly<ReaderState> = Object.freeze({
         chapterUrls: [],
         memoryBudget: DEFAULT_MEMORY_BUDGET,
         conservativePreload: false,
+        language: '',
     }),
 });
 

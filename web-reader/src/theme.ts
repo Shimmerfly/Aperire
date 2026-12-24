@@ -177,17 +177,34 @@ export function setStyleClasses(classes: string[]): void {
     }
 }
 
+export function applyDocumentLanguageToDom(language?: string | null): void {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    const normalized = typeof language === 'string' ? language.trim() : '';
+    if (normalized) {
+        root.setAttribute?.('lang', normalized);
+    } else {
+        root.removeAttribute?.('lang');
+    }
+}
+
 export function syncAllThemeToDom(): void {
     if (typeof document === 'undefined') return;
     const state = readerStore.getState();
     applyPaletteToDom(state.palette);
     applyTypographyToDom(state.typography);
     applyLayoutClassesToDom(state.layout);
+    applyDocumentLanguageToDom(state.metadata.language);
 }
 
 readerStore.subscribeKey('palette', applyPaletteToDom);
 readerStore.subscribeKey('typography', applyTypographyToDom);
 readerStore.subscribeKey('layout', (curr) => applyLayoutClassesToDom(curr));
+readerStore.subscribeKey('metadata', (curr, prev) => {
+    if (curr.language !== prev.language) {
+        applyDocumentLanguageToDom(curr.language);
+    }
+});
 
 let lastViewportW = 0;
 let lastViewportH = 0;

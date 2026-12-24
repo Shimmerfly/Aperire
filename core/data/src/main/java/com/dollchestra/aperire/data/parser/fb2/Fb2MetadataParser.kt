@@ -2,9 +2,9 @@ package com.dollchestra.aperire.data.parser.fb2
 
 import com.dollchestra.aperire.data.parser.ParsedBook
 import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
-import java.util.Locale
 
 internal object Fb2MetadataParser {
 
@@ -22,7 +22,7 @@ internal object Fb2MetadataParser {
         val genres = titleInfo?.childNodesBy("genre").orEmpty()
             .mapNotNull { normalizeText(it.text()).takeIf(String::isNotEmpty) }
             .distinct()
-        val language = titleInfo?.firstChild("lang")?.text()?.let(::normalizeLanguage)
+        val language = titleInfo?.firstChild("lang")?.text()?.let(BookMetadataSanitizer::normalizeLanguageTag)
         val publisher = publishInfo?.firstChild("publisher")?.text()?.let(::normalizeText)?.takeIf { it.isNotEmpty() }
         val publishDate = publishInfo?.firstChild("year")?.text()?.let(::normalizeText)?.takeIf { it.isNotEmpty() }
         val isbn = publishInfo?.firstChild("isbn")?.text()?.let(::normalizeIsbn)?.takeIf { it.isNotEmpty() }
@@ -86,12 +86,6 @@ internal object Fb2MetadataParser {
             return normalizeText(node.text()).takeIf { it.isNotEmpty() }
         }
         return paragraphs.joinToString("\n")
-    }
-
-    private fun normalizeLanguage(raw: String): String? {
-        val cleaned = normalizeText(raw).replace('_', '-')
-        if (cleaned.isEmpty()) return null
-        return cleaned.split('-').firstOrNull()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
     }
 
     private val ISBN_NON_DIGIT_REGEX = Regex("""[^0-9Xx]""")

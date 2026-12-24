@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.extension.builder
 
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.HtmlBlockExtractor
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
@@ -245,41 +246,67 @@ object OnlineChapterBundleFormatter {
         val allElements = root.allElements.toList()
         for (el in allElements) {
             if (el === root || el.parent() == null) continue
-
-            val attrsToRemove = ArrayList<String>()
-            for (attr in el.attributes()) {
-                val key = attr.key.lowercase(Locale.ROOT)
-                when {
-                    key.startsWith("on") || key == "srcdoc" || key == "formaction" -> attrsToRemove.add(attr.key)
-                    (key == "href" || key == "xlink:href") && DANGEROUS_HREF_REGEX.containsMatchIn(attr.value) ->
-                        attrsToRemove.add(attr.key)
-                    key == "style" && DANGEROUS_CSS_REGEX.containsMatchIn(attr.value) ->
-                        attrsToRemove.add(attr.key)
-                }
-            }
-            for (key in attrsToRemove) {
-                el.removeAttr(key)
-            }
-
+            sanitizeElementAttributes(el)
             if (el.normalName() == "img") {
-                val rawSrc = el.attr("src").trim()
-                    .ifEmpty { el.attr("data-src").trim() }
-                    .ifEmpty { el.attr("data-original").trim() }
-                el.removeAttr("srcset")
-                el.removeAttr("loading")
-                el.removeAttr("data-src")
-                el.removeAttr("data-original")
-
-                val normalizedUrl = normalizeHttpUrl(rawSrc)
-                when {
-                    normalizedUrl != null -> onRemoteImage(el, normalizedUrl)
-                    rawSrc.startsWith("data:image/", ignoreCase = true) -> {
-                        el.attr("src", rawSrc)
-                        el.attr("decoding", "async")
-                    }
-                    else -> el.remove()
-                }
+                sanitizeImageElement(el, onRemoteImage)
             }
+        }
+    }
+
+    private fun sanitizeElementAttributes(el: Element) {
+        val attrsToRemove = ArrayList<String>()
+        var explicitLang: String? = null
+        var xmlLang: String? = null
+        for (attr in el.attributes()) {
+            val key = attr.key.lowercase(Locale.ROOT)
+            when {
+                isDangerousAttribute(key, attr.value) -> attrsToRemove.add(attr.key)
+                key == "lang" -> explicitLang = attr.value
+                key == "xml:lang" -> xmlLang = attr.value
+            }
+        }
+        attrsToRemove.forEach { el.removeAttr(it) }
+        syncNormalizedLangAttr(el, explicitLang, xmlLang)
+    }
+
+    private fun isDangerousAttribute(lowerKey: String, value: String): Boolean =
+        lowerKey.startsWith("on") ||
+            lowerKey == "srcdoc" ||
+            lowerKey == "formaction" ||
+            ((lowerKey == "href" || lowerKey == "xlink:href") && DANGEROUS_HREF_REGEX.containsMatchIn(value)) ||
+            (lowerKey == "style" && DANGEROUS_CSS_REGEX.containsMatchIn(value))
+
+    private fun syncNormalizedLangAttr(el: Element, explicitLang: String?, xmlLang: String?) {
+        if (explicitLang == null && xmlLang == null) return
+        val normalized = BookMetadataSanitizer.normalizeLanguageTag(explicitLang)
+            ?: BookMetadataSanitizer.normalizeLanguageTag(xmlLang)
+        if (normalized != null) {
+            el.attr("lang", normalized)
+        } else if (explicitLang != null) {
+            el.removeAttr("lang")
+        }
+    }
+
+    private fun sanitizeImageElement(
+        el: Element,
+        onRemoteImage: (imgEl: Element, normalizedUrl: String) -> Unit,
+    ) {
+        val rawSrc = el.attr("src").trim()
+            .ifEmpty { el.attr("data-src").trim() }
+            .ifEmpty { el.attr("data-original").trim() }
+        el.removeAttr("srcset")
+        el.removeAttr("loading")
+        el.removeAttr("data-src")
+        el.removeAttr("data-original")
+
+        val normalizedUrl = normalizeHttpUrl(rawSrc)
+        when {
+            normalizedUrl != null -> onRemoteImage(el, normalizedUrl)
+            rawSrc.startsWith("data:image/", ignoreCase = true) -> {
+                el.attr("src", rawSrc)
+                el.attr("decoding", "async")
+            }
+            else -> el.remove()
         }
     }
 

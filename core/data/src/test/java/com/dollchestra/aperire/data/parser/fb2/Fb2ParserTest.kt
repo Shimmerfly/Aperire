@@ -237,14 +237,19 @@ class Fb2ParserTest {
 
     @Test
     fun `parses windows-1251 and utf-16 encodings`() {
-        val body = "<section><title><p>Глава</p></title><p>Привет, мир.</p></section>"
+        val body = "<section><title><p>Глава</p></title><p>Привет, <emphasis xml:lang=\"fr\">bonjour</emphasis>.</p></section>"
         val cp1251Xml = buildFb2Xml(title = "Русская книга", author = "Иван", annotation = "Описание", bodySections = body)
             .replace("encoding=\"utf-8\"", "encoding=\"windows-1251\"")
+            .replace("<lang>zh</lang>", "<lang>rus</lang>")
         val cp1251File = writeFb2File(cp1251Xml, Charset.forName("windows-1251"))
         Fb2Archive.open(cp1251File).use { archive ->
             val parsed = Fb2Parser.parse(archive, "Fallback")
             assertEquals("Русская книга", parsed.title)
-            assertTrue(archive.readText(parsed.chapters.first { !it.isCover }.primaryResourcePath).contains("Привет, мир."))
+            assertEquals("ru", parsed.language)
+            val chHtml = archive.readText(parsed.chapters.first { !it.isCover }.primaryResourcePath)
+            assertTrue(chHtml.contains("lang=\"ru\""))
+            assertTrue(chHtml.contains("<em lang=\"fr\">bonjour</em>"))
+            assertTrue(chHtml.contains("Привет,"))
         }
 
         val utf16Xml = """<?xml version="1.0" encoding="UTF-16"?>""" + buildFb2Xml(

@@ -426,10 +426,8 @@ internal object BookMetadataResponseParsers {
         }
     }
 
-    private fun mapIso639ToBcp47(raw: String): String {
-        val lower = raw.trim().lowercase(Locale.ROOT)
-        return ISO_639_MAP[lower] ?: BookMetadataSanitizer.normalizeLanguageTag(raw) ?: lower
-    }
+    private fun mapIso639ToBcp47(raw: String): String =
+        BookMetadataSanitizer.normalizeLanguageTag(raw) ?: raw.trim().lowercase(Locale.ROOT)
 
     private fun parseBangumiInfobox(array: JsonArray?): Map<String, List<String>> {
         if (array == null) return emptyMap()
@@ -521,18 +519,4 @@ internal object BookMetadataResponseParsers {
         if (!primitive.isString) return null
         return primitive.content.trim().takeIf { it.isNotEmpty() }
     }
-
-    private val ISO_639_MAP = mapOf(
-        "jpn" to "ja",
-        "chi" to "zh",
-        "zho" to "zh",
-        "eng" to "en",
-        "kor" to "ko",
-        "fre" to "fr",
-        "fra" to "fr",
-        "ger" to "de",
-        "deu" to "de",
-        "spa" to "es",
-        "rus" to "ru",
-    )
 }

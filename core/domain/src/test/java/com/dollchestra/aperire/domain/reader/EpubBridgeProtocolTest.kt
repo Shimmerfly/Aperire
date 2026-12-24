@@ -17,12 +17,14 @@ class EpubBridgeProtocolTest {
             chapterUrls = listOf(
                 "https://reader.aperire.local/books/uuid-42/cover.xhtml?__chapter=0",
                 "https://reader.aperire.local/books/uuid-42/text/ch1.xhtml?__chapter=1"
-            )
+            ),
+            language = "ru"
         )
         val configureJson = ReaderJson.encodeToString<ReaderInboundCommand>(configure)
         assertTrue(configureJson.contains("\"type\":\"CONFIGURE_BOOK\""))
         assertTrue(configureJson.contains("\"bookUuid\":\"uuid-42\""))
         assertTrue(configureJson.contains("\"totalChapters\":12"))
+        assertTrue(configureJson.contains("\"language\":\"ru\""))
 
         val resetJson = ReaderJson.encodeToString<ReaderInboundCommand>(ReaderInboundCommand.ResetStage())
         assertTrue(resetJson.contains("\"type\":\"RESET_STAGE\""))

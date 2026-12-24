@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.parser.mobi
 
 import com.dollchestra.aperire.domain.book.BookDrmProtectedException
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import java.io.IOException
 import java.nio.charset.Charset
 
@@ -192,7 +193,7 @@ internal object MobiHeaderParser {
         }
 
         val title = exth.updatedTitle?.takeIf { it.isNotBlank() } ?: fullName.ifBlank { pdbName }
-        val language = exth.language?.takeIf { it.isNotBlank() } ?: mapKindleLocale(localeCode)
+        val language = BookMetadataSanitizer.normalizeLanguageTag(exth.language) ?: mapKindleLocale(localeCode)
 
         val metadata = MobiMetadata(
             title = title,
@@ -360,25 +361,96 @@ internal object MobiHeaderParser {
         )
     }
 
-    private fun mapKindleLocale(locale: Int): String? {
+    private val KINDLE_PRIMARY_LANG_MAP: Map<Int, String> = mapOf(
+        0x01 to "ar",
+        0x02 to "bg",
+        0x03 to "ca",
+        0x05 to "cs",
+        0x06 to "da",
+        0x07 to "de",
+        0x08 to "el",
+        0x09 to "en",
+        0x0A to "es",
+        0x0B to "fi",
+        0x0C to "fr",
+        0x0D to "he",
+        0x0E to "hu",
+        0x0F to "is",
+        0x10 to "it",
+        0x11 to "ja",
+        0x12 to "ko",
+        0x13 to "nl",
+        0x15 to "pl",
+        0x18 to "ro",
+        0x19 to "ru",
+        0x1B to "sk",
+        0x1C to "sq",
+        0x1D to "sv",
+        0x1E to "th",
+        0x1F to "tr",
+        0x20 to "ur",
+        0x21 to "id",
+        0x22 to "uk",
+        0x23 to "be",
+        0x24 to "sl",
+        0x25 to "et",
+        0x26 to "lv",
+        0x27 to "lt",
+        0x29 to "fa",
+        0x2A to "vi",
+        0x2B to "hy",
+        0x2C to "az",
+        0x2D to "eu",
+        0x2F to "mk",
+        0x36 to "af",
+        0x37 to "ka",
+        0x39 to "hi",
+        0x3A to "mt",
+        0x3E to "ms",
+        0x3F to "kk",
+        0x41 to "sw",
+        0x43 to "uz",
+        0x45 to "bn",
+        0x46 to "pa",
+        0x47 to "gu",
+        0x49 to "ta",
+        0x4A to "te",
+        0x4B to "kn",
+        0x4C to "ml",
+        0x4E to "mr",
+        0x4F to "sa",
+        0x52 to "cy",
+        0x53 to "km",
+        0x54 to "lo",
+        0x55 to "my",
+        0x56 to "gl",
+        0x58 to "si",
+        0x5E to "am",
+        0x61 to "ne",
+    )
+
+    internal fun mapKindleLocale(locale: Int): String? {
         val primary = locale and 0xFF
         val sub = (locale ushr 8) and 0xFF
         return when (primary) {
             0x04 -> when (sub) {
-                0x04, 0x0C -> "zh-TW"
-                0x08 -> "zh-CN"
+                0x04, 0x0C, 0x14 -> "zh-TW"
+                0x08, 0x10 -> "zh-CN"
                 else -> "zh"
             }
-            0x09 -> "en"
-            0x07 -> "de"
-            0x0A -> "es"
-            0x0C -> "fr"
-            0x10 -> "it"
-            0x11 -> "ja"
-            0x12 -> "ko"
-            0x16 -> "pt"
-            0x19 -> "ru"
-            else -> null
+            0x14 -> if (sub == 0x08) "nn" else "nb"
+            0x16 -> when (sub) {
+                0x04 -> "pt-BR"
+                0x08 -> "pt-PT"
+                else -> "pt"
+            }
+            0x1A -> when (sub) {
+                0x08, 0x18 -> "sr-Latn"
+                0x0C, 0x1C -> "sr-Cyrl"
+                0x14 -> "bs"
+                else -> "hr"
+            }
+            else -> KINDLE_PRIMARY_LANG_MAP[primary]
         }
     }
 }

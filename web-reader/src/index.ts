@@ -41,8 +41,14 @@ function normalizeMemoryBudget(raw?: Partial<ReaderMemoryBudget>): ReaderMemoryB
 export function handleReaderCommand(cmd: ReaderInboundCommand): void {
     switch (cmd.type) {
         case 'CONFIGURE_BOOK': {
-            const prevUuid = getMetadata().bookUuid;
-            const isBookChanged = Boolean(prevUuid && prevUuid !== cmd.bookUuid);
+            const prevMeta = getMetadata();
+            const isBookChanged = Boolean(prevMeta.bookUuid && prevMeta.bookUuid !== cmd.bookUuid);
+            const nextLanguage = typeof cmd.language === 'string' ? cmd.language.trim() : '';
+            const isLanguageChangedInPlace = !isBookChanged &&
+                prevMeta.bookUuid === cmd.bookUuid &&
+                (prevMeta.language || '') !== nextLanguage;
+            const canReanchor = isLanguageChangedInPlace && stageManager.isStageSettled();
+            const anchorBlockIndex = canReanchor ? stageManager.getVisibleBlockIndex() : -1;
             if (isBookChanged) {
                 stageManager.resetStage();
             }
@@ -53,8 +59,14 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 chapterUrls: cmd.chapterUrls,
                 memoryBudget: normalizeMemoryBudget(cmd.memoryBudget),
                 conservativePreload: Boolean(cmd.conservativePreload),
+                language: nextLanguage,
             });
             stageManager.applyMemoryPolicy();
+            if (canReanchor && anchorBlockIndex >= 0) {
+                stageManager.pagedLayout.markDirty();
+                stageManager.scrollLayout.markDirty();
+                stageManager.scheduleReanchor(anchorBlockIndex, false);
+            }
             break;
         }
         case 'TRIM_MEMORY':
@@ -70,6 +82,7 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                     minChapterIndex: 0,
                     chapterUrls: [],
                     conservativePreload: false,
+                    language: '',
                 });
             }
             break;

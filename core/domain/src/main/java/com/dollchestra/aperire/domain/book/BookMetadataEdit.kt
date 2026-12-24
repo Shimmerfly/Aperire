@@ -165,9 +165,54 @@ object BookMetadataSanitizer {
 
     private val CREATOR_SPLIT_REGEX = Regex("""\s*(?:/|／|;|；|\r?\n)\s*""")
     private val SUBJECT_SPLIT_REGEX = Regex("""\s*[,，、;；|｜\r?\n]+\s*""")
+    private val LANG_DELIMITER_REGEX = Regex("""[,，;；/\s]+""")
     private val ISBN_PREFIX_REGEX = Regex("""^(?:urn:)?isbn\s*:?\s*""", RegexOption.IGNORE_CASE)
     private val ISBN_STRIP_REGEX = Regex("""[\s\-]""")
     private val MULTI_SPACE_REGEX = Regex("""[ \t]+""")
+
+    private val NON_LINGUISTIC_LANG_CODES = setOf("und", "zxx", "mis", "mul")
+
+    // ISO 639-2/B bibliographic codes & legacy aliases not returned by Locale.getISO3Language()
+    private val LEGACY_LANG_ALIASES = mapOf(
+        "alb" to "sq",
+        "arm" to "hy",
+        "baq" to "eu",
+        "bur" to "my",
+        "chi" to "zh",
+        "cze" to "cs",
+        "dut" to "nl",
+        "fre" to "fr",
+        "geo" to "ka",
+        "ger" to "de",
+        "gre" to "el",
+        "ice" to "is",
+        "mac" to "mk",
+        "mao" to "mi",
+        "may" to "ms",
+        "per" to "fa",
+        "rum" to "ro",
+        "slo" to "sk",
+        "tib" to "bo",
+        "wel" to "cy",
+        "jp" to "ja",
+        "iw" to "he",
+        "in" to "id",
+        "ji" to "yi",
+        "mo" to "ro",
+    )
+
+    private val ISO3_TO_ISO1: Map<String, String> by lazy {
+        buildMap(220) {
+            for (iso1 in Locale.getISOLanguages()) {
+                val canonical = LEGACY_LANG_ALIASES[iso1] ?: iso1
+                runCatching { Locale.forLanguageTag(canonical).isO3Language }
+                    .getOrNull()
+                    ?.takeIf { it.length == 3 }
+                    ?.let { putIfAbsent(it.lowercase(Locale.ROOT), canonical) }
+            }
+            putAll(LEGACY_LANG_ALIASES)
+        }
+    }
 
     fun sanitize(draft: BookMetadataDraft): BookMetadataDraft {
         val cleanTitle = cleanSingleLine(draft.title)
@@ -266,21 +311,45 @@ object BookMetadataSanitizer {
     }
 
     fun normalizeLanguageTag(raw: String?): String? {
-        val cleaned = cleanSingleLine(raw)?.replace('_', '-') ?: return null
-        if (cleaned.isEmpty()) return null
-        val parts = cleaned.split('-').filter { it.isNotBlank() }
+        val cleaned = cleanSingleLine(raw) ?: return null
+        val firstToken = cleaned.split(LANG_DELIMITER_REGEX).firstOrNull { it.isNotBlank() } ?: return null
+        val parts = firstToken.replace('_', '-').split('-').filter { it.isNotBlank() }
         if (parts.isEmpty()) return null
-        val primary = parts[0].lowercase(Locale.ROOT)
+
+        val rawPrimary = parts[0].lowercase(Locale.ROOT)
+        val primary = ISO3_TO_ISO1[rawPrimary] ?: rawPrimary
+        if (primary in NON_LINGUISTIC_LANG_CODES || !isAsciiLetters(primary) || primary.length !in 2..3) {
+            return null
+        }
         if (parts.size == 1) return primary
-        val rest = parts.drop(1).map { sub ->
-            when {
-                sub.length == 2 -> sub.uppercase(Locale.ROOT)
-                sub.length == 4 -> sub.lowercase(Locale.ROOT).replaceFirstChar { it.uppercaseChar() }
-                else -> sub.lowercase(Locale.ROOT)
+
+        val normalized = ArrayList<String>(parts.size)
+        normalized.add(primary)
+        var inExtension = false
+        for (i in 1 until parts.size) {
+            val sub = parts[i]
+            if (sub.length !in 1..8 || !isAsciiAlnum(sub)) return null
+            if (inExtension) {
+                normalized.add(sub.lowercase(Locale.ROOT))
+            } else if (sub.length == 1) {
+                inExtension = true
+                normalized.add(sub.lowercase(Locale.ROOT))
+            } else if (sub.length == 2 && isAsciiLetters(sub)) {
+                normalized.add(sub.uppercase(Locale.ROOT))
+            } else if (sub.length == 4 && isAsciiLetters(sub)) {
+                normalized.add(sub.lowercase(Locale.ROOT).replaceFirstChar { it.uppercaseChar() })
+            } else {
+                normalized.add(sub.lowercase(Locale.ROOT))
             }
         }
-        return (listOf(primary) + rest).joinToString("-")
+        return normalized.joinToString("-")
     }
+
+    private fun isAsciiLetters(value: String): Boolean =
+        value.isNotEmpty() && value.all { it in 'a'..'z' || it in 'A'..'Z' }
+
+    private fun isAsciiAlnum(value: String): Boolean =
+        value.isNotEmpty() && value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
 
     private fun normalizeCreatorList(raw: String?): String? = joinCreators(splitCreators(raw))
 

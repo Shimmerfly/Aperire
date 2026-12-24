@@ -96,6 +96,7 @@ export interface InboundConfigureBookCommand {
     chapterUrls: (string | null)[];
     memoryBudget?: Partial<ReaderMemoryBudget>;
     conservativePreload?: boolean;
+    language?: string | null;
 }
 
 export interface InboundTrimMemoryCommand {

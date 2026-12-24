@@ -5,6 +5,7 @@ import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.escapeAttr
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.idAttr
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.normalizeInlineText
 import com.dollchestra.aperire.data.parser.fb2.Fb2HtmlSupport.normalizeText
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import java.util.Locale
 
 internal object Fb2BlockRenderer {
@@ -51,7 +52,7 @@ internal object Fb2BlockRenderer {
         val type = node.attr("type").trim()
         val classAttr = if (type == "footnote") """ class="fb2-footnote"""" else ""
         val content = renderInlineChildren(node, ctx)
-        return "<p${idAttr(nodeId)}$classAttr>$content</p>"
+        return "<p${idAttr(nodeId)}$classAttr${langAttr(node)}>$content</p>"
     }
 
     private fun renderEpigraph(node: Fb2Node, ctx: Fb2RenderContext): String {
@@ -178,18 +179,28 @@ internal object Fb2BlockRenderer {
     private fun renderInline(node: Fb2Node, ctx: Fb2RenderContext): String {
         val id = node.attr("id").trim()
         if (id.isNotEmpty()) ctx.idToChapterPath.putIfAbsent(id, ctx.chapterPath)
+        val lang = langAttr(node)
         return when (node.tagName) {
-            "emphasis" -> "<em>${renderInlineChildren(node, ctx)}</em>"
-            "strong" -> "<strong>${renderInlineChildren(node, ctx)}</strong>"
-            "strikethrough" -> "<del>${renderInlineChildren(node, ctx)}</del>"
-            "sub" -> "<sub>${renderInlineChildren(node, ctx)}</sub>"
-            "sup" -> "<sup>${renderInlineChildren(node, ctx)}</sup>"
-            "code" -> "<code>${renderInlineChildren(node, ctx)}</code>"
+            "emphasis" -> "<em$lang>${renderInlineChildren(node, ctx)}</em>"
+            "strong" -> "<strong$lang>${renderInlineChildren(node, ctx)}</strong>"
+            "strikethrough" -> "<del$lang>${renderInlineChildren(node, ctx)}</del>"
+            "sub" -> "<sub$lang>${renderInlineChildren(node, ctx)}</sub>"
+            "sup" -> "<sup$lang>${renderInlineChildren(node, ctx)}</sup>"
+            "code" -> "<code$lang>${renderInlineChildren(node, ctx)}</code>"
             "a" -> renderAnchor(node, ctx)
             "image" -> Fb2SectionRenderer.renderInlineImage(node, ctx.binaries)
             "p", "subtitle", "title" -> renderInlineChildren(node, ctx)
-            else -> renderInlineChildren(node, ctx)
+            else -> {
+                val inner = renderInlineChildren(node, ctx)
+                if (lang.isNotEmpty()) "<span$lang>$inner</span>" else inner
+            }
         }
+    }
+
+    private fun langAttr(node: Fb2Node): String {
+        val raw = node.attr("xml:lang").ifBlank { node.attr("lang") }
+        val normalized = BookMetadataSanitizer.normalizeLanguageTag(raw) ?: return ""
+        return """ lang="${escapeAttr(normalized)}""""
     }
 
     private fun renderAnchor(node: Fb2Node, ctx: Fb2RenderContext): String {

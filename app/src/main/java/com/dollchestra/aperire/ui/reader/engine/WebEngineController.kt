@@ -2,6 +2,7 @@ package com.dollchestra.aperire.ui.reader.engine
 
 import android.util.Log
 import android.webkit.WebView
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.HapticFeedbackType
@@ -42,6 +43,7 @@ data class PendingChapterDispatch(
     val targetAnchor: String? = null,
     val tocAnchors: List<String> = emptyList(),
     val conservativePreload: Boolean = false,
+    val bookLanguage: String? = null,
 ) {
     internal val toEnd: Boolean get() = initialCharOffset == Int.MAX_VALUE
     internal val isInitialAtFirstPage: Boolean get() = !toEnd && initialProgress <= 0.05f
@@ -169,6 +171,7 @@ class WebEngineController : ReaderEngineHandle {
     private var configuredChapterCount: Int = -1
     private var configuredMemoryConfig: ReaderMemoryConfig? = null
     private var configuredConservativePreload: Boolean = false
+    private var configuredBookLanguage: String? = null
 
     internal val lastPaletteCommand: ReaderInboundCommand.ApplyPalette? get() = appliedStyleSnapshot?.paletteCommand
     internal val lastTypographyCommand: ReaderInboundCommand.ApplyTypography? get() = appliedStyleSnapshot?.typographyCommand
@@ -506,6 +509,7 @@ class WebEngineController : ReaderEngineHandle {
         targetAnchor: String? = null,
         tocAnchors: List<String> = emptyList(),
         conservativePreload: Boolean = false,
+        bookLanguage: String? = null,
     ) {
         val minIdx = ReaderSeekMath.resolveMinChapterIndex(chapters)
         if (chapter.isCover || chapter.index < minIdx) {
@@ -525,8 +529,9 @@ class WebEngineController : ReaderEngineHandle {
             targetAnchor = targetAnchor,
             tocAnchors = tocAnchors,
             conservativePreload = conservativePreload,
+            bookLanguage = bookLanguage,
         )
-        val configureCmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload)
+        val configureCmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload, bookLanguage)
 
         when (val current = _phase.value) {
             is WebEnginePhase.Detached -> {
@@ -603,6 +608,7 @@ class WebEngineController : ReaderEngineHandle {
         targetAnchor: String? = null,
         tocAnchors: List<String> = emptyList(),
         conservativePreload: Boolean = false,
+        bookLanguage: String? = null,
     ) {
         val current = _phase.value
         if (current is WebEnginePhase.Ready && current.activeBookUuid == bookUuid && seekRequestId <= 0L) return
@@ -617,7 +623,21 @@ class WebEngineController : ReaderEngineHandle {
             targetAnchor = targetAnchor,
             tocAnchors = tocAnchors,
             conservativePreload = conservativePreload,
+            bookLanguage = bookLanguage,
         )
+    }
+
+    fun syncBookLanguage(
+        bookUuid: String,
+        chapters: List<Chapter>,
+        bookLanguage: String?,
+        conservativePreload: Boolean = false,
+    ) {
+        if (configuredBookUuid != bookUuid || chapters.isEmpty()) return
+        val minIdx = ReaderSeekMath.resolveMinChapterIndex(chapters)
+        val cmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload, bookLanguage)
+            ?: return
+        sendCommandOrQueue(cmd)
     }
 
     fun turnPage(forward: Boolean, instant: Boolean = false, silent: Boolean = false) =
@@ -758,7 +778,8 @@ class WebEngineController : ReaderEngineHandle {
                     pendingNav.bookUuid,
                     pendingNav.chapters,
                     minIdx,
-                    pendingNav.conservativePreload
+                    pendingNav.conservativePreload,
+                    pendingNav.bookLanguage
                 )?.let { cfg ->
                     removeAll { it is ReaderInboundCommand.ConfigureBook }
                     add(cfg)
@@ -805,6 +826,7 @@ class WebEngineController : ReaderEngineHandle {
             targetAnchor = pending.targetAnchor,
             tocAnchors = pending.tocAnchors,
             conservativePreload = pending.conservativePreload,
+            bookLanguage = pending.bookLanguage,
         )
     }
 
@@ -821,6 +843,7 @@ class WebEngineController : ReaderEngineHandle {
         configuredChapterCount = -1
         configuredMemoryConfig = null
         configuredConservativePreload = false
+        configuredBookLanguage = null
     }
 
     private fun refreshVisualStyleSignature() {
@@ -835,11 +858,14 @@ class WebEngineController : ReaderEngineHandle {
         chapters: List<Chapter>,
         minIdx: Int,
         conservativePreload: Boolean = false,
+        bookLanguage: String? = null,
     ): ReaderInboundCommand.ConfigureBook? {
         val memoryConfig = BookAssetProvider.memoryConfig
+        val normalizedLanguage = BookMetadataSanitizer.normalizeLanguageTag(bookLanguage)
         val isSameBook = configuredBookUuid == bookUuid && configuredChapterCount == chapters.size
         val isSameConfig = configuredMemoryConfig == memoryConfig &&
-            configuredConservativePreload == conservativePreload
+            configuredConservativePreload == conservativePreload &&
+            configuredBookLanguage == normalizedLanguage
         if (isSameBook && isSameConfig) {
             return null
         }
@@ -847,6 +873,7 @@ class WebEngineController : ReaderEngineHandle {
         configuredChapterCount = chapters.size
         configuredMemoryConfig = memoryConfig
         configuredConservativePreload = conservativePreload
+        configuredBookLanguage = normalizedLanguage
         return ReaderInboundCommand.ConfigureBook(
             bookUuid = bookUuid,
             totalChapters = chapters.size,
@@ -854,6 +881,7 @@ class WebEngineController : ReaderEngineHandle {
             chapterUrls = BookAssetProvider.resolveChapterUrls(bookUuid, chapters),
             memoryBudget = ReaderMemoryBudgetPayload.from(memoryConfig),
             conservativePreload = conservativePreload,
+            language = normalizedLanguage,
         )
     }
 

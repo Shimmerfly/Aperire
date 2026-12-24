@@ -251,6 +251,7 @@ sealed class ReaderInboundCommand {
         val chapterUrls: List<String?>,
         val memoryBudget: ReaderMemoryBudgetPayload = ReaderMemoryBudgetPayload.STANDARD,
         val conservativePreload: Boolean = false,
+        val language: String? = null,
     ) : ReaderInboundCommand()
 
     @Serializable

@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.data.parser.epub
 
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import java.util.UUID
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -27,7 +28,6 @@ internal object EpubPublicationExtractor {
     private val SANITIZE_IDENTIFIER_REGEX = Regex("""[^a-zA-Z0-9_\-.]""")
     private val WHITESPACE_REGEX = Regex("""\s+""")
     private val SIGNED_FLOAT_REGEX = Regex("""-?\d+(?:\.\d+)?\b""")
-    private val LANG_DELIMITER_REGEX = Regex("""[,;\s]+""")
     private val SUBJECT_DELIMITER_REGEX = Regex("""[,;、]+""")
     private val EXCESS_NEWLINE_REGEX = Regex("""\n{3,}""")
 
@@ -218,12 +218,8 @@ internal object EpubPublicationExtractor {
         return findCleanMetaValue(metas, "dcterms:publisher", "publisher")
     }
 
-    fun extractLanguage(raw: String?): String? {
-        val cleaned = cleanText(raw) ?: return null
-        val normalized = cleaned.replace('_', '-').trim()
-        val primary = normalized.split(LANG_DELIMITER_REGEX).firstOrNull() ?: normalized
-        return primary.ifEmpty { null }
-    }
+    fun extractLanguage(raw: String?): String? =
+        cleanText(raw)?.let(BookMetadataSanitizer::normalizeLanguageTag)
 
     fun extractSubjects(subjectEls: List<Element>): String? {
         if (subjectEls.isEmpty()) return null

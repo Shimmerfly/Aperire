@@ -30,6 +30,25 @@ class BookMetadataEditTest {
         assertEquals("zh-CN", sanitized.language)
     }
 
+    @Test
+    fun normalizeLanguageTag_mapsIso639AndPreservesValidBcp47Subtags() {
+        assertEquals("ru", BookMetadataSanitizer.normalizeLanguageTag("rus"))
+        assertEquals("ru-RU", BookMetadataSanitizer.normalizeLanguageTag("rus_ru"))
+        assertEquals("fr", BookMetadataSanitizer.normalizeLanguageTag("fre"))
+        assertEquals("de", BookMetadataSanitizer.normalizeLanguageTag("ger"))
+        assertEquals("zh-Hans-CN", BookMetadataSanitizer.normalizeLanguageTag("chi_hans_cn"))
+        assertEquals("ja", BookMetadataSanitizer.normalizeLanguageTag("jpn; en"))
+        assertEquals("ja", BookMetadataSanitizer.normalizeLanguageTag("jp"))
+        assertEquals("he", BookMetadataSanitizer.normalizeLanguageTag("iw"))
+        assertEquals("uk", BookMetadataSanitizer.normalizeLanguageTag("ukr"))
+        assertEquals("sr-Cyrl-RS", BookMetadataSanitizer.normalizeLanguageTag("sr_cyrl_rs"))
+        assertEquals("es-419", BookMetadataSanitizer.normalizeLanguageTag("spa-419"))
+        assertEquals("haw", BookMetadataSanitizer.normalizeLanguageTag("haw"))
+        assertNull(BookMetadataSanitizer.normalizeLanguageTag("und"))
+        assertNull(BookMetadataSanitizer.normalizeLanguageTag("zxx"))
+        assertNull(BookMetadataSanitizer.normalizeLanguageTag("unknown_lang"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun sanitize_rejectsBlankTitle() {
         BookMetadataSanitizer.sanitize(BookMetadataDraft(title = "   "))
