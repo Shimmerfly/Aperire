@@ -40,6 +40,10 @@
     <string name="reader_image_save">Save image</string>
     <string name="reader_image_saved">Saved to gallery</string>
     <string name="reader_image_save_failed">Save failed</string>
+    <string name="reader_image_canvas_paper">Light paper backdrop</string>
+    <string name="reader_image_canvas_dark_invert">Dark inverted backdrop</string>
+    <string name="reader_image_canvas_checkerboard">Transparency grid backdrop</string>
+    <string name="reader_image_canvas_dark">Dark backdrop</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
 
     <!-- Reader Footnote Popup -->

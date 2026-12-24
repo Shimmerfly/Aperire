@@ -1,19 +1,19 @@
 package com.dollchestra.aperire.ui.components.book
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.navigationevent.NavigationEvent
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import androidx.collection.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,18 +82,28 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -110,34 +122,47 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.core.graphics.createBitmap
+import androidx.navigationevent.NavigationEvent
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.storage.BitmapScaleMode
 import com.dollchestra.aperire.data.storage.BookStorageHelper
+import com.dollchestra.aperire.data.storage.ImageBackdropKind
 import com.dollchestra.aperire.data.storage.ReaderResourceStorage
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.CoverSearchSource
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // region 1. 入口、锚点注册表与对外契约
 
 const val BOOK_COVER_VIRTUAL_URL = "aperire://cover"
 
-private const val VIEWER_BACKDROP_MAX_ALPHA = 0.95f
+private const val VIEWER_BACKDROP_MAX_ALPHA = 1.0f
 private const val VIEWER_BACKDROP_DISMISS_FACTOR = 0.75f
 private const val VIEWER_BACKDROP_SCALE_FACTOR = 0.14f
 private const val FLIGHT_VISIBILITY_THRESHOLD = 0.001f
@@ -145,14 +170,16 @@ private const val ENTRY_BITMAP_WAIT_TIMEOUT_MS = 80L
 private const val FALLBACK_ENTER_START_SCALE = 0.90f
 private const val FALLBACK_EXIT_END_SCALE = 0.84f
 private const val FULL_BITMAP_CACHE_SIZE = 8
+private const val THUMB_BITMAP_CACHE_SIZE = 64
 private const val FULL_IMAGE_MAX_DIMENSION_PX = 4096
 private val GALLERY_THUMB_WIDTH = 54.dp
 private val GALLERY_THUMB_HEIGHT = 74.dp
 private const val GALLERY_THUMB_SELECTED_SCALE = 1.06f
-private const val GALLERY_THUMB_UNSELECTED_SCALE = 0.94f
-private val ViewerHudBackground = Color.Black.copy(alpha = 0.55f)
-private val ViewerAltTagBackground = Color.Black.copy(alpha = 0.60f)
-private val ViewerThumbnailBorderColor = Color.White.copy(alpha = 0.25f)
+private const val GALLERY_THUMB_UNSELECTED_SCALE = 0.92f
+private const val GALLERY_THUMB_UNSELECTED_SCRIM_ALPHA = 0.28f
+private val ViewerHudBackground = Color.Black.copy(alpha = 0.56f)
+private val ViewerAltTagBackground = Color.Black.copy(alpha = 0.62f)
+private val ViewerThumbnailBorderColor = Color.White.copy(alpha = 0.28f)
 private val ViewerPageCounterTextColor = Color.White.copy(alpha = 0.90f)
 private val ViewerContentColor = Color.White
 
@@ -160,6 +187,48 @@ private val ViewerFlightSpring: FiniteAnimationSpec<Float> = spring(
     dampingRatio = 0.90f,
     stiffness = 1500f,
     visibilityThreshold = FLIGHT_VISIBILITY_THRESHOLD
+)
+
+// 中性无偏色画板令牌：独立于动态取色，确保黑线透明图/SVG 色彩准确与暗夜护眼反差。
+internal object GalleryArtboardTokens {
+    val LightThemePaper = Color(0xFFFAF8F4)
+    val DarkThemePaper = Color(0xFFEAE7E0)
+    val DarkMatteSurface = Color(0xFF1A1B1E)
+    val DarkInvertSurface = Color(0xFF141518)
+    val CheckerboardLight = Color(0xFFE6E6EA)
+    val CheckerboardDark = Color(0xFFCFD0D6)
+    val FullscreenCornerRadius = 12.dp
+    val FullscreenPadding = 12.dp
+    val ThumbnailPadding = 4.dp
+    val DetailCardPadding = 6.dp
+    val CheckerTileSize = 10.dp
+
+    // 等价于 invert + hue-rotate(180deg) + 柔和峰值亮度 235，保留彩色线条色相并将黑线转为护眼柔白。
+    val SmartDarkInvertColorFilter: ColorFilter = ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                0.528f, -1.316f, -0.132f, 0f, 235f,
+                -0.392f, -0.396f, -0.132f, 0f, 235f,
+                -0.392f, -1.316f, 0.788f, 0f, 235f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+
+    fun paperColor(isDarkTheme: Boolean): Color =
+        if (isDarkTheme) DarkThemePaper else LightThemePaper
+}
+
+enum class TransparentCanvasMode {
+    Paper,
+    DarkInvert,
+    Checkerboard,
+    DarkMatte
+}
+
+data class DecodedGalleryImage(
+    val bitmap: ImageBitmap,
+    val backdropKind: ImageBackdropKind
 )
 
 @Serializable
@@ -173,12 +242,13 @@ data class BookImagePreview(
 private val ViewerFlatRectShape: CornerBasedShape = RoundedCornerShape(0.dp)
 
 /**
- * 触发全屏看图时的源视觉锚点，直接复用源卡片的 [CornerBasedShape] 保证起止圆角像素级一致。
+ * 触发全屏看图时的源视觉锚点，复用源卡片的 [CornerBasedShape] 与 [backdropKind] 保证起止转场无缝一致。
  */
 data class BookImageAnchor(
     val rectInRoot: Rect,
     val shape: CornerBasedShape = ViewerFlatRectShape,
-    val placeholder: ImageBitmap? = null
+    val placeholder: ImageBitmap? = null,
+    val backdropKind: ImageBackdropKind = ImageBackdropKind.Opaque
 )
 
 fun bookCoverAnchorKey(bookId: Long): String = "cover_$bookId"
@@ -196,7 +266,8 @@ fun bookIllustrationAnchorKey(bookId: Long, illustration: BookIllustration): Str
 private class BookImageAnchorEntry(
     var coordinates: LayoutCoordinates,
     var shape: CornerBasedShape,
-    var placeholderProvider: () -> ImageBitmap?
+    var placeholderProvider: () -> ImageBitmap?,
+    var backdropKindProvider: () -> ImageBackdropKind
 )
 
 /**
@@ -213,15 +284,22 @@ class BookImageAnchorRegistry {
         key: String,
         coordinates: LayoutCoordinates,
         shape: CornerBasedShape = ViewerFlatRectShape,
-        placeholderProvider: () -> ImageBitmap? = { null }
+        placeholderProvider: () -> ImageBitmap? = { null },
+        backdropKindProvider: () -> ImageBackdropKind = { ImageBackdropKind.Opaque }
     ) {
         val existing = entries[key]
         if (existing != null) {
             existing.coordinates = coordinates
             existing.shape = shape
             existing.placeholderProvider = placeholderProvider
+            existing.backdropKindProvider = backdropKindProvider
         } else {
-            entries[key] = BookImageAnchorEntry(coordinates, shape, placeholderProvider)
+            entries[key] = BookImageAnchorEntry(
+                coordinates = coordinates,
+                shape = shape,
+                placeholderProvider = placeholderProvider,
+                backdropKindProvider = backdropKindProvider
+            )
         }
     }
 
@@ -241,7 +319,8 @@ class BookImageAnchorRegistry {
         return BookImageAnchor(
             rectInRoot = rect,
             shape = entry.shape,
-            placeholder = entry.placeholderProvider()
+            placeholder = entry.placeholderProvider(),
+            backdropKind = entry.backdropKindProvider()
         )
     }
 }
@@ -301,6 +380,40 @@ private data class ActiveFlightSnapshot(
     val initialBackdropFactor: Float = 1f
 )
 
+@Stable
+private class GalleryImageCache(maxEntries: Int) {
+    private val cache = LruCache<String, DecodedGalleryImage>(maxEntries)
+    private val inFlight = ConcurrentHashMap<String, Deferred<DecodedGalleryImage?>>()
+
+    operator fun get(key: String): DecodedGalleryImage? = cache[key]
+
+    suspend fun getOrDecode(
+        key: String,
+        scope: CoroutineScope,
+        decode: suspend () -> DecodedGalleryImage?
+    ): DecodedGalleryImage? {
+        cache[key]?.let { return it }
+        inFlight[key]?.let { return it.await() }
+        val created = scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            decode()?.also { cache.put(key, it) }
+        }
+        val active = inFlight.putIfAbsent(key, created) ?: created
+        if (active === created) {
+            created.invokeOnCompletion { inFlight.remove(key, created) }
+            created.start()
+        } else {
+            created.cancel()
+        }
+        return active.await()
+    }
+
+    fun clear() {
+        inFlight.values.forEach { it.cancel() }
+        inFlight.clear()
+        cache.evictAll()
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookImageViewer(
@@ -323,28 +436,29 @@ fun BookImageViewer(
     onRestoreOriginalCover: (suspend () -> Result<Book>)? = null,
     viewerState: GalleryViewerState = rememberGalleryViewerState(),
     anchorRegistry: BookImageAnchorRegistry? = null,
-    initialSourceAnchor: BookImageAnchor? = null,
-    sourceAnchorProvider: ((anchorKey: String) -> BookImageAnchor?)? = null
+    initialSourceAnchor: BookImageAnchor? = null
 ) {
     val context = LocalContext.current
     val currentResources by rememberUpdatedState(LocalResources.current)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val thumbnailCache = remember(bookId) { LruCache<String, ImageBitmap>(64) }
-    val fullBitmapCache = remember(bookId) { LruCache<String, Bitmap>(FULL_BITMAP_CACHE_SIZE) }
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val thumbnailCache = remember(bookId) { LruCache<String, DecodedGalleryImage>(THUMB_BITMAP_CACHE_SIZE) }
+    val fullImageCache = remember(bookId) { GalleryImageCache(FULL_BITMAP_CACHE_SIZE) }
     val coverLabel = stringResource(R.string.reader_cover_label)
 
     val latestOnLoadImageBytes by rememberUpdatedState(onLoadImageBytes)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val latestInitialSourceAnchor by rememberUpdatedState(initialSourceAnchor)
-    val latestSourceAnchorProvider by rememberUpdatedState(sourceAnchorProvider)
 
     var retainedPreview by remember { mutableStateOf<BookImagePreview?>(null) }
     var phase by remember { mutableStateOf(ViewerTransitionPhase.Closed) }
     val transitionProgress = remember { Animatable(0f) }
     var activeFlight by remember { mutableStateOf<ActiveFlightSnapshot?>(null) }
-    var activeFlightBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var activeFlightImage by remember { mutableStateOf<DecodedGalleryImage?>(null) }
     var openedAnchorKey by remember { mutableStateOf<String?>(null) }
+    var canvasModeOverride by remember(bookId) { mutableStateOf<TransparentCanvasMode?>(null) }
+    var currentPageBackdropKind by remember { mutableStateOf(ImageBackdropKind.Opaque) }
 
     val windowContainerSize = LocalWindowInfo.current.containerSize
     var viewerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -354,28 +468,38 @@ fun BookImageViewer(
     var isApplyingCover by remember(retainedPreview != null) { mutableStateOf(false) }
     var applyingCandidateId by remember(retainedPreview != null) { mutableStateOf<String?>(null) }
 
+    fun runCoverAction(
+        candidateId: String? = null,
+        successMsgRes: Int = R.string.reader_cover_updated,
+        closeSheetOnSuccess: Boolean = true,
+        action: suspend () -> Boolean
+    ) {
+        if (isApplyingCover) return
+        scope.launch {
+            isApplyingCover = true
+            applyingCandidateId = candidateId
+            val success = action()
+            isApplyingCover = false
+            applyingCandidateId = null
+            if (success && closeSheetOnSuccess) {
+                showCoverCustomizer = false
+            }
+            val msgRes = if (success) successMsgRes else R.string.reader_cover_update_failed
+            Toast.makeText(context, currentResources.getString(msgRes), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val localCoverPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null || onApplyCoverFromUri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            isApplyingCover = true
-            applyingCandidateId = null
-            val result = onApplyCoverFromUri(uri)
-            isApplyingCover = false
-            if (result.isSuccess) {
-                showCoverCustomizer = false
-                Toast.makeText(context, currentResources.getString(R.string.reader_cover_updated), Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, currentResources.getString(R.string.reader_cover_update_failed), Toast.LENGTH_SHORT).show()
-            }
-        }
+        runCoverAction { onApplyCoverFromUri(uri).isSuccess }
     }
 
-    DisposableEffect(bookId, thumbnailCache, fullBitmapCache, anchorRegistry) {
+    DisposableEffect(bookId, thumbnailCache, fullImageCache, anchorRegistry) {
         onDispose {
             thumbnailCache.evictAll()
-            fullBitmapCache.evictAll()
+            fullImageCache.clear()
             anchorRegistry?.activeHiddenKey = null
         }
     }
@@ -410,44 +534,33 @@ fun BookImageViewer(
 
     fun resolveAnchorForKey(anchorKey: String, allowInitialFallback: Boolean): BookImageAnchor? {
         anchorRegistry?.resolve(anchorKey)?.let { return it }
-        latestSourceAnchorProvider?.invoke(anchorKey)?.let { return it }
-        if (allowInitialFallback) {
-            return latestInitialSourceAnchor
-        }
-        return null
+        return if (allowInitialFallback) latestInitialSourceAnchor else null
     }
 
     fun resetClosedState() {
         phase = ViewerTransitionPhase.Closed
         retainedPreview = null
         activeFlight = null
-        activeFlightBitmap = null
+        activeFlightImage = null
         openedAnchorKey = null
+        currentPageBackdropKind = ImageBackdropKind.Opaque
         anchorRegistry?.activeHiddenKey = null
         showCoverCustomizer = false
         isApplyingCover = false
         applyingCandidateId = null
         viewerState.resetAll()
         thumbnailCache.evictAll()
-        fullBitmapCache.evictAll()
+        fullImageCache.clear()
     }
 
     LaunchedEffect(preview) {
         if (preview != null) {
-            val isFreshOpen = retainedPreview == null || phase == ViewerTransitionPhase.Closed || phase == ViewerTransitionPhase.Exiting
+            val isFreshOpen = retainedPreview == null ||
+                phase == ViewerTransitionPhase.Closed ||
+                phase == ViewerTransitionPhase.Exiting
             retainedPreview = preview
             if (isFreshOpen) {
-                val (items, idx) = resolveGalleryItems(
-                    preview = preview,
-                    bookId = bookId,
-                    illustrations = illustrations,
-                    currentChapterIndex = currentChapterIndex,
-                    currentChapterTitle = currentChapterTitle,
-                    coverPath = activeCoverPath,
-                    coverLabel = coverLabel,
-                    isFirstChapterCover = isFirstChapterCover
-                )
-                val targetItem = items.getOrNull(idx)
+                val targetItem = galleryItems.getOrNull(initialIndex)
                 if (targetItem == null) {
                     resetClosedState()
                     return@LaunchedEffect
@@ -461,29 +574,36 @@ fun BookImageViewer(
                     initialBackdropFactor = 1f
                 )
 
-                val cachedFull = fullBitmapCache[targetItem.key]?.asImageBitmap()
-                val initialBitmap = cachedFull ?: entryAnchor?.placeholder
-                activeFlightBitmap = initialBitmap
+                val cachedFull = fullImageCache[targetItem.key]
+                val initialImage = cachedFull ?: entryAnchor?.placeholder?.let {
+                    DecodedGalleryImage(it, entryAnchor.backdropKind)
+                }
+                activeFlightImage = initialImage
+                currentPageBackdropKind = initialImage?.backdropKind
+                    ?: entryAnchor?.backdropKind
+                    ?: ImageBackdropKind.Opaque
                 anchorRegistry?.activeHiddenKey = targetItem.anchorKey
 
                 if (cachedFull == null) {
                     val loader = latestOnLoadImageBytes
-                    if (initialBitmap == null) {
+                    if (initialImage == null) {
                         val decoded = withTimeoutOrNull(ENTRY_BITMAP_WAIT_TIMEOUT_MS) {
-                            decodeFullImageBitmap(targetItem, loader)
+                            fullImageCache.getOrDecode(targetItem.key, scope) {
+                                decodeFullGalleryImage(targetItem, loader)
+                            }
                         }
                         if (decoded != null) {
-                            fullBitmapCache.put(targetItem.key, decoded)
-                            activeFlightBitmap = decoded.asImageBitmap()
+                            activeFlightImage = decoded
+                            currentPageBackdropKind = decoded.backdropKind
                         }
                     } else {
                         scope.launch {
-                            val decoded = decodeFullImageBitmap(targetItem, loader)
-                            if (decoded != null) {
-                                fullBitmapCache.put(targetItem.key, decoded)
-                                if (activeFlight?.item?.key == targetItem.key) {
-                                    activeFlightBitmap = decoded.asImageBitmap()
-                                }
+                            val decoded = fullImageCache.getOrDecode(targetItem.key, scope) {
+                                decodeFullGalleryImage(targetItem, loader)
+                            }
+                            if (decoded != null && activeFlight?.item?.key == targetItem.key) {
+                                activeFlightImage = decoded
+                                currentPageBackdropKind = decoded.backdropKind
                             }
                         }
                     }
@@ -491,14 +611,14 @@ fun BookImageViewer(
 
                 phase = ViewerTransitionPhase.Entering
                 transitionProgress.snapTo(0f)
-                // 等待首帧组合与布局落盘（含飞行层、顶栏、底部缩略图条），防止首帧组合耗时吞掉弹簧前段
+                // 等待首帧组合与布局落盘，防止首帧耗时吞掉弹簧动画前段
                 withFrameNanos { }
                 try {
                     transitionProgress.animateTo(1f, ViewerFlightSpring)
                     if (phase == ViewerTransitionPhase.Entering) {
                         phase = ViewerTransitionPhase.Open
                         activeFlight = null
-                        activeFlightBitmap = null
+                        activeFlightImage = null
                     }
                 } catch (ce: CancellationException) {
                     throw ce
@@ -523,21 +643,86 @@ fun BookImageViewer(
     )
 
     var showHud by remember(effectivePreview.url) { mutableStateOf(true) }
-    val tapHudAlpha by animateFloatAsState(
+    val tapHudAlphaState = animateFloatAsState(
         targetValue = if (showHud) 1f else 0f,
         animationSpec = tween(160),
         label = "viewer_tap_hud_alpha"
     )
     var hasAlignedFullGallery by remember(effectivePreview.url) { mutableStateOf(false) }
-    val dismissDragY = remember { Animatable(0f) }
+    var dismissDragY by remember { mutableFloatStateOf(0f) }
+    var dismissReboundJob by remember { mutableStateOf<Job?>(null) }
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
     var predictiveSwipeEdge by remember { mutableIntStateOf(NavigationEvent.EDGE_LEFT) }
 
     val dismissThresholdPx = with(density) { 110.dp.toPx() }
-    val pullProgress = (dismissDragY.value / dismissThresholdPx).coerceIn(0f, 1f)
-    val combinedDismissProgress = maxOf(pullProgress, predictiveBackProgress)
-    val gestureBackdropFactor = (1f - combinedDismissProgress * VIEWER_BACKDROP_DISMISS_FACTOR).coerceIn(0f, 1f)
     val currentItem = galleryItems.getOrNull(pagerState.currentPage)
+
+    fun combinedDismissProgress(): Float {
+        val pull = (dismissDragY / dismissThresholdPx).coerceIn(0f, 1f)
+        return maxOf(pull, predictiveBackProgress)
+    }
+
+    fun gestureBackdropFactor(): Float =
+        (1f - combinedDismissProgress() * VIEWER_BACKDROP_DISMISS_FACTOR).coerceIn(0f, 1f)
+
+    fun resolveBackdropAlpha(): Float = when (phase) {
+        ViewerTransitionPhase.Entering -> transitionProgress.value.coerceIn(0f, 1f) * VIEWER_BACKDROP_MAX_ALPHA
+        ViewerTransitionPhase.Open -> gestureBackdropFactor() * VIEWER_BACKDROP_MAX_ALPHA
+        ViewerTransitionPhase.Exiting -> {
+            val startFactor = activeFlight?.initialBackdropFactor ?: 1f
+            transitionProgress.value.coerceIn(0f, 1f) * startFactor * VIEWER_BACKDROP_MAX_ALPHA
+        }
+        ViewerTransitionPhase.Closed -> 0f
+    }
+
+    fun resolveHudProgress(): Float {
+        val tapAlpha = tapHudAlphaState.value
+        return when (phase) {
+            ViewerTransitionPhase.Entering -> transitionProgress.value.coerceIn(0f, 1f) * tapAlpha
+            ViewerTransitionPhase.Open -> {
+                val gestureFactor = (1f - (combinedDismissProgress() / 0.35f)).coerceIn(0f, 1f)
+                gestureFactor * tapAlpha
+            }
+            ViewerTransitionPhase.Exiting -> {
+                val startFactor = activeFlight?.initialBackdropFactor ?: 1f
+                transitionProgress.value.coerceIn(0f, 1f) * startFactor * tapAlpha
+            }
+            ViewerTransitionPhase.Closed -> 0f
+        }
+    }
+
+    val isPagerScrollEnabled by remember(phase) {
+        derivedStateOf {
+            phase == ViewerTransitionPhase.Open &&
+                !viewerState.isCurrentPageZoomed &&
+                dismissDragY <= 2f &&
+                predictiveBackProgress <= 0.01f
+        }
+    }
+
+    val hudInteractive by remember(phase, showHud) {
+        derivedStateOf {
+            phase == ViewerTransitionPhase.Open && showHud && combinedDismissProgress() < 0.175f
+        }
+    }
+
+    fun animateDismissDragBack() {
+        dismissReboundJob?.cancel()
+        val start = dismissDragY
+        if (start <= 0.5f) {
+            dismissDragY = 0f
+            return
+        }
+        dismissReboundJob = scope.launch {
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+            ) { value, _ ->
+                dismissDragY = value
+            }
+        }
+    }
 
     fun requestDismiss() {
         if (phase == ViewerTransitionPhase.Exiting || phase == ViewerTransitionPhase.Closed) return
@@ -547,15 +732,19 @@ fun BookImageViewer(
             latestOnDismiss()
             return
         }
+        dismissReboundJob?.cancel()
         val canUseInitialFallback = item.anchorKey == openedAnchorKey
         val exitAnchor = resolveAnchorForKey(item.anchorKey, allowInitialFallback = canUseInitialFallback)
-        val cachedFull = fullBitmapCache[item.key]?.asImageBitmap()
-        val flightBmp = cachedFull ?: exitAnchor?.placeholder ?: activeFlightBitmap
-        val aspectRatio = resolveItemAspectRatio(item, flightBmp, exitAnchor?.rectInRoot)
+        val cachedFull = fullImageCache[item.key]
+        val flightImg = cachedFull
+            ?: exitAnchor?.placeholder?.let { DecodedGalleryImage(it, exitAnchor.backdropKind) }
+            ?: activeFlightImage
+        val aspectRatio = resolveItemAspectRatio(item, flightImg?.bitmap, exitAnchor?.rectInRoot)
         val baseRect = computeCenteredImageRect(viewerSize, aspectRatio)
         val containerCenter = Offset(viewerSize.width / 2f, viewerSize.height / 2f)
         val pageState = viewerState.getPageState(item.key)
-        val dragScale = 1f - combinedDismissProgress * VIEWER_BACKDROP_SCALE_FACTOR
+        val dismissProgress = combinedDismissProgress()
+        val dragScale = 1f - dismissProgress * VIEWER_BACKDROP_SCALE_FACTOR
         val edgeDirection = if (predictiveSwipeEdge == NavigationEvent.EDGE_LEFT) 1f else -1f
         val predictiveTx = edgeDirection * predictiveBackProgress * with(density) { 36.dp.toPx() }
         val startRect = baseRect
@@ -569,16 +758,16 @@ fun BookImageViewer(
                 center = containerCenter,
                 scale = dragScale,
                 translateX = predictiveTx,
-                translateY = dismissDragY.value
+                translateY = dismissDragY
             )
 
         activeFlight = ActiveFlightSnapshot(
             item = item,
             anchor = exitAnchor,
             startRectLocal = startRect,
-            initialBackdropFactor = gestureBackdropFactor
+            initialBackdropFactor = gestureBackdropFactor()
         )
-        activeFlightBitmap = flightBmp
+        activeFlightImage = flightImg
         anchorRegistry?.activeHiddenKey = if (exitAnchor != null) item.anchorKey else null
         showCoverCustomizer = false
         phase = ViewerTransitionPhase.Exiting
@@ -611,12 +800,13 @@ fun BookImageViewer(
         },
         onBackComplete = {
             requestDismiss()
-        },
+        }
     )
 
     LaunchedEffect(effectivePreview.url, galleryItems.size, initialIndex) {
         viewerState.resetAll()
-        dismissDragY.snapTo(0f)
+        dismissReboundJob?.cancel()
+        dismissDragY = 0f
         predictiveBackProgress = 0f
         if (galleryItems.isNotEmpty()) {
             val isFullList = galleryItems.size > 1
@@ -628,6 +818,8 @@ fun BookImageViewer(
                 }
                 if (targetItem != null) {
                     viewerState.selectPage(targetPage, targetItem.key)
+                    currentPageBackdropKind = fullImageCache[targetItem.key]?.backdropKind
+                        ?: ImageBackdropKind.Opaque
                 }
                 if (isFullList) {
                     hasAlignedFullGallery = true
@@ -640,6 +832,12 @@ fun BookImageViewer(
         val item = galleryItems.getOrNull(pagerState.currentPage)
         if (item != null) {
             viewerState.selectPage(pagerState.currentPage, item.key)
+            val cachedBackdrop = fullImageCache[item.key]?.backdropKind
+            if (cachedBackdrop != null) {
+                currentPageBackdropKind = cachedBackdrop
+            } else if (phase == ViewerTransitionPhase.Open) {
+                currentPageBackdropKind = ImageBackdropKind.Opaque
+            }
             if (phase == ViewerTransitionPhase.Open) {
                 anchorRegistry?.activeHiddenKey = item.anchorKey
             }
@@ -651,26 +849,6 @@ fun BookImageViewer(
     }
 
     val isFlightActive = phase == ViewerTransitionPhase.Entering || phase == ViewerTransitionPhase.Exiting
-    val backdropAlpha = when (phase) {
-        ViewerTransitionPhase.Entering -> transitionProgress.value.coerceIn(0f, 1f) * VIEWER_BACKDROP_MAX_ALPHA
-        ViewerTransitionPhase.Open -> gestureBackdropFactor * VIEWER_BACKDROP_MAX_ALPHA
-        ViewerTransitionPhase.Exiting -> {
-            val startFactor = activeFlight?.initialBackdropFactor ?: 1f
-            transitionProgress.value.coerceIn(0f, 1f) * startFactor * VIEWER_BACKDROP_MAX_ALPHA
-        }
-        ViewerTransitionPhase.Closed -> 0f
-    }
-    val gestureHudFactor = (1f - (combinedDismissProgress / 0.35f)).coerceIn(0f, 1f)
-    val hudProgress = when (phase) {
-        ViewerTransitionPhase.Entering -> transitionProgress.value.coerceIn(0f, 1f) * tapHudAlpha
-        ViewerTransitionPhase.Open -> gestureHudFactor * tapHudAlpha
-        ViewerTransitionPhase.Exiting -> {
-            val startFactor = activeFlight?.initialBackdropFactor ?: 1f
-            transitionProgress.value.coerceIn(0f, 1f) * startFactor * tapHudAlpha
-        }
-        ViewerTransitionPhase.Closed -> 0f
-    }
-    val hudInteractive = phase == ViewerTransitionPhase.Open && showHud && gestureHudFactor > 0.5f
 
     Box(
         modifier = modifier
@@ -679,7 +857,12 @@ fun BookImageViewer(
                 viewerOriginInRoot = coords.positionInRoot()
                 viewerSize = coords.size
             }
-            .background(Color.Black.copy(alpha = backdropAlpha))
+            .drawBehind {
+                val alpha = resolveBackdropAlpha()
+                if (alpha > FLIGHT_VISIBILITY_THRESHOLD) {
+                    drawRect(Color.Black, alpha = alpha)
+                }
+            }
             .pointerInput(effectivePreview.url, phase) {
                 if (phase != ViewerTransitionPhase.Open) return@pointerInput
                 awaitEachGesture {
@@ -692,9 +875,7 @@ fun BookImageViewer(
                         if (count > 1 || viewerState.isCurrentPageZoomed || pagerState.isScrollInProgress) {
                             if (isDraggingDismiss) {
                                 isDraggingDismiss = false
-                                scope.launch {
-                                    dismissDragY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                }
+                                animateDismissDragBack()
                             }
                             break
                         }
@@ -704,28 +885,26 @@ fun BookImageViewer(
                         val deltaY = change.position.y - change.previousPosition.y
 
                         if (!isDraggingDismiss) {
-                            if (kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) && kotlin.math.abs(deltaX) > 6f) {
+                            if (abs(deltaX) > abs(deltaY) && abs(deltaX) > 6f) {
                                 break
                             }
-                            if (deltaY > 10f && dismissDragY.value <= 0f) {
+                            if (deltaY > 10f && dismissDragY <= 0f) {
+                                dismissReboundJob?.cancel()
                                 isDraggingDismiss = true
                             }
                         }
 
                         if (isDraggingDismiss) {
                             change.consume()
-                            val nextDrag = (dismissDragY.value + deltaY).coerceAtLeast(0f)
-                            scope.launch { dismissDragY.snapTo(nextDrag) }
+                            dismissDragY = (dismissDragY + deltaY).coerceAtLeast(0f)
                         }
                     } while (event.changes.any { it.pressed })
 
                     if (isDraggingDismiss) {
-                        if (dismissDragY.value >= dismissThresholdPx) {
+                        if (dismissDragY >= dismissThresholdPx) {
                             requestDismiss()
                         } else {
-                            scope.launch {
-                                dismissDragY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                            }
+                            animateDismissDragBack()
                         }
                     }
                 }
@@ -733,22 +912,19 @@ fun BookImageViewer(
     ) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = phase == ViewerTransitionPhase.Open &&
-                !viewerState.isCurrentPageZoomed &&
-                dismissDragY.value <= 2f &&
-                predictiveBackProgress <= 0.01f,
+            userScrollEnabled = isPagerScrollEnabled,
             beyondViewportPageCount = 1,
             key = { page -> galleryItems[page].key },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     alpha = if (phase == ViewerTransitionPhase.Open) 1f else 0f
-                    val dragScale = 1f - combinedDismissProgress * VIEWER_BACKDROP_SCALE_FACTOR
+                    val dragScale = 1f - combinedDismissProgress() * VIEWER_BACKDROP_SCALE_FACTOR
                     scaleX = dragScale
                     scaleY = dragScale
                     val edgeDirection = if (predictiveSwipeEdge == NavigationEvent.EDGE_LEFT) 1f else -1f
                     translationX = edgeDirection * predictiveBackProgress * 36.dp.toPx()
-                    translationY = dismissDragY.value
+                    translationY = dismissDragY
                 }
         ) { pageIndex ->
             val item = galleryItems[pageIndex]
@@ -758,8 +934,15 @@ fun BookImageViewer(
                 item = item,
                 isSelectedPage = isSelectedPage,
                 pageState = pageState,
-                fullBitmapCache = fullBitmapCache,
+                fullImageCache = fullImageCache,
+                canvasModeOverride = canvasModeOverride,
+                isDarkTheme = isDarkTheme,
                 onLoadImageBytes = onLoadImageBytes,
+                onResolveBackdrop = { kind ->
+                    if (isSelectedPage) {
+                        currentPageBackdropKind = kind
+                    }
+                },
                 onToggleHud = {
                     if (phase != ViewerTransitionPhase.Open) return@GalleryZoomablePage
                     if (galleryItems.size > 1) {
@@ -776,7 +959,9 @@ fun BookImageViewer(
             if (flight != null && viewerSize.width > 0 && viewerSize.height > 0) {
                 BookImageFlightOverlay(
                     flight = flight,
-                    bitmap = activeFlightBitmap,
+                    image = activeFlightImage,
+                    canvasModeOverride = canvasModeOverride,
+                    isDarkTheme = isDarkTheme,
                     isExiting = phase == ViewerTransitionPhase.Exiting,
                     viewerOriginInRoot = viewerOriginInRoot,
                     viewerSize = viewerSize,
@@ -790,8 +975,9 @@ fun BookImageViewer(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    alpha = hudProgress
-                    translationY = -(1f - hudProgress) * 24.dp.toPx()
+                    val p = resolveHudProgress()
+                    alpha = p
+                    translationY = -(1f - p) * 24.dp.toPx()
                 }
                 .windowInsetsPadding(
                     WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout)
@@ -799,22 +985,12 @@ fun BookImageViewer(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalIconButton(
-                onClick = { if (hudInteractive) requestDismiss() },
+            ViewerHudIconButton(
+                icon = AperireIcons.Close,
+                contentDescription = stringResource(R.string.reader_image_viewer_close),
                 enabled = hudInteractive,
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = ViewerHudBackground,
-                    contentColor = ViewerContentColor,
-                    disabledContainerColor = ViewerHudBackground,
-                    disabledContentColor = ViewerContentColor
-                )
-            ) {
-                Icon(
-                    imageVector = AperireIcons.Close,
-                    contentDescription = stringResource(R.string.reader_image_viewer_close)
-                )
-            }
+                onClick = { requestDismiss() }
+            )
 
             Text(
                 text = currentItem?.chapterTitle.orEmpty(),
@@ -829,6 +1005,22 @@ fun BookImageViewer(
                     .padding(horizontal = 12.dp)
             )
 
+            if (currentPageBackdropKind != ImageBackdropKind.Opaque) {
+                val activeCanvasMode = resolveEffectiveCanvasMode(currentPageBackdropKind, canvasModeOverride)
+                ViewerHudIconButton(
+                    icon = activeCanvasMode.icon(),
+                    contentDescription = stringResource(activeCanvasMode.labelRes()),
+                    enabled = hudInteractive,
+                    onClick = {
+                        canvasModeOverride = nextTransparentCanvasMode(
+                            kind = currentPageBackdropKind,
+                            current = activeCanvasMode
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
             val canCustomizeCover = currentItem?.isCover == true &&
                 book != null &&
                 onApplyCoverFromUri != null &&
@@ -838,129 +1030,67 @@ fun BookImageViewer(
                 onRestoreOriginalCover != null
 
             if (canCustomizeCover) {
-                FilledTonalIconButton(
-                    onClick = { if (hudInteractive) showCoverCustomizer = true },
+                ViewerHudIconButton(
+                    icon = AperireIcons.AddPhotoAlternate,
+                    contentDescription = stringResource(R.string.reader_cover_customize),
                     enabled = hudInteractive,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = ViewerHudBackground,
-                        contentColor = ViewerContentColor,
-                        disabledContainerColor = ViewerHudBackground,
-                        disabledContentColor = ViewerContentColor
-                    )
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.AddPhotoAlternate,
-                        contentDescription = stringResource(R.string.reader_cover_customize)
-                    )
-                }
-
+                    onClick = { showCoverCustomizer = true }
+                )
                 Spacer(modifier = Modifier.width(8.dp))
             } else if (currentItem != null && !currentItem.isCover && onApplyCoverFromBytes != null) {
-                FilledTonalIconButton(
+                ViewerHudIconButton(
+                    icon = AperireIcons.AddPhotoAlternate,
+                    contentDescription = stringResource(R.string.reader_cover_set_as_cover),
+                    enabled = hudInteractive,
                     onClick = {
-                        if (!hudInteractive || isApplyingCover) return@FilledTonalIconButton
-                        scope.launch {
-                            isApplyingCover = true
+                        runCoverAction(closeSheetOnSuccess = false) {
                             val bytes = withContext(Dispatchers.IO) {
                                 resolveImageBytes(currentItem.sourceUrlOrPath, onLoadImageBytes)
                             }
-                            val success = if (bytes != null && bytes.isNotEmpty()) {
-                                onApplyCoverFromBytes(bytes).isSuccess
-                            } else {
-                                false
-                            }
-                            isApplyingCover = false
-                            val msgRes = if (success) {
-                                R.string.reader_cover_updated
-                            } else {
-                                R.string.reader_cover_update_failed
-                            }
-                            Toast.makeText(context, currentResources.getString(msgRes), Toast.LENGTH_SHORT).show()
+                            bytes != null && bytes.isNotEmpty() && onApplyCoverFromBytes(bytes).isSuccess
                         }
-                    },
-                    enabled = hudInteractive,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = ViewerHudBackground,
-                        contentColor = ViewerContentColor,
-                        disabledContainerColor = ViewerHudBackground,
-                        disabledContentColor = ViewerContentColor
-                    )
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.AddPhotoAlternate,
-                        contentDescription = stringResource(R.string.reader_cover_set_as_cover)
-                    )
-                }
-
+                    }
+                )
                 Spacer(modifier = Modifier.width(8.dp))
             }
 
             if (onJumpToLocation != null && currentItem != null && !currentItem.isCover) {
-                FilledTonalIconButton(
+                ViewerHudIconButton(
+                    icon = AperireIcons.MyLocation,
+                    contentDescription = stringResource(R.string.reader_image_jump_to_location),
+                    enabled = hudInteractive,
                     onClick = {
-                        if (!hudInteractive) return@FilledTonalIconButton
                         onJumpToLocation(
                             currentItem.chapterIndex,
                             currentItem.blockIndex,
                             currentItem.sourceUrlOrPath
                         )
-                    },
-                    enabled = hudInteractive,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = ViewerHudBackground,
-                        contentColor = ViewerContentColor,
-                        disabledContainerColor = ViewerHudBackground,
-                        disabledContentColor = ViewerContentColor
-                    )
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.MyLocation,
-                        contentDescription = stringResource(R.string.reader_image_jump_to_location)
-                    )
-                }
-
+                    }
+                )
                 Spacer(modifier = Modifier.width(8.dp))
             }
 
-            FilledTonalIconButton(
+            ViewerHudIconButton(
+                icon = AperireIcons.Download,
+                contentDescription = stringResource(R.string.reader_image_save),
+                enabled = hudInteractive,
                 onClick = {
-                    if (!hudInteractive) return@FilledTonalIconButton
-                    val target = currentItem ?: return@FilledTonalIconButton
+                    val target = currentItem ?: return@ViewerHudIconButton
                     scope.launch {
                         val bytes = withContext(Dispatchers.IO) {
                             resolveImageBytes(target.sourceUrlOrPath, onLoadImageBytes)
                         }
-                        if (bytes != null && bytes.isNotEmpty()) {
+                        val success = if (bytes != null && bytes.isNotEmpty()) {
                             val ext = resolveExtension(target.sourceUrlOrPath)
-                            val success = ReaderResourceStorage.saveImageToGallery(context, bytes, ext)
-                            val msgRes = if (success) R.string.reader_image_saved else R.string.reader_image_save_failed
-                            Toast.makeText(context, currentResources.getString(msgRes), Toast.LENGTH_SHORT).show()
+                            ReaderResourceStorage.saveImageToGallery(context, bytes, ext)
                         } else {
-                            Toast.makeText(
-                                context,
-                                currentResources.getString(R.string.reader_image_save_failed),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            false
                         }
+                        val msgRes = if (success) R.string.reader_image_saved else R.string.reader_image_save_failed
+                        Toast.makeText(context, currentResources.getString(msgRes), Toast.LENGTH_SHORT).show()
                     }
-                },
-                enabled = hudInteractive,
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = ViewerHudBackground,
-                    contentColor = ViewerContentColor,
-                    disabledContainerColor = ViewerHudBackground,
-                    disabledContentColor = ViewerContentColor
-                )
-            ) {
-                Icon(
-                    imageVector = AperireIcons.Download,
-                    contentDescription = stringResource(R.string.reader_image_save)
-                )
-            }
+                }
+            )
         }
 
         if (!currentItem?.alt.isNullOrBlank() || galleryItems.size > 1) {
@@ -969,8 +1099,9 @@ fun BookImageViewer(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = hudProgress
-                        translationY = (1f - hudProgress) * 28.dp.toPx()
+                        val p = resolveHudProgress()
+                        alpha = p
+                        translationY = (1f - p) * 28.dp.toPx()
                     }
                     .navigationBarsPadding()
                     .displayCutoutPadding()
@@ -1036,6 +1167,7 @@ fun BookImageViewer(
                             GalleryThumbnailCard(
                                 item = item,
                                 isSelected = index == pagerState.currentPage,
+                                isDarkTheme = isDarkTheme,
                                 thumbnailCache = thumbnailCache,
                                 onLoadImageBytes = onLoadImageBytes,
                                 onClick = {
@@ -1066,55 +1198,45 @@ fun BookImageViewer(
                     localCoverPickerLauncher.launch(arrayOf("image/*"))
                 },
                 onRestoreOriginalCover = {
-                    scope.launch {
-                        isApplyingCover = true
-                        applyingCandidateId = null
-                        val result = onRestoreOriginalCover()
-                        isApplyingCover = false
-                        if (result.isSuccess) {
-                            showCoverCustomizer = false
-                            Toast.makeText(
-                                context,
-                                currentResources.getString(R.string.reader_cover_restored),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            Toast.makeText(
-                                context,
-                                currentResources.getString(R.string.reader_cover_update_failed),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                    runCoverAction(successMsgRes = R.string.reader_cover_restored) {
+                        onRestoreOriginalCover().isSuccess
                     }
                 },
                 onSearchRemoteCovers = onSearchRemoteCovers,
                 onLoadRemotePreviewBytes = onLoadRemotePreviewBytes,
                 onSelectRemoteCandidate = { candidate ->
-                    scope.launch {
-                        isApplyingCover = true
-                        applyingCandidateId = candidate.id
-                        val result = onApplyCoverFromRemoteCandidate(candidate)
-                        isApplyingCover = false
-                        applyingCandidateId = null
-                        if (result.isSuccess) {
-                            showCoverCustomizer = false
-                            Toast.makeText(
-                                context,
-                                currentResources.getString(R.string.reader_cover_updated),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            Toast.makeText(
-                                context,
-                                currentResources.getString(R.string.reader_cover_update_failed),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                    runCoverAction(candidateId = candidate.id) {
+                        onApplyCoverFromRemoteCandidate(candidate).isSuccess
                     }
                 },
                 onDismiss = { showCoverCustomizer = false }
             )
         }
+    }
+}
+
+@Composable
+private fun ViewerHudIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    FilledTonalIconButton(
+        onClick = { if (enabled) onClick() },
+        enabled = enabled,
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = ViewerHudBackground,
+            contentColor = ViewerContentColor,
+            disabledContainerColor = ViewerHudBackground,
+            disabledContentColor = ViewerContentColor
+        )
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription
+        )
     }
 }
 
@@ -1333,24 +1455,103 @@ fun rememberGalleryViewerState(
 
 // endregion
 
-// region 3. 飞行转场层、画廊页面与缩略图卡片
+// region 3. 飞行转场层、自适应画板、画廊页面与缩略图卡片
 
 /**
- * 共享边界飞行层：在容器矩形连续插值的同时用 `ContentScale.Crop` 铺满窗口，
- * 终点矩形比例严格等于原图真实比例，因此与 `HorizontalPager` 的 `ContentScale.Fit` 像素级重合。
+ * 供书籍详情插图卡与画廊缩略图复用的自适应缩略图内容：
+ * 透明/矢量图自动铺设中性无偏色画板并以 Fit 完整展示，不透明插画则铺满裁切。
+ */
+@Composable
+fun GalleryAdaptiveThumbnailImage(
+    image: DecodedGalleryImage,
+    contentDescription: String?,
+    innerPadding: Dp,
+    modifier: Modifier = Modifier
+) {
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isTransparent = image.backdropKind != ImageBackdropKind.Opaque
+    val matColor = when (image.backdropKind) {
+        ImageBackdropKind.Opaque -> Color.Transparent
+        ImageBackdropKind.LightPaper -> GalleryArtboardTokens.paperColor(isDarkTheme)
+        ImageBackdropKind.DarkMatte -> GalleryArtboardTokens.DarkMatteSurface
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(matColor)
+            .then(if (isTransparent) Modifier.padding(innerPadding) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            bitmap = image.bitmap,
+            contentDescription = contentDescription,
+            contentScale = if (isTransparent) ContentScale.Fit else ContentScale.Crop,
+            filterQuality = FilterQuality.Medium,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+private fun Modifier.transparentArtboardBackground(
+    mode: TransparentCanvasMode,
+    isDarkTheme: Boolean
+): Modifier = when (mode) {
+    TransparentCanvasMode.Paper -> background(GalleryArtboardTokens.paperColor(isDarkTheme))
+    TransparentCanvasMode.DarkMatte -> background(GalleryArtboardTokens.DarkMatteSurface)
+    TransparentCanvasMode.DarkInvert -> background(GalleryArtboardTokens.DarkInvertSurface)
+    TransparentCanvasMode.Checkerboard -> drawWithCache {
+        val tilePx = GalleryArtboardTokens.CheckerTileSize.toPx().roundToInt().coerceAtLeast(8)
+        val bitmap = createBitmap(tilePx * 2, tilePx * 2, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val lightPaint = Paint().apply { color = GalleryArtboardTokens.CheckerboardLight.toArgb() }
+        val darkPaint = Paint().apply { color = GalleryArtboardTokens.CheckerboardDark.toArgb() }
+        val tileF = tilePx.toFloat()
+        canvas.drawRect(0f, 0f, tileF * 2f, tileF * 2f, lightPaint)
+        canvas.drawRect(tileF, 0f, tileF * 2f, tileF, darkPaint)
+        canvas.drawRect(0f, tileF, tileF, tileF * 2f, darkPaint)
+        val brush = ShaderBrush(ImageShader(bitmap.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+        onDrawBehind {
+            drawRect(brush = brush)
+        }
+    }
+}
+
+private fun TransparentCanvasMode.imageColorFilter(): ColorFilter? =
+    if (this == TransparentCanvasMode.DarkInvert) GalleryArtboardTokens.SmartDarkInvertColorFilter else null
+
+private fun TransparentCanvasMode.icon(): ImageVector = when (this) {
+    TransparentCanvasMode.Paper -> AperireIcons.LightMode
+    TransparentCanvasMode.DarkInvert -> AperireIcons.Contrast
+    TransparentCanvasMode.Checkerboard -> AperireIcons.GridView
+    TransparentCanvasMode.DarkMatte -> AperireIcons.DarkMode
+}
+
+private fun TransparentCanvasMode.labelRes(): Int = when (this) {
+    TransparentCanvasMode.Paper -> R.string.reader_image_canvas_paper
+    TransparentCanvasMode.DarkInvert -> R.string.reader_image_canvas_dark_invert
+    TransparentCanvasMode.Checkerboard -> R.string.reader_image_canvas_checkerboard
+    TransparentCanvasMode.DarkMatte -> R.string.reader_image_canvas_dark
+}
+
+/**
+ * 共享边界飞行层：不透明图用 `ContentScale.Crop` 无缝过渡，透明图同步携带自适应画板避免黑闪。
  */
 @Composable
 private fun BookImageFlightOverlay(
     flight: ActiveFlightSnapshot,
-    bitmap: ImageBitmap?,
+    image: DecodedGalleryImage?,
+    canvasModeOverride: TransparentCanvasMode?,
+    isDarkTheme: Boolean,
     isExiting: Boolean,
     viewerOriginInRoot: Offset,
     viewerSize: IntSize,
     progressProvider: () -> Float
 ) {
     val anchor = flight.anchor
-    val aspectRatio = remember(flight.item, bitmap, anchor?.rectInRoot) {
-        resolveItemAspectRatio(flight.item, bitmap, anchor?.rectInRoot)
+    val backdropKind = image?.backdropKind ?: anchor?.backdropKind ?: ImageBackdropKind.Opaque
+    val isTransparent = backdropKind != ImageBackdropKind.Opaque
+    val aspectRatio = remember(flight.item, image?.bitmap, anchor?.rectInRoot) {
+        resolveItemAspectRatio(flight.item, image?.bitmap, anchor?.rectInRoot)
     }
     val fullTargetRect = remember(viewerSize, aspectRatio) {
         computeCenteredImageRect(viewerSize, aspectRatio)
@@ -1393,18 +1594,40 @@ private fun BookImageFlightOverlay(
                     if (morphingShape != null) {
                         shape = morphingShape
                         clip = true
+                    } else if (isTransparent) {
+                        shape = RoundedCornerShape(GalleryArtboardTokens.FullscreenCornerRadius)
+                        clip = true
                     } else {
                         clip = false
                     }
                 }
         ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = flight.item.alt,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+            if (image != null) {
+                if (isTransparent) {
+                    val canvasMode = resolveEffectiveCanvasMode(backdropKind, canvasModeOverride)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .transparentArtboardBackground(canvasMode, isDarkTheme)
+                            .padding(GalleryArtboardTokens.FullscreenPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = image.bitmap,
+                            contentDescription = flight.item.alt,
+                            contentScale = ContentScale.Fit,
+                            colorFilter = canvasMode.imageColorFilter(),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else {
+                    Image(
+                        bitmap = image.bitmap,
+                        contentDescription = flight.item.alt,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             } else {
                 Box(
                     modifier = Modifier
@@ -1429,37 +1652,48 @@ private fun GalleryZoomablePage(
     item: GalleryImageItem,
     isSelectedPage: Boolean,
     pageState: GalleryPageState,
-    fullBitmapCache: LruCache<String, Bitmap>,
+    fullImageCache: GalleryImageCache,
+    canvasModeOverride: TransparentCanvasMode?,
+    isDarkTheme: Boolean,
     onLoadImageBytes: (suspend (path: String) -> ByteArray?)?,
+    onResolveBackdrop: (ImageBackdropKind) -> Unit,
     onToggleHud: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var loadedBitmap by remember(item.key) { mutableStateOf(fullBitmapCache[item.key]) }
-    var isLoading by remember(item.key) { mutableStateOf(fullBitmapCache[item.key] == null) }
+    val latestOnResolveBackdrop by rememberUpdatedState(onResolveBackdrop)
+    var loadedImage by remember(item.key) { mutableStateOf(fullImageCache[item.key]) }
+    var isLoading by remember(item.key) { mutableStateOf(fullImageCache[item.key] == null) }
 
     LaunchedEffect(isSelectedPage) {
         if (!isSelectedPage && pageState.scale > GalleryPageState.DEFAULT_SCALE) {
             pageState.reset()
         }
+        if (isSelectedPage) {
+            loadedImage?.let { latestOnResolveBackdrop(it.backdropKind) }
+        }
     }
 
     LaunchedEffect(item.key) {
-        val cached = fullBitmapCache[item.key]
+        val cached = fullImageCache[item.key]
         if (cached != null) {
-            loadedBitmap = cached
+            loadedImage = cached
             isLoading = false
+            latestOnResolveBackdrop(cached.backdropKind)
             return@LaunchedEffect
         }
         isLoading = true
-        val decoded = decodeFullImageBitmap(item, onLoadImageBytes)
+        val decoded = fullImageCache.getOrDecode(item.key, scope) {
+            decodeFullGalleryImage(item, onLoadImageBytes)
+        }
         if (decoded != null) {
-            fullBitmapCache.put(item.key, decoded)
-            loadedBitmap = decoded
+            loadedImage = decoded
+            latestOnResolveBackdrop(decoded.backdropKind)
         }
         isLoading = false
     }
 
     Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(item.key) {
@@ -1531,22 +1765,54 @@ private fun GalleryZoomablePage(
                 }
             }
     ) {
-        val currentBitmap = loadedBitmap
-        if (currentBitmap != null) {
-            Image(
-                bitmap = currentBitmap.asImageBitmap(),
-                contentDescription = item.alt,
-                contentScale = ContentScale.Fit,
-                filterQuality = FilterQuality.Medium,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = pageState.scale
-                        scaleY = pageState.scale
-                        translationX = pageState.offsetX
-                        translationY = pageState.offsetY
+        val currentImage = loadedImage
+        if (currentImage != null) {
+            val zoomModifier = Modifier.graphicsLayer {
+                scaleX = pageState.scale
+                scaleY = pageState.scale
+                translationX = pageState.offsetX
+                translationY = pageState.offsetY
+            }
+            if (currentImage.backdropKind == ImageBackdropKind.Opaque) {
+                Image(
+                    bitmap = currentImage.bitmap,
+                    contentDescription = item.alt,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.Medium,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(zoomModifier)
+                )
+            } else {
+                val canvasMode = resolveEffectiveCanvasMode(currentImage.backdropKind, canvasModeOverride)
+                val aspectRatio = (currentImage.bitmap.width.toFloat() /
+                    currentImage.bitmap.height.toFloat().coerceAtLeast(1f))
+                    .coerceIn(0.1f, 10f)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(zoomModifier)
+                        .padding(horizontal = 12.dp, vertical = 24.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(GalleryArtboardTokens.FullscreenCornerRadius))
+                            .transparentArtboardBackground(canvasMode, isDarkTheme)
+                            .padding(GalleryArtboardTokens.FullscreenPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = currentImage.bitmap,
+                            contentDescription = item.alt,
+                            contentScale = ContentScale.Fit,
+                            colorFilter = canvasMode.imageColorFilter(),
+                            filterQuality = FilterQuality.Medium,
+                            modifier = Modifier.aspectRatio(aspectRatio)
+                        )
                     }
-            )
+                }
+            }
         } else if (isLoading) {
             LoadingIndicator(
                 color = ViewerContentColor,
@@ -1581,21 +1847,22 @@ private fun GalleryZoomablePage(
 private fun GalleryThumbnailCard(
     item: GalleryImageItem,
     isSelected: Boolean,
-    thumbnailCache: LruCache<String, ImageBitmap>,
+    isDarkTheme: Boolean,
+    thumbnailCache: LruCache<String, DecodedGalleryImage>,
     onLoadImageBytes: (suspend (path: String) -> ByteArray?)?,
     onClick: () -> Unit
 ) {
     val density = LocalDensity.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val cardScale by animateFloatAsState(
+    val cardScaleState = animateFloatAsState(
         targetValue = if (isSelected) GALLERY_THUMB_SELECTED_SCALE else GALLERY_THUMB_UNSELECTED_SCALE,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "thumb_scale"
     )
-    val cardAlpha by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0.58f,
+    val dimScrimAlphaState = animateFloatAsState(
+        targetValue = if (isSelected) 0f else GALLERY_THUMB_UNSELECTED_SCRIM_ALPHA,
         animationSpec = tween(150),
-        label = "thumb_alpha"
+        label = "thumb_scrim"
     )
     val thumbReqSizePx = remember(density) {
         IntSize(
@@ -1609,35 +1876,36 @@ private fun GalleryThumbnailCard(
     }
     val cacheKey = "${item.key}_${thumbReqSizePx.width}x${thumbReqSizePx.height}"
 
-    val thumbBitmap by produceState<ImageBitmap?>(
+    val thumbImage by produceState<DecodedGalleryImage?>(
         initialValue = thumbnailCache[cacheKey],
         key1 = cacheKey
     ) {
         if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
             val bytes = resolveImageBytes(item.sourceUrlOrPath, onLoadImageBytes) ?: return@withContext null
-            decodeBookThumbnailBitmap(
+            decodeBookThumbnailImage(
                 bytes = bytes,
                 reqWidth = thumbReqSizePx.width,
                 reqHeight = thumbReqSizePx.height,
                 scaleMode = BitmapScaleMode.FILL
-            )?.also { bmp ->
-                thumbnailCache.put(cacheKey, bmp)
+            )?.also { decoded ->
+                thumbnailCache.put(cacheKey, decoded)
             }
         }
     }
 
     val shape = RoundedCornerShape(10.dp)
+    val placeholderBg = if (isDarkTheme) GalleryArtboardTokens.DarkMatteSurface else GalleryArtboardTokens.LightThemePaper
     Box(
         modifier = Modifier
             .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
-                alpha = cardAlpha
+                val scale = cardScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .size(width = GALLERY_THUMB_WIDTH, height = GALLERY_THUMB_HEIGHT)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(placeholderBg)
             .border(
                 width = if (isSelected) 2.dp else 1.dp,
                 color = if (isSelected) primaryColor else ViewerThumbnailBorderColor,
@@ -1646,22 +1914,63 @@ private fun GalleryThumbnailCard(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        val bitmap = thumbBitmap
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
+        val decoded = thumbImage
+        if (decoded != null) {
+            GalleryAdaptiveThumbnailImage(
+                image = decoded,
                 contentDescription = item.alt,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.Medium,
-                modifier = Modifier.fillMaxSize()
+                innerPadding = GalleryArtboardTokens.ThumbnailPadding
             )
         }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val scrimAlpha = dimScrimAlphaState.value
+                    if (scrimAlpha > FLIGHT_VISIBILITY_THRESHOLD) {
+                        drawRect(Color.Black, alpha = scrimAlpha)
+                    }
+                }
+        )
     }
 }
 
 // endregion
 
-// region 4. 数据解析、几何换算与位图工具
+// region 4. 数据解析、几何换算、画板模式与位图工具
+
+internal fun defaultTransparentCanvasMode(kind: ImageBackdropKind): TransparentCanvasMode = when (kind) {
+    ImageBackdropKind.DarkMatte -> TransparentCanvasMode.DarkMatte
+    ImageBackdropKind.LightPaper, ImageBackdropKind.Opaque -> TransparentCanvasMode.Paper
+}
+
+internal fun resolveEffectiveCanvasMode(
+    kind: ImageBackdropKind,
+    overrideMode: TransparentCanvasMode?
+): TransparentCanvasMode {
+    if (overrideMode == null) return defaultTransparentCanvasMode(kind)
+    return if (kind == ImageBackdropKind.DarkMatte && overrideMode == TransparentCanvasMode.DarkInvert) {
+        TransparentCanvasMode.DarkMatte
+    } else {
+        overrideMode
+    }
+}
+
+internal fun nextTransparentCanvasMode(
+    kind: ImageBackdropKind,
+    current: TransparentCanvasMode
+): TransparentCanvasMode = when (kind) {
+    ImageBackdropKind.DarkMatte -> when (current) {
+        TransparentCanvasMode.DarkMatte -> TransparentCanvasMode.Paper
+        TransparentCanvasMode.Paper -> TransparentCanvasMode.Checkerboard
+        else -> TransparentCanvasMode.DarkMatte
+    }
+    ImageBackdropKind.LightPaper, ImageBackdropKind.Opaque -> when (current) {
+        TransparentCanvasMode.Paper -> TransparentCanvasMode.DarkInvert
+        TransparentCanvasMode.DarkInvert -> TransparentCanvasMode.Checkerboard
+        else -> TransparentCanvasMode.Paper
+    }
+}
 
 internal data class GalleryImageItem(
     val key: String,
@@ -1896,17 +2205,35 @@ private fun Rect.transformAroundCenter(
     return Rect(mappedLeft, mappedTop, mappedRight, mappedBottom)
 }
 
-private suspend fun decodeFullImageBitmap(
+private suspend fun decodeFullGalleryImage(
     item: GalleryImageItem,
     onLoadImageBytes: (suspend (path: String) -> ByteArray?)?
-): Bitmap? = withContext(Dispatchers.IO) {
+): DecodedGalleryImage? = withContext(Dispatchers.IO) {
     val bytes = resolveImageBytes(item.sourceUrlOrPath, onLoadImageBytes) ?: return@withContext null
     if (bytes.isEmpty()) return@withContext null
-    BookStorageHelper.decodeSampledBitmap(
+    val decoded = BookStorageHelper.decodeSampledImage(
         bytes = bytes,
         reqWidth = FULL_IMAGE_MAX_DIMENSION_PX,
         reqHeight = FULL_IMAGE_MAX_DIMENSION_PX
-    )
+    ) ?: return@withContext null
+    DecodedGalleryImage(decoded.bitmap.asImageBitmap(), decoded.backdropKind)
+}
+
+fun decodeBookThumbnailImage(
+    bytes: ByteArray,
+    reqWidth: Int = 160,
+    reqHeight: Int = 220,
+    scaleMode: BitmapScaleMode = BitmapScaleMode.FILL,
+    sharpenOnDownscale: Boolean = false
+): DecodedGalleryImage? {
+    val decoded = BookStorageHelper.decodeSampledImage(
+        bytes = bytes,
+        reqWidth = reqWidth,
+        reqHeight = reqHeight,
+        scaleMode = scaleMode,
+        sharpenOnDownscale = sharpenOnDownscale
+    ) ?: return null
+    return DecodedGalleryImage(decoded.bitmap.asImageBitmap(), decoded.backdropKind)
 }
 
 fun decodeBookThumbnailBitmap(

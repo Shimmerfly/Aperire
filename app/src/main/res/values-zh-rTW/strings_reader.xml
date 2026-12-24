@@ -40,6 +40,10 @@
     <string name="reader_image_save">儲存圖片</string>
     <string name="reader_image_saved">已儲存至相簿</string>
     <string name="reader_image_save_failed">儲存失敗</string>
+    <string name="reader_image_canvas_paper">暖白紙面底</string>
+    <string name="reader_image_canvas_dark_invert">暗底反色</string>
+    <string name="reader_image_canvas_checkerboard">透明棋盤格</string>
+    <string name="reader_image_canvas_dark">深色底</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
 
     <!-- 閱讀器彈注浮層 (Reader Footnote Popup) -->

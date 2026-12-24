@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.dollchestra.aperire.data.storage.ImageBackdropKind
 import com.dollchestra.aperire.domain.book.BookIllustration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -311,5 +312,46 @@ class BookImageViewerStateTest {
         progress = 1f
         val endOutline = shape.createOutline(size, LayoutDirection.Ltr, density)
         assertTrue(endOutline is Outline.Rectangle)
+    }
+
+    @Test
+    fun testTransparentCanvasModeCycleForDarkAndLightInkImages() {
+        assertEquals(
+            TransparentCanvasMode.Paper,
+            defaultTransparentCanvasMode(ImageBackdropKind.LightPaper)
+        )
+        assertEquals(
+            TransparentCanvasMode.DarkInvert,
+            nextTransparentCanvasMode(ImageBackdropKind.LightPaper, TransparentCanvasMode.Paper)
+        )
+        assertEquals(
+            TransparentCanvasMode.Checkerboard,
+            nextTransparentCanvasMode(ImageBackdropKind.LightPaper, TransparentCanvasMode.DarkInvert)
+        )
+        assertEquals(
+            TransparentCanvasMode.Paper,
+            nextTransparentCanvasMode(ImageBackdropKind.LightPaper, TransparentCanvasMode.Checkerboard)
+        )
+
+        assertEquals(
+            TransparentCanvasMode.DarkMatte,
+            defaultTransparentCanvasMode(ImageBackdropKind.DarkMatte)
+        )
+        assertEquals(
+            TransparentCanvasMode.Paper,
+            nextTransparentCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.DarkMatte)
+        )
+        assertEquals(
+            TransparentCanvasMode.Checkerboard,
+            nextTransparentCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.Paper)
+        )
+        assertEquals(
+            TransparentCanvasMode.DarkMatte,
+            nextTransparentCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.Checkerboard)
+        )
+        assertEquals(
+            TransparentCanvasMode.DarkMatte,
+            resolveEffectiveCanvasMode(ImageBackdropKind.DarkMatte, TransparentCanvasMode.DarkInvert)
+        )
     }
 }

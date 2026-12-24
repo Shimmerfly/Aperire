@@ -40,6 +40,10 @@
     <string name="reader_image_save">画像を保存</string>
     <string name="reader_image_saved">アルバムに保存しました</string>
     <string name="reader_image_save_failed">保存に失敗しました</string>
+    <string name="reader_image_canvas_paper">紙面背景</string>
+    <string name="reader_image_canvas_dark_invert">ダーク反転背景</string>
+    <string name="reader_image_canvas_checkerboard">透過グリッド背景</string>
+    <string name="reader_image_canvas_dark">ダーク背景</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
 
     <!-- リーダー注釈ポップアップ (Reader Footnote Popup) -->

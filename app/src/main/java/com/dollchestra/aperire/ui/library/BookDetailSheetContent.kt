@@ -12,7 +12,6 @@ import androidx.annotation.StringRes
 import androidx.collection.LruCache
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,10 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +84,7 @@ import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.data.storage.BitmapScaleMode
+import com.dollchestra.aperire.data.storage.ImageBackdropKind
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.Bookmark
@@ -102,12 +99,15 @@ import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
+import com.dollchestra.aperire.ui.components.book.DecodedGalleryImage
 import com.dollchestra.aperire.ui.components.book.FlatTocItem
+import com.dollchestra.aperire.ui.components.book.GalleryAdaptiveThumbnailImage
+import com.dollchestra.aperire.ui.components.book.GalleryArtboardTokens
 import com.dollchestra.aperire.ui.components.book.TocPane
 import com.dollchestra.aperire.ui.components.book.TocPreviewList
 import com.dollchestra.aperire.ui.components.book.TopNodeRail
 import com.dollchestra.aperire.ui.components.book.bookIllustrationAnchorKey
-import com.dollchestra.aperire.ui.components.book.decodeBookThumbnailBitmap
+import com.dollchestra.aperire.ui.components.book.decodeBookThumbnailImage
 import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -1039,7 +1039,7 @@ private fun BookDetailIllustrationStrip(
     modifier: Modifier = Modifier
 ) {
     val thumbnailCache = remember(bookId) {
-        LruCache<String, ImageBitmap>(BookDetailDefaults.IllustrationThumbCacheSize)
+        LruCache<String, DecodedGalleryImage>(BookDetailDefaults.IllustrationThumbCacheSize)
     }
 
     DisposableEffect(bookId, thumbnailCache) {
@@ -1074,7 +1074,7 @@ private fun BookDetailIllustrationCard(
     bookId: Long,
     illustration: BookIllustration,
     anchorRegistry: BookImageAnchorRegistry,
-    thumbnailCache: LruCache<String, ImageBitmap>,
+    thumbnailCache: LruCache<String, DecodedGalleryImage>,
     onLoadImageBytes: (suspend (path: String) -> ByteArray?)?,
     onClick: () -> Unit
 ) {
@@ -1102,7 +1102,7 @@ private fun BookDetailIllustrationCard(
         (targetHeightPx * ratio).roundToInt().coerceAtLeast(1)
     }
     val cacheKey = "${anchorKey}_${targetWidthPx}x${targetHeightPx}"
-    val thumbnailBitmap by produceState<ImageBitmap?>(
+    val decodedThumbnail by produceState<DecodedGalleryImage?>(
         initialValue = thumbnailCache[cacheKey],
         key1 = cacheKey,
         key2 = onLoadImageBytes
@@ -1110,7 +1110,7 @@ private fun BookDetailIllustrationCard(
         if (value != null || onLoadImageBytes == null) return@produceState
         value = withContext(Dispatchers.IO) {
             val bytes = onLoadImageBytes(normalizedPath) ?: return@withContext null
-            decodeBookThumbnailBitmap(
+            decodeBookThumbnailImage(
                 bytes = bytes,
                 reqWidth = targetWidthPx,
                 reqHeight = targetHeightPx,
@@ -1122,7 +1122,7 @@ private fun BookDetailIllustrationCard(
         }
     }
 
-    val latestThumbnail by rememberUpdatedState(thumbnailBitmap)
+    val latestDecoded by rememberUpdatedState(decodedThumbnail)
     var cardCoords by remember(anchorKey) { mutableStateOf<LayoutCoordinates?>(null) }
 
     DisposableEffect(anchorRegistry, anchorKey) {
@@ -1131,12 +1131,13 @@ private fun BookDetailIllustrationCard(
         }
     }
 
+    val thumbnailBitmap = decodedThumbnail?.bitmap
     val aspectRatio = remember(illustration.width, illustration.height, thumbnailBitmap) {
         val rawRatio = when {
             illustration.width > 0 && illustration.height > 0 ->
                 illustration.width.toFloat() / illustration.height.toFloat()
-            thumbnailBitmap != null && thumbnailBitmap!!.height > 0 ->
-                thumbnailBitmap!!.width.toFloat() / thumbnailBitmap!!.height.toFloat()
+            thumbnailBitmap != null && thumbnailBitmap.height > 0 ->
+                thumbnailBitmap.width.toFloat() / thumbnailBitmap.height.toFloat()
             else -> BUNKOBON_ASPECT_RATIO
         }
         rawRatio.coerceIn(
@@ -1156,7 +1157,8 @@ private fun BookDetailIllustrationCard(
                     key = anchorKey,
                     coordinates = coords,
                     shape = cardShape,
-                    placeholderProvider = { latestThumbnail }
+                    placeholderProvider = { latestDecoded?.bitmap },
+                    backdropKindProvider = { latestDecoded?.backdropKind ?: ImageBackdropKind.Opaque }
                 )
             }
             .graphicsLayer {
@@ -1171,14 +1173,12 @@ private fun BookDetailIllustrationCard(
             )
             .clickable(onClick = onClick)
     ) {
-        val bitmap = thumbnailBitmap
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
+        val decoded = decodedThumbnail
+        if (decoded != null) {
+            GalleryAdaptiveThumbnailImage(
+                image = decoded,
                 contentDescription = illustration.alt?.takeIf { it.isNotBlank() } ?: illustration.chapterTitle,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.Medium,
-                modifier = Modifier.fillMaxSize()
+                innerPadding = GalleryArtboardTokens.DetailCardPadding
             )
         }
     }

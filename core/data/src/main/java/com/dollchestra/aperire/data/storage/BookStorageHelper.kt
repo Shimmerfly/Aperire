@@ -118,7 +118,7 @@ object BookStorageHelper {
         return target
     }
 
-    private fun formatCoverHash(digest: ByteArray): String =
+    internal fun formatCoverHash(digest: ByteArray): String =
         digest.take(COVER_HASH_BYTES).joinToString("") { "%02x".format(it) }
 
     fun computeCoverHash(bytes: ByteArray): String =
@@ -308,68 +308,6 @@ object BookStorageHelper {
             else -> {
                 val source = ImageDecoder.createSource(ByteBuffer.wrap(rawBytes))
                 writeNormalizedCoverWithHash(source, outputFile, maxDimensionPx, quality)
-            }
-        }
-    }
-
-    private fun writeSvgCoverWithHash(
-        rawBytes: ByteArray,
-        outputFile: File,
-        maxDimensionPx: Int,
-        quality: Int
-    ): String {
-        val svgBitmap = decodeSvgBitmap(
-            bytes = rawBytes,
-            reqWidth = maxDimensionPx,
-            reqHeight = maxDimensionPx,
-            allocator = ImageDecoder.ALLOCATOR_SOFTWARE,
-            mutable = false,
-            scaleMode = BitmapScaleMode.FIT,
-            sharpenOnDownscale = false
-        ) ?: throw IOException("Failed to decode SVG cover image")
-        return encodeOpaqueBitmapToWebpWithHash(flattenToOpaqueBitmap(svgBitmap), outputFile, quality)
-    }
-
-    private fun writePassthroughWebpCover(rawBytes: ByteArray, outputFile: File) {
-        outputFile.parentFile?.mkdirs()
-        FileOutputStream(outputFile).use { out ->
-            out.write(rawBytes)
-        }
-        if (!outputFile.isFile || outputFile.length() <= 0L) {
-            throw IOException("Failed to write passthrough WebP cover")
-        }
-    }
-
-    private fun flattenToOpaqueBitmap(decoded: Bitmap): Bitmap {
-        if (!decoded.hasAlpha()) return decoded
-        val flattened = createBitmap(decoded.width, decoded.height)
-        Canvas(flattened).apply {
-            drawColor(Color.WHITE)
-            drawBitmap(decoded, 0f, 0f, null)
-        }
-        flattened.setHasAlpha(false)
-        decoded.recycle()
-        return flattened
-    }
-
-    private fun encodeOpaqueBitmapToWebpWithHash(
-        opaqueBitmap: Bitmap,
-        outputFile: File,
-        quality: Int
-    ): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        try {
-            outputFile.parentFile?.mkdirs()
-            val encoded = DigestOutputStream(FileOutputStream(outputFile), md).use { out ->
-                opaqueBitmap.compress(lossyWebpCompressFormat, quality, out)
-            }
-            if (!encoded || !outputFile.isFile || outputFile.length() <= 0L) {
-                throw IOException("Failed to encode normalized cover WebP")
-            }
-            return formatCoverHash(md.digest())
-        } finally {
-            if (!opaqueBitmap.isRecycled) {
-                opaqueBitmap.recycle()
             }
         }
     }
@@ -652,7 +590,7 @@ object BookStorageHelper {
     }
 
     /**
-     * 从字节数组按目标视口等比精确降采样解码位图（支持光栅图与 SVG / KF8 单图 SVG 封装，绝不放大原图）。
+     * 从字节数组按目标视口等比精确降采样解码位图（支持光栅图与 SVG / KF8 单图 SVG 封装，光栅图绝不放大原图）。
      */
     fun decodeSampledBitmap(
         bytes: ByteArray,
@@ -669,6 +607,29 @@ object BookStorageHelper {
         }
         return decodeRasterSampledBitmap(bytes, reqWidth, reqHeight, allocator, mutable, scaleMode, sharpenOnDownscale)
     }
+
+    /**
+     * 解码位图并识别透明通道与前景明暗特征：
+     * JPEG / 简单无透明 VP8 WebP 直接走硬件位图零拷贝快路径，带透明潜力的格式
+     * 在 IO 线程执行一次亚毫秒级网格采样，返回最适配的画布衬底类型。
+     */
+    fun decodeSampledImage(
+        bytes: ByteArray,
+        reqWidth: Int,
+        reqHeight: Int,
+        allocator: Int = ImageDecoder.ALLOCATOR_HARDWARE,
+        mutable: Boolean = false,
+        scaleMode: BitmapScaleMode = BitmapScaleMode.FIT,
+        sharpenOnDownscale: Boolean = false
+    ): DecodedBookImage? = decodeSampledImageInternal(
+        bytes = bytes,
+        reqWidth = reqWidth,
+        reqHeight = reqHeight,
+        allocator = allocator,
+        mutable = mutable,
+        scaleMode = scaleMode,
+        sharpenOnDownscale = sharpenOnDownscale
+    )
 
     internal fun isLikelySvgBytes(bytes: ByteArray): Boolean {
         var offset = if (hasUtf8Bom(bytes)) 3 else 0
@@ -699,11 +660,18 @@ private const val SIMPLE_LOSSY_WEBP_HEADER_BYTES = 16
 private const val FILE_SIZE_BUFFER_BYTES = 8
 private const val FINGERPRINT_SAMPLE_BYTES = 64 * 1024
 private const val MAX_FILL_ASPECT_MULTIPLIER = 4
+private const val SVG_MAX_RASTER_DIMENSION_PX = 2048
+private const val BACKDROP_SAMPLE_GRID_AXIS = 48
+private const val BACKDROP_OPAQUE_ALPHA_THRESHOLD = 235
+private const val BACKDROP_VISIBLE_ALPHA_THRESHOLD = 32
+private const val BACKDROP_TRANSPARENT_MIN_RATIO = 0.02f
+private const val BACKDROP_DARK_INK_LUMA_THRESHOLD = 0.38f
+private const val BACKDROP_LIGHT_INK_AVG_LUMA = 0.72f
+private const val BACKDROP_LIGHT_INK_MAX_DARK_RATIO = 0.15f
 
-// 仅识别简单 VP8（非 VP8X）块，确保不含 EXIF 旋转、透明通道或动画帧
-private fun isSimpleOpaqueLossyWebpWithinBounds(rawBytes: ByteArray, maxDimensionPx: Int): Boolean {
+private fun isSimpleOpaqueLossyWebpHeader(rawBytes: ByteArray): Boolean {
     if (rawBytes.size < SIMPLE_LOSSY_WEBP_HEADER_BYTES) return false
-    val isRiffWebpVp8 = rawBytes[0] == 'R'.code.toByte() &&
+    return rawBytes[0] == 'R'.code.toByte() &&
         rawBytes[1] == 'I'.code.toByte() &&
         rawBytes[2] == 'F'.code.toByte() &&
         rawBytes[3] == 'F'.code.toByte() &&
@@ -715,13 +683,216 @@ private fun isSimpleOpaqueLossyWebpWithinBounds(rawBytes: ByteArray, maxDimensio
         rawBytes[13] == 'P'.code.toByte() &&
         rawBytes[14] == '8'.code.toByte() &&
         rawBytes[15] == ' '.code.toByte()
-    if (!isRiffWebpVp8) return false
+}
+
+private fun isJpegHeader(rawBytes: ByteArray): Boolean =
+    rawBytes.size >= 2 && rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xD8.toByte()
+
+private fun isAlwaysOpaqueRasterFormat(rawBytes: ByteArray): Boolean =
+    isJpegHeader(rawBytes) || isSimpleOpaqueLossyWebpHeader(rawBytes)
+
+// 仅识别简单 VP8（非 VP8X）块，确保不含 EXIF 旋转、透明通道或动画帧
+private fun isSimpleOpaqueLossyWebpWithinBounds(rawBytes: ByteArray, maxDimensionPx: Int): Boolean {
+    if (!isSimpleOpaqueLossyWebpHeader(rawBytes)) return false
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     runCatching { BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds) }
     val w = bounds.outWidth
     val h = bounds.outHeight
     return w > 0 && h > 0 && maxOf(w, h) <= maxDimensionPx
+}
+
+private fun writeSvgCoverWithHash(
+    rawBytes: ByteArray,
+    outputFile: File,
+    maxDimensionPx: Int,
+    quality: Int
+): String {
+    val svgBitmap = decodeSvgBitmap(
+        bytes = rawBytes,
+        reqWidth = maxDimensionPx,
+        reqHeight = maxDimensionPx,
+        allocator = ImageDecoder.ALLOCATOR_SOFTWARE,
+        mutable = false,
+        scaleMode = BitmapScaleMode.FIT,
+        sharpenOnDownscale = false
+    ) ?: throw IOException("Failed to decode SVG cover image")
+    return encodeOpaqueBitmapToWebpWithHash(flattenToOpaqueBitmap(svgBitmap), outputFile, quality)
+}
+
+private fun writePassthroughWebpCover(rawBytes: ByteArray, outputFile: File) {
+    outputFile.parentFile?.mkdirs()
+    FileOutputStream(outputFile).use { out ->
+        out.write(rawBytes)
+    }
+    if (!outputFile.isFile || outputFile.length() <= 0L) {
+        throw IOException("Failed to write passthrough WebP cover")
+    }
+}
+
+private fun flattenToOpaqueBitmap(decoded: Bitmap): Bitmap {
+    if (!decoded.hasAlpha()) return decoded
+    val flattened = createBitmap(decoded.width, decoded.height)
+    Canvas(flattened).apply {
+        drawColor(Color.WHITE)
+        drawBitmap(decoded, 0f, 0f, null)
+    }
+    flattened.setHasAlpha(false)
+    decoded.recycle()
+    return flattened
+}
+
+private fun encodeOpaqueBitmapToWebpWithHash(
+    opaqueBitmap: Bitmap,
+    outputFile: File,
+    quality: Int
+): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    try {
+        outputFile.parentFile?.mkdirs()
+        val encoded = DigestOutputStream(FileOutputStream(outputFile), md).use { out ->
+            opaqueBitmap.compress(lossyWebpCompressFormat, quality, out)
+        }
+        if (!encoded || !outputFile.isFile || outputFile.length() <= 0L) {
+            throw IOException("Failed to encode normalized cover WebP")
+        }
+        return BookStorageHelper.formatCoverHash(md.digest())
+    } finally {
+        if (!opaqueBitmap.isRecycled) {
+            opaqueBitmap.recycle()
+        }
+    }
+}
+
+private fun decodeSampledImageInternal(
+    bytes: ByteArray,
+    reqWidth: Int,
+    reqHeight: Int,
+    allocator: Int,
+    mutable: Boolean,
+    scaleMode: BitmapScaleMode,
+    sharpenOnDownscale: Boolean
+): DecodedBookImage? {
+    if (reqWidth <= 0 || reqHeight <= 0 || bytes.isEmpty()) return null
+    if (BookStorageHelper.isLikelySvgBytes(bytes)) {
+        BookStorageHelper.extractSingleEmbeddedImageBytes(bytes)?.let { embeddedBytes ->
+            return decodeRasterSampledImage(
+                bytes = embeddedBytes,
+                reqWidth = reqWidth,
+                reqHeight = reqHeight,
+                allocator = allocator,
+                mutable = mutable,
+                scaleMode = scaleMode,
+                sharpenOnDownscale = sharpenOnDownscale
+            )
+        }
+        val svgBitmap = renderSvgToBitmap(bytes, reqWidth, reqHeight, scaleMode) ?: return null
+        return DecodedBookImage(svgBitmap, classifyBitmapBackdrop(svgBitmap))
+    }
+    return decodeRasterSampledImage(
+        bytes = bytes,
+        reqWidth = reqWidth,
+        reqHeight = reqHeight,
+        allocator = allocator,
+        mutable = mutable,
+        scaleMode = scaleMode,
+        sharpenOnDownscale = sharpenOnDownscale
+    )
+}
+
+private fun decodeRasterSampledImage(
+    bytes: ByteArray,
+    reqWidth: Int,
+    reqHeight: Int,
+    allocator: Int,
+    mutable: Boolean,
+    scaleMode: BitmapScaleMode,
+    sharpenOnDownscale: Boolean
+): DecodedBookImage? {
+    if (isAlwaysOpaqueRasterFormat(bytes)) {
+        val bitmap = decodeRasterSampledBitmap(
+            bytes = bytes,
+            reqWidth = reqWidth,
+            reqHeight = reqHeight,
+            allocator = allocator,
+            mutable = mutable,
+            scaleMode = scaleMode,
+            sharpenOnDownscale = sharpenOnDownscale
+        ) ?: return null
+        return DecodedBookImage(bitmap, ImageBackdropKind.Opaque)
+    }
+    val bitmap = decodeRasterSampledBitmap(
+        bytes = bytes,
+        reqWidth = reqWidth,
+        reqHeight = reqHeight,
+        allocator = ImageDecoder.ALLOCATOR_SOFTWARE,
+        mutable = mutable,
+        scaleMode = scaleMode,
+        sharpenOnDownscale = sharpenOnDownscale
+    ) ?: return null
+    return DecodedBookImage(bitmap, classifyBitmapBackdrop(bitmap))
+}
+
+internal fun classifyBitmapBackdrop(bitmap: Bitmap): ImageBackdropKind {
+    if (bitmap.config == Bitmap.Config.HARDWARE || bitmap.config == Bitmap.Config.RGB_565) {
+        return ImageBackdropKind.Opaque
+    }
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width <= 0 || height <= 0) return ImageBackdropKind.Opaque
+
+    val cols = minOf(width, BACKDROP_SAMPLE_GRID_AXIS)
+    val rows = minOf(height, BACKDROP_SAMPLE_GRID_AXIS)
+    var totalSamples = 0
+    var transparentCount = 0
+    var weightedLumaSum = 0f
+    var weightSum = 0f
+    var darkInkWeight = 0f
+
+    fun samplePixel(x: Int, y: Int) {
+        val pixel = bitmap.getPixel(x, y)
+        val alpha = Color.alpha(pixel)
+        totalSamples++
+        if (alpha < BACKDROP_OPAQUE_ALPHA_THRESHOLD) {
+            transparentCount++
+        }
+        if (alpha >= BACKDROP_VISIBLE_ALPHA_THRESHOLD) {
+            val weight = alpha / 255f
+            val r = Color.red(pixel)
+            val g = Color.green(pixel)
+            val b = Color.blue(pixel)
+            val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+            weightedLumaSum += luma * weight
+            weightSum += weight
+            if (luma < BACKDROP_DARK_INK_LUMA_THRESHOLD) {
+                darkInkWeight += weight
+            }
+        }
+    }
+
+    for (row in 0 until rows) {
+        val y = if (rows == 1) 0 else (row * (height - 1)) / (rows - 1)
+        for (col in 0 until cols) {
+            val x = if (cols == 1) 0 else (col * (width - 1)) / (cols - 1)
+            samplePixel(x, y)
+        }
+    }
+
+    if (totalSamples == 0) return ImageBackdropKind.Opaque
+    val transparentRatio = transparentCount.toFloat() / totalSamples.toFloat()
+    if (transparentRatio < BACKDROP_TRANSPARENT_MIN_RATIO) {
+        return ImageBackdropKind.Opaque
+    }
+    if (weightSum <= 0f) {
+        return ImageBackdropKind.LightPaper
+    }
+    val avgLuma = weightedLumaSum / weightSum
+    val darkInkRatio = darkInkWeight / weightSum
+    return if (avgLuma >= BACKDROP_LIGHT_INK_AVG_LUMA && darkInkRatio < BACKDROP_LIGHT_INK_MAX_DARK_RATIO) {
+        ImageBackdropKind.DarkMatte
+    } else {
+        ImageBackdropKind.LightPaper
+    }
 }
 
 private fun hasUtf8Bom(bytes: ByteArray): Boolean {
@@ -773,22 +944,25 @@ private fun renderSvgToBitmap(
 ): Bitmap? = runCatching {
     val svg = SVG.getFromInputStream(ByteArrayInputStream(bytes)) ?: return null
     val viewBox = svg.documentViewBox
+    val cappedReqW = reqWidth.coerceAtMost(SVG_MAX_RASTER_DIMENSION_PX)
+    val cappedReqH = reqHeight.coerceAtMost(SVG_MAX_RASTER_DIMENSION_PX)
     val rawWidth = when {
         viewBox != null && viewBox.width() > 0f -> viewBox.width()
         svg.documentWidth > 0f -> svg.documentWidth
-        else -> reqWidth.toFloat()
+        else -> cappedReqW.toFloat()
     }
     val rawHeight = when {
         viewBox != null && viewBox.height() > 0f -> viewBox.height()
         svg.documentHeight > 0f -> svg.documentHeight
-        else -> reqHeight.toFloat()
+        else -> cappedReqH.toFloat()
     }
     val (targetWidth, targetHeight) = computeTargetDecodeDimensions(
         srcWidth = rawWidth,
         srcHeight = rawHeight,
-        reqWidth = reqWidth,
-        reqHeight = reqHeight,
-        scaleMode = scaleMode
+        reqWidth = cappedReqW,
+        reqHeight = cappedReqH,
+        scaleMode = scaleMode,
+        allowUpscale = true
     )
     if (viewBox == null) {
         svg.setDocumentViewBox(0f, 0f, rawWidth, rawHeight)
@@ -903,25 +1077,31 @@ internal fun computeTargetDecodeDimensions(
     srcHeight: Float,
     reqWidth: Int,
     reqHeight: Int,
-    scaleMode: BitmapScaleMode
+    scaleMode: BitmapScaleMode,
+    allowUpscale: Boolean = false
 ): Pair<Int, Int> {
     val safeSrcW = srcWidth.coerceAtLeast(1f)
     val safeSrcH = srcHeight.coerceAtLeast(1f)
+    val maxScaleCap = if (allowUpscale) {
+        MAX_DECODE_DIMENSION_PX.toFloat() / maxOf(safeSrcW, safeSrcH)
+    } else {
+        1f
+    }
     val scale = when (scaleMode) {
         BitmapScaleMode.FIT -> minOf(
             reqWidth.toFloat() / safeSrcW,
             reqHeight.toFloat() / safeSrcH,
-            1f
+            maxScaleCap
         )
         BitmapScaleMode.FILL -> {
             val fillScale = minOf(
                 maxOf(reqWidth.toFloat() / safeSrcW, reqHeight.toFloat() / safeSrcH),
-                1f
+                maxScaleCap
             )
             // 防止超长条漫或极宽全景图在 FILL 下单边突破 GPU 纹理上限
             val maxEdgeCap = (maxOf(reqWidth, reqHeight) * MAX_FILL_ASPECT_MULTIPLIER)
                 .coerceIn(maxOf(reqWidth, reqHeight), MAX_DECODE_DIMENSION_PX)
-            val capScale = minOf(maxEdgeCap.toFloat() / maxOf(safeSrcW, safeSrcH), 1f)
+            val capScale = minOf(maxEdgeCap.toFloat() / maxOf(safeSrcW, safeSrcH), maxScaleCap)
             minOf(fillScale, capScale)
         }
     }
@@ -1006,6 +1186,17 @@ enum class BitmapScaleMode {
     FIT,
     FILL
 }
+
+enum class ImageBackdropKind {
+    Opaque,
+    LightPaper,
+    DarkMatte
+}
+
+data class DecodedBookImage(
+    val bitmap: Bitmap,
+    val backdropKind: ImageBackdropKind
+)
 
 data class FileProbe(
     val size: Long,
