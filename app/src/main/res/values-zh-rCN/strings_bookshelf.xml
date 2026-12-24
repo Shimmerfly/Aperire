@@ -215,6 +215,24 @@
     <string name="book_metadata_creators_hint">多位请使用 / 分隔</string>
     <string name="book_metadata_subjects_hint">输入标签后点击添加</string>
     <string name="book_metadata_add_tag">添加</string>
+    <string name="book_metadata_section_creators">创作者</string>
+    <string name="book_metadata_section_more">更多信息</string>
+    <string name="book_metadata_more_empty_hint">副标题、原标题、排序键与版权</string>
+    <plurals name="book_metadata_more_filled_count">
+        <item quantity="other">已填 %1$d 项</item>
+    </plurals>
+    <string name="book_metadata_role_original_author">原作</string>
+    <string name="book_metadata_role_editor">编者</string>
+    <string name="book_metadata_role_supervisor">监修</string>
+    <string name="book_metadata_role_character_designer">角色原案</string>
+    <string name="book_metadata_field_extra_creators">其他角色</string>
+    <string name="book_metadata_creator_name_hint">输入姓名</string>
+    <string name="book_metadata_creator_change_role">切换角色</string>
+    <string name="book_metadata_creator_remove">移除创作者</string>
+    <string name="book_metadata_source_url_hint">输入或粘贴链接</string>
+    <string name="book_metadata_source_url_add">添加来源链接</string>
+    <string name="book_metadata_source_url_paste">粘贴链接</string>
+    <string name="book_metadata_source_url_remove">移除链接</string>
     <string name="book_metadata_lookup_action">联网获取</string>
     <string name="book_metadata_lookup_title">匹配书目信息</string>
     <string name="book_metadata_lookup_query_placeholder">输入书名、作者或 ISBN</string>

@@ -476,6 +476,7 @@ internal class SnapshotMergeEngine(
         subtitle = subtitle,
         illustrator = illustrator,
         translator = translator,
+        extraCreators = extraCreators?.takeIf { it.isNotEmpty() },
         publisher = publisher,
         publishDate = publishDate,
         extent = extent,

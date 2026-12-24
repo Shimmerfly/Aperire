@@ -1,9 +1,46 @@
 package com.dollchestra.aperire.domain.book
 
 import java.util.Locale
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class BookCreatorRole(
+    val storageKey: String,
+    val marcRelator: String,
+) {
+    Author("author", "aut"),
+    Illustrator("illustrator", "ill"),
+    Translator("translator", "trl"),
+    OriginalAuthor("original_author", "org"),
+    Editor("editor", "edt"),
+    Supervisor("supervisor", "cns"),
+    CharacterDesigner("character_designer", "art");
+
+    val isExtraRole: Boolean
+        get() = this != Author && this != Illustrator && this != Translator
+
+    companion object {
+        private val byKey: Map<String, BookCreatorRole> = entries.associateBy { it.storageKey }
+
+        fun fromStorageKey(key: String): BookCreatorRole? = byKey[key.trim().lowercase(Locale.ROOT)]
+    }
+}
+
+@Serializable
+data class BookCreator(
+    val name: String,
+    val role: BookCreatorRole = BookCreatorRole.Author,
+)
+
+data class PartitionedCreators(
+    val author: String?,
+    val illustrator: String?,
+    val translator: String?,
+    val extraCreators: List<BookCreator>,
+)
 
 /**
- * 标准可编辑书目字段清单（20 个核心与出版托管字段，storageKey 用于持久化编辑态与 OPF 精准脏修补）。
+ * 标准可编辑书目字段清单（核心、扩展角色与出版托管字段，storageKey 用于持久化编辑态与 OPF 精准脏修补）。
  */
 enum class BookMetadataField(val storageKey: String) {
     Title("title"),
@@ -15,6 +52,7 @@ enum class BookMetadataField(val storageKey: String) {
     OriginalTitle("originalTitle"),
     Illustrator("illustrator"),
     Translator("translator"),
+    ExtraCreators("extraCreators"),
     Publisher("publisher"),
     PublishDate("publishDate"),
     Isbn("isbn"),
@@ -44,6 +82,7 @@ data class BookMetadataDraft(
     val originalTitle: String? = null,
     val illustrator: String? = null,
     val translator: String? = null,
+    val extraCreators: List<BookCreator> = emptyList(),
     val publisher: String? = null,
     val publishDate: String? = null,
     val isbn: String? = null,
@@ -75,6 +114,9 @@ data class BookMetadataDraft(
             BookMetadataField.OriginalTitle to { it.originalTitle },
             BookMetadataField.Illustrator to { it.illustrator },
             BookMetadataField.Translator to { it.translator },
+            BookMetadataField.ExtraCreators to {
+                BookMetadataSanitizer.formatExtraCreatorsSummary(it.extraCreators)
+            },
             BookMetadataField.Publisher to { it.publisher },
             BookMetadataField.PublishDate to { it.publishDate },
             BookMetadataField.Isbn to { it.isbn },
@@ -102,6 +144,9 @@ data class BookMetadataDraft(
             BookMetadataField.OriginalTitle to { d, v -> d.copy(originalTitle = v) },
             BookMetadataField.Illustrator to { d, v -> d.copy(illustrator = v) },
             BookMetadataField.Translator to { d, v -> d.copy(translator = v) },
+            BookMetadataField.ExtraCreators to { d, v ->
+                d.copy(extraCreators = BookMetadataSanitizer.parseExtraCreatorsSummary(v))
+            },
             BookMetadataField.Publisher to { d, v -> d.copy(publisher = v) },
             BookMetadataField.PublishDate to { d, v -> d.copy(publishDate = v) },
             BookMetadataField.Isbn to { d, v -> d.copy(isbn = v) },
@@ -125,6 +170,7 @@ data class BookMetadataDraft(
             originalTitle = book.originalTitle,
             illustrator = book.illustrator,
             translator = book.translator,
+            extraCreators = book.extraCreators,
             publisher = book.publisher,
             publishDate = book.publishDate,
             isbn = book.isbn,
@@ -162,9 +208,11 @@ object BookMetadataSanitizer {
 
     private const val CREATOR_SEPARATOR = " / "
     private const val SUBJECT_SEPARATOR = ", "
+    private const val SOURCE_URL_SEPARATOR = "\n"
 
     private val CREATOR_SPLIT_REGEX = Regex("""\s*(?:/|／|;|；|\r?\n)\s*""")
     private val SUBJECT_SPLIT_REGEX = Regex("""\s*[,，、;；|｜\r?\n]+\s*""")
+    private val SOURCE_URL_SPLIT_REGEX = Regex("""\s*[\r\n]+\s*""")
     private val LANG_DELIMITER_REGEX = Regex("""[,，;；/\s]+""")
     private val ISBN_PREFIX_REGEX = Regex("""^(?:urn:)?isbn\s*:?\s*""", RegexOption.IGNORE_CASE)
     private val ISBN_STRIP_REGEX = Regex("""[\s\-]""")
@@ -237,12 +285,13 @@ object BookMetadataSanitizer {
             originalTitle = cleanSingleLine(draft.originalTitle),
             illustrator = normalizeCreatorList(draft.illustrator),
             translator = normalizeCreatorList(draft.translator),
+            extraCreators = normalizeExtraCreators(draft.extraCreators),
             publisher = cleanSingleLine(draft.publisher),
             publishDate = cleanSingleLine(draft.publishDate),
             isbn = normalizeIsbn(draft.isbn),
             language = normalizeLanguageTag(draft.language),
             subjects = normalizeSubjectList(draft.subjects),
-            sourceUrl = cleanSingleLine(draft.sourceUrl),
+            sourceUrl = normalizeSourceUrls(draft.sourceUrl),
             rights = cleanMultiline(draft.rights),
             titleSort = cleanSingleLine(draft.titleSort),
             authorSort = cleanSingleLine(draft.authorSort),
@@ -255,15 +304,23 @@ object BookMetadataSanitizer {
         val before = BookMetadataDraft.fromBook(original)
         val changed = LinkedHashSet<BookMetadataField>()
         for (field in BookMetadataField.entries) {
-            if (field == BookMetadataField.SeriesPosition) {
-                if (before.seriesPosition != sanitized.seriesPosition) {
-                    changed.add(field)
+            when (field) {
+                BookMetadataField.SeriesPosition -> {
+                    if (before.seriesPosition != sanitized.seriesPosition) {
+                        changed.add(field)
+                    }
                 }
-            } else {
-                val prev = normalizeForComparison(field, before.valueFor(field))
-                val next = normalizeForComparison(field, sanitized.valueFor(field))
-                if (prev != next) {
-                    changed.add(field)
+                BookMetadataField.ExtraCreators -> {
+                    if (normalizeExtraCreators(before.extraCreators) != normalizeExtraCreators(sanitized.extraCreators)) {
+                        changed.add(field)
+                    }
+                }
+                else -> {
+                    val prev = normalizeForComparison(field, before.valueFor(field))
+                    val next = normalizeForComparison(field, sanitized.valueFor(field))
+                    if (prev != next) {
+                        changed.add(field)
+                    }
                 }
             }
         }
@@ -282,6 +339,73 @@ object BookMetadataSanitizer {
         return cleaned.takeIf { it.isNotEmpty() }?.joinToString(CREATOR_SEPARATOR)
     }
 
+    fun normalizeExtraCreators(creators: Collection<BookCreator>): List<BookCreator> {
+        val seen = LinkedHashSet<Pair<BookCreatorRole, String>>()
+        val result = ArrayList<BookCreator>(creators.size)
+        for (creator in creators) {
+            val cleanName = if (creator.role.isExtraRole) cleanSingleLine(creator.name) else null
+            if (cleanName != null && seen.add(creator.role to cleanName)) {
+                result.add(BookCreator(name = cleanName, role = creator.role))
+            }
+        }
+        return result
+    }
+
+    fun collectAllCreators(
+        author: String?,
+        illustrator: String?,
+        translator: String?,
+        extraCreators: Collection<BookCreator> = emptyList(),
+    ): List<BookCreator> = buildList {
+        splitCreators(author).forEach { add(BookCreator(name = it, role = BookCreatorRole.Author)) }
+        splitCreators(illustrator).forEach { add(BookCreator(name = it, role = BookCreatorRole.Illustrator)) }
+        splitCreators(translator).forEach { add(BookCreator(name = it, role = BookCreatorRole.Translator)) }
+        addAll(normalizeExtraCreators(extraCreators))
+    }
+
+    fun partitionCreators(entries: Collection<BookCreator>): PartitionedCreators {
+        val authors = ArrayList<String>()
+        val illustrators = ArrayList<String>()
+        val translators = ArrayList<String>()
+        val extras = ArrayList<BookCreator>()
+        for (entry in entries) {
+            val names = splitCreators(entry.name)
+            for (name in names) {
+                when (entry.role) {
+                    BookCreatorRole.Author -> authors.add(name)
+                    BookCreatorRole.Illustrator -> illustrators.add(name)
+                    BookCreatorRole.Translator -> translators.add(name)
+                    else -> extras.add(BookCreator(name = name, role = entry.role))
+                }
+            }
+        }
+        return PartitionedCreators(
+            author = joinCreators(authors),
+            illustrator = joinCreators(illustrators),
+            translator = joinCreators(translators),
+            extraCreators = normalizeExtraCreators(extras),
+        )
+    }
+
+    fun formatExtraCreatorsSummary(creators: Collection<BookCreator>): String? {
+        val cleaned = normalizeExtraCreators(creators)
+        return cleaned.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n") { "${it.role.storageKey}:${it.name}" }
+    }
+
+    fun parseExtraCreatorsSummary(raw: String?): List<BookCreator> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val parsed = raw.lineSequence().mapNotNull { line ->
+            val trimmed = line.trim()
+            val sep = trimmed.indexOf(':')
+            if (sep <= 0) return@mapNotNull null
+            val role = BookCreatorRole.fromStorageKey(trimmed.substring(0, sep)) ?: return@mapNotNull null
+            val name = cleanSingleLine(trimmed.substring(sep + 1)) ?: return@mapNotNull null
+            BookCreator(name = name, role = role)
+        }.toList()
+        return normalizeExtraCreators(parsed)
+    }
+
     fun splitSubjects(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return raw.split(SUBJECT_SPLIT_REGEX)
@@ -292,6 +416,18 @@ object BookMetadataSanitizer {
     fun joinSubjects(tags: Collection<String>): String? {
         val cleaned = tags.mapNotNull(::cleanSingleLine).distinct()
         return cleaned.takeIf { it.isNotEmpty() }?.joinToString(SUBJECT_SEPARATOR)
+    }
+
+    fun splitSourceUrls(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(SOURCE_URL_SPLIT_REGEX)
+            .mapNotNull(::cleanSingleLine)
+            .distinct()
+    }
+
+    fun joinSourceUrls(urls: Collection<String>): String? {
+        val cleaned = urls.mapNotNull(::cleanSingleLine).distinct()
+        return cleaned.takeIf { it.isNotEmpty() }?.joinToString(SOURCE_URL_SEPARATOR)
     }
 
     fun normalizeIsbn(raw: String?): String? {
@@ -369,6 +505,8 @@ object BookMetadataSanitizer {
 
     private fun normalizeSubjectList(raw: String?): String? = joinSubjects(splitSubjects(raw))
 
+    private fun normalizeSourceUrls(raw: String?): String? = joinSourceUrls(splitSourceUrls(raw))
+
     private fun normalizeForComparison(field: BookMetadataField, value: String?): String? = when (field) {
         BookMetadataField.Description,
         BookMetadataField.Rights -> cleanMultiline(value)
@@ -376,6 +514,7 @@ object BookMetadataSanitizer {
         BookMetadataField.Illustrator,
         BookMetadataField.Translator -> normalizeCreatorList(value)
         BookMetadataField.Subjects -> normalizeSubjectList(value)
+        BookMetadataField.SourceUrl -> normalizeSourceUrls(value)
         BookMetadataField.Isbn -> normalizeIsbn(value)
         BookMetadataField.Language -> normalizeLanguageTag(value)
         else -> cleanSingleLine(value)

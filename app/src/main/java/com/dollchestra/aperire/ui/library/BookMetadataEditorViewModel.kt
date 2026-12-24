@@ -133,6 +133,17 @@ private fun buildLibraryMetadataSuggestions(books: List<Book>): MetadataLibraryS
         BookMetadataSanitizer.splitCreators(item.author).forEach { name ->
             authors[name] = (authors[name] ?: 0) + 1
         }
+        BookMetadataSanitizer.splitCreators(item.illustrator).forEach { name ->
+            authors[name] = (authors[name] ?: 0) + 1
+        }
+        BookMetadataSanitizer.splitCreators(item.translator).forEach { name ->
+            authors[name] = (authors[name] ?: 0) + 1
+        }
+        item.extraCreators.forEach { creator ->
+            creator.name.trim().takeIf { it.isNotEmpty() }?.let { name ->
+                authors[name] = (authors[name] ?: 0) + 1
+            }
+        }
         item.series?.trim()?.takeIf { it.isNotEmpty() }?.let { s ->
             series[s] = (series[s] ?: 0) + 1
         }

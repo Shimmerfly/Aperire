@@ -227,6 +227,25 @@
     <string name="book_metadata_creators_hint">Separate multiple names with /</string>
     <string name="book_metadata_subjects_hint">Enter a tag and press add</string>
     <string name="book_metadata_add_tag">Add</string>
+    <string name="book_metadata_section_creators">Creators</string>
+    <string name="book_metadata_section_more">More details</string>
+    <string name="book_metadata_more_empty_hint">Subtitle, original title, sort keys, rights</string>
+    <plurals name="book_metadata_more_filled_count">
+        <item quantity="one">%1$d filled</item>
+        <item quantity="other">%1$d filled</item>
+    </plurals>
+    <string name="book_metadata_role_original_author">Original</string>
+    <string name="book_metadata_role_editor">Editor</string>
+    <string name="book_metadata_role_supervisor">Supervisor</string>
+    <string name="book_metadata_role_character_designer">Character</string>
+    <string name="book_metadata_field_extra_creators">Other credits</string>
+    <string name="book_metadata_creator_name_hint">Enter name</string>
+    <string name="book_metadata_creator_change_role">Change role</string>
+    <string name="book_metadata_creator_remove">Remove creator</string>
+    <string name="book_metadata_source_url_hint">Enter or paste link</string>
+    <string name="book_metadata_source_url_add">Add source link</string>
+    <string name="book_metadata_source_url_paste">Paste link</string>
+    <string name="book_metadata_source_url_remove">Remove link</string>
     <string name="book_metadata_lookup_action">Auto-fill</string>
     <string name="book_metadata_lookup_title">Match book info</string>
     <string name="book_metadata_lookup_query_placeholder">Search by title, author, or ISBN</string>

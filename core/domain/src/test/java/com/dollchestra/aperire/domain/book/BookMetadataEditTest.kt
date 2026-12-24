@@ -145,4 +145,48 @@ class BookMetadataEditTest {
         assertFalse(BookMetadataSanitizer.isRtlLanguageTag("und"))
         assertFalse(BookMetadataSanitizer.isRtlLanguageTag(null))
     }
+
+    @Test
+    fun creatorsAndSourceUrls_partitionNormalizeAndTrackDirtyFields() {
+        val entries = listOf(
+            BookCreator("川原砾", BookCreatorRole.Author),
+            BookCreator("abec / 画师B", BookCreatorRole.Illustrator),
+            BookCreator("编者甲", BookCreatorRole.Editor),
+            BookCreator("监修乙", BookCreatorRole.Supervisor),
+            BookCreator("编者甲", BookCreatorRole.Editor),
+            BookCreator("   ", BookCreatorRole.Translator),
+        )
+        val partitioned = BookMetadataSanitizer.partitionCreators(entries)
+        assertEquals("川原砾", partitioned.author)
+        assertEquals("abec / 画师B", partitioned.illustrator)
+        assertNull(partitioned.translator)
+        assertEquals(
+            listOf(
+                BookCreator("编者甲", BookCreatorRole.Editor),
+                BookCreator("监修乙", BookCreatorRole.Supervisor),
+            ),
+            partitioned.extraCreators,
+        )
+
+        val multiUrl = BookMetadataSanitizer.joinSourceUrls(
+            listOf(" https://bgm.tv/subject/5397 ", "https://book.douban.com/subject/1", "https://bgm.tv/subject/5397")
+        )
+        assertEquals("https://bgm.tv/subject/5397\nhttps://book.douban.com/subject/1", multiUrl)
+        assertEquals(
+            listOf("https://bgm.tv/subject/5397", "https://book.douban.com/subject/1"),
+            BookMetadataSanitizer.splitSourceUrls(multiUrl),
+        )
+
+        val original = Book(id = 9L, title = "Sample", sourceUrl = "https://bgm.tv/subject/5397")
+        val sanitized = BookMetadataSanitizer.sanitize(
+            BookMetadataDraft.fromBook(original).copy(
+                extraCreators = partitioned.extraCreators,
+                sourceUrl = multiUrl,
+            )
+        )
+        assertEquals(
+            setOf(BookMetadataField.ExtraCreators, BookMetadataField.SourceUrl),
+            BookMetadataSanitizer.computeChangedFields(original, sanitized),
+        )
+    }
 }

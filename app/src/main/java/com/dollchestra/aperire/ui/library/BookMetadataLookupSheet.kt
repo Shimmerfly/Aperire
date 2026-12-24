@@ -986,6 +986,7 @@ private val METADATA_FIELD_LABEL_RES: Map<BookMetadataField, Int> = mapOf(
     BookMetadataField.OriginalTitle to R.string.book_metadata_field_original_title,
     BookMetadataField.Illustrator to R.string.book_detail_illustrator,
     BookMetadataField.Translator to R.string.book_detail_translator,
+    BookMetadataField.ExtraCreators to R.string.book_metadata_field_extra_creators,
     BookMetadataField.Publisher to R.string.book_detail_publisher,
     BookMetadataField.PublishDate to R.string.book_detail_publish_date,
     BookMetadataField.Isbn to R.string.book_detail_isbn,

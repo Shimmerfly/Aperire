@@ -66,6 +66,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCode
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCollectionsBookmark
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolColorize
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContentCopy
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContentPaste
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContrast
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCopyright
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDarkMode
@@ -292,6 +293,7 @@ object AperireIcons {
     val CollectionsBookmark: ImageVector get() = getSymbolCollectionsBookmark()
     val Colorize: ImageVector get() = getSymbolColorize()
     val ContentCopy: ImageVector get() = getSymbolContentCopy()
+    val ContentPaste: ImageVector get() = getSymbolContentPaste()
     val Contrast: ImageVector get() = getSymbolContrast()
     val Copyright: ImageVector get() = getSymbolCopyright()
     val DarkMode: ImageVector get() = getSymbolDarkMode()

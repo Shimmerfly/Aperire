@@ -24,6 +24,7 @@ import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookCreatorRole
 import com.dollchestra.aperire.domain.book.BookExportOptions
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
@@ -97,6 +98,11 @@ sealed interface BookDetailMetadataItem {
     data class Tags(
         override val labelRes: Int,
         val tags: List<String>
+    ) : BookDetailMetadataItem
+
+    data class Links(
+        override val labelRes: Int,
+        val urls: List<String>
     ) : BookDetailMetadataItem
 }
 
@@ -1182,8 +1188,26 @@ private fun BookDetailLoadState.Ready.withSnapshot(snapshot: LiveDetailSnapshot)
     allCategories = snapshot.allCategories
 )
 
+internal fun BookCreatorRole.labelRes(): Int = when (this) {
+    BookCreatorRole.Author -> R.string.book_metadata_field_author
+    BookCreatorRole.Illustrator -> R.string.book_detail_illustrator
+    BookCreatorRole.Translator -> R.string.book_detail_translator
+    BookCreatorRole.OriginalAuthor -> R.string.book_metadata_role_original_author
+    BookCreatorRole.Editor -> R.string.book_metadata_role_editor
+    BookCreatorRole.Supervisor -> R.string.book_metadata_role_supervisor
+    BookCreatorRole.CharacterDesigner -> R.string.book_metadata_role_character_designer
+}
+
 internal fun buildMetadataItems(book: Book): List<BookDetailMetadataItem> {
     return buildList {
+        book.extraCreators
+            .groupBy { it.role }
+            .forEach { (role, entries) ->
+                val joined = entries.map { it.name }.filter { it.isNotBlank() }.distinct().joinToString(" / ")
+                if (joined.isNotBlank()) {
+                    add(BookDetailMetadataItem.Text(role.labelRes(), joined))
+                }
+            }
         book.publisher?.takeIf { it.isNotBlank() }?.let {
             add(BookDetailMetadataItem.Text(R.string.book_detail_publisher, it))
         }
@@ -1202,8 +1226,9 @@ internal fun buildMetadataItems(book: Book): List<BookDetailMetadataItem> {
         book.isbn?.takeIf { it.isNotBlank() }?.let {
             add(BookDetailMetadataItem.Text(R.string.book_detail_isbn, it))
         }
-        book.sourceUrl?.takeIf { it.isNotBlank() }?.let {
-            add(BookDetailMetadataItem.Text(R.string.book_detail_source_url, it))
+        val urls = book.sourceUrls
+        if (urls.isNotEmpty()) {
+            add(BookDetailMetadataItem.Links(R.string.book_detail_source_url, urls))
         }
         book.subjects?.takeIf { it.isNotBlank() }?.let { subjects ->
             val tags = subjects.split(',').map { it.trim() }.filter { it.isNotEmpty() }

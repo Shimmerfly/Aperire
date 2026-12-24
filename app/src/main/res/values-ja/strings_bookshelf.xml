@@ -215,6 +215,24 @@
     <string name="book_metadata_creators_hint">複数人は / で区切り</string>
     <string name="book_metadata_subjects_hint">タグを入力して追加</string>
     <string name="book_metadata_add_tag">追加</string>
+    <string name="book_metadata_section_creators">クリエイター</string>
+    <string name="book_metadata_section_more">その他の情報</string>
+    <string name="book_metadata_more_empty_hint">サブタイトル・原題・読み・権利など</string>
+    <plurals name="book_metadata_more_filled_count">
+        <item quantity="other">%1$d 項目入力済み</item>
+    </plurals>
+    <string name="book_metadata_role_original_author">原作</string>
+    <string name="book_metadata_role_editor">編集</string>
+    <string name="book_metadata_role_supervisor">監修</string>
+    <string name="book_metadata_role_character_designer">キャラクター原案</string>
+    <string name="book_metadata_field_extra_creators">その他のクレジット</string>
+    <string name="book_metadata_creator_name_hint">名前を入力</string>
+    <string name="book_metadata_creator_change_role">役割を変更</string>
+    <string name="book_metadata_creator_remove">クリエイターを削除</string>
+    <string name="book_metadata_source_url_hint">リンクを入力または貼り付け</string>
+    <string name="book_metadata_source_url_add">出典リンクを追加</string>
+    <string name="book_metadata_source_url_paste">リンクを貼り付け</string>
+    <string name="book_metadata_source_url_remove">リンクを削除</string>
     <string name="book_metadata_lookup_action">自動取得</string>
     <string name="book_metadata_lookup_title">書誌情報を検索</string>
     <string name="book_metadata_lookup_query_placeholder">タイトル・著者・ISBN で検索</string>

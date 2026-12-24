@@ -772,6 +772,7 @@ class BookRepository internal constructor(
                     subtitle = sanitized.subtitle,
                     illustrator = sanitized.illustrator,
                     translator = sanitized.translator,
+                    extraCreators = sanitized.extraCreators.takeIf { it.isNotEmpty() },
                     publisher = sanitized.publisher,
                     publishDate = sanitized.publishDate,
                     extent = sanitized.extent,

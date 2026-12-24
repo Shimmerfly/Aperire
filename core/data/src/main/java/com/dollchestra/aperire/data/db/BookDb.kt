@@ -83,6 +83,7 @@ data class BookEntity(
             subtitle = meta.subtitle,
             illustrator = meta.illustrator,
             translator = meta.translator,
+            extraCreators = meta.extraCreators.orEmpty(),
             publisher = meta.publisher,
             publishDate = meta.publishDate,
             extent = meta.extent,

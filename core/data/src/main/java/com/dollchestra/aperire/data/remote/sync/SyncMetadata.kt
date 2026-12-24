@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.data.remote.sync
 
+import com.dollchestra.aperire.domain.book.BookCreator
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.ShelfState
 import com.dollchestra.aperire.domain.library.BookManagementSettings
@@ -101,6 +102,7 @@ data class SnapshotBookRecord(
     val subtitle: String? = null,
     val illustrator: String? = null,
     val translator: String? = null,
+    val extraCreators: List<BookCreator>? = null,
     val publisher: String? = null,
     val publishDate: String? = null,
     val extent: String? = null,

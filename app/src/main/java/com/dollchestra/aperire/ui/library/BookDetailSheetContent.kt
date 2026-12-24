@@ -1431,6 +1431,36 @@ private fun MetadataRow(
                 }
             )
         }
+        is BookDetailMetadataItem.Links -> {
+            val linkColor = MaterialTheme.colorScheme.primary
+            ExpressiveSegmentedListItem(
+                selected = false,
+                onLongClick = { onCopyText(labelText, item.urls.joinToString("\n")) },
+                leadingContent = {
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(88.dp)
+                    )
+                },
+                content = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.urls.forEach { url ->
+                            val annotatedUrl = rememberLinkifiedText(
+                                text = url,
+                                linkColor = linkColor
+                            )
+                            Text(
+                                text = annotatedUrl,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            )
+        }
         is BookDetailMetadataItem.Text -> {
             val annotatedText = rememberLinkifiedText(
                 text = item.value,

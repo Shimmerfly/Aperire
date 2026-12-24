@@ -241,6 +241,7 @@ data class Book(
     val subtitle: String? = null,
     val illustrator: String? = null,
     val translator: String? = null,
+    val extraCreators: List<BookCreator> = emptyList(),
     val publisher: String? = null,
     val publishDate: String? = null,
     val extent: String? = null,
@@ -288,6 +289,9 @@ data class Book(
 
     val isMetadataUserEdited: Boolean
         get() = editedMetadataFields.isNotEmpty()
+
+    val sourceUrls: List<String>
+        get() = BookMetadataSanitizer.splitSourceUrls(sourceUrl)
 
     fun parseOnlineExtensionKey(): Pair<String, String>? {
         if (!isOnlineStreamable) return null

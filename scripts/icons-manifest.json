@@ -182,6 +182,9 @@
     "ContentCopy": {
       "symbol": "content_copy"
     },
+    "ContentPaste": {
+      "symbol": "content_paste"
+    },
     "Contrast": {
       "symbol": "contrast"
     },

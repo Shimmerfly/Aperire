@@ -83,7 +83,7 @@ object TxtToEpubExporter {
                 ?.filter { it.isNotEmpty() }
                 ?.map { ClickableTag(label = it) }
                 .orEmpty(),
-            webUrl = book.sourceUrl.orEmpty(),
+            webUrl = book.sourceUrls.firstOrNull().orEmpty(),
         )
 
         Epub3Builder.build(

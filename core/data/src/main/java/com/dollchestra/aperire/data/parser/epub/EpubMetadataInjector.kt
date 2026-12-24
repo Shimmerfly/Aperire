@@ -54,6 +54,7 @@ private val CREATOR_GROUP_FIELDS = setOf(
     BookMetadataField.Author,
     BookMetadataField.Illustrator,
     BookMetadataField.Translator,
+    BookMetadataField.ExtraCreators,
     BookMetadataField.AuthorSort,
 )
 private val SERIES_GROUP_FIELDS = setOf(
@@ -339,9 +340,16 @@ private fun patchCreatorGroup(helper: OpfDomHelper, book: Book) {
     val refiningMap = helper.buildRefiningRoleMap()
     val removedIds = HashSet<String>()
 
-    // 仅移除归属于 author/illustrator/translator 的节点，原样保留 edt/pbl/dsr 等非托管角色
+    // 仅移除归属于 author/illustrator/translator 及此前由本引擎写入的扩展贡献者节点，保留原书未托管角色
     removeManagedCreators(helper, "creator", CreatorRole.AUTHOR, refiningMap, removedIds)
     removeManagedCreators(helper, "contributor", CreatorRole.OTHER_NON_AUTHOR, refiningMap, removedIds)
+    for (el in helper.childrenByLocalName("contributor")) {
+        val id = el.getAttribute("id").trim()
+        if (id.startsWith("aperire-extra-")) {
+            removedIds.add(id)
+            helper.removeNode(el)
+        }
+    }
     helper.removeRefiningMetas(removedIds)
     helper.removeMetasWhere { el ->
         val name = el.getAttribute("name").trim().lowercase(Locale.ROOT)
@@ -371,6 +379,18 @@ private fun patchCreatorGroup(helper: OpfDomHelper, book: Book) {
     emitCreators(BookMetadataSanitizer.splitCreators(book.author), "aut", authorSort)
     emitCreators(BookMetadataSanitizer.splitCreators(book.illustrator), "ill", null)
     emitCreators(BookMetadataSanitizer.splitCreators(book.translator), "trl", null)
+    BookMetadataSanitizer.normalizeExtraCreators(book.extraCreators).forEachIndexed { idx, extra ->
+        val el = helper.appendDcElement("contributor", extra.name)
+        val marcRole = extra.role.marcRelator
+        if (helper.isEpub3) {
+            val id = helper.allocateId("aperire-extra-$marcRole-${idx + 1}")
+            el.setAttribute("id", id)
+            helper.appendRefiningMeta(id, "role", marcRole, scheme = "marc:relators")
+            helper.appendRefiningMeta(id, "display-seq", (seq++).toString())
+        } else {
+            helper.setOpfAttr(el, "role", marcRole)
+        }
+    }
     authorSort?.let { helper.appendLegacyMeta("calibre:author_sort", it) }
 }
 
@@ -512,14 +532,17 @@ private fun patchSourceUrl(helper: OpfDomHelper, sourceUrl: String?) {
     oldSources.forEach(helper::removeNode)
     helper.removeRefiningMetas(removedIds)
 
-    val cleaned = sourceUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return
-    if (helper.isEpub3) {
-        val linkEl = helper.doc.createElementNS(helper.opfNs, "link")
-        linkEl.setAttribute("rel", "related")
-        linkEl.setAttribute("href", cleaned)
-        helper.metadataEl.appendChild(linkEl)
-    } else {
-        helper.appendDcElement("source", cleaned)
+    val urls = BookMetadataSanitizer.splitSourceUrls(sourceUrl)
+    if (urls.isEmpty()) return
+    for (url in urls) {
+        if (helper.isEpub3) {
+            val linkEl = helper.doc.createElementNS(helper.opfNs, "link")
+            linkEl.setAttribute("rel", "related")
+            linkEl.setAttribute("href", url)
+            helper.metadataEl.appendChild(linkEl)
+        } else {
+            helper.appendDcElement("source", url)
+        }
     }
 }
 

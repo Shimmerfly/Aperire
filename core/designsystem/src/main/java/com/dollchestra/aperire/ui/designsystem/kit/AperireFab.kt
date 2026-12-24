@@ -57,7 +57,6 @@ object AperireFabDefaults {
 
 private const val FAB_PRESS_SCALE = 0.95f
 private const val FAB_HIDDEN_SCALE = 0.85f
-private const val FAB_DISABLED_ALPHA = 0.38f
 
 @Composable
 fun AperireFab(
@@ -66,7 +65,6 @@ fun AperireFab(
     modifier: Modifier = Modifier,
     text: String? = null,
     contentDescription: String? = null,
-    enabled: Boolean = true,
     shape: Shape = AperireFabDefaults.Shape,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -77,7 +75,6 @@ fun AperireFab(
         modifier = modifier,
         text = text,
         contentDescription = contentDescription,
-        enabled = enabled,
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -87,7 +84,7 @@ fun AperireFab(
 }
 
 /**
- * 带弹性缩放淡入/淡出与 2D 软阴影零裁切保护的条件显隐 FAB，适用于目录与搜索等列表悬浮定位场景。
+ * 带弹性缩放淡入/淡出与 2D 软阴影零裁切保护的条件显隐 FAB，适用于列表悬浮定位与表单按需保存等场景。
  */
 @Composable
 fun AnimatedAperireFab(
@@ -97,7 +94,6 @@ fun AnimatedAperireFab(
     modifier: Modifier = Modifier,
     text: String? = null,
     contentDescription: String? = null,
-    enabled: Boolean = true,
     shape: Shape = AperireFabDefaults.Shape,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -123,7 +119,6 @@ fun AnimatedAperireFab(
         modifier = modifier.then(if (!visible) Modifier.clearAndSetSemantics {} else Modifier),
         text = text,
         contentDescription = contentDescription,
-        enabled = enabled,
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -138,7 +133,6 @@ private fun AperireFabCore(
     onClick: () -> Unit,
     text: String?,
     contentDescription: String?,
-    enabled: Boolean,
     shape: Shape,
     containerColor: Color,
     contentColor: Color,
@@ -150,7 +144,7 @@ private fun AperireFabCore(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed && enabled) FAB_PRESS_SCALE else 1f,
+        targetValue = if (isPressed) FAB_PRESS_SCALE else 1f,
         animationSpec = MotionTokens.SnappyNoBounceFloat,
         label = "aperire_fab_press_scale",
     )
@@ -168,7 +162,6 @@ private fun AperireFabCore(
             haptics.click()
             onClick()
         },
-        enabled = enabled,
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
@@ -178,8 +171,7 @@ private fun AperireFabCore(
                 val combinedScale = visibilityScaleProvider() * pressScaleState.value
                 scaleX = combinedScale
                 scaleY = combinedScale
-                val disabledMultiplier = if (enabled) 1f else FAB_DISABLED_ALPHA
-                alpha = visibilityAlphaProvider() * disabledMultiplier
+                alpha = visibilityAlphaProvider()
             }
             .aperireDropShadow(shape = shape, level = AperireFabDefaults.ShadowLevel)
             .then(sizeModifier),

@@ -1,7 +1,9 @@
 package com.dollchestra.aperire.data.db
 
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookCreator
 import com.dollchestra.aperire.domain.book.BookMetadataField
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -20,6 +22,7 @@ data class BookMetadataPayload(
     val subtitle: String? = null,
     val illustrator: String? = null,
     val translator: String? = null,
+    val extraCreators: List<BookCreator>? = null,
     val publisher: String? = null,
     val publishDate: String? = null,
     val extent: String? = null,
@@ -40,6 +43,7 @@ data class BookMetadataPayload(
             subtitle == null &&
             illustrator == null &&
             translator == null &&
+            extraCreators.isNullOrEmpty() &&
             publisher == null &&
             publishDate == null &&
             extent == null &&
@@ -64,6 +68,9 @@ data class BookMetadataPayload(
             subtitle = subtitle.nonBlankOrNull(),
             illustrator = illustrator.nonBlankOrNull(),
             translator = translator.nonBlankOrNull(),
+            extraCreators = extraCreators
+                ?.let(BookMetadataSanitizer::normalizeExtraCreators)
+                ?.takeIf { it.isNotEmpty() },
             publisher = publisher.nonBlankOrNull(),
             publishDate = publishDate.nonBlankOrNull(),
             extent = extent.nonBlankOrNull(),
@@ -91,6 +98,14 @@ data class BookMetadataPayload(
             }
             return if (preferOther) b ?: a else a ?: b
         }
+        fun pickExtraCreators(primary: List<BookCreator>?, fallback: List<BookCreator>?): List<BookCreator>? {
+            val a = primary?.let(BookMetadataSanitizer::normalizeExtraCreators)?.takeIf { it.isNotEmpty() }
+            val b = fallback?.let(BookMetadataSanitizer::normalizeExtraCreators)?.takeIf { it.isNotEmpty() }
+            if (BookMetadataField.ExtraCreators.storageKey in winnerEdited) {
+                return if (preferOther) b else a
+            }
+            return if (preferOther) b ?: a else a ?: b
+        }
         val mergedEditedFields = when {
             winnerEdited.isNotEmpty() -> winnerEdited
             else -> (editedFields.orEmpty() + other.editedFields.orEmpty()).takeIf { it.isNotEmpty() }
@@ -102,6 +117,7 @@ data class BookMetadataPayload(
             subtitle = pick(BookMetadataField.Subtitle, subtitle, other.subtitle),
             illustrator = pick(BookMetadataField.Illustrator, illustrator, other.illustrator),
             translator = pick(BookMetadataField.Translator, translator, other.translator),
+            extraCreators = pickExtraCreators(extraCreators, other.extraCreators),
             publisher = pick(BookMetadataField.Publisher, publisher, other.publisher),
             publishDate = pick(BookMetadataField.PublishDate, publishDate, other.publishDate),
             extent = pick(BookMetadataField.Extent, extent, other.extent),
@@ -146,6 +162,9 @@ data class BookMetadataPayload(
             subtitle = book.subtitle,
             illustrator = book.illustrator,
             translator = book.translator,
+            extraCreators = book.extraCreators
+                .let(BookMetadataSanitizer::normalizeExtraCreators)
+                .takeIf { it.isNotEmpty() },
             publisher = book.publisher,
             publishDate = book.publishDate,
             extent = book.extent,
