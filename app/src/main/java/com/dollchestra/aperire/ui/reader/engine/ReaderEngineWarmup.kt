@@ -9,7 +9,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Looper
-import android.os.PowerManager
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -396,7 +395,7 @@ object ReaderEngineWarmup {
 
     fun warmupOnIdle(context: Context) {
         val appContext = context.applicationContext
-        if (poolWarmupDisabled || isAppInBackground || isPowerSaveMode(appContext)) return
+        if (poolWarmupDisabled || isAppInBackground) return
         if (isStaticWarmed.get()) {
             schedulePooledWebViewCreation(appContext)
             return
@@ -410,9 +409,7 @@ object ReaderEngineWarmup {
     fun ensurePoolWarmedOnIdle(context: Context) {
         if (poolWarmupDisabled || isAppInBackground) return
         if (pooledShell != null || isIdleShellScheduled) return
-        val appContext = context.applicationContext
-        if (isPowerSaveMode(appContext)) return
-        warmupOnIdle(appContext)
+        warmupOnIdle(context.applicationContext)
     }
 
     fun onAppForeground() {
@@ -437,7 +434,7 @@ object ReaderEngineWarmup {
         if (pooledShell != null) return
         EngineMainLooper.post {
             if (!poolWarmupDisabled && pooledShell == null) {
-                createPooledWebViewNow(appContext, allowInPowerSave = true)
+                createPooledWebViewNow(appContext)
             }
         }
     }
@@ -765,9 +762,6 @@ object ReaderEngineWarmup {
         }
     }
 
-    private fun isPowerSaveMode(context: Context): Boolean =
-        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
-
     private fun parkPooledEntry(entry: PooledShellEntry) {
         if (pooledShell !== entry || entry.isPaused) return
         entry.isPaused = true
@@ -803,9 +797,8 @@ object ReaderEngineWarmup {
         }
     }
 
-    private fun createPooledWebViewNow(appContext: Context, allowInPowerSave: Boolean = false) {
+    private fun createPooledWebViewNow(appContext: Context) {
         if (poolWarmupDisabled || pooledShell != null || isAppInBackground) return
-        if (!allowInPowerSave && isPowerSaveMode(appContext)) return
         runCatching {
             val router = ReaderBridgeRouter()
             val webView = createConfiguredWebView(MutableContextWrapper(appContext), router)
@@ -829,7 +822,7 @@ object ReaderEngineWarmup {
     }
 
     private fun schedulePooledWebViewCreation(appContext: Context) {
-        if (poolWarmupDisabled || isAppInBackground || isPowerSaveMode(appContext)) return
+        if (poolWarmupDisabled || isAppInBackground) return
         if (Looper.myLooper() != Looper.getMainLooper()) {
             EngineMainLooper.post { schedulePooledWebViewCreation(appContext) }
             return

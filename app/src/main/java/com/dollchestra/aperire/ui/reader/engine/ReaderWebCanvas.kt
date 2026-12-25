@@ -73,7 +73,6 @@ import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import com.dollchestra.aperire.ui.reader.BookContentState
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderAutoTurnEffect
@@ -231,7 +230,6 @@ fun ReaderWebCanvas(
     val effectivePaperColor = remember(readingColors.background, settings.eyeCareWarmth, readingColors.isDark) {
         resolveEyeCareCompositedColor(readingColors.background, settings.eyeCareWarmth, readingColors.isDark)
     }
-    val isPowerSaveMode = LocalPowerSaveMode.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleStarted by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -807,7 +805,7 @@ fun ReaderWebCanvas(
     val readerFrameRateMode = when {
         isScrollMode -> ReaderFrameRateMode.Default
         isCanvasTouchHeld || isPageTurnAnimating || isPagedMotionBoostActive || isPullOverlayActive || showControls || isCover ->
-            if (isPowerSaveMode) ReaderFrameRateMode.Normal else ReaderFrameRateMode.High
+            ReaderFrameRateMode.High
         else -> ReaderFrameRateMode.Low
     }
     ReaderFrameRateEffect(mode = readerFrameRateMode)

@@ -596,6 +596,7 @@ fun BookshelfScreen(
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
+    isAmbientActive: Boolean = true,
     scrollToTopController: DockScrollToTopController? = null,
 ) {
     val resources = LocalResources.current
@@ -751,6 +752,7 @@ fun BookshelfScreen(
         onInitialRevealComplete = onInitialRevealComplete,
         onSelectionModeChange = onSelectionModeChange,
         onImmersiveChromeChange = onImmersiveChromeChange,
+        isAmbientActive = isAmbientActive,
         scrollToTopController = scrollToTopController,
     )
 }
@@ -783,6 +785,7 @@ fun BookshelfContent(
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
+    isAmbientActive: Boolean = true,
     scrollToTopController: DockScrollToTopController? = null,
 ) {
     val books = uiState.books
@@ -1510,7 +1513,7 @@ fun BookshelfContent(
                                                 adaptiveColumns = adaptiveColumns,
                                                 listColumns = listColumns,
                                                 isCurrentPage = isCurrentPagerPage,
-                                                isMasterActive = currentPrimaryGroup == null,
+                                                isMasterActive = currentPrimaryGroup == null && isAmbientActive,
                                                 isMasterRevealActive = isMasterRevealActive,
                                                 isInitialDataLoaded = isInitialDataLoaded,
                                                 isSearchFiltering = isSearchFiltering,

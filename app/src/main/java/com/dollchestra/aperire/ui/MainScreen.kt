@@ -836,6 +836,11 @@ fun MainScreen(
                         peerTabController.isAnimating -> if (tab == peerTabController.animatingToTab) 1f else 0f
                         else -> 0f
                     }
+                    val isTabAmbientActive by remember(tab, selectedTab, currentIsTopActiveProvider) {
+                        derivedStateOf {
+                            selectedTab == tab && currentIsTopActiveProvider()
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -865,6 +870,7 @@ fun MainScreen(
                                             onInitialRevealComplete = onBookshelfInitialRevealComplete,
                                             onSelectionModeChange = onBookshelfSelectionModeChange,
                                             onImmersiveChromeChange = onBookshelfImmersiveChromeChange,
+                                            isAmbientActive = isTabAmbientActive,
                                             scrollToTopController = scrollToTopControllers.getValue(MainNavTab.Bookshelf),
                                         )
                                         MainNavTab.History -> HistoryScreen(
@@ -873,7 +879,7 @@ fun MainScreen(
                                             onOpenBookDetail = onOpenBookDetail,
                                             onOpenStats = onOpenStats,
                                             actions = themeToggleAction,
-                                            isAmbientActive = selectedTab == MainNavTab.History && currentIsTopActiveProvider(),
+                                            isAmbientActive = isTabAmbientActive,
                                             scrollToTopController = scrollToTopControllers.getValue(MainNavTab.History),
                                         )
                                         MainNavTab.Discover -> DiscoverScreen(
