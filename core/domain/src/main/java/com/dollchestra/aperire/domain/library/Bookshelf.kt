@@ -3,6 +3,7 @@ package com.dollchestra.aperire.domain.library
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookImportOrigin
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.extractOriginalDirectoryName
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
@@ -1189,92 +1190,145 @@ private fun buildRelevanceOrderedDisplayItems(
     }
 }
 
-private data class ResolvedAuthorGroupEntry(
-    val identity: ResolvedGroupIdentity,
-    val rawName: String,
-)
+private const val COMPOSITE_AUTHOR_GROUP_KEY_PREFIX = "composite:"
+private const val COMPOSITE_AUTHOR_KEY_DELIMITER = "\u001F"
 
-private class AuthorGroupAccumulator {
-    private val booksByGroupKey = LinkedHashMap<String, MutableList<Book>>()
-    private val rawNamesByGroupKey = HashMap<String, MutableList<String>>()
-    private val canonicalOverrides = HashMap<String, String>()
-    private val compositeAuthorsByGroupKey = HashMap<String, List<String>>()
+private class AuthorBucket(
+    val key: String,
+    val canonicalOverride: String?,
+) {
+    val rawNames = ArrayList<String>(4)
+    val bookIndices = ArrayList<Int>(4)
+    var anchorBookIndex: Int = -1
+    var anchorAuthorCount: Int = Int.MAX_VALUE
 
-    fun add(
-        identity: ResolvedGroupIdentity,
-        rawName: String,
-        book: Book,
-        compositeAuthors: List<String>? = null,
-    ) {
-        identity.canonicalNameOverride?.let { canonicalOverrides.putIfAbsent(identity.key, it) }
-        val groupList = booksByGroupKey.getOrPut(identity.key) { ArrayList() }
-        if (groupList.none { it.id == book.id }) {
-            groupList.add(book)
-        }
-        rawNamesByGroupKey.getOrPut(identity.key) { ArrayList() }.add(rawName)
-        if (compositeAuthors != null && identity.canonicalNameOverride == null) {
-            compositeAuthorsByGroupKey.putIfAbsent(identity.key, compositeAuthors)
+    fun recordBook(bookIndex: Int, authorCount: Int, rawName: String) {
+        bookIndices.add(bookIndex)
+        rawNames.add(rawName)
+        if (authorCount < anchorAuthorCount) {
+            anchorAuthorCount = authorCount
+            anchorBookIndex = bookIndex
         }
     }
 
-    fun buildGroups(preferSimplifiedDisplay: Boolean): List<BookGroup> =
-        booksByGroupKey.map { (groupKey, groupBooks) ->
-            val overrideName = canonicalOverrides[groupKey]
-            val displayName = overrideName ?: resolveCanonicalGroupName(
-                rawValues = rawNamesByGroupKey[groupKey].orEmpty(),
-                preferSimplifiedScript = preferSimplifiedDisplay,
-            )
-            BookGroup(
-                type = BookshelfGroupBy.Author,
-                name = displayName,
-                books = groupBooks,
-                key = groupKey,
-                displayAuthors = if (overrideName != null) emptyList() else compositeAuthorsByGroupKey[groupKey].orEmpty(),
-            )
-        }
+    fun resolveDisplayName(preferSimplifiedDisplay: Boolean): String =
+        canonicalOverride ?: resolveCanonicalGroupName(rawNames, preferSimplifiedScript = preferSimplifiedDisplay)
 }
 
-private fun resolveBookAuthorEntries(
+private fun resolveCompositeAuthorAlias(
     book: Book,
     aliasIndex: GroupAliasIndex,
-): List<ResolvedAuthorGroupEntry> {
-    val seenKeys = LinkedHashSet<String>(book.authors.size)
-    val entries = ArrayList<ResolvedAuthorGroupEntry>(book.authors.size)
+): Pair<ResolvedGroupIdentity, String>? {
+    if (aliasIndex.isEmpty || book.authors.size < 2) return null
+    val rawAuthor = book.author?.trim()?.takeIf { it.isNotEmpty() }
+    if (rawAuthor != null) {
+        val rawIdentity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, rawAuthor)
+        if (rawIdentity.matchedRule != null) return rawIdentity to rawAuthor
+    }
+    val joined = BookMetadataSanitizer.joinCreators(book.authors) ?: return null
+    if (joined != rawAuthor) {
+        val joinedIdentity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, joined)
+        if (joinedIdentity.matchedRule != null) return joinedIdentity to joined
+    }
+    return null
+}
+
+private fun resolveBookAuthorIdentities(
+    book: Book,
+    aliasIndex: GroupAliasIndex,
+): List<Pair<ResolvedGroupIdentity, String>> {
+    resolveCompositeAuthorAlias(book, aliasIndex)?.let { return listOf(it) }
+    val seenKeys = HashSet<String>(book.authors.size)
+    val resolved = ArrayList<Pair<ResolvedGroupIdentity, String>>(book.authors.size)
     for (authorName in book.authors) {
         val identity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, authorName)
         if (identity.key.isNotEmpty() && seenKeys.add(identity.key)) {
-            entries.add(ResolvedAuthorGroupEntry(identity, authorName))
+            resolved.add(identity to authorName)
         }
     }
-    return entries
+    return resolved
 }
 
-private fun assignBookToAuthorGroups(
-    book: Book,
-    entries: List<ResolvedAuthorGroupEntry>,
-    authorBookCounts: Map<String, Int>,
-    aliasIndex: GroupAliasIndex,
-    accumulator: AuthorGroupAccumulator,
-) {
-    if (entries.size == 1) {
-        val only = entries.first()
-        accumulator.add(only.identity, only.rawName, book)
-        return
-    }
-    val compositeRaw = book.author?.takeIf { it.isNotBlank() } ?: book.authors.joinToString(" / ")
-    val compositeIdentity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, compositeRaw)
-    if (compositeIdentity.matchedRule != null) {
-        accumulator.add(compositeIdentity, compositeRaw, book)
-        return
-    }
-    val sharedEntries = entries.filter { (authorBookCounts[it.identity.key] ?: 0) >= 2 }
-    if (sharedEntries.isNotEmpty()) {
-        for (entry in sharedEntries) {
-            accumulator.add(entry.identity, entry.rawName, book)
+private fun isSortedStrictSubset(sub: List<Int>, sup: List<Int>): Boolean {
+    val subSize = sub.size
+    val supSize = sup.size
+    if (subSize >= supSize) return false
+    if (subSize == 0) return true
+    if (sub[0] < sup[0] || sub[subSize - 1] > sup[supSize - 1]) return false
+    var i = 0
+    var j = 0
+    while (i < subSize && j < supSize) {
+        val subVal = sub[i]
+        val supVal = sup[j]
+        when {
+            subVal == supVal -> {
+                i++
+                j++
+            }
+            subVal > supVal -> {
+                j++
+                if (supSize - j < subSize - i) return false
+            }
+            else -> return false
         }
-    } else {
-        accumulator.add(compositeIdentity, compositeRaw, book, compositeAuthors = book.authors)
     }
+    return i == subSize
+}
+
+private fun buildAuthorGroupFromClass(
+    members: List<AuthorBucket>,
+    indexedBooks: List<Book>,
+    preferSimplifiedDisplay: Boolean,
+): BookGroup {
+    val bookIndices = members.first().bookIndices
+    val groupBooks = List(bookIndices.size) { indexedBooks[bookIndices[it]] }
+    if (members.size == 1) {
+        val only = members.first()
+        return BookGroup(
+            type = BookshelfGroupBy.Author,
+            name = only.resolveDisplayName(preferSimplifiedDisplay),
+            books = groupBooks,
+            key = only.key,
+        )
+    }
+    val displayAuthors = members.map { it.resolveDisplayName(preferSimplifiedDisplay) }
+    val compositeKey = buildString {
+        append(COMPOSITE_AUTHOR_GROUP_KEY_PREFIX)
+        members.map { it.key }.sorted().joinTo(this, separator = COMPOSITE_AUTHOR_KEY_DELIMITER)
+    }
+    return BookGroup(
+        type = BookshelfGroupBy.Author,
+        name = BookMetadataSanitizer.joinCreators(displayAuthors) ?: displayAuthors.joinToString(" / "),
+        books = groupBooks,
+        key = compositeKey,
+        displayAuthors = displayAuthors,
+    )
+}
+
+private fun resolveMaximalAuthorClass(
+    bucket: AuthorBucket,
+    resolvedKeysByBook: List<List<String>>,
+    bucketsByKey: Map<String, AuthorBucket>,
+): List<AuthorBucket>? {
+    if (bucket.anchorAuthorCount == 1) return listOf(bucket)
+    // 任意满足 S(bucket) ⊆ S(other) 的作者必出现在 bucket 的锚点书上，局部扫描即可精确判定。
+    val anchorCoAuthorKeys = resolvedKeysByBook[bucket.anchorBookIndex]
+    val members = ArrayList<AuthorBucket>(anchorCoAuthorKeys.size)
+    for (otherKey in anchorCoAuthorKeys) {
+        if (otherKey == bucket.key) {
+            members.add(bucket)
+            continue
+        }
+        val other = bucketsByKey.getValue(otherKey)
+        val sizeCmp = other.bookIndices.size.compareTo(bucket.bookIndices.size)
+        if (sizeCmp > 0 && isSortedStrictSubset(bucket.bookIndices, other.bookIndices)) {
+            return null
+        }
+        if (sizeCmp == 0 && other.bookIndices == bucket.bookIndices) {
+            members.add(other)
+        }
+    }
+    return members
 }
 
 private fun partitionBooksByAuthor(
@@ -1282,30 +1336,46 @@ private fun partitionBooksByAuthor(
     preferSimplifiedDisplay: Boolean,
     aliasIndex: GroupAliasIndex,
 ): Pair<List<BookGroup>, List<Book>> {
-    val (withAuthor, noAuthorInitial) = books.partition { it.authors.isNotEmpty() }
-    if (withAuthor.isEmpty()) return emptyList<BookGroup>() to books
+    if (books.isEmpty()) return emptyList<BookGroup>() to emptyList()
 
-    val noAuthor = ArrayList<Book>(noAuthorInitial)
-    val resolvedPerBook = HashMap<Long, List<ResolvedAuthorGroupEntry>>(withAuthor.size)
-    val authorBookCounts = HashMap<String, Int>()
-    for (book in withAuthor) {
-        val entries = resolveBookAuthorEntries(book, aliasIndex)
+    val indexedBooks = ArrayList<Book>(books.size)
+    val resolvedKeysByBook = ArrayList<List<String>>(books.size)
+    val noAuthor = ArrayList<Book>()
+    val bucketsByKey = LinkedHashMap<String, AuthorBucket>()
+
+    for (book in books) {
+        if (book.authors.isEmpty()) {
+            noAuthor.add(book)
+            continue
+        }
+        val entries = resolveBookAuthorIdentities(book, aliasIndex)
         if (entries.isEmpty()) {
             noAuthor.add(book)
-        } else {
-            resolvedPerBook[book.id] = entries
-            entries.forEach { entry ->
-                authorBookCounts[entry.identity.key] = (authorBookCounts[entry.identity.key] ?: 0) + 1
-            }
+            continue
         }
+        val bookIndex = indexedBooks.size
+        indexedBooks.add(book)
+        val keys = ArrayList<String>(entries.size)
+        for ((identity, rawName) in entries) {
+            keys.add(identity.key)
+            val bucket = bucketsByKey.getOrPut(identity.key) {
+                AuthorBucket(key = identity.key, canonicalOverride = identity.canonicalNameOverride)
+            }
+            bucket.recordBook(bookIndex = bookIndex, authorCount = entries.size, rawName = rawName)
+        }
+        resolvedKeysByBook.add(keys)
     }
+    if (indexedBooks.isEmpty()) return emptyList<BookGroup>() to books
 
-    val accumulator = AuthorGroupAccumulator()
-    for (book in withAuthor) {
-        val entries = resolvedPerBook[book.id] ?: continue
-        assignBookToAuthorGroups(book, entries, authorBookCounts, aliasIndex, accumulator)
+    val emittedKeys = HashSet<String>(bucketsByKey.size)
+    val groups = ArrayList<BookGroup>(bucketsByKey.size)
+    for (bucket in bucketsByKey.values) {
+        if (bucket.key in emittedKeys) continue
+        val members = resolveMaximalAuthorClass(bucket, resolvedKeysByBook, bucketsByKey) ?: continue
+        members.forEach { emittedKeys.add(it.key) }
+        groups.add(buildAuthorGroupFromClass(members, indexedBooks, preferSimplifiedDisplay))
     }
-    return accumulator.buildGroups(preferSimplifiedDisplay) to noAuthor
+    return groups to noAuthor
 }
 
 private fun partitionBooksByGroup(

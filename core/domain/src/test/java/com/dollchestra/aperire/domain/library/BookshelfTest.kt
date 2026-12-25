@@ -1766,4 +1766,112 @@ class BookshelfTest {
         val allIds = subItems.map { it.id }
         assertEquals(allIds.size, allIds.toSet().size)
     }
+
+    @Test
+    fun groupByAuthor_keepsMultiVolumeCoAuthoredSeriesUnsplitEvenWithVariantFormattingAndGuestVolume() {
+        val settings = BookshelfSettings(groupBy = BookshelfGroupBy.Author)
+        val seriesBooks = (1..9).map { vol ->
+            val rawAuthor = when (vol) {
+                in 1..5 -> "大场鸫 / 小畑健"
+                in 6..7 -> "小畑健；大場鶇"
+                8 -> "大场鸫 / 小畑健"
+                else -> "大场鸫 / 小畑健 / 客串作者"
+            }
+            Book(
+                id = vol.toLong(),
+                bookUuid = "dn-$vol",
+                title = "系列 Vol.$vol",
+                author = rawAuthor,
+            )
+        }
+
+        val groups = buildBookshelfDisplayItems(
+            books = seriesBooks,
+            settings = settings,
+            preferSimplifiedDisplay = true,
+        ).filterIsInstance<BookshelfDisplayItem.Group>().map { it.group }
+
+        assertEquals(1, groups.size)
+        val composite = groups.single()
+        assertEquals(listOf("大场鸫", "小畑健"), composite.displayAuthors)
+        assertEquals("大场鸫 / 小畑健", composite.name)
+        assertEquals((1L..9L).toList(), composite.books.map { it.id })
+    }
+
+    @Test
+    fun groupByAuthor_suppressesStrictSubsetCoAuthorsAcrossMultiVolumeSeriesAndBridgeCollabs() {
+        val settings = BookshelfSettings(groupBy = BookshelfGroupBy.Author)
+
+        // 1 本独著 + 9 本合著系列：B 完全是 A 的真子集，合并归入 A(10本)，不为 B 建子集组
+        val soloA = Book(id = 1L, bookUuid = "s-a", title = "Solo A", author = "AuthorA")
+        val collabSeries = (2..10).map { idx ->
+            Book(id = idx.toLong(), bookUuid = "ab-$idx", title = "Series $idx", author = "AuthorA / AuthorB")
+        }
+        val soloPlusSeries = buildBookshelfDisplayItems(listOf(soloA) + collabSeries, settings)
+            .filterIsInstance<BookshelfDisplayItem.Group>()
+            .map { it.group }
+        assertEquals(1, soloPlusSeries.size)
+        assertEquals("AuthorA", soloPlusSeries.single().name)
+        assertEquals(10, soloPlusSeries.single().bookCount)
+
+        // 无独著但存在桥梁作者 A（3 本 A/B + 2 本 A/C）：B 与 C 均被 A 严格真包含，归拢到 A(5本)
+        val bridgeBooks = listOf(
+            Book(id = 11L, bookUuid = "b-1", title = "AB 1", author = "AuthorA / AuthorB"),
+            Book(id = 12L, bookUuid = "b-2", title = "AB 2", author = "AuthorA / AuthorB"),
+            Book(id = 13L, bookUuid = "b-3", title = "AB 3", author = "AuthorA / AuthorB"),
+            Book(id = 14L, bookUuid = "b-4", title = "AC 1", author = "AuthorA / AuthorC"),
+            Book(id = 15L, bookUuid = "b-5", title = "AC 2", author = "AuthorA / AuthorC"),
+        )
+        val bridgeGroups = buildBookshelfDisplayItems(bridgeBooks, settings)
+            .filterIsInstance<BookshelfDisplayItem.Group>()
+            .map { it.group }
+        assertEquals(1, bridgeGroups.size)
+        assertEquals("AuthorA", bridgeGroups.single().name)
+        assertEquals(5, bridgeGroups.single().bookCount)
+
+        // 三角互不包含合著：每位作者均有独立书目集合，均保留为独立分组
+        val triangleBooks = listOf(
+            Book(id = 21L, bookUuid = "t-1", title = "AB", author = "AuthorA / AuthorB"),
+            Book(id = 22L, bookUuid = "t-2", title = "BC", author = "AuthorB / AuthorC"),
+            Book(id = 23L, bookUuid = "t-3", title = "AC", author = "AuthorA / AuthorC"),
+        )
+        val triangleGroups = buildBookshelfDisplayItems(triangleBooks, settings)
+            .filterIsInstance<BookshelfDisplayItem.Group>()
+            .map { it.group }
+        assertEquals(setOf("AuthorA", "AuthorB", "AuthorC"), triangleGroups.map { it.name }.toSet())
+        assertEquals(setOf(21L, 23L), triangleGroups.first { it.name == "AuthorA" }.books.map { it.id }.toSet())
+        assertEquals(setOf(21L, 22L), triangleGroups.first { it.name == "AuthorB" }.books.map { it.id }.toSet())
+        assertEquals(setOf(22L, 23L), triangleGroups.first { it.name == "AuthorC" }.books.map { it.id }.toSet())
+    }
+
+    @Test
+    fun groupByAuthor_interceptsExplicitCompositeAliasBeforeIndividualAuthorSets() {
+        val compositeRule = GroupAliasRule(
+            id = "team-clamp",
+            scope = GroupAliasScope.Author,
+            canonicalName = "CLAMP",
+            aliases = listOf("AuthorA / AuthorB"),
+        )
+        val books = listOf(
+            Book(id = 1L, bookUuid = "c-1", title = "Collab 1", author = "AuthorA；AuthorB"),
+            Book(id = 2L, bookUuid = "c-2", title = "Collab 2", author = "AuthorA / AuthorB"),
+            Book(id = 3L, bookUuid = "c-3", title = "Solo A", author = "AuthorA"),
+        )
+        val groups = buildBookshelfDisplayItems(
+            books = books,
+            settings = BookshelfSettings(
+                groupBy = BookshelfGroupBy.Author,
+                groupAliasRules = listOf(compositeRule),
+            ),
+        ).filterIsInstance<BookshelfDisplayItem.Group>().map { it.group }
+
+        assertEquals(2, groups.size)
+        val teamGroup = groups.first { it.key == "alias:team-clamp" }
+        assertEquals("CLAMP", teamGroup.name)
+        assertTrue(teamGroup.displayAuthors.isEmpty())
+        assertEquals(listOf(1L, 2L), teamGroup.books.map { it.id })
+
+        val soloGroup = groups.first { it.name == "AuthorA" }
+        assertEquals(listOf(3L), soloGroup.books.map { it.id })
+    }
 }
