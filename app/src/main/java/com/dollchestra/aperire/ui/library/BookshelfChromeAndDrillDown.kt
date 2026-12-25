@@ -40,7 +40,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.mandatorySystemGestures
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -841,7 +842,7 @@ private fun BookshelfTooltipIconButton(
  * 书架多选态底部上下文悬浮操作栏：与主界面悬浮导航条共享相同底距与「左主药丸 + 右独立圆钮」几何语言，
  * 将批量对象操作下沉至拇指区并将删除动作独立隔离。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BookshelfSelectionDock(
     visible: Boolean,
@@ -859,7 +860,7 @@ internal fun BookshelfSelectionDock(
     isPinnedSelection: Boolean = false,
     onTogglePin: () -> Unit = {},
 ) {
-    val navBars = WindowInsets.navigationBars
+    val navBars = WindowInsets.navigationBarsIgnoringVisibility
     val mandatoryGestures = WindowInsets.mandatorySystemGestures
     val ime = WindowInsets.ime
     val haptics = AperireHaptics.current

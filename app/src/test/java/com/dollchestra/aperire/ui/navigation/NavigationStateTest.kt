@@ -59,6 +59,7 @@ class NavigationStateTest {
         initialTrackMeta: ReaderTrackMeta = ReaderTrackMeta(),
         initialCoverState: Boolean = initialTrackMeta.isCoverHost && initialTrackMeta.isCoverPresentation,
         extraRegularRoutes: List<RegularRoute> = emptyList(),
+        isTargetCoverReady: (Long) -> Boolean = { true },
     ): TestHarness {
         val regularBackStack = NavBackStack<NavKey>(BookshelfRoute).apply { addAll(extraRegularRoutes) }
         val readerBackStack = NavBackStack<NavKey>().apply { addAll(initialReaderKeys) }
@@ -71,6 +72,7 @@ class NavigationStateTest {
             regularBackStack = regularBackStack,
             readerBackStack = readerBackStack,
             readerTrackMetaState = trackMetaState,
+            isTargetCoverReady = isTargetCoverReady,
         )
         return TestHarness(state = state, trackMetaState = trackMetaState)
     }
@@ -556,6 +558,32 @@ class NavigationStateTest {
         )
         val saved = with(ReaderTrackMeta.Saver) { SaverScope { true }.save(original) }!!
         assertEquals(original, ReaderTrackMeta.Saver.restore(saved))
+    }
+
+    @Test
+    fun `openReader as cover holds flight overlay until target cover anchor reports ready`() {
+        var targetReady = false
+        val state = createHarness(isTargetCoverReady = { targetReady }).state
+        state.openReader(ReaderRoute(bookId = 61L, initialChapterIndex = 0, isOpeningAsCover = true), defaultContext)
+        val openingState = state.readerStageState as ReaderStageState.Cover
+
+        // 推进至弹簧收敛到 1.0，但目标封面尚未就绪，应继续保持飞书层可见避免交接黑闪。
+        idleMainLooper()
+        var steps = 0
+        while (steps < 25 && state.coverController.expandProgress < 1f && frameClock.hasWaiters) {
+            frameClock.advanceFrame(16_000_000L)
+            idleMainLooper()
+            steps += 1
+        }
+        assertEquals(openingState, state.readerStageState)
+        assertTrue(state.isCoverFlightActive)
+        assertEquals(1f, state.coverController.expandProgress, 0.001f)
+
+        // 目标封面就绪后，下一帧即刻平稳完成交接进入 Active。
+        targetReady = true
+        drainStageFramesOnly()
+        assertEquals(ReaderStageState.Cover(openingState.route, CoverFlightPhase.Active), state.readerStageState)
+        assertFalse(state.isCoverFlightActive)
     }
 
     @Test

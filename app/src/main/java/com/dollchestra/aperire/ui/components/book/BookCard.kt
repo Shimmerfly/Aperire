@@ -491,6 +491,7 @@ private fun GridBookCard(
     modifier: Modifier = Modifier,
 ) {
     val importOrigin = remember(book.sourceUri) { book.resolveImportOrigin() }
+    val transitionState = rememberCoverTransitionVisualState(book.id, isOpeningAsCover)
     val showOriginBadge = style.showImportOriginBadge || isUploading
     val showUpdateDot = hasRemoteUpdate && !isInSelectionMode
     val progressStyle = style.gridProgressStyle
@@ -513,6 +514,7 @@ private fun GridBookCard(
         preserveVolumeSuffix = true,
         modifier = modifier,
         titleFontWeight = FontWeight.Medium,
+        coverTransitionState = transitionState,
         coverContent = {
             BookCover(
                 book = book,
@@ -626,6 +628,7 @@ private fun ListBookCard(
         BookCardDefaults.resolveListCoverSizePx(density, style.listDensity, style.listStyle)
     }
     val importOrigin = remember(book.sourceUri) { book.resolveImportOrigin() }
+    val transitionState = rememberCoverTransitionVisualState(book.id, isOpeningAsCover)
     val faceInset = if (style.skeuomorphicCover) PageBlockDepth else 0.dp
 
     ListCardShell(
@@ -652,17 +655,26 @@ private fun ListBookCard(
                     isOpeningAsCover = isOpeningAsCover,
                     targetSizePx = resolvedCoverSizePx
                 )
-                BookCoverStatusOverlays(
-                    showUpdateDot = hasRemoteUpdate && !isInSelectionMode,
-                    showOriginBadge = style.showImportOriginBadge || isUploading,
-                    importOrigin = importOrigin,
-                    isUploading = isUploading,
-                    uploadProgress = uploadProgress,
-                    compactOriginBadge = true,
-                    dotPadding = 4.dp,
-                    badgeEndPadding = faceInset + 4.dp,
-                    badgeBottomPadding = faceInset + 4.dp,
-                )
+                val overlayAlphaModifier = if (transitionState.isActive) {
+                    Modifier.graphicsLayer {
+                        alpha = if (transitionState.hideSourceFaceProvider()) 0f else 1f
+                    }
+                } else {
+                    Modifier
+                }
+                Box(modifier = Modifier.matchParentSize().then(overlayAlphaModifier)) {
+                    BookCoverStatusOverlays(
+                        showUpdateDot = hasRemoteUpdate && !isInSelectionMode,
+                        showOriginBadge = style.showImportOriginBadge || isUploading,
+                        importOrigin = importOrigin,
+                        isUploading = isUploading,
+                        uploadProgress = uploadProgress,
+                        compactOriginBadge = true,
+                        dotPadding = 4.dp,
+                        badgeEndPadding = faceInset + 4.dp,
+                        badgeBottomPadding = faceInset + 4.dp,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(BookCardDefaults.listCoverGap(style.listDensity)))
@@ -1178,6 +1190,7 @@ private fun GridCardShell(
     coverFaceOverlay: (@Composable BoxScope.() -> Unit)?,
     modifier: Modifier = Modifier,
     preserveVolumeSuffix: Boolean = false,
+    coverTransitionState: CoverTransitionVisualState = CoverTransitionVisualState.Inactive,
     subtitleContent: @Composable RowScope.() -> Unit
 ) {
     val coverShape = bookCoverShape(style.skeuomorphicCover)
@@ -1202,7 +1215,8 @@ private fun GridCardShell(
             coverShape = coverShape,
             interactionSource = interactionSource,
             coverContent = coverContent,
-            coverFaceOverlay = coverFaceOverlay
+            coverFaceOverlay = coverFaceOverlay,
+            coverTransitionState = coverTransitionState,
         )
 
         if (style.gridTitleDisplay != BookshelfGridTitleDisplay.CoverOnly) {
@@ -1236,13 +1250,21 @@ private fun GridCardCoverSlot(
     coverShape: Shape,
     interactionSource: MutableInteractionSource,
     coverContent: @Composable BoxScope.() -> Unit,
-    coverFaceOverlay: (@Composable BoxScope.() -> Unit)?
+    coverFaceOverlay: (@Composable BoxScope.() -> Unit)?,
+    coverTransitionState: CoverTransitionVisualState = CoverTransitionVisualState.Inactive,
 ) {
     val colors = MaterialTheme.colorScheme
     val selectionProgress = rememberCardSelectionProgress(
         selectionState = selectionState,
         isInSelectionMode = isInSelectionMode,
     )
+    val overlayVisibilityModifier = if (coverTransitionState.isActive) {
+        Modifier.graphicsLayer {
+            alpha = if (coverTransitionState.hideSourceFaceProvider()) 0f else 1f
+        }
+    } else {
+        Modifier
+    }
 
     Box(modifier = Modifier.fillMaxWidth()) {
         coverContent()
@@ -1252,6 +1274,7 @@ private fun GridCardCoverSlot(
             modifier = Modifier
                 .matchParentSize()
                 .padding(end = faceInset, bottom = faceInset)
+                .then(overlayVisibilityModifier)
                 .clip(coverShape)
                 .indication(interactionSource, LocalIndication.current)
                 .drawCardSelectionOverlay(
@@ -1454,17 +1477,26 @@ private fun GalleryBookItem(
                 )
         )
 
-        BookCoverStatusOverlays(
-            showUpdateDot = hasRemoteUpdate && !isInSelectionMode,
-            showOriginBadge = showImportOriginBadge || isUploading,
-            importOrigin = importOrigin,
-            isUploading = isUploading,
-            uploadProgress = uploadProgress,
-            compactOriginBadge = true,
-            dotPadding = 4.dp,
-            badgeEndPadding = 4.dp,
-            badgeBottomPadding = 4.dp,
-        )
+        val overlayAlphaModifier = if (transitionState.isActive) {
+            Modifier.graphicsLayer {
+                alpha = if (transitionState.hideSourceFaceProvider()) 0f else 1f
+            }
+        } else {
+            Modifier
+        }
+        Box(modifier = Modifier.fillMaxSize().then(overlayAlphaModifier)) {
+            BookCoverStatusOverlays(
+                showUpdateDot = hasRemoteUpdate && !isInSelectionMode,
+                showOriginBadge = showImportOriginBadge || isUploading,
+                importOrigin = importOrigin,
+                isUploading = isUploading,
+                uploadProgress = uploadProgress,
+                compactOriginBadge = true,
+                dotPadding = 4.dp,
+                badgeEndPadding = 4.dp,
+                badgeBottomPadding = 4.dp,
+            )
+        }
     }
 }
 

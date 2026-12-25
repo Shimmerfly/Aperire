@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,9 +34,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Book
@@ -48,6 +49,7 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.ui.components.book.BookCoverArtwork
 import com.dollchestra.aperire.ui.components.book.CoverBlurBackdrop
 import com.dollchestra.aperire.ui.components.book.CoverBlurScrim
+import com.dollchestra.aperire.ui.components.book.peekCachedCoverImageBitmap
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.navigation.LocalCoverFlightCoordinator
@@ -102,10 +104,10 @@ fun ReaderCoverCanvas(
     coverBlurAlphaProvider: () -> Float = { 1f },
     isCoverFlightActive: Boolean = false
 ) {
+    val context = LocalContext.current
     val currentResources by rememberUpdatedState(LocalResources.current)
     val haptics = AperireHaptics.current
     val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
     val flightCoordinator = LocalCoverFlightCoordinator.current
 
     val initialBundle = remember(book.id, book.coverPath) {
@@ -123,8 +125,14 @@ fun ReaderCoverCanvas(
             value = onResolveCoverBitmaps?.invoke(reqWidth, reqHeight)
         }
     }
-    val coverBitmap = remember(coverBundle) { coverBundle?.cover?.asImageBitmap() }
+    val fallbackCoverBitmap = remember(context, book.coverPath, coverBundle) {
+        if (coverBundle != null) null else peekCachedCoverImageBitmap(context, book.coverPath)
+    }
+    val coverBitmap = remember(coverBundle, fallbackCoverBitmap) {
+        coverBundle?.cover?.asImageBitmap() ?: fallbackCoverBitmap
+    }
     val backdropBitmap = remember(coverBundle) { coverBundle?.backdrop?.asImageBitmap() }
+    val isCoverAspectResolved = coverBitmap != null || book.coverPath.isNullOrBlank()
 
     val resolvedLayout = remember(book.primaryWritingMode, book.pageProgressionDirection, book.language, settings.writingMode) {
         book.resolveWritingLayout(settings.writingMode)
@@ -390,6 +398,13 @@ fun ReaderCoverCanvas(
     }
 
     if (flightCoordinator != null) {
+        LaunchedEffect(flightCoordinator, book.id, isCoverAspectResolved) {
+            if (isCoverAspectResolved) {
+                targetCoordinates.coords?.takeIf { it.isAttached }?.let { coords ->
+                    flightCoordinator.registerTargetAnchor(book.id, coords)
+                }
+            }
+        }
         DisposableEffect(flightCoordinator, book.id) {
             onDispose {
                 val coords = targetCoordinates.coords
@@ -400,7 +415,7 @@ fun ReaderCoverCanvas(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .then(gestureModifier)
@@ -422,8 +437,8 @@ fun ReaderCoverCanvas(
             )
         }
 
-        val containerRatio = if (containerSize.width > 0 && containerSize.height > 0) {
-            containerSize.width.toFloat() / containerSize.height.toFloat()
+        val containerRatio = if (constraints.maxWidth > 0 && constraints.maxHeight > 0) {
+            constraints.maxWidth.toFloat() / constraints.maxHeight.toFloat()
         } else {
             9f / 16f
         }
@@ -436,7 +451,9 @@ fun ReaderCoverCanvas(
 
         val targetAnchorModifier = Modifier.onGloballyPositioned { coords ->
             targetCoordinates.coords = coords
-            flightCoordinator?.registerTargetAnchor(book.id, coords)
+            if (isCoverAspectResolved) {
+                flightCoordinator?.registerTargetAnchor(book.id, coords)
+            }
         }
 
         Box(

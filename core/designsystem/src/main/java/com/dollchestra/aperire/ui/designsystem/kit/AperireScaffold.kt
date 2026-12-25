@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,9 +14,10 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.mandatorySystemGestures
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -248,7 +250,7 @@ fun AperireScaffold(
         bottomInset
     }
 
-    val navigationBarsInsets = WindowInsets.navigationBars
+    val navigationBarsInsets = stableNavigationBarsInsets()
     val horizontalSafeInsets = navigationBarsInsets
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Horizontal)
@@ -259,7 +261,7 @@ fun AperireScaffold(
     val safeEndDp = if (layoutDirection == LayoutDirection.Ltr) safeRightDp else safeLeftDp
     val navBarsBottom = navigationBarsInsets.asPaddingValues().calculateBottomPadding()
     val mandatoryGesturesBottom = WindowInsets.mandatorySystemGestures.asPaddingValues().calculateBottomPadding()
-    val topBarInsetTop = TopAppBarDefaults.windowInsets.asPaddingValues().calculateTopPadding()
+    val topBarInsetTop = stableStatusBarsTopInsets().asPaddingValues().calculateTopPadding()
     val estimatedTopBarHeightDp = topBarInsetTop + DefaultTopBarHeight
     val resolvedBottomBase = when (effectiveBottomInset) {
         AperireBottomInset.SystemBar -> navBarsBottom
@@ -848,13 +850,26 @@ private fun AperireTopAppBar(
         },
         navigationIcon = resolvedNavigationIcon,
         actions = actions,
-        windowInsets = TopAppBarDefaults.windowInsets
-            .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+        windowInsets = stableStatusBarsTopInsets()
+            .union(
+                stableNavigationBarsInsets()
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Horizontal)
+            ),
         scrollBehavior = scrollBehavior,
         colors = resolvedColors,
         modifier = modifier
     )
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun stableNavigationBarsInsets(): WindowInsets = WindowInsets.navigationBarsIgnoringVisibility
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun stableStatusBarsTopInsets(): WindowInsets =
+    WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

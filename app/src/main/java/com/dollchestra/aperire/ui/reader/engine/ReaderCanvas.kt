@@ -16,8 +16,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -170,7 +172,7 @@ fun ReaderCanvas(
                 modifier = modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = coverBlurAlphaProvider().coerceIn(0f, 1f) }
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .background(Color.Black)
             )
         }
         return
@@ -192,12 +194,13 @@ fun ReaderCanvas(
         }
     }
 
-    // 封面飞书结束后当帧直出挂载底层 WebView 静默就绪；封面盖在上方时保持 0.01f 避免 HWUI 节流 rAF。
-    val webMountedLatch = remember(sessionKey) { BooleanLatch(!isCover) }
-    val shouldMountWeb = hasChapters && (webMountedLatch.latched || !isCover || (!isLoading && !isCoverFlightActive))
-    if (shouldMountWeb) {
-        webMountedLatch.latched = true
-    }
+    val shouldMountWeb = rememberShouldMountReaderWeb(
+        sessionKey = sessionKey,
+        hasChapters = hasChapters,
+        isCover = isCover,
+        isLoading = isLoading,
+        isCoverFlightActive = isCoverFlightActive,
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
         pageWrapper {
@@ -246,6 +249,33 @@ fun ReaderCanvas(
 
         DampedPullOverlay(controller = dampedPullController)
     }
+}
+
+// 封面飞书结束后延后一帧挂载底层 WebView，避免 WebView 构造撞击落地交接帧；封面盖在上方时保持 0.01f 避免 HWUI 节流 rAF。
+@Composable
+private fun rememberShouldMountReaderWeb(
+    sessionKey: String,
+    hasChapters: Boolean,
+    isCover: Boolean,
+    isLoading: Boolean,
+    isCoverFlightActive: Boolean,
+): Boolean {
+    val webMountedLatch = remember(sessionKey) { BooleanLatch(!isCover) }
+    var allowCoverBackgroundWebMount by remember(sessionKey) { mutableStateOf(!isCover) }
+    val readyForCoverBackgroundMount = hasChapters && !isLoading && !isCoverFlightActive
+    LaunchedEffect(sessionKey, isCover, readyForCoverBackgroundMount) {
+        if (!allowCoverBackgroundWebMount && readyForCoverBackgroundMount) {
+            if (isCover) {
+                withFrameNanos { }
+            }
+            allowCoverBackgroundWebMount = true
+        }
+    }
+    val shouldMount = hasChapters && (webMountedLatch.latched || !isCover || allowCoverBackgroundWebMount)
+    if (shouldMount) {
+        webMountedLatch.latched = true
+    }
+    return shouldMount
 }
 
 fun resolveTapAction(

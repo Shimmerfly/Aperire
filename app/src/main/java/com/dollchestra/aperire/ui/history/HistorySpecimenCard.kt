@@ -198,11 +198,11 @@ internal fun AsymmetricOverlapSpread(
                 .padding(horizontal = 4.dp)
                 .zIndex(2f)
                 .graphicsLayer {
+                    val bias = biasProvider()
+                    translationY = -abs(bias) * 4.dp.toPx()
                     if (!isCoverTransitionActive) {
-                        val bias = biasProvider()
                         val focusRelax = 1f - (1f - abs(bias).coerceIn(0f, 1f)) * 0.38f
                         rotationZ = baseTiltDeg * focusRelax
-                        translationY = -abs(bias) * 4.dp.toPx()
                     }
                 },
         ) {

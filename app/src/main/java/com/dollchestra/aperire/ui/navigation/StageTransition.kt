@@ -692,9 +692,14 @@ internal fun PredictiveBackSessionHandler(
     NavigationBackGestureHandler(
         enabled = enabled,
         onBackStart = { event ->
+            if (!predictiveBackEnabled) {
+                sessionRef.current = null
+                return@NavigationBackGestureHandler
+            }
             sessionRef.current = createSession()?.also { it.onStart(event) }
         },
         onBackProgress = { event ->
+            if (!predictiveBackEnabled) return@NavigationBackGestureHandler
             val session = sessionRef.current ?: createSession().also { sessionRef.current = it }
             session?.onProgress(event)
         },
