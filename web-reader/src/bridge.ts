@@ -259,9 +259,40 @@ function getBridge(): NativeBridge | null {
     return window.ReaderBridge ?? null;
 }
 
+const PROGRESS_THROTTLE_MS = 100;
+
 let progressRafHandle: FrameHandle | null = null;
+let progressTrailingTimer: ReturnType<typeof setTimeout> | null = null;
+let lastProgressDispatchTime = 0;
 let pendingProgressPayload: ReaderOutboundEventMap['PROGRESS_CHANGED'] | null = null;
 let lastDispatchedProgress: ReaderOutboundEventMap['PROGRESS_CHANGED'] | null = null;
+
+function nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
+
+function clearScheduledProgressFlush(): void {
+    if (progressRafHandle !== null) {
+        cancelFrame(progressRafHandle);
+        progressRafHandle = null;
+    }
+    if (progressTrailingTimer !== null) {
+        clearTimeout(progressTrailingTimer);
+        progressTrailingTimer = null;
+    }
+}
+
+function flushPendingProgressNow(): void {
+    clearScheduledProgressFlush();
+    const toSend = pendingProgressPayload;
+    pendingProgressPayload = null;
+    if (!toSend || isSameProgressPayload(lastDispatchedProgress, toSend)) return;
+    lastDispatchedProgress = toSend;
+    lastProgressDispatchTime = nowMs();
+    Bridge.sendEvent('PROGRESS_CHANGED', toSend);
+}
 
 function isSameProgressPayload(
     a: ReaderOutboundEventMap['PROGRESS_CHANGED'] | null,
@@ -410,12 +441,10 @@ export const Bridge = {
         };
 
         if (immediate) {
-            if (progressRafHandle !== null) {
-                cancelFrame(progressRafHandle);
-                progressRafHandle = null;
-            }
+            clearScheduledProgressFlush();
             pendingProgressPayload = null;
             lastDispatchedProgress = payload;
+            lastProgressDispatchTime = nowMs();
             this.sendEvent('PROGRESS_CHANGED', payload);
             return;
         }
@@ -425,21 +454,33 @@ export const Bridge = {
         }
 
         pendingProgressPayload = payload;
+        const pageOrChapterChanged =
+            lastDispatchedProgress === null ||
+            lastDispatchedProgress.chapterIndex !== payload.chapterIndex ||
+            lastDispatchedProgress.currentPage !== payload.currentPage ||
+            lastDispatchedProgress.totalPages !== payload.totalPages;
+        const elapsed = nowMs() - lastProgressDispatchTime;
 
-        if (progressRafHandle === null) {
-            progressRafHandle = scheduleFrame(() => {
-                progressRafHandle = null;
-                if (pendingProgressPayload) {
-                    if (!isSameProgressPayload(lastDispatchedProgress, pendingProgressPayload)) {
-                        const toSend = pendingProgressPayload;
-                        pendingProgressPayload = null;
-                        lastDispatchedProgress = toSend;
-                        this.sendEvent('PROGRESS_CHANGED', toSend);
-                    } else {
-                        pendingProgressPayload = null;
-                    }
-                }
-            }, 16);
+        if (pageOrChapterChanged || elapsed >= PROGRESS_THROTTLE_MS) {
+            if (progressTrailingTimer !== null) {
+                clearTimeout(progressTrailingTimer);
+                progressTrailingTimer = null;
+            }
+            if (progressRafHandle === null) {
+                progressRafHandle = scheduleFrame(() => {
+                    progressRafHandle = null;
+                    flushPendingProgressNow();
+                }, 16);
+            }
+            return;
+        }
+
+        if (progressRafHandle === null && progressTrailingTimer === null) {
+            const waitMs = Math.max(16, PROGRESS_THROTTLE_MS - elapsed);
+            progressTrailingTimer = setTimeout(() => {
+                progressTrailingTimer = null;
+                flushPendingProgressNow();
+            }, waitMs);
         }
     },
 
@@ -555,8 +596,8 @@ export function _resetInboundBridgeForTesting(): void {
     isClientReady = false;
     isReplaying = false;
     pendingCommands.length = 0;
-    cancelFrame(progressRafHandle);
-    progressRafHandle = null;
+    clearScheduledProgressFlush();
+    lastProgressDispatchTime = 0;
     pendingProgressPayload = null;
     lastDispatchedProgress = null;
 }

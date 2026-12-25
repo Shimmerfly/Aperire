@@ -785,7 +785,45 @@ function findOpaqueAncestorBg(el: HTMLElement): RgbaColor | null {
     return null;
 }
 
+let cachedSheetKey = '';
+let cachedSheetsRef: CSSStyleSheet[] = [];
+let cachedSheetCss = '';
+let cachedSheetHasNativeDark = false;
+let cachedSheetNeedsLightDarkSurfaceCheck = false;
+
+function sameSheetRefs(a: readonly CSSStyleSheet[], b: readonly CSSStyleSheet[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) return false;
+    }
+    return true;
+}
+
+function buildSheetCacheKey(
+    palette: PaletteState,
+    isDark: boolean,
+    sheets: readonly CSSStyleSheet[]
+): string | null {
+    if (typeof document === 'undefined' || !document.head) return null;
+    const parts: string[] = [palette.bgHex || '', palette.fgHex || '', isDark ? '1' : '0', String(sheets.length)];
+    if (typeof document.head.querySelectorAll === 'function') {
+        const links = document.head.querySelectorAll<HTMLLinkElement>('link[data-mr-chapter-css="true"]');
+        for (let i = 0; i < links.length; i++) {
+            parts.push(links[i].getAttribute('href') || '');
+            parts.push(links[i].sheet ? '1' : '0');
+        }
+    }
+    const chapterStyle = document.getElementById?.('mr-chapter-style') as HTMLStyleElement | null;
+    parts.push(chapterStyle?.textContent || '');
+    return parts.join('\u0001');
+}
+
 export function clearAdaptiveColors(section?: HTMLElement | null): void {
+    cachedSheetKey = '';
+    cachedSheetsRef = [];
+    cachedSheetCss = '';
+    cachedSheetHasNativeDark = false;
+    cachedSheetNeedsLightDarkSurfaceCheck = false;
     setAdaptiveCss('');
     const targetSection = section !== undefined
         ? section
@@ -828,6 +866,25 @@ export function refreshAdaptiveColors(
 
     const isDark = Boolean(palette.isDark ?? (rgbToOklch(themeBg).l < DARK_THEME_MAX_L));
     const sheets = collectChapterSheets();
+    const sheetKey = buildSheetCacheKey(palette, isDark, sheets);
+
+    if (
+        sheetKey !== null &&
+        sheetKey === cachedSheetKey &&
+        sameSheetRefs(sheets, cachedSheetsRef) &&
+        !cachedSheetNeedsLightDarkSurfaceCheck
+    ) {
+        if (cachedSheetHasNativeDark) {
+            setAdaptiveCss('');
+            restoreInlineAdaptiveColors(section);
+            return;
+        }
+        setAdaptiveCss(cachedSheetCss);
+        if (section) {
+            adaptInlineElements(section, themeBg, themeFg, isDark);
+        }
+        return;
+    }
 
     if (isDark && sheets.length > 0) {
         const visitedDark = new Set<CSSStyleSheet>();
@@ -835,7 +892,13 @@ export function refreshAdaptiveColors(
             visitedDark.add(sheets[i]);
             const rules = safeGetRules(sheets[i]);
             if (rules && hasNativeDarkMediaRules(rules, visitedDark)) {
-                clearAdaptiveColors(section);
+                cachedSheetKey = sheetKey ?? '';
+                cachedSheetsRef = sheets.slice();
+                cachedSheetCss = '';
+                cachedSheetHasNativeDark = true;
+                cachedSheetNeedsLightDarkSurfaceCheck = false;
+                setAdaptiveCss('');
+                restoreInlineAdaptiveColors(section);
                 return;
             }
         }
@@ -851,7 +914,15 @@ export function refreshAdaptiveColors(
         }
     }
 
-    setAdaptiveCss(overrides.join('\n'));
+    const cssText = overrides.join('\n');
+    cachedSheetKey = sheetKey ?? '';
+    cachedSheetsRef = sheets.slice();
+    cachedSheetCss = cssText;
+    cachedSheetHasNativeDark = false;
+    // 亮色模式下若章节含样式表，可能依赖当前 section 祖先深色卡片判定，保守跳过跨章 CSS 缓存。
+    cachedSheetNeedsLightDarkSurfaceCheck = !isDark && sheets.length > 0;
+
+    setAdaptiveCss(cssText);
 
     if (section) {
         adaptInlineElements(section, themeBg, themeFg, isDark);

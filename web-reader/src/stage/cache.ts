@@ -221,6 +221,10 @@ export class ChapterCache {
                         : (idx === centerIndex + 1 || idx === centerIndex - 1)
             );
             const cached = this.bundleCache.get(idx);
+            const shouldPrepareDom = budget.maxPreparedSections > 0 && (
+                idx === centerIndex + 1 ||
+                (budget.maxPreparedSections >= 2 && idx === centerIndex - 1)
+            );
 
             const scheduleStep = () => {
                 if (generation !== this.preloadGeneration || cursor >= queue.length) {
@@ -232,6 +236,9 @@ export class ChapterCache {
 
             if (cached) {
                 if (shouldWarmAssets) this.prewarmBundleAssets(cached);
+                if (shouldPrepareDom && !this.preparedSections.has(idx)) {
+                    this.buildPreparedSection(idx, cached);
+                }
                 scheduleStep();
                 return;
             }
@@ -242,8 +249,12 @@ export class ChapterCache {
 
             this.loadChapter(idx)
                 .then((bundle) => {
-                    if (generation === this.preloadGeneration && bundle && shouldWarmAssets) {
+                    if (generation !== this.preloadGeneration || !bundle) return;
+                    if (shouldWarmAssets) {
                         this.prewarmBundleAssets(bundle);
+                    }
+                    if (shouldPrepareDom && !this.preparedSections.has(idx)) {
+                        this.buildPreparedSection(idx, bundle);
                     }
                 })
                 .catch(() => {})

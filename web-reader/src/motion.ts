@@ -45,6 +45,7 @@ export function computeTransitionDuration(remainingPx: number, absVelocity: numb
 }
 
 const stageMotionGenerations = new WeakMap<HTMLElement, number>();
+const activeStageAnimations = new WeakMap<HTMLElement, Animation>();
 
 function getStageGeneration(stage?: HTMLElement | null): number {
     return stage ? (stageMotionGenerations.get(stage) ?? 0) : 0;
@@ -58,7 +59,14 @@ function bumpStageGeneration(stage?: HTMLElement | null): number {
 }
 
 export function cancelActiveAnimations(el?: HTMLElement | null): void {
-    if (!el || typeof el.getAnimations !== 'function') return;
+    if (!el) return;
+    const tracked = activeStageAnimations.get(el);
+    if (tracked) {
+        activeStageAnimations.delete(el);
+        tracked.cancel();
+        return;
+    }
+    if (typeof el.getAnimations !== 'function') return;
     const anims = el.getAnimations();
     for (let i = 0; i < anims.length; i++) {
         anims[i].cancel();
@@ -126,6 +134,7 @@ const DEFAULT_CHAPTER_TRANSITION: Readonly<Required<TransitionOptions>> = {
 };
 
 const MAX_VERTICAL_TRANSFORM_TRANSITION_HEIGHT_PX = 4096;
+const MAX_HORIZONTAL_OPACITY_TRANSITION_WIDTH_PX = 8192;
 
 export function animateChapterTransition(
     enteringSection: HTMLElement,
@@ -146,16 +155,23 @@ export function animateChapterTransition(
 
     const baseTx = opts.baseTranslateX;
     const baseTy = opts.baseTranslateY;
+    const skipOpacityBlend = opts.axis === 'x' && (enteringSection.scrollWidth || 0) > MAX_HORIZONTAL_OPACITY_TRANSITION_WIDTH_PX;
     let keyframes: Keyframe[];
     if (opts.mode === 'fade') {
+        if (skipOpacityBlend) return Promise.resolve();
         keyframes = [{ opacity: 0.6 }, { opacity: 1.0 }];
     } else if (opts.axis === 'x') {
         const sign = opts.isRtl ? -1 : 1;
         const deltaX = (direction === 'next' ? 28 : -28) * sign;
-        keyframes = [
-            { transform: formatTranslate3d(baseTx + deltaX, baseTy), opacity: 0.75 },
-            { transform: formatTranslate3d(baseTx, baseTy), opacity: 1.0 }
-        ];
+        keyframes = skipOpacityBlend
+            ? [
+                { transform: formatTranslate3d(baseTx + deltaX, baseTy) },
+                { transform: formatTranslate3d(baseTx, baseTy) }
+            ]
+            : [
+                { transform: formatTranslate3d(baseTx + deltaX, baseTy), opacity: 0.75 },
+                { transform: formatTranslate3d(baseTx, baseTy), opacity: 1.0 }
+            ];
     } else {
         const deltaY = direction === 'next' ? 28 : -28;
         keyframes = [
@@ -164,13 +180,17 @@ export function animateChapterTransition(
         ];
     }
 
-    setStageWillChange(enteringSection, opts.mode === 'fade' ? 'opacity' : 'transform, opacity');
+    setStageWillChange(enteringSection, opts.mode === 'fade' ? 'opacity' : (skipOpacityBlend ? 'transform' : 'transform, opacity'));
     const animation = enteringSection.animate(keyframes, {
         duration: opts.duration,
         easing: opts.easing ?? MotionTokens.EmphasizedDecelerate,
         fill: 'none',
     });
+    activeStageAnimations.set(enteringSection, animation);
     return handleAnimationFinished(animation).finally(() => {
+        if (activeStageAnimations.get(enteringSection) === animation) {
+            activeStageAnimations.delete(enteringSection);
+        }
         setStageWillChange(enteringSection, '');
     }).then(() => {});
 }
@@ -192,7 +212,12 @@ function animateStageTranslate(
         ],
         { duration, easing, fill: 'none' }
     );
-    return handleAnimationFinished(anim).then(() => {});
+    activeStageAnimations.set(stage, anim);
+    return handleAnimationFinished(anim).finally(() => {
+        if (activeStageAnimations.get(stage) === anim) {
+            activeStageAnimations.delete(stage);
+        }
+    }).then(() => {});
 }
 
 export interface PageTurnOptions {

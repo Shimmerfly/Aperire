@@ -447,9 +447,14 @@ private class AgslCurlRenderer {
                     return half4(0.0, 0.0, 0.0, half(shadowA));
                 }
 
-                // 情况 3：折轴内侧（d < 0）—— 检查翻平的背面纸张是否覆于正面之上，否则渲染正面 + 接触影。
+                // 情况 3：折轴内侧（d < 0）—— 先做无开方快速包络裁剪，纯正面区域直接采样返回，跳过 length/exp。
                 float2 qFlat = fragCoord + (PI * r - 2.0 * d) * uFoldNormal;
-                float flatOut = outsideBoundsDist(qFlat);
+                float2 flatOver = max(float2(0.0) - qFlat, float2(0.0)) + max(qFlat - uResolution, float2(0.0));
+                float contactWidth = max(r * 0.35, 14.0);
+                if (flatOver.x >= contactWidth || flatOver.y >= contactWidth) {
+                    return half4(samplePage(fragCoord).rgb, 1.0);
+                }
+                float flatOut = (flatOver.x + flatOver.y <= 0.0) ? 0.0 : length(flatOver);
                 if (flatOut <= 0.5) {
                     // 在 d = 0 处与圆柱后半弧 (cosT = 1.0, shade = 1.0) C1 连续衔接。
                     float foldProximity = exp(d / max(r * 0.85, 1.0));
@@ -460,7 +465,6 @@ private class AgslCurlRenderer {
 
                 half4 baseTex = samplePage(fragCoord);
                 // 翻平纸背边缘压在正面纸张上的细腻接触阴影。
-                float contactWidth = max(r * 0.35, 14.0);
                 if (flatOut < contactWidth && uShadowStrength > 0.001) {
                     float t = flatOut / contactWidth;
                     float contactA = exp(-3.8 * t) * (1.0 - t) * mix(0.20, 0.35, uIsDark) * uShadowStrength;

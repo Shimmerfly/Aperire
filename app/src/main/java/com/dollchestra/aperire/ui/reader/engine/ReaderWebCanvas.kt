@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
 private const val MAX_LOCAL_PAINT_TIMEOUT_RETRIES = 1
 private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
+private const val PAGED_HIGH_REFRESH_HOLD_MS = 400L
 private val AUTO_TURN_PROGRESS_BAR_HEIGHT = 2.dp
 private val webViewOutdatedPrompted = AtomicBoolean(false)
 
@@ -264,6 +265,8 @@ fun ReaderWebCanvas(
     var isCanvasTouchHeld by remember(sessionKey) { mutableStateOf(false) }
     var postDragResumeEpoch by remember(sessionKey) { mutableLongStateOf(0L) }
     var isPostDragResumeDelay by remember(sessionKey) { mutableStateOf(false) }
+    var pagedMotionBoostEpoch by remember(sessionKey) { mutableLongStateOf(0L) }
+    var isPagedMotionBoostActive by remember(sessionKey) { mutableStateOf(false) }
     val autoTurnProgressFraction = remember(sessionKey) { mutableFloatStateOf(0f) }
     val overlayWidthState = remember(sessionKey) { mutableFloatStateOf(0f) }
     var outerBoundsInRoot by remember(sessionKey) { mutableStateOf(Rect.Zero) }
@@ -322,6 +325,9 @@ fun ReaderWebCanvas(
                     }
 
                     override fun onPageVisualSettled(chapterIndex: Int, currentPage: Int, totalPages: Int) {
+                        if (latestStateRef.value.settings.pageMode == PageMode.Paged) {
+                            pagedMotionBoostEpoch += 1L
+                        }
                         pageTurnController.onPageVisualSettled(chapterIndex, currentPage, totalPages)
                     }
 
@@ -677,6 +683,13 @@ fun ReaderWebCanvas(
         isPostDragResumeDelay = false
     }
 
+    LaunchedEffect(pagedMotionBoostEpoch) {
+        if (pagedMotionBoostEpoch == 0L) return@LaunchedEffect
+        isPagedMotionBoostActive = true
+        delay(PAGED_HIGH_REFRESH_HOLD_MS)
+        isPagedMotionBoostActive = false
+    }
+
     ReaderVolumeKeyEffect(
         enabled = settings.volumeKeyTurn && !showControls && !isCover,
         reverse = settings.reverseVolumeKeys,
@@ -752,7 +765,7 @@ fun ReaderWebCanvas(
     val isPageTurnAnimating = pageTurnController.activeTransition != null
     val readerFrameRateMode = when {
         isScrollMode -> ReaderFrameRateMode.Default
-        isPageTurnAnimating || isPullOverlayActive || showControls || isCover ->
+        isCanvasTouchHeld || isPageTurnAnimating || isPagedMotionBoostActive || isPullOverlayActive || showControls || isCover ->
             if (isPowerSaveMode) ReaderFrameRateMode.Normal else ReaderFrameRateMode.High
         else -> ReaderFrameRateMode.Low
     }

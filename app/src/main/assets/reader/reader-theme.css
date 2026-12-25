@@ -248,15 +248,6 @@
         margin-block-end: var(--reader-para-spacing);
         text-indent: var(--reader-indent);
         text-align: var(--reader-text-align);
-        text-wrap: pretty;
-    }
-
-    blockquote,
-    li,
-    dd,
-    dt,
-    figcaption {
-        text-wrap: pretty;
     }
 
     /* Keep empty pause paragraphs compact instead of double-spacing */
@@ -545,7 +536,6 @@
         max-width: 100%;
         height: auto;
         filter: brightness(var(--reader-img-brightness));
-        transition: filter 0.2s ease;
     }
 
     img {
@@ -1170,8 +1160,7 @@ body.collapse-blank-lines br.mr-redundant-br {
 }
 
 body.collapse-blank-lines :is(p, div):not(.mr-blank-line):has(+ .mr-blank-line),
-body.collapse-blank-lines :is(p, div):not(.mr-blank-line):has(+ p:empty),
-body.collapse-blank-lines :is(p, div):not(.mr-blank-line):has(+ p:has(> br:only-child)) {
+body.collapse-blank-lines :is(p, div):not(.mr-blank-line):has(+ p:empty) {
     margin-block-end: var(--reader-para-spacing) !important;
 }
 

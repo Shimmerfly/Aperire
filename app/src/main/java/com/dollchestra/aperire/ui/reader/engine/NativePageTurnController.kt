@@ -434,7 +434,7 @@ internal class NativePageTurnController(
         }
         paintGate.postVisualFrames(
             webView = webView,
-            extraVsyncFrames = 2,
+            extraVsyncFrames = 1,
             isValid = { !isDisposed && snapshots.currentGeneration == reqGen },
             onReady = { executeProgrammaticCapture(anim, forward, tapFractionY, reqGen) },
             onFailure = {
@@ -665,13 +665,12 @@ internal class NativePageTurnController(
         if (!canCaptureIdle || !isIdleForCapture()) return
         val wv = host.webView ?: return
         val expected = currentExpectedKey(wv) ?: return
-        if (snapshots.currentBitmapFor(expected) != null) return
+        if (snapshots.currentBitmapFor(expected) != null || snapshots.isCapturingKey(expected)) return
 
-        val gen = snapshots.nextGeneration()
-        // 等待 2 个 VSync 帧，确保刚退场的封面/指示器/设置 Sheet 与新页都已在 Window Surface 上完成净空合成。
+        val gen = snapshots.beginScheduledCapture(expected)
         paintGate.postVisualFrames(
             webView = wv,
-            extraVsyncFrames = 2,
+            extraVsyncFrames = 1,
             isValid = { !isDisposed && snapshots.currentGeneration == gen },
             onReady = { captureAfterVisualFrames(gen) },
         )
@@ -724,7 +723,7 @@ private class WebPaintSyncGate(
         val clearEpoch = ++overlaySurfaceEpoch
         isOverlaySurfaceClear = false
         postVsyncFrames(
-            remaining = 2,
+            remaining = 1,
             isValid = { overlaySurfaceEpoch == clearEpoch && isStillCleared() },
             onReady = { isOverlaySurfaceClear = true },
         )
@@ -839,8 +838,8 @@ private const val CURL_TAP_DURATION_MS = 350
 private const val MIN_SETTLE_DURATION_MS = 130
 private const val MAX_COVER_SETTLE_MS = 290
 private const val MAX_CURL_SETTLE_MS = 340
-private const val REVEAL_WEB_PAINT_TIMEOUT_MS = 120L
-private const val WEB_PAINT_HANDOFF_TIMEOUT_MS = 320L
+private const val REVEAL_WEB_PAINT_TIMEOUT_MS = 65L
+private const val WEB_PAINT_HANDOFF_TIMEOUT_MS = 180L
 
 private val CoverEasing = CubicBezierEasing(0.18f, 0.85f, 0.25f, 1.0f)
 private val CurlEasing = CubicBezierEasing(0.22f, 0.78f, 0.22f, 1.0f)
@@ -1001,18 +1000,29 @@ private class PageSnapshotStore(
     private val locationBuffer = IntArray(2)
     private var currentSlot: SnapshotSlot? = null
     private val prevSlots = ArrayDeque<SnapshotSlot>()
-    private var spareBitmap: Bitmap? = null
+    private val spareBitmaps = ArrayDeque<Bitmap>()
+    private var scheduledCaptureKey: PageSnapshotKey? = null
     private var isDisposed: Boolean = false
 
     var currentGeneration: Long = 0L
         private set
 
     fun nextGeneration(): Long {
+        scheduledCaptureKey = null
         currentGeneration += 1L
         return currentGeneration
     }
 
+    fun beginScheduledCapture(key: PageSnapshotKey): Long {
+        scheduledCaptureKey = key
+        currentGeneration += 1L
+        return currentGeneration
+    }
+
+    fun isCapturingKey(key: PageSnapshotKey): Boolean = scheduledCaptureKey == key
+
     fun cancelPendingCaptures() {
+        scheduledCaptureKey = null
         currentGeneration += 1L
     }
 
@@ -1062,6 +1072,7 @@ private class PageSnapshotStore(
     }
 
     fun invalidate(clearPrev: Boolean) {
+        scheduledCaptureKey = null
         currentGeneration += 1L
         val oldCurrent = currentSlot
         currentSlot = null
@@ -1080,18 +1091,21 @@ private class PageSnapshotStore(
         onFinished: ((Bitmap?) -> Unit)? = null,
     ) {
         if (isDisposed || !isCaptureAllowedProvider()) {
+            if (currentGeneration == gen) scheduledCaptureKey = null
             onFinished?.invoke(null)
             return
         }
         val window = webView.context.findActivity()?.window
         val srcRect = resolveCopyRect(webView, window?.decorView, key)
         if (window == null || srcRect == null) {
+            if (currentGeneration == gen) scheduledCaptureKey = null
             onFinished?.invoke(null)
             return
         }
 
         val bitmap = acquireBitmap(srcRect.width(), srcRect.height())
         if (bitmap == null) {
+            if (currentGeneration == gen) scheduledCaptureKey = null
             onFinished?.invoke(null)
             return
         }
@@ -1102,6 +1116,7 @@ private class PageSnapshotStore(
                 srcRect,
                 bitmap,
                 { result ->
+                    if (currentGeneration == gen) scheduledCaptureKey = null
                     val stale = isDisposed || currentGeneration != gen || !isCaptureAllowedProvider()
                     if (stale || result != PixelCopy.SUCCESS) {
                         reclaimOrRecycle(bitmap)
@@ -1116,6 +1131,7 @@ private class PageSnapshotStore(
                 mainHandler,
             )
         }.onFailure {
+            if (currentGeneration == gen) scheduledCaptureKey = null
             reclaimOrRecycle(bitmap)
             onFinished?.invoke(null)
         }
@@ -1123,13 +1139,14 @@ private class PageSnapshotStore(
 
     fun dispose() {
         isDisposed = true
+        scheduledCaptureKey = null
         currentGeneration += 1L
         currentSlot?.bitmap?.let(::safeRecycle)
         prevSlots.forEach { safeRecycle(it.bitmap) }
         prevSlots.clear()
-        spareBitmap?.let(::safeRecycle)
+        spareBitmaps.forEach(::safeRecycle)
+        spareBitmaps.clear()
         currentSlot = null
-        spareBitmap = null
     }
 
     private fun resolveCopyRect(
@@ -1148,9 +1165,8 @@ private class PageSnapshotStore(
     }
 
     private fun acquireBitmap(width: Int, height: Int): Bitmap? {
-        val spare = spareBitmap
-        if (spare != null) {
-            spareBitmap = null
+        while (spareBitmaps.isNotEmpty()) {
+            val spare = spareBitmaps.removeLast()
             val reusable = !spare.isRecycled && !isReferencedBitmap(spare)
             if (reusable && spare.width == width && spare.height == height) {
                 return spare
@@ -1176,9 +1192,10 @@ private class PageSnapshotStore(
             safeRecycle(bitmap)
             return
         }
-        if (spareBitmap == null) {
-            spareBitmap = bitmap
-        } else if (spareBitmap !== bitmap) {
+        if (spareBitmaps.any { it === bitmap }) return
+        if (spareBitmaps.size < MAX_SPARE_BITMAPS) {
+            spareBitmaps.addLast(bitmap)
+        } else {
             safeRecycle(bitmap)
         }
     }
@@ -1196,6 +1213,7 @@ private class PageSnapshotStore(
 
     companion object {
         private const val MAX_PREV_SLOTS = 3
+        private const val MAX_SPARE_BITMAPS = 2
     }
 }
 

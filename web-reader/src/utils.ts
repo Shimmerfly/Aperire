@@ -3,6 +3,8 @@ import { THEME_MANAGED_CLASSES } from './types';
 /** 段落级内容块 CSS 选择器，与 Native 端 HtmlBlockExtractor.BLOCK_SELECTOR 严格一致 */
 export const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, td, th, dt, dd, figcaption, footer, address, div.paragraph, div.image-wrapper, div.center, div.illust, div:not(:has(p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, td, th, dt, dd, figcaption, footer, address, div, figure, img, svg)), figure, img, svg:has(image)';
 
+const SIMPLE_BLOCK_SELECTOR =
+    'p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, td, th, dt, dd, figcaption, footer, address, figure, img';
 const LEGACY_BLOCK_CANDIDATE_SELECTOR =
     'p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, td, th, dt, dd, figcaption, footer, address, div, figure, img, svg';
 const DIV_NESTED_BLOCK_SELECTOR =
@@ -11,6 +13,14 @@ const EXPLICIT_BLOCK_DIV_CLASSES = ['paragraph', 'image-wrapper', 'center', 'ill
 
 let hasSelectorSupported: boolean | null = null;
 let instantScrollBehaviorSupported: boolean | null = null;
+
+interface AnchorIndex {
+    readonly exact: Map<string, HTMLElement>;
+    readonly lower: Map<string, HTMLElement>;
+    readonly childCount: number;
+}
+
+const sectionAnchorIndexCache = new WeakMap<HTMLElement, AnchorIndex>();
 
 export function resetCompatFeatureCachesForTest(): void {
     hasSelectorSupported = null;
@@ -32,10 +42,17 @@ function matchesLegacyBlock(el: Element): boolean {
 }
 
 /**
- * 查询容器内的段落级内容块；在不支持 `:has()` 的旧版 WebView 上自动降级为等价 DOM 过滤，避免抛出 SyntaxError。
+ * 查询容器内的段落级内容块；无 div/svg 时直走零 `:has()` 快速选择器，并在不支持 `:has()` 的旧版 WebView 上自动降级。
  */
 export function queryBlocks(root: ParentNode | null | undefined): HTMLElement[] {
     if (!root || typeof root.querySelectorAll !== 'function') return [];
+    if (
+        typeof root.querySelector === 'function' &&
+        hasSelectorSupported === true &&
+        root.querySelector('div, svg') === null
+    ) {
+        return Array.from(root.querySelectorAll<HTMLElement>(SIMPLE_BLOCK_SELECTOR));
+    }
     if (hasSelectorSupported !== false) {
         try {
             const matched = Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
@@ -135,15 +152,29 @@ export function cancelFrame(handle: FrameHandle | null | undefined): void {
 }
 
 export function syncBodyClasses(newClasses: string[], preserved: ReadonlySet<string>): void {
-    const current = Array.from(document.body.classList);
-    for (const cls of current) {
-        if (!preserved.has(cls) && !THEME_MANAGED_CLASSES.has(cls) && !cls.startsWith('mr-')) {
-            document.body.classList.remove(cls);
+    const classList = document.body.classList;
+    const desired = new Set<string>();
+    for (let i = 0; i < newClasses.length; i++) {
+        const cls = newClasses[i];
+        if (cls && !preserved.has(cls) && !THEME_MANAGED_CLASSES.has(cls) && !cls.startsWith('mr-')) {
+            desired.add(cls);
         }
     }
-    for (const cls of newClasses) {
-        if (cls && !preserved.has(cls) && !THEME_MANAGED_CLASSES.has(cls) && !cls.startsWith('mr-')) {
-            document.body.classList.add(cls);
+    let toRemove: string[] | null = null;
+    for (const cls of classList) {
+        if (!preserved.has(cls) && !THEME_MANAGED_CLASSES.has(cls) && !cls.startsWith('mr-') && !desired.has(cls)) {
+            if (!toRemove) toRemove = [];
+            toRemove.push(cls);
+        }
+    }
+    if (toRemove) {
+        for (let i = 0; i < toRemove.length; i++) {
+            classList.remove(toRemove[i]);
+        }
+    }
+    for (const cls of desired) {
+        if (!classList.contains(cls)) {
+            classList.add(cls);
         }
     }
 }
@@ -341,8 +372,37 @@ export function findImageElementByPath(
     return null;
 }
 
+function getOrBuildAnchorIndex(container: HTMLElement): AnchorIndex {
+    const childCount = typeof container.childElementCount === 'number' ? container.childElementCount : -1;
+    const cached = sectionAnchorIndexCache.get(container);
+    if (cached && cached.childCount === childCount) {
+        return cached;
+    }
+    const exact = new Map<string, HTMLElement>();
+    const lower = new Map<string, HTMLElement>();
+    const allWithIdOrName = container.querySelectorAll<HTMLElement>('[id], a[name]');
+    for (let i = 0; i < allWithIdOrName.length; i++) {
+        const el = allWithIdOrName[i];
+        const id = el.id;
+        if (id) {
+            if (!exact.has(id)) exact.set(id, el);
+            const low = id.toLowerCase();
+            if (!lower.has(low)) lower.set(low, el);
+        }
+        const name = el.getAttribute('name');
+        if (name) {
+            if (!exact.has(name)) exact.set(name, el);
+            const low = name.toLowerCase();
+            if (!lower.has(low)) lower.set(low, el);
+        }
+    }
+    const index: AnchorIndex = { exact, lower, childCount };
+    sectionAnchorIndexCache.set(container, index);
+    return index;
+}
+
 /**
- * 在章节容器内查找指定锚点元素（兼容 `id`、`a[name]`、URL 百分号编码及大小写回退）。
+ * 在章节容器内以 $O(1)$ 索引查找指定锚点元素（兼容 `id`、`a[name]`、URL 百分号编码及大小写回退）。
  */
 export function findAnchorElement(
     container: HTMLElement | null | undefined,
@@ -358,24 +418,20 @@ export function findAnchorElement(
         decoded = raw;
     }
 
-    const candidates = decoded !== raw ? [decoded, raw] : [raw];
-    const allWithIdOrName = container.querySelectorAll<HTMLElement>('[id], a[name]');
-    for (const candidate of candidates) {
-        for (let i = 0; i < allWithIdOrName.length; i++) {
-            const el = allWithIdOrName[i];
-            if (el.id === candidate || el.getAttribute('name') === candidate) {
-                return el;
-            }
-        }
+    const index = getOrBuildAnchorIndex(container);
+    const hit = index.exact.get(decoded)
+        ?? (decoded !== raw ? index.exact.get(raw) : undefined)
+        ?? index.lower.get(decoded.toLowerCase());
+    if (hit && hit.isConnected !== false) {
+        return hit;
     }
-    const lowerTarget = decoded.toLowerCase();
-    for (let i = 0; i < allWithIdOrName.length; i++) {
-        const el = allWithIdOrName[i];
-        const id = el.id?.toLowerCase();
-        const name = el.getAttribute('name')?.toLowerCase();
-        if (id === lowerTarget || name === lowerTarget) {
-            return el;
-        }
+    if (hit) {
+        sectionAnchorIndexCache.delete(container);
+        const rebuilt = getOrBuildAnchorIndex(container);
+        return rebuilt.exact.get(decoded)
+            ?? (decoded !== raw ? rebuilt.exact.get(raw) : undefined)
+            ?? rebuilt.lower.get(decoded.toLowerCase())
+            ?? null;
     }
     return null;
 }

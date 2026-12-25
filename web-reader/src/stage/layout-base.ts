@@ -90,6 +90,9 @@ export abstract class BaseLayoutEngine implements LayoutEngine {
             metrics: LayoutMetrics
         ) => { percent: number; currentPage: number; totalPages: number }
     ): void {
+        if (this.callbacks?.shouldEmitProgress && !this.callbacks.shouldEmitProgress()) {
+            return;
+        }
         const targetSection = section || this.currentSection || document.querySelector<HTMLElement>('section.mr-chapter');
         const resolvedChapterIndex = resolveChapterIndexFromSection(targetSection, chapterIndex);
         if (resolvedChapterIndex === undefined) {

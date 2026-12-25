@@ -16,6 +16,7 @@ import {
     getElementFirstRect,
     getViewportHeight,
     getViewportWidth,
+    resolveChapterIndexFromSection,
     scheduleFrame,
     cancelFrame,
     scrollToInstant,
@@ -81,6 +82,14 @@ function warmSizedImagesAsync(section: HTMLElement): void {
     }
 }
 
+const SCROLL_STATE_THROTTLE_MS = 64;
+
+function nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
+
 /**
  * 统一舞台控制器与策略路由器。
  *
@@ -99,6 +108,8 @@ export class StageManager {
     private userInteractionEpoch = 0;
 
     private scrollRafHandle: FrameHandle | null = null;
+    private scrollTrailingTimer: ReturnType<typeof setTimeout> | null = null;
+    private lastScrollSampleMs = 0;
     private resizeRafHandle: FrameHandle | null = null;
     private typographyRafHandle: FrameHandle | null = null;
     private pendingTransitionRafHandle: FrameHandle | null = null;
@@ -141,6 +152,7 @@ export class StageManager {
         this.unsubscribeViewportResize = subscribeViewportResize(this.onResizeDebounced);
 
         const callbacks = {
+            shouldEmitProgress: () => this.isStageSettled(),
             onProgress: (info: ScrollProgressInfo, immediate?: boolean) => {
                 if (!this.isStageSettled()) return;
                 const nearEnd = info.percent >= 0.72 ||
@@ -316,6 +328,10 @@ export class StageManager {
         this.cancelPendingReanchor();
         cancelFrame(this.scrollRafHandle);
         this.scrollRafHandle = null;
+        if (this.scrollTrailingTimer !== null) {
+            clearTimeout(this.scrollTrailingTimer);
+            this.scrollTrailingTimer = null;
+        }
         cancelFrame(this.resizeRafHandle);
         this.resizeRafHandle = null;
         cancelFrame(this.typographyRafHandle);
@@ -377,11 +393,33 @@ export class StageManager {
     private onScrollPassive = (): void => {
         if (!this.isStageSettled() || this.scrollRafHandle || this.silentPeekActive) return;
         const epoch = this.stageEpoch;
-        this.scrollRafHandle = scheduleFrame(() => {
-            this.scrollRafHandle = null;
+        const elapsed = nowMs() - this.lastScrollSampleMs;
+        const runSample = () => {
             if (epoch !== this.stageEpoch || !this.isStageSettled()) return;
+            this.lastScrollSampleMs = nowMs();
             this.checkScrollState();
-        });
+        };
+        if (elapsed >= SCROLL_STATE_THROTTLE_MS) {
+            if (this.scrollTrailingTimer !== null) {
+                clearTimeout(this.scrollTrailingTimer);
+                this.scrollTrailingTimer = null;
+            }
+            this.scrollRafHandle = scheduleFrame(() => {
+                this.scrollRafHandle = null;
+                runSample();
+            });
+            return;
+        }
+        if (this.scrollTrailingTimer === null) {
+            this.scrollTrailingTimer = setTimeout(() => {
+                this.scrollTrailingTimer = null;
+                if (epoch !== this.stageEpoch || !this.isStageSettled() || this.scrollRafHandle || this.silentPeekActive) return;
+                this.scrollRafHandle = scheduleFrame(() => {
+                    this.scrollRafHandle = null;
+                    runSample();
+                });
+            }, Math.max(16, SCROLL_STATE_THROTTLE_MS - elapsed));
+        }
     };
 
     private onResizeDebounced = (): void => {
@@ -424,7 +462,8 @@ export class StageManager {
                 if (nextExtent <= 0) return;
                 const prevExtent = this.observedSectionExtent;
                 this.observedSectionExtent = nextExtent;
-                if (prevExtent > 0 && Math.abs(nextExtent - prevExtent) <= 1) return;
+                // 首次 observe 必回调当前已测尺寸，仅记录基线跳过首帧冗余重排
+                if (prevExtent <= 0 || Math.abs(nextExtent - prevExtent) <= 1) return;
                 if (!this.isStageSettled() || isPaged() || this.reanchorPending) return;
                 this.onResizeDebounced();
             });
@@ -736,7 +775,12 @@ export class StageManager {
 
         const existingSections = document.body.querySelectorAll<HTMLElement>('section.mr-chapter');
         if (existingSections.length > 0) {
-            existingSections[0].replaceWith(newSection);
+            const departingSection = existingSections[0];
+            const departingIdx = resolveChapterIndexFromSection(departingSection);
+            departingSection.replaceWith(newSection);
+            if (departingIdx !== undefined && departingIdx !== chapterIndex && departingSection !== newSection) {
+                this.cache.retainPreparedSection(departingIdx, departingSection);
+            }
             for (let i = 1; i < existingSections.length; i++) {
                 existingSections[i].remove();
             }

@@ -20,6 +20,9 @@ import {
     getViewportWidth,
     getViewportHeight,
     queryBlocks,
+    scheduleFrame,
+    cancelFrame,
+    type FrameHandle,
     type VisibleBlock
 } from '../utils';
 import {
@@ -90,6 +93,7 @@ export class PagedLayout extends BaseLayoutEngine {
     private animationPhase: AnimationPhase = { kind: 'idle', generation: 0 };
     private blocksSection: HTMLElement | null = null;
     private currentOffsetX = 0;
+    private deferredBlockSyncRaf: FrameHandle | null = null;
 
     private getStageElement(): HTMLElement {
         if (this.currentSection) return this.currentSection;
@@ -99,7 +103,28 @@ export class PagedLayout extends BaseLayoutEngine {
         return { style: {} } as HTMLElement;
     }
 
+    private cancelDeferredBlockSync(): void {
+        if (this.deferredBlockSyncRaf) {
+            cancelFrame(this.deferredBlockSyncRaf);
+            this.deferredBlockSyncRaf = null;
+        }
+    }
+
+    private scheduleDeferredBlockSync(generation: number, committedOffsetX: number, maxScroll: number): void {
+        this.cancelDeferredBlockSync();
+        this.deferredBlockSyncRaf = scheduleFrame(() => {
+            this.deferredBlockSyncRaf = null;
+            if (!this.isCurrentGeneration(generation) || !this.currentSection) return;
+            const prevBlock = this.lastVisibleBlockIndex;
+            const resolvedBlock = this.getVisibleBlockIndex(this.currentSection);
+            if (resolvedBlock !== prevBlock) {
+                this.reportProgress(committedOffsetX, maxScroll, resolvedBlock, this.currentSection, undefined, false);
+            }
+        });
+    }
+
     private bumpAnimationGeneration(): number {
+        this.cancelDeferredBlockSync();
         this.animationGeneration += 1;
         this.animationPhase = { kind: 'idle', generation: this.animationGeneration };
         return this.animationGeneration;
@@ -476,11 +501,19 @@ export class PagedLayout extends BaseLayoutEngine {
             duration,
             isCurrentGeneration: () => this.isCurrentGeneration(generation),
             onCommitTarget: (committedOffsetX) => {
+                // 翻页第 0 帧跳过 getBoundingClientRect() 回流，先以 O(1) 数学坐标上报页码与边界；
+                // 精准段落索引在动画落位或下一空闲帧补齐，保证 WAAPI 首帧与 Native postVisualStateCallback 零阻塞。
                 const isBoundary = committedOffsetX <= 5 || committedOffsetX >= maxScroll - 5;
-                this.reportProgress(committedOffsetX, maxScroll, undefined, this.currentSection, undefined, isBoundary);
+                this.reportProgress(committedOffsetX, maxScroll, this.lastVisibleBlockIndex, this.currentSection, undefined, isBoundary);
+                if (animType !== 'slide') {
+                    this.scheduleDeferredBlockSync(generation, committedOffsetX, maxScroll);
+                }
             },
             onStartAnimation: () => this.setPhaseIfCurrent('animating', generation),
-            onEndAnimation: () => this.setPhaseIfCurrent('idle', generation)
+            onEndAnimation: () => {
+                this.setPhaseIfCurrent('idle', generation);
+                this.scheduleDeferredBlockSync(generation, targetOffsetX, maxScroll);
+            }
         });
     }
 

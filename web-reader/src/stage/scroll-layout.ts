@@ -335,6 +335,9 @@ export class ScrollLayout extends BaseLayoutEngine {
         this.autoScrollLastTime = getNow();
         this.autoScrollShortDwellMs = 0;
 
+        let { maxScroll: cachedMaxScroll, step: cachedStep } = this.getMetrics();
+        let frameCount = 0;
+
         const tick = (now: number) => {
             if (this.autoScrollRafId === 0 || this.autoScrollSpeedPxPerSec <= 0) {
                 return;
@@ -344,7 +347,14 @@ export class ScrollLayout extends BaseLayoutEngine {
             const dt = Math.min(0.064, Math.max(0.001, Number.isFinite(rawDt) && rawDt > 0 ? rawDt : 0.016));
             this.autoScrollLastTime = currentNow;
 
-            const { maxScroll, step } = this.getMetrics();
+            frameCount += 1;
+            if (this.isDirty || frameCount % 16 === 0 || this.autoScrollExactOffset >= cachedMaxScroll - 64) {
+                const fresh = this.getMetrics();
+                cachedMaxScroll = fresh.maxScroll;
+                cachedStep = fresh.step;
+            }
+            const maxScroll = cachedMaxScroll;
+            const step = cachedStep;
             if (maxScroll <= 1) {
                 this.autoScrollShortDwellMs += dt * 1000;
                 const dwellMs = Math.min(5000, Math.max(1500, ((step * 0.5) / this.autoScrollSpeedPxPerSec) * 1000));
@@ -409,6 +419,8 @@ export class ScrollLayout extends BaseLayoutEngine {
         let lastTime = getNow();
         let lastOffset = nowInitial;
         let stagnantFrames = 0;
+        let cachedMaxScroll = maxScroll;
+        let frameCount = 0;
 
         const tick = (now: number) => {
             if (this.virtualTargetOffset === null) {
@@ -426,7 +438,11 @@ export class ScrollLayout extends BaseLayoutEngine {
             const dist = target - nowOffset;
             const absDist = Math.abs(dist);
             const absVel = Math.abs(this.currentVelocity);
-            const { maxScroll: currentMaxScroll } = this.getMetrics();
+            frameCount += 1;
+            if (this.isDirty || frameCount % 12 === 0 || nowOffset >= cachedMaxScroll - 64) {
+                cachedMaxScroll = this.getMetrics().maxScroll;
+            }
+            const currentMaxScroll = cachedMaxScroll;
 
             const isAtStartBoundary = nowOffset <= 0 && dist <= 0;
             const isAtEndBoundary = nowOffset >= currentMaxScroll && dist >= 0;
