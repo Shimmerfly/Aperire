@@ -715,6 +715,7 @@ data class RemoteChapterCacheEntry(
     val localFileName: String,
     val contentHash: String,
     val fetchedAt: Long = 0L,
+    val sanitizerVersion: Int = 0,
 )
 
 data class RemoteUpdateCheckResult(
@@ -726,6 +727,13 @@ data class RemoteUpdateCheckResult(
     val hasChanges: Boolean
         get() = newChapterCount > 0 || updatedChapterCount > 0
 }
+
+data class RemoteUpdateBatchResult(
+    val checkedCount: Int = 0,
+    val updatedBookCount: Int = 0,
+    val failedCount: Int = 0,
+    val rateLimitedCount: Int = 0,
+)
 
 /**
  * 对比远端最新目录与本地章节缓存，筛选出需要抓取的新增/修订章节。

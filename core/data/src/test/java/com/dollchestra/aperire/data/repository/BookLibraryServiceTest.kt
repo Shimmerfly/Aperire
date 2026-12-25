@@ -292,71 +292,63 @@ class BookLibraryServiceTest {
     }
 
     @Test
-    fun inspectAndHealAllBooks_propagatesCancellationExceptionFromEnsureFreshBookAndMetadata() = runBlocking {
-        val changedUri = Uri.parse("content://${TestDocumentProvider.AUTHORITY}/inspect_cancel_${UUID.randomUUID()}.txt")
-        val changedFile = File(tempDir, "inspect_cancel.txt").apply { writeText("第一章\n变化内容") }
-
-        seedBook(
-            title = "巡检取消测试",
-            format = "txt",
-            fileUri = changedUri.toString(),
-            fileSize = 2L,
-            fileLastModified = 1000L,
-            chapters = listOf("第一章")
-        )
-
-        TestDocumentProvider.onQuery = { requestedUri, _ ->
-            if (requestedUri == changedUri) probeCursor(changedFile.length(), 2000L) else null
-        }
-        TestDocumentProvider.onOpenFile = { requestedUri, _ ->
-            if (requestedUri == changedUri) ParcelFileDescriptor.open(changedFile, ParcelFileDescriptor.MODE_READ_ONLY) else null
-        }
-        Shadows.shadowOf(context.contentResolver).registerInputStream(
-            changedUri,
-            ThrowingInputStream { CancellationException("Cancelled during inspection heal") }
-        )
-
-        var caughtFromHeal: CancellationException? = null
-        try {
-            service.inspectAndHealAllBooks()
-        } catch (ce: CancellationException) {
-            caughtFromHeal = ce
-        }
-        assertNotNull(caughtFromHeal)
-
-        // Also verify CancellationException from ensureBookMetadata inside inspectAndHealAllBooks propagates
-        runBlocking(Dispatchers.IO) { database.clearAllTables() }
-        val metaUri = Uri.parse("content://${TestDocumentProvider.AUTHORITY}/inspect_meta_cancel_${UUID.randomUUID()}.epub")
-        val epubFile = File(tempDir, "inspect_meta.epub")
+    fun ensureBookMetadata_refreshesStaleParserVersionWithoutMutatingChaptersOrProgress() = runBlocking {
+        val sandboxBooksDir = File(context.filesDir, BookStorageHelper.SANDBOX_BOOKS_DIR).apply { mkdirs() }
+        val epubFile = File(sandboxBooksDir, "parser_version_${UUID.randomUUID()}.epub")
+        val bookUuid = UUID.randomUUID().toString()
         createValidEpubWithCover(
             targetFile = epubFile,
-            bookUuid = UUID.randomUUID().toString(),
-            title = "巡检元数据取消",
-            coverBytes = byteArrayOf(5, 5, 5),
-            chapters = listOf("第一章" to "正文")
+            bookUuid = bookUuid,
+            title = "版本懒失效测试",
+            coverBytes = byteArrayOf(7, 7, 7),
+            chapters = listOf("第一章" to "正文一", "第二章" to "正文二")
         )
-        seedBook(
-            title = "巡检元数据取消",
-            format = "epub",
-            fileUri = metaUri.toString(),
-            fileSize = epubFile.length(),
-            fileLastModified = 3000L,
-            chapters = listOf("第一章")
-        )
-        TestDocumentProvider.onQuery = { requestedUri, _ ->
-            if (requestedUri == metaUri) probeCursor(epubFile.length(), 3000L) else null
-        }
-        TestDocumentProvider.onOpenFile = { requestedUri, _ ->
-            if (requestedUri == metaUri) throw CancellationException("Cancelled metadata in inspection") else null
-        }
 
-        var caughtFromMeta: CancellationException? = null
-        try {
-            service.inspectAndHealAllBooks()
-        } catch (ce: CancellationException) {
-            caughtFromMeta = ce
-        }
-        assertNotNull(caughtFromMeta)
+        val bookId = seedBook(
+            title = "版本懒失效测试",
+            format = "epub",
+            fileUri = epubFile.absolutePath,
+            fileSize = epubFile.length(),
+            fileLastModified = epubFile.lastModified(),
+            chapters = listOf("旧第一章", "旧第二章")
+        )
+        database.bookDao().upsertManifest(
+            com.dollchestra.aperire.data.db.BookManifestEntity(
+                bookId = bookId,
+                tocJson = "[]",
+                illustrationsJson = "[{\"chapterIndex\":0}]",
+            )
+        )
+        database.bookDao().upsertProgress(
+            com.dollchestra.aperire.data.db.ReadingProgressEntity(
+                bookId = bookId,
+                resumeChapterIndex = 1,
+                resumeCharOffset = 42,
+                resumeChapterProgress = 0.5f,
+                resumeProgressPercent = 0.75f,
+                readChapterIndex = 1,
+                readCharOffset = 42,
+                readChapterProgress = 0.5f,
+                readProgressPercent = 0.75f,
+                updatedAt = 5_000L,
+            )
+        )
+        val initialMetadataUpdatedAt = database.bookDao().getBookById(bookId)!!.book.metadataUpdatedAt
+
+        val refreshed = service.ensureBookMetadata(bookId)
+        assertNotNull(refreshed)
+        assertEquals(com.dollchestra.aperire.domain.book.ParserVersions.EPUB, refreshed!!.source?.parserVersion)
+        assertNull(refreshed.illustrationsJson)
+
+        val chaptersAfter = database.bookDao().getChapters(bookId)
+        assertEquals(listOf("旧第一章", "旧第二章"), chaptersAfter.map { it.title })
+
+        val progressAfter = database.bookDao().getProgress(bookId)!!
+        assertEquals(1, progressAfter.resumeChapterIndex)
+        assertEquals(42, progressAfter.resumeCharOffset)
+
+        val entityAfter = database.bookDao().getBookById(bookId)!!
+        assertEquals(initialMetadataUpdatedAt, entityAfter.book.metadataUpdatedAt)
     }
 
     @Test

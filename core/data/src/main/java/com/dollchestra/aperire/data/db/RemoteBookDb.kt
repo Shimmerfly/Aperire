@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -94,6 +95,8 @@ data class RemoteChapterCacheEntity(
     val localFileName: String,
     val contentHash: String,
     val fetchedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val sanitizerVersion: Int = 0,
 ) {
     fun toDomain(): RemoteChapterCacheEntry = RemoteChapterCacheEntry(
         bookUuid = bookUuid,
@@ -106,6 +109,7 @@ data class RemoteChapterCacheEntity(
         localFileName = localFileName,
         contentHash = contentHash,
         fetchedAt = fetchedAt,
+        sanitizerVersion = sanitizerVersion,
     )
 
     companion object {
@@ -121,6 +125,7 @@ data class RemoteChapterCacheEntity(
                 localFileName = entry.localFileName,
                 contentHash = entry.contentHash,
                 fetchedAt = entry.fetchedAt,
+                sanitizerVersion = entry.sanitizerVersion,
             )
     }
 }
@@ -147,11 +152,32 @@ interface RemoteBookDao {
     fun observeUnreadRemoteUpdateBookUuids(): Flow<List<String>>
 
     @Query(
+        "SELECT DISTINCT b.extensionId FROM remote_book_bindings b " +
+            "INNER JOIN books bk ON bk.bookUuid = b.bookUuid " +
+            "WHERE bk.shelfState = 'ON_SHELF' AND b.workStatus != 'Completed'"
+    )
+    fun observeCheckableOnlineExtensionIds(): Flow<List<String>>
+
+    @Query(
+        "SELECT b.* FROM remote_book_bindings b " +
+            "INNER JOIN books bk ON bk.bookUuid = b.bookUuid " +
+            "WHERE bk.shelfState = 'ON_SHELF' " +
+            "AND b.workStatus != 'Completed' " +
+            "AND b.hasUnreadRemoteUpdate = 0 " +
+            "AND b.lastSyncedAt <= :cooldownCutoffMs " +
+            "ORDER BY bk.lastReadAt DESC, b.lastSyncedAt ASC"
+    )
+    suspend fun getCheckableOnShelfBindings(cooldownCutoffMs: Long): List<RemoteBookBindingEntity>
+
+    @Query(
         "UPDATE remote_book_bindings " +
-            "SET hasUnreadRemoteUpdate = :hasUpdate, latestKnownChapterCount = :chapterCount " +
+            "SET hasUnreadRemoteUpdate = :hasUpdate, latestKnownChapterCount = :chapterCount, lastSyncedAt = :syncedAt " +
             "WHERE bookUuid = :bookUuid"
     )
-    suspend fun updateRemoteUpdateFlag(bookUuid: String, hasUpdate: Boolean, chapterCount: Int)
+    suspend fun updateRemoteUpdateFlag(bookUuid: String, hasUpdate: Boolean, chapterCount: Int, syncedAt: Long)
+
+    @Query("SELECT * FROM remote_chapter_cache WHERE bookUuid IN (:bookUuids)")
+    suspend fun getChaptersForBooks(bookUuids: List<String>): List<RemoteChapterCacheEntity>
 
     @Upsert
     suspend fun upsertChapterCache(entity: RemoteChapterCacheEntity)

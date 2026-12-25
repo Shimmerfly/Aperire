@@ -182,7 +182,8 @@ data class BookSource(
     val format: String? = null,
     val charset: String = DEFAULT_CHARSET,
     val fileLastModified: Long = 0L,
-    val attachedAt: Long = 0L
+    val attachedAt: Long = 0L,
+    val parserVersion: Int = 0,
 ) {
     val hasLocalFile: Boolean
         get() = !localFileUri.isNullOrBlank()

@@ -50,7 +50,6 @@ class BookManagementSettingsStore(context: Context) {
         val SEEN_EXTENSIONS = stringSetPreferencesKey("seen_extensions")
         val MIN_FILE_SIZE_KB = intPreferencesKey("min_file_size_kb")
         val AUTO_SYNC_ON_LAUNCH = booleanPreferencesKey("auto_sync_on_launch")
-        val SYNC_CLOUD_ON_REFRESH = booleanPreferencesKey("sync_cloud_on_refresh")
         val IMPORT_GROUP_BY_DIRECTORY = booleanPreferencesKey("import_group_by_directory")
         val IMPORT_SORT_BY = stringPreferencesKey("import_sort_by")
         val IMPORT_SORT_ORDER = stringPreferencesKey("import_sort_order")
@@ -152,8 +151,6 @@ class BookManagementSettingsStore(context: Context) {
 
     suspend fun updateAutoSyncOnLaunch(enabled: Boolean) = updateKey(Keys.AUTO_SYNC_ON_LAUNCH, enabled)
 
-    suspend fun updateSyncCloudOnRefresh(enabled: Boolean) = updateKey(Keys.SYNC_CLOUD_ON_REFRESH, enabled)
-
     suspend fun updateImportGroupByDirectory(enabled: Boolean) = updateKey(Keys.IMPORT_GROUP_BY_DIRECTORY, enabled)
 
     suspend fun updateImportSortBy(sortBy: ImportSortBy) = updateKey(Keys.IMPORT_SORT_BY, sortBy.name)
@@ -177,7 +174,6 @@ class BookManagementSettingsStore(context: Context) {
             preferences[Keys.SUPPORTED_EXTENSIONS] = target.supportedExtensions
             preferences[Keys.MIN_FILE_SIZE_KB] = target.minFileSizeKb
             preferences[Keys.AUTO_SYNC_ON_LAUNCH] = target.autoSyncOnLaunch
-            preferences[Keys.SYNC_CLOUD_ON_REFRESH] = target.syncCloudOnRefresh
             preferences[Keys.IMPORT_GROUP_BY_DIRECTORY] = target.importGroupByDirectory
             preferences[Keys.IMPORT_SORT_BY] = target.importSortBy.name
             preferences[Keys.IMPORT_SORT_ORDER] = target.importSortOrder.name
@@ -201,7 +197,6 @@ class BookManagementSettingsStore(context: Context) {
             supportedExtensions = mergedSupported.orEmpty().ifEmpty { BookFormat.DEFAULT_EXTENSIONS },
             minFileSizeKb = this[Keys.MIN_FILE_SIZE_KB] ?: defaults.minFileSizeKb,
             autoSyncOnLaunch = this[Keys.AUTO_SYNC_ON_LAUNCH] ?: defaults.autoSyncOnLaunch,
-            syncCloudOnRefresh = this[Keys.SYNC_CLOUD_ON_REFRESH] ?: defaults.syncCloudOnRefresh,
             importGroupByDirectory = this[Keys.IMPORT_GROUP_BY_DIRECTORY] ?: defaults.importGroupByDirectory,
             importSortBy = parseEnumOrDefault(this[Keys.IMPORT_SORT_BY], defaults.importSortBy),
             importSortOrder = parseEnumOrDefault(this[Keys.IMPORT_SORT_ORDER], defaults.importSortOrder),

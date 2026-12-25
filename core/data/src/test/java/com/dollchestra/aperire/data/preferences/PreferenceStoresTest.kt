@@ -181,7 +181,6 @@ class PreferenceStoresTest {
                 supportedExtensions = setOf("epub"),
                 minFileSizeKb = 100,
                 autoSyncOnLaunch = false,
-                syncCloudOnRefresh = true,
                 importGroupByDirectory = false,
                 importSortBy = ImportSortBy.Size,
                 importSortOrder = ImportSortOrder.Descending,
@@ -197,7 +196,6 @@ class PreferenceStoresTest {
         assertEquals(setOf("epub"), updated.supportedExtensions)
         assertEquals(100, updated.minFileSizeKb)
         assertFalse(updated.autoSyncOnLaunch)
-        assertTrue(updated.syncCloudOnRefresh)
         assertFalse(updated.importGroupByDirectory)
         assertEquals(ImportSortBy.Size, updated.importSortBy)
         assertEquals(ImportSortOrder.Descending, updated.importSortOrder)

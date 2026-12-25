@@ -64,7 +64,6 @@ data class BookManagementSettings(
     val supportedExtensions: Set<String> = BookFormat.DEFAULT_EXTENSIONS,
     val minFileSizeKb: Int = 0,
     val autoSyncOnLaunch: Boolean = true,
-    val syncCloudOnRefresh: Boolean = false,
     val importGroupByDirectory: Boolean = true,
     val importSortBy: ImportSortBy = ImportSortBy.Name,
     val importSortOrder: ImportSortOrder = ImportSortOrder.Ascending,

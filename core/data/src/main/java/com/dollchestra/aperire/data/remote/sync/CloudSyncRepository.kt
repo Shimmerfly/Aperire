@@ -30,7 +30,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -161,6 +166,16 @@ open class CloudSyncRepository(
         s3ConfigStore?.configFlow?.first()?.isValid == true -> CloudServiceType.S3
         else -> null
     }
+
+    /** 响应式监听是否已配置任一有效云同步渠道。 */
+    fun observeHasActiveService(): Flow<Boolean> = combine(
+        googleAccountStore.profileFlow.map { it.isConfigured },
+        oneDriveAccountStore?.profileFlow?.map { it.isConfigured } ?: flowOf(false),
+        webDavConfigStore.configFlow.map { it.isValid },
+        s3ConfigStore?.configFlow?.map { it.isValid } ?: flowOf(false),
+    ) { google, oneDrive, webDav, s3 ->
+        google || oneDrive || webDav || s3
+    }.distinctUntilChanged()
 
     /** 按当前生效凭据选择渠道拉取；各渠道均未配置时返回 null 内容表示跳过。 */
     suspend fun pullActive(useAutoSyncScope: Boolean = false): Result<String?> = syncMutex.withLock {

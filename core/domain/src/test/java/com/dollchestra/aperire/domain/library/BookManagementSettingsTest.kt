@@ -18,7 +18,6 @@ class BookManagementSettingsTest {
         assertEquals(BookFormat.DEFAULT_EXTENSIONS, settings.supportedExtensions)
         assertEquals(0, settings.minFileSizeKb)
         assertTrue(settings.autoSyncOnLaunch)
-        assertFalse(settings.syncCloudOnRefresh)
         assertTrue(settings.importGroupByDirectory)
         assertEquals(ImportSortBy.Name, settings.importSortBy)
         assertEquals(ImportSortOrder.Ascending, settings.importSortOrder)
