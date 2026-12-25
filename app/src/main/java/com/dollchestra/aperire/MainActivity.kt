@@ -48,6 +48,7 @@ import com.dollchestra.aperire.ui.reader.LocalVolumeKeyDispatcher
 import com.dollchestra.aperire.ui.reader.VolumeKeyManager
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
 import com.dollchestra.aperire.ui.reader.resolveColors
+import com.dollchestra.aperire.ui.settings.applyCompatSplashIconOverlay
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackEnabled
 import com.dollchestra.aperire.ui.designsystem.theme.LocalHapticFeedbackEnabled
@@ -131,6 +132,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyCompatSplashIconOverlay(
+            theme = theme,
+            store = AppDataRegistry.appIconSettingsStore(applicationContext),
+        )
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         installWindowKeyInterceptor()

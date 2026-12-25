@@ -478,8 +478,20 @@ tasks.register<Exec>("runDebug") {
     description = "Build web-reader and debug APK, then delta-install and launch via Android CLI."
     dependsOn("assembleDebug")
     val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    val debugAppId = android.defaultConfig.applicationId + ".debug"
+    val fallbackActivity = "com.dollchestra.aperire.MainActivity"
     doFirst {
-        commandLine("android", "run", debugApk.get().asFile.absolutePath)
+        val resolved = runCatching {
+            val process = ProcessBuilder(
+                "adb", "shell", "cmd", "package", "resolve-activity", "--brief",
+                "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", debugAppId,
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            process.waitFor()
+            output.trim().lineSequence().lastOrNull()?.substringAfter('/')?.trim()
+        }.getOrNull()
+        val launchActivity = resolved?.takeIf { it.isNotEmpty() } ?: fallbackActivity
+        commandLine("android", "run", "--activity", launchActivity, debugApk.get().asFile.absolutePath)
     }
 }
 

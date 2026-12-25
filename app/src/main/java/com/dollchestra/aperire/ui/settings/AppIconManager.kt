@@ -9,10 +9,12 @@ import android.content.pm.PackageManager
 import android.icu.util.Calendar
 import android.icu.util.ChineseCalendar
 import android.icu.util.TimeZone
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.DrawableRes
+import androidx.annotation.StyleRes
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import com.dollchestra.aperire.MainActivity
@@ -69,6 +71,38 @@ internal val AppIcon.foregroundRes: Int
         AppIcon.Christmas -> R.drawable.ic_launcher_christmas_foreground
         AppIcon.ChineseNewYear -> R.drawable.ic_launcher_chinese_new_year_foreground
     }
+
+@get:StyleRes
+internal val AppIcon.splashThemeOverlayRes: Int
+    get() = when (this) {
+        AppIcon.Light -> R.style.Theme_App_Starting_Icon_Light
+        AppIcon.Dark -> R.style.Theme_App_Starting_Icon_Dark
+        AppIcon.Monet -> R.style.Theme_App_Starting_Icon_Monet
+        AppIcon.Sepia -> R.style.Theme_App_Starting_Icon_Sepia
+        AppIcon.Wisteria -> R.style.Theme_App_Starting_Icon_Wisteria
+        AppIcon.Porcelain -> R.style.Theme_App_Starting_Icon_Porcelain
+        AppIcon.Paper -> R.style.Theme_App_Starting_Icon_Paper
+        AppIcon.Botanical -> R.style.Theme_App_Starting_Icon_Botanical
+        AppIcon.Christmas -> R.style.Theme_App_Starting_Icon_Christmas
+        AppIcon.ChineseNewYear -> R.style.Theme_App_Starting_Icon_ChineseNewYear
+    }
+
+/**
+ * 在 installSplashScreen() 绘制前应用 Splash 图标主题。
+ * API 31+ 原生 Splash 在属性未设置时自动跟随启动 alias 的图标，不做干预；
+ * API 28~30 由 compat 库绘制，默认主题属性会回落为系统占位图，需显式覆写为当前生效图标前景。
+ */
+internal fun applyCompatSplashIconOverlay(
+    theme: android.content.res.Resources.Theme,
+    store: AppIconSettingsStore,
+    today: LocalDate = LocalDate.now(),
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+    val overlay = store.preference.value
+        .resolveEffectiveIcon(today, ::chineseNewYearDay)
+        .splashThemeOverlayRes
+    theme.applyStyle(overlay, true)
+}
 
 internal class AppIconManager(context: Context) {
     private val appContext = context.applicationContext

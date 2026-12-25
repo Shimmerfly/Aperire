@@ -5,6 +5,46 @@
         <item name="postSplashScreenTheme">@style/Theme.Aperire</item>
     </style>
 
+    <style name="Theme.App.Starting.Icon.Light" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Dark" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_dark_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Monet" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_monet_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Sepia" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_sepia_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Wisteria" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_wisteria_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Porcelain" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_porcelain_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Paper" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_paper_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Botanical" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_botanical_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.Christmas" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_christmas_foreground</item>
+    </style>
+
+    <style name="Theme.App.Starting.Icon.ChineseNewYear" parent="Theme.App.Starting">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_chinese_new_year_foreground</item>
+    </style>
+
     <style name="Theme.Aperire" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/background_light</item>
     </style>
