@@ -1,6 +1,6 @@
 # Privacy Policy for Aperire
 
-<!-- LAST_UPDATED: 2026-12-08 -->
+<!-- LAST_UPDATED: 2026-12-25 -->
 
 **Aperire** is an open-source, local-first Android e-book reader with optional cloud sync and an optional sandboxed extension engine. We respect your privacy and design the app so that your books, reading habits, credentials, and notes remain under your control.
 
@@ -17,7 +17,7 @@ All application data is stored locally on your device inside Aperire's private s
 - Optional cloud credentials and tokens (WebDAV passwords, S3 secret access keys, and Google / OneDrive OAuth tokens) as well as optional third-party source session cookies, all encrypted at rest using Android Keystore (`AES-GCM`).
 - User-added third-party extension repository URLs, installed extension scripts (verified via SHA-256), and extension-scoped key-value state stored under Aperire's private app storage.
 
-You can inspect, back up, or clear this data at any time from **Settings → Storage & Backup**, or remove all local data by uninstalling the app.
+You can inspect, back up, or clear this data at any time from **Settings → Storage & cache**, or remove all local data by uninstalling the app.
 
 ## 3. Optional Online Sources, Cloud Sync & Third-Party Services
 
@@ -42,7 +42,7 @@ If you choose to sign in with Google and connect Google Drive:
   - **App-managed book folder (`https://www.googleapis.com/auth/drive.file`)**: Requested incrementally only when you explicitly upload local e-books to Google Drive or browse/download books from Aperire's dedicated `Aperire` folder. This scope only grants access to files and folders created by Aperire and cannot view or modify any other files in your Google Drive.
 - **Local Token Storage & Direct Communication (No Backend Servers)**: Aperire is a purely client-side Android application. Access and refresh tokens are encrypted at rest on your device using Android Keystore (`AES-GCM`). All Google API requests are made directly from your device to Google's APIs (`googleapis.com`) without any intermediate server controlled by the developers or any third party.
 - **Limited Use Disclosure**: Aperire's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. We do not use Google user data for advertising, profiling, or training AI/ML models, and we never share it with third parties.
-- **Revoking Access**: You can sign out in **Settings → Cloud Sync** at any time, and revoke Aperire's permissions or delete its AppData folder from your [Google Account Permissions](https://myaccount.google.com/permissions).
+- **Revoking Access**: You can sign out in **Settings → Cloud sync** (via the account card at the top of Settings) at any time, and revoke Aperire's permissions or delete its AppData folder from your [Google Account Permissions](https://myaccount.google.com/permissions).
 
 ### OneDrive
 
@@ -51,7 +51,7 @@ If you choose to sign in with Microsoft and connect OneDrive:
 - **Authentication & Scopes**: Aperire uses OAuth 2.0 Authorization Code Flow with PKCE directly against Microsoft identity endpoints (`login.microsoftonline.com`) and Microsoft Graph (`graph.microsoft.com`), requesting `openid`, `profile`, `User.Read`, `offline_access`, `Files.ReadWrite.AppFolder`, and `Files.ReadWrite`.
 - **Usage**: Your basic profile is used solely to display your signed-in status inside the app; OneDrive AppFolder storage is used for syncing reading progress, bookmarks, categories, reading history, and settings; and general OneDrive access is used only when you explicitly browse, download, or upload e-books in folders you choose.
 - **Local Token Storage & Direct Communication**: Access and refresh tokens are encrypted at rest on your device using Android Keystore (`AES-GCM`) and are sent directly to Microsoft's APIs without any intermediate server controlled by Aperire.
-- **Revoking Access**: You can sign out in **Settings → Cloud Sync** at any time, and revoke Aperire's permissions from your [Microsoft Account Privacy & App Permissions](https://account.live.com/consent/Manage).
+- **Revoking Access**: You can sign out in **Settings → Cloud sync** (via the account card at the top of Settings) at any time, and revoke Aperire's permissions from your [Microsoft Account Privacy & App Permissions](https://account.live.com/consent/Manage).
 
 ### WebDAV
 
@@ -82,7 +82,7 @@ Selected cover images are downloaded directly to your device's local app storage
 
 ### GitHub Update Check & Changelog
 
-When you manually tap **Check for updates** or open **Changelog** in **Settings → About**, Aperire sends a standard HTTPS `GET` request to the public GitHub Releases API (`api.github.com/repos/sayakaho/Aperire/releases`) to check for newer versions or display release notes. No personal or device-identifying data is included.
+Aperire automatically checks for updates on startup when the app is settled on the main bookshelf (enabled by default and throttled by channel; you can disable this anytime under **Settings → About → Auto-check for updates**). It also requests updates when you manually tap **Check for updates** or open **Changelog** in **Settings → About**. In all cases, Aperire sends a standard HTTPS `GET` request to the public GitHub Releases API (`api.github.com/repos/sayakaho/Aperire/releases`) to check for newer versions or display release notes. No personal or device-identifying data is included.
 
 ## 4. Permissions
 
