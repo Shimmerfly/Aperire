@@ -402,6 +402,10 @@ fun MainScreen(
 
     PredictiveBackSessionHandler(
         enabled = backPolicy.isTabBackEnabled,
+        onFallbackBack = {
+            cancelActiveTabTransitions(tabStageController, peerTabController)
+            selectedTab = MainNavTab.Bookshelf
+        },
         createSession = {
             cancelActiveTabTransitions(tabStageController, peerTabController)
             val effectiveSize = if (containerSize.width > 0 && containerSize.height > 0) containerSize else fallbackSize

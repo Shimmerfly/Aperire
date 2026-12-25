@@ -36,8 +36,6 @@ private val LocalWindowNavigationBackScope = compositionLocalOf<WindowNavigation
 
 val LocalPredictiveBackEnabled = staticCompositionLocalOf { true }
 
-val LocalPredictiveBackFallback = staticCompositionLocalOf<(() -> Boolean)?> { null }
-
 private val ZeroBackProgress: () -> Float = { 0f }
 
 @Composable
@@ -114,10 +112,7 @@ fun NavigationBackGestureHandler(
 ) {
     val dispatcherOwner = LocalNavigationEventDispatcherOwner.current ?: return
     val effectiveEnabled = enabled && isNavigationBackScopeEnabled()
-    val predictiveBackEnabled = LocalPredictiveBackEnabled.current
-    val predictiveBackFallback = LocalPredictiveBackFallback.current
-    val currentPredictiveBackEnabled by rememberUpdatedState(predictiveBackEnabled)
-    val currentPredictiveBackFallback by rememberUpdatedState(predictiveBackFallback)
+    val predictiveBackEnabled by rememberUpdatedState(LocalPredictiveBackEnabled.current)
     val currentOnBackStart by rememberUpdatedState(onBackStart)
     val currentOnBackProgress by rememberUpdatedState(onBackProgress)
     val currentOnBackCancel by rememberUpdatedState(onBackCancel)
@@ -129,22 +124,18 @@ fun NavigationBackGestureHandler(
             isBackEnabled = effectiveEnabled,
         ) {
             override fun onBackStarted(event: NavigationEvent) {
-                if (!currentPredictiveBackEnabled) return
-                currentOnBackStart(event)
+                if (predictiveBackEnabled) currentOnBackStart(event)
             }
 
             override fun onBackProgressed(event: NavigationEvent) {
-                if (!currentPredictiveBackEnabled) return
-                currentOnBackProgress(event)
+                if (predictiveBackEnabled) currentOnBackProgress(event)
             }
 
             override fun onBackCancelled() {
-                if (!currentPredictiveBackEnabled) return
-                currentOnBackCancel()
+                if (predictiveBackEnabled) currentOnBackCancel()
             }
 
             override fun onBackCompleted() {
-                if (!currentPredictiveBackEnabled && currentPredictiveBackFallback?.invoke() == true) return
                 currentOnBackComplete()
             }
         }

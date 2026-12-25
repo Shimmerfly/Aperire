@@ -264,24 +264,22 @@ class NavigationBackScopeUiTest {
     }
 
     @Test
-    fun `disabled predictive back suppresses gesture callbacks and delegates completion to fallback`() {
+    fun `disabled predictive back skips preview callbacks and completes on topmost local handler`() {
         var predictiveEnabled by mutableStateOf(false)
         var startCount = 0
         var progressCount = 0
         var completeCount = 0
         var cancelCount = 0
-        var fallbackCount = 0
+        var outerCompleteCount = 0
         var dispatcherOwner: NavigationEventDispatcherOwner? = null
 
         composeRule.setContent {
             dispatcherOwner = LocalNavigationEventDispatcherOwner.current
-            CompositionLocalProvider(
-                LocalPredictiveBackEnabled provides predictiveEnabled,
-                LocalPredictiveBackFallback provides {
-                    fallbackCount++
-                    true
-                },
-            ) {
+            CompositionLocalProvider(LocalPredictiveBackEnabled provides predictiveEnabled) {
+                NavigationBackGestureHandler(
+                    enabled = true,
+                    onBackComplete = { outerCompleteCount++ },
+                )
                 NavigationBackGestureHandler(
                     enabled = true,
                     onBackStart = { startCount++ },
@@ -304,8 +302,8 @@ class NavigationBackScopeUiTest {
         assertEquals(0, progressCount)
         composeRule.runOnUiThread { input.backCompleted() }
         composeRule.waitForIdle()
-        assertEquals(1, fallbackCount)
-        assertEquals(0, completeCount)
+        assertEquals(1, completeCount)
+        assertEquals(0, outerCompleteCount)
 
         composeRule.runOnUiThread { input.backCancelled() }
         composeRule.waitForIdle()
@@ -325,8 +323,8 @@ class NavigationBackScopeUiTest {
         assertEquals(1, cancelCount)
         composeRule.runOnUiThread { input.backCompleted() }
         composeRule.waitForIdle()
-        assertEquals(1, fallbackCount)
-        assertEquals(1, completeCount)
+        assertEquals(2, completeCount)
+        assertEquals(0, outerCompleteCount)
     }
 
     @Test

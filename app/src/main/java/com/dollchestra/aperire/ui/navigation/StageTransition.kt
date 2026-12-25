@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.navigationevent.NavigationEvent
+import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackEnabled
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -681,9 +683,12 @@ private class PredictiveBackSessionRef(
 @Composable
 internal fun PredictiveBackSessionHandler(
     enabled: Boolean,
+    onFallbackBack: () -> Unit,
     createSession: () -> AospStageTransitionController.PredictiveBackGestureSession?,
 ) {
     val sessionRef = remember { PredictiveBackSessionRef() }
+    val predictiveBackEnabled by rememberUpdatedState(LocalPredictiveBackEnabled.current)
+    val currentOnFallbackBack by rememberUpdatedState(onFallbackBack)
     NavigationBackGestureHandler(
         enabled = enabled,
         onBackStart = { event ->
@@ -698,9 +703,14 @@ internal fun PredictiveBackSessionHandler(
             sessionRef.current = null
         },
         onBackComplete = {
-            val session = sessionRef.current ?: createSession()
+            val session = sessionRef.current
             sessionRef.current = null
-            session?.onCommit()
+            if (!predictiveBackEnabled || session == null) {
+                session?.onCancel()
+                currentOnFallbackBack()
+            } else {
+                session.onCommit()
+            }
         },
     )
 }

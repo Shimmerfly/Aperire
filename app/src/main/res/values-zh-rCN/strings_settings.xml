@@ -39,7 +39,7 @@
     <string name="appearance_haptic_feedback">触感反馈</string>
     <string name="appearance_haptic_feedback_desc">点击、开关与拖动操作时提供震动反馈</string>
     <string name="appearance_predictive_back">预测式返回手势</string>
-    <string name="appearance_predictive_back_desc">侧滑返回时预览目标页面；关闭后松手直接返回</string>
+    <string name="appearance_predictive_back_desc">侧滑返回时预览目标页面；关闭后松手直接返回（仅 Android 13 及以上支持）</string>
     <string name="appearance_app_icon">应用图标</string>
     <string name="appearance_app_icon_light">浅色</string>
     <string name="appearance_app_icon_dark">深色</string>

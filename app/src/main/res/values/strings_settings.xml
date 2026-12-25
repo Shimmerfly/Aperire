@@ -39,7 +39,7 @@
     <string name="appearance_haptic_feedback">Haptic feedback</string>
     <string name="appearance_haptic_feedback_desc">Vibrate on taps, switches, and drag actions across the app</string>
     <string name="appearance_predictive_back">Predictive back gesture</string>
-    <string name="appearance_predictive_back_desc">Preview the destination while swiping back; disable to navigate back on release only</string>
+    <string name="appearance_predictive_back_desc">Preview the destination while swiping back; disable to navigate back on release only (Android 13+)</string>
     <string name="appearance_app_icon">App icon</string>
     <string name="appearance_app_icon_light">Light</string>
     <string name="appearance_app_icon_dark">Dark</string>
