@@ -48,7 +48,7 @@ internal fun NativePageTurnOverlay(
     contentRightPx: Float = 0f,
 ) {
     // 跨翻页常驻复用 AGSL 编译产物，且仅在首次进入 Curl 时按需编译，避免每次翻页重编 SkSL。
-    val curlRenderer = remember {
+    val curlRenderer: CurlSurfaceRenderer? = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AgslCurlRenderer() else null
     }
     val density = LocalDensity.current
@@ -72,84 +72,105 @@ internal fun NativePageTurnOverlay(
         onDispose { curlRenderer?.releaseBitmapRef() }
     }
 
-    val bitmap = transition.bitmap
-    val imageBitmap = transition.imageBitmap
-
     Canvas(modifier = modifier.fillMaxSize().clipToBounds()) {
-        if (bitmap.isRecycled || size.width <= 1f || size.height <= 1f) return@Canvas
-
-        val effectiveProgress = if (transition.isWebUnderlayReady) transition.progress else 0f
-        val visualReveal = PageTurnMath.toVisualRevealFraction(
-            progress = effectiveProgress,
-            layerMode = transition.layerMode,
+        drawActivePageTurn(
+            transition = transition,
+            paperColor = paperColor,
+            isDark = isDark,
+            coverShadows = coverShadows,
+            curlRenderer = curlRenderer,
+            fallbackCurlBrushes = fallbackCurlBrushes,
+            contentLeftPx = contentLeftPx,
+            contentRightPx = contentRightPx,
         )
-        val fromRightEdge = PageTurnMath.isRightEdgeMotion(
-            forward = transition.forward,
-            isRtl = transition.isRtl,
-            layerMode = transition.layerMode,
+    }
+}
+
+private fun DrawScope.drawActivePageTurn(
+    transition: ActivePageTurnState,
+    paperColor: Color,
+    isDark: Boolean,
+    coverShadows: CoverShadowBrushes,
+    curlRenderer: CurlSurfaceRenderer?,
+    fallbackCurlBrushes: FallbackCurlBrushes?,
+    contentLeftPx: Float,
+    contentRightPx: Float,
+) {
+    val bitmap = transition.bitmap
+    if (bitmap.isRecycled || size.width <= 1f || size.height <= 1f) return
+
+    val imageBitmap = transition.imageBitmap
+    val effectiveProgress = if (transition.isWebUnderlayReady) transition.progress else 0f
+    val visualReveal = PageTurnMath.toVisualRevealFraction(
+        progress = effectiveProgress,
+        layerMode = transition.layerMode,
+    )
+    val fromRightEdge = PageTurnMath.isRightEdgeMotion(
+        forward = transition.forward,
+        isRtl = transition.isRtl,
+        layerMode = transition.layerMode,
+    )
+
+    when (transition.animation) {
+        PageTurnAnimation.Slide -> drawSlidePageTurn(
+            imageBitmap = imageBitmap,
+            paperColor = paperColor,
+            visualReveal = visualReveal,
+            fromRightEdge = fromRightEdge,
+            contentLeftPx = contentLeftPx,
+            contentRightPx = contentRightPx,
         )
 
-        when (transition.animation) {
-            PageTurnAnimation.Slide -> drawSlidePageTurn(
-                imageBitmap = imageBitmap,
-                paperColor = paperColor,
-                visualReveal = visualReveal,
+        PageTurnAnimation.Cover -> drawCoverPageTurn(
+            imageBitmap = imageBitmap,
+            paperColor = paperColor,
+            visualReveal = visualReveal,
+            fromRightEdge = fromRightEdge,
+            isDark = isDark,
+            shadows = coverShadows,
+            contentLeftPx = contentLeftPx,
+            contentRightPx = contentRightPx,
+        )
+
+        PageTurnAnimation.Fade -> drawCrossFadePageTurn(
+            imageBitmap = imageBitmap,
+            visualReveal = visualReveal,
+            contentLeftPx = contentLeftPx,
+            contentRightPx = contentRightPx,
+        )
+
+        PageTurnAnimation.Curl -> {
+            val geometry = PageTurnMath.computeCurlGeometry(
+                viewportWidth = size.width,
+                viewportHeight = size.height,
+                visualRevealFraction = visualReveal,
                 fromRightEdge = fromRightEdge,
-                contentLeftPx = contentLeftPx,
-                contentRightPx = contentRightPx,
+                anchorYFraction = transition.anchorYFraction,
             )
-
-            PageTurnAnimation.Cover -> drawCoverPageTurn(
-                imageBitmap = imageBitmap,
-                paperColor = paperColor,
-                visualReveal = visualReveal,
-                fromRightEdge = fromRightEdge,
-                isDark = isDark,
-                shadows = coverShadows,
-                contentLeftPx = contentLeftPx,
-                contentRightPx = contentRightPx,
-            )
-
-            PageTurnAnimation.Fade -> drawCrossFadePageTurn(
-                imageBitmap = imageBitmap,
-                visualReveal = visualReveal,
-                contentLeftPx = contentLeftPx,
-                contentRightPx = contentRightPx,
-            )
-
-            PageTurnAnimation.Curl -> {
-                val geometry = PageTurnMath.computeCurlGeometry(
-                    viewportWidth = size.width,
-                    viewportHeight = size.height,
-                    visualRevealFraction = visualReveal,
-                    fromRightEdge = fromRightEdge,
-                    anchorYFraction = transition.anchorYFraction,
+            if (curlRenderer != null) {
+                curlRenderer.draw(
+                    drawScope = this,
+                    bitmap = bitmap,
+                    geometry = geometry,
+                    paperColor = paperColor,
+                    isDark = isDark,
+                    contentLeftPx = contentLeftPx,
+                    contentRightPx = contentRightPx,
                 )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && curlRenderer != null) {
-                    curlRenderer.draw(
-                        drawScope = this,
-                        bitmap = bitmap,
-                        geometry = geometry,
-                        paperColor = paperColor,
-                        isDark = isDark,
-                        contentLeftPx = contentLeftPx,
-                        contentRightPx = contentRightPx,
-                    )
-                } else if (fallbackCurlBrushes != null) {
-                    drawFallbackCanvasCurl(
-                        imageBitmap = imageBitmap,
-                        visualReveal = visualReveal,
-                        fromRightEdge = fromRightEdge,
-                        paperColor = paperColor,
-                        brushes = fallbackCurlBrushes,
-                        contentLeftPx = contentLeftPx,
-                        contentRightPx = contentRightPx,
-                    )
-                }
+            } else if (fallbackCurlBrushes != null) {
+                drawFallbackCanvasCurl(
+                    imageBitmap = imageBitmap,
+                    visualReveal = visualReveal,
+                    fromRightEdge = fromRightEdge,
+                    paperColor = paperColor,
+                    brushes = fallbackCurlBrushes,
+                    contentLeftPx = contentLeftPx,
+                    contentRightPx = contentRightPx,
+                )
             }
-
-            else -> Unit
         }
+
+        else -> Unit
     }
 }
 
@@ -332,15 +353,28 @@ private fun DrawScope.drawCrossFadePageTurn(
 
 // region 3. AGSL Cylindrical Page Curl Renderer (API 33+)
 
+private interface CurlSurfaceRenderer {
+    fun releaseBitmapRef()
+    fun draw(
+        drawScope: DrawScope,
+        bitmap: Bitmap,
+        geometry: CurlGeometry,
+        paperColor: Color,
+        isDark: Boolean,
+        contentLeftPx: Float,
+        contentRightPx: Float,
+    )
+}
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class AgslCurlRenderer {
+private class AgslCurlRenderer : CurlSurfaceRenderer {
     private val runtimeShader by lazy(LazyThreadSafetyMode.NONE) { RuntimeShader(CURL_AGSL_SOURCE) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shaderMatrix = Matrix()
     private var boundBitmap: Bitmap? = null
     private var bitmapShader: BitmapShader? = null
 
-    fun releaseBitmapRef() {
+    override fun releaseBitmapRef() {
         if (boundBitmap != null || bitmapShader != null) {
             boundBitmap = null
             bitmapShader = null
@@ -348,7 +382,7 @@ private class AgslCurlRenderer {
         }
     }
 
-    fun draw(
+    override fun draw(
         drawScope: DrawScope,
         bitmap: Bitmap,
         geometry: CurlGeometry,
