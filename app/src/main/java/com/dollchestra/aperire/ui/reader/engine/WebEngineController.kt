@@ -29,6 +29,7 @@ interface WebHostBridge {
     fun onHaptic(type: String)
     fun onPageTurnRequest(forward: Boolean, tapFractionX: Float, tapFractionY: Float) {}
     fun onPageVisualSettled(chapterIndex: Int, currentPage: Int, totalPages: Int) {}
+    fun onNavigationAckSettled(chapterIndex: Int, success: Boolean) {}
     fun onNextChapterRequest() = state.onNextChapter()
 }
 
@@ -698,6 +699,7 @@ class WebEngineController : ReaderEngineHandle {
                     Log.w(TAG, "Navigation failed for requestId=${event.requestId}, chapterIndex=${event.chapterIndex}: ${event.error}")
                 }
                 dispatchNavigationAck(event.requestId, event.chapterIndex, event.success, event.error)
+                bridge?.onNavigationAckSettled(event.chapterIndex, event.success)
             }
             is ReaderOutboundEvent.ProgressChanged -> {
                 (_phase.value as? WebEnginePhase.Ready)?.let {

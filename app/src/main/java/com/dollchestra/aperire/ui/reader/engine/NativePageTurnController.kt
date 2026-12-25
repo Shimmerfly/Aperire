@@ -54,6 +54,9 @@ internal class ActivePageTurnState(
     initialProgress: Float,
     initialAnchorYFraction: Float,
     initialWebUnderlayReady: Boolean = layerMode == PageTurnLayerMode.OverlayIn,
+    val isChapterTurn: Boolean = false,
+    val originChapterIndex: Int = -1,
+    val targetChapterIndex: Int = -1,
 ) {
     var progress: Float by mutableFloatStateOf(initialProgress)
     var anchorYFraction: Float by mutableFloatStateOf(initialAnchorYFraction)
@@ -73,8 +76,10 @@ internal interface NativePageTurnHost {
     val overlayWidthPx: Float
         get() = webView?.width?.toFloat() ?: 0f
     val webView: ReaderWebView?
+    fun canNativeChapterTurn(forward: Boolean): Boolean = false
     fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean)
-    fun onChapterBoundaryTurn(forward: Boolean) {}
+    fun onChapterBoundaryTurn(forward: Boolean): Boolean = false
+    fun onRevertChapterTurn(chapterIndex: Int, toEnd: Boolean): Boolean = false
     fun performTurnHaptic()
 }
 
@@ -83,10 +88,10 @@ internal interface NativePageTurnHost {
 // region 2. Controller Implementation
 
 /**
- * Native GPU 快照翻页控制器：
- * - 通过 GPU `PixelCopy` 获取与硬件合成器 100% 像素一致的书页快照（避免软件 `WebView.draw` 触发排版重排/挤压）；
- * - 严格受 [NativePageTurnHost.isCaptureAllowed] 净空门禁保护，并等待 2 帧 VSync 刷新后捕获，确保封面、阻尼指示器与设置 Sheet 退场完毕后再截屏；
- * - 通过 `WebView.postVisualStateCallback` 与单调递增 generation 保证与 WebView 零闪烁交接。
+ * Native GPU 快照翻页控制器（章内 + 跨章统一状态机）：
+ * - 通过 GPU `PixelCopy` 获取与硬件合成器像素一致的书页快照，受净空门禁与 VSync 稳定帧保护；
+ * - 统一承接 `Cover`/`Curl`/`Fade` 全量翻页及 `Slide` 边界跨章（`Slide` 章内不抓屏、零内存常驻）；
+ * - 跨章翻页绑定 `NAV_ACK` + `WebView.postVisualStateCallback` 门禁，支持拖拽取消无感回退原章。
  */
 internal class NativePageTurnController(
     private val scope: CoroutineScope,
@@ -111,6 +116,7 @@ internal class NativePageTurnController(
     private var dragDownY: Float = 0f
     private var isDragging: Boolean = false
     private var activeAnimatingToCommit: Boolean? = null
+    private var pendingSelfChapterSeeks: Int = 0
 
     private var transitionGeneration: Long = 0L
     private var isDisposed: Boolean = false
@@ -132,15 +138,50 @@ internal class NativePageTurnController(
         }
     }
 
+    fun consumeSelfInitiatedChapterSeek(): Boolean {
+        if (pendingSelfChapterSeeks > 0) {
+            pendingSelfChapterSeeks -= 1
+            return true
+        }
+        return false
+    }
+
+    fun onChapterNavigationAck(chapterIndex: Int, success: Boolean) {
+        if (isDisposed) return
+        val state = activeTransition ?: return
+        if (!state.isChapterTurn) return
+        val expectedChapter = if (state.isHoldingForWebPaint) {
+            state.originChapterIndex
+        } else {
+            state.targetChapterIndex
+        }
+        if (expectedChapter >= 0 && chapterIndex != expectedChapter) return
+        val gen = transitionGeneration
+        if (!success) {
+            if (state.isHoldingForWebPaint) {
+                clearActiveOverlay(gen)
+            } else {
+                cancelAndClear()
+            }
+            return
+        }
+        paintGate.onChapterNavAck(
+            webView = host.webView,
+            isValid = { isTransitionActive(state, gen) },
+        )
+        knownChapterIndex = chapterIndex
+    }
+
     fun onPageVisualSettled(chapterIndex: Int, currentPage: Int, totalPages: Int) {
         val chapterChanged = knownChapterIndex >= 0 && knownChapterIndex != chapterIndex
         knownChapterIndex = chapterIndex
         knownCurrentPage = currentPage
         knownTotalPages = totalPages
-        if (chapterChanged) {
+        if (activeTransition != null || isDragging) return
+        if (chapterChanged || !shouldMaintainIdleSnapshot()) {
             snapshots.invalidate(clearPrev = true)
         }
-        if (activeTransition == null && !isDragging) {
+        if (shouldMaintainIdleSnapshot()) {
             scheduleIdleCapture()
         }
     }
@@ -151,7 +192,7 @@ internal class NativePageTurnController(
             settleActiveTransitionImmediately()
         }
         val wv = host.webView ?: return
-        if (!isNativeAnimationActive() || !host.isCaptureAllowed || !paintGate.isOverlaySurfaceClear) return
+        if (!shouldMaintainIdleSnapshot() || !host.isCaptureAllowed || !paintGate.isOverlaySurfaceClear) return
         val expected = currentExpectedKey(wv) ?: return
         if (snapshots.currentBitmapFor(expected) == null) {
             snapshots.captureNow(wv, expected, snapshots.nextGeneration())
@@ -165,19 +206,27 @@ internal class NativePageTurnController(
         currentX: Float,
         currentY: Float,
     ): Boolean {
-        if (isDisposed || !isNativeAnimationActive() || !host.isCaptureAllowed) return false
+        if (isDisposed || !host.isPagedMode || !host.isCaptureAllowed) return false
+        val anim = host.currentAnimation
+        if (anim == PageTurnAnimation.None) return false
         val wv = host.webView ?: return false
         val width = resolveViewportWidth(wv)
         val height = wv.height.toFloat()
         if (width <= 1f || height <= 1f) return false
 
+        val isChapterTurn = isAtChapterBoundaryFor(forward)
+        if (isChapterTurn) {
+            if (!host.canNativeChapterTurn(forward)) return false
+        } else if (!anim.usesNativeSnapshot) {
+            return false
+        }
+
         if (activeTransition != null) {
             if (settleActiveTransitionImmediately(scheduleIdleAfter = false)) return false
         }
 
-        val anim = host.currentAnimation
         val expectedKey = currentExpectedKey(wv) ?: return false
-        val resolved = resolveTransitionSource(anim, forward, expectedKey) ?: return false
+        val resolved = resolveTransitionSource(anim, forward, expectedKey, isChapterTurn) ?: return false
 
         val isRtl = host.isRtlProgression
         val initialProgress = PageTurnMath.computeDragProgress(
@@ -196,6 +245,7 @@ internal class NativePageTurnController(
         dragDownX = downX
         dragDownY = downY
 
+        val originChapter = knownChapterIndex
         val state = ActivePageTurnState(
             animation = anim,
             layerMode = resolved.first,
@@ -205,13 +255,24 @@ internal class NativePageTurnController(
             initialProgress = initialProgress,
             initialAnchorYFraction = anchorY,
             initialWebUnderlayReady = !needsWebReveal,
+            isChapterTurn = isChapterTurn,
+            originChapterIndex = originChapter,
+            targetChapterIndex = if (isChapterTurn) (if (forward) originChapter + 1 else originChapter - 1) else -1,
         )
         snapshots.cancelPendingCaptures()
         activateTransition(state)
 
         if (needsWebReveal) {
-            host.turnWebPage(forward = forward, instant = true, silent = true)
-            awaitWebUnderlayReady(state, gen)
+            if (isChapterTurn) {
+                if (!dispatchSelfChapterBoundaryTurn(forward)) {
+                    clearTransitionRuntimeState()
+                    return false
+                }
+                awaitChapterUnderlayReady(state, gen)
+            } else {
+                host.turnWebPage(forward = forward, instant = true, silent = true)
+                awaitWebUnderlayReady(state, gen)
+            }
         }
         return true
     }
@@ -296,48 +357,59 @@ internal class NativePageTurnController(
         tapFractionY: Float = 0.68f,
     ) {
         if (isDisposed) return
-        val atChapterBoundary = host.isPagedMode &&
-            knownChapterIndex >= 0 &&
-            (if (forward) host.isAtLastPageInChapter else host.isAtFirstPageInChapter)
-        if (atChapterBoundary) {
-            settleActiveTransitionImmediately()
-            host.onChapterBoundaryTurn(forward)
-            return
-        }
-
         val anim = host.currentAnimation
-        if (!isNativeAnimationActive()) {
-            host.turnWebPage(forward = forward, instant = false, silent = false)
-            return
-        }
+        val isChapterTurn = isAtChapterBoundaryFor(forward)
 
-        if (!host.isCaptureAllowed) {
-            settleActiveTransitionImmediately()
-            host.turnWebPage(forward = forward, instant = true, silent = false)
-            return
+        if (isChapterTurn) {
+            val canAnimateChapter = anim != PageTurnAnimation.None &&
+                host.canNativeChapterTurn(forward) &&
+                host.isCaptureAllowed
+            if (!canAnimateChapter) {
+                settleActiveTransitionImmediately()
+                host.onChapterBoundaryTurn(forward)
+                return
+            }
+        } else {
+            if (!isNativeInChapterActive()) {
+                host.turnWebPage(forward = forward, instant = false, silent = false)
+                return
+            }
+            if (!host.isCaptureAllowed) {
+                settleActiveTransitionImmediately()
+                host.turnWebPage(forward = forward, instant = true, silent = false)
+                return
+            }
         }
 
         val wv = host.webView
         if (wv == null || wv.width <= 1 || wv.height <= 1) {
-            host.turnWebPage(forward = forward, instant = false, silent = false)
+            fallbackDirectTurn(forward, isChapterTurn, instant = false)
             return
         }
 
         if (activeTransition != null) {
             settleActiveTransitionImmediately(scheduleIdleAfter = false)
-            host.turnWebPage(forward = forward, instant = true, silent = false)
+            fallbackDirectTurn(forward, isChapterTurn, instant = true)
             return
         }
 
         val expectedKey = currentExpectedKey(wv)
         if (expectedKey == null) {
-            host.turnWebPage(forward = forward, instant = false, silent = false)
+            fallbackDirectTurn(forward, isChapterTurn, instant = false)
             return
         }
 
-        val resolved = resolveTransitionSource(anim, forward, expectedKey)
+        val resolved = resolveTransitionSource(anim, forward, expectedKey, isChapterTurn)
         if (resolved != null) {
-            startProgrammaticAnimation(anim, resolved.first, forward, resolved.second, tapFractionY, resolveViewportWidth(wv))
+            startProgrammaticAnimation(
+                anim = anim,
+                layerMode = resolved.first,
+                forward = forward,
+                bitmap = resolved.second,
+                anchorYFraction = tapFractionY,
+                viewportWidth = resolveViewportWidth(wv),
+                isChapterTurn = isChapterTurn,
+            )
             return
         }
 
@@ -346,12 +418,14 @@ internal class NativePageTurnController(
             anim = anim,
             forward = forward,
             tapFractionY = tapFractionY,
+            isChapterTurn = isChapterTurn,
             waitForSurfaceClear = !paintGate.isOverlaySurfaceClear,
         )
     }
 
     fun cancelAndClear() {
         transitionGeneration += 1L
+        pendingSelfChapterSeeks = 0
         clearTransitionRuntimeState()
     }
 
@@ -390,15 +464,65 @@ internal class NativePageTurnController(
 
     // region 3. Animation & Zero-Flicker Handoff
 
-    private fun isNativeAnimationActive(): Boolean =
+    private fun isNativeInChapterActive(): Boolean =
         host.isPagedMode && host.currentAnimation.usesNativeSnapshot
+
+    private fun isAtChapterBoundaryFor(forward: Boolean): Boolean =
+        host.isPagedMode &&
+            knownChapterIndex >= 0 &&
+            (if (forward) host.isAtLastPageInChapter else host.isAtFirstPageInChapter)
+
+    private fun shouldMaintainIdleSnapshot(): Boolean {
+        if (!host.isPagedMode) return false
+        return when (host.currentAnimation) {
+            PageTurnAnimation.Cover,
+            PageTurnAnimation.Fade,
+            PageTurnAnimation.Curl -> true
+            PageTurnAnimation.Slide ->
+                knownChapterIndex >= 0 && (
+                    (host.isAtFirstPageInChapter && host.canNativeChapterTurn(forward = false)) ||
+                        (host.isAtLastPageInChapter && host.canNativeChapterTurn(forward = true))
+                    )
+            PageTurnAnimation.None -> false
+        }
+    }
+
+    private fun fallbackDirectTurn(forward: Boolean, isChapterTurn: Boolean, instant: Boolean) {
+        if (isChapterTurn) {
+            host.onChapterBoundaryTurn(forward)
+        } else {
+            host.turnWebPage(forward = forward, instant = instant, silent = false)
+        }
+    }
+
+    private fun dispatchSelfChapterBoundaryTurn(forward: Boolean): Boolean {
+        pendingSelfChapterSeeks += 1
+        val dispatched = host.onChapterBoundaryTurn(forward)
+        if (!dispatched && pendingSelfChapterSeeks > 0) {
+            pendingSelfChapterSeeks -= 1
+        }
+        return dispatched
+    }
+
+    private fun dispatchSelfChapterRevert(originChapterIndex: Int, toEnd: Boolean): Boolean {
+        if (originChapterIndex < 0) return false
+        pendingSelfChapterSeeks += 1
+        val dispatched = host.onRevertChapterTurn(originChapterIndex, toEnd)
+        if (!dispatched && pendingSelfChapterSeeks > 0) {
+            pendingSelfChapterSeeks -= 1
+        }
+        return dispatched
+    }
 
     private fun resolveTransitionSource(
         anim: PageTurnAnimation,
         forward: Boolean,
         expectedKey: PageSnapshotKey,
+        isChapterTurn: Boolean,
     ): Pair<PageTurnLayerMode, Bitmap>? {
-        val supportsOverlayIn = !forward && (anim == PageTurnAnimation.Cover || anim == PageTurnAnimation.Curl)
+        val supportsOverlayIn = !isChapterTurn &&
+            !forward &&
+            (anim == PageTurnAnimation.Cover || anim == PageTurnAnimation.Curl)
         if (supportsOverlayIn) {
             snapshots.prevBitmapFor(expectedKey)?.let { return PageTurnLayerMode.OverlayIn to it }
         }
@@ -421,25 +545,26 @@ internal class NativePageTurnController(
         anim: PageTurnAnimation,
         forward: Boolean,
         tapFractionY: Float,
+        isChapterTurn: Boolean,
         waitForSurfaceClear: Boolean,
     ) {
         if (!host.isCaptureAllowed) {
-            host.turnWebPage(forward = forward, instant = true, silent = false)
+            fallbackDirectTurn(forward, isChapterTurn, instant = true)
             return
         }
         val reqGen = snapshots.nextGeneration()
         if (!waitForSurfaceClear) {
-            executeProgrammaticCapture(anim, forward, tapFractionY, reqGen)
+            executeProgrammaticCapture(anim, forward, tapFractionY, isChapterTurn, reqGen)
             return
         }
         paintGate.postVisualFrames(
             webView = webView,
             extraVsyncFrames = 1,
             isValid = { !isDisposed && snapshots.currentGeneration == reqGen },
-            onReady = { executeProgrammaticCapture(anim, forward, tapFractionY, reqGen) },
+            onReady = { executeProgrammaticCapture(anim, forward, tapFractionY, isChapterTurn, reqGen) },
             onFailure = {
                 if (isProgrammaticCaptureValid(reqGen)) {
-                    host.turnWebPage(forward = forward, instant = true, silent = false)
+                    fallbackDirectTurn(forward, isChapterTurn, instant = true)
                 }
             },
         )
@@ -449,16 +574,17 @@ internal class NativePageTurnController(
         anim: PageTurnAnimation,
         forward: Boolean,
         tapFractionY: Float,
+        isChapterTurn: Boolean,
         reqGen: Long,
     ) {
         if (!isProgrammaticCaptureValid(reqGen)) return
         val latestWv = host.webView
         val latestKey = latestWv?.let(::currentExpectedKey)
         if (latestWv == null || latestKey == null || !isAnimationEligible(anim)) {
-            host.turnWebPage(forward = forward, instant = true, silent = false)
+            fallbackDirectTurn(forward, isChapterTurn, instant = true)
             return
         }
-        resolveTransitionSource(anim, forward, latestKey)?.let { cached ->
+        resolveTransitionSource(anim, forward, latestKey, isChapterTurn)?.let { cached ->
             startProgrammaticAnimation(
                 anim = anim,
                 layerMode = cached.first,
@@ -466,11 +592,12 @@ internal class NativePageTurnController(
                 bitmap = cached.second,
                 anchorYFraction = tapFractionY,
                 viewportWidth = resolveViewportWidth(latestWv),
+                isChapterTurn = isChapterTurn,
             )
             return
         }
         snapshots.captureNow(latestWv, latestKey, reqGen) { captured ->
-            onProgrammaticCaptureFinished(latestWv, anim, forward, tapFractionY, reqGen, captured)
+            onProgrammaticCaptureFinished(latestWv, anim, forward, tapFractionY, isChapterTurn, reqGen, captured)
         }
     }
 
@@ -479,6 +606,7 @@ internal class NativePageTurnController(
         anim: PageTurnAnimation,
         forward: Boolean,
         tapFractionY: Float,
+        isChapterTurn: Boolean,
         reqGen: Long,
         captured: Bitmap?,
     ) {
@@ -491,9 +619,10 @@ internal class NativePageTurnController(
                 bitmap = captured,
                 anchorYFraction = tapFractionY,
                 viewportWidth = resolveViewportWidth(webView),
+                isChapterTurn = isChapterTurn,
             )
         } else {
-            host.turnWebPage(forward = forward, instant = true, silent = false)
+            fallbackDirectTurn(forward, isChapterTurn, instant = true)
         }
     }
 
@@ -504,6 +633,7 @@ internal class NativePageTurnController(
         bitmap: Bitmap,
         anchorYFraction: Float,
         viewportWidth: Float,
+        isChapterTurn: Boolean,
     ) {
         transitionGeneration += 1L
         val gen = transitionGeneration
@@ -518,13 +648,15 @@ internal class NativePageTurnController(
             initialProgress = 0f,
             initialAnchorYFraction = anchorYFraction.coerceIn(0.18f, 0.85f),
             initialWebUnderlayReady = !needsWebReveal,
+            isChapterTurn = isChapterTurn,
+            originChapterIndex = knownChapterIndex,
+            targetChapterIndex = if (isChapterTurn) (if (forward) knownChapterIndex + 1 else knownChapterIndex - 1) else -1,
         )
         snapshots.cancelPendingCaptures()
         activateTransition(state)
         activeAnimatingToCommit = true
         if (needsWebReveal) {
-            host.turnWebPage(forward = forward, instant = true, silent = true)
-            awaitWebUnderlayReady(state, gen) {
+            val startAnimation = {
                 animateActiveTo(
                     state = state,
                     commit = true,
@@ -532,6 +664,16 @@ internal class NativePageTurnController(
                     viewportWidth = viewportWidth,
                     isProgrammaticTap = true,
                 )
+            }
+            if (isChapterTurn) {
+                if (!dispatchSelfChapterBoundaryTurn(forward)) {
+                    clearTransitionRuntimeState()
+                    return
+                }
+                awaitChapterUnderlayReady(state, gen, startAnimation)
+            } else {
+                host.turnWebPage(forward = forward, instant = true, silent = true)
+                awaitWebUnderlayReady(state, gen, startAnimation)
             }
         } else {
             animateActiveTo(
@@ -573,13 +715,29 @@ internal class NativePageTurnController(
         when (state.layerMode) {
             PageTurnLayerMode.Reveal -> {
                 if (commit) {
-                    if (state.forward) snapshots.promoteCurrentToPrev()
+                    if (state.isChapterTurn) {
+                        snapshots.invalidate(clearPrev = true)
+                    } else if (state.forward) {
+                        snapshots.promoteCurrentToPrev()
+                    }
                     clearActiveOverlay(gen)
                     scheduleIdleCapture()
                 } else {
                     state.isHoldingForWebPaint = true
-                    host.turnWebPage(forward = !state.forward, instant = true, silent = true)
-                    awaitWebPaintThenRelease(gen) { clearActiveOverlay(gen) }
+                    if (state.isChapterTurn) {
+                        val reverted = dispatchSelfChapterRevert(
+                            originChapterIndex = state.originChapterIndex,
+                            toEnd = state.forward,
+                        )
+                        if (!reverted) {
+                            clearActiveOverlay(gen)
+                        } else {
+                            awaitChapterPaintThenRelease(gen) { clearActiveOverlay(gen) }
+                        }
+                    } else {
+                        host.turnWebPage(forward = !state.forward, instant = true, silent = true)
+                        awaitWebPaintThenRelease(gen) { clearActiveOverlay(gen) }
+                    }
                 }
             }
 
@@ -611,7 +769,16 @@ internal class NativePageTurnController(
             PageTurnLayerMode.Reveal -> {
                 if (!wasHolding) {
                     if (wasCommitting) {
-                        if (state.forward) snapshots.promoteCurrentToPrev()
+                        if (state.isChapterTurn) {
+                            snapshots.invalidate(clearPrev = true)
+                        } else if (state.forward) {
+                            snapshots.promoteCurrentToPrev()
+                        }
+                    } else if (state.isChapterTurn) {
+                        didTriggerWebTurn = dispatchSelfChapterRevert(
+                            originChapterIndex = state.originChapterIndex,
+                            toEnd = state.forward,
+                        )
                     } else {
                         host.turnWebPage(forward = !state.forward, instant = true, silent = true)
                         didTriggerWebTurn = true
@@ -652,6 +819,18 @@ internal class NativePageTurnController(
         )
     }
 
+    private fun awaitChapterUnderlayReady(
+        state: ActivePageTurnState,
+        gen: Long,
+        onReady: (() -> Unit)? = null,
+    ) {
+        paintGate.awaitChapterUnderlayReady(
+            isValid = { isTransitionActive(state, gen) },
+            onMarkedReady = { state.isWebUnderlayReady = true },
+            onReady = onReady,
+        )
+    }
+
     private fun awaitWebPaintThenRelease(gen: Long, onPainted: () -> Unit) {
         paintGate.awaitPaintThenRelease(
             webView = host.webView,
@@ -660,8 +839,15 @@ internal class NativePageTurnController(
         )
     }
 
+    private fun awaitChapterPaintThenRelease(gen: Long, onPainted: () -> Unit) {
+        paintGate.awaitChapterPaintThenRelease(
+            isValid = { !isDisposed && transitionGeneration == gen },
+            onPainted = onPainted,
+        )
+    }
+
     private fun scheduleIdleCapture() {
-        val canCaptureIdle = !isDisposed && isNativeAnimationActive() && host.isCaptureAllowed
+        val canCaptureIdle = !isDisposed && shouldMaintainIdleSnapshot() && host.isCaptureAllowed
         if (!canCaptureIdle || !isIdleForCapture()) return
         val wv = host.webView ?: return
         val expected = currentExpectedKey(wv) ?: return
@@ -677,7 +863,7 @@ internal class NativePageTurnController(
     }
 
     private fun captureAfterVisualFrames(gen: Long) {
-        if (!isProgrammaticCaptureValid(gen) || !host.isCaptureAllowed) return
+        if (!isProgrammaticCaptureValid(gen) || !host.isCaptureAllowed || !shouldMaintainIdleSnapshot()) return
         val latestWv = host.webView ?: return
         val latestKey = currentExpectedKey(latestWv) ?: return
         if (snapshots.currentBitmapFor(latestKey) != null) return
@@ -708,6 +894,7 @@ private class WebPaintSyncGate(
     private var holdFallbackJob: Job? = null
     private var revealWaitJob: Job? = null
     private var pendingUnderlayAction: (() -> Unit)? = null
+    private var pendingChapterNavCallback: ((ReaderWebView?, () -> Boolean) -> Unit)? = null
     private var visualStateRequestId: Long = 100L
     private var overlaySurfaceEpoch: Long = 0L
 
@@ -733,10 +920,17 @@ private class WebPaintSyncGate(
         pendingUnderlayAction = action
     }
 
+    fun onChapterNavAck(webView: ReaderWebView?, isValid: () -> Boolean) {
+        val callback = pendingChapterNavCallback ?: return
+        pendingChapterNavCallback = null
+        callback(webView, isValid)
+    }
+
     fun cancelRevealWait() {
         revealWaitJob?.cancel()
         revealWaitJob = null
         pendingUnderlayAction = null
+        pendingChapterNavCallback = null
     }
 
     fun cancelAllWaits() {
@@ -752,6 +946,7 @@ private class WebPaintSyncGate(
         onReady: (() -> Unit)?,
     ) {
         pendingUnderlayAction = onReady
+        pendingChapterNavCallback = null
         var completed = false
         val markReadyOnce = {
             if (!completed && isValid()) {
@@ -780,6 +975,45 @@ private class WebPaintSyncGate(
             onReady = markReadyOnce,
             onFailure = markReadyOnce,
         )
+    }
+
+    fun awaitChapterUnderlayReady(
+        isValid: () -> Boolean,
+        onMarkedReady: () -> Unit,
+        onReady: (() -> Unit)?,
+    ) {
+        pendingUnderlayAction = onReady
+        var completed = false
+        val markReadyOnce = {
+            if (!completed && isValid()) {
+                completed = true
+                revealWaitJob?.cancel()
+                revealWaitJob = null
+                pendingChapterNavCallback = null
+                onMarkedReady()
+                val action = pendingUnderlayAction
+                pendingUnderlayAction = null
+                action?.invoke()
+            }
+        }
+        revealWaitJob?.cancel()
+        revealWaitJob = scope.launch {
+            delay(CHAPTER_TURN_READY_TIMEOUT_MS)
+            markReadyOnce()
+        }
+        pendingChapterNavCallback = { webView, validCheck ->
+            if (webView == null) {
+                markReadyOnce()
+            } else {
+                postVisualFrames(
+                    webView = webView,
+                    extraVsyncFrames = 0,
+                    isValid = validCheck,
+                    onReady = markReadyOnce,
+                    onFailure = markReadyOnce,
+                )
+            }
+        }
     }
 
     fun awaitPaintThenRelease(
@@ -814,6 +1048,40 @@ private class WebPaintSyncGate(
         )
     }
 
+    fun awaitChapterPaintThenRelease(
+        isValid: () -> Boolean,
+        onPainted: () -> Unit,
+    ) {
+        var released = false
+        val releaseOnce = {
+            if (!released && isValid()) {
+                released = true
+                holdFallbackJob?.cancel()
+                holdFallbackJob = null
+                pendingChapterNavCallback = null
+                onPainted()
+            }
+        }
+        holdFallbackJob?.cancel()
+        holdFallbackJob = scope.launch {
+            delay(CHAPTER_TURN_READY_TIMEOUT_MS)
+            releaseOnce()
+        }
+        pendingChapterNavCallback = { webView, validCheck ->
+            if (webView == null) {
+                releaseOnce()
+            } else {
+                postVisualFrames(
+                    webView = webView,
+                    extraVsyncFrames = 1,
+                    isValid = validCheck,
+                    onReady = releaseOnce,
+                    onFailure = releaseOnce,
+                )
+            }
+        }
+    }
+
     fun postVisualFrames(
         webView: ReaderWebView,
         extraVsyncFrames: Int,
@@ -832,15 +1100,19 @@ private class WebPaintSyncGate(
     }
 }
 
+private const val SLIDE_TAP_DURATION_MS = 220
 private const val COVER_TAP_DURATION_MS = 270
 private const val FADE_TAP_DURATION_MS = 210
 private const val CURL_TAP_DURATION_MS = 350
 private const val MIN_SETTLE_DURATION_MS = 130
+private const val MAX_SLIDE_SETTLE_MS = 250
 private const val MAX_COVER_SETTLE_MS = 290
 private const val MAX_CURL_SETTLE_MS = 340
-private const val REVEAL_WEB_PAINT_TIMEOUT_MS = 65L
-private const val WEB_PAINT_HANDOFF_TIMEOUT_MS = 180L
+private const val REVEAL_WEB_PAINT_TIMEOUT_MS = 160L
+private const val WEB_PAINT_HANDOFF_TIMEOUT_MS = 220L
+private const val CHAPTER_TURN_READY_TIMEOUT_MS = 700L
 
+private val SlideEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 private val CoverEasing = CubicBezierEasing(0.18f, 0.85f, 0.25f, 1.0f)
 private val CurlEasing = CubicBezierEasing(0.22f, 0.78f, 0.22f, 1.0f)
 
@@ -935,21 +1207,40 @@ private fun resolveCommitDurationMs(
         return when (animation) {
             PageTurnAnimation.Curl -> CURL_TAP_DURATION_MS
             PageTurnAnimation.Fade -> FADE_TAP_DURATION_MS
+            PageTurnAnimation.Slide -> SLIDE_TAP_DURATION_MS
             else -> COVER_TAP_DURATION_MS
         }
     }
-    val isCurl = animation == PageTurnAnimation.Curl
-    return PageTurnMath.computeSettleDurationMs(
-        remainingFraction = remaining,
-        absVelocityPxPerSec = absVelocityPxPerSec,
-        viewportWidth = viewportWidth,
-        minMs = MIN_SETTLE_DURATION_MS,
-        maxMs = if (isCurl) MAX_CURL_SETTLE_MS else MAX_COVER_SETTLE_MS,
-        defaultMs = if (isCurl) 290 else 230,
-    )
+    return when (animation) {
+        PageTurnAnimation.Curl -> PageTurnMath.computeSettleDurationMs(
+            remainingFraction = remaining,
+            absVelocityPxPerSec = absVelocityPxPerSec,
+            viewportWidth = viewportWidth,
+            minMs = MIN_SETTLE_DURATION_MS,
+            maxMs = MAX_CURL_SETTLE_MS,
+            defaultMs = 290,
+        )
+        PageTurnAnimation.Slide -> PageTurnMath.computeSettleDurationMs(
+            remainingFraction = remaining,
+            absVelocityPxPerSec = absVelocityPxPerSec,
+            viewportWidth = viewportWidth,
+            minMs = MIN_SETTLE_DURATION_MS,
+            maxMs = MAX_SLIDE_SETTLE_MS,
+            defaultMs = 200,
+        )
+        else -> PageTurnMath.computeSettleDurationMs(
+            remainingFraction = remaining,
+            absVelocityPxPerSec = absVelocityPxPerSec,
+            viewportWidth = viewportWidth,
+            minMs = MIN_SETTLE_DURATION_MS,
+            maxMs = MAX_COVER_SETTLE_MS,
+            defaultMs = 230,
+        )
+    }
 }
 
 private fun resolveCommitEasing(animation: PageTurnAnimation): Easing = when (animation) {
+    PageTurnAnimation.Slide -> SlideEasing
     PageTurnAnimation.Fade -> FastOutSlowInEasing
     PageTurnAnimation.Curl -> CurlEasing
     else -> CoverEasing
@@ -990,7 +1281,7 @@ private fun postVsyncFrames(remaining: Int, isValid: () -> Boolean, onReady: () 
 
 // endregion
 
-// region 4. Hardware Snapshot Store (Dual-Slot PixelCopy Pool)
+// region 4. Hardware Snapshot Store (Bounded PixelCopy Pool)
 
 private class PageSnapshotStore(
     private val activeBitmapProvider: () -> Bitmap?,
@@ -1212,8 +1503,8 @@ private class PageSnapshotStore(
     )
 
     companion object {
-        private const val MAX_PREV_SLOTS = 3
-        private const val MAX_SPARE_BITMAPS = 2
+        private const val MAX_PREV_SLOTS = 2
+        private const val MAX_SPARE_BITMAPS = 1
     }
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -54,20 +55,21 @@ internal fun NativePageTurnOverlay(
     val coverShadows = remember(density) {
         with(density) { CoverShadowBrushes(nearWidth = 4.dp.toPx(), farWidth = 24.dp.toPx()) }
     }
+    val fallbackCurlBrushes = remember(paperColor, isDark, density) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            with(density) { FallbackCurlBrushes(paperColor, isDark, minShadowWidthPx = 12.dp.toPx()) }
+        } else {
+            null
+        }
+    }
 
     if (transition == null || transition.bitmap.isRecycled) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            curlRenderer?.releaseBitmapRef()
-        }
+        curlRenderer?.releaseBitmapRef()
         return
     }
 
     DisposableEffect(curlRenderer) {
-        onDispose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                curlRenderer?.releaseBitmapRef()
-            }
-        }
+        onDispose { curlRenderer?.releaseBitmapRef() }
     }
 
     val bitmap = transition.bitmap
@@ -88,6 +90,15 @@ internal fun NativePageTurnOverlay(
         )
 
         when (transition.animation) {
+            PageTurnAnimation.Slide -> drawSlidePageTurn(
+                imageBitmap = imageBitmap,
+                paperColor = paperColor,
+                visualReveal = visualReveal,
+                fromRightEdge = fromRightEdge,
+                contentLeftPx = contentLeftPx,
+                contentRightPx = contentRightPx,
+            )
+
             PageTurnAnimation.Cover -> drawCoverPageTurn(
                 imageBitmap = imageBitmap,
                 paperColor = paperColor,
@@ -124,13 +135,13 @@ internal fun NativePageTurnOverlay(
                         contentLeftPx = contentLeftPx,
                         contentRightPx = contentRightPx,
                     )
-                } else {
+                } else if (fallbackCurlBrushes != null) {
                     drawFallbackCanvasCurl(
                         imageBitmap = imageBitmap,
                         visualReveal = visualReveal,
                         fromRightEdge = fromRightEdge,
                         paperColor = paperColor,
-                        isDark = isDark,
+                        brushes = fallbackCurlBrushes,
                         contentLeftPx = contentLeftPx,
                         contentRightPx = contentRightPx,
                     )
@@ -207,6 +218,28 @@ private fun DrawScope.drawPageSheet(
             size = Size((sheetRight - imgRight).toFloat(), size.height),
         )
     }
+}
+
+private fun DrawScope.drawSlidePageTurn(
+    imageBitmap: ImageBitmap,
+    paperColor: Color,
+    visualReveal: Float,
+    fromRightEdge: Boolean,
+    contentLeftPx: Float,
+    contentRightPx: Float,
+) {
+    val offsetX = PageTurnMath.computeCoverOffsetPx(
+        visualRevealFraction = visualReveal,
+        viewportWidth = size.width,
+        fromRightEdge = fromRightEdge,
+    )
+    drawPageSheet(
+        imageBitmap = imageBitmap,
+        paperColor = paperColor,
+        offsetX = offsetX.roundToInt(),
+        contentLeftPx = contentLeftPx,
+        contentRightPx = contentRightPx,
+    )
 }
 
 private fun DrawScope.drawCoverPageTurn(
@@ -478,14 +511,59 @@ private class AgslCurlRenderer {
 
 // endregion
 
-// region 4. API 31-32 Canvas Fallback Curl Renderer
+// region 4. API 28-32 Canvas Fallback Curl Renderer (Zero Per-Frame Shader Allocation)
+
+private class FallbackCurlBrushes(
+    paperColor: Color,
+    isDark: Boolean,
+    val minShadowWidthPx: Float,
+) {
+    private val backSurface = if (isDark) {
+        Color(
+            red = (paperColor.red + 0.05f).coerceAtMost(1f),
+            green = (paperColor.green + 0.05f).coerceAtMost(1f),
+            blue = (paperColor.blue + 0.05f).coerceAtMost(1f),
+            alpha = 1f,
+        )
+    } else {
+        paperColor
+    }
+    private val highlight = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    private val edgeShade = Color.Black.copy(alpha = if (isDark) 0.42f else 0.18f)
+    private val shadowColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.22f)
+
+    val spineFromRight = Brush.horizontalGradient(
+        colors = listOf(edgeShade, backSurface, highlight, backSurface),
+        startX = 0f,
+        endX = UNIT_BRUSH_SPAN,
+    )
+    val spineFromLeft = Brush.horizontalGradient(
+        colors = listOf(backSurface, highlight, backSurface, edgeShade),
+        startX = 0f,
+        endX = UNIT_BRUSH_SPAN,
+    )
+    val shadowFromRight = Brush.horizontalGradient(
+        colors = listOf(shadowColor, Color.Transparent),
+        startX = 0f,
+        endX = UNIT_BRUSH_SPAN,
+    )
+    val shadowFromLeft = Brush.horizontalGradient(
+        colors = listOf(Color.Transparent, shadowColor),
+        startX = 0f,
+        endX = UNIT_BRUSH_SPAN,
+    )
+
+    companion object {
+        const val UNIT_BRUSH_SPAN = 100f
+    }
+}
 
 private fun DrawScope.drawFallbackCanvasCurl(
     imageBitmap: ImageBitmap,
     visualReveal: Float,
     fromRightEdge: Boolean,
     paperColor: Color,
-    isDark: Boolean,
+    brushes: FallbackCurlBrushes,
     contentLeftPx: Float,
     contentRightPx: Float,
 ) {
@@ -509,61 +587,32 @@ private fun DrawScope.drawFallbackCanvasCurl(
         }
     }
 
-    // 2. 绘制卷起纸背脊与立体渐变。
     if (spineWidth > 1f) {
         val backLeft = if (fromRightEdge) (foldX - spineWidth).coerceAtLeast(0f) else foldX
         val backRight = if (fromRightEdge) foldX else (foldX + spineWidth).coerceAtMost(w)
-        val backSurface = if (isDark) {
-            Color(
-                red = (paperColor.red + 0.05f).coerceAtMost(1f),
-                green = (paperColor.green + 0.05f).coerceAtMost(1f),
-                blue = (paperColor.blue + 0.05f).coerceAtMost(1f),
-                alpha = 1f,
-            )
-        } else {
-            paperColor
+        val backW = (backRight - backLeft).coerceAtLeast(0f)
+        if (backW > 0.5f) {
+            val spineScaleX = backW / FallbackCurlBrushes.UNIT_BRUSH_SPAN
+            translate(left = backLeft) {
+                scale(scaleX = spineScaleX, scaleY = 1f, pivot = Offset.Zero) {
+                    drawRect(
+                        brush = if (fromRightEdge) brushes.spineFromRight else brushes.spineFromLeft,
+                        size = Size(FallbackCurlBrushes.UNIT_BRUSH_SPAN, h),
+                    )
+                }
+            }
         }
-        val highlight = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
-        val edgeShade = Color.Black.copy(alpha = if (isDark) 0.42f else 0.18f)
 
-        val colors = if (fromRightEdge) {
-            listOf(edgeShade, backSurface, highlight, backSurface)
-        } else {
-            listOf(backSurface, highlight, backSurface, edgeShade)
-        }
-        drawRect(
-            brush = Brush.horizontalGradient(
-                colors = colors,
-                startX = backLeft,
-                endX = backRight,
-            ),
-            topLeft = Offset(backLeft, 0f),
-            size = Size(backRight - backLeft, h),
-        )
-
-        // 3. 露出底层新页一侧的柔和投影。
-        val shadowW = (spineWidth * 0.85f).coerceAtLeast(12.dp.toPx())
-        val shadowAlpha = if (isDark) 0.40f else 0.22f
-        if (fromRightEdge) {
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Black.copy(alpha = shadowAlpha), Color.Transparent),
-                    startX = foldX,
-                    endX = foldX + shadowW,
-                ),
-                topLeft = Offset(foldX, 0f),
-                size = Size(shadowW, h),
-            )
-        } else {
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha)),
-                    startX = foldX - shadowW,
-                    endX = foldX,
-                ),
-                topLeft = Offset(foldX - shadowW, 0f),
-                size = Size(shadowW, h),
-            )
+        val shadowW = (spineWidth * 0.85f).coerceAtLeast(brushes.minShadowWidthPx)
+        val shadowScaleX = shadowW / FallbackCurlBrushes.UNIT_BRUSH_SPAN
+        val shadowLeft = if (fromRightEdge) foldX else foldX - shadowW
+        translate(left = shadowLeft) {
+            scale(scaleX = shadowScaleX, scaleY = 1f, pivot = Offset.Zero) {
+                drawRect(
+                    brush = if (fromRightEdge) brushes.shadowFromRight else brushes.shadowFromLeft,
+                    size = Size(FallbackCurlBrushes.UNIT_BRUSH_SPAN, h),
+                )
+            }
         }
     }
 }

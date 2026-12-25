@@ -39,6 +39,8 @@ open class ReaderWebView(context: Context) : WebView(context) {
     var isAtLastPageInChapter: Boolean = true
     var isSelectionActive: Boolean = false
     var useNativePageTurn: Boolean = false
+    var canNativeCrossChapterPrev: Boolean = false
+    var canNativeCrossChapterNext: Boolean = false
     var mouseWheelTurnEnabled: Boolean = true
     var pullThresholdDp: Float = DampedOverscrollMath.THRESHOLD_DP
     var onOverscrollPullDelta: ((rawDeltaPx: Float, direction: DampedPullDirection, thresholdPx: Float) -> Float)? = null
@@ -301,6 +303,8 @@ open class ReaderWebView(context: Context) : WebView(context) {
         isRtlProgression = false
         isSelectionActive = false
         useNativePageTurn = false
+        canNativeCrossChapterPrev = false
+        canNativeCrossChapterNext = false
         mouseWheelTurnEnabled = true
     }
 
@@ -311,7 +315,9 @@ open class ReaderWebView(context: Context) : WebView(context) {
     private fun handleActionDown(event: MotionEvent): Boolean {
         lastDownTimeMs = event.downTime
         recyclePageTurnVelocityTracker()
-        if (!isScrollMode && useNativePageTurn) {
+        val mayUseNativeTurn = !isScrollMode &&
+            (useNativePageTurn || canNativeCrossChapterPrev || canNativeCrossChapterNext)
+        if (mayUseNativeTurn) {
             pageTurnVelocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
             onNativePageTurnDown?.invoke()
         }
@@ -470,10 +476,15 @@ open class ReaderWebView(context: Context) : WebView(context) {
             return true
         }
 
-        if (!isScrollMode && useNativePageTurn) {
+        if (!isScrollMode) {
             val forward = PageTurnMath.isForwardDrag(totalDx, isRtlProgression)
-            val canTurnInChapter = if (forward) !isAtLastPageInChapter else !isAtFirstPageInChapter
-            if (canTurnInChapter && onNativePageTurnDragStart?.invoke(forward, downX, downY, x, y) == true) {
+            val atBoundary = if (forward) isAtLastPageInChapter else isAtFirstPageInChapter
+            val allowNativeTurn = if (atBoundary) {
+                if (forward) canNativeCrossChapterNext else canNativeCrossChapterPrev
+            } else {
+                useNativePageTurn
+            }
+            if (allowNativeTurn && onNativePageTurnDragStart?.invoke(forward, downX, downY, x, y) == true) {
                 touchPhase = TouchPipelinePhase.PageTurnNative(forward)
                 cancelWebTouchPipeline(event)
                 return true

@@ -772,6 +772,15 @@ fun ReaderScreen(
                                 viewModel.switchChapter(uiState.currentChapterIndex + 1, isJump = false)
                             }
                         },
+                        onRevertChapterTurn = { chapterIndex, toEnd ->
+                            if (uiState.contentState is BookContentState.Ready && chapterIndex in uiState.chapters.indices) {
+                                if (toEnd) {
+                                    viewModel.switchChapterToLastPage(chapterIndex)
+                                } else {
+                                    viewModel.switchChapter(chapterIndex, isJump = false)
+                                }
+                            }
+                        },
                         prevBook = adjacentBooksState.prevBook,
                         nextBook = adjacentBooksState.nextBook,
                         onPrevBook = {

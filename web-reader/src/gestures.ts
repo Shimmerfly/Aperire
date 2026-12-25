@@ -4,6 +4,7 @@ import {
     readerStore,
     getMetadata,
     getChapterTurnMode,
+    getPageTurnAnimation,
     isPaged,
     isRtlProgression,
     isVerticalWriting,
@@ -189,7 +190,11 @@ export function resolveTapAction(
 }
 
 function dispatchDirectionalTurn(forward: boolean, fractionX: number, fractionY: number, instant: boolean): void {
-    if (!instant && usesNativePageTurnAnimation() && !stageManager.isAtPagedBoundary(forward)) {
+    const routeToNative = !instant && (
+        usesNativePageTurnAnimation() ||
+        (isPaged() && getPageTurnAnimation() === 'slide' && stageManager.isAtPagedBoundary(forward))
+    );
+    if (routeToNative) {
         Bridge.onPageTurnRequest(forward, fractionX, fractionY);
         return;
     }

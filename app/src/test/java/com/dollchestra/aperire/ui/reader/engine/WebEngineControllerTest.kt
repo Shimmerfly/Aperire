@@ -66,7 +66,8 @@ class WebEngineControllerTest {
         onPrevChapter: () -> Unit = {},
         onNextChapter: () -> Unit = {},
         onHaptic: (String) -> Unit = {},
-        onTextSelectionChanged: ((ReaderOutboundEvent.TextSelectionChanged) -> Unit)? = null
+        onTextSelectionChanged: ((ReaderOutboundEvent.TextSelectionChanged) -> Unit)? = null,
+        onNavigationAckSettled: ((Int, Boolean) -> Unit)? = null
     ): WebEngineController {
         val controller = WebEngineController()
         val mockState = ReaderCanvasState(
@@ -86,6 +87,9 @@ class WebEngineControllerTest {
         controller.bindHost(object : WebHostBridge {
             override val state: ReaderCanvasState = mockState
             override fun onHaptic(type: String) = onHaptic(type)
+            override fun onNavigationAckSettled(chapterIndex: Int, success: Boolean) {
+                onNavigationAckSettled?.invoke(chapterIndex, success)
+            }
         })
         return controller
     }
@@ -117,11 +121,17 @@ class WebEngineControllerTest {
         var ackRequestId = 0L
         var ackChapterIndex = -1
         var ackSuccess = false
+        var settledAckChapter = -1
+        var settledAckSuccess = false
         val controller = createTestController(
             onNavigationAck = { reqId, chIdx, success, _ ->
                 ackRequestId = reqId
                 ackChapterIndex = chIdx
                 ackSuccess = success
+            },
+            onNavigationAckSettled = { chIdx, ok ->
+                settledAckChapter = chIdx
+                settledAckSuccess = ok
             }
         )
         val transport = RecordingTransport()
@@ -133,6 +143,8 @@ class WebEngineControllerTest {
         assertEquals(42L, ackRequestId)
         assertEquals(3, ackChapterIndex)
         assertTrue(ackSuccess)
+        assertEquals(3, settledAckChapter)
+        assertTrue(settledAckSuccess)
         val ready = controller.currentPhase as WebEnginePhase.Ready
         assertEquals(3, ready.activeChapterIndex)
     }

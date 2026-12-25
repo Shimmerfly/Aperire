@@ -119,6 +119,7 @@ data class ReaderCanvasState(
     val onFootnoteTap: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
     val onPrevChapter: () -> Unit,
     val onNextChapter: () -> Unit,
+    val onRevertChapterTurn: ((chapterIndex: Int, toEnd: Boolean) -> Unit)? = null,
     val prevBook: Book? = null,
     val nextBook: Book? = null,
     val onPrevBook: (() -> Unit)? = null,

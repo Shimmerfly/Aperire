@@ -67,12 +67,14 @@ import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.PageMode
+import com.dollchestra.aperire.domain.reader.PageTurnAnimation
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
+import com.dollchestra.aperire.ui.reader.BookContentState
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderAutoTurnEffect
 import com.dollchestra.aperire.ui.reader.ReaderFrameRateEffect
@@ -88,6 +90,7 @@ private const val LOCAL_INITIAL_PAINT_TIMEOUT_MS = 6_000L
 private const val MAX_LOCAL_PAINT_TIMEOUT_RETRIES = 1
 private const val POST_DRAG_AUTO_SCROLL_RESUME_MS = 1_200L
 private const val PAGED_HIGH_REFRESH_HOLD_MS = 400L
+private const val POST_CHAPTER_PRELOAD_DELAY_MS = 350L
 private val AUTO_TURN_PROGRESS_BAR_HEIGHT = 2.dp
 private val webViewOutdatedPrompted = AtomicBoolean(false)
 
@@ -331,6 +334,10 @@ fun ReaderWebCanvas(
                         pageTurnController.onPageVisualSettled(chapterIndex, currentPage, totalPages)
                     }
 
+                    override fun onNavigationAckSettled(chapterIndex: Int, success: Boolean) {
+                        pageTurnController.onChapterNavigationAck(chapterIndex, success)
+                    }
+
                     override fun onNextChapterRequest() = handleNextChapterRequest()
                 }
             )
@@ -384,16 +391,44 @@ fun ReaderWebCanvas(
                         ?: 0f
                 override val webView: ReaderWebView? get() = activeWebViewHolder.value?.webView
 
+                override fun canNativeChapterTurn(forward: Boolean): Boolean {
+                    val ui = latestStateRef.value.uiState
+                    if (ui.contentState !is BookContentState.Ready) return false
+                    val list = ui.chapters
+                    if (list.isEmpty()) return false
+                    val minContentIdx = ReaderSeekMath.resolveMinChapterIndex(list)
+                    val targetIdx = if (forward) ui.currentChapterIndex + 1 else ui.currentChapterIndex - 1
+                    val target = list.getOrNull(targetIdx) ?: return false
+                    return targetIdx >= minContentIdx && !target.isCover
+                }
+
                 override fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean) {
                     controller.turnPage(forward = forward, instant = instant, silent = silent)
                 }
 
-                override fun onChapterBoundaryTurn(forward: Boolean) {
+                override fun onChapterBoundaryTurn(forward: Boolean): Boolean {
+                    val currentState = latestStateRef.value
+                    val ui = currentState.uiState
+                    val canCross = ui.contentState is BookContentState.Ready && if (forward) {
+                        ui.chapters.isNotEmpty() && ui.currentChapterIndex < ui.chapters.lastIndex
+                    } else {
+                        ui.currentChapterIndex > 0
+                    }
                     if (forward) {
                         handleNextChapterRequest()
-                    } else {
-                        latestStateRef.value.onPrevChapter()
+                    } else if (canCross) {
+                        currentState.onPrevChapter()
                     }
+                    return canCross
+                }
+
+                override fun onRevertChapterTurn(chapterIndex: Int, toEnd: Boolean): Boolean {
+                    val currentState = latestStateRef.value
+                    val ui = currentState.uiState
+                    val revert = currentState.onRevertChapterTurn ?: return false
+                    if (ui.contentState !is BookContentState.Ready || chapterIndex !in ui.chapters.indices) return false
+                    revert(chapterIndex, toEnd)
+                    return true
                 }
 
                 override fun performTurnHaptic() {
@@ -608,7 +643,7 @@ fun ReaderWebCanvas(
     }
 
     val isNativePagedActive = settings.pageMode == PageMode.Paged &&
-        settings.pageTurnAnimation.usesNativeSnapshot
+        settings.pageTurnAnimation != PageTurnAnimation.None
     LaunchedEffect(pageTurnController, isNativePagedActive, isWindowClearForSnapshot, isBookPainted) {
         if (!isNativePagedActive) {
             pageTurnController.cancelAndClear()
@@ -628,8 +663,10 @@ fun ReaderWebCanvas(
 
     LaunchedEffect(seekRequestId) {
         if (seekRequestId > 0L && seekRequestId != lastDispatchedSeekId) {
-            pageTurnController.cancelAndClear()
-            pageTurnController.clearSnapshots()
+            if (!pageTurnController.consumeSelfInitiatedChapterSeek()) {
+                pageTurnController.cancelAndClear()
+                pageTurnController.clearSnapshots()
+            }
             lastDispatchedSeekId = seekRequestId
             val seekingPhase = navigationPhase as? ReaderNavigationPhase.Seeking
             if (seekingPhase?.isResync == true) {
@@ -664,6 +701,10 @@ fun ReaderWebCanvas(
 
     LaunchedEffect(assetProvider, warmupChapter.index, isBookPainted) {
         if (isBookPainted) {
+            // 跨章后错峰 350ms 启动后台窗口解压，避开翻页动效黄金帧窗口与 CPU/IO 争抢。
+            if (lastDispatchedSeekId > 0L) {
+                delay(POST_CHAPTER_PRELOAD_DELAY_MS)
+            }
             assetProvider.preloadWindowAsync(scope = this, centerChapterIndex = warmupChapter.index)
         }
     }
@@ -938,9 +979,22 @@ fun ReaderWebCanvas(
                     webView.isRtlProgression = resolvedLayout.isRtl
                     webView.useNativePageTurn = !isScrollMode &&
                         settings.pageTurnAnimation.usesNativeSnapshot
+                    val isDampedChapterPull = isScrollMode || settings.chapterTurnMode == ChapterTurnMode.DampedPull
+                    val minContentIdx = ReaderSeekMath.resolveMinChapterIndex(chapters)
+                    val prevChapterTarget = chapters.getOrNull(warmupChapter.index - 1)
+                    val nextChapterTarget = chapters.getOrNull(warmupChapter.index + 1)
+                    val allowNativeSeamlessChapter = !isScrollMode &&
+                        !isDampedChapterPull &&
+                        settings.pageTurnAnimation != PageTurnAnimation.None
+                    webView.canNativeCrossChapterPrev = allowNativeSeamlessChapter &&
+                        prevChapterTarget != null &&
+                        (warmupChapter.index - 1) >= minContentIdx &&
+                        !prevChapterTarget.isCover
+                    webView.canNativeCrossChapterNext = allowNativeSeamlessChapter &&
+                        nextChapterTarget != null &&
+                        !nextChapterTarget.isCover
                     webView.mouseWheelTurnEnabled = settings.mouseWheelTurn
                     webView.pullThresholdDp = settings.dampedPullSensitivity.thresholdDp
-                    val isDampedChapterPull = isScrollMode || settings.chapterTurnMode == ChapterTurnMode.DampedPull
                     val hasPrevChapter = warmupChapter.index > 0
                     val hasNextChapter = chapters.isEmpty() || warmupChapter.index < chapters.size - 1
                     webView.canPullPrev = (isDampedChapterPull && hasPrevChapter) || (!hasPrevChapter && canPullPrevBook)

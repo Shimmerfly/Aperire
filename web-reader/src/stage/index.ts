@@ -7,7 +7,17 @@ import { ChapterCache, parseChapterSection } from './cache';
 import { annotateSectionIfEnabled } from './blank-lines';
 import { clearActiveFootnoteHighlight, decorateFootnotesInSection } from '../footnote';
 import { Bridge } from '../bridge';
-import { readerStore, getMetadata, isPaged, isVerticalWriting, isRtlProgression, getScrollStepFraction, isScrollGuideLineEnabled, usesNativePageTurnAnimation } from '../store';
+import {
+    readerStore,
+    getMetadata,
+    getPageTurnAnimation,
+    isPaged,
+    isVerticalWriting,
+    isRtlProgression,
+    getScrollStepFraction,
+    isScrollGuideLineEnabled,
+    usesNativePageTurnAnimation
+} from '../store';
 import { subscribeViewportResize, upsertHeadStyle } from '../theme';
 import { clearAdaptiveColors, refreshAdaptiveColors } from '../adaptive-color';
 import {
@@ -864,15 +874,15 @@ export class StageManager {
             (typeof targetAnchor === 'string' && targetAnchor.length > 0);
 
         engine.scrollToChapter(section, toEnd, initialProgress, initialCharOffset, targetImagePath, activeSearchAnchor, targetAnchor);
-        if (playTransition) {
-            const paged = isPaged();
+        // 分页模式跨章由 NativePageTurnController 硬件快照层统一承接（None 为零动画），
+        // Web 侧严禁叠加 28px 位移或 opacity 离屏合成，避免超宽多栏掉帧及与 PixelCopy 抓屏撞车。
+        if (playTransition && !isPaged()) {
             const vertical = isVerticalWriting();
-            const baseTranslate = paged ? this.pagedLayout.getBaseTranslate() : { tx: 0, ty: 0 };
             animateChapterTransition(section, direction, {
-                axis: (paged || vertical) ? 'x' : 'y',
+                axis: vertical ? 'x' : 'y',
                 isRtl: isRtlProgression(),
-                baseTranslateX: baseTranslate.tx,
-                baseTranslateY: baseTranslate.ty,
+                baseTranslateX: 0,
+                baseTranslateY: 0,
             }).catch((animErr) => {
                 console.warn('[StageManager] chapter transition animation failed:', animErr);
             });
@@ -1158,13 +1168,17 @@ export class StageManager {
         const forwardVel = velocity * sign;
 
         if ((forwardDx > threshold || forwardVel > 0.40) && forwardDx > 0) {
-            if (usesNativePageTurnAnimation() && !this.isAtPagedBoundary(true)) {
+            const routeToNative = usesNativePageTurnAnimation() ||
+                (isPaged() && getPageTurnAnimation() === 'slide' && this.isAtPagedBoundary(true));
+            if (routeToNative) {
                 Bridge.onPageTurnRequest(true, 0.5, 0.5);
             } else {
                 this.turnNextPage(dx, Math.abs(velocity));
             }
         } else if ((forwardDx < -threshold || forwardVel < -0.40) && forwardDx < 0) {
-            if (usesNativePageTurnAnimation() && !this.isAtPagedBoundary(false)) {
+            const routeToNative = usesNativePageTurnAnimation() ||
+                (isPaged() && getPageTurnAnimation() === 'slide' && this.isAtPagedBoundary(false));
+            if (routeToNative) {
                 Bridge.onPageTurnRequest(false, 0.5, 0.5);
             } else {
                 this.turnPrevPage(dx, Math.abs(velocity));

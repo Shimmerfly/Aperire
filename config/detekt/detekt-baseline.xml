@@ -186,9 +186,12 @@
     <ID>LargeClass:GoogleDriveClient.kt:GoogleDriveClient</ID>
     <ID>LargeClass:MobiArchive.kt:MobiArchive : BookArchive</ID>
     <ID>LargeClass:MobiArchiveTest.kt:MobiArchiveTest</ID>
+    <ID>LargeClass:NativePageTurnController.kt:NativePageTurnController</ID>
     <ID>LargeClass:ReaderSettingsViewModel.kt:ReaderSettingsViewModel : AndroidViewModel</ID>
     <ID>LargeClass:ReaderViewModel.kt:ReaderViewModel : ViewModel</ID>
     <ID>LargeClass:ReaderViewModelTest.kt:ReaderViewModelTest</ID>
+    <ID>LargeClass:ReaderWebView.kt:ReaderWebView : WebView</ID>
+    <ID>LargeClass:ReaderWebViewTest.kt:ReaderWebViewTest</ID>
     <ID>LargeClass:ReadingSettingsStore.kt:ReadingSettingsStore</ID>
     <ID>LargeClass:StorageSettingsStateTest.kt:StorageSettingsStateTest</ID>
     <ID>LargeClass:TtsPlaybackController.kt:TtsPlaybackController</ID>

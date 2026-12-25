@@ -168,7 +168,8 @@ export class PagedLayout extends BaseLayoutEngine {
 
     isAtBoundary(forward: boolean): boolean {
         const { maxScroll } = this.getMetrics();
-        return forward ? this.currentOffsetX >= maxScroll - 5 : this.currentOffsetX <= 5;
+        const offset = this.getCurrentOffsetX();
+        return forward ? offset >= maxScroll - 5 : offset <= 5;
     }
 
     private applyStageOffset(offset: number): void {
@@ -467,8 +468,10 @@ export class PagedLayout extends BaseLayoutEngine {
                 ? (context.totalChapters === 0 || context.currentChapterIndex < context.totalChapters - 1)
                 : context.currentChapterIndex > 0;
             if (canCrossChapter) {
-                const { tx, ty } = this.getBaseTranslate(fromOffsetX);
-                resetAnimationLayers(stage, tx, ty);
+                if (dragDx === 0) {
+                    const { tx, ty } = this.getBaseTranslate(fromOffsetX);
+                    resetAnimationLayers(stage, tx, ty);
+                }
                 this.callbacks?.onBoundary(direction);
             } else if (dragDx !== 0) {
                 this.springBack(dragDx);
