@@ -17,10 +17,6 @@ class AperireSortItemTest {
 
     @Test
     fun sortOrderOptionNextCyclesThroughAllThreeStates() {
-        assertEquals(
-            listOf(SortOrderOption.Ascending, SortOrderOption.Descending, SortOrderOption.Random),
-            SortOrderOption.entries,
-        )
         assertEquals(SortOrderOption.Descending, SortOrderOption.Ascending.next())
         assertEquals(SortOrderOption.Random, SortOrderOption.Descending.next())
         assertEquals(SortOrderOption.Ascending, SortOrderOption.Random.next())

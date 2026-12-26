@@ -9,6 +9,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -374,5 +377,48 @@ class NavigationBackScopeUiTest {
         composeRule.waitForIdle()
         assertEquals(0.65f, observedProgress, 0.0001f)
         composeRule.runOnUiThread { input.backCancelled() }
+    }
+
+    @Test
+    fun `NavigationBackScope cascades disabled state to mounted child handlers and falls back to root`() {
+        val input = DirectNavigationEventInput()
+        var isChildScopeActive by mutableStateOf(true)
+        val handledBy = mutableListOf<String>()
+
+        composeRule.setContent {
+            val owner = LocalNavigationEventDispatcherOwner.current!!
+            DisposableEffect(owner) {
+                owner.navigationEventDispatcher.addInput(input)
+                onDispose {
+                    owner.navigationEventDispatcher.removeInput(input)
+                }
+            }
+            NavigationBackGestureHandler(
+                enabled = true,
+                onBackComplete = { handledBy.add("root") },
+            )
+            NavigationBackScope(enabled = isChildScopeActive) {
+                val childState = rememberNavigationEventState(NavigationEventInfo.None)
+                ScopedNavigationBackHandler(
+                    state = childState,
+                    isBackEnabled = true,
+                    onBackComplete = { handledBy.add("child") },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { input.backCompleted() }
+        assertEquals(listOf("child"), handledBy)
+
+        composeRule.runOnIdle { isChildScopeActive = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { input.backCompleted() }
+        assertEquals(listOf("child", "root"), handledBy)
+
+        composeRule.runOnIdle { isChildScopeActive = true }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { input.backCompleted() }
+        assertEquals(listOf("child", "root", "child"), handledBy)
     }
 }
