@@ -86,6 +86,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
@@ -238,6 +240,12 @@ fun DiscoverSortMenuChip(
     menuFocusable: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val toggleGuard = rememberAperireMenuToggleGuard()
+    val chipModifier = if (menuFocusable) {
+        Modifier
+    } else {
+        Modifier.aperireMenuToggleAnchor(toggleGuard) { expanded }
+    }
     val currentOption = spec.options.firstOrNull { it.value == currentValue }
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -249,7 +257,11 @@ fun DiscoverSortMenuChip(
         AperireFilterChip(
             label = currentOption?.label ?: spec.label,
             selected = false,
-            onClick = { expanded = !expanded },
+            onClick = {
+                val shouldSuppress = toggleGuard.consumeShouldSuppress()
+                expanded = if (shouldSuppress) false else !expanded
+            },
+            modifier = chipModifier,
             leadingIcon = AperireIcons.Sort,
             showSelectedCheck = false,
             surfaceStyle = surfaceStyle,
@@ -272,6 +284,7 @@ fun DiscoverSortMenuChip(
                 direction = menuDirection,
                 alignment = menuAlignment,
                 focusable = menuFocusable,
+                onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
             ) {
                 ScrollableMenuGroup(
                     maxHeight = ExpressiveMenuDefaults.MaxHeight,
