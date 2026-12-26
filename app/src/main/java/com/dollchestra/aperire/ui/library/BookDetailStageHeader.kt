@@ -1991,15 +1991,35 @@ private fun BookDetailMoreDropdownMenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = BookDetailDefaults.MoreMenuBodyMaxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        bottom = if (hasDestructiveFooter) MenuDefaults.GroupSpacing else 0.dp
+                    )
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
-                        mainActions.forEachIndexed { index, action ->
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                    mainActions.forEachIndexed { index, action ->
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(action.label) },
+                            selected = false,
+                            onClick = {
+                                onDismissRequest()
+                                action.onClick()
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = null
+                                )
+                            },
+                            enabled = action.enabled,
+                        )
+                    }
+                }
+                if (hasProgressSection) {
+                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
+                        progressActions.forEachIndexed { index, action ->
                             ExpressiveSelectableMenuItem(
                                 text = { Text(action.label) },
                                 selected = false,
@@ -2007,7 +2027,7 @@ private fun BookDetailMoreDropdownMenu(
                                     onDismissRequest()
                                     action.onClick()
                                 },
-                                shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
+                                shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
                                 leadingIcon = {
                                     Icon(
                                         imageVector = action.icon,
@@ -2016,54 +2036,30 @@ private fun BookDetailMoreDropdownMenu(
                                 },
                                 enabled = action.enabled,
                             )
-                        }
-                    }
-                    if (hasProgressSection) {
-                        Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
-                            progressActions.forEachIndexed { index, action ->
-                                ExpressiveSelectableMenuItem(
-                                    text = { Text(action.label) },
-                                    selected = false,
-                                    onClick = {
-                                        onDismissRequest()
-                                        action.onClick()
-                                    },
-                                    shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = action.icon,
-                                            contentDescription = null
-                                        )
-                                    },
-                                    enabled = action.enabled,
-                                )
-                            }
                         }
                     }
                 }
-                if (hasDestructiveFooter) {
-                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
-                        destructiveActions.forEachIndexed { index, action ->
-                            ExpressiveSelectableMenuItem(
-                                text = { Text(action.label) },
-                                selected = false,
-                                onClick = {
-                                    onDismissRequest()
-                                    action.onClick()
-                                },
-                                shapes = MenuDefaults.itemShape(index = index, count = destructiveActions.size),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = action.icon,
-                                        contentDescription = null
-                                    )
-                                },
-                                enabled = action.enabled,
-                                colors = expressiveDestructiveMenuItemColors(),
-                            )
-                        }
+            }
+            if (hasDestructiveFooter) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
+                    destructiveActions.forEachIndexed { index, action ->
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(action.label) },
+                            selected = false,
+                            onClick = {
+                                onDismissRequest()
+                                action.onClick()
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = destructiveActions.size),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = null
+                                )
+                            },
+                            enabled = action.enabled,
+                            colors = expressiveDestructiveMenuItemColors(),
+                        )
                     }
                 }
             }
