@@ -68,13 +68,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -313,6 +313,7 @@ fun SegmentedSwitchItem(
         enabled = enabled,
         animatePressProgress = icon != null && leadingContent == null,
     )
+    val parentRippleConfig = LocalRippleConfiguration.current
     val defaultContainer = defaultSegmentedContainerColor()
     val defaultContent = MaterialTheme.colorScheme.onSurface
     val switchColors = ListItemDefaults.expressiveSegmentedColors(
@@ -344,12 +345,15 @@ fun SegmentedSwitchItem(
             content = { SegmentedItemTitle(title, enabled) },
             supportingContent = subtitle?.let { { SegmentedItemSubtitle(it, enabled) } },
             trailingContent = {
-                ExpressiveSwitch(
-                    checked = checked,
-                    onCheckedChange = null,
-                    enabled = enabled,
-                    interactionSource = interactionSource
-                )
+                // 保留 ExpressiveSwitch 的视觉，同时恢复原生 ripple 与独立交互源；清除子语义避免 TalkBack 二次聚焦
+                CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
+                    ExpressiveSwitch(
+                        checked = checked,
+                        onCheckedChange = onCheckedChange,
+                        enabled = enabled,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
             },
             modifier = modifier
                 .fadeDuringSliderPeek()
@@ -378,7 +382,6 @@ fun <T> SegmentedDropdownItem(
     val haptics = AperireHaptics.current
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
-    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     val arrowRotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -396,7 +399,7 @@ fun <T> SegmentedDropdownItem(
     val parentRippleConfig = LocalRippleConfiguration.current
     val pillAlpha = if (effectiveEnabled) 1f else SegmentedDisabledAlpha
 
-    Box(modifier = modifier.trackPressPosition { anchorOffset = it.round() }) {
+    Box(modifier = modifier) {
         CompositionLocalProvider(LocalRippleConfiguration provides null) {
             SegmentedListItem(
                 onClick = {
@@ -472,7 +475,7 @@ fun <T> SegmentedDropdownItem(
             OffsetAnchoredExpressiveMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                anchorOffset = anchorOffset,
+                modifier = Modifier.align(Alignment.BottomStart),
             ) {
                 options.forEachIndexed { index, option ->
                     ExpressiveSelectableMenuItem(
@@ -597,6 +600,7 @@ fun ExpressiveSegmentedListItem(
     shapes: ListItemShapes = currentSegmentedShapes(),
     selected: Boolean = false,
     colors: ListItemColors? = null,
+    interactionSource: MutableInteractionSource? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
@@ -643,13 +647,13 @@ fun ExpressiveSegmentedListItem(
         return
     }
 
-    val interactionSource = remember { MutableInteractionSource() }
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val hapticLongClick = rememberHapticLongClick(onLongClick)
     val resolvedShapes = remember(shapes, selected) {
         if (selected) shapes.copy(pressedShape = shapes.selectedShape) else shapes
     }
     val pressFeedback = rememberSegmentedPressFeedback(
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         shapes = resolvedShapes,
         enabled = enabled,
         selected = selected,
@@ -673,11 +677,11 @@ fun ExpressiveSegmentedListItem(
             content = {
                 CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig, content = content)
             },
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             modifier = modifier
                 .fadeDuringSliderPeek()
                 .fillMaxWidth()
-                .indication(interactionSource, pressFeedback.ripple)
+                .indication(resolvedInteractionSource, pressFeedback.ripple)
         )
     }
 }
@@ -1852,6 +1856,31 @@ fun ListItemDefaults.expressiveSegmentedShapes(
         pressedSegmentedItemShape(isTop, isBottom, outerCorner, innerCorner)
     }
     return rememberExpressiveShapes(baseShape, pressedShape)
+}
+
+@Composable
+fun ListItemDefaults.rememberReorderableSegmentedShapes(
+    index: Int,
+    count: Int,
+    isPressed: Boolean,
+    isDragged: Boolean,
+    outerCorner: Dp = 16.dp,
+    innerCorner: Dp = 4.dp,
+    draggedCorner: Dp = (outerCorner + PressedStandaloneCornerDelta).coerceAtMost(PressedCornerMax),
+): ListItemShapes {
+    val isTop = index == 0
+    val isBottom = count <= 1 || index == count - 1
+    val (targetTopCorner, targetBottomCorner) = when {
+        isDragged -> draggedCorner to draggedCorner
+        isPressed -> resolvePressedCornerDps(isTop, isBottom, outerCorner, innerCorner)
+        else -> (if (isTop) outerCorner else innerCorner) to (if (isBottom) outerCorner else innerCorner)
+    }
+    val animatedShape = rememberAnimatedVerticalCornersShape(
+        topCorner = targetTopCorner,
+        bottomCorner = targetBottomCorner,
+        labelPrefix = "segmented_reorder_item",
+    )
+    return rememberExpressiveShapes(baseShape = animatedShape, pressedShape = animatedShape)
 }
 
 @Composable

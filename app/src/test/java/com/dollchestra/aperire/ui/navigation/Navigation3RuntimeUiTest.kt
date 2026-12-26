@@ -20,6 +20,7 @@ import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackScope
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import org.junit.Assert.assertEquals

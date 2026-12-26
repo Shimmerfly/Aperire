@@ -84,6 +84,34 @@ class MobiArchiveTest {
     }
 
     @Test
+    fun `parses AZW file through MOBI container and preserves azw format`() {
+        val html = "<html><body><h1>第一章</h1><p>AZW 测试正文。</p></body></html>".toByteArray(Charsets.UTF_8)
+        val record0 = buildMobiHeaderRecord(
+            fileVersion = 6,
+            compression = MobiCompression.COMPRESSION_NONE,
+            textLength = html.size,
+            textRecordCount = 1,
+            firstImageIndex = 2,
+            fullName = "AZW Test",
+            exthRecords = listOf(
+                100 to "AZW 作者".toByteArray(Charsets.UTF_8),
+                201 to u32Bytes(0)
+            )
+        )
+        val pdbBytes = buildPdb(name = "test_azw", records = listOf(record0, html, minimalPngBytes()))
+
+        MobiArchive.openBytes(pdbBytes, sourceUri = "sandbox://test.azw").use { archive ->
+            assertFalse(archive.isKf8)
+            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw")
+            assertEquals("AZW Test", parsed.title)
+            assertEquals("AZW 作者", parsed.author)
+            assertEquals(BookFormat.AZW.extension, parsed.format)
+            assertEquals(1, parsed.chapters.size)
+            assertTrue(archive.readText(parsed.chapters[0].primaryResourcePath).contains("AZW 测试正文"))
+        }
+    }
+
+    @Test
     fun `rejects DRM protected MOBI files with BookDrmProtectedException`() {
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
@@ -519,6 +547,58 @@ class MobiArchiveTest {
         }
     }
 
+    @Test
+    fun `decodes MOBI6 with Windows-1251 encoding for Russian text and metadata`() {
+        val cp1251 = java.nio.charset.Charset.forName("windows-1251")
+        val html = "<html><body><h1>Глава 1</h1><p>Привет, магистратура!</p></body></html>"
+        val htmlBytes = html.toByteArray(cp1251)
+        val record0 = buildMobiHeaderRecord(
+            fileVersion = 6,
+            compression = MobiCompression.COMPRESSION_NONE,
+            textLength = htmlBytes.size,
+            textRecordCount = 1,
+            encoding = 1251,
+            fullName = "Русская книга",
+            exthRecords = listOf(100 to "Иван Иванов".toByteArray(cp1251))
+        )
+        val pdb = buildPdb("ru_mobi", listOf(record0, htmlBytes))
+
+        MobiArchive.openBytes(pdb).use { archive ->
+            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "mobi")
+            assertEquals("Русская книга", parsed.title)
+            assertEquals("Иван Иванов", parsed.author)
+            val chHtml = archive.readText(parsed.chapters[0].primaryResourcePath)
+            assertTrue(chHtml.contains("Привет, магистратура!"))
+            assertEquals(1, EpubParser.searchChapter(archive, parsed.chapters[0], "магистратура").size)
+        }
+    }
+
+    @Test
+    fun `extracts primary-writing-mode and page-progression-direction from EXTH 525 and 527`() {
+        val html = "<html><body><p>縦書き本文</p></body></html>"
+        val htmlBytes = html.toByteArray(Charsets.UTF_8)
+        val record0 = buildMobiHeaderRecord(
+            fileVersion = 6,
+            compression = MobiCompression.COMPRESSION_NONE,
+            textLength = htmlBytes.size,
+            textRecordCount = 1,
+            fullName = "Vertical Book",
+            exthRecords = listOf(
+                524 to "ja".toByteArray(Charsets.UTF_8),
+                525 to "vertical-rl".toByteArray(Charsets.UTF_8),
+                527 to "rtl".toByteArray(Charsets.UTF_8)
+            )
+        )
+        val pdb = buildPdb("vrtl_mobi", listOf(record0, htmlBytes))
+
+        MobiArchive.openBytes(pdb).use { archive ->
+            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw3")
+            assertEquals("ja", parsed.language)
+            assertEquals("vertical-rl", parsed.primaryWritingMode)
+            assertEquals("rtl", parsed.pageProgressionDirection)
+        }
+    }
+
     // region Synthetic PDB / MOBI / INDX Builders
 
     private data class NcxSpec(val label: String, val depth: Int, val fid: Int)
@@ -557,12 +637,14 @@ class MobiArchiveTest {
         ncxIndex: Int = -1,
         fragmentIndex: Int = -1,
         skeletonIndex: Int = -1,
+        encoding: Int = 65001,
         fullName: String,
         exthRecords: List<Pair<Int, ByteArray>> = emptyList()
     ): ByteArray {
         val mobiHeaderLen = 248
+        val charset = MobiHeaderParser.resolveMobiCharset(encoding)
         val exthBytes = if (exthRecords.isNotEmpty()) buildExth(exthRecords) else ByteArray(0)
-        val fullNameBytes = fullName.toByteArray(Charsets.UTF_8)
+        val fullNameBytes = fullName.toByteArray(charset)
         val fullNameOffset = 16 + mobiHeaderLen + exthBytes.size
 
         val rec = ByteArray(fullNameOffset + fullNameBytes.size + 4)
@@ -575,7 +657,7 @@ class MobiArchiveTest {
         System.arraycopy("MOBI".toByteArray(Charsets.ISO_8859_1), 0, rec, 16, 4)
         writeU32BE(rec, 20, mobiHeaderLen.toLong())
         writeU32BE(rec, 24, 2L)
-        writeU32BE(rec, 28, 65001L)
+        writeU32BE(rec, 28, encoding.toLong())
         writeU32BE(rec, 32, 123456L)
         writeU32BE(rec, 36, fileVersion.toLong())
         writeU32BE(rec, 80, (textRecordCount + 1).toLong())

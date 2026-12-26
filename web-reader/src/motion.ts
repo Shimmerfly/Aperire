@@ -4,7 +4,7 @@ import { getViewportWidth } from './utils';
 export interface TransitionOptions {
     duration?: number;
     easing?: string;
-    mode?: 'subtle-slide' | 'fade' | 'none';
+    mode?: 'subtle-slide' | 'none';
     axis?: 'x' | 'y';
     isRtl?: boolean;
     baseTranslateX?: number;
@@ -45,6 +45,7 @@ export function computeTransitionDuration(remainingPx: number, absVelocity: numb
 }
 
 const stageMotionGenerations = new WeakMap<HTMLElement, number>();
+const activeStageAnimations = new WeakMap<HTMLElement, Animation>();
 
 function getStageGeneration(stage?: HTMLElement | null): number {
     return stage ? (stageMotionGenerations.get(stage) ?? 0) : 0;
@@ -58,7 +59,14 @@ function bumpStageGeneration(stage?: HTMLElement | null): number {
 }
 
 export function cancelActiveAnimations(el?: HTMLElement | null): void {
-    if (!el || typeof el.getAnimations !== 'function') return;
+    if (!el) return;
+    const tracked = activeStageAnimations.get(el);
+    if (tracked) {
+        activeStageAnimations.delete(el);
+        tracked.cancel();
+        return;
+    }
+    if (typeof el.getAnimations !== 'function') return;
     const anims = el.getAnimations();
     for (let i = 0; i < anims.length; i++) {
         anims[i].cancel();
@@ -125,6 +133,8 @@ const DEFAULT_CHAPTER_TRANSITION: Readonly<Required<TransitionOptions>> = {
     baseTranslateY: 0,
 };
 
+const MAX_VERTICAL_TRANSFORM_TRANSITION_HEIGHT_PX = 4096;
+
 export function animateChapterTransition(
     enteringSection: HTMLElement,
     direction: 'next' | 'prev' | 'jump',
@@ -136,38 +146,42 @@ export function animateChapterTransition(
         !opts.duration ||
         opts.duration <= 0 ||
         direction === 'jump' ||
-        typeof enteringSection.animate !== 'function'
+        typeof enteringSection.animate !== 'function' ||
+        (opts.axis === 'y' && (enteringSection.offsetHeight || 0) > MAX_VERTICAL_TRANSFORM_TRANSITION_HEIGHT_PX)
     ) {
         return Promise.resolve();
     }
 
     const baseTx = opts.baseTranslateX;
     const baseTy = opts.baseTranslateY;
-    let keyframes: Keyframe[];
-    if (opts.mode === 'fade') {
-        keyframes = [{ opacity: 0.6 }, { opacity: 1.0 }];
-    } else if (opts.axis === 'x') {
-        const sign = opts.isRtl ? -1 : 1;
-        const deltaX = (direction === 'next' ? 28 : -28) * sign;
-        keyframes = [
-            { transform: formatTranslate3d(baseTx + deltaX, baseTy), opacity: 0.75 },
-            { transform: formatTranslate3d(baseTx, baseTy), opacity: 1.0 }
-        ];
-    } else {
-        const deltaY = direction === 'next' ? 28 : -28;
-        keyframes = [
-            { transform: formatTranslate3d(baseTx, baseTy + deltaY), opacity: 0.75 },
-            { transform: formatTranslate3d(baseTx, baseTy), opacity: 1.0 }
-        ];
-    }
+    const keyframes: Keyframe[] = opts.axis === 'x'
+        ? (() => {
+            const sign = opts.isRtl ? -1 : 1;
+            const deltaX = (direction === 'next' ? 28 : -28) * sign;
+            return [
+                { transform: formatTranslate3d(baseTx + deltaX, baseTy) },
+                { transform: formatTranslate3d(baseTx, baseTy) }
+            ];
+        })()
+        : (() => {
+            const deltaY = direction === 'next' ? 28 : -28;
+            return [
+                { transform: formatTranslate3d(baseTx, baseTy + deltaY) },
+                { transform: formatTranslate3d(baseTx, baseTy) }
+            ];
+        })();
 
-    setStageWillChange(enteringSection, opts.mode === 'fade' ? 'opacity' : 'transform, opacity');
+    setStageWillChange(enteringSection, 'transform');
     const animation = enteringSection.animate(keyframes, {
         duration: opts.duration,
         easing: opts.easing ?? MotionTokens.EmphasizedDecelerate,
         fill: 'none',
     });
+    activeStageAnimations.set(enteringSection, animation);
     return handleAnimationFinished(animation).finally(() => {
+        if (activeStageAnimations.get(enteringSection) === animation) {
+            activeStageAnimations.delete(enteringSection);
+        }
         setStageWillChange(enteringSection, '');
     }).then(() => {});
 }
@@ -189,7 +203,12 @@ function animateStageTranslate(
         ],
         { duration, easing, fill: 'none' }
     );
-    return handleAnimationFinished(anim).then(() => {});
+    activeStageAnimations.set(stage, anim);
+    return handleAnimationFinished(anim).finally(() => {
+        if (activeStageAnimations.get(stage) === anim) {
+            activeStageAnimations.delete(stage);
+        }
+    }).then(() => {});
 }
 
 export interface PageTurnOptions {
@@ -229,7 +248,8 @@ export function executePageTurnTransition(options: PageTurnOptions): Promise<voi
     if (isCurrentGeneration && !isCurrentGeneration()) return Promise.resolve();
 
     const isVerticalAxis = axis === 'y';
-    const toTranslateX = isVerticalAxis ? 0 : -toOffsetX;
+    const xSign = isRtl ? 1 : -1;
+    const toTranslateX = isVerticalAxis ? 0 : xSign * toOffsetX;
     const toTranslateY = isVerticalAxis ? -toOffsetX : 0;
 
     // cover/fade/curl 由 NativePageTurnController 负责，Web 侧回退时零延迟直达终态
@@ -246,7 +266,7 @@ export function executePageTurnTransition(options: PageTurnOptions): Promise<voi
         const remainingEnter = Math.max(0, vw - Math.min(vw, Math.abs(dragDx)));
         fromTranslateX = movingRightward ? -remainingEnter : remainingEnter;
     } else {
-        fromTranslateX = -fromOffsetX + dragDx;
+        fromTranslateX = xSign * fromOffsetX + dragDx;
     }
 
     const motionGen = bumpStageGeneration(stage);

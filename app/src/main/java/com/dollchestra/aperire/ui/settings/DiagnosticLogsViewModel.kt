@@ -89,27 +89,7 @@ class DiagnosticLogsViewModel(application: Application) : AndroidViewModel(appli
     }
 
     fun reportOnGitHub() {
-        if (_uiState.value.isBusy) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true) }
-            try {
-                val app = getApplication<Application>()
-                val currentCrashText = _uiState.value.content.latestCrashText
-                val url = withContext(Dispatchers.IO) {
-                    val env = DiagnosticLogManager.collectEnvironment(app)
-                    val crashText = currentCrashText.takeIf { it.isNotBlank() }
-                        ?: DiagnosticLogManager.readPreviewContent(app).latestCrashText.takeIf { it.isNotBlank() }
-                    AppUpdateRepository.buildPrefilledCrashIssueUrl(
-                        env = env,
-                        crashText = crashText,
-                        engineSummary = buildEngineSummary(),
-                    )
-                }
-                _uiEvents.send(DiagnosticLogsUiEvent.OpenGitHubIssue(url))
-            } finally {
-                _uiState.update { it.copy(isBusy = false) }
-            }
-        }
+        _uiEvents.trySend(DiagnosticLogsUiEvent.OpenGitHubIssue(AppUpdateRepository.GITHUB_NEW_BUG_REPORT_ISSUE))
     }
 
     fun sendReportByEmail() {

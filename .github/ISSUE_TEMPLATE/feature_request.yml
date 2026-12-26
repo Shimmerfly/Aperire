@@ -4,6 +4,20 @@ title: "[Feature]: "
 labels:
   - enhancement
 body:
+  - type: dropdown
+    id: affected_area
+    attributes:
+      label: Affected Area
+      description: Which part of the app does this request relate to?
+      options:
+        - Bookshelf
+        - Reader
+        - Discover & extensions
+        - Settings
+        - Other
+    validations:
+      required: false
+
   - type: textarea
     id: problem
     attributes:

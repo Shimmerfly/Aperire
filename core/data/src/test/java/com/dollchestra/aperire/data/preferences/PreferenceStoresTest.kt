@@ -213,6 +213,30 @@ class PreferenceStoresTest {
     }
 
     @Test
+    fun bookManagementSettingsStore_migratesNewExtensionsWithoutReEnablingDisabled() {
+        val (merged, seen) = BookManagementSettingsStore.mergeNewExtensionsIntoSupported(
+            currentSupported = setOf("epub"),
+            seenExtensions = emptySet(),
+        )
+        assertEquals(setOf("epub", "fb2", "azw"), merged)
+        assertEquals(setOf("fb2", "azw"), seen)
+
+        val (unchanged, unchangedSeen) = BookManagementSettingsStore.mergeNewExtensionsIntoSupported(
+            currentSupported = setOf("epub"),
+            seenExtensions = setOf("fb2", "azw"),
+        )
+        assertEquals(setOf("epub"), unchanged)
+        assertEquals(setOf("fb2", "azw"), unchangedSeen)
+
+        val (partial, partialSeen) = BookManagementSettingsStore.mergeNewExtensionsIntoSupported(
+            currentSupported = setOf("epub", "fb2"),
+            seenExtensions = setOf("fb2"),
+        )
+        assertEquals(setOf("epub", "fb2", "azw"), partial)
+        assertEquals(setOf("fb2", "azw"), partialSeen)
+    }
+
+    @Test
     fun syncSettingsStore_fullUpdate() = runBlocking {
         val store = SyncSettingsStore(context)
         val initial = store.settingsFlow.first()
@@ -543,5 +567,28 @@ class PreferenceStoresTest {
         val persisted = primaryStore.settingsFlow.first()
         val mirrored = BookshelfSettingsStore(context).settingsState.value
         assertEquals(persisted, mirrored)
+    }
+
+    @Test
+    fun interactionStore_defaultsEnabledAndPersistsAcrossInstances() = runBlocking {
+        val store = InteractionSettingsStore(context)
+        assertTrue(store.hapticFeedbackEnabled.first())
+        assertTrue(store.predictiveBackEnabled.first())
+
+        store.setHapticFeedbackEnabled(false)
+        store.setPredictiveBackEnabled(false)
+        assertFalse(store.hapticFeedbackEnabled.value)
+        assertFalse(store.predictiveBackEnabled.value)
+        assertFalse(InteractionSettingsStore.isHapticFeedbackEnabledSync())
+
+        val reloaded = InteractionSettingsStore(context)
+        assertFalse(reloaded.hapticFeedbackEnabled.first())
+        assertFalse(reloaded.predictiveBackEnabled.first())
+
+        reloaded.setHapticFeedbackEnabled(true)
+        reloaded.setPredictiveBackEnabled(true)
+        assertTrue(InteractionSettingsStore.isHapticFeedbackEnabledSync())
+        assertTrue(InteractionSettingsStore(context).hapticFeedbackEnabled.first())
+        assertTrue(InteractionSettingsStore(context).predictiveBackEnabled.first())
     }
 }

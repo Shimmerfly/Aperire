@@ -79,6 +79,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -903,6 +904,7 @@ private fun BoxScope.BrightnessEdgeOverlay(
 ) {
     var isBrightnessOverlayVisible by remember { mutableStateOf(false) }
     val isBrightnessDragging = controller.isBrightnessDragging
+    ReportSnapshotObstruction(active = isBrightnessDragging || isBrightnessOverlayVisible)
     LaunchedEffect(isBrightnessDragging) {
         if (isBrightnessDragging) {
             isBrightnessOverlayVisible = true
@@ -933,6 +935,7 @@ private fun BoxScope.BrightnessEdgeOverlay(
     val brightnessDesc = stringResource(R.string.reader_edge_brightness_desc)
 
     if (shouldComposeTrack) {
+        ReportSnapshotObstruction()
         SideEdgeTrack(
             fractionProvider = { normalizeBrightnessFraction(controller.hudBrightness) },
             trackHeight = trackHeight,
@@ -982,6 +985,7 @@ private fun BoxScope.ChapterEdgeOverlay(
     indicatorColor: Color
 ) {
     val isPeeking by remember(controller) { derivedStateOf { controller.peekState.active } }
+    ReportSnapshotObstruction(active = isPeeking)
     SideEffect {
         if (configuredChapterRailSide != null && !isPeeking) {
             controller.lastChapterRailSide = configuredChapterRailSide
@@ -1093,6 +1097,7 @@ private fun BoxScope.SideEdgeAnchoredCapsule(
                     .coerceIn(-clampedLimit, clampedLimit)
             }
     ) {
+        ReportSnapshotObstruction()
         content()
     }
 }

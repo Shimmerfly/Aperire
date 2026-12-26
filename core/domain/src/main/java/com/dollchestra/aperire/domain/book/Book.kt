@@ -19,13 +19,15 @@ enum class BookFormat(
     TXT("txt", "TXT"),
     EPUB("epub", "EPUB"),
     MOBI("mobi", "MOBI"),
-    AZW3("azw3", "AZW3");
+    AZW3("azw3", "AZW3"),
+    AZW("azw", "AZW"),
+    FB2("fb2", "FB2");
 
     val isArchiveBased: Boolean
         get() = this != TXT
 
     val isMobiFamily: Boolean
-        get() = this == MOBI || this == AZW3
+        get() = this == MOBI || this == AZW3 || this == AZW
 
     companion object {
         val DEFAULT_EXTENSIONS: Set<String> = entries.map { it.extension }.toSet()
@@ -40,6 +42,24 @@ enum class BookFormat(
 
         fun isMobiFormat(ext: String): Boolean {
             return fromExtension(ext)?.isMobiFamily == true
+        }
+
+        fun resolveExtension(fileName: String): String {
+            val trimmed = fileName.trim()
+            if (trimmed.endsWith(".fb2.zip", ignoreCase = true)) return FB2.extension
+            return trimmed.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        }
+
+        fun stripBookExtension(fileName: String): String {
+            val trimmed = fileName.trim()
+            if (trimmed.endsWith(".fb2.zip", ignoreCase = true)) {
+                return trimmed.dropLast(".fb2.zip".length).ifBlank { trimmed }
+            }
+            val lastDot = trimmed.lastIndexOf('.')
+            if (lastDot <= 0) return trimmed
+            if (lastDot == trimmed.length - 1) return trimmed.dropLast(1).ifBlank { trimmed }
+            val ext = trimmed.substring(lastDot + 1).lowercase(Locale.ROOT)
+            return if (fromExtension(ext) != null) trimmed.substring(0, lastDot) else trimmed
         }
     }
 }
@@ -206,6 +226,7 @@ data class Book(
     val shelfStateUpdatedAt: Long = 0L,
     val title: String,
     val author: String? = null,
+    val authors: List<String> = BookMetadataSanitizer.splitCreators(author),
     val description: String? = null,
     val series: String? = null,
     val seriesPosition: Float? = null,
@@ -220,7 +241,10 @@ data class Book(
     val authorSort: String? = null,
     val subtitle: String? = null,
     val illustrator: String? = null,
+    val illustrators: List<String> = BookMetadataSanitizer.splitCreators(illustrator),
     val translator: String? = null,
+    val translators: List<String> = BookMetadataSanitizer.splitCreators(translator),
+    val extraCreators: List<BookCreator> = emptyList(),
     val publisher: String? = null,
     val publishDate: String? = null,
     val extent: String? = null,
@@ -229,9 +253,11 @@ data class Book(
     val isbn: String? = null,
     val language: String? = null,
     val subjects: String? = null,
+    val subjectList: List<String> = BookMetadataSanitizer.splitSubjects(subjects),
     val rights: String? = null,
     val pageProgressionDirection: String? = null,
     val primaryWritingMode: String? = null,
+    val editedMetadataFields: Set<String> = emptySet(),
     val metadataUpdatedAt: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val lastReadAt: Long = 0L,
@@ -264,6 +290,12 @@ data class Book(
 
     val canExportEpub: Boolean
         get() = hasLocalSource || isOnlineStreamable
+
+    val isMetadataUserEdited: Boolean
+        get() = editedMetadataFields.isNotEmpty()
+
+    val sourceUrls: List<String>
+        get() = BookMetadataSanitizer.splitSourceUrls(sourceUrl)
 
     fun parseOnlineExtensionKey(): Pair<String, String>? {
         if (!isOnlineStreamable) return null
@@ -341,7 +373,8 @@ data class Book(
         ResolvedWritingLayout.resolve(
             preference = preference,
             bookPrimaryWritingMode = primaryWritingMode,
-            bookPageProgressionDirection = pageProgressionDirection
+            bookPageProgressionDirection = pageProgressionDirection,
+            bookLanguage = language
         )
 }
 

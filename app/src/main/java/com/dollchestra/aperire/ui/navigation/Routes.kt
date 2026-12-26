@@ -76,6 +76,7 @@ data object ReadingStatsRoute : RegularRoute
 data class ReaderRoute(
     val bookId: Long = 0L,
     val initialChapterIndex: Int? = null,
+    val initialAnchor: String? = null,
     val isOpeningAsCover: Boolean = false,
     val sessionId: Int = 0,
     val categoryKey: String? = null,
@@ -89,6 +90,11 @@ data class ReaderRoute(
 data class BookDetailRoute(
     val bookId: Long,
     val categoryKey: String? = null,
+) : RegularRoute
+
+@Serializable
+data class BookMetadataEditorRoute(
+    val bookId: Long,
 ) : RegularRoute
 
 @Serializable

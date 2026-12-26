@@ -1,7 +1,13 @@
 package com.dollchestra.aperire.ui.settings
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -37,15 +44,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -88,19 +101,31 @@ import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private object CategoryManagementDefaults {
     const val DRAG_Z_INDEX = 10f
     const val REST_Z_INDEX = 1f
     const val ELEVATION_THRESHOLD = 0.01f
     const val DRAG_SCALE_MAX = 1.02f
+    const val SETTLE_OFFSET_THRESHOLD_PX = 0.5f
+    const val NANOS_PER_SECOND = 1_000_000_000f
+    const val AUTO_SCROLL_MAX_DT_SEC = 0.05f
+    val AutoScrollEdgeZone = 56.dp
+    val AutoScrollMaxSpeed = 420.dp
     val RowControlTouchSize = 40.dp
     val RowActionIconSize = 20.dp
     val MergeOptionShape = RoundedCornerShape(10.dp)
@@ -201,21 +226,22 @@ fun CategoryManagementContent(
 ) {
     val haptics = AperireHaptics.current
     val listState = rememberLazyListState()
-
-    var displayCategories by remember { mutableStateOf(categories) }
+    val dragState = rememberCategoryDragReorderState(
+        categories = categories,
+        listState = listState,
+        onReorder = { categoryId, targetAdjacentId, isAfter ->
+            onAction(
+                CategoryManagementAction.Reorder(
+                    categoryId = categoryId,
+                    targetAdjacentId = targetAdjacentId,
+                    isAfter = isAfter,
+                )
+            )
+        },
+        onDragStartHaptic = haptics::longPress,
+        onSwapHaptic = haptics::tick,
+    )
     var activeDialog by remember { mutableStateOf<CategoryManagementDialog?>(null) }
-    var draggedCategoryId by remember { mutableStateOf<Long?>(null) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var didReorderInDrag by remember { mutableStateOf(false) }
-
-    val latestCategories by rememberUpdatedState(categories)
-    val latestOnAction by rememberUpdatedState(onAction)
-
-    LaunchedEffect(categories) {
-        if (draggedCategoryId == null) {
-            displayCategories = categories
-        }
-    }
 
     AperireScaffold(
         title = stringResource(R.string.bookshelf_settings_manage_categories),
@@ -231,6 +257,7 @@ fun CategoryManagementContent(
             )
         }
     ) { contentPadding ->
+        val displayCategories = dragState.displayCategories
         if (displayCategories.isEmpty()) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -256,26 +283,36 @@ fun CategoryManagementContent(
                     items = displayCategories,
                     key = { _, category -> category.id }
                 ) { index, category ->
-                    val isBeingDragged = category.id == draggedCategoryId
+                    val isBeingDragged = dragState.isDragging(category.id)
+                    val isSettling = dragState.isSettling(category.id)
+                    val rowInteractionSource = remember { MutableInteractionSource() }
+                    val isRowPressed by rowInteractionSource.collectIsPressedAsState()
                     val dragLiftState = animateFloatAsState(
                         targetValue = if (isBeingDragged) 1f else 0f,
                         animationSpec = MotionTokens.SmoothPlacementFloat,
                         label = "category_drag_lift"
                     )
-                    val isElevated by remember(isBeingDragged) {
+                    val isElevated by remember(isBeingDragged, isSettling) {
                         derivedStateOf {
-                            isBeingDragged || dragLiftState.value > CategoryManagementDefaults.ELEVATION_THRESHOLD
+                            isBeingDragged ||
+                                isSettling ||
+                                dragLiftState.value > CategoryManagementDefaults.ELEVATION_THRESHOLD
                         }
                     }
-                    val shapes = ListItemDefaults.expressiveSegmentedShapes(
+                    val shapes = ListItemDefaults.rememberReorderableSegmentedShapes(
                         index = index,
-                        count = displayCategories.size
+                        count = displayCategories.size,
+                        isPressed = isRowPressed,
+                        isDragged = isBeingDragged,
                     )
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aperireAnimateItem(this)
+                            .aperireAnimateItem(
+                                scope = this,
+                                placementSpec = if (isBeingDragged || isSettling) null else MotionTokens.ItemReorderPlacement,
+                            )
                             .zIndex(
                                 if (isElevated) {
                                     CategoryManagementDefaults.DRAG_Z_INDEX
@@ -284,9 +321,7 @@ fun CategoryManagementContent(
                                 }
                             )
                             .graphicsLayer {
-                                if (isBeingDragged) {
-                                    translationY = dragOffsetY
-                                }
+                                translationY = dragState.translationYFor(category.id)
                                 val scale = lerp(1f, CategoryManagementDefaults.DRAG_SCALE_MAX, dragLiftState.value)
                                 scaleX = scale
                                 scaleY = scale
@@ -296,7 +331,9 @@ fun CategoryManagementContent(
                             Box(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .graphicsLayer { alpha = dragLiftState.value }
+                                    .aperireShadowBleedGraphicsLayer(level = AperireShadowLevel.Floating) {
+                                        alpha = dragLiftState.value
+                                    }
                                     .aperireDropShadow(
                                         shape = shapes.shape,
                                         level = AperireShadowLevel.Floating,
@@ -311,75 +348,8 @@ fun CategoryManagementContent(
                             canMerge = canMerge,
                             shapes = shapes,
                             colors = ListItemDefaults.expressiveSegmentedColors(),
-                            dragHandleModifier = Modifier.pointerInput(category.id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        haptics.longPress()
-                                        draggedCategoryId = category.id
-                                        dragOffsetY = 0f
-                                        didReorderInDrag = false
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetY += dragAmount.y
-                                        val visibleItems = listState.layoutInfo.visibleItemsInfo
-                                        val currentIdx = displayCategories.indexOfFirst { it.id == category.id }
-                                        val currentInfo = visibleItems.firstOrNull { it.key == category.id }
-                                        if (currentIdx == -1 || currentInfo == null) return@detectDragGesturesAfterLongPress
-
-                                        val draggedCenter = currentInfo.offset + currentInfo.size / 2f + dragOffsetY
-                                        val targetInfo = visibleItems.firstOrNull { info ->
-                                            val keyId = info.key as? Long ?: return@firstOrNull false
-                                            keyId != category.id &&
-                                                draggedCenter in info.offset.toFloat()..(info.offset + info.size).toFloat()
-                                        }
-                                        if (targetInfo != null) {
-                                            val targetId = targetInfo.key as Long
-                                            val targetIdx = displayCategories.indexOfFirst { it.id == targetId }
-                                            if (targetIdx != -1 && targetIdx != currentIdx) {
-                                                val updated = displayCategories.toMutableList()
-                                                val moved = updated.removeAt(currentIdx)
-                                                updated.add(targetIdx, moved)
-                                                displayCategories = updated
-                                                dragOffsetY -= (targetInfo.offset - currentInfo.offset).toFloat()
-                                                didReorderInDrag = true
-                                                haptics.tick()
-                                            }
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        if (didReorderInDrag) {
-                                            val finalIdx = displayCategories.indexOfFirst { it.id == category.id }
-                                            if (finalIdx > 0) {
-                                                latestOnAction(
-                                                    CategoryManagementAction.Reorder(
-                                                        categoryId = category.id,
-                                                        targetAdjacentId = displayCategories[finalIdx - 1].id,
-                                                        isAfter = true
-                                                    )
-                                                )
-                                            } else if (finalIdx == 0 && displayCategories.size > 1) {
-                                                latestOnAction(
-                                                    CategoryManagementAction.Reorder(
-                                                        categoryId = category.id,
-                                                        targetAdjacentId = displayCategories[1].id,
-                                                        isAfter = false
-                                                    )
-                                                )
-                                            }
-                                        }
-                                        draggedCategoryId = null
-                                        dragOffsetY = 0f
-                                        didReorderInDrag = false
-                                    },
-                                    onDragCancel = {
-                                        displayCategories = latestCategories
-                                        draggedCategoryId = null
-                                        dragOffsetY = 0f
-                                        didReorderInDrag = false
-                                    }
-                                )
-                            },
+                            interactionSource = rowInteractionSource,
+                            dragHandleModifier = Modifier.categoryDragHandle(category.id, dragState),
                             onEditClick = { activeDialog = CategoryManagementDialog.Edit(category) },
                             onMergeClick = { activeDialog = CategoryManagementDialog.Merge(category) },
                             onDeleteClick = { activeDialog = CategoryManagementDialog.Delete(category) },
@@ -636,6 +606,7 @@ private fun CategoryItemRow(
     canMerge: Boolean,
     shapes: ListItemShapes,
     colors: ListItemColors,
+    interactionSource: MutableInteractionSource,
     onEditClick: () -> Unit,
     onMergeClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -667,6 +638,7 @@ private fun CategoryItemRow(
         onClick = onEditClick,
         shapes = shapes,
         colors = colors,
+        interactionSource = interactionSource,
         leadingContent = {
             Box(
                 contentAlignment = Alignment.Center,
@@ -776,6 +748,342 @@ private fun CategoryItemRow(
         },
         modifier = modifier
     )
+}
+
+@Composable
+private fun rememberCategoryDragReorderState(
+    categories: List<Category>,
+    listState: LazyListState,
+    onReorder: (categoryId: Long, targetAdjacentId: Long, isAfter: Boolean) -> Unit,
+    onDragStartHaptic: () -> Unit,
+    onSwapHaptic: () -> Unit,
+): CategoryDragReorderState {
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val state = remember(listState, coroutineScope) {
+        CategoryDragReorderState(
+            initialCategories = categories,
+            listState = listState,
+            coroutineScope = coroutineScope,
+        )
+    }
+    state.updateCallbacks(
+        latestCategories = categories,
+        onReorder = onReorder,
+        onDragStartHaptic = onDragStartHaptic,
+        onSwapHaptic = onSwapHaptic,
+    )
+
+    LaunchedEffect(state, categories, state.draggedCategoryId) {
+        state.syncUpstream(categories)
+    }
+
+    LaunchedEffect(state, state.draggedCategoryId) {
+        val activeDragId = state.draggedCategoryId ?: return@LaunchedEffect
+        val edgeZonePx = with(density) { CategoryManagementDefaults.AutoScrollEdgeZone.toPx() }
+        val maxScrollPxPerSec = with(density) { CategoryManagementDefaults.AutoScrollMaxSpeed.toPx() }
+        state.runAutoScrollLoop(
+            activeDragId = activeDragId,
+            edgeZonePx = edgeZonePx,
+            maxScrollPxPerSec = maxScrollPxPerSec,
+        )
+    }
+
+    return state
+}
+
+private fun Modifier.categoryDragHandle(
+    categoryId: Long,
+    dragState: CategoryDragReorderState,
+): Modifier = pointerInput(categoryId, dragState) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+        if (!dragState.startDrag(categoryId)) return@awaitEachGesture
+        longPress.consume()
+        val completed = drag(longPress.id) { change ->
+            val deltaY = change.positionChange().y
+            change.consume()
+            if (deltaY != 0f) {
+                dragState.updateDrag(categoryId, deltaY)
+            }
+        }
+        currentEvent.changes.forEach { change ->
+            if (change.id == longPress.id && (change.changedToUp() || change.pressed)) {
+                change.consume()
+            }
+        }
+        dragState.finishDrag(categoryId, cancelled = !completed)
+    }
+}
+
+private class CategoryDragReorderState(
+    initialCategories: List<Category>,
+    private val listState: LazyListState,
+    private val coroutineScope: CoroutineScope,
+) {
+    var displayCategories by mutableStateOf(initialCategories)
+        private set
+    var draggedCategoryId by mutableStateOf<Long?>(null)
+        private set
+    private var settlingCategoryId by mutableStateOf<Long?>(null)
+    private var draggedItemDesiredTop by mutableFloatStateOf(0f)
+    private var draggedItemSizePx by mutableIntStateOf(0)
+    private var lastKnownDraggedOffset = 0
+    private var didReorderInDrag = false
+    private var pendingCommitIds: List<Long>? = null
+    private val settlingOffsetY = Animatable(0f)
+    private var settlingJob: Job? = null
+
+    private var latestCategories: List<Category> = initialCategories
+    private var onReorder: (Long, Long, Boolean) -> Unit = { _, _, _ -> }
+    private var onDragStartHaptic: () -> Unit = {}
+    private var onSwapHaptic: () -> Unit = {}
+
+    fun updateCallbacks(
+        latestCategories: List<Category>,
+        onReorder: (Long, Long, Boolean) -> Unit,
+        onDragStartHaptic: () -> Unit,
+        onSwapHaptic: () -> Unit,
+    ) {
+        this.latestCategories = latestCategories
+        this.onReorder = onReorder
+        this.onDragStartHaptic = onDragStartHaptic
+        this.onSwapHaptic = onSwapHaptic
+    }
+
+    fun isDragging(categoryId: Long): Boolean = draggedCategoryId == categoryId
+
+    fun isSettling(categoryId: Long): Boolean = settlingCategoryId == categoryId
+
+    fun syncUpstream(upstream: List<Category>) {
+        if (draggedCategoryId != null) return
+        val (resolved, nextPending) = reconcileOptimisticCategories(upstream, pendingCommitIds)
+        displayCategories = resolved
+        pendingCommitIds = nextPending
+    }
+
+    fun translationYFor(categoryId: Long): Float = when {
+        draggedCategoryId == categoryId -> {
+            val liveOffset = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.key == categoryId }
+                ?.offset
+            if (liveOffset != null) {
+                lastKnownDraggedOffset = liveOffset
+            }
+            draggedItemDesiredTop - (liveOffset ?: lastKnownDraggedOffset).toFloat()
+        }
+        settlingCategoryId == categoryId -> settlingOffsetY.value
+        else -> 0f
+    }
+
+    fun startDrag(categoryId: Long): Boolean {
+        if (draggedCategoryId != null) return false
+        val startInfo = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.key == categoryId } ?: return false
+        settlingJob?.cancel()
+        settlingJob = null
+        settlingCategoryId = null
+        draggedCategoryId = categoryId
+        draggedItemDesiredTop = startInfo.offset.toFloat()
+        draggedItemSizePx = startInfo.size
+        lastKnownDraggedOffset = startInfo.offset
+        didReorderInDrag = false
+        onDragStartHaptic()
+        return true
+    }
+
+    fun updateDrag(categoryId: Long, deltaY: Float) {
+        if (draggedCategoryId != categoryId) return
+        val layoutInfo = listState.layoutInfo
+        val minTop = layoutInfo.viewportStartOffset.toFloat()
+        val maxTop = (layoutInfo.viewportEndOffset - draggedItemSizePx).toFloat().coerceAtLeast(minTop)
+        draggedItemDesiredTop = (draggedItemDesiredTop + deltaY).coerceIn(minTop, maxTop)
+        tryReorderDraggedItem(categoryId)
+    }
+
+    fun finishDrag(categoryId: Long, cancelled: Boolean) {
+        if (draggedCategoryId != categoryId) return
+        val currentLiveOffset = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.key == categoryId }
+            ?.offset ?: lastKnownDraggedOffset
+        val residualOffset = draggedItemDesiredTop - currentLiveOffset.toFloat()
+
+        if (!cancelled && didReorderInDrag) {
+            commitReorder(categoryId)
+        } else if (cancelled) {
+            val (resolved, nextPending) = reconcileOptimisticCategories(latestCategories, pendingCommitIds)
+            displayCategories = resolved
+            pendingCommitIds = nextPending
+        }
+
+        didReorderInDrag = false
+        if (!cancelled && abs(residualOffset) > CategoryManagementDefaults.SETTLE_OFFSET_THRESHOLD_PX) {
+            launchSettleAnimation(categoryId, residualOffset)
+        } else {
+            draggedCategoryId = null
+            settlingCategoryId = null
+        }
+    }
+
+    suspend fun runAutoScrollLoop(
+        activeDragId: Long,
+        edgeZonePx: Float,
+        maxScrollPxPerSec: Float,
+    ) {
+        var lastFrameNanos = 0L
+        while (coroutineScope.isActive && draggedCategoryId == activeDragId) {
+            withFrameNanos { frameNanos ->
+                val dtSec = computeFrameDeltaSec(lastFrameNanos, frameNanos)
+                lastFrameNanos = frameNanos
+                if (dtSec <= 0f) return@withFrameNanos
+
+                val velocity = resolveAutoScrollVelocity(edgeZonePx, maxScrollPxPerSec)
+                if (velocity != 0f && listState.dispatchRawDelta(velocity * dtSec) != 0f) {
+                    tryReorderDraggedItem(activeDragId)
+                }
+            }
+        }
+    }
+
+    private fun tryReorderDraggedItem(categoryId: Long) {
+        val currentIdx = displayCategories.indexOfFirst { it.id == categoryId }
+        if (currentIdx == -1) return
+
+        val visibleSlots = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+            val keyId = info.key as? Long ?: return@mapNotNull null
+            ReorderSlotGeometry(id = keyId, index = info.index, offset = info.offset, size = info.size)
+        }
+        val currentSlot = visibleSlots.firstOrNull { it.id == categoryId } ?: return
+        lastKnownDraggedOffset = currentSlot.offset
+        draggedItemSizePx = currentSlot.size
+
+        val targetId = resolveReorderTargetId(
+            draggedId = categoryId,
+            currentIndex = currentIdx,
+            draggedTop = draggedItemDesiredTop,
+            draggedSize = draggedItemSizePx,
+            visibleSlots = visibleSlots,
+        ) ?: return
+
+        val targetIdx = displayCategories.indexOfFirst { it.id == targetId }
+        if (targetIdx == -1 || targetIdx == currentIdx) return
+
+        val updated = displayCategories.toMutableList()
+        val moved = updated.removeAt(currentIdx)
+        updated.add(targetIdx, moved)
+        displayCategories = updated
+
+        val firstVisibleIndex = listState.firstVisibleItemIndex
+        if (currentIdx == firstVisibleIndex || targetIdx == firstVisibleIndex) {
+            // 锁定首项视口锚点，避免 LazyColumn 追踪被换走的首项 key 导致列表跳滚
+            listState.requestScrollToItem(firstVisibleIndex, listState.firstVisibleItemScrollOffset)
+        }
+        didReorderInDrag = true
+        onSwapHaptic()
+    }
+
+    private fun commitReorder(categoryId: Long) {
+        val finalIdx = displayCategories.indexOfFirst { it.id == categoryId }
+        if (finalIdx > 0) {
+            pendingCommitIds = displayCategories.map { it.id }
+            onReorder(categoryId, displayCategories[finalIdx - 1].id, true)
+        } else if (finalIdx == 0 && displayCategories.size > 1) {
+            pendingCommitIds = displayCategories.map { it.id }
+            onReorder(categoryId, displayCategories[1].id, false)
+        }
+    }
+
+    private fun launchSettleAnimation(categoryId: Long, residualOffset: Float) {
+        settlingJob?.cancel()
+        settlingJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            settlingOffsetY.snapTo(residualOffset)
+            settlingCategoryId = categoryId
+            draggedCategoryId = null
+            try {
+                settlingOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = MotionTokens.SmoothPlacementFloat,
+                )
+            } finally {
+                if (settlingCategoryId == categoryId) {
+                    settlingCategoryId = null
+                }
+            }
+        }
+    }
+
+    private fun resolveAutoScrollVelocity(edgeZonePx: Float, maxScrollPxPerSec: Float): Float {
+        val layoutInfo = listState.layoutInfo
+        val contentBottom = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding).toFloat()
+        val draggedTop = draggedItemDesiredTop
+        val draggedBottom = draggedTop + draggedItemSizePx
+        return when {
+            draggedTop < edgeZonePx && listState.canScrollBackward -> {
+                val factor = ((edgeZonePx - draggedTop) / edgeZonePx).coerceIn(0f, 1f)
+                -maxScrollPxPerSec * factor
+            }
+            draggedBottom > contentBottom - edgeZonePx && listState.canScrollForward -> {
+                val factor = ((draggedBottom - (contentBottom - edgeZonePx)) / edgeZonePx).coerceIn(0f, 1f)
+                maxScrollPxPerSec * factor
+            }
+            else -> 0f
+        }
+    }
+
+    private fun computeFrameDeltaSec(lastFrameNanos: Long, frameNanos: Long): Float {
+        if (lastFrameNanos == 0L) return 0f
+        return ((frameNanos - lastFrameNanos) / CategoryManagementDefaults.NANOS_PER_SECOND)
+            .coerceIn(0f, CategoryManagementDefaults.AUTO_SCROLL_MAX_DT_SEC)
+    }
+}
+
+internal data class ReorderSlotGeometry(
+    val id: Long,
+    val index: Int,
+    val offset: Int,
+    val size: Int,
+)
+
+internal fun resolveReorderTargetId(
+    draggedId: Long,
+    currentIndex: Int,
+    draggedTop: Float,
+    draggedSize: Int,
+    visibleSlots: List<ReorderSlotGeometry>,
+): Long? {
+    val currentSlot = visibleSlots.firstOrNull { it.id == draggedId } ?: return null
+    // 等待 LazyColumn 完成上一轮交换的布局，避免基于陈旧可见项信息反复换位
+    if (currentSlot.index != currentIndex) return null
+
+    val draggedBottom = draggedTop + draggedSize
+    return when {
+        draggedTop > currentSlot.offset -> visibleSlots
+            .lastOrNull { slot ->
+                slot.index > currentIndex && draggedBottom > slot.offset + slot.size / 2f
+            }
+            ?.id
+        draggedTop < currentSlot.offset -> visibleSlots
+            .firstOrNull { slot ->
+                slot.index < currentIndex && draggedTop < slot.offset + slot.size / 2f
+            }
+            ?.id
+        else -> null
+    }
+}
+
+internal fun reconcileOptimisticCategories(
+    upstream: List<Category>,
+    pendingCommitIds: List<Long>?,
+): Pair<List<Category>, List<Long>?> {
+    if (pendingCommitIds == null) return upstream to null
+    val upstreamIds = upstream.map { it.id }
+    if (upstreamIds == pendingCommitIds) return upstream to null
+    val byId = upstream.associateBy { it.id }
+    if (upstream.size != pendingCommitIds.size || pendingCommitIds.any { it !in byId }) {
+        return upstream to null
+    }
+    return pendingCommitIds.mapNotNull(byId::get) to pendingCommitIds
 }
 
 @Preview(name = "Category Management Preview", showBackground = true)

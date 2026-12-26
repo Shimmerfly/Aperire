@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.Window
@@ -34,9 +35,11 @@ import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
+import com.dollchestra.aperire.data.tts.TtsPlaybackService
 import com.dollchestra.aperire.ui.navigation.AperireNavigation
 import com.dollchestra.aperire.ui.navigation.ExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.ExternalUrlRequest
+import com.dollchestra.aperire.ui.navigation.OpenReaderBookRequest
 import com.dollchestra.aperire.ui.navigation.extractExternalBookRequest
 import com.dollchestra.aperire.ui.navigation.extractExternalUrlRequest
 import com.dollchestra.aperire.ui.reader.HardwareKeyManager
@@ -45,7 +48,10 @@ import com.dollchestra.aperire.ui.reader.LocalVolumeKeyDispatcher
 import com.dollchestra.aperire.ui.reader.VolumeKeyManager
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
 import com.dollchestra.aperire.ui.reader.resolveColors
+import com.dollchestra.aperire.ui.settings.applyCompatSplashIconOverlay
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackEnabled
+import com.dollchestra.aperire.ui.designsystem.theme.LocalHapticFeedbackEnabled
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
 import com.dollchestra.aperire.ui.designsystem.theme.ThemeRevealHost
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -60,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private val hardwareKeyManager = HardwareKeyManager()
     private var isSplashCleared by mutableStateOf(false)
     private var openTransfersTrigger by mutableIntStateOf(0)
+    private var pendingOpenReaderBookRequest by mutableStateOf<OpenReaderBookRequest?>(null)
+    private var nextOpenReaderBookRequestId = 0L
     private var pendingExternalBookRequest by mutableStateOf<ExternalBookRequest?>(null)
     private var nextExternalBookRequestId = 0L
     private var pendingExternalUrlRequest by mutableStateOf<ExternalUrlRequest?>(null)
@@ -85,6 +93,15 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(TransferForegroundService.EXTRA_OPEN_TRANSFERS, false) == true) {
             intent.removeExtra(TransferForegroundService.EXTRA_OPEN_TRANSFERS)
             openTransfersTrigger += 1
+        }
+        val openTtsBookId = intent?.getLongExtra(TtsPlaybackService.EXTRA_OPEN_TTS_BOOK_ID, -1L) ?: -1L
+        if (openTtsBookId > 0L) {
+            intent?.removeExtra(TtsPlaybackService.EXTRA_OPEN_TTS_BOOK_ID)
+            nextOpenReaderBookRequestId += 1L
+            pendingOpenReaderBookRequest = OpenReaderBookRequest(
+                id = nextOpenReaderBookRequestId,
+                bookId = openTtsBookId,
+            )
         }
         val externalRequest = extractExternalBookRequest(
             intent = intent,
@@ -115,6 +132,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyCompatSplashIconOverlay(
+            theme = theme,
+            store = AppDataRegistry.appIconSettingsStore(applicationContext),
+        )
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         installWindowKeyInterceptor()
@@ -128,11 +149,14 @@ class MainActivity : ComponentActivity() {
                 darkScrim = AndroidColor.TRANSPARENT,
             ),
         )
-        window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         handleLaunchIntent(intent)
 
         val hasLaunchOverride = openTransfersTrigger != 0 ||
+            pendingOpenReaderBookRequest != null ||
             pendingExternalBookRequest != null ||
             pendingExternalUrlRequest != null
         val startupResumeBookId = if (savedInstanceState == null && !hasLaunchOverride) {
@@ -175,9 +199,12 @@ class MainActivity : ComponentActivity() {
         }
 
         val appearanceStore = AppDataRegistry.appearanceSettingsStore(applicationContext)
+        val interactionStore = AppDataRegistry.interactionSettingsStore(applicationContext)
 
         setContent {
             val appearanceSettings by appearanceStore.settingsState.collectAsState()
+            val hapticFeedbackEnabled by interactionStore.hapticFeedbackEnabled.collectAsState()
+            val predictiveBackEnabled by interactionStore.predictiveBackEnabled.collectAsState()
             var isReaderFullscreen by remember { mutableStateOf(startupResumeBookId != null) }
             val themeRevealController = rememberThemeRevealController()
 
@@ -207,13 +234,22 @@ class MainActivity : ComponentActivity() {
                         }
 
                         CompositionLocalProvider(
+                            LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
+                            LocalPredictiveBackEnabled provides predictiveBackEnabled,
                             LocalVolumeKeyDispatcher provides volumeKeyManager,
                             LocalReaderKeyDispatcher provides hardwareKeyManager,
                             LocalStartupSplashCleared provides isSplashCleared,
                         ) {
                             AperireNavigation(
                                 appearanceSettings = appearanceSettings,
+                                startupResumeBookId = startupResumeBookId,
                                 openTransfersTrigger = openTransfersTrigger,
+                                pendingOpenReaderBookRequest = pendingOpenReaderBookRequest,
+                                onConsumeOpenReaderBookRequest = { consumedId ->
+                                    if (pendingOpenReaderBookRequest?.id == consumedId) {
+                                        pendingOpenReaderBookRequest = null
+                                    }
+                                },
                                 pendingExternalBookRequest = pendingExternalBookRequest,
                                 onConsumeExternalBookRequest = { consumedId ->
                                     if (pendingExternalBookRequest?.id == consumedId) {
@@ -321,6 +357,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ReaderEngineWarmup.onAppBackground()
+        if (!isChangingConfigurations) {
+            AppWarmupCoordinator.onBackground(applicationContext)
+        }
     }
 
     override fun onTrimMemory(level: Int) {

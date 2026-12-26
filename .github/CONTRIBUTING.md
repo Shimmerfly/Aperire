@@ -11,7 +11,7 @@ Ensure the following tools are installed on your workstation:
 | Tool | Version / Requirement | Purpose |
 | :--- | :--- | :--- |
 | **JDK** | JDK 21+ (Gradle Daemon; targets Java 17 bytecode) | Kotlin / Android compilation |
-| **Android SDK** | `compileSdk 37`, `targetSdk 36`, `minSdk 31` | Android framework runtime |
+| **Android SDK** | `compileSdk 37`, `targetSdk 36`, `minSdk 28` | Android framework runtime |
 | **Bun** | `>= 1.0` | TypeScript compilation & testing for `web-reader` and `extensions` |
 | **Android Studio** | Narwhal / Otter or newer recommended | Recommended IDE |
 
@@ -136,4 +136,4 @@ For maintainers producing local release artifacts:
 # Output: app/build/outputs/apk/release/app-release.apk
 ```
 
-Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `CHANGELOG.md` and pushing a `v*` tag triggers verification, signs the APK with GitHub Repository Secrets, and publishes the release with `SHA256SUMS.txt` and build provenance attestation.
+Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `app/build.gradle.kts` `versionName` and `CHANGELOG.md` in a `chore(release): vX.Y.Z` commit pushed to `main` triggers (after main CI succeeds) Android Lint, signed APK build with GitHub Repository Secrets, tag creation, and publication with `SHA256SUMS.txt` and build provenance attestation.

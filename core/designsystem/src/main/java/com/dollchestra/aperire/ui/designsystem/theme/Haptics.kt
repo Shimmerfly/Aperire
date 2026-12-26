@@ -7,6 +7,7 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
 
 enum class HapticEffect {
@@ -25,9 +26,12 @@ enum class HapticEffect {
  * 自动遵循系统触感总开关，并为 Android 14+ 高精度常量提供 Android 12–13 语义回退）。
  */
 @Immutable
-@JvmInline
-value class AperireHaptics(private val view: View) {
+data class AperireHaptics(
+    private val view: View,
+    private val enabled: Boolean = true,
+) {
     fun perform(effect: HapticEffect) {
+        if (!enabled) return
         view.performHapticFeedback(resolveHapticConstant(effect, Build.VERSION.SDK_INT))
     }
 
@@ -49,9 +53,11 @@ value class AperireHaptics(private val view: View) {
         val current: AperireHaptics
             @Composable
             @ReadOnlyComposable
-            get() = AperireHaptics(LocalView.current)
+            get() = AperireHaptics(LocalView.current, LocalHapticFeedbackEnabled.current)
     }
 }
+
+val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
 
 // sdkInt 显式按 API 34 边界分流，避免静态 Lint 对内联常量误报 InlinedApi。
 @SuppressLint("InlinedApi")
@@ -60,6 +66,7 @@ internal fun resolveHapticConstant(
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): Int {
     val isApi34Plus = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val isApi30Plus = sdkInt >= Build.VERSION_CODES.R
     return when (effect) {
         HapticEffect.Click -> HapticFeedbackConstants.VIRTUAL_KEY
         HapticEffect.ToggleOn ->
@@ -72,7 +79,8 @@ internal fun resolveHapticConstant(
             if (isApi34Plus) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
         HapticEffect.Threshold ->
             if (isApi34Plus) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.VIRTUAL_KEY
-        HapticEffect.Confirm -> HapticFeedbackConstants.CONFIRM
+        HapticEffect.Confirm ->
+            if (isApi30Plus) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
         HapticEffect.LongPress -> HapticFeedbackConstants.LONG_PRESS
     }
 }

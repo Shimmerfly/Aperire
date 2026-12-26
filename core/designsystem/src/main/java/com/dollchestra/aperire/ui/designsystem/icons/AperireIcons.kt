@@ -66,6 +66,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCode
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCollectionsBookmark
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolColorize
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContentCopy
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContentPaste
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolContrast
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolCopyright
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDarkMode
@@ -211,6 +212,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTextFields
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTimer
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToc
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToday
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToolbar
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTouchApp
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTranslate
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTravelExplore
@@ -291,6 +293,7 @@ object AperireIcons {
     val CollectionsBookmark: ImageVector get() = getSymbolCollectionsBookmark()
     val Colorize: ImageVector get() = getSymbolColorize()
     val ContentCopy: ImageVector get() = getSymbolContentCopy()
+    val ContentPaste: ImageVector get() = getSymbolContentPaste()
     val Contrast: ImageVector get() = getSymbolContrast()
     val Copyright: ImageVector get() = getSymbolCopyright()
     val DarkMode: ImageVector get() = getSymbolDarkMode()
@@ -436,6 +439,7 @@ object AperireIcons {
     val Timer: ImageVector get() = getSymbolTimer()
     val Toc: ImageVector get() = getSymbolToc()
     val Today: ImageVector get() = getSymbolToday()
+    val Toolbar: ImageVector get() = getSymbolToolbar()
     val TouchApp: ImageVector get() = getSymbolTouchApp()
     val Translate: ImageVector get() = getSymbolTranslate()
     val TravelExplore: ImageVector get() = getSymbolTravelExplore()

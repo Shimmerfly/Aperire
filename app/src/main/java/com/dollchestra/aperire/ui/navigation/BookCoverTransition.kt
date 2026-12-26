@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.components.book.BookCoverArtwork
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.bookCoverShape
@@ -422,9 +423,10 @@ internal fun CoverFlightOverlay(
                     )
                 }
                 book != null -> {
+                    val formattedAuthor = rememberFormattedCreatorList(book.authors)
                     BookCoverArtwork(
                         title = book.title,
-                        author = book.author,
+                        author = formattedAuthor,
                         bookId = bookId,
                         coverPath = book.coverPath,
                         shape = RectangleShape,

@@ -58,6 +58,7 @@ interface MockElement {
     };
     getAttribute: (name: string) => string | null;
     setAttribute: (name: string, val: string) => void;
+    removeAttribute: (name: string) => void;
     appendChild: (child: MockElement) => MockElement;
     remove: () => void;
     replaceWith: (replacement: MockElement) => void;
@@ -210,6 +211,11 @@ class TestIndexHarness {
                     if (name === 'id') el.id = val;
                     else if (name === 'class') el.className = val;
                     else el.attributes[name] = val;
+                },
+                removeAttribute(name: string) {
+                    if (name === 'id') el.id = '';
+                    else if (name === 'class') el.className = '';
+                    else delete el.attributes[name];
                 },
                 appendChild(child: MockElement) {
                     child.parentNode = el;
@@ -935,8 +941,10 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             bookUuid: 'book-a',
             totalChapters: 2,
             minChapterIndex: 0,
-            chapterUrls: ['https://reader.aperire.local/books/book-a/ch0.xhtml?__chapter=0', null]
+            chapterUrls: ['https://reader.aperire.local/books/book-a/ch0.xhtml?__chapter=0', null],
+            language: 'ru'
         }));
+        expect(doc.documentElement.getAttribute('lang')).toBe('ru');
         stageManager.cache.set(0, buildChapterBundle(0, 6, '.book-a { color: red; }'));
         dispatchInboundBridge(JSON.stringify({
             type: 'NAVIGATE',
@@ -953,7 +961,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             data: { requestId: 10, chapterIndex: 0, success: true }
         });
 
-        // Switching to book-b resets stage & cache cleanly while preserving shell
+        // Switching to book-b without language clears stale html[lang] and resets stage & cache cleanly
         dispatchInboundBridge(JSON.stringify({
             type: 'CONFIGURE_BOOK',
             bookUuid: 'book-b',
@@ -961,21 +969,79 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             minChapterIndex: 0,
             chapterUrls: ['https://reader.aperire.local/books/book-b/ch0.xhtml?__chapter=0']
         }));
+        expect(doc.documentElement.getAttribute('lang')).toBeNull();
         expect(stageManager.isStageSettled()).toBe(false);
         expect(stageManager.cache.has(0)).toBe(false);
         expect(doc.getElementById('mr-chapter-style')?.textContent).toBe('');
         expect(harness.sections.length).toBe(0);
 
-        // Re-navigate and then RESET_STAGE on close
+        // Re-navigate with explicit language and verify RESET_STAGE clears html[lang]
+        dispatchInboundBridge(JSON.stringify({
+            type: 'CONFIGURE_BOOK',
+            bookUuid: 'book-b',
+            totalChapters: 1,
+            minChapterIndex: 0,
+            chapterUrls: ['https://reader.aperire.local/books/book-b/ch0.xhtml?__chapter=0'],
+            language: 'uk'
+        }));
+        expect(doc.documentElement.getAttribute('lang')).toBe('uk');
         stageManager.cache.set(0, buildChapterBundle(0, 4, '.book-b { color: blue; }'));
         dispatchInboundBridge(JSON.stringify({ type: 'NAVIGATE', requestId: 11, chapterIndex: 0 }));
         await harness.flushAllRafs();
         expect(stageManager.isStageSettled()).toBe(true);
 
         dispatchInboundBridge(JSON.stringify({ type: 'RESET_STAGE' }));
+        expect(doc.documentElement.getAttribute('lang')).toBeNull();
         expect(stageManager.isStageSettled()).toBe(false);
         expect(stageManager.cache.has(0)).toBe(false);
         expect(harness.sections.length).toBe(0);
+    });
+
+    it('should map left align to logical start and purge stale book bodyClasses and search highlights on RESET_STAGE', async () => {
+        setupInboundBridge(handleReaderCommand);
+        bootstrap();
+        const doc = (globalThis as any).document;
+
+        handleReaderCommand({
+            type: 'APPLY_TYPOGRAPHY',
+            fontSizePx: 18,
+            lineHeight: 1.6,
+            paraSpacingPx: 12,
+            textAlign: 'left',
+            styleClasses: ['override-layout'],
+        });
+        expect(doc.documentElement.style.getPropertyValue('--reader-text-align')).toBe('start');
+
+        dispatchInboundBridge(JSON.stringify({
+            type: 'CONFIGURE_BOOK',
+            bookUuid: 'book-cleanup-a',
+            totalChapters: 1,
+            minChapterIndex: 0,
+            chapterUrls: ['https://reader.aperire.local/books/book-cleanup-a/ch0.xhtml?__chapter=0']
+        }));
+        stageManager.cache.set(0, {
+            ...buildChapterBundle(0, 2),
+            bodyClasses: ['publisher-custom-body', 'calibre-a']
+        });
+        dispatchInboundBridge(JSON.stringify({ type: 'NAVIGATE', requestId: 20, chapterIndex: 0 }));
+        await harness.flushAllRafs();
+        expect(doc.body.classList.contains('publisher-custom-body')).toBe(true);
+        expect(doc.body.classList.contains('override-layout')).toBe(true);
+
+        dispatchInboundBridge(JSON.stringify({
+            type: 'SET_SEARCH_HIGHLIGHTS',
+            query: 'Paragraph',
+            activeChapterIndex: 0,
+            activeBlockIndex: 0,
+            activeOccurrenceInBlock: 0,
+            activeOccurrenceInChapter: 0
+        }));
+
+        dispatchInboundBridge(JSON.stringify({ type: 'RESET_STAGE' }));
+        expect(doc.body.classList.contains('publisher-custom-body')).toBe(false);
+        expect(doc.body.classList.contains('calibre-a')).toBe(false);
+        expect(doc.body.classList.contains('override-layout')).toBe(true);
+        expect((stageManager as any).searchHighlightTarget).toBeNull();
     });
 
     it('should handle palette, gestures, NAVIGATE errors, and throw on unsupported command types', async () => {

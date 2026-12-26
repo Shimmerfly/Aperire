@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.library
 
 import android.icu.text.Transliterator
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -35,7 +36,11 @@ internal const val DATE_SKELETON_MONTH_DAY = "MMMd"
 private const val NO_LATIN_SENTINEL = '\u0000'
 
 private val PinyinTransliterator: ThreadLocal<Transliterator?> = ThreadLocal.withInitial {
-    runCatching { Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching { Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull()
+    } else {
+        null
+    }
 }
 
 private val CharLatinInitialCache = ConcurrentHashMap<Char, Char>()
@@ -43,8 +48,11 @@ private val CharLatinInitialCache = ConcurrentHashMap<Char, Char>()
 private fun resolveAndroidLatinInitial(ch: Char): Char? {
     val cached = CharLatinInitialCache.computeIfAbsent(ch) { target ->
         val rawStr = target.toString()
-        val latinized = PinyinTransliterator.get()?.transliterate(rawStr)
-            ?: Normalizer.normalize(rawStr, Normalizer.Form.NFD)
+        val latinized = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            PinyinTransliterator.get()?.transliterate(rawStr)
+        } else {
+            null
+        } ?: Normalizer.normalize(rawStr, Normalizer.Form.NFD)
         latinized.firstOrNull { it in 'a'..'z' || it in 'A'..'Z' }
             ?.uppercaseChar()
             ?: NO_LATIN_SENTINEL

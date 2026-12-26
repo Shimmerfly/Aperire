@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -260,5 +261,118 @@ class NavigationBackScopeUiTest {
             rootProgress,
             0.0001f,
         )
+    }
+
+    @Test
+    fun `disabled predictive back skips preview callbacks and completes on topmost local handler`() {
+        var predictiveEnabled by mutableStateOf(false)
+        var startCount = 0
+        var progressCount = 0
+        var completeCount = 0
+        var cancelCount = 0
+        var outerCompleteCount = 0
+        var dispatcherOwner: NavigationEventDispatcherOwner? = null
+
+        composeRule.setContent {
+            dispatcherOwner = LocalNavigationEventDispatcherOwner.current
+            CompositionLocalProvider(LocalPredictiveBackEnabled provides predictiveEnabled) {
+                NavigationBackGestureHandler(
+                    enabled = true,
+                    onBackComplete = { outerCompleteCount++ },
+                )
+                NavigationBackGestureHandler(
+                    enabled = true,
+                    onBackStart = { startCount++ },
+                    onBackProgress = { progressCount++ },
+                    onBackCancel = { cancelCount++ },
+                    onBackComplete = { completeCount++ },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val input = DirectNavigationEventInput()
+        composeRule.runOnIdle {
+            dispatcherOwner!!.navigationEventDispatcher.addInput(input)
+            input.backStarted(NavigationEvent(progress = 0.1f))
+            input.backProgressed(NavigationEvent(progress = 0.6f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, startCount)
+        assertEquals(0, progressCount)
+        composeRule.runOnUiThread { input.backCompleted() }
+        composeRule.waitForIdle()
+        assertEquals(1, completeCount)
+        assertEquals(0, outerCompleteCount)
+
+        composeRule.runOnUiThread { input.backCancelled() }
+        composeRule.waitForIdle()
+        assertEquals(0, cancelCount)
+
+        composeRule.runOnIdle { predictiveEnabled = true }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            input.backStarted(NavigationEvent(progress = 0.2f))
+            input.backProgressed(NavigationEvent(progress = 0.5f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, startCount)
+        assertEquals(1, progressCount)
+        composeRule.runOnUiThread { input.backCancelled() }
+        composeRule.waitForIdle()
+        assertEquals(1, cancelCount)
+        composeRule.runOnUiThread { input.backCompleted() }
+        composeRule.waitForIdle()
+        assertEquals(2, completeCount)
+        assertEquals(0, outerCompleteCount)
+    }
+
+    @Test
+    fun `rememberLatchedBackProgress returns zero when predictive back is disabled`() {
+        var predictiveEnabled by mutableStateOf(false)
+        var observedProgress = -1f
+        var dispatcherOwner: NavigationEventDispatcherOwner? = null
+
+        composeRule.setContent {
+            dispatcherOwner = LocalNavigationEventDispatcherOwner.current
+            CompositionLocalProvider(LocalPredictiveBackEnabled provides predictiveEnabled) {
+                val backProgressState = rememberPredictiveBackProgressState()
+                ScopedNavigationBackHandler(
+                    progressState = backProgressState,
+                    onBackComplete = {},
+                )
+                val latched = rememberLatchedBackProgress(
+                    progressState = backProgressState,
+                    visible = true,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .graphicsLayer { observedProgress = latched() },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val input = DirectNavigationEventInput()
+        composeRule.runOnIdle {
+            dispatcherOwner!!.navigationEventDispatcher.addInput(input)
+            input.backStarted(NavigationEvent(progress = 0.3f))
+            input.backProgressed(NavigationEvent(progress = 0.7f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0f, observedProgress, 0.0001f)
+        composeRule.runOnUiThread { input.backCancelled() }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { predictiveEnabled = true }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            input.backStarted(NavigationEvent(progress = 0.2f))
+            input.backProgressed(NavigationEvent(progress = 0.65f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0.65f, observedProgress, 0.0001f)
+        composeRule.runOnUiThread { input.backCancelled() }
     }
 }

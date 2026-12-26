@@ -12,15 +12,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -400,5 +404,151 @@ class AperireModalBottomSheetUiTest {
         composeRule.runOnIdle { visible = false }
         composeRule.waitForIdle()
         assertFalse("Disposing modal sheet must clear active slider peek state", peekController.isPeeking)
+    }
+
+    @Test
+    fun `AperireSheetDrillDownHost handles predictive back cancel, commit, and sheet dismiss`() {
+        var visible by mutableStateOf(true)
+        var backStack by mutableStateOf(listOf("Root", "Detail"))
+        var dismissCount = 0
+
+        composeRule.setContent {
+            NavigationBackScope(enabled = true) {
+                if (visible) {
+                    AperireModalBottomSheet(
+                        onDismissRequest = {
+                            dismissCount += 1
+                            visible = false
+                        },
+                    ) {
+                        AperireSheetDrillDownHost(
+                            backStack = backStack,
+                            onPop = {
+                                if (backStack.size > 1) {
+                                    backStack = backStack.dropLast(1)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { page ->
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(160.dp),
+                            ) {
+                                Text(page)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Detail").assertIsDisplayed()
+        composeRule.onNodeWithText("Root").assertDoesNotExist()
+
+        val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        val dialogInput = DirectNavigationEventInput()
+        composeRule.runOnIdle {
+            dialog.navigationEventDispatcher.addInput(dialogInput)
+            dialogInput.backStarted(NavigationEvent(progress = 0f, swipeEdge = NavigationEvent.EDGE_LEFT))
+            dialogInput.backProgressed(NavigationEvent(progress = 0.45f, swipeEdge = NavigationEvent.EDGE_LEFT))
+        }
+        composeRule.waitForIdle()
+
+        // 预测式返回拖动期间，底层父页与顶层子页同屏可见且未关闭抽屉
+        composeRule.onNodeWithText("Root").assertIsDisplayed()
+        composeRule.onNodeWithText("Detail").assertIsDisplayed()
+        assertEquals(listOf("Root", "Detail"), backStack)
+        assertEquals(0, dismissCount)
+
+        // 取消手势：恢复至子页并卸载底层父页
+        composeRule.runOnIdle { dialogInput.backCancelled() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Root", "Detail"), backStack)
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("Detail").assertIsDisplayed()
+        composeRule.onNodeWithText("Root").assertDoesNotExist()
+
+        // 再次发起预测式返回并提交：退回父页但不关闭抽屉
+        composeRule.runOnIdle {
+            dialogInput.backStarted(NavigationEvent(progress = 0f, swipeEdge = NavigationEvent.EDGE_RIGHT))
+            dialogInput.backProgressed(NavigationEvent(progress = 0.6f, swipeEdge = NavigationEvent.EDGE_RIGHT))
+            dialogInput.backCompleted()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Root"), backStack)
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("Root").assertIsDisplayed()
+
+        // 回到根页后再触发返回：交还外层抽屉关闭
+        composeRule.runOnIdle { dialogInput.backCompleted() }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun `nested AperireSheetDrillDownHost pops inner stack before outer stack and sheet dismiss`() {
+        var visible by mutableStateOf(true)
+        var outerStack by mutableStateOf(listOf("OuterRoot", "OuterPicker"))
+        var innerStack by mutableStateOf(listOf("DirRoot", "DirChild"))
+        var dismissCount = 0
+
+        composeRule.setContent {
+            NavigationBackScope(enabled = true) {
+                if (visible) {
+                    AperireModalBottomSheet(
+                        onDismissRequest = {
+                            dismissCount += 1
+                            visible = false
+                        },
+                    ) {
+                        AperireSheetDrillDownHost(
+                            backStack = outerStack,
+                            onPop = { if (outerStack.size > 1) outerStack = outerStack.dropLast(1) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { outer ->
+                            if (outer == "OuterPicker") {
+                                AperireSheetDrillDownHost(
+                                    backStack = innerStack,
+                                    onPop = { if (innerStack.size > 1) innerStack = innerStack.dropLast(1) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { inner ->
+                                    Box(modifier = Modifier.fillMaxWidth().height(160.dp)) {
+                                        Text(inner)
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxWidth().height(160.dp)) {
+                                    Text(outer)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        val dialogInput = DirectNavigationEventInput()
+        composeRule.runOnIdle {
+            dialog.navigationEventDispatcher.addInput(dialogInput)
+            dialogInput.backCompleted()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("DirRoot"), innerStack)
+        assertEquals(listOf("OuterRoot", "OuterPicker"), outerStack)
+        assertEquals(0, dismissCount)
+
+        composeRule.runOnIdle { dialogInput.backCompleted() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("OuterRoot"), outerStack)
+        assertEquals(0, dismissCount)
+
+        composeRule.runOnIdle { dialogInput.backCompleted() }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
     }
 }

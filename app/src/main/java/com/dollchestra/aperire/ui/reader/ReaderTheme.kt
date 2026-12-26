@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.fonts.Font as PlatformFont
 import android.graphics.fonts.FontFamily as PlatformFontFamily
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -158,19 +160,29 @@ fun rememberBuiltInReaderThemes(): List<ReaderThemeItem> {
     }
 }
 
+internal fun resolveEyeCareOverlayTint(warmth: Float, isDark: Boolean): Color? {
+    val clamped = warmth.coerceIn(
+        ReadingSettings.MIN_EYE_CARE_WARMTH,
+        ReadingSettings.MAX_EYE_CARE_WARMTH
+    )
+    if (clamped <= EYE_CARE_MIN_VISIBLE_WARMTH) return null
+    val maxAlpha = if (isDark) EYE_CARE_MAX_ALPHA_DARK else EYE_CARE_MAX_ALPHA_LIGHT
+    return EYE_CARE_WARM_TINT.copy(alpha = clamped * maxAlpha)
+}
+
+internal fun resolveEyeCareCompositedColor(
+    background: Color,
+    warmth: Float,
+    isDark: Boolean
+): Color = resolveEyeCareOverlayTint(warmth, isDark)?.compositeOver(background) ?: background
+
 @Composable
 fun ReaderEyeCareOverlay(
     warmth: Float,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val clamped = warmth.coerceIn(
-        ReadingSettings.MIN_EYE_CARE_WARMTH,
-        ReadingSettings.MAX_EYE_CARE_WARMTH
-    )
-    if (clamped <= EYE_CARE_MIN_VISIBLE_WARMTH) return
-    val maxAlpha = if (isDark) EYE_CARE_MAX_ALPHA_DARK else EYE_CARE_MAX_ALPHA_LIGHT
-    val tint = EYE_CARE_WARM_TINT.copy(alpha = clamped * maxAlpha)
+    val tint = resolveEyeCareOverlayTint(warmth, isDark) ?: return
     Spacer(
         modifier = modifier
             .fillMaxSize()
@@ -281,21 +293,25 @@ fun resolveReaderFontFamily(
     }
 
     val loadedFamily = runCatching {
-        val platformFamilies = customFiles.mapNotNull { file ->
-            runCatching {
-                val font = PlatformFont.Builder(file).build()
-                PlatformFontFamily.Builder(font).build()
-            }.getOrNull()
-        }
-        if (platformFamilies.isEmpty()) {
-            Typeface.createFromFile(customFiles.first())
-        } else {
-            val builder = Typeface.CustomFallbackBuilder(platformFamilies.first())
-            for (i in 1 until platformFamilies.size) {
-                builder.addCustomFallback(platformFamilies[i])
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val platformFamilies = customFiles.mapNotNull { file ->
+                runCatching {
+                    val font = PlatformFont.Builder(file).build()
+                    PlatformFontFamily.Builder(font).build()
+                }.getOrNull()
             }
-            builder.setSystemFallback(systemFallback)
-            builder.build()
+            if (platformFamilies.isEmpty()) {
+                Typeface.createFromFile(customFiles.first())
+            } else {
+                val builder = Typeface.CustomFallbackBuilder(platformFamilies.first())
+                for (i in 1 until platformFamilies.size) {
+                    builder.addCustomFallback(platformFamilies[i])
+                }
+                builder.setSystemFallback(systemFallback)
+                builder.build()
+            }
+        } else {
+            Typeface.createFromFile(customFiles.first())
         }
     }.map { FontFamily(it) }.getOrNull()
 

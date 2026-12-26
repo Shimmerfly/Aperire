@@ -1,6 +1,7 @@
 import type { ChapterBundlePayload, ReaderMemoryBudget, ReaderPreloadScope } from '../types';
 import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore } from '../store';
 import { annotateSectionIfEnabled } from './blank-lines';
+import { decorateFootnotesInSection } from '../footnote';
 
 const IMG_SRC_GLOBAL_REGEX = /<img\b[^>]*?\bsrc=["']([^"']+)["']/gi;
 const MAX_PREPARED_SECTION_CHARS = 96 * 1024;
@@ -220,6 +221,10 @@ export class ChapterCache {
                         : (idx === centerIndex + 1 || idx === centerIndex - 1)
             );
             const cached = this.bundleCache.get(idx);
+            const shouldPrepareDom = budget.maxPreparedSections > 0 && (
+                idx === centerIndex + 1 ||
+                (budget.maxPreparedSections >= 2 && idx === centerIndex - 1)
+            );
 
             const scheduleStep = () => {
                 if (generation !== this.preloadGeneration || cursor >= queue.length) {
@@ -231,6 +236,9 @@ export class ChapterCache {
 
             if (cached) {
                 if (shouldWarmAssets) this.prewarmBundleAssets(cached);
+                if (shouldPrepareDom && !this.preparedSections.has(idx)) {
+                    this.buildPreparedSection(idx, cached);
+                }
                 scheduleStep();
                 return;
             }
@@ -241,8 +249,12 @@ export class ChapterCache {
 
             this.loadChapter(idx)
                 .then((bundle) => {
-                    if (generation === this.preloadGeneration && bundle && shouldWarmAssets) {
+                    if (generation !== this.preloadGeneration || !bundle) return;
+                    if (shouldWarmAssets) {
                         this.prewarmBundleAssets(bundle);
+                    }
+                    if (shouldPrepareDom && !this.preparedSections.has(idx)) {
+                        this.buildPreparedSection(idx, bundle);
                     }
                 })
                 .catch(() => {})
@@ -296,6 +308,7 @@ export class ChapterCache {
         const section = parseChapterSection(bundle, chapterIndex);
         if (!section) return;
         annotateSectionIfEnabled(section, readerStore.getState().typography.styleClasses);
+        decorateFootnotesInSection(section);
         this.preparedSections.set(chapterIndex, section);
         this.trimPreparedSections(chapterIndex);
     }

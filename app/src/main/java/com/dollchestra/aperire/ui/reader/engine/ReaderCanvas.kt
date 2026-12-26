@@ -12,8 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,7 +24,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
@@ -39,8 +43,49 @@ import com.dollchestra.aperire.ui.reader.ReaderUiState
 
 private class BooleanLatch(var latched: Boolean)
 
+@Stable
+internal class SnapshotObstructionTracker {
+    private var activeCount by mutableIntStateOf(0)
+
+    val isObstructed: Boolean
+        get() = activeCount > 0
+
+    fun acquire(): () -> Unit {
+        activeCount += 1
+        var released = false
+        return {
+            if (!released) {
+                released = true
+                activeCount = (activeCount - 1).coerceAtLeast(0)
+            }
+        }
+    }
+}
+
+internal val LocalSnapshotObstructionTracker = compositionLocalOf<SnapshotObstructionTracker?> { null }
+
+@Immutable
+internal data class ReaderContentHorizontalInsets(
+    val left: Dp = 0.dp,
+    val right: Dp = 0.dp,
+)
+
+internal val LocalReaderContentHorizontalInsets =
+    compositionLocalOf { ReaderContentHorizontalInsets() }
+
+@Composable
+internal fun ReportSnapshotObstruction(active: Boolean = true) {
+    if (!active) return
+    val tracker = LocalSnapshotObstructionTracker.current ?: return
+    DisposableEffect(tracker) {
+        val release = tracker.acquire()
+        onDispose(release)
+    }
+}
+
 interface ReaderEngineHandle {
     fun clearSelection()
+    fun clearFootnoteHighlight()
     fun locateTtsHighlight(target: TtsHighlightTarget)
     fun seekInChapter(
         progress: Float,
@@ -71,8 +116,10 @@ data class ReaderCanvasState(
     val onDoubleTap: (() -> Unit)? = null,
     val onCoverLongPress: ((coverRectInRoot: Rect?, coverBitmap: ImageBitmap?) -> Unit)? = null,
     val onImageLongPress: ((ReaderOutboundEvent.ImageLongPress) -> Unit)? = null,
+    val onFootnoteTap: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
     val onPrevChapter: () -> Unit,
     val onNextChapter: () -> Unit,
+    val onRevertChapterTurn: ((chapterIndex: Int, toEnd: Boolean) -> Unit)? = null,
     val prevBook: Book? = null,
     val nextBook: Book? = null,
     val onPrevBook: (() -> Unit)? = null,
@@ -86,7 +133,8 @@ data class ReaderCanvasState(
         currentPage: Int,
         totalPages: Int,
         epoch: Long,
-        snippet: String
+        snippet: String,
+        activeAnchor: String?
     ) -> Unit,
     val onNavigationAck: ((requestId: Long, chapterIndex: Int, success: Boolean, error: String?) -> Unit)? = null,
     val onResolveCurrentProgress: (() -> Pair<Int, Float>)? = null,
@@ -109,6 +157,7 @@ fun ReaderCanvas(
     isOpeningAsCover: Boolean = false,
     coverBlurAlphaProvider: () -> Float = { 1f },
     isCoverFlightActive: Boolean = false,
+    isSideEdgeDragging: Boolean = false,
     onWebEngineReady: () -> Unit = {},
     pageWrapper: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
@@ -137,6 +186,11 @@ fun ReaderCanvas(
     LaunchedEffect(state.uiState.currentChapterIndex, state.settings.pageMode, isCover) {
         dampedPullController.reset()
     }
+    LaunchedEffect(isSideEdgeDragging) {
+        if (isSideEdgeDragging) {
+            dampedPullController.reset()
+        }
+    }
 
     // 封面飞书结束后当帧直出挂载底层 WebView 静默就绪；封面盖在上方时保持 0.01f 避免 HWUI 节流 rAF。
     val webMountedLatch = remember(sessionKey) { BooleanLatch(!isCover) }
@@ -145,16 +199,13 @@ fun ReaderCanvas(
         webMountedLatch.latched = true
     }
 
-    var isCoverOverlayMounted by remember(sessionKey) { mutableStateOf(isCover) }
-    val isCoverOverlayActive = isCover || isCoverOverlayMounted
-
     Box(modifier = modifier.fillMaxSize()) {
         pageWrapper {
             if (shouldMountWeb) {
                 ReaderWebCanvas(
                     state = state,
                     dampedPullController = dampedPullController,
-                    isCoverOverlayActive = isCoverOverlayActive,
+                    isSideEdgeDragging = isSideEdgeDragging,
                     onEngineReady = onWebEngineReady,
                     modifier = Modifier
                         .fillMaxSize()
@@ -168,10 +219,7 @@ fun ReaderCanvas(
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(durationMillis = 200, easing = FastOutSlowInEasing)),
         ) {
-            DisposableEffect(Unit) {
-                isCoverOverlayMounted = true
-                onDispose { isCoverOverlayMounted = false }
-            }
+            ReportSnapshotObstruction()
             ReaderCoverCanvas(
                 book = book,
                 settings = state.settings,

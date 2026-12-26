@@ -1,22 +1,23 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
@@ -39,12 +41,9 @@ import com.dollchestra.aperire.domain.reader.TtsErrorReason
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.domain.reader.TtsPlaybackStatus
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -259,6 +258,137 @@ fun ReaderTtsPanel(
 }
 
 @Composable
+fun ReaderTtsDockContent(
+    state: TtsPlaybackState,
+    onOpenPanel: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPreparingOverride: Boolean = false,
+) {
+    val haptics = AperireHaptics.current
+    val isPreparing = isPreparingOverride || state.status == TtsPlaybackStatus.Preparing
+    val isActivePlayback = !isPreparingOverride && state.isPlaying
+    val isLit = isActivePlayback || isPreparing
+
+    val playBtnContainerColor by animateColorAsState(
+        targetValue = if (isLit) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        animationSpec = MotionTokens.snappyToggle(),
+        label = "tts_dock_play_bg"
+    )
+    val playBtnContentColor by animateColorAsState(
+        targetValue = if (isLit) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onPrimary
+        },
+        animationSpec = MotionTokens.snappyToggle(),
+        label = "tts_dock_play_fg"
+    )
+
+    val caption = when {
+        isPreparing -> stringResource(R.string.reader_tts_status_preparing)
+        state.status == TtsPlaybackStatus.Paused -> stringResource(R.string.reader_tts_status_paused)
+        else -> state.currentSegment?.text?.ifBlank { state.chapterTitle }
+            ?: state.chapterTitle
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(start = 10.dp, end = 8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(vertical = 7.dp)
+                .clip(PillShape)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.reader_action_read_aloud)
+                ) {
+                    haptics.click()
+                    onOpenPanel()
+                }
+                .padding(horizontal = 8.dp)
+        ) {
+            Icon(
+                imageVector = AperireIcons.Headphones,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Surface(
+            onClick = {
+                haptics.toggle(!isLit)
+                onTogglePlayPause()
+            },
+            shape = CircleShape,
+            color = playBtnContainerColor,
+            contentColor = playBtnContentColor,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = isLit,
+                    transitionSpec = {
+                        (fadeIn(MotionTokens.snappyToggle()) + scaleIn(MotionTokens.snappyToggle(), initialScale = 0.8f))
+                            .togetherWith(
+                                fadeOut(MotionTokens.snappyToggle()) + scaleOut(MotionTokens.snappyToggle(), targetScale = 0.8f)
+                            )
+                    },
+                    label = "tts_dock_play_icon"
+                ) { playing ->
+                    Icon(
+                        imageVector = if (playing) AperireIcons.Pause else AperireIcons.PlayArrow,
+                        contentDescription = stringResource(
+                            if (playing) R.string.reader_tts_pause else R.string.reader_tts_play
+                        ),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        IconButton(
+            onClick = {
+                haptics.click()
+                onStop()
+            },
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                imageVector = AperireIcons.Stop,
+                contentDescription = stringResource(R.string.reader_tts_stop),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
 fun ReaderTtsMiniBar(
     visible: Boolean,
     state: TtsPlaybackState,
@@ -267,102 +397,16 @@ fun ReaderTtsMiniBar(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = AperireHaptics.current
-
-    AnimatedVisibility(
+    ReaderStandaloneDockContainer(
         visible = visible,
-        enter = slideInVertically(
-            animationSpec = MotionTokens.smoothPlacement(),
-            initialOffsetY = { it }
-        ) + fadeIn(animationSpec = MotionTokens.smoothPlacement()),
-        exit = slideOutVertically(
-            animationSpec = MotionTokens.smoothPlacement(),
-            targetOffsetY = { it }
-        ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
         modifier = modifier
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .displayCutoutPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = DockMetrics.BottomMargin),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Surface(
-                onClick = onOpenPanel,
-                shape = PillShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .widthIn(max = 400.dp)
-                    .fillMaxWidth()
-                    .aperireDropShadow(shape = PillShape, level = AperireShadowLevel.Panel)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.Headphones,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-
-                    val caption = when (state.status) {
-                        TtsPlaybackStatus.Preparing -> stringResource(R.string.reader_tts_status_preparing)
-                        TtsPlaybackStatus.Paused -> stringResource(R.string.reader_tts_status_paused)
-                        else -> state.currentSegment?.text?.ifBlank { state.chapterTitle }
-                            ?: state.chapterTitle
-                    }
-                    Text(
-                        text = caption,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    IconButton(
-                        onClick = {
-                            haptics.toggle(!state.isPlaying)
-                            onTogglePlayPause()
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) AperireIcons.Pause else AperireIcons.PlayArrow,
-                            contentDescription = stringResource(
-                                if (state.isPlaying) R.string.reader_tts_pause else R.string.reader_tts_play
-                            ),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onStop()
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Stop,
-                            contentDescription = stringResource(R.string.reader_tts_stop),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
+        ReaderTtsDockContent(
+            state = state,
+            onOpenPanel = onOpenPanel,
+            onTogglePlayPause = onTogglePlayPause,
+            onStop = onStop
+        )
     }
 }
 

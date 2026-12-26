@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.data.transfer
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,9 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.app.ServiceCompat
 import com.dollchestra.aperire.MainActivity
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
@@ -35,6 +36,7 @@ class TransferForegroundService : Service() {
     private lateinit var transferManager: TransferManager
     private lateinit var notificationManager: NotificationManager
     private var stateObserverJob: Job? = null
+    private var foregroundStarted = false
     private var lastNotifyUptimeMs = 0L
     private var lastNotifiedDoneCount = -1
     private var lastNotifiedIndicatorState: TransferTopBarIndicatorState? = null
@@ -48,8 +50,10 @@ class TransferForegroundService : Service() {
         stateObserverJob = serviceScope.launch {
             transferManager.snapshot.collect { snapshot ->
                 if (!snapshot.isForegroundServiceActive) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    if (foregroundStarted) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 } else {
                     val now = SystemClock.elapsedRealtime()
                     val structuralChange = snapshot.activeBatchDoneCount != lastNotifiedDoneCount ||
@@ -66,20 +70,23 @@ class TransferForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val snapshot = transferManager.snapshot.value
         when (intent?.action) {
             ACTION_PAUSE_ALL -> transferManager.pauseAll()
             ACTION_CANCEL_ALL -> transferManager.cancelAllActive()
             else -> {
-                val snapshot = transferManager.snapshot.value
-                if (snapshot.isForegroundServiceActive) {
+                val startedAsForeground = intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) == true
+                if (snapshot.isForegroundServiceActive || startedAsForeground) {
                     lastNotifyUptimeMs = SystemClock.elapsedRealtime()
                     lastNotifiedDoneCount = snapshot.activeBatchDoneCount
                     lastNotifiedIndicatorState = snapshot.indicatorState
                     postForegroundNotification(snapshot)
-                } else {
-                    stopSelf()
                 }
             }
+        }
+        if (!transferManager.snapshot.value.isForegroundServiceActive) {
+            if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
         return START_NOT_STICKY
     }
@@ -102,13 +109,17 @@ class TransferForegroundService : Service() {
     private fun postForegroundNotification(snapshot: TransferSnapshot) {
         val notification = buildNotification(snapshot)
         try {
-            startForeground(
+            ServiceCompat.startForeground(
+                this,
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                } else {
+                    0
+                },
             )
-        } catch (e: ForegroundServiceStartNotAllowedException) {
-            fallbackPostNotification(notification, e)
+            foregroundStarted = true
         } catch (e: SecurityException) {
             fallbackPostNotification(notification, e)
         } catch (e: IllegalStateException) {
@@ -125,6 +136,7 @@ class TransferForegroundService : Service() {
         } catch (_: IllegalStateException) {
             // Ignore notification fallback failure when service context is tearing down.
         }
+        stopSelf()
     }
 
     private fun buildNotification(snapshot: TransferSnapshot): Notification {
@@ -171,7 +183,7 @@ class TransferForegroundService : Service() {
 
         val progress = snapshot.overallProgress
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(contentIntent)
@@ -220,11 +232,13 @@ class TransferForegroundService : Service() {
         private const val NOTIFICATION_THROTTLE_MS = 350L
 
         const val EXTRA_OPEN_TRANSFERS = "extra_open_transfers"
+        private const val EXTRA_STARTED_AS_FOREGROUND = "extra_started_as_foreground"
         private const val ACTION_PAUSE_ALL = "com.dollchestra.aperire.transfer.PAUSE_ALL"
         private const val ACTION_CANCEL_ALL = "com.dollchestra.aperire.transfer.CANCEL_ALL"
 
         fun start(context: Context) {
             val intent = Intent(context.applicationContext, TransferForegroundService::class.java)
+                .putExtra(EXTRA_STARTED_AS_FOREGROUND, true)
             runCatching {
                 context.applicationContext.startForegroundService(intent)
             }.onFailure { t ->

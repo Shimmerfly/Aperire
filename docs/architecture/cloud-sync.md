@@ -54,6 +54,7 @@ Aperire_Backup_yyyyMMdd_HHmmss.aperire
 ### 安全与脱敏边界
 - **严禁写入快照**：本地沙箱绝对路径 `localFileUri`、设备专属 SAF `content://` URI、扫描目录配置、WebDAV 密码、S3 Secret Access Key 与 Google / OneDrive OAuth Token。
 - **保留便携远端源**：`WEBDAV` / `GOOGLE_DRIVE` / `ONEDRIVE` / `S3` / `ONLINE_PLUGIN` 的规范化 `originUri` 与 `originDisplayPath` 随 `SnapshotPortableSource` 写入快照，换机恢复后云端书籍即可一键拉取正文。
+- **结构化创作者与扩展字段**：`SnapshotBookRecord` 除传统字符串字段外同步携带 `authors` / `illustrators` / `translators` / `extraCreators` / `subjectList` / `editedMetadataFields`（`schemaVersion = 1` 向后兼容可选字段），与 Room v6 `BookMetadataPayload` 双向转换。
 
 ---
 
@@ -64,7 +65,7 @@ Aperire_Backup_yyyyMMdd_HHmmss.aperire
 | **书目身份对齐** | 二级对齐：`bookUuid` 优先，未命中时用 `fingerprints.fileHash` 反查本地 `book_fingerprints` | 两台设备独立导入同一文件产生不同 UUID 时，按 `createdAt` 更早者（平手取字典序更小者）确定性收敛至同一 `bookUuid`。 |
 | **彻底删除墓碑** | `book_tombstones`（90 天自动修剪） | 若 `purgedAt > max(lastReadAt, metadataUpdatedAt, shelfStateUpdatedAt, createdAt)` 则清理本地记录；新重新导入的书自动覆盖旧墓碑。 |
 | **在架意图** | `shelfStateUpdatedAt` LWW | 在架（`ON_SHELF`）与归档（`ARCHIVED`）双向同步，互不破坏历史与进度。 |
-| **书目详情** | `metadataUpdatedAt` LWW + 空字段互补 | 较新的用户编辑胜出，同时补全空白字段。 |
+| **书目详情** | `metadataUpdatedAt` LWW + `editedFields` 显式编辑优先 + 空字段互补 | 较新的用户编辑胜出；胜方在 `editedFields` 中显式修改过的字段以胜方值为准（即使被清空），其余字段补全空白。 |
 | **封面资产** | `coverUpdatedAt` LWW + 按 `coverHash` 差量传输 | 本地 `.aperire` 恢复直接落盘；云同步阶段 2 仅下载本地缺失封面、仅上传远端缺失封面，单张失败不阻塞主元数据同步。 |
 | **双轨阅读进度** | 续读轨 `resume*` 走 60 秒时钟漂移守卫 LWW；已读轨 `read*` 走严格单调最大值 | 无本地源文件时依然完整落库，后续导入或关联源文件时无缝续读。 |
 | **阅读历史** | `(bookId, startedAt)` 并集 + 同主键时长/章节名补全 | 绝不覆盖丢失另一端阅读会话。 |

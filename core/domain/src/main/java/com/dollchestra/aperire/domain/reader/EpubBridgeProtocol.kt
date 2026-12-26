@@ -251,6 +251,7 @@ sealed class ReaderInboundCommand {
         val chapterUrls: List<String?>,
         val memoryBudget: ReaderMemoryBudgetPayload = ReaderMemoryBudgetPayload.STANDARD,
         val conservativePreload: Boolean = false,
+        val language: String? = null,
     ) : ReaderInboundCommand()
 
     @Serializable
@@ -270,7 +271,8 @@ sealed class ReaderInboundCommand {
         val fgHex: String,
         val imgBrightness: Float = 1.0f,
         val isDark: Boolean = false,
-        val darkImageMode: ReaderDarkImageMode = ReaderDarkImageMode.DIMMED
+        val darkImageMode: ReaderDarkImageMode = ReaderDarkImageMode.DIMMED,
+        val accentHex: String? = null
     ) : ReaderInboundCommand()
 
     @Serializable
@@ -327,7 +329,8 @@ sealed class ReaderInboundCommand {
         val initialProgress: Float = 0f,
         val initialCharOffset: Int = 0,
         val targetImagePath: String? = null,
-        val targetAnchor: String? = null
+        val targetAnchor: String? = null,
+        val tocAnchors: List<String>? = null
     ) : ReaderInboundCommand()
 
     @Serializable
@@ -349,6 +352,10 @@ sealed class ReaderInboundCommand {
     @Serializable
     @SerialName("CLEAR_SELECTION")
     data object ClearSelection : ReaderInboundCommand()
+
+    @Serializable
+    @SerialName("CLEAR_FOOTNOTE_HIGHLIGHT")
+    data object ClearFootnoteHighlight : ReaderInboundCommand()
 
     @Serializable
     @SerialName("APPLY_CUSTOM_CSS")
@@ -446,7 +453,8 @@ sealed class ReaderOutboundEvent {
         val blockIndex: Int = 0,
         val currentPage: Int = 1,
         val totalPages: Int = 0,
-        val snippet: String? = null
+        val snippet: String? = null,
+        val activeAnchor: String? = null
     ) : ReaderOutboundEvent()
 
     @Serializable
@@ -499,6 +507,15 @@ sealed class ReaderOutboundEvent {
         val alt: String? = null,
         val width: Int = 0,
         val height: Int = 0,
+        val rect: NormalizedRect? = null
+    ) : ReaderOutboundEvent()
+
+    @Serializable
+    @SerialName("FOOTNOTE_TAP")
+    data class FootnoteTap(
+        val text: String,
+        val label: String? = null,
+        val anchorId: String? = null,
         val rect: NormalizedRect? = null
     ) : ReaderOutboundEvent()
 
@@ -613,7 +630,7 @@ object EpubSliceMapper {
         disabledCssFilters: Collection<BookCssStyleFilter>,
         collapseBlankLines: Boolean = false,
         stripLeadingParagraphSpaces: Boolean = false,
-        textAlign: TextAlignMode = TextAlignMode.Justify
+        textAlign: TextAlignMode = TextAlignMode.Auto
     ): List<String> = buildList {
         if (overrideFont) add("override-font")
         if (overrideLayout) add("override-layout")
@@ -683,13 +700,15 @@ object EpubSliceMapper {
         bgHex: String,
         fgHex: String,
         isDark: Boolean,
-        darkImageMode: DarkImageMode = DarkImageMode.Dimmed
+        darkImageMode: DarkImageMode = DarkImageMode.Dimmed,
+        accentHex: String? = null
     ): ReaderInboundCommand.ApplyPalette = ReaderInboundCommand.ApplyPalette(
         bgHex = bgHex,
         fgHex = fgHex,
         imgBrightness = mapImageBrightness(isDark, darkImageMode),
         isDark = isDark,
-        darkImageMode = mapDarkImageMode(darkImageMode)
+        darkImageMode = mapDarkImageMode(darkImageMode),
+        accentHex = accentHex
     )
 
     fun mapCustomFonts(

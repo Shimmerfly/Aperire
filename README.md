@@ -4,14 +4,14 @@
 
 # Aperire
 
-**A local-first, extensible EPUB, MOBI, AZW3 & TXT reader for Android built with Jetpack Compose, Navigation 3, and Material 3 Expressive, powered by a unified TypeScript reading stage and sandboxed QuickJS source extensions.**
+**A local-first, extensible EPUB, MOBI, AZW3, AZW, FB2 & TXT reader for Android built with Jetpack Compose, Navigation 3, and Material 3 Expressive, powered by a unified TypeScript reading stage and sandboxed QuickJS source extensions.**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
 [![Nightly](https://img.shields.io/badge/Nightly-Pre--release-0F766E)](https://github.com/sayakaho/Aperire/releases/tag/nightly)
 [![CI](https://github.com/sayakaho/Aperire/actions/workflows/ci.yml/badge.svg)](https://github.com/sayakaho/Aperire/actions/workflows/ci.yml)
 [![Telegram](https://img.shields.io/badge/Telegram-Community-26A5E4?logo=telegram&logoColor=white)](https://t.me/aperire_app)
-[![Android](https://img.shields.io/badge/Android-12%2B-3DDC84.svg)](https://developer.android.com/)
+[![Android](https://img.shields.io/badge/Android-9%2B-3DDC84.svg)](https://developer.android.com/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF.svg)](https://kotlinlang.org/)
 [![Material 3](https://img.shields.io/badge/Material%203-Expressive-6750A4.svg)](https://m3.material.io/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
@@ -28,7 +28,7 @@
 
 ## Overview
 
-**Aperire** is a local-first, extensible Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Local `EPUB`, `MOBI`, `AZW3`, and `TXT` books can be imported via folder scanning, cloud storage, or Android's **Open with** / **Share** sheet. Aperire ships with zero built-in online stores or content sources; if desired, users can optionally add external third-party extension repositories to power the sandboxed **Discover** engine (streaming and offline EPUB3 caching). Local and remote chapters alike flow through pre-structured HTML pipelines into a persistent virtual-domain WebView running a TypeScript reading stage—while native Jetpack Compose orchestrates chrome, cover transitions, library management, TTS, and persistence.
+**Aperire** is a local-first, extensible Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Local `EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, and `TXT` books can be imported via folder scanning, cloud storage, or Android's **Open with** / **Share** sheet. Aperire ships with zero built-in online stores or content sources; if desired, users can optionally add external third-party extension repositories to power the sandboxed **Discover** engine (streaming and offline EPUB3 caching). Local and remote chapters alike flow through pre-structured HTML pipelines into a persistent virtual-domain WebView running a TypeScript reading stage—while native Jetpack Compose orchestrates chrome, cover transitions, library management, TTS, and persistence.
 
 ## Screenshots
 
@@ -76,20 +76,20 @@
 
 - **Stable**: Download the latest signed APK from the [Aperire Website](https://aperire.dollchestra.com) ([direct APK](https://dl.aperire.dollchestra.com/latest) · [SHA-256](https://dl.aperire.dollchestra.com/latest/sha256)) or [GitHub Releases](https://github.com/sayakaho/Aperire/releases/latest) (includes `SHA256SUMS.txt` and SLSA build provenance attestation).
 - **Nightly**: Rolling pre-release built from `main` at [GitHub Nightly](https://github.com/sayakaho/Aperire/releases/tag/nightly) ([direct APK](https://github.com/sayakaho/Aperire/releases/download/nightly/Aperire-Nightly.apk)) — uses a separate package ID (`com.dollchestra.aperire.nightly`) and installs alongside Stable.
-- **Requirements**: Android 12 (`API 31`) or newer.
+- **Requirements**: Android 9 (`API 28`) or newer (Android System WebView 105+ recommended).
 - **Updates**: Check for and install updates in-app via **Settings → About → Check for updates** (switch release channels under **Update channel**).
 
 ## Features
 
-- **Unified Web Reading Stage (`EPUB` / `MOBI` / `AZW3` / `TXT` / Online Serials)**: Smooth chapter rendering backed by a dedicated TypeScript engine (`web-reader`) with zero client-side DOM reshuffling, supporting both local archives and on-demand online streaming with conservative preloading.
+- **Unified Web Reading Stage (`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / Online Serials)**: Smooth chapter rendering backed by a dedicated TypeScript engine (`web-reader`) with zero client-side DOM reshuffling, supporting both local archives and on-demand online streaming with conservative preloading.
   - **Paged, Vertical Scroll & Vertical-RTL Modes**: Switch between horizontal multi-column pagination, continuous vertical scrolling, and vertical right-to-left typography with damped pull-to-switch chapter transitions and two-tier chapter caching.
-  - **Reading & Study Tools**: Hierarchical TOC tree, illustration gallery, full-text search, bookmarks, text selection actions (copy, search, share, read aloud, and system text actions), system Text-to-Speech (TTS) playback, auto page-turn, and Simplified/Traditional Chinese script conversion.
+  - **Reading & Study Tools**: Hierarchical TOC tree, illustration gallery (adaptive transparent/SVG artboards), full-text search, bookmarks, footnote popovers, text selection actions (copy, search, share, read aloud, and system text actions), system Text-to-Speech (TTS) with lock-screen media controls and optional stop-on-exit, auto page-turn, and Simplified/Traditional Chinese script conversion.
 - **Optional Extension Engine & Discover**: Ships with zero built-in online sources; the **Discover** tab stays hidden by default until you install an extension (configurable under **Settings → Book Management → Discover tab**).
   - **Sandboxed QuickJS Runtime**: Add external HTTPS extension repositories and install third-party extensions on demand with explicit domain permission confirmation, manifest-enforced domain whitelists, host rate limiting, cookieless public asset fetching, optional Keystore-encrypted WebView login cookies, and mandatory SHA-256 verification.
 - **Material 3 Expressive UI & Custom Styling**: Built with Jetpack Compose, Material 3 Expressive tokens, and Jetpack Navigation 3 (see [`gradle/libs.versions.toml`](gradle/libs.versions.toml)) with predictive back and cover-to-reader transitions.
-  - **Adaptive Surfaces & Motion**: Edge-to-edge layout, floating navigation dock with unified search, segmented settings lists, dynamic color extraction (`material-kolor`), tonal palette preview, and spring-driven transitions.
+  - **Adaptive Surfaces & Motion**: Edge-to-edge layout, unified floating reader dock capsule with seamless search/TTS transitions, segmented settings lists, dynamic color extraction (`material-kolor`), tonal palette preview, predictive back & haptic feedback toggles, and custom launcher icons with seasonal holiday auto-switching.
   - **Curated Palettes & Typography**: Built-in paired light/dark reading themes, custom theme creation, custom font import (`TTF`/`OTF`), and an integrated Sora-powered custom CSS editor.
-- **Library, External Import, History & Statistics**: Open or share books directly from file managers and messaging apps (`ACTION_VIEW` / `ACTION_SEND`), organize local and remote books together with custom categories & auto-rules, smart TXT charset detection and regex chapter splitting, reading history timeline, and reading statistics.
+- **Library, Metadata Editing, History & Statistics**: Open or share books directly from file managers and messaging apps (`ACTION_VIEW` / `ACTION_SEND`), edit structured multi-author and multi-role creator metadata with optional online lookup (NDL, Bangumi, Google Books), inject metadata/covers on EPUB/FB2 export or convert TXT to EPUB, group by individual authors with custom categories & auto-rules, smart TXT charset detection and chapter splitting, reading history timeline, and reading statistics.
 - **Storage Management, Local Backup & Cloud Sync**: Inspect per-book storage breakdown, schedule automatic local backups, and optionally sync reading data or transfer books via **Google Drive**, **OneDrive**, **WebDAV** (supporting both `HTTPS` and local-network/NAS `HTTP` + user-installed CA certificates), or **S3-compatible storage**.
 - **Multilingual Interface**: Available in English, Simplified Chinese (`zh-rCN`), Traditional Chinese (`zh-rTW`), and Japanese (`ja`).
 
@@ -97,7 +97,7 @@
 
 | Dependency | Version / Requirement | Scope |
 | :--- | :--- | :--- |
-| **Android Device / Emulator** | Android 12+ (`minSdk 31`, `targetSdk 36`, `compileSdk 37`) | Runtime |
+| **Android Device / Emulator** | Android 9+ (`minSdk 28`, `targetSdk 36`, `compileSdk 37`) | Runtime |
 | **JDK** | JDK 21+ (Gradle Daemon; `compileOptions` targets Java 17) | Build |
 | **Android Studio** | Narwhal / Otter or newer recommended | IDE |
 | **Bun** | `>= 1.x` | Bundling `web-reader` (invoked automatically by Gradle) & typechecking `extensions/sdk` |
@@ -143,13 +143,13 @@ All build, check, and test tasks run directly via `./gradlew` and `bun`:
 
 ### Releases & Versioning
 
-Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml): updating [`CHANGELOG.md`](CHANGELOG.md) and pushing a `v*` tag signs `Aperire-<version>.apk`, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
+Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml): update `app/build.gradle.kts` `versionName` and [`CHANGELOG.md`](CHANGELOG.md), commit with `chore(release): vX.Y.Z`, and push to `main`. Once main CI passes, the release workflow runs Android Lint and builds the signed `Aperire-<version>.apk`, creates the `vX.Y.Z` tag, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
 
-Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (supported via [`.github/workflows/personal-release.yml`](.github/workflows/personal-release.yml) with zero code changes).
+Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (supported via [`.github/workflows/release.yml`](.github/workflows/release.yml) with zero code changes).
 
 ## Architecture
 
-Aperire enforces strict unidirectional boundaries across four Gradle modules paired with an isolated TypeScript reading stage:
+Aperire enforces strict unidirectional boundaries across five Gradle modules paired with an isolated TypeScript reading stage:
 
 ```text
 :app — Application Shell, Compose Screens & Reader Engine
@@ -170,7 +170,7 @@ Aperire enforces strict unidirectional boundaries across four Gradle modules pai
 :core:data — Single Source of Truth (SSOT) & Room KSP (Android Library)
    ├──► Room (KSP) + DataStore Preferences + Keystore AES-GCM encryption
    ├──► App-private sandbox storage, local auto-backup & system TTS
-   ├──► TXT (TxtParser), EPUB (EpubParser) & MOBI/AZW3 (MobiParser) pipelines
+   ├──► TXT (TxtParser), EPUB (EpubParser), MOBI/AZW3/AZW (MobiParser) & FB2 (Fb2Parser) pipelines
    ├──► QuickJS extension runtime, domain-whitelisted HTTP bridge, encrypted cookies & EPUB3 builder
    └──► Google Drive, OneDrive, WebDAV & S3-compatible remote sync / transfer gateways
 
@@ -193,7 +193,7 @@ Aperire/
 ├── .github/                        # CI/release workflows, templates & community docs (CONTRIBUTING, SECURITY, CODE_OF_CONDUCT)
 ├── app/
 │   ├── src/main/java/com/dollchestra/aperire/
-│   │   ├── data/                   # Foreground services (TransferForegroundService, TtsPlaybackService)
+│   │   ├── data/                   # Foreground services (TransferForegroundService, TtsPlaybackService with MediaSession)
 │   │   ├── ui/                     # Compose screens, navigation, discover, library, history, settings & reader
 │   │   ├── AperireApplication.kt
 │   │   ├── AppWarmupCoordinator.kt
@@ -206,6 +206,7 @@ Aperire/
 │   └── build.gradle.kts
 ├── core/
 │   ├── domain/                     # Pure JVM Kotlin models, reader math/protocol, extension contracts & stats
+│   ├── ai/                         # Isolated neural TTS runtime process (:ai, Sherpa-ONNX) — debug builds
 │   ├── data/                       # Room KSP (schemas/), DataStore, parsers, QuickJS runtime, sync, TTS & testFixtures
 │   └── designsystem/               # MD3E theme, MotionTokens, reusable kit, AperireIcons & shared UI resources
 ├── assets/                         # App icon & showcase screenshots
@@ -246,7 +247,7 @@ See [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) for contribution guidelines and
 
 ## Privacy
 
-Aperire is local-first, ships zero built-in online sources, operates zero developer backend servers, and collects no analytics or telemetry. See [`PRIVACY.md`](PRIVACY.md) for full details on local storage, optional user-installed third-party extensions (HTTPS repository fetches, domain-whitelisted QuickJS sandbox, optional Keystore-encrypted WebView login cookies, and mandatory SHA-256 verification), optional cloud sync providers (Google Drive, OneDrive, WebDAV, and S3-compatible storage), online cover search, and app update checks.
+Aperire is local-first, ships zero built-in online sources, operates zero developer backend servers, and collects no analytics or telemetry. See [`PRIVACY.md`](PRIVACY.md) for full details on local storage, optional user-installed third-party extensions (HTTPS repository fetches, domain-whitelisted QuickJS sandbox, optional Keystore-encrypted WebView login cookies, and mandatory SHA-256 verification), optional cloud sync providers (Google Drive, OneDrive, WebDAV, and S3-compatible storage), online cover & metadata lookup, and app update checks.
 
 ## License
 

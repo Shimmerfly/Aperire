@@ -17,12 +17,14 @@ class EpubBridgeProtocolTest {
             chapterUrls = listOf(
                 "https://reader.aperire.local/books/uuid-42/cover.xhtml?__chapter=0",
                 "https://reader.aperire.local/books/uuid-42/text/ch1.xhtml?__chapter=1"
-            )
+            ),
+            language = "ru"
         )
         val configureJson = ReaderJson.encodeToString<ReaderInboundCommand>(configure)
         assertTrue(configureJson.contains("\"type\":\"CONFIGURE_BOOK\""))
         assertTrue(configureJson.contains("\"bookUuid\":\"uuid-42\""))
         assertTrue(configureJson.contains("\"totalChapters\":12"))
+        assertTrue(configureJson.contains("\"language\":\"ru\""))
 
         val resetJson = ReaderJson.encodeToString<ReaderInboundCommand>(ReaderInboundCommand.ResetStage())
         assertTrue(resetJson.contains("\"type\":\"RESET_STAGE\""))
@@ -166,6 +168,7 @@ class EpubBridgeProtocolTest {
 
     @Test
     fun testTextAlignMapping() {
+        assertEquals(ReaderTextAlign.AUTO, EpubSliceMapper.mapTextAlign(TextAlignMode.Auto))
         assertEquals(ReaderTextAlign.LEFT, EpubSliceMapper.mapTextAlign(TextAlignMode.Left))
         assertEquals(ReaderTextAlign.JUSTIFY, EpubSliceMapper.mapTextAlign(TextAlignMode.Justify))
     }
@@ -187,12 +190,23 @@ class EpubBridgeProtocolTest {
                 BookCssStyleFilter.Alignment
             )
         )
-        assertEquals(listOf("override-font", "override-layout", "filter-colors", "filter-margins", "filter-align"), classes)
+        assertEquals(
+            listOf("override-font", "override-layout", "align-auto", "filter-colors", "filter-margins", "filter-align"),
+            classes
+        )
+
+        val defaultClasses = EpubSliceMapper.mapStyleClasses(
+            overrideFont = false,
+            overrideLayout = false,
+            disabledCssFilters = emptySet()
+        )
+        assertEquals(listOf("align-auto"), defaultClasses)
 
         val emptyClasses = EpubSliceMapper.mapStyleClasses(
             overrideFont = false,
             overrideLayout = false,
-            disabledCssFilters = emptySet()
+            disabledCssFilters = emptySet(),
+            textAlign = TextAlignMode.Justify
         )
         assertTrue(emptyClasses.isEmpty())
     }

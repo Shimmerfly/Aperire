@@ -26,6 +26,10 @@ private val MIME_TO_FORMAT: Map<String, BookFormat> = mapOf(
     "application/x-mobi8-ebook" to BookFormat.AZW3,
     "application/vnd.amazon.mobi8-ebook" to BookFormat.AZW3,
     "application/vnd.amazon.ebook" to BookFormat.AZW3,
+    "application/x-fictionbook+xml" to BookFormat.FB2,
+    "application/x-fictionbook" to BookFormat.FB2,
+    "text/fb2+xml" to BookFormat.FB2,
+    "application/fb2+zip" to BookFormat.FB2,
 )
 
 data class ExternalBookRequest(
@@ -157,7 +161,7 @@ internal fun resolveExternalDisplayName(
         ?: fallbackSegment?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
         ?: "book"
 
-    val existingExt = candidate.substringAfterLast('.', "")
+    val existingExt = BookFormat.resolveExtension(candidate)
         .takeIf { candidate.contains('.') && it.isNotBlank() }
     if (existingExt != null && BookFormat.fromExtension(existingExt) != null) {
         return candidate
@@ -169,7 +173,7 @@ internal fun resolveExternalDisplayName(
         ?.lowercase(Locale.ROOT)
         ?.let(MIME_TO_FORMAT::get)
         ?: return null
-    val baseName = candidate.substringBeforeLast('.').ifBlank { candidate }
+    val baseName = BookFormat.stripBookExtension(candidate).ifBlank { candidate }
     return "$baseName.${formatFromMime.extension}"
 }
 

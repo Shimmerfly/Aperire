@@ -5,17 +5,32 @@ import { PagedLayout } from './paged-layout';
 import { ScrollLayout } from './scroll-layout';
 import { ChapterCache, parseChapterSection } from './cache';
 import { annotateSectionIfEnabled } from './blank-lines';
+import { clearActiveFootnoteHighlight, decorateFootnotesInSection } from '../footnote';
 import { Bridge } from '../bridge';
-import { readerStore, getMetadata, isPaged, isVerticalWriting, isRtlProgression, getScrollStepFraction, isScrollGuideLineEnabled, usesNativePageTurnAnimation } from '../store';
+import {
+    readerStore,
+    getMetadata,
+    getPageTurnAnimation,
+    isPaged,
+    isVerticalWriting,
+    isRtlProgression,
+    getScrollStepFraction,
+    isScrollGuideLineEnabled,
+    usesNativePageTurnAnimation
+} from '../store';
 import { subscribeViewportResize, upsertHeadStyle } from '../theme';
 import { clearAdaptiveColors, refreshAdaptiveColors } from '../adaptive-color';
 import {
     ensureImagesLoaded,
     findAnchorElement,
+    getElementFirstRect,
     getViewportHeight,
     getViewportWidth,
+    resolveChapterIndexFromSection,
     scheduleFrame,
     cancelFrame,
+    scrollToInstant,
+    syncBodyClasses,
     type FrameHandle
 } from '../utils';
 import { animateChapterTransition } from '../motion';
@@ -45,6 +60,7 @@ export interface NavigationOptions {
     initialCharOffset?: number;
     targetImagePath?: string;
     targetAnchor?: string;
+    tocAnchors?: string[];
 }
 
 export type StagePhase =
@@ -76,6 +92,14 @@ function warmSizedImagesAsync(section: HTMLElement): void {
     }
 }
 
+const SCROLL_STATE_THROTTLE_MS = 64;
+
+function nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
+
 /**
  * 统一舞台控制器与策略路由器。
  *
@@ -94,6 +118,8 @@ export class StageManager {
     private userInteractionEpoch = 0;
 
     private scrollRafHandle: FrameHandle | null = null;
+    private scrollTrailingTimer: ReturnType<typeof setTimeout> | null = null;
+    private lastScrollSampleMs = 0;
     private resizeRafHandle: FrameHandle | null = null;
     private typographyRafHandle: FrameHandle | null = null;
     private pendingTransitionRafHandle: FrameHandle | null = null;
@@ -118,6 +144,8 @@ export class StageManager {
     private activeTtsAnchor: TtsHighlightAnchor | null = null;
     private autoScrollActive = false;
     private autoScrollSpeedPxPerSec = 0;
+    private currentChapterAnchorIds: string[] = [];
+    private cachedChapterAnchors: Array<{ id: string; el: HTMLElement }> = [];
 
     readonly pagedLayout = new PagedLayout();
     readonly scrollLayout = new ScrollLayout();
@@ -134,6 +162,7 @@ export class StageManager {
         this.unsubscribeViewportResize = subscribeViewportResize(this.onResizeDebounced);
 
         const callbacks = {
+            shouldEmitProgress: () => this.isStageSettled(),
             onProgress: (info: ScrollProgressInfo, immediate?: boolean) => {
                 if (!this.isStageSettled()) return;
                 const nearEnd = info.percent >= 0.72 ||
@@ -142,6 +171,9 @@ export class StageManager {
                 if (nearEnd && info.chapterIndex >= 0) {
                     this.cache.schedulePrepareNextChapter(info.chapterIndex + 1);
                 }
+                const activeAnchor = info.chapterIndex === this.currentChapterIndex
+                    ? this.resolveActiveAnchor()
+                    : undefined;
                 Bridge.onProgressUpdate(
                     info.percent,
                     info.blockIndex,
@@ -150,7 +182,8 @@ export class StageManager {
                     info.totalPages,
                     immediate,
                     this.activeRequestId,
-                    info.snippet
+                    info.snippet,
+                    activeAnchor
                 );
             },
             onBoundary: (direction: 'next' | 'prev') => {
@@ -305,6 +338,10 @@ export class StageManager {
         this.cancelPendingReanchor();
         cancelFrame(this.scrollRafHandle);
         this.scrollRafHandle = null;
+        if (this.scrollTrailingTimer !== null) {
+            clearTimeout(this.scrollTrailingTimer);
+            this.scrollTrailingTimer = null;
+        }
         cancelFrame(this.resizeRafHandle);
         this.resizeRafHandle = null;
         cancelFrame(this.typographyRafHandle);
@@ -366,11 +403,33 @@ export class StageManager {
     private onScrollPassive = (): void => {
         if (!this.isStageSettled() || this.scrollRafHandle || this.silentPeekActive) return;
         const epoch = this.stageEpoch;
-        this.scrollRafHandle = scheduleFrame(() => {
-            this.scrollRafHandle = null;
+        const elapsed = nowMs() - this.lastScrollSampleMs;
+        const runSample = () => {
             if (epoch !== this.stageEpoch || !this.isStageSettled()) return;
+            this.lastScrollSampleMs = nowMs();
             this.checkScrollState();
-        });
+        };
+        if (elapsed >= SCROLL_STATE_THROTTLE_MS) {
+            if (this.scrollTrailingTimer !== null) {
+                clearTimeout(this.scrollTrailingTimer);
+                this.scrollTrailingTimer = null;
+            }
+            this.scrollRafHandle = scheduleFrame(() => {
+                this.scrollRafHandle = null;
+                runSample();
+            });
+            return;
+        }
+        if (this.scrollTrailingTimer === null) {
+            this.scrollTrailingTimer = setTimeout(() => {
+                this.scrollTrailingTimer = null;
+                if (epoch !== this.stageEpoch || !this.isStageSettled() || this.scrollRafHandle || this.silentPeekActive) return;
+                this.scrollRafHandle = scheduleFrame(() => {
+                    this.scrollRafHandle = null;
+                    runSample();
+                });
+            }, Math.max(16, SCROLL_STATE_THROTTLE_MS - elapsed));
+        }
     };
 
     private onResizeDebounced = (): void => {
@@ -413,7 +472,8 @@ export class StageManager {
                 if (nextExtent <= 0) return;
                 const prevExtent = this.observedSectionExtent;
                 this.observedSectionExtent = nextExtent;
-                if (prevExtent > 0 && Math.abs(nextExtent - prevExtent) <= 1) return;
+                // 首次 observe 必回调当前已测尺寸，仅记录基线跳过首帧冗余重排
+                if (prevExtent <= 0 || Math.abs(nextExtent - prevExtent) <= 1) return;
                 if (!this.isStageSettled() || isPaged() || this.reanchorPending) return;
                 this.onResizeDebounced();
             });
@@ -425,6 +485,7 @@ export class StageManager {
         const section = this.resolveActiveSection();
         if (section && styleClasses) {
             annotateSectionIfEnabled(section, styleClasses);
+            decorateFootnotesInSection(section);
         }
         if (!this.hasMountedStage()) return;
         this.pagedLayout.markDirty();
@@ -464,6 +525,10 @@ export class StageManager {
 
     scrollToBlock(blockIndex: number): void {
         this.getActiveLayoutEngine().scrollToBlock(blockIndex);
+    }
+
+    getActiveSection(): HTMLElement | null {
+        return this.resolveActiveSection();
     }
 
     scrollToAnchor(anchor: string): boolean {
@@ -661,6 +726,55 @@ export class StageManager {
         clearAdaptiveColors(null);
     }
 
+    private bindChapterAnchors(section: HTMLElement | null, anchorIds?: readonly string[]): void {
+        if (anchorIds !== undefined) {
+            this.currentChapterAnchorIds = anchorIds.filter((id) => typeof id === 'string' && id.trim().length > 0);
+        }
+        if (!section || this.currentChapterAnchorIds.length === 0) {
+            this.cachedChapterAnchors = [];
+            return;
+        }
+        const resolved: Array<{ id: string; el: HTMLElement }> = [];
+        for (let i = 0; i < this.currentChapterAnchorIds.length; i++) {
+            const id = this.currentChapterAnchorIds[i];
+            const el = findAnchorElement(section, id);
+            if (el) resolved.push({ id, el });
+        }
+        this.cachedChapterAnchors = resolved;
+    }
+
+    private resolveActiveAnchor(): string | undefined {
+        const anchors = this.cachedChapterAnchors;
+        if (anchors.length === 0) return undefined;
+        const paged = isPaged();
+        const vertical = isVerticalWriting();
+        const horizontalRtl = !vertical && isRtlProgression();
+        const vw = Math.max(1, getViewportWidth());
+        const vh = Math.max(1, getViewportHeight());
+        const primaryExtent = vertical ? vh : vw;
+        const scrollThreshold = Math.max(48, (vertical ? vw : vh) * 0.25);
+
+        let activeId: string | undefined;
+        for (let i = 0; i < anchors.length; i++) {
+            const { id, el } = anchors[i];
+            if (el.isConnected === false) continue;
+            const rect = getElementFirstRect(el) ?? el.getBoundingClientRect?.();
+            if (!rect) continue;
+            if (paged) {
+                const axisStart = vertical ? rect.top : (horizontalRtl ? (vw - rect.right) : rect.left);
+                if (axisStart < primaryExtent - 2) {
+                    activeId = id;
+                }
+            } else {
+                const distFromStart = vertical ? (vw - rect.right) : rect.top;
+                if (distFromStart <= scrollThreshold) {
+                    activeId = id;
+                }
+            }
+        }
+        return activeId;
+    }
+
     private mountChapterBundle(
         bundle: ChapterBundlePayload,
         chapterIndex: number
@@ -671,7 +785,12 @@ export class StageManager {
 
         const existingSections = document.body.querySelectorAll<HTMLElement>('section.mr-chapter');
         if (existingSections.length > 0) {
-            existingSections[0].replaceWith(newSection);
+            const departingSection = existingSections[0];
+            const departingIdx = resolveChapterIndexFromSection(departingSection);
+            departingSection.replaceWith(newSection);
+            if (departingIdx !== undefined && departingIdx !== chapterIndex && departingSection !== newSection) {
+                this.cache.retainPreparedSection(departingIdx, departingSection);
+            }
             for (let i = 1; i < existingSections.length; i++) {
                 existingSections[i].remove();
             }
@@ -687,6 +806,7 @@ export class StageManager {
                 this.updateFixedLayoutScale(newSection);
             } else {
                 annotateSectionIfEnabled(newSection, readerStore.getState().typography.styleClasses);
+                decorateFootnotesInSection(newSection);
             }
         }
 
@@ -706,6 +826,7 @@ export class StageManager {
         initialCharOffset?: number;
         targetImagePath?: string;
         targetAnchor?: string;
+        tocAnchors?: string[];
         direction?: 'next' | 'prev' | 'jump';
         playTransition: boolean;
         updateHistory: boolean;
@@ -720,6 +841,7 @@ export class StageManager {
             initialCharOffset,
             targetImagePath,
             targetAnchor,
+            tocAnchors,
             direction = 'jump',
             playTransition,
             updateHistory
@@ -736,6 +858,7 @@ export class StageManager {
         };
         engine.mount(entry);
         this.currentChapterIndex = chapterIndex;
+        this.bindChapterAnchors(section, tocAnchors);
         this.markStageMounted(epoch);
 
         if (updateHistory && typeof window !== 'undefined' && window.history?.replaceState && url) {
@@ -751,15 +874,15 @@ export class StageManager {
             (typeof targetAnchor === 'string' && targetAnchor.length > 0);
 
         engine.scrollToChapter(section, toEnd, initialProgress, initialCharOffset, targetImagePath, activeSearchAnchor, targetAnchor);
-        if (playTransition) {
-            const paged = isPaged();
+        // 分页模式跨章由 NativePageTurnController 硬件快照层统一承接（None 为零动画），
+        // Web 侧严禁叠加 28px 位移或 opacity 离屏合成，避免超宽多栏掉帧及与 PixelCopy 抓屏撞车。
+        if (playTransition && !isPaged()) {
             const vertical = isVerticalWriting();
-            const baseTranslate = paged ? this.pagedLayout.getBaseTranslate() : { tx: 0, ty: 0 };
             animateChapterTransition(section, direction, {
-                axis: (paged || vertical) ? 'x' : 'y',
+                axis: vertical ? 'x' : 'y',
                 isRtl: isRtlProgression(),
-                baseTranslateX: baseTranslate.tx,
-                baseTranslateY: baseTranslate.ty,
+                baseTranslateX: 0,
+                baseTranslateY: 0,
             }).catch((animErr) => {
                 console.warn('[StageManager] chapter transition animation failed:', animErr);
             });
@@ -785,6 +908,7 @@ export class StageManager {
 
     async navigate(options: NavigationOptions): Promise<void> {
         clearSelection();
+        clearActiveFootnoteHighlight();
         const {
             requestId,
             chapterIndex,
@@ -794,7 +918,8 @@ export class StageManager {
             initialProgress = 0,
             initialCharOffset,
             targetImagePath,
-            targetAnchor
+            targetAnchor,
+            tocAnchors
         } = options;
 
         const meta = getMetadata();
@@ -807,6 +932,9 @@ export class StageManager {
         const effectiveUrl = url || validUrl || currentHref;
 
         if (isSameChapter && !toEnd && (effectiveUrl === currentHref || !url)) {
+            if (tocAnchors !== undefined) {
+                this.bindChapterAnchors(this.resolveActiveSection(resolvedChapter), tocAnchors);
+            }
             return this.restoreProgress(initialProgress, initialCharOffset, requestId, resolvedChapter, targetImagePath, targetAnchor);
         }
 
@@ -837,6 +965,7 @@ export class StageManager {
                 initialCharOffset,
                 targetImagePath,
                 targetAnchor,
+                tocAnchors: tocAnchors ?? [],
                 direction,
                 playTransition: wasMounted,
                 updateHistory: true
@@ -1039,13 +1168,17 @@ export class StageManager {
         const forwardVel = velocity * sign;
 
         if ((forwardDx > threshold || forwardVel > 0.40) && forwardDx > 0) {
-            if (usesNativePageTurnAnimation() && !this.isAtPagedBoundary(true)) {
+            const routeToNative = usesNativePageTurnAnimation() ||
+                (isPaged() && getPageTurnAnimation() === 'slide' && this.isAtPagedBoundary(true));
+            if (routeToNative) {
                 Bridge.onPageTurnRequest(true, 0.5, 0.5);
             } else {
                 this.turnNextPage(dx, Math.abs(velocity));
             }
         } else if ((forwardDx < -threshold || forwardVel < -0.40) && forwardDx < 0) {
-            if (usesNativePageTurnAnimation() && !this.isAtPagedBoundary(false)) {
+            const routeToNative = usesNativePageTurnAnimation() ||
+                (isPaged() && getPageTurnAnimation() === 'slide' && this.isAtPagedBoundary(false));
+            if (routeToNative) {
                 Bridge.onPageTurnRequest(false, 0.5, 0.5);
             } else {
                 this.turnPrevPage(dx, Math.abs(velocity));
@@ -1096,9 +1229,7 @@ export class StageManager {
             currentSection.style.transform = '';
         }
 
-        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-            window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
-        }
+        scrollToInstant(0, 0);
 
         if (currentSection) {
             const engine = this.getActiveLayoutEngine();
@@ -1133,13 +1264,17 @@ export class StageManager {
 
     resetStage(preserveCache: boolean = false): void {
         clearSelection();
+        clearActiveFootnoteHighlight();
         clearSearchHighlights();
         clearTtsHighlight();
+        this.searchHighlightTarget = null;
         this.activeSearchAnchor = null;
         this.activeTtsAnchor = null;
         this.ttsHighlightTarget = null;
         this.autoScrollActive = false;
         this.autoScrollSpeedPxPerSec = 0;
+        this.currentChapterAnchorIds = [];
+        this.cachedChapterAnchors = [];
         this.activeSection = null;
         this.observeActiveSectionResize(null);
         this.stageEpoch += 1;
@@ -1153,6 +1288,9 @@ export class StageManager {
             this.cache.clear();
         }
         if (typeof document !== 'undefined' && document.body) {
+            if (document.body.classList) {
+                syncBodyClasses([], LAYOUT_MANAGED_CLASSES);
+            }
             const sections = document.body.querySelectorAll<HTMLElement>('section.mr-chapter');
             if (preserveCache && this.currentChapterIndex >= 0 && sections.length > 0) {
                 const activeSection = sections[0];
@@ -1165,8 +1303,15 @@ export class StageManager {
                 sections.forEach((sec) => sec.remove());
             }
         }
-        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-            window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        if (typeof window !== 'undefined') {
+            if (!preserveCache && window.history?.replaceState && window.location?.pathname &&
+                window.location.pathname !== '/__aperire/shell.html'
+            ) {
+                try {
+                    window.history.replaceState(null, '', '/__aperire/shell.html');
+                } catch {}
+            }
+            scrollToInstant(0, 0);
         }
         this.phase = { kind: 'uninitialized' };
         this.currentChapterIndex = -1;

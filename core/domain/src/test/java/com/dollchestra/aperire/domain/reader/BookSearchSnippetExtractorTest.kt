@@ -149,4 +149,54 @@ class BookSearchSnippetExtractorTest {
         val committed = pendingDebounce.copy(effectiveQuery = "星辰")
         assertEquals("星辰", committed.toHighlightSpec().query)
     }
+
+    @Test
+    fun matcherNormalizesUnicodeYoSoftHyphenAccentNbspAndCaseExpansion() {
+        val blocks = listOf(
+            "В\u00A0ма\u00ADги\u00ADстра\u00ADту\u00ADре стоит Ёлка и за\u0301мок.",
+            "NFD и\u0306 и e\u0301 встречаются в İstanbul city."
+        )
+
+        val nbspAndHyphen = BookSearchSnippetExtractor.findMatchesInBlocks(0, "Ch", blocks, "в магистратуре")
+        assertEquals(1, nbspAndHyphen.size)
+        val nbspHit = nbspAndHyphen[0]
+        assertEquals(
+            "В ма\u00ADги\u00ADстра\u00ADту\u00ADре",
+            nbspHit.snippet.substring(nbspHit.matchStartInSnippet, nbspHit.matchEndInSnippet)
+        )
+
+        val yoFoldInsensitive = BookSearchSnippetExtractor.findMatchesInBlocks(0, "Ch", blocks, "елка")
+        assertEquals(1, yoFoldInsensitive.size)
+        val yoFoldSensitive = BookSearchSnippetExtractor.findMatchesInBlocks(
+            0, "Ch", blocks, "Елка", options = BookSearchOptions(matchCase = true)
+        )
+        assertEquals(1, yoFoldSensitive.size)
+        assertEquals(0, BookSearchMatcher.countMatchesInBlocks(blocks, "елка", BookSearchOptions(matchCase = true)))
+
+        val stressWholeWord = BookSearchSnippetExtractor.findMatchesInBlocks(
+            0, "Ch", blocks, "замок", options = BookSearchOptions(wholeWord = true)
+        )
+        assertEquals(1, stressWholeWord.size)
+        val stressHit = stressWholeWord[0]
+        assertEquals(
+            "за\u0301мок",
+            stressHit.snippet.substring(stressHit.matchStartInSnippet, stressHit.matchEndInSnippet)
+        )
+
+        assertEquals(1, BookSearchMatcher.countMatchesInBlocks(blocks, "й"))
+        assertEquals(1, BookSearchMatcher.countMatchesInBlocks(blocks, "é"))
+
+        val afterDottedI = BookSearchSnippetExtractor.findMatchesInBlocks(0, "Ch", blocks, "city")
+        assertEquals(1, afterDottedI.size)
+        assertEquals("city", afterDottedI[0].snippet.substring(afterDottedI[0].matchStartInSnippet, afterDottedI[0].matchEndInSnippet))
+    }
+
+    @Test
+    fun extractWindowSnapsCyrillicWordBoundaries() {
+        val source = "Длинное вступительное предложение перед важным словом магистратуре и его продолжением."
+        val start = source.indexOf("магистратуре")
+        val window = BookSearchSnippetExtractor.extractWindow(source, start, "магистратуре".length, leadingChars = 10, trailingChars = 12)
+        assertEquals("магистратуре", window.text.substring(window.matchStart, window.matchEnd))
+        assertTrue("Expected Cyrillic word boundary snap, got: ${window.text}", window.text.startsWith("\u2026словом"))
+    }
 }

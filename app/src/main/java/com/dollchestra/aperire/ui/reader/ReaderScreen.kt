@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -119,6 +121,7 @@ import com.dollchestra.aperire.domain.reader.SideEdgeSlot
 import com.dollchestra.aperire.domain.reader.StatusBarComponent
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
+import com.dollchestra.aperire.domain.reader.TtsPlaybackStatus
 import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
@@ -138,25 +141,33 @@ import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnSheet
 import com.dollchestra.aperire.ui.reader.chrome.formatAutoScrollLinesPerSec
 import com.dollchestra.aperire.ui.reader.chrome.ReaderBrightnessPanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderBottomBarMode
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDock
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDockPanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderFootnotePopoverOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderJumpTrailOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationSheet
 import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationTab
-import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchMiniBar
+import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchCapsuleFlightOverlay
+import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchDockContent
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchSheet
+import com.dollchestra.aperire.ui.reader.chrome.computeOriginOnScreen
+import com.dollchestra.aperire.ui.reader.chrome.rememberReaderSearchCapsuleFlightState
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSelectionToolbar
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSideEdgeRails
 import com.dollchestra.aperire.ui.reader.chrome.SideEdgeTokens
 import com.dollchestra.aperire.ui.reader.chrome.ReaderStatusBarMetrics
 import com.dollchestra.aperire.ui.reader.chrome.ReaderStatusBarOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTopBar
-import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsMiniBar
+import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsDockContent
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsSheet
+import com.dollchestra.aperire.ui.reader.engine.LocalSnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvas
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvasState
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineHandle
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
+import com.dollchestra.aperire.ui.reader.engine.SnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSheet
 import com.dollchestra.aperire.ui.reader.settings.rememberReaderSettingsSheetState
 import kotlin.math.abs
@@ -168,6 +179,7 @@ private val SCROLL_EDGE_FADE_SIZE = 28.dp
 private val DEFAULT_SELECTION_TOOLBAR_WIDTH = 180.dp
 private val DEFAULT_SELECTION_TOOLBAR_HEIGHT = 44.dp
 private const val ONLINE_LOADING_DELAY_MS = 250L
+private const val TTS_DOCK_HANDOFF_TIMEOUT_MS = 1_500L
 
 // region 1. Entry & Orchestration
 @Composable
@@ -251,12 +263,38 @@ fun ReaderScreen(
     var activeSideEdgeDragSide by remember { mutableStateOf<SideEdgeSlot?>(null) }
     var autoTurnSpeedHudEpoch by remember { mutableLongStateOf(0L) }
     var showAutoTurnSpeedHud by remember { mutableStateOf(false) }
+    var pendingTtsDockHandoff by remember { mutableStateOf(false) }
+    var isSearchSheetDismissingToDock by remember { mutableStateOf(false) }
+    val searchCapsuleFlightState = rememberReaderSearchCapsuleFlightState()
 
     LaunchedEffect(autoTurnSpeedHudEpoch) {
         if (autoTurnSpeedHudEpoch == 0L) return@LaunchedEffect
         showAutoTurnSpeedHud = true
         delay(1_100L)
         showAutoTurnSpeedHud = false
+    }
+    LaunchedEffect(pendingTtsDockHandoff, isCurrentBookTtsActive, ttsState.status, chromeMode) {
+        if (!pendingTtsDockHandoff) return@LaunchedEffect
+        when {
+            ttsState.status == TtsPlaybackStatus.Error -> {
+                pendingTtsDockHandoff = false
+                if (chromeMode is ReaderChromeMode.Immersive) {
+                    chromeMode = chromeMode.reduce(ChromeEvent.OpenReadAloud)
+                }
+            }
+            isCurrentBookTtsActive || chromeMode !is ReaderChromeMode.Immersive -> {
+                pendingTtsDockHandoff = false
+            }
+            else -> {
+                delay(TTS_DOCK_HANDOFF_TIMEOUT_MS)
+                pendingTtsDockHandoff = false
+            }
+        }
+    }
+    LaunchedEffect(chromeMode) {
+        if (chromeMode !is ReaderChromeMode.Modal.Search) {
+            isSearchSheetDismissingToDock = false
+        }
     }
 
     val isControlsVisible = chromeMode is ReaderChromeMode.Controls
@@ -266,6 +304,15 @@ fun ReaderScreen(
     val isTerminalFailure = uiState.contentState is BookContentState.Empty || uiState.contentState is BookContentState.Error
     val searchHighlight by viewModel.searchHighlight.collectAsState()
     val isSearchInspectingActive by viewModel.isSearchInspecting.collectAsState()
+    LaunchedEffect(chromeMode, isSearchInspectingActive, isSearchSheetDismissingToDock) {
+        val canKeepFlight = isSearchInspectingActive && (
+            chromeMode is ReaderChromeMode.Immersive ||
+                (chromeMode is ReaderChromeMode.Modal.Search && isSearchSheetDismissingToDock)
+            )
+        if (!canKeepFlight && searchCapsuleFlightState.isFlying) {
+            searchCapsuleFlightState.cancel()
+        }
+    }
     val canvasSearchHighlight = if (chromeMode is ReaderChromeMode.Modal.Search || isSearchInspectingActive) {
         searchHighlight
     } else {
@@ -275,6 +322,7 @@ fun ReaderScreen(
     val resolvedWritingLayout = remember(
         uiState.book?.primaryWritingMode,
         uiState.book?.pageProgressionDirection,
+        uiState.book?.language,
         settings.writingMode
     ) {
         uiState.book?.resolveWritingLayout(settings.writingMode)
@@ -340,8 +388,20 @@ fun ReaderScreen(
             onStopAutoTurn = { viewModel.stopAutoTurn(resetStopMode = true) },
             onCommitAutoTurnInterval = viewModel::updateAutoTurnIntervalSeconds,
             onCommitAutoScrollSpeed = viewModel::updateAutoScrollLinesPerSec,
-            onToggleTtsPlayPause = viewModel::toggleTtsPlayPause,
-            onStopTts = viewModel::stopTts,
+            onToggleTtsPlayPause = {
+                val currentTts = viewModel.ttsState.value
+                val isCurrentPlayingOrPreparing = currentTts.bookId == viewModel.uiState.value.book?.id &&
+                    (currentTts.isPlaying || currentTts.status == TtsPlaybackStatus.Preparing)
+                viewModel.toggleTtsPlayPause()
+                if (!isCurrentPlayingOrPreparing) {
+                    pendingTtsDockHandoff = true
+                    chromeMode = chromeMode.reduce(ChromeEvent.DismissControls)
+                }
+            },
+            onStopTts = {
+                pendingTtsDockHandoff = false
+                viewModel.stopTts()
+            },
             onSkipTtsPreviousSentence = viewModel::skipTtsPreviousSentence,
             onSkipTtsNextSentence = viewModel::skipTtsNextSentence,
             onUpdateBrightness = viewModel::updateBrightness,
@@ -351,7 +411,9 @@ fun ReaderScreen(
 
     val modalsActions = remember(viewModel) {
         ReaderModalsActions(
-            onSelectChapter = viewModel::switchChapter,
+            onSelectChapter = { chapterIndex, targetAnchor ->
+                viewModel.switchChapter(chapterIndex = chapterIndex, targetAnchor = targetAnchor)
+            },
             onSelectBookmark = viewModel::jumpToBookmark,
             onDeleteBookmark = viewModel::deleteBookmark,
             onSelectRelatedBook = viewModel::selectRelatedBook,
@@ -373,6 +435,7 @@ fun ReaderScreen(
             onUpdateTtsSpeechRate = viewModel::updateTtsSpeechRate,
             onUpdateTtsPitch = viewModel::updateTtsPitch,
             onSetTtsAutoFollow = viewModel::setTtsAutoFollow,
+            onSetTtsStopOnExitReader = viewModel::setTtsStopOnExitReader,
             onSetTtsSleepTimer = viewModel::setTtsSleepTimer,
             onSelectTtsEngine = viewModel::selectTtsEngine,
             onSelectTtsVoice = viewModel::selectTtsVoice,
@@ -543,7 +606,7 @@ fun ReaderScreen(
             appDarkTheme = appDarkTheme
         )
 
-        val currentChapterTitle = uiState.chapters.getOrNull(uiState.currentChapterIndex)?.title.orEmpty()
+        val currentChapterTitle = uiState.currentDisplayChapterTitle
         val loginActionForAuthError: ((Boolean) -> (() -> Unit)?) = { isAuthError ->
             val extId = uiState.onlineExtensionId
             if (isAuthError && !extId.isNullOrBlank() && onOpenExtensionLogin != null) {
@@ -553,7 +616,18 @@ fun ReaderScreen(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        val rootView = LocalView.current
+        val snapshotObstructionTracker = remember { SnapshotObstructionTracker() }
+        CompositionLocalProvider(LocalSnapshotObstructionTracker provides snapshotObstructionTracker) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    computeOriginOnScreen(rootView, coords)?.let {
+                        searchCapsuleFlightState.rootOriginOnScreen = it
+                    }
+                }
+        ) {
             ReaderBackgroundLayer(
                 targetColor = readingColors.background,
                 isCoverChapter = isCoverChapter,
@@ -583,6 +657,7 @@ fun ReaderScreen(
                     uiState.initialCharOffset,
                     uiState.initialChapterProgress,
                     uiState.targetImagePath,
+                    uiState.targetAnchor,
                     uiState.contentState,
                     settings,
                     isChromeBlockingReading,
@@ -675,6 +750,14 @@ fun ReaderScreen(
                                 )
                             }
                         },
+                        onFootnoteTap = { event ->
+                            if (uiState.contentState is BookContentState.Ready) {
+                                if (chromeMode is ReaderChromeMode.TextSelection) {
+                                    engineController?.clearSelection()
+                                }
+                                chromeMode = chromeMode.reduce(ChromeEvent.OpenFootnote(event))
+                            }
+                        },
                         onPrevChapter = {
                             if (uiState.contentState is BookContentState.Ready && uiState.currentChapterIndex > 0) {
                                 chromeMode = chromeMode.reduce(ChromeEvent.ChapterChanged)
@@ -687,6 +770,15 @@ fun ReaderScreen(
                             if (canAdvance) {
                                 chromeMode = chromeMode.reduce(ChromeEvent.ChapterChanged)
                                 viewModel.switchChapter(uiState.currentChapterIndex + 1, isJump = false)
+                            }
+                        },
+                        onRevertChapterTurn = { chapterIndex, toEnd ->
+                            if (uiState.contentState is BookContentState.Ready && chapterIndex in uiState.chapters.indices) {
+                                if (toEnd) {
+                                    viewModel.switchChapterToLastPage(chapterIndex)
+                                } else {
+                                    viewModel.switchChapter(chapterIndex, isJump = false)
+                                }
                             }
                         },
                         prevBook = adjacentBooksState.prevBook,
@@ -715,7 +807,7 @@ fun ReaderScreen(
                                 viewModel.switchChapter(newIndex, targetAnchor = anchor)
                             }
                         },
-                        onProgressUpdate = { chapterIndex, offset, chapterProgress, currentPage, totalPages, epoch, snippet ->
+                        onProgressUpdate = { chapterIndex, offset, chapterProgress, currentPage, totalPages, epoch, snippet, activeAnchor ->
                             viewModel.updateProgress(
                                 chapterIndex = chapterIndex,
                                 charOffset = offset,
@@ -723,7 +815,8 @@ fun ReaderScreen(
                                 currentPage = currentPage,
                                 totalPages = totalPages,
                                 epoch = epoch,
-                                snippet = snippet
+                                snippet = snippet,
+                                activeAnchor = activeAnchor
                             )
                         },
                         onNavigationAck = { requestId, chapterIndex, success, error ->
@@ -753,6 +846,7 @@ fun ReaderScreen(
                     isOpeningAsCover = isOpeningAsCover,
                     coverBlurAlphaProvider = coverBlurAlphaProvider,
                     isCoverFlightActive = isCoverFlightActive,
+                    isSideEdgeDragging = activeSideEdgeDragSide != null,
                     onWebEngineReady = latestOnInitialContentReady,
                 ) { pageContent ->
                     val isImmersiveReading = chromeMode is ReaderChromeMode.Immersive &&
@@ -820,6 +914,38 @@ fun ReaderScreen(
                     }
                 }
 
+                if (isContentReady) {
+                    val activeFootnote = (chromeMode as? ReaderChromeMode.Modal.Footnote)?.event
+                    LaunchedEffect(activeFootnote != null, engineController) {
+                        if (activeFootnote == null) {
+                            engineController?.clearFootnoteHighlight()
+                        }
+                    }
+                    ReaderFootnotePopoverOverlay(
+                        footnote = activeFootnote,
+                        canvasBoundsInRoot = canvasBoundsInRoot,
+                        settings = settings,
+                        onCopy = { text ->
+                            clipboardManager.setText(AnnotatedString(text))
+                            if (settings.hapticFeedback) haptics.confirm()
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.reader_footnote_copied_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onJumpToSource = if (uiState.currentChapterIndex in uiState.chapters.indices) {
+                            { anchorId ->
+                                chromeMode = chromeMode.reduce(ChromeEvent.DismissModal)
+                                modalsActions.onSelectChapter(uiState.currentChapterIndex, anchorId)
+                            }
+                        } else {
+                            null
+                        },
+                        onDismiss = { chromeMode = chromeMode.reduce(ChromeEvent.DismissModal) }
+                    )
+                }
+
                 ReaderEyeCareOverlay(
                     warmth = previewEyeCareWarmth,
                     isDark = readingColors.isDark,
@@ -856,7 +982,17 @@ fun ReaderScreen(
                 )
             }
 
-            if (isActionsReady) {
+            val bottomBarMode = resolveReaderBottomBarMode(
+                chromeMode = chromeMode,
+                isContentReady = isContentReady,
+                isCoverChapter = isCoverChapter,
+                isSearchInspecting = isSearchInspectingActive,
+                isSearchSheetDismissingToDock = isSearchSheetDismissingToDock,
+                isCurrentBookTtsActive = isCurrentBookTtsActive,
+                pendingTtsDockHandoff = pendingTtsDockHandoff,
+            )
+
+            if (isActionsReady || bottomBarMode != ReaderBottomBarMode.Hidden) {
                 ReaderChromeControlsOverlay(
                     uiState = uiState,
                     settings = settings,
@@ -865,9 +1001,13 @@ fun ReaderScreen(
                     ttsState = ttsState,
                     ttsSleepTimerRemainingSec = viewModel.ttsSleepTimerRemainingSec,
                     isCurrentBookTtsActive = isCurrentBookTtsActive,
+                    isTtsPreparingOverride = pendingTtsDockHandoff && !isCurrentBookTtsActive,
                     activeTtsHighlight = activeTtsHighlight,
+                    searchStateFlow = viewModel.searchState,
                     bookmarksFlow = viewModel.bookmarks,
                     chromeMode = chromeMode,
+                    bottomBarMode = bottomBarMode,
+                    isActionsReady = isActionsReady,
                     currentChapterTitle = currentChapterTitle,
                     brightnessPreview = BrightnessPreviewState(
                         followSystem = previewFollowSystemBrightness,
@@ -884,6 +1024,19 @@ fun ReaderScreen(
                     chromeBackProgressState = chromeBackProgressState,
                     engineController = engineController,
                     actions = chromeControlsActions,
+                    onPrevSearchMatch = { viewModel.stepSearchMatch(-1) },
+                    onNextSearchMatch = { viewModel.stepSearchMatch(1) },
+                    onCloseSearch = viewModel::clearSearch,
+                    onCapsuleBoundsOnScreen = searchCapsuleFlightState::updateDockCapsuleRect,
+                    capsuleAlphaProvider = {
+                        if (searchCapsuleFlightState.isFlying && bottomBarMode == ReaderBottomBarMode.Search) {
+                            0f
+                        } else {
+                            1f
+                        }
+                    },
+                    suppressDockEnterAnimation = searchCapsuleFlightState.isFlying &&
+                        bottomBarMode == ReaderBottomBarMode.Search,
                     onBack = handleBack,
                     onNavigateToBookDetail = onNavigateToBookDetail,
                     onNavigateToDiscoverWorkDetail = onNavigateToDiscoverWorkDetail,
@@ -901,6 +1054,7 @@ fun ReaderScreen(
                     .statusBarsPadding()
                     .padding(top = 20.dp)
             ) {
+                ReportSnapshotObstruction()
                 Surface(
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
@@ -940,31 +1094,6 @@ fun ReaderScreen(
                 }
             }
 
-            val showSearchMiniBar = !isControlsVisible && isContentReady && !isCoverChapter &&
-                chromeMode is ReaderChromeMode.Immersive &&
-                isSearchInspectingActive
-
-            ReaderSearchMiniBarHost(
-                visible = showSearchMiniBar,
-                searchStateFlow = viewModel.searchState,
-                onOpenSheet = { chromeMode = chromeMode.reduce(ChromeEvent.OpenSearch) },
-                onPrevMatch = { viewModel.stepSearchMatch(-1) },
-                onNextMatch = { viewModel.stepSearchMatch(1) },
-                onCloseSearch = viewModel::clearSearch,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-
-            ReaderTtsMiniBar(
-                visible = !showSearchMiniBar && !isControlsVisible && isContentReady &&
-                    isCurrentBookTtsActive && !isCoverChapter &&
-                    chromeMode is ReaderChromeMode.Immersive,
-                state = ttsState,
-                onOpenPanel = { chromeMode = chromeMode.reduce(ChromeEvent.OpenReadAloud) },
-                onTogglePlayPause = viewModel::toggleTtsPlayPause,
-                onStop = viewModel::stopTts,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-
             ReaderJumpTrailHost(
                 uiState = uiState,
                 settings = settings,
@@ -1001,6 +1130,11 @@ fun ReaderScreen(
                     activeGalleryAnchor = activeGalleryAnchor,
                     actions = modalsActions,
                     onClearGalleryAnchor = { activeGalleryAnchor = null },
+                    onSearchBarBoundsOnScreen = searchCapsuleFlightState::updateSearchBarRect,
+                    onSearchSheetDismissingToDock = {
+                        isSearchSheetDismissingToDock = true
+                        searchCapsuleFlightState.launchSheetToDock(viewModel.searchState.value)
+                    },
                     onChromeEvent = { event -> chromeMode = chromeMode.reduce(event) },
                     onNavigateToCustomCss = onNavigateToCustomCss,
                     onNavigateToFontSettings = onNavigateToFontSettings
@@ -1012,11 +1146,23 @@ fun ReaderScreen(
                     canvasBoundsInRoot = canvasBoundsInRoot,
                     currentCharOffset = uiState.currentCharOffset,
                     engineController = engineController,
-                    onStartTtsFromAnchor = viewModel::startTtsFromAnchor,
+                    onStartTtsFromAnchor = { blockIndex, charOffset ->
+                        pendingTtsDockHandoff = true
+                        viewModel.startTtsFromAnchor(blockIndex, charOffset)
+                    },
                     onSearchQuery = { query -> viewModel.updateSearchQuery(query, immediate = true) },
                     onChromeEvent = { event -> chromeMode = chromeMode.reduce(event) }
                 )
             }
+
+            if (searchCapsuleFlightState.isFlying) {
+                val liveSearchState by viewModel.searchState.collectAsState()
+                ReaderSearchCapsuleFlightOverlay(
+                    flightState = searchCapsuleFlightState,
+                    liveSearchState = liveSearchState,
+                )
+            }
+        }
         }
     }
 }
@@ -1026,8 +1172,8 @@ fun ReaderScreen(
 private class MiniBarStateHolder(var value: BookSearchState)
 
 @Composable
-private fun ReaderSearchMiniBarHost(
-    visible: Boolean,
+private fun ReaderSearchDockContentHost(
+    active: Boolean,
     searchStateFlow: StateFlow<BookSearchState>,
     onOpenSheet: () -> Unit,
     onPrevMatch: () -> Unit,
@@ -1036,13 +1182,12 @@ private fun ReaderSearchMiniBarHost(
     modifier: Modifier = Modifier
 ) {
     val retained = remember { MiniBarStateHolder(searchStateFlow.value) }
-    val activeState = if (visible) {
+    val activeState = if (active) {
         searchStateFlow.collectAsState().value.also { retained.value = it }
     } else {
         retained.value
     }
-    ReaderSearchMiniBar(
-        visible = visible,
+    ReaderSearchDockContent(
         searchState = activeState,
         onOpenSheet = onOpenSheet,
         onPrevMatch = onPrevMatch,
@@ -1091,7 +1236,7 @@ private data class ReaderChromeControlsActions(
 
 @Immutable
 private data class ReaderModalsActions(
-    val onSelectChapter: (Int) -> Unit,
+    val onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     val onSelectBookmark: (Bookmark) -> Unit,
     val onDeleteBookmark: (Long) -> Unit,
     val onSelectRelatedBook: (Long) -> Unit,
@@ -1107,6 +1252,7 @@ private data class ReaderModalsActions(
     val onUpdateTtsSpeechRate: (Float) -> Unit,
     val onUpdateTtsPitch: (Float) -> Unit,
     val onSetTtsAutoFollow: (Boolean) -> Unit,
+    val onSetTtsStopOnExitReader: (Boolean) -> Unit,
     val onSetTtsSleepTimer: (Int) -> Unit,
     val onSelectTtsEngine: (String) -> Unit,
     val onSelectTtsVoice: (String) -> Unit,
@@ -1341,8 +1487,10 @@ private fun ReaderStatusBarHost(
         uiState.book?.title,
         uiState.book?.wordCount,
         uiState.chapters,
+        uiState.tocTree,
         uiState.chapterByteOffsets,
         uiState.currentChapterIndex,
+        uiState.activeAnchorId,
         uiState.currentChapterProgress,
         uiState.currentPage,
         uiState.totalPages,
@@ -1451,6 +1599,7 @@ private fun BoxScope.ReaderOnlineStatusOverlay(
         exit = fadeOut(tween(150)),
         modifier = Modifier.align(Alignment.Center),
     ) {
+        ReportSnapshotObstruction()
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
@@ -1473,6 +1622,7 @@ private fun BoxScope.ReaderOnlineStatusOverlay(
 
     val chapterError = chapterLoadStatus as? ReaderChapterLoadStatus.Error
     if (chapterError != null && !isTerminalFailure) {
+        ReportSnapshotObstruction()
         OnlineChapterErrorOverlay(
             error = chapterError,
             onRetry = onRetry,
@@ -1492,14 +1642,24 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     ttsState: TtsPlaybackState,
     ttsSleepTimerRemainingSec: StateFlow<Int>,
     isCurrentBookTtsActive: Boolean,
+    isTtsPreparingOverride: Boolean,
     activeTtsHighlight: TtsHighlightTarget?,
+    searchStateFlow: StateFlow<BookSearchState>,
     bookmarksFlow: StateFlow<List<Bookmark>>,
     chromeMode: ReaderChromeMode,
+    bottomBarMode: ReaderBottomBarMode,
+    isActionsReady: Boolean,
     currentChapterTitle: String,
     brightnessPreview: BrightnessPreviewState,
     chromeBackProgressState: PredictiveBackProgressState,
     engineController: ReaderEngineHandle?,
     actions: ReaderChromeControlsActions,
+    onPrevSearchMatch: () -> Unit,
+    onNextSearchMatch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onCapsuleBoundsOnScreen: (Rect) -> Unit,
+    capsuleAlphaProvider: () -> Float,
+    suppressDockEnterAnimation: Boolean,
     onBack: () -> Unit,
     onNavigateToBookDetail: ((Long) -> Unit)? = null,
     onNavigateToDiscoverWorkDetail: ((extensionId: String, workId: String) -> Unit)? = null,
@@ -1528,6 +1688,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     }
 
     val dockActions = remember(
+        isActionsReady,
         chromeMode,
         isCurrentBookTtsActive,
         autoTurnState.isRunning,
@@ -1551,22 +1712,26 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         uiState.book,
         resources
     ) {
-        buildReaderDockActions(
-            context = context,
-            resources = resources,
-            uiState = uiState,
-            settings = settings,
-            isCurrentlyLandscape = isCurrentlyLandscape,
-            isSystemAutoRotateEnabled = isSystemAutoRotateEnabled,
-            autoTurnRunning = autoTurnState.isRunning,
-            chromeMode = chromeMode,
-            isCurrentBookTtsActive = isCurrentBookTtsActive,
-            isCurrentBookmarked = isCurrentBookmarked,
-            brightnessPreview = brightnessPreview,
-            actions = actions,
-            onResetGalleryAnchor = onResetGalleryAnchor,
-            onChromeEvent = onChromeEvent
-        )
+        if (!isActionsReady) {
+            emptyList()
+        } else {
+            buildReaderDockActions(
+                context = context,
+                resources = resources,
+                uiState = uiState,
+                settings = settings,
+                isCurrentlyLandscape = isCurrentlyLandscape,
+                isSystemAutoRotateEnabled = isSystemAutoRotateEnabled,
+                autoTurnRunning = autoTurnState.isRunning,
+                chromeMode = chromeMode,
+                isCurrentBookTtsActive = isCurrentBookTtsActive,
+                isCurrentBookmarked = isCurrentBookmarked,
+                brightnessPreview = brightnessPreview,
+                actions = actions,
+                onResetGalleryAnchor = onResetGalleryAnchor,
+                onChromeEvent = onChromeEvent
+            )
+        }
     }
 
     val openDetailAction = resolveOpenDetailAction(
@@ -1600,6 +1765,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
 
     ReaderDock(
         visible = isControlsVisible,
+        barMode = bottomBarMode,
         currentChapterTitle = currentChapterTitle,
         currentProgressPercent = uiState.currentProgressPercent,
         currentChapterIndex = uiState.currentChapterIndex,
@@ -1647,6 +1813,28 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 onOpenTtsSettings = { onChromeEvent(ChromeEvent.OpenTtsSettings) }
             )
         },
+        searchDockContent = {
+            ReaderSearchDockContentHost(
+                active = bottomBarMode == ReaderBottomBarMode.Search,
+                searchStateFlow = searchStateFlow,
+                onOpenSheet = { onChromeEvent(ChromeEvent.OpenSearch) },
+                onPrevMatch = onPrevSearchMatch,
+                onNextMatch = onNextSearchMatch,
+                onCloseSearch = onCloseSearch
+            )
+        },
+        readAloudDockContent = {
+            ReaderTtsDockContent(
+                state = ttsState,
+                isPreparingOverride = isTtsPreparingOverride,
+                onOpenPanel = { onChromeEvent(ChromeEvent.OpenReadAloud) },
+                onTogglePlayPause = actions.onToggleTtsPlayPause,
+                onStop = actions.onStopTts
+            )
+        },
+        onCapsuleBoundsOnScreen = onCapsuleBoundsOnScreen,
+        capsuleAlphaProvider = capsuleAlphaProvider,
+        suppressEnterAnimation = suppressDockEnterAnimation,
         modifier = Modifier.align(Alignment.BottomCenter)
     )
 }
@@ -2220,6 +2408,8 @@ private fun ReaderModalsHost(
     activeGalleryAnchor: BookImageAnchor?,
     actions: ReaderModalsActions,
     onClearGalleryAnchor: () -> Unit,
+    onSearchBarBoundsOnScreen: (Rect) -> Unit,
+    onSearchSheetDismissingToDock: () -> Unit,
     onChromeEvent: (ChromeEvent) -> Unit,
     onNavigateToCustomCss: () -> Unit,
     onNavigateToFontSettings: () -> Unit
@@ -2250,6 +2440,7 @@ private fun ReaderModalsHost(
             onCommitSpeechRate = actions.onUpdateTtsSpeechRate,
             onCommitPitch = actions.onUpdateTtsPitch,
             onToggleAutoFollow = actions.onSetTtsAutoFollow,
+            onToggleStopOnExitReader = actions.onSetTtsStopOnExitReader,
             onSelectSleepTimer = actions.onSetTtsSleepTimer,
             onSelectEngine = actions.onSelectTtsEngine,
             onSelectVoice = actions.onSelectTtsVoice,
@@ -2289,7 +2480,9 @@ private fun ReaderModalsHost(
             onSelectMatch = actions.onJumpToSearchMatch,
             onRemoveHistoryQuery = actions.onRemoveSearchHistoryQuery,
             onClearHistory = actions.onClearSearchHistory,
-            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) },
+            onSearchBarBoundsOnScreen = onSearchBarBoundsOnScreen,
+            onBeforeAnimatedDismissToDock = onSearchSheetDismissingToDock
         )
     }
 
@@ -2301,6 +2494,7 @@ private fun ReaderModalsHost(
             initialTab = navMode.tab,
             tocTree = uiState.tocTree,
             currentChapterIndex = uiState.currentChapterIndex,
+            activeAnchorId = uiState.activeAnchorId,
             bookmarks = navBookmarks,
             chapterByteOffsets = uiState.chapterByteOffsets,
             totalBytes = uiState.totalBytes,
@@ -2480,6 +2674,30 @@ private fun ReaderSelectionToolbarHost(
 // endregion
 
 // region 3. Chrome Mode & System Bar Policies
+internal fun resolveReaderBottomBarMode(
+    chromeMode: ReaderChromeMode,
+    isContentReady: Boolean,
+    isCoverChapter: Boolean,
+    isSearchInspecting: Boolean,
+    isSearchSheetDismissingToDock: Boolean,
+    isCurrentBookTtsActive: Boolean,
+    pendingTtsDockHandoff: Boolean,
+): ReaderBottomBarMode {
+    if (!isContentReady) return ReaderBottomBarMode.Hidden
+    if (chromeMode is ReaderChromeMode.Controls) return ReaderBottomBarMode.Controls
+    if (isCoverChapter) return ReaderBottomBarMode.Hidden
+
+    val showSearchDock = isSearchInspecting && (
+        chromeMode is ReaderChromeMode.Immersive ||
+            (chromeMode is ReaderChromeMode.Modal.Search && isSearchSheetDismissingToDock)
+        )
+    if (showSearchDock) return ReaderBottomBarMode.Search
+
+    val showReadAloudDock = (isCurrentBookTtsActive || pendingTtsDockHandoff) &&
+        chromeMode is ReaderChromeMode.Immersive
+    return if (showReadAloudDock) ReaderBottomBarMode.ReadAloud else ReaderBottomBarMode.Hidden
+}
+
 sealed interface ReaderChromeMode {
     data object Immersive : ReaderChromeMode
 
@@ -2498,12 +2716,13 @@ sealed interface ReaderChromeMode {
         data object TtsSettings : Modal
         data object AutoTurnSettings : Modal
         data class Gallery(val preview: BookImagePreview) : Modal
+        data class Footnote(val event: ReaderOutboundEvent.FootnoteTap) : Modal
     }
 
     val showsSystemBars: Boolean
         get() = when (this) {
             is Controls -> true
-            is Modal -> this !is Modal.Gallery
+            is Modal -> this !is Modal.Gallery && this !is Modal.Footnote
             is Immersive, is TextSelection -> false
         }
 
@@ -2520,6 +2739,7 @@ sealed interface ReaderChromeMode {
         ChromeEvent.OpenTtsSettings -> Modal.TtsSettings
         ChromeEvent.OpenAutoTurnSettings -> Modal.AutoTurnSettings
         is ChromeEvent.OpenGallery -> Modal.Gallery(event.preview)
+        is ChromeEvent.OpenFootnote -> Modal.Footnote(event.event)
         ChromeEvent.OpenSearch -> Modal.Search
         ChromeEvent.OpenReadAloud -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud))
         ChromeEvent.DismissModal -> when (this) {
@@ -2556,6 +2776,7 @@ sealed interface ChromeEvent {
     data object OpenTtsSettings : ChromeEvent
     data object OpenAutoTurnSettings : ChromeEvent
     data class OpenGallery(val preview: BookImagePreview) : ChromeEvent
+    data class OpenFootnote(val event: ReaderOutboundEvent.FootnoteTap) : ChromeEvent
     data object OpenSearch : ChromeEvent
     data object OpenReadAloud : ChromeEvent
     data object DismissModal : ChromeEvent
@@ -2803,6 +3024,12 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
                 mode.preview.width,
                 mode.preview.height
             )
+            is ReaderChromeMode.Modal.Footnote -> listOf(
+                "footnote",
+                mode.event.text,
+                mode.event.label.orEmpty(),
+                mode.event.anchorId.orEmpty()
+            )
         }
     },
     restore = { saved ->
@@ -2838,6 +3065,22 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
                     val width = saved.getOrNull(4) as? Int ?: 0
                     val height = saved.getOrNull(5) as? Int ?: 0
                     ReaderChromeMode.Modal.Gallery(BookImagePreview(url, alt, width, height))
+                } else {
+                    ReaderChromeMode.Immersive
+                }
+            }
+            "footnote" -> {
+                val text = saved.getOrNull(1) as? String
+                if (!text.isNullOrBlank()) {
+                    val label = (saved.getOrNull(2) as? String)?.ifBlank { null }
+                    val anchorId = (saved.getOrNull(3) as? String)?.ifBlank { null }
+                    ReaderChromeMode.Modal.Footnote(
+                        ReaderOutboundEvent.FootnoteTap(
+                            text = text,
+                            label = label,
+                            anchorId = anchorId
+                        )
+                    )
                 } else {
                     ReaderChromeMode.Immersive
                 }

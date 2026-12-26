@@ -312,4 +312,22 @@ class BookImageViewerStateTest {
         val endOutline = shape.createOutline(size, LayoutDirection.Ltr, density)
         assertTrue(endOutline is Outline.Rectangle)
     }
+
+    @Test
+    fun testTransparentCanvasModeDefaultsToPaperAndRespectsOverride() {
+        assertEquals(TransparentCanvasMode.Paper, defaultTransparentCanvasMode())
+        assertEquals(TransparentCanvasMode.Paper, resolveEffectiveCanvasMode(null))
+        assertEquals(
+            TransparentCanvasMode.DarkMatte,
+            resolveEffectiveCanvasMode(TransparentCanvasMode.DarkMatte)
+        )
+        assertEquals(
+            TransparentCanvasMode.DarkInvert,
+            resolveEffectiveCanvasMode(TransparentCanvasMode.DarkInvert)
+        )
+        assertEquals(
+            TransparentCanvasMode.Checkerboard,
+            resolveEffectiveCanvasMode(TransparentCanvasMode.Checkerboard)
+        )
+    }
 }

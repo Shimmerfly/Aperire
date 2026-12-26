@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.dollchestra.aperire.data.storage.lossyWebpCompressFormat
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -492,7 +493,7 @@ private class ImageDecoderAvatarEncoder(
         val square = cropCenterSquare(decoded, targetSizePx)
         try {
             FileOutputStream(outputFile).use { stream ->
-                val ok = square.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, stream)
+                val ok = square.compress(lossyWebpCompressFormat, WEBP_QUALITY, stream)
                 if (!ok) throw IOException("Failed to encode avatar as WebP")
             }
         } finally {

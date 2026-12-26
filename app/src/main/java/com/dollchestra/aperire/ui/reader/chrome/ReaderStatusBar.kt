@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -92,6 +93,8 @@ import com.dollchestra.aperire.domain.reader.TimeRemainingVariant
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderUiState
+import com.dollchestra.aperire.ui.reader.engine.LocalReaderContentHorizontalInsets
+import com.dollchestra.aperire.ui.reader.engine.ReaderContentHorizontalInsets
 import com.dollchestra.aperire.ui.reader.resolveReaderFontFamily
 import java.time.LocalTime
 import java.time.ZoneId
@@ -142,7 +145,7 @@ data class ReaderStatusBarMetrics(
             val totalChapters = uiState.chapters.size.coerceAtLeast(1)
             val bookTitle = uiState.book?.title.orEmpty()
             val currentChapter = uiState.chapters.getOrNull(uiState.currentChapterIndex)
-            val currentChapterTitle = currentChapter?.title ?: ""
+            val currentChapterTitle = uiState.currentDisplayChapterTitle
             val currentProgressPercent = uiState.currentProgressPercent
             val chapterNumber = (uiState.currentChapterIndex + 1).coerceIn(1, totalChapters)
             val totalWords = uiState.book?.wordCount?.takeIf { it > 0L } ?: uiState.totalBytes.takeIf { it > 1L } ?: 0L
@@ -491,17 +494,25 @@ private fun ReaderStatusBarFrame(
         val effectiveTop = if (settings.hasHeaderContent) maxOf(margins.topDp.dp, compactBarHeight) else margins.topDp.dp
         val effectiveBottom = if (settings.hasFooterContent) maxOf(margins.bottomDp.dp, compactBarHeight) else margins.bottomDp.dp
 
+        val horizontalContentInsets = if (isVerticalWriting) {
+            ReaderContentHorizontalInsets()
+        } else {
+            ReaderContentHorizontalInsets(left = margins.leftDp.dp, right = margins.rightDp.dp)
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = margins.leftDp.dp,
-                    end = margins.rightDp.dp,
+                    start = if (isVerticalWriting) margins.leftDp.dp else 0.dp,
+                    end = if (isVerticalWriting) margins.rightDp.dp else 0.dp,
                     top = effectiveTop,
                     bottom = effectiveBottom
                 )
         ) {
-            content()
+            CompositionLocalProvider(LocalReaderContentHorizontalInsets provides horizontalContentInsets) {
+                content()
+            }
         }
 
         val bandBaseModifier = Modifier

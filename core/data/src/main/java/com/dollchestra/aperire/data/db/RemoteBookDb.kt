@@ -143,8 +143,8 @@ interface RemoteBookDao {
     @Query("SELECT * FROM remote_book_bindings")
     fun observeAllBindings(): Flow<List<RemoteBookBindingEntity>>
 
-    @Query("SELECT * FROM remote_book_bindings")
-    suspend fun getAllBindings(): List<RemoteBookBindingEntity>
+    @Query("SELECT bookUuid FROM remote_book_bindings WHERE hasUnreadRemoteUpdate = 1")
+    fun observeUnreadRemoteUpdateBookUuids(): Flow<List<String>>
 
     @Query(
         "UPDATE remote_book_bindings " +
@@ -152,12 +152,6 @@ interface RemoteBookDao {
             "WHERE bookUuid = :bookUuid"
     )
     suspend fun updateRemoteUpdateFlag(bookUuid: String, hasUpdate: Boolean, chapterCount: Int)
-
-    @Query("DELETE FROM remote_book_bindings WHERE bookUuid = :bookUuid")
-    suspend fun deleteBinding(bookUuid: String)
-
-    @Query("DELETE FROM remote_book_bindings WHERE bookUuid IN (:bookUuids)")
-    suspend fun deleteBindings(bookUuids: Collection<String>)
 
     @Upsert
     suspend fun upsertChapterCache(entity: RemoteChapterCacheEntity)
@@ -179,9 +173,6 @@ interface RemoteBookDao {
 
     @Query("DELETE FROM remote_chapter_cache WHERE bookUuid = :bookUuid")
     suspend fun deleteChaptersForBook(bookUuid: String)
-
-    @Query("DELETE FROM remote_chapter_cache WHERE bookUuid IN (:bookUuids)")
-    suspend fun deleteChaptersForBooks(bookUuids: Collection<String>)
 
     @Query("DELETE FROM remote_chapter_cache")
     suspend fun deleteAllChapterCaches()

@@ -51,6 +51,7 @@ object MobiParser {
             format = resolvedFormat,
             charset = "UTF-8",
             author = meta.author,
+            authors = meta.authors,
             description = meta.description,
             bookUuid = stableUuid,
             wordCount = totalWordCount,
@@ -65,7 +66,10 @@ object MobiParser {
             isbn = meta.isbn,
             language = meta.language,
             subjects = meta.subjects,
-            rights = meta.rights
+            subjectList = meta.subjectList,
+            rights = meta.rights,
+            pageProgressionDirection = meta.pageProgressionDirection,
+            primaryWritingMode = meta.primaryWritingMode
         )
     }
 

@@ -1,6 +1,8 @@
 package com.dollchestra.aperire.ui.settings
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,15 +11,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -28,8 +26,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,16 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
+import com.dollchestra.aperire.domain.system.AppIcon
 import com.dollchestra.aperire.domain.system.AppLanguage
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
@@ -64,13 +61,11 @@ import com.dollchestra.aperire.domain.system.ContrastLevelPreference
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.domain.system.PaletteStylePreference
 import com.dollchestra.aperire.domain.system.SYSTEM_DYNAMIC_COLOR_HEX
-import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
@@ -78,6 +73,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroupScope
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.DefaultSeedColorPresets
@@ -86,6 +82,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.FourZoneColors
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import com.dollchestra.aperire.ui.designsystem.theme.getSystemDynamicSwatch
+import com.dollchestra.aperire.ui.designsystem.theme.isSystemDynamicColorSupported
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.previewColorsForStyle
@@ -99,15 +96,11 @@ import java.util.Locale
 
 private object AppearanceDefaults {
     val SwatchShape = RoundedCornerShape(percent = 26)
-    val MockupFrameShape = RoundedCornerShape(32.dp)
-    val MockupCardShape = RoundedCornerShape(18.dp)
-    val MockupSubCardShape = RoundedCornerShape(14.dp)
-    val MockupCoverShape = RoundedCornerShape(6.dp)
-    val MockupMiniCoverShape = RoundedCornerShape(4.dp)
 
     val HeroTopPadding = 4.dp
     val HeroBottomPadding = 14.dp
-    val ThemeModeBottomSpacer = 8.dp
+    // 与 AperireScaffold 折叠大标题占位高度对齐，确保自定义顶部羽化与默认行为一致
+    val CollapsingTitleFeatherOffset = 52.dp
     val SwatchSize = 68.dp
     val SwatchDiscSize = 48.dp
     val SwatchCoreSize = 20.dp
@@ -116,14 +109,10 @@ private object AppearanceDefaults {
     val DropdownSwatchDiscSize = 24.dp
     val DropdownSwatchCoreSize = 9.dp
     val TertiaryPreviewSize = 28.dp
-    val MockupWidth = 234.dp
-    val MockupHeight = 394.dp
-    val MockupDockCircleSize = 34.dp
-    val MockupDockPillHeight = 36.dp
-    val ExcerptLineFractions = floatArrayOf(0.92f, 0.78f, 0.55f)
-    const val MOCKUP_PROGRESS_RATIO = 0.68f
-    const val MOCKUP_SKELETON_ALPHA = 0.5f
-    const val MOCKUP_DOCK_SURFACE_ALPHA = 0.94f
+    val IconGroupDividerWidth = 1.dp
+    val IconGroupDividerHeight = 36.dp
+    // 放大裁剪自适应图标 108dp 画布外围遮罩留白区，以匹配桌面实际显示比例
+    const val APP_ICON_ADAPTIVE_CROP_SCALE = 108f / 72f
 }
 
 sealed interface AppearanceAction {
@@ -131,10 +120,14 @@ sealed interface AppearanceAction {
     data class SelectTertiarySeedColor(val hex: String?) : AppearanceAction
     data class SelectDarkMode(val mode: DarkModePreference) : AppearanceAction
     data class ToggleAmoledDark(val enabled: Boolean) : AppearanceAction
+    data class ToggleHapticFeedback(val enabled: Boolean) : AppearanceAction
+    data class TogglePredictiveBack(val enabled: Boolean) : AppearanceAction
     data class SelectPaletteStyle(val style: PaletteStylePreference) : AppearanceAction
     data class SelectSpecVersion(val spec: ColorSpecVersion) : AppearanceAction
     data class SelectContrastLevel(val level: ContrastLevelPreference) : AppearanceAction
     data class SelectLanguage(val language: AppLanguage) : AppearanceAction
+    data class SelectAppIcon(val icon: AppIcon) : AppearanceAction
+    data class ToggleAutoHolidayIcon(val enabled: Boolean) : AppearanceAction
     data object ResetToDefaults : AppearanceAction
     data object NavigateToPalettePreview : AppearanceAction
     data object NavigateBack : AppearanceAction
@@ -148,7 +141,11 @@ fun AppearanceSettingsScreen(
     onNavigateToPalettePreview: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val predictiveBackEnabled by viewModel.predictiveBackEnabled.collectAsStateWithLifecycle()
     val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val currentAppIcon by viewModel.currentAppIcon.collectAsStateWithLifecycle()
+    val autoHolidayIcon by viewModel.autoHolidayIcon.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val systemInDark = isSystemInDarkTheme()
     val themeRevealController = LocalThemeRevealController.current
@@ -156,11 +153,17 @@ fun AppearanceSettingsScreen(
     AppearanceSettingsContent(
         settings = settings,
         currentLanguage = currentLanguage,
+        currentAppIcon = currentAppIcon,
+        autoHolidayIcon = autoHolidayIcon,
+        hapticFeedbackEnabled = hapticFeedbackEnabled,
+        predictiveBackEnabled = predictiveBackEnabled,
         modifier = modifier,
         onAction = { action ->
             when (action) {
                 AppearanceAction.NavigateBack -> onBack()
                 AppearanceAction.NavigateToPalettePreview -> onNavigateToPalettePreview()
+                is AppearanceAction.ToggleHapticFeedback -> viewModel.setHapticFeedbackEnabled(action.enabled)
+                is AppearanceAction.TogglePredictiveBack -> viewModel.setPredictiveBackEnabled(action.enabled)
                 is AppearanceAction.SelectSeedColor -> viewModel.setSeedColor(action.hex)
                 is AppearanceAction.SelectTertiarySeedColor -> viewModel.setTertiarySeedColor(action.hex)
                 is AppearanceAction.SelectDarkMode -> {
@@ -189,6 +192,10 @@ fun AppearanceSettingsScreen(
                         context.findActivity()?.recreate()
                     }
                 }
+                is AppearanceAction.SelectAppIcon ->
+                    viewModel.setAppIcon(action.icon, context.findActivity() as? ComponentActivity)
+                is AppearanceAction.ToggleAutoHolidayIcon ->
+                    viewModel.setAutoHolidayIcon(action.enabled, context.findActivity() as? ComponentActivity)
                 AppearanceAction.ResetToDefaults -> {
                     val shouldReveal = settings.hasSurfaceDifference(AppearanceSettings.DEFAULT, systemInDark)
                     themeRevealController.runWithReveal(shouldReveal) {
@@ -211,6 +218,10 @@ fun AppearanceSettingsContent(
     onAction: (AppearanceAction) -> Unit,
     modifier: Modifier = Modifier,
     currentLanguage: AppLanguage = AppLanguage.System,
+    currentAppIcon: AppIcon = AppIcon.Default,
+    autoHolidayIcon: Boolean = true,
+    hapticFeedbackEnabled: Boolean = true,
+    predictiveBackEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
@@ -247,13 +258,19 @@ fun AppearanceSettingsContent(
         }
     }
 
-    val isAmoledAvailable = normalizedSettings.darkMode != DarkModePreference.Light
     val hasCustomAppearance = normalizedSettings != AppearanceSettings.DEFAULT
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val density = LocalDensity.current
+    val collapseFeatherOffsetPx = remember(density) {
+        with(density) { AppearanceDefaults.CollapsingTitleFeatherOffset.toPx() }
+    }
 
     AperireScaffold(
         title = stringResource(R.string.appearance_title),
         collapsingTitle = true,
         onBack = { onAction(AppearanceAction.NavigateBack) },
+        scrollBehavior = scrollBehavior,
+        featherEnabled = false,
         actions = {
             IconButton(
                 onClick = { showResetDialog = true },
@@ -270,7 +287,11 @@ fun AppearanceSettingsContent(
         LazyColumn(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.Top,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .aperireTopEdgeFade(
+                    scrollOffsetPxProvider = { -(scrollBehavior.state.contentOffset) - collapseFeatherOffsetPx },
+                ),
         ) {
             item(key = "phone_mockup_hero") {
                 Box(
@@ -282,7 +303,10 @@ fun AppearanceSettingsContent(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AperirePhoneMockupHero()
+                    AppearanceHeroForeground(
+                        selectedDarkMode = normalizedSettings.darkMode,
+                        onSelectDarkMode = { onAction(AppearanceAction.SelectDarkMode(it)) },
+                    )
                 }
             }
 
@@ -300,48 +324,66 @@ fun AppearanceSettingsContent(
                 }
             }
 
-            item(key = "theme_mode_selector") {
-                SectionHeader(title = stringResource(R.string.appearance_theme_mode))
-
-                ButtonGroup(
-                    items = DarkModePreference.entries,
-                    selectedItem = normalizedSettings.darkMode,
-                    onItemSelected = { onAction(AppearanceAction.SelectDarkMode(it)) },
-                    itemIcon = { it.icon },
-                    itemLabel = { stringResource(it.labelRes) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(modifier = Modifier.height(AppearanceDefaults.ThemeModeBottomSpacer))
-            }
-
             segmentedGroup(
-                keyPrefix = "appearance_amoled",
+                keyPrefix = "appearance_amoled_language",
                 bottomSpacing = AperireListSpacing.BlockGap,
             ) {
                 item(key = "amoled_black") {
                     SegmentedSwitchItem(
                         title = stringResource(R.string.appearance_amoled_black),
                         subtitle = stringResource(R.string.appearance_amoled_black_desc),
-                        checked = normalizedSettings.amoledDark && isAmoledAvailable,
-                        enabled = isAmoledAvailable,
+                        checked = normalizedSettings.amoledDark,
                         onCheckedChange = { onAction(AppearanceAction.ToggleAmoledDark(it)) },
                     )
                 }
-            }
-
-            segmentedGroup(
-                keyPrefix = "appearance_language",
-                bottomSpacing = AperireListSpacing.BlockGap,
-            ) {
                 item(key = "appLanguage") {
                     SegmentedDropdownItem(
                         title = stringResource(R.string.appearance_language_title),
                         selectedValue = currentLanguage,
                         options = AppLanguage.entries,
                         onOptionSelected = { onAction(AppearanceAction.SelectLanguage(it)) },
-                        icon = AperireIcons.Language,
                         labelProvider = { stringResource(it.labelRes) },
+                    )
+                }
+                item(key = "haptic_feedback") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_haptic_feedback),
+                        subtitle = stringResource(R.string.appearance_haptic_feedback_desc),
+                        checked = hapticFeedbackEnabled,
+                        onCheckedChange = { onAction(AppearanceAction.ToggleHapticFeedback(it)) },
+                    )
+                }
+                item(key = "predictive_back") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_predictive_back),
+                        subtitle = stringResource(R.string.appearance_predictive_back_desc),
+                        checked = predictiveBackEnabled,
+                        onCheckedChange = { onAction(AppearanceAction.TogglePredictiveBack(it)) },
+                    )
+                }
+            }
+
+            item(key = "app_icon_header") {
+                SectionHeader(title = stringResource(R.string.appearance_app_icon))
+            }
+
+            item(key = "app_icon_selector") {
+                AppIconSelectorSection(
+                    selectedIcon = currentAppIcon,
+                    onSelectIcon = { onAction(AppearanceAction.SelectAppIcon(it)) },
+                )
+            }
+
+            segmentedGroup(
+                keyPrefix = "appearance_app_icon_options",
+                bottomSpacing = AperireListSpacing.BlockGap,
+            ) {
+                item(key = "auto_holiday_icon") {
+                    SegmentedSwitchItem(
+                        title = stringResource(R.string.appearance_app_icon_auto_holiday),
+                        subtitle = stringResource(R.string.appearance_app_icon_auto_holiday_desc),
+                        checked = autoHolidayIcon,
+                        onCheckedChange = { onAction(AppearanceAction.ToggleAutoHolidayIcon(it)) },
                     )
                 }
             }
@@ -578,7 +620,84 @@ private fun CmfTertiarySeedItem(
 
 // endregion
 
-// region 3. 色彩选择与底层 Swatch 组件
+// region 3. 图标与色彩选择组件
+
+@Composable
+private fun AppIconSelectorSection(
+    selectedIcon: AppIcon,
+    onSelectIcon: (AppIcon) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = AperireListSpacing.BlockGap),
+        horizontalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon.RegularEntries.forEach { icon ->
+            AppIconSwatchItem(
+                icon = icon,
+                isSelected = icon == selectedIcon,
+                onSelectIcon = onSelectIcon,
+            )
+        }
+        if (AppIcon.HolidayEntries.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = AppearanceDefaults.IconGroupDividerWidth,
+                        height = AppearanceDefaults.IconGroupDividerHeight,
+                    )
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            AppIcon.HolidayEntries.forEach { icon ->
+                AppIconSwatchItem(
+                    icon = icon,
+                    isSelected = icon == selectedIcon,
+                    onSelectIcon = onSelectIcon,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppIconSwatchItem(
+    icon: AppIcon,
+    isSelected: Boolean,
+    onSelectIcon: (AppIcon) -> Unit,
+) {
+    SquareSwatchContainer(
+        isSelected = isSelected,
+        onClick = { onSelectIcon(icon) },
+        containerColor = Color.Transparent,
+        contentDescription = stringResource(icon.labelRes),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(AppearanceDefaults.SwatchShape),
+        ) {
+            Image(
+                painter = painterResource(icon.backgroundRes),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Image(
+                painter = painterResource(icon.foregroundRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
+                        scaleY = AppearanceDefaults.APP_ICON_ADAPTIVE_CROP_SCALE
+                    },
+            )
+        }
+    }
+}
 
 @Composable
 internal fun SeedColorFourZoneRow(
@@ -592,8 +711,15 @@ internal fun SeedColorFourZoneRow(
 ) {
     val scrollState = rememberScrollState()
     val context = LocalContext.current
-    val systemSwatch = remember(context) { getSystemDynamicSwatch(context) }
+    val systemSwatch = remember(context) {
+        if (isSystemDynamicColorSupported) getSystemDynamicSwatch(context) else null
+    }
     val effectiveTertiary = if (paletteStyle == PaletteStylePreference.Cmf) tertiarySeedColor else null
+    val effectiveSelectedHex = if (!isSystemDynamicColorSupported && selectedHex == SYSTEM_DYNAMIC_COLOR_HEX) {
+        DefaultSeedColorPresets.first().hex
+    } else {
+        selectedHex
+    }
 
     val presetSwatches = remember(paletteStyle, specVersion, contrastLevel, effectiveTertiary) {
         DefaultSeedColorPresets.map { preset ->
@@ -614,17 +740,19 @@ internal fun SeedColorFourZoneRow(
         horizontalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val isSystemSelected = selectedHex == SYSTEM_DYNAMIC_COLOR_HEX
-        FourZoneSquareSwatch(
-            colors = systemSwatch,
-            isSelected = isSystemSelected,
-            contentDescription = stringResource(R.string.appearance_seed_color_system_dynamic),
-            onClick = { onColorSelected(SYSTEM_DYNAMIC_COLOR_HEX) },
-        )
+        val isSystemSelected = systemSwatch != null && effectiveSelectedHex == SYSTEM_DYNAMIC_COLOR_HEX
+        if (systemSwatch != null) {
+            FourZoneSquareSwatch(
+                colors = systemSwatch,
+                isSelected = isSystemSelected,
+                contentDescription = stringResource(R.string.appearance_seed_color_system_dynamic),
+                onClick = { onColorSelected(SYSTEM_DYNAMIC_COLOR_HEX) },
+            )
+        }
 
         var matchedPreset = isSystemSelected
         DefaultSeedColorPresets.forEachIndexed { index, preset ->
-            val isSelected = preset.hex.equals(selectedHex, ignoreCase = true)
+            val isSelected = preset.hex.equals(effectiveSelectedHex, ignoreCase = true)
             if (isSelected) matchedPreset = true
             FourZoneSquareSwatch(
                 colors = presetSwatches[index],
@@ -635,9 +763,9 @@ internal fun SeedColorFourZoneRow(
         }
 
         if (!matchedPreset) {
-            val customFourZone = remember(selectedHex, paletteStyle, specVersion, contrastLevel, effectiveTertiary) {
+            val customFourZone = remember(effectiveSelectedHex, paletteStyle, specVersion, contrastLevel, effectiveTertiary) {
                 previewColorsForStyle(
-                    seed = parseHexColor(selectedHex),
+                    seed = parseHexColor(effectiveSelectedHex),
                     style = paletteStyle,
                     specVersion = specVersion,
                     contrastLevel = contrastLevel,
@@ -762,231 +890,6 @@ internal fun FourZoneSquareSwatch(
 
 // endregion
 
-// region 4. 微缩模拟器与底层渲染
-
-@Composable
-private fun AperirePhoneMockupHero() {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = AppearanceDefaults.MockupFrameShape,
-        color = scheme.canvasContainer,
-        modifier = Modifier
-            .width(AppearanceDefaults.MockupWidth)
-            .height(AppearanceDefaults.MockupHeight)
-            .border(1.5.dp, scheme.outlineVariant, AppearanceDefaults.MockupFrameShape)
-            .clearAndSetSemantics { },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primaryContainer),
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Search,
-                            contentDescription = null,
-                            tint = scheme.onPrimaryContainer,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
-
-                // 主推书籍卡片：封面 + Canvas 绘制标题/副标题/进度条
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AppearanceDefaults.MockupCardShape)
-                        .background(scheme.surfaceBright)
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(34.dp)
-                            .height(46.dp)
-                            .clip(AppearanceDefaults.MockupCoverShape)
-                            .background(scheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.MenuBook,
-                            contentDescription = null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Canvas(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(24.dp),
-                    ) {
-                        val titleH = 6.dp.toPx()
-                        val subH = 4.dp.toPx()
-                        val gap = 5.dp.toPx()
-                        drawPillBar(0f, 78.dp.toPx().coerceAtMost(size.width), titleH, scheme.onSurface)
-                        drawPillBar(titleH + gap, 52.dp.toPx().coerceAtMost(size.width), subH, scheme.onSurfaceVariant)
-                        val trackTop = titleH + subH + gap * 2f
-                        drawPillBar(trackTop, size.width, subH, scheme.surfaceContainerHighest)
-                        drawPillBar(trackTop, size.width * AppearanceDefaults.MOCKUP_PROGRESS_RATIO, subH, scheme.primary)
-                    }
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    MockupMiniBookItem(accentColor = scheme.secondaryContainer, modifier = Modifier.weight(1f))
-                    MockupMiniBookItem(accentColor = scheme.tertiaryContainer, modifier = Modifier.weight(1f))
-                }
-
-                // 摘录卡片骨架线条单次 Canvas 绘制
-                val skeletonColor = scheme.onSurfaceVariant.copy(alpha = AppearanceDefaults.MOCKUP_SKELETON_ALPHA)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AppearanceDefaults.MockupSubCardShape)
-                        .background(scheme.surfaceBright)
-                        .padding(10.dp)
-                        .height(22.dp),
-                ) {
-                    val lineH = 4.dp.toPx()
-                    val step = lineH + 5.dp.toPx()
-                    AppearanceDefaults.ExcerptLineFractions.forEachIndexed { idx, fraction ->
-                        drawPillBar(idx * step, size.width * fraction, lineH, skeletonColor)
-                    }
-                }
-            }
-
-            // 底部浮动 Dock
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                MockupDockCircle(
-                    icon = AperireIcons.Search,
-                    containerColor = scheme.surfaceContainerHighest.copy(alpha = AppearanceDefaults.MOCKUP_DOCK_SURFACE_ALPHA),
-                    iconTint = scheme.primary,
-                )
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(AppearanceDefaults.MockupDockPillHeight)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceContainerHigh)
-                        .border(1.dp, scheme.outlineVariant, CircleShape),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AperireIcons.MenuBook, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(14.dp))
-                    Icon(AperireIcons.History, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    Icon(AperireIcons.Settings, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                }
-
-                MockupDockCircle(
-                    icon = AperireIcons.AutoStories,
-                    containerColor = scheme.primaryContainer,
-                    iconTint = scheme.onPrimaryContainer,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MockupDockCircle(
-    icon: ImageVector,
-    containerColor: Color,
-    iconTint: Color,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(AppearanceDefaults.MockupDockCircleSize)
-            .clip(CircleShape)
-            .background(containerColor)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(15.dp),
-        )
-    }
-}
-
-@Composable
-private fun MockupMiniBookItem(
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Canvas(
-        modifier = modifier
-            .height(64.dp)
-            .clip(AppearanceDefaults.MockupSubCardShape)
-            .background(scheme.surfaceBright)
-            .padding(8.dp),
-    ) {
-        val coverW = 22.dp.toPx()
-        val coverH = 34.dp.toPx()
-        val coverTop = (size.height - coverH) * 0.5f
-        val coverRadius = 4.dp.toPx()
-        drawRoundRect(
-            color = accentColor,
-            topLeft = Offset(0f, coverTop),
-            size = Size(coverW, coverH),
-            cornerRadius = CornerRadius(coverRadius, coverRadius),
-        )
-        val textX = coverW + 6.dp.toPx()
-        val bar1H = 5.dp.toPx()
-        val bar2H = 3.dp.toPx()
-        val gap = 4.dp.toPx()
-        val textTop = (size.height - (bar1H + gap + bar2H)) * 0.5f
-        drawPillBar(textTop, 36.dp.toPx().coerceAtMost(size.width - textX), bar1H, scheme.onSurface, left = textX)
-        drawPillBar(textTop + bar1H + gap, 24.dp.toPx().coerceAtMost(size.width - textX), bar2H, scheme.onSurfaceVariant, left = textX)
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPillBar(
-    top: Float,
-    width: Float,
-    height: Float,
-    color: Color,
-    left: Float = 0f,
-) {
-    if (width <= 0f) return
-    val radius = height * 0.5f
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(left, top),
-        size = Size(width, height),
-        cornerRadius = CornerRadius(radius, radius),
-    )
-}
-
 @Preview(name = "Appearance Settings Preview", showBackground = true)
 @Composable
 private fun AppearanceSettingsContentPreview() {
@@ -998,4 +901,20 @@ private fun AppearanceSettingsContentPreview() {
     }
 }
 
-// endregion
+
+@Preview(name = "App Icon Selector Preview", showBackground = true)
+@Composable
+private fun AppIconSelectorPreview() {
+    AperireTheme {
+        Box(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.canvasContainer)
+                .padding(16.dp),
+        ) {
+            AppIconSelectorSection(
+                selectedIcon = AppIcon.Christmas,
+                onSelectIcon = {},
+            )
+        }
+    }
+}

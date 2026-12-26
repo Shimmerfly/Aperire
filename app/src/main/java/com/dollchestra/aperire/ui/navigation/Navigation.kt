@@ -79,6 +79,8 @@ import com.dollchestra.aperire.ui.library.BookDetailScreen
 import com.dollchestra.aperire.ui.library.BookDetailViewModel
 import com.dollchestra.aperire.ui.library.BookImportScreen
 import com.dollchestra.aperire.ui.library.BookImportViewModel
+import com.dollchestra.aperire.ui.library.BookMetadataEditorScreen
+import com.dollchestra.aperire.ui.library.BookMetadataEditorViewModel
 import com.dollchestra.aperire.ui.library.BookshelfUiState
 import com.dollchestra.aperire.ui.library.BookshelfViewModel
 import com.dollchestra.aperire.ui.library.TransfersScreen
@@ -127,6 +129,11 @@ private const val Z_READER = 1f
 private const val Z_REGULAR_OVERLAY = 2f
 private const val Z_COVER_FLIGHT = 3f
 
+data class OpenReaderBookRequest(
+    val id: Long,
+    val bookId: Long,
+)
+
 /**
  * 应用根级导航与统一舞台宿主。
  *
@@ -139,7 +146,10 @@ fun AperireNavigation(
     historyViewModel: HistoryViewModel = viewModel(),
     discoverViewModel: DiscoverViewModel = viewModel(),
     appearanceSettings: AppearanceSettings = AppearanceSettings(),
+    startupResumeBookId: Long? = null,
     openTransfersTrigger: Int = 0,
+    pendingOpenReaderBookRequest: OpenReaderBookRequest? = null,
+    onConsumeOpenReaderBookRequest: (Long) -> Unit = {},
     pendingExternalBookRequest: ExternalBookRequest? = null,
     onConsumeExternalBookRequest: (Long) -> Unit = {},
     pendingExternalUrlRequest: ExternalUrlRequest? = null,
@@ -157,6 +167,7 @@ fun AperireNavigation(
 
     val onboardingStore = remember(application) { AppDataRegistry.onboardingSettingsStore(application) }
     val hasExternalLaunchTarget = openTransfersTrigger != 0 ||
+        pendingOpenReaderBookRequest != null ||
         pendingExternalBookRequest != null ||
         pendingExternalUrlRequest != null
     val shouldStartWithOnboarding = remember {
@@ -168,7 +179,7 @@ fun AperireNavigation(
     )
     val initialReaderKeys = remember {
         val resumeBookId = if (!shouldStartWithOnboarding && !hasExternalLaunchTarget) {
-            BookshelfSettingsStore.getStartupResumeReaderBookIdSync(application)
+            startupResumeBookId
         } else {
             null
         }
@@ -199,6 +210,7 @@ fun AperireNavigation(
 
     val latestOnReaderFullscreenChanged by rememberUpdatedState(onReaderFullscreenChanged)
     val latestOnStartupResumeReady by rememberUpdatedState(onStartupResumeReady)
+    val latestOnConsumeOpenReaderBookRequest by rememberUpdatedState(onConsumeOpenReaderBookRequest)
     val latestOnConsumeExternalBookRequest by rememberUpdatedState(onConsumeExternalBookRequest)
     val latestOnConsumeExternalUrlRequest by rememberUpdatedState(onConsumeExternalUrlRequest)
     val currentAppearanceSettings by rememberUpdatedState(appearanceSettings)
@@ -244,6 +256,7 @@ fun AperireNavigation(
 
     PredictiveBackSessionHandler(
         enabled = navigator.isBackHandled,
+        onFallbackBack = { navigator.popBackStackByClick(currentTransitionContext) },
         createSession = {
             navigator.beginPredictiveBack(
                 size = effectiveStageSize,
@@ -349,6 +362,23 @@ fun AperireNavigation(
             } else {
                 navigateTo(TransfersRoute)
             }
+        }
+    }
+
+    LaunchedEffect(pendingOpenReaderBookRequest?.id) {
+        val request = pendingOpenReaderBookRequest ?: return@LaunchedEffect
+        latestOnConsumeOpenReaderBookRequest(request.id)
+        if (regularBackStack.firstOrNull() == OnboardingRoute) {
+            completeOnboarding(null)
+        }
+        val bookExists = withContext(Dispatchers.IO) {
+            AppDataRegistry.bookRepository(application).getBook(request.bookId) != null
+        }
+        if (bookExists) {
+            navigator.openOrFocusReaderBook(
+                bookId = request.bookId,
+                context = currentTransitionContext,
+            )
         }
     }
 
@@ -1045,6 +1075,41 @@ internal class NavigationState(
         }
     }
 
+    fun openOrFocusReaderBook(
+        bookId: Long,
+        context: StageTransitionContext,
+    ) {
+        val currentBookId = activeReaderBookIdOverride ?: visibleRoute?.bookId
+        when (val current = readerStageState) {
+            is ReaderStageState.Content -> {
+                if (!current.isClosing && currentBookId == bookId) return
+            }
+            is ReaderStageState.Cover -> {
+                if ((current.phase == CoverFlightPhase.Opening || current.phase == CoverFlightPhase.Active) &&
+                    currentBookId == bookId
+                ) {
+                    return
+                }
+            }
+            is ReaderStageState.Suspended -> {
+                if (currentBookId == bookId) {
+                    stageController.completePendingCloseNow()
+                    stageController.reset()
+                    while (regularBackStack.size > current.baseRegularStackSize) {
+                        regularBackStack.removeAt(regularBackStack.lastIndex)
+                    }
+                    resumeSuspendedReader()
+                    return
+                }
+            }
+            ReaderStageState.Closed -> Unit
+        }
+        openReader(
+            route = ReaderRoute(bookId = bookId, isOpeningAsCover = false),
+            context = context,
+        )
+    }
+
     fun openReader(
         route: ReaderRoute,
         context: StageTransitionContext,
@@ -1496,11 +1561,12 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
         BookDetailScreen(
             viewModel = detailViewModel,
             onBack = popBackStack,
-            onOpenReader = { bookId, chapterIndex ->
+            onOpenReader = { bookId, chapterIndex, targetAnchor ->
                 navigateTo(
                     ReaderRoute(
                         bookId = bookId,
                         initialChapterIndex = chapterIndex,
+                        initialAnchor = targetAnchor,
                         categoryKey = route.categoryKey,
                     )
                 )
@@ -1511,7 +1577,30 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
             onOpenDiscoverWorkDetail = { extId, workId, title ->
                 navigateTo(DiscoverWorkDetailRoute(extId, workId, title))
             },
+            onEditMetadata = { bookId -> navigateTo(BookMetadataEditorRoute(bookId)) },
             isEnteringTransitionProvider = isEnteringTransitionProvider,
+        )
+    }
+
+    entry<BookMetadataEditorRoute> { route ->
+        val bookshelfSnapshot = remember(route.bookId) {
+            bookshelfViewModel.uiState.value
+        }
+        val initialBook = remember(route.bookId, bookshelfSnapshot) {
+            bookshelfSnapshot.books.firstOrNull { it.id == route.bookId }
+        }
+        val editorViewModel: BookMetadataEditorViewModel = viewModel(
+            key = "BookMetadataEditorViewModel_${route.bookId}",
+            factory = BookMetadataEditorViewModel.provideFactory(
+                application = application,
+                bookId = route.bookId,
+                initialBook = initialBook,
+                initialAllBooks = bookshelfSnapshot.books.takeIf { it.isNotEmpty() },
+            ),
+        )
+        BookMetadataEditorScreen(
+            viewModel = editorViewModel,
+            onBack = popBackStack,
         )
     }
 }
@@ -1703,7 +1792,7 @@ private fun EntryProviderScope<NavKey>.readerEntry(
         val readerViewModelKey = buildString {
             append("ReaderViewModel_${route.bookId}_")
             append("${route.onlineExtensionId.orEmpty()}_${route.onlineWorkId.orEmpty()}_")
-            append("${route.onlineChapterId.orEmpty()}_${route.initialChapterIndex}_")
+            append("${route.onlineChapterId.orEmpty()}_${route.initialChapterIndex}_${route.initialAnchor.orEmpty()}_")
             append("${route.categoryKey.orEmpty()}_${route.sessionId}")
         }
         val readerViewModel: ReaderViewModel = viewModel(
@@ -1712,6 +1801,7 @@ private fun EntryProviderScope<NavKey>.readerEntry(
                 application = application,
                 bookId = route.bookId,
                 initialChapterIndex = route.initialChapterIndex,
+                initialAnchor = route.initialAnchor,
                 bookshelfCategoryKey = route.categoryKey,
                 onlineExtensionId = route.onlineExtensionId,
                 onlineWorkId = route.onlineWorkId,

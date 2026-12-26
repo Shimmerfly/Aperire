@@ -303,10 +303,11 @@ data class WarmedShellStyleSnapshot(
             isDark: Boolean,
             resolvedLayout: ResolvedWritingLayout,
             virtualOrigin: String = READER_VIRTUAL_ORIGIN,
+            accentHex: String? = null,
         ): WarmedShellStyleSnapshot = WarmedShellStyleSnapshot(
             customCssTimestamp = settings.customCssTimestamp,
             chineseConversion = settings.chineseConversion,
-            paletteCommand = EpubSliceMapper.createPaletteCommand(bgHex, fgHex, isDark, settings.darkImageMode),
+            paletteCommand = EpubSliceMapper.createPaletteCommand(bgHex, fgHex, isDark, settings.darkImageMode, accentHex),
             typographyCommand = EpubSliceMapper.createTypographyCommand(settings, virtualOrigin),
             pageModeCommand = EpubSliceMapper.createPageModeCommand(settings, resolvedLayout),
             gesturesCommand = EpubSliceMapper.createGesturesCommand(settings),

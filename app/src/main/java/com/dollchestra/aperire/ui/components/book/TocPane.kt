@@ -142,11 +142,15 @@ class TocNavigationState internal constructor(
 fun rememberTocNavigationState(
     flatItems: List<FlatTocItem>,
     topNodes: List<TocNode>,
-    currentChapterIndex: Int
+    currentChapterIndex: Int,
+    activeAnchorId: String? = null
 ): TocNavigationState {
     val coroutineScope = rememberCoroutineScope()
-    val currentReadingPos = remember(flatItems, currentChapterIndex) {
-        flatItems.indexOfFirst { it.node.targetChapterIndex == currentChapterIndex }
+    val activeTocNodeId = remember(flatItems, currentChapterIndex, activeAnchorId) {
+        resolveActiveTocNodeId(flatItems, currentChapterIndex, activeAnchorId)
+    }
+    val currentReadingPos = remember(flatItems, activeTocNodeId) {
+        if (activeTocNodeId == null) -1 else flatItems.indexOfFirst { it.node.id == activeTocNodeId }
     }
     val initialScrollIndex = if (currentReadingPos >= 0) {
         (currentReadingPos - TocPaneDefaults.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
@@ -174,7 +178,7 @@ fun rememberTocNavigationState(
     state.currentReadingPos = currentReadingPos
     state.activeTopNodeId = if (currentReadingPos >= 0) flatItems[currentReadingPos].topLevelId else null
 
-    LaunchedEffect(state, currentChapterIndex, flatItems) {
+    LaunchedEffect(state, currentChapterIndex, activeAnchorId, flatItems) {
         state.syncToCurrentReading()
     }
 
@@ -189,17 +193,22 @@ fun rememberTocNavigationState(
 fun TocPane(
     flatItems: List<FlatTocItem>,
     currentChapterIndex: Int,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     modifier: Modifier = Modifier,
+    activeAnchorId: String? = null,
     navigationState: TocNavigationState = rememberTocNavigationState(
         flatItems = flatItems,
         topNodes = emptyList(),
-        currentChapterIndex = currentChapterIndex
+        currentChapterIndex = currentChapterIndex,
+        activeAnchorId = activeAnchorId
     ),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showLocateFab: Boolean = false,
     isolateNestedScroll: Boolean = true
 ) {
+    val activeTocNodeId = remember(flatItems, currentChapterIndex, activeAnchorId) {
+        resolveActiveTocNodeId(flatItems, currentChapterIndex, activeAnchorId)
+    }
     val showLocatePill by remember(navigationState, showLocateFab) {
         derivedStateOf {
             val targetPos = navigationState.currentReadingPos
@@ -235,7 +244,7 @@ fun TocPane(
             items(flatItems, key = { it.node.id }) { item ->
                 TocFlatRow(
                     item = item,
-                    currentChapterIndex = currentChapterIndex,
+                    isCurrent = activeTocNodeId != null && item.node.id == activeTocNodeId,
                     visualSpec = visualSpec,
                     onSelectChapter = onSelectChapter
                 )
@@ -263,11 +272,15 @@ fun TocPane(
 fun TocPreviewList(
     items: List<FlatTocItem>,
     currentChapterIndex: Int,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     modifier: Modifier = Modifier,
+    activeAnchorId: String? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val visualSpec = rememberTocRowVisualSpec()
+    val activeTocNodeId = remember(items, currentChapterIndex, activeAnchorId) {
+        resolveActiveTocNodeId(items, currentChapterIndex, activeAnchorId)
+    }
 
     Column(
         modifier = modifier
@@ -278,7 +291,7 @@ fun TocPreviewList(
             key(item.node.id) {
                 TocFlatRow(
                     item = item,
-                    currentChapterIndex = currentChapterIndex,
+                    isCurrent = activeTocNodeId != null && item.node.id == activeTocNodeId,
                     visualSpec = visualSpec,
                     onSelectChapter = onSelectChapter
                 )
@@ -353,9 +366,9 @@ private fun rememberTocRowVisualSpec(): TocRowVisualSpec {
 @Composable
 private fun TocFlatRow(
     item: FlatTocItem,
-    currentChapterIndex: Int,
+    isCurrent: Boolean,
     visualSpec: TocRowVisualSpec,
-    onSelectChapter: (Int) -> Unit
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit
 ) {
     val node = item.node
     val targetIndex = node.targetChapterIndex
@@ -369,10 +382,10 @@ private fun TocFlatRow(
         TocChapterRow(
             title = node.title,
             visualDepth = item.visualDepth,
-            isCurrent = targetIndex == currentChapterIndex,
+            isCurrent = isCurrent,
             textStyle = visualSpec.chapterTextStyle,
             guideLineColor = visualSpec.guideLineColor,
-            onClick = { onSelectChapter(targetIndex) }
+            onClick = { onSelectChapter(targetIndex, node.targetAnchor) }
         )
     }
 }
@@ -525,6 +538,29 @@ private suspend fun LazyListState.smoothJumpToItem(targetIndex: Int) {
 
 // region 3. 树状目录展平算法 (Layer 4 - Tree Flatten Algorithms)
 
+internal fun resolveActiveTocNodeId(
+    flatItems: List<FlatTocItem>,
+    currentChapterIndex: Int,
+    activeAnchorId: String?
+): String? {
+    val normalizedAnchor = activeAnchorId?.trim()?.takeIf { it.isNotEmpty() }
+    var rootCandidateId: String? = null
+    var firstCandidateId: String? = null
+    for (item in flatItems) {
+        val node = item.node
+        if (node.targetChapterIndex != currentChapterIndex) continue
+        if (firstCandidateId == null) firstCandidateId = node.id
+        val nodeAnchor = node.targetAnchor?.trim()?.takeIf { it.isNotEmpty() }
+        if (normalizedAnchor != null && nodeAnchor.equals(normalizedAnchor, ignoreCase = true)) {
+            return node.id
+        }
+        if (rootCandidateId == null && nodeAnchor == null) {
+            rootCandidateId = node.id
+        }
+    }
+    return rootCandidateId ?: firstCandidateId
+}
+
 /**
  * 将多叉树状目录结构递归展平为适合 [LazyColumn] 渲染的一维扁平列表。
  */
@@ -602,7 +638,7 @@ private fun TocComponentsPreview() {
             TocPane(
                 flatItems = flatItems,
                 currentChapterIndex = 1,
-                onSelectChapter = {},
+                onSelectChapter = { _, _ -> },
                 navigationState = navState,
                 showLocateFab = true
             )
@@ -623,7 +659,7 @@ private fun TocPaneDarkPreview() {
             TocPane(
                 flatItems = flatItems,
                 currentChapterIndex = 2,
-                onSelectChapter = {},
+                onSelectChapter = { _, _ -> },
                 showLocateFab = true
             )
         }

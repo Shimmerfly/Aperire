@@ -144,5 +144,54 @@ describe('WebReader Bridge & Inbound Validation', () => {
                 }
             }
         });
+
+        it('Bridge.onProgressUpdate throttles rapid same-page scroll updates while keeping page jumps immediate', async () => {
+            const events: any[] = [];
+            const hadWindow = 'window' in globalThis;
+            const originalWindow = (globalThis as any).window;
+            const origRaf = (globalThis as any).requestAnimationFrame;
+            const origCancelRaf = (globalThis as any).cancelAnimationFrame;
+
+            try {
+                (globalThis as any).requestAnimationFrame = (cb: FrameRequestCallback) =>
+                    setTimeout(() => cb(performance.now()), 0) as unknown as number;
+                (globalThis as any).cancelAnimationFrame = (id: number) =>
+                    clearTimeout(id as unknown as ReturnType<typeof setTimeout>);
+                (globalThis as any).window = {
+                    ReaderBridge: {
+                        onNativeEvent: (type: string, json: string) => {
+                            events.push({ type, data: JSON.parse(json) });
+                        }
+                    }
+                };
+
+                // First non-immediate update dispatches on next rAF
+                Bridge.onProgressUpdate(0.10, 0, 1, 1, 10, false);
+                await new Promise((r) => setTimeout(r, 10));
+                expect(events.length).toBe(1);
+
+                // Burst of same-page scroll updates within 100ms is coalesced instead of spamming every frame
+                Bridge.onProgressUpdate(0.11, 0, 1, 1, 10, false);
+                Bridge.onProgressUpdate(0.12, 0, 1, 1, 10, false);
+                Bridge.onProgressUpdate(0.13, 0, 1, 1, 10, false);
+                await new Promise((r) => setTimeout(r, 15));
+                expect(events.length).toBe(1);
+
+                // Crossing to page 2 bypasses throttle and flushes on next rAF
+                Bridge.onProgressUpdate(0.20, 1, 1, 2, 10, false);
+                await new Promise((r) => setTimeout(r, 15));
+                expect(events.length).toBe(2);
+                expect(events[1].data.currentPage).toBe(2);
+            } finally {
+                _resetInboundBridgeForTesting();
+                (globalThis as any).requestAnimationFrame = origRaf;
+                (globalThis as any).cancelAnimationFrame = origCancelRaf;
+                if (hadWindow) {
+                    (globalThis as any).window = originalWindow;
+                } else {
+                    delete (globalThis as any).window;
+                }
+            }
+        });
     });
 });

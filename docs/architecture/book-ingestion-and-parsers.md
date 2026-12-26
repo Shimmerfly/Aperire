@@ -2,7 +2,7 @@
 
 [← 返回架构总览](overview.md) · [TXT 专项管道 →](txt-pipeline.md) · [统一 Web 阅读引擎 →](web-reader-engine.md)
 
-本文档遵循信息金字塔编排规范，阐述 **Aperire** 从外部文件发现、传输队列下载、多格式底层解码（`EPUB` / `MOBI` / `AZW3` / `TXT`）到运行时统一会话池（`BookSessionPool`）与终端结构直出的全链路架构。
+本文档遵循信息金字塔编排规范，阐述 **Aperire** 从外部文件发现、传输队列下载、多格式底层解码（`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT`）到运行时统一会话池（`BookSessionPool`）与终端结构直出的全链路架构。
 
 ---
 
@@ -14,9 +14,9 @@ flowchart LR
     CloudDrives["云端网盘<br/>(Google Drive / OneDrive / WebDAV / S3)"]
     TransferQ["云端扫描与统一传输队列<br/>(CloudDirectoryScanner · TransferManager)"]
     LibSvc["并发入库中枢<br/>(BookLibraryService)"]
-    Parsers["多格式解析引擎<br/>(EpubParser / MobiParser / TxtParser)"]
+    Parsers["多格式解析引擎<br/>(EpubParser / MobiParser / Fb2Parser / TxtParser)"]
     Sandbox["应用沙盒与封面库<br/>(filesDir/books · covers/{hash}.webp)"]
-    RoomDB["Room v3 SSOT<br/>(books / book_sources / book_fingerprints / chapters)"]
+    RoomDB["Room v6 SSOT<br/>(books / book_sources / book_fingerprints / chapters)"]
     SessionPool["统一会话池<br/>(BookSessionPool)"]
     Reader["阅读器 / 详情 / 搜索 / TTS"]
 
@@ -39,15 +39,16 @@ flowchart TB
     subgraph Abstraction ["统一归档与会话抽象 (data/parser/)"]
         BookArchive["BookArchive / BookArchiveOpener<br/>(统一只读归档接口 · 路径归一化 · 50MB 单条目预检)"]
         SessionPool["BookSessionPool & BookSession<br/>(引用计数复用 · 签名校验 · onTrimMemory 分级回收)"]
-        SharedUtils["CharsetSniffer · OpenTypeParser · ChineseScriptConverter<br/>(编码探测 · 字体元数据/可变字重解析 · 简繁实时转换)"]
+        SharedUtils["CharsetSniffer · LegacyCharsetSniffer · OpenTypeParser · ChineseScriptConverter<br/>(多编码统计嗅探 · 字体元数据/可变字重解析 · 简繁实时转换)"]
     end
 
     subgraph EpubStack ["EPUB 2 / 3 管道 (data/parser/epub/)"]
         EpubArc["EpubArchive<br/>(ZIP 宽容读取 · GB18030/Shift-JIS 别名 · 字体反混淆 · DRM 探测)"]
         EpubMeta["EpubMetadataParser · EpubCreatorExtractor · EpubPublicationExtractor<br/>(OPF / 元数据回退 · 书写/翻页方向 · 系列与出版信息)"]
         EpubToc["EpubTocParser<br/>(NCX / Nav 权威区间分桶 · 8 切片 / 96KB 合并上限)"]
-        EpubPipe["EpubChapterPipeline & EpubImageHeaderParser<br/>(单遍清洗 · 路径变基 · SVG 归一化 · 8MB Bundle LRU)"]
+        EpubPipe["EpubChapterPipeline & EpubImageHeaderParser · HtmlBlockExtractor<br/>(单遍清洗 · 路径变基 · SVG/语言/书写方向 · 统一检索块抽取 · 8MB Bundle LRU)"]
         EpubCover["EpubCoverSniffer<br/>(封面探测 · SVG 封面光栅化)"]
+        EpubInject["EpubMetadataInjector<br/>(导出重打包注入 OPF 元数据与封面)"]
     end
 
     subgraph MobiStack ["MOBI / AZW3 (KF8) 管道 (data/parser/mobi/)"]
@@ -57,6 +58,12 @@ flowchart TB
         MobiP["MobiParser<br/>(逻辑章节合并 · 8 切片 / 96KB 上限 · 封面节隔离)"]
     end
 
+    subgraph Fb2Stack ["FB2 / FB2.ZIP 管道 (data/parser/fb2/)"]
+        Fb2Arc["Fb2Archive<br/>(XML 编码嗅探 · 虚拟章节 XHTML · 懒解码内嵌图片)" ]
+        Fb2Conv["Fb2HtmlConverter & Fb2SectionRenderer<br/>(section 分章 · poem/cite 渲染 · 尾注章节)" ]
+        Fb2P["Fb2Parser<br/>(元数据提取 · 目录树与封面路径)" ]
+    end
+
     subgraph TxtStack ["TXT 流式管道 (data/parser/)"]
         TxtP["TxtParser & TxtChapterSplitter<br/>(双层评分分章 · 64KB 超长章切分 · 4MB 字节 LRU)"]
     end
@@ -64,8 +71,11 @@ flowchart TB
     SessionPool --> BookArchive
     SessionPool --> EpubPipe
     SessionPool --> TxtP
+    SessionPool --> Fb2Arc
     EpubArc -.->|"implements"| BookArchive
     MobiArc -.->|"implements"| BookArchive
+    Fb2Arc -.->|"implements"| BookArchive
+    Fb2Arc --> Fb2Conv --> Fb2P
     EpubMeta --> EpubToc --> EpubPipe
     Pdb --> Indx --> MobiArc --> MobiP
     MobiP -.->|"复用终态清洗管道"| EpubPipe
@@ -90,12 +100,26 @@ flowchart TB
    - 同步抽取高质量插图清单（按最小尺寸 `120px`、面积 `36_000`、宽高比 `<= 5.5` 与跨章重复次数过滤装饰小图）；
    - 内置 `8MB` (`DEFAULT_CACHE_BYTES`) `processedBundleCache` 字节预算 LRU。
 
-### 3.2 MOBI / AZW3 (KF8) 解码与管道收敛 (`data/parser/mobi/`)
-- 由 `PdbReader`、`MobiHeader`、`MobiCompression`（PalmDOC / HUFF/CDIC）与 `IndxParser` 解析原生二进制容器，封装为实现统一 `BookArchive` 契约的 [`MobiArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiArchive.kt)；
+### 3.2 MOBI / AZW3 / AZW 解码与管道收敛 (`data/parser/mobi/`)
+- 由 `PdbReader`、`MobiHeader`、`MobiCompression`（PalmDOC / HUFF/CDIC）与 `IndxParser` 解析原生二进制容器（同时覆盖 `MOBI`、`AZW3` 与 `AZW`），封装为实现统一 `BookArchive` 契约的 [`MobiArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiArchive.kt)；
+- [`MobiHeaderParser`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiHeader.kt) 解析 EXTH 语言（含 Kindle 数字语言码映射为 BCP-47）、`primaryWritingMode`（EXTH 525）与 `pageProgressionDirection`（EXTH 527），驱动排版方向自动推导；
 - [`MobiParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiParser.kt) 按 NCX 索引构建逻辑章节，同样施加 **`8` 切片 / `96KB`** 合并封顶并将封面节独立；
 - 运行时直接复用 `EpubChapterPipeline` 输出标准 `ChapterBundlePayload`，与 EPUB 共享同一套 Web Reader 渲染、插图浏览、搜索与 TTS 基础设施。
 
-### 3.3 TXT 管道与 OpenType 字体解析
+### 3.3 FB2 / FB2.ZIP 解码与章节渲染 (`data/parser/fb2/`)
+- [`Fb2Archive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/fb2/Fb2Archive.kt) 将单文件或 ZIP 内 FB2 XML 映射为只读虚拟归档：`chapters/chNNNN.xhtml`、`styles/fb2.css` 与按需懒解码的 `<binary>` 图片；
+- `Fb2XmlReader` 先探测 BOM / XML 声明的编码（无声明时严格 UTF-8 检测，失败回退 Windows-1251），优先 `XmlPullParser` 解析，异常时回退 Jsoup XML 解析；
+- `Fb2HtmlConverter` / `Fb2SectionRenderer` 将 `<body>`/`<section>` 转换为逻辑章节（上限 2000 章）、渲染 `poem`/`cite`/`epigraph`/`table` 等结构，分离尾注 body 并生成跳转映射，同时产出目录树与封面路径；
+- `Fb2MetadataInjector` 支持在导出阶段将编辑后的标题、作者、出版社、ISBN、封面等写回 FB2 XML `<title-info>` / `<document-info>` 并重打包；
+- 实现统一 `BookArchive` 契约，复用 `BookSessionPool`、`BookAssetProvider` 与 `EpubChapterPipeline` 清洗能力。
+
+### 3.4 多语言编码嗅探、BCP-47 语言传播与导出注入
+- **非 UTF-8 统计编码嗅探 (`LegacyCharsetSniffer` / [`CharsetSniffer.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/CharsetSniffer.kt))**：在无 BOM 且严格 UTF-8 校验失败时，对首个非 ASCII 字节附近 `8KB` 窗口执行候选编码严格解码 + 语言特征评分（`GB18030`、`Shift-JIS`、`Big5`、`EUC-JP`、`EUC-KR`、`windows-1251`、`KOI8-R`、`windows-1252`），低于可信阈值时才回退默认编码；同时提供 `detectXmlDeclaredCharset` 供 EPUB/FB2 XML 编码声明对齐。
+- **BCP-47 语言与书写方向传播**：EPUB `dc:language` / OPF `page-progression-direction`、FB2 `<lang>`、MOBI EXTH 语言码经规范化后写入 `Book.language` 与 `BookMetadataPayload`，阅读器 `ConfigureBook.language` 将其下发至 WebView DOM `html[lang]`，配合 `primaryWritingMode` 与 `pageProgressionDirection` 驱动横排 RTL（如阿拉伯语）与竖排排版。
+- **元数据导出注入**：导出/分享入口支持在 `cacheDir/export_staging` 生成一次性重打包副本（`EpubMetadataInjector` / `Fb2MetadataInjector` 按用户勾选字段注入 OPF/XML 与封面，`TxtToEpubExporter` 将 TXT 转为带目录的 EPUB3），全程不修改本地原书文件。
+
+### 3.5 TXT 管道与 OpenType 字体解析
+- **TXT 管道**：编码嗅探、双层评分分章（`TxtChapterSplitter`）与 `64KB` 超长章切块详见 [txt-pipeline.md](txt-pipeline.md)。
 - **TXT 管道**：编码嗅探、双层评分分章（`TxtChapterSplitter`）与 `64KB` 超长章切块详见 [txt-pipeline.md](txt-pipeline.md)。
 - **OpenType 字体解析 ([`OpenTypeParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/OpenTypeParser.kt))**：解析用户导入字体的 `OS/2`、`name`、`ttcf`（TrueType Collection）与 `fvar`/`wght` 可变字重轴信息，驱动自定义字体列表展示与 Web Reader 字重映射。
 
@@ -106,7 +130,7 @@ flowchart TB
 [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt) 收敛了阅读器（`BookAssetProvider`）、书籍详情页、书内全文搜索与 TTS 服务的物理文件生命周期，消除重复解压与句柄泄漏：
 
 - **签名一致性校验 (`matchesSignature`)**：按 `(id, bookUuid, fileUri, fileSize, fileLastModified, fileHash)` 校验会话有效性；文件替换或重新导入时自动淘汰旧会话。
-- **引用计数与按需延迟打开**：`acquire` / `release` 维护 `refCount`；底层的 `BookArchive`（EPUB/MOBI）与 `BookReadChannel`（TXT）均按需懒打开。
+- **引用计数与按需延迟打开**：`acquire` / `release` 维护 `refCount`；底层的 `BookArchive`（EPUB/MOBI/FB2）与 `BookReadChannel`（TXT）均按需懒打开。
 - **统一内存预算与系统回收**：单个 `BookSession` 托管 `EpubChapterPipeline`（`8MB` Bundle LRU）与 TXT `txtChapterCache`（`4MB` 字节 LRU）；响应 `onTrimMemory` 回收空闲会话与归档缓存。
 
 ---
@@ -120,7 +144,7 @@ sequenceDiagram
     participant Scanner as BookScanner / CloudDirectoryScanner
     participant Transfer as TransferManager
     participant Lib as BookLibraryService
-    participant DB as Room v3 (book_fingerprints / books)
+    participant DB as Room v6 (book_fingerprints / books)
 
     alt 本地目录扫描
         UI->>Scanner: 扫描已授权 SAF 目录 (最多 4 路并发目录查询 · 100ms 进度节流)
@@ -156,7 +180,9 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **统一归档与会话池** | [`BookArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookArchive.kt) · [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt) | 统一归档契约、跨模块会话复用与分级内存回收 |
 | **EPUB 解析套件** | [`EpubArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubArchive.kt) · [`EpubParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubParser.kt) · [`EpubTocParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubTocParser.kt) · [`EpubChapterPipeline.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubChapterPipeline.kt) | 容错 ZIP 归档、字体反混淆、TOC 分桶与单遍终端 HTML 清洗 |
-| **MOBI/AZW3 套件** | [`MobiArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiArchive.kt) · [`MobiParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiParser.kt) · [`IndxParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/IndxParser.kt) | PDB/PalmDOC/HUFF-CDIC 解码、KF8 虚拟归档与逻辑章节合并 |
-| **TXT 套件** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) · [`TxtChapterSplitter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtChapterSplitter.kt) | 编码嗅探、双层评分分章与 $O(1)$ 字节切片 |
+| **MOBI/AZW3/AZW 套件** | [`MobiArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiArchive.kt) · [`MobiParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/MobiParser.kt) · [`IndxParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/mobi/IndxParser.kt) | PDB/PalmDOC/HUFF-CDIC 解码、EXTH 语言与书写方向提取、KF8 虚拟归档与逻辑章节合并 |
+| **FB2 套件** | [`Fb2Archive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/fb2/Fb2Archive.kt) · [`Fb2HtmlConverter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/fb2/Fb2HtmlConverter.kt) · [`Fb2Parser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/fb2/Fb2Parser.kt) · [`Fb2MetadataInjector.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/fb2/Fb2MetadataInjector.kt) | FB2 XML 编码嗅探、虚拟章节 XHTML、富结构渲染、尾注章节与导出元数据注入 |
+| **编码与检索块工具** | [`CharsetSniffer.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/CharsetSniffer.kt) · [`HtmlBlockExtractor.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/HtmlBlockExtractor.kt) | 遗留多字节/单字节编码统计嗅探、XML 编码声明解析、跨格式统一可见段落块抽取（与 Web `BLOCK_SELECTOR` 对齐） |
+| **TXT 与 EPUB3 导出套件** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) · [`TxtChapterSplitter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtChapterSplitter.kt) · [`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt) | 编码探测、双层评分分章、$O(1)$ 字节切片与 TXT 转 EPUB3 导出 |
 | **本地扫描与存储** | [`BookScanner.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/storage/BookScanner.kt) · [`BookStorageHelper.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/storage/BookStorageHelper.kt) | 并发 SAF 目录扫描、内容寻址封面提交与 `BookReadChannel` 封装 |
 | **统一传输与入库中枢** | [`TransferManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/transfer/TransferManager.kt) · [`BookLibraryService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookLibraryService.kt) | 统一传输队列调度、指纹自动复活、免下载入架与原子入库 |

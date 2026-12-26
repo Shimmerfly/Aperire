@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
@@ -362,10 +363,12 @@ class SyncCoordinatorRestoreTest {
                 seriesPosition = 3f,
                 wordCount = 310_000L,
                 totalChapters = 42,
-                publisher = "重庆出版社",
-                isbn = "978-7-229-03093-3",
-                language = "zh-CN",
-                subjects = "科幻,硬科幻",
+                metadataJson = BookMetadataPayload(
+                    publisher = "重庆出版社",
+                    isbn = "978-7-229-03093-3",
+                    language = "zh-CN",
+                    subjects = "科幻,硬科幻",
+                ).encodeOrNull(),
                 metadataUpdatedAt = 5_000L,
                 createdAt = 1_000L,
                 lastReadAt = 8_000L
@@ -398,8 +401,10 @@ class SyncCoordinatorRestoreTest {
                 seriesPosition = 1f,
                 wordCount = 180_000L,
                 totalChapters = 24,
-                publisher = "江苏凤凰文艺出版社",
-                isbn = "978-7-5399-8267-0",
+                metadataJson = BookMetadataPayload(
+                    publisher = "江苏凤凰文艺出版社",
+                    isbn = "978-7-5399-8267-0",
+                ).encodeOrNull(),
                 metadataUpdatedAt = 2_500L,
                 createdAt = 1_500L,
                 lastReadAt = 6_000L

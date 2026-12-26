@@ -4,6 +4,90 @@ All notable changes to **Aperire** are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8](https://github.com/sayakaho/Aperire/compare/v0.1.7...v0.1.8) (2026-12-25)
+
+<!-- lang:en -->
+### What's New
+- **Book Metadata Editor & Multi-Author Support**: Added a full-screen metadata editor with online API auto-fill, multi-role creators, multiple source URLs, and metadata injection on export; structured multi-author storage also enables per-author detail chips and smart bookshelf grouping.
+- **Android 9 Compatibility**: Lowered the minimum supported Android version to Android 9 (API 28) and hardened compatibility for older WebView engines ([#34](https://github.com/sayakaho/Aperire/issues/34)).
+- **App Icon Picker & Holiday Scheduling**: Customize the launcher icon in Appearance settings, with optional automatic icon switching for Christmas and Lunar New Year.
+- **Interaction & Theme Controls**: Added global haptic feedback and predictive back gesture toggles in Appearance settings ([#33](https://github.com/sayakaho/Aperire/issues/33)), redesigned the theme preview header with a reveal-synced mode dock, and allowed preconfiguring AMOLED pure black while in light mode.
+- **TTS Media Controls**: Enhanced system media playback controls and added an option to stop TTS automatically when exiting the reader.
+
+### Improvements & Fixes
+- **Reader Chrome & Page Turns**: Unified the floating dock capsule with smoother transitions to search and TTS panels, extended horizontal page-turn effects edge-to-edge while preserving native page turns in power-save mode, and reorganized secondary gallery actions into a dark HUD menu with adaptive artboards for transparent/SVG images.
+- **Typography, RTL & Search**: Refined native reader typography with `Auto` alignment by default, improved book language propagation and RTL/vertical layout handling across formats, and fixed EPUB/legacy-charset search extraction so self-closing tags or encoding differences no longer miss matches ([#32](https://github.com/sayakaho/Aperire/issues/32)).
+- **Startup & Parsing Performance**: Deferred non-critical initialization and removed eager main-thread I/O for faster app startup, alongside lazy archive initialization for MOBI and FB2 books.
+- **UI Polish & Reporting**: Refined monochrome launcher icons and added a dedicated transparent notification icon, fixed switch-row ripple/tapping and splash/task behavior during app icon switching, and routed in-app bug reports directly to GitHub issue forms.
+<!-- /lang:en -->
+
+<details>
+<summary>简体中文更新日志</summary>
+
+<!-- lang:zh-CN -->
+### 新功能
+- **书本元数据编辑与多作者支持**：新增全屏元数据编辑器，支持在线检索自动填充、多角色创作者、多来源链接及导出时回写元数据；同步支持结构化多作者存储、详情页分作者标签跳转与智能分组。
+- **兼容至 Android 9**：最低系统要求降至 Android 9（API 28），并增强对旧版 WebView 的兼容保障 ([#34](https://github.com/sayakaho/Aperire/issues/34))。
+- **应用图标切换与节日换标**：支持在外观设置中切换多种应用图标样式，并可开启圣诞节与春节期间的自动节日图标切换。
+- **交互与主题控制**：外观设置新增全局触感反馈与预测性返回开关 ([#33](https://github.com/sayakaho/Aperire/issues/33))，重设计主题预览头部与联动切换栏，并支持在浅色模式下预先切换 AMOLED 纯黑开关。
+- **朗读媒体控制**：增强系统媒体通知栏控制体验，并新增退出阅读器时自动停止朗读的开关。
+
+### 改进与修复
+- **阅读器底栏与翻页体验**：统一底部悬浮胶囊栏并实现搜索与朗读面板的无缝过渡；横向翻页动效延伸至屏幕边缘（省电模式下保留原生翻页）；图库次要操作收纳进深色 HUD 更多菜单，并为透明/SVG 插画补全自适应画板。
+- **排版、RTL 与全书搜索**：优化原生阅读排版细节并将对齐默认设为自动，修正多格式书籍语言与 RTL/竖排布局传递，修复 EPUB 自闭合标签及传统编码探测导致的全文搜索漏检问题 ([#32](https://github.com/sayakaho/Aperire/issues/32))。
+- **启动与解析性能**：移除启动阶段的主线程阻塞 I/O 并延后非首屏初始化以加快冷启动，同时对 MOBI 与 FB2 改用按需懒加载解析。
+- **界面细节与反馈**：优化单色桌面图标与状态栏专用透明通知图标，修复开关项水波纹与切换图标时的闪屏/任务栈丢失问题，并将应用内问题反馈直接引导至 GitHub Issue 表单。
+<!-- /lang:zh-CN -->
+
+</details>
+
+**Full Changelog**: [`v0.1.7...v0.1.8`](https://github.com/sayakaho/Aperire/compare/v0.1.7...v0.1.8)
+
+## [0.1.7](https://github.com/sayakaho/Aperire/compare/v0.1.6...v0.1.7) (2026-12-21)
+
+<!-- lang:en -->
+### What's New
+- **Bookshelf Roam View**: Full-screen 2D bookshelf canvas with infinite/finite modes, pinch-to-zoom, clustering, and a top category switcher.
+- **FB2 & AZW Formats**: Native import, reading, metadata, and export support for `.fb2`, `.fb2.zip`, and `.azw`.
+- **Keyboard & Mouse Controls**: Mouse tap zones, scroll-wheel page turning and vertical scrolling, `Esc` sheet dismissal, and a customizable keyboard shortcuts editor ([#29](https://github.com/sayakaho/Aperire/issues/29)).
+- **Popup Footnotes**: Tap footnote links in EPUB 3 and vendor books to view anchored popover cards in place.
+- **In-Reader Search Overhaul**: Dual-mode search sheet with lazy indexing, smoother scrolling, and instant match jumping.
+- **Multi-Anchor TOC Sub-Chapters**: Merged multi-anchor EPUB spine files with sub-chapter jumping and active-anchor tracking.
+- **Reading Statistics Drill-Down**: Inspect matching book lists from statistics cards, trend charts, and distribution views.
+- **Random Sort**: Tri-state sorting (Ascending → Descending → Random) with a reshuffle button.
+
+### Improvements & Fixes
+- **EPUB Display & Dark Mode**: Contrast-aware dark mode book colors; fixed decorative/multi-image headers splitting onto separate pages ([#28](https://github.com/sayakaho/Aperire/issues/28)).
+- **Bookshelf & Navigation**: Auto-hide main dock on scroll, category bar toggle, streamlined top bar menu, preserved volume suffixes on long titles, and cleaner default shelf/edge-rail settings.
+- **Reader UI & Sheets**: Immersive status bar toggle, unified sheet drill-down and predictive back without stacking, streamlined import settings, and dock reorder hints.
+- **Stability & Bug Fixes**: Fixed fast-import foreground service crash, idle reading session auto-settle, WebView resume recovery, page-turn snapshot glitches, category reorder flicker, and language-switch crash.
+<!-- /lang:en -->
+
+<details>
+<summary>简体中文更新日志</summary>
+
+<!-- lang:zh-CN -->
+### 新功能
+- **书架漫游视图**：新增全屏 2D 交互式书架画布，支持无限/有限画布模式、双指缩放、聚类排布与顶部分类切换。
+- **支持 FB2 与 AZW 格式**：新增 `.fb2`、`.fb2.zip` 与 `.azw` 电子书的导入、阅读、元数据解析与导出支持。
+- **键盘与鼠标操作**：支持鼠标点击翻页热区、滚轮翻页与竖排滚动、`Esc` 关闭弹窗，并在控制设置中新增可自定义快捷键编辑器 ([#29](https://github.com/sayakaho/Aperire/issues/29))。
+- **弹窗脚注**：点击 EPUB 3 及常见出版商格式的脚注引用即可在当前位置弹出锚定卡片查看，不打断阅读。
+- **阅读器内搜索重构**：全新双模式搜索面板，支持惰性索引、流畅滚动与即点即达定位高亮。
+- **单文件多锚点目录**：合并同一物理章节文件中的多条目录项，同时保留子章节精准跳转与当前目录追踪。
+- **阅读统计下钻**：支持从统计卡片、趋势图与分布明细中直接展开并查看对应书单。
+- **随机排序**：书架排序升级为升序 → 降序 → 随机三态切换，并提供独立重洗按钮。
+
+### 改进与修复
+- **EPUB 显示与深色模式适配**：新增对比度感知的书籍色彩自适应，修复深色模式下文字不反色及章节装饰图被强行单独分页的问题 ([#28](https://github.com/sayakaho/Aperire/issues/28))。
+- **书架与导航体验**：主底部导航栏支持滚动自动隐藏；新增分类栏显隐开关，精简顶栏菜单，长书名溢出时保留卷册后缀，并优化默认封面/边栏配置。
+- **阅读器界面与弹窗交互**：新增沉浸式系统状态栏显隐开关，统一底部弹窗下钻与预测性返回以消除多层堆叠，精简书籍导入设置并新增阅读器底栏排序引导。
+- **稳定性与问题修复**：修复导入快速失败时前台服务异常崩溃、挂机阅读时长自动定格在最后活跃时间、后台恢复时 WebView 桥接重连、翻页快照残留、分类拖动重排闪现及原地切换语言崩溃等问题。
+<!-- /lang:zh-CN -->
+
+</details>
+
+**Full Changelog**: [`v0.1.6...v0.1.7`](https://github.com/sayakaho/Aperire/compare/v0.1.6...v0.1.7)
+
 ## [0.1.6](https://github.com/sayakaho/Aperire/compare/v0.1.5...v0.1.6) (2026-12-15)
 
 

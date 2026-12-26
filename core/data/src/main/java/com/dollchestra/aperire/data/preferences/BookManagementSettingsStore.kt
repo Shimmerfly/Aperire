@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.preferences
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -16,6 +17,7 @@ import com.dollchestra.aperire.domain.library.DiscoverTabVisibility
 import com.dollchestra.aperire.domain.library.ImportSortBy
 import com.dollchestra.aperire.domain.library.ImportSortOrder
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,22 +28,26 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val DATA_STORE_NAME = "book_management_settings"
+private val MIGRATED_EXTENSIONS = listOf(BookFormat.FB2.extension, BookFormat.AZW.extension)
 private val Context.bookManagementDataStore by preferencesDataStore(name = DATA_STORE_NAME)
 
 class BookManagementSettingsStore(context: Context) {
     private val context: Context = context.applicationContext
     private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
+    private val migrationCompleted = AtomicBoolean(false)
 
     private object Keys {
         val SCAN_DIRECTORIES = stringPreferencesKey("scan_directories")
         val CLOUD_SCAN_DIRECTORIES = stringPreferencesKey("cloud_scan_directories")
         val EXCLUDED_DIRECTORIES = stringPreferencesKey("excluded_directories")
         val SUPPORTED_EXTENSIONS = stringSetPreferencesKey("supported_extensions")
+        val SEEN_EXTENSIONS = stringSetPreferencesKey("seen_extensions")
         val MIN_FILE_SIZE_KB = intPreferencesKey("min_file_size_kb")
         val AUTO_SYNC_ON_LAUNCH = booleanPreferencesKey("auto_sync_on_launch")
         val SYNC_CLOUD_ON_REFRESH = booleanPreferencesKey("sync_cloud_on_refresh")
@@ -56,7 +62,10 @@ class BookManagementSettingsStore(context: Context) {
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
-        .map { it.toBookManagementSettings() }
+        .map { preferences ->
+            scheduleMigrationIfNeeded(preferences)
+            preferences.toBookManagementSettings()
+        }
         .distinctUntilChanged()
 
     val settingsState: StateFlow<BookManagementSettings> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -69,6 +78,26 @@ class BookManagementSettingsStore(context: Context) {
 
     fun warmup() {
         settingsState
+    }
+
+    private fun scheduleMigrationIfNeeded(preferences: Preferences) {
+        if (migrationCompleted.get()) return
+        val seen = preferences[Keys.SEEN_EXTENSIONS].orEmpty()
+        if (MIGRATED_EXTENSIONS.all { it in seen }) {
+            migrationCompleted.set(true)
+            return
+        }
+        if (migrationCompleted.compareAndSet(false, true)) {
+            cacheScope.launch {
+                runCatching {
+                    context.bookManagementDataStore.edit { mutable ->
+                        migrateSupportedExtensions(mutable)
+                    }
+                }.onFailure {
+                    migrationCompleted.set(false)
+                }
+            }
+        }
     }
 
     suspend fun addScanDirectory(path: String) = addPath(Keys.SCAN_DIRECTORIES, path)
@@ -107,6 +136,7 @@ class BookManagementSettingsStore(context: Context) {
         val normalized = ext.trim().lowercase()
         if (normalized.isEmpty()) return
         context.bookManagementDataStore.edit { preferences ->
+            migrateSupportedExtensions(preferences)
             val current = preferences[Keys.SUPPORTED_EXTENSIONS].orEmpty().ifEmpty { BookFormat.DEFAULT_EXTENSIONS }
             if (normalized in current) {
                 if (current.size <= 1) return@edit
@@ -114,6 +144,7 @@ class BookManagementSettingsStore(context: Context) {
             } else {
                 preferences[Keys.SUPPORTED_EXTENSIONS] = current + normalized
             }
+            preferences[Keys.SEEN_EXTENSIONS] = preferences[Keys.SEEN_EXTENSIONS].orEmpty() + normalized
         }
     }
 
@@ -141,6 +172,7 @@ class BookManagementSettingsStore(context: Context) {
             minFileSizeKb = settings.minFileSizeKb.coerceAtLeast(0),
         )
         context.bookManagementDataStore.edit { preferences ->
+            migrateSupportedExtensions(preferences)
             if (preferences.toBookManagementSettings().withoutDirectoryBindings() == target) return@edit
             preferences[Keys.SUPPORTED_EXTENSIONS] = target.supportedExtensions
             preferences[Keys.MIN_FILE_SIZE_KB] = target.minFileSizeKb
@@ -160,11 +192,13 @@ class BookManagementSettingsStore(context: Context) {
 
     private fun Preferences.toBookManagementSettings(): BookManagementSettings {
         val defaults = BookManagementSettings.DEFAULT
+        val seen = this[Keys.SEEN_EXTENSIONS].orEmpty()
+        val (mergedSupported, _) = mergeNewExtensionsIntoSupported(this[Keys.SUPPORTED_EXTENSIONS], seen)
         return BookManagementSettings(
             scanDirectories = parsePaths(this[Keys.SCAN_DIRECTORIES]),
             cloudScanDirectories = parseCloudDirectories(this[Keys.CLOUD_SCAN_DIRECTORIES]),
             excludedDirectories = parsePaths(this[Keys.EXCLUDED_DIRECTORIES]),
-            supportedExtensions = this[Keys.SUPPORTED_EXTENSIONS].orEmpty().ifEmpty { BookFormat.DEFAULT_EXTENSIONS },
+            supportedExtensions = mergedSupported.orEmpty().ifEmpty { BookFormat.DEFAULT_EXTENSIONS },
             minFileSizeKb = this[Keys.MIN_FILE_SIZE_KB] ?: defaults.minFileSizeKb,
             autoSyncOnLaunch = this[Keys.AUTO_SYNC_ON_LAUNCH] ?: defaults.autoSyncOnLaunch,
             syncCloudOnRefresh = this[Keys.SYNC_CLOUD_ON_REFRESH] ?: defaults.syncCloudOnRefresh,
@@ -219,4 +253,33 @@ class BookManagementSettingsStore(context: Context) {
 
     private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String?, default: T): T =
         raw?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
+
+    companion object {
+        internal fun migrateSupportedExtensions(preferences: MutablePreferences) {
+            val seen = preferences[Keys.SEEN_EXTENSIONS].orEmpty()
+            val current = preferences[Keys.SUPPORTED_EXTENSIONS]
+            val (mergedSupported, mergedSeen) = mergeNewExtensionsIntoSupported(current, seen)
+            if (mergedSupported != null && mergedSupported != current) {
+                preferences[Keys.SUPPORTED_EXTENSIONS] = mergedSupported
+            }
+            if (mergedSeen != seen) {
+                preferences[Keys.SEEN_EXTENSIONS] = mergedSeen
+            }
+        }
+
+        fun mergeNewExtensionsIntoSupported(
+            currentSupported: Set<String>?,
+            seenExtensions: Set<String>
+        ): Pair<Set<String>?, Set<String>> {
+            val unseen = MIGRATED_EXTENSIONS.filterNot { it in seenExtensions }
+            if (unseen.isEmpty()) return currentSupported to seenExtensions
+            val additions = unseen.filterNot { currentSupported.orEmpty().contains(it) }
+            val merged = if (currentSupported.isNullOrEmpty() || additions.isEmpty()) {
+                currentSupported
+            } else {
+                currentSupported + additions
+            }
+            return merged to (seenExtensions + unseen)
+        }
+    }
 }

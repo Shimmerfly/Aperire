@@ -19,7 +19,10 @@ import {
     getElementFirstRect,
     getViewportWidth,
     getViewportHeight,
-    BLOCK_SELECTOR,
+    queryBlocks,
+    scheduleFrame,
+    cancelFrame,
+    type FrameHandle,
     type VisibleBlock
 } from '../utils';
 import {
@@ -51,12 +54,18 @@ export function computePagedPagination(
 
 export function findPagedVisibleBlock(
     containerOrBlocks: HTMLElement | readonly HTMLElement[],
-    _viewportSize?: number,
-    vertical: boolean = isVerticalWriting()
+    viewportSize?: number,
+    vertical: boolean = isVerticalWriting(),
+    horizontalRtl: boolean = !vertical && isRtlProgression()
 ): VisibleBlock | null {
+    const resolvedViewport = viewportSize ?? (vertical ? getViewportHeight() : getViewportWidth());
     return findFirstVisibleBlock(
         containerOrBlocks,
-        vertical ? (rect) => rect.bottom > 20 : (rect) => rect.right > 20
+        vertical
+            ? (rect) => rect.bottom > 20
+            : horizontalRtl
+                ? (rect) => rect.left < resolvedViewport - 20
+                : (rect) => rect.right > 20
     );
 }
 
@@ -84,6 +93,7 @@ export class PagedLayout extends BaseLayoutEngine {
     private animationPhase: AnimationPhase = { kind: 'idle', generation: 0 };
     private blocksSection: HTMLElement | null = null;
     private currentOffsetX = 0;
+    private deferredBlockSyncRaf: FrameHandle | null = null;
 
     private getStageElement(): HTMLElement {
         if (this.currentSection) return this.currentSection;
@@ -93,7 +103,28 @@ export class PagedLayout extends BaseLayoutEngine {
         return { style: {} } as HTMLElement;
     }
 
+    private cancelDeferredBlockSync(): void {
+        if (this.deferredBlockSyncRaf) {
+            cancelFrame(this.deferredBlockSyncRaf);
+            this.deferredBlockSyncRaf = null;
+        }
+    }
+
+    private scheduleDeferredBlockSync(generation: number, committedOffsetX: number, maxScroll: number): void {
+        this.cancelDeferredBlockSync();
+        this.deferredBlockSyncRaf = scheduleFrame(() => {
+            this.deferredBlockSyncRaf = null;
+            if (!this.isCurrentGeneration(generation) || !this.currentSection) return;
+            const prevBlock = this.lastVisibleBlockIndex;
+            const resolvedBlock = this.getVisibleBlockIndex(this.currentSection);
+            if (resolvedBlock !== prevBlock) {
+                this.reportProgress(committedOffsetX, maxScroll, resolvedBlock, this.currentSection, undefined, false);
+            }
+        });
+    }
+
     private bumpAnimationGeneration(): number {
+        this.cancelDeferredBlockSync();
         this.animationGeneration += 1;
         this.animationPhase = { kind: 'idle', generation: this.animationGeneration };
         return this.animationGeneration;
@@ -131,12 +162,14 @@ export class PagedLayout extends BaseLayoutEngine {
     }
 
     getBaseTranslate(offset: number = this.currentOffsetX): { tx: number; ty: number } {
-        return isVerticalWriting() ? { tx: 0, ty: -offset } : { tx: -offset, ty: 0 };
+        if (isVerticalWriting()) return { tx: 0, ty: -offset };
+        return { tx: isRtlProgression() ? offset : -offset, ty: 0 };
     }
 
     isAtBoundary(forward: boolean): boolean {
         const { maxScroll } = this.getMetrics();
-        return forward ? this.currentOffsetX >= maxScroll - 5 : this.currentOffsetX <= 5;
+        const offset = this.getCurrentOffsetX();
+        return forward ? offset >= maxScroll - 5 : offset <= 5;
     }
 
     private applyStageOffset(offset: number): void {
@@ -149,7 +182,7 @@ export class PagedLayout extends BaseLayoutEngine {
 
     private ensureBlocksCached(sec: HTMLElement): void {
         if (this.blocksSection === sec) return;
-        this.cachedBlocks = Array.from(sec.querySelectorAll<HTMLElement>(BLOCK_SELECTOR));
+        this.cachedBlocks = queryBlocks(sec);
         this.blocksSection = sec;
     }
 
@@ -221,14 +254,18 @@ export class PagedLayout extends BaseLayoutEngine {
         const idx = findPagedVisibleBlock(
             blocks,
             vertical ? this.metrics.viewportHeight : this.metrics.viewportWidth,
-            vertical
+            vertical,
+            !vertical && isRtlProgression()
         )?.index ?? 0;
         this.lastVisibleBlockIndex = idx;
         return idx;
     }
 
     private resolvePageOffsetForRect(rect: DOMRect, step: number, maxScroll: number): number {
-        const axisStart = isVerticalWriting() ? rect.top : rect.left;
+        const vertical = isVerticalWriting();
+        const axisStart = vertical
+            ? rect.top
+            : (isRtlProgression() ? (this.metrics.viewportWidth - rect.right) : rect.left);
         const targetPage = Math.max(0, Math.floor((axisStart + this.currentOffsetX + 2) / step));
         return Math.min(maxScroll, targetPage * step);
     }
@@ -431,8 +468,10 @@ export class PagedLayout extends BaseLayoutEngine {
                 ? (context.totalChapters === 0 || context.currentChapterIndex < context.totalChapters - 1)
                 : context.currentChapterIndex > 0;
             if (canCrossChapter) {
-                const { tx, ty } = this.getBaseTranslate(fromOffsetX);
-                resetAnimationLayers(stage, tx, ty);
+                if (dragDx === 0) {
+                    const { tx, ty } = this.getBaseTranslate(fromOffsetX);
+                    resetAnimationLayers(stage, tx, ty);
+                }
                 this.callbacks?.onBoundary(direction);
             } else if (dragDx !== 0) {
                 this.springBack(dragDx);
@@ -465,11 +504,19 @@ export class PagedLayout extends BaseLayoutEngine {
             duration,
             isCurrentGeneration: () => this.isCurrentGeneration(generation),
             onCommitTarget: (committedOffsetX) => {
+                // 翻页第 0 帧跳过 getBoundingClientRect() 回流，先以 O(1) 数学坐标上报页码与边界；
+                // 精准段落索引在动画落位或下一空闲帧补齐，保证 WAAPI 首帧与 Native postVisualStateCallback 零阻塞。
                 const isBoundary = committedOffsetX <= 5 || committedOffsetX >= maxScroll - 5;
-                this.reportProgress(committedOffsetX, maxScroll, undefined, this.currentSection, undefined, isBoundary);
+                this.reportProgress(committedOffsetX, maxScroll, this.lastVisibleBlockIndex, this.currentSection, undefined, isBoundary);
+                if (animType !== 'slide') {
+                    this.scheduleDeferredBlockSync(generation, committedOffsetX, maxScroll);
+                }
             },
             onStartAnimation: () => this.setPhaseIfCurrent('animating', generation),
-            onEndAnimation: () => this.setPhaseIfCurrent('idle', generation)
+            onEndAnimation: () => {
+                this.setPhaseIfCurrent('idle', generation);
+                this.scheduleDeferredBlockSync(generation, targetOffsetX, maxScroll);
+            }
         });
     }
 

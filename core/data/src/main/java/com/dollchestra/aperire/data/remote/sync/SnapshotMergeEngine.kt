@@ -3,12 +3,14 @@ package com.dollchestra.aperire.data.remote.sync
 import android.content.Context
 import com.dollchestra.aperire.data.db.BookDao
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookTombstoneEntity
 import com.dollchestra.aperire.data.db.BookWithSource
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ShelfState
 import java.io.File
@@ -267,7 +269,8 @@ internal class SnapshotMergeEngine(
             coverHash != null -> CoverProbeState.UNPROBED
             else -> CoverProbeState.MISSING
         }
-        val fallbackTitle = remote.portableSource?.originalFileName?.substringBeforeLast('.')
+        val fallbackTitle = remote.portableSource?.originalFileName
+            ?.let { com.dollchestra.aperire.domain.book.BookFormat.stripBookExtension(it) }
             ?.takeIf(String::isNotBlank) ?: remote.bookUuid.take(8)
         val createdAt = remote.createdAt.takeIf { it > 0L } ?: now
         val shelfUpdatedAt = remote.shelfStateUpdatedAt.takeIf { it > 0L } ?: createdAt
@@ -287,23 +290,7 @@ internal class SnapshotMergeEngine(
             coverProbeState = coverProbeState,
             wordCount = remote.wordCount.coerceAtLeast(0L),
             totalChapters = remote.totalChapters.coerceAtLeast(0),
-            originalTitle = remote.originalTitle,
-            titleSort = remote.titleSort,
-            authorSort = remote.authorSort,
-            subtitle = remote.subtitle,
-            illustrator = remote.illustrator,
-            translator = remote.translator,
-            publisher = remote.publisher,
-            publishDate = remote.publishDate,
-            extent = remote.extent,
-            publicationType = remote.publicationType,
-            sourceUrl = remote.sourceUrl,
-            isbn = remote.isbn,
-            language = remote.language,
-            subjects = remote.subjects,
-            rights = remote.rights,
-            pageProgressionDirection = remote.pageProgressionDirection,
-            primaryWritingMode = remote.primaryWritingMode,
+            metadataJson = remote.toMetadataPayload().encodeOrNull(),
             metadataUpdatedAt = remote.metadataUpdatedAt.takeIf { it > 0L } ?: now,
             createdAt = createdAt,
             lastReadAt = remote.lastReadAt
@@ -441,44 +428,76 @@ internal class SnapshotMergeEngine(
 
     private fun mergeBookMetadata(local: BookEntity, remote: SnapshotBookRecord): BookEntity {
         val preferRemote = remote.metadataUpdatedAt > local.metadataUpdatedAt
-        fun pickText(localVal: String?, remoteVal: String?): String? {
+        val localMeta = local.metadata()
+        val remoteMeta = remote.toMetadataPayload()
+        val winnerEdited = if (preferRemote) {
+            remoteMeta.editedFields.orEmpty()
+        } else {
+            localMeta.editedFields.orEmpty()
+        }
+        fun pickText(field: BookMetadataField, localVal: String?, remoteVal: String?): String? {
             val l = localVal?.takeIf(String::isNotBlank)
             val r = remoteVal?.takeIf(String::isNotBlank)
+            if (field.storageKey in winnerEdited) {
+                return if (preferRemote) r else l
+            }
             return if (preferRemote) r ?: l else l ?: r
         }
 
         val nextTitle = if (preferRemote) remote.title.ifBlank { local.title } else local.title.ifBlank { remote.title }
-        val nextSeriesPos = if (preferRemote) {
-            remote.seriesPosition ?: local.seriesPosition
-        } else {
-            local.seriesPosition ?: remote.seriesPosition
+        val nextSeries = pickText(BookMetadataField.Series, local.series, remote.series)
+        val nextSeriesPos = when {
+            nextSeries.isNullOrBlank() -> null
+            BookMetadataField.SeriesPosition.storageKey in winnerEdited ->
+                if (preferRemote) remote.seriesPosition else local.seriesPosition
+            preferRemote -> remote.seriesPosition ?: local.seriesPosition
+            else -> local.seriesPosition ?: remote.seriesPosition
         }
+        val mergedMeta = localMeta.mergeWith(
+            other = remoteMeta,
+            preferOther = preferRemote,
+            selfLegacyAuthor = local.author,
+            otherLegacyAuthor = remote.author,
+        )
+        val mergedMetadataJson = mergedMeta.encodeOrNull()
+        val nextAuthor = mergedMeta.authors?.let(com.dollchestra.aperire.domain.book.BookMetadataSanitizer::joinCreators)
+            ?: pickText(BookMetadataField.Author, local.author, remote.author)
         return local.copy(
             title = nextTitle,
-            author = pickText(local.author, remote.author),
-            description = pickText(local.description, remote.description),
-            series = pickText(local.series, remote.series),
+            author = nextAuthor,
+            description = pickText(BookMetadataField.Description, local.description, remote.description),
+            series = nextSeries,
             seriesPosition = nextSeriesPos,
             wordCount = maxOf(local.wordCount, remote.wordCount),
             totalChapters = maxOf(local.totalChapters, remote.totalChapters),
-            originalTitle = pickText(local.originalTitle, remote.originalTitle),
-            titleSort = pickText(local.titleSort, remote.titleSort),
-            authorSort = pickText(local.authorSort, remote.authorSort),
-            subtitle = pickText(local.subtitle, remote.subtitle),
-            illustrator = pickText(local.illustrator, remote.illustrator),
-            translator = pickText(local.translator, remote.translator),
-            publisher = pickText(local.publisher, remote.publisher),
-            publishDate = pickText(local.publishDate, remote.publishDate),
-            extent = pickText(local.extent, remote.extent),
-            publicationType = pickText(local.publicationType, remote.publicationType),
-            sourceUrl = pickText(local.sourceUrl, remote.sourceUrl),
-            isbn = pickText(local.isbn, remote.isbn),
-            language = pickText(local.language, remote.language),
-            subjects = pickText(local.subjects, remote.subjects),
-            rights = pickText(local.rights, remote.rights),
-            pageProgressionDirection = pickText(local.pageProgressionDirection, remote.pageProgressionDirection),
-            primaryWritingMode = pickText(local.primaryWritingMode, remote.primaryWritingMode),
+            metadataJson = mergedMetadataJson,
             metadataUpdatedAt = maxOf(local.metadataUpdatedAt, remote.metadataUpdatedAt)
         )
     }
+
+    private fun SnapshotBookRecord.toMetadataPayload(): BookMetadataPayload = BookMetadataPayload(
+        originalTitle = originalTitle,
+        titleSort = titleSort,
+        authorSort = authorSort,
+        subtitle = subtitle,
+        authors = authors?.takeIf { it.isNotEmpty() },
+        illustrator = illustrator,
+        illustrators = illustrators?.takeIf { it.isNotEmpty() },
+        translator = translator,
+        translators = translators?.takeIf { it.isNotEmpty() },
+        extraCreators = extraCreators?.takeIf { it.isNotEmpty() },
+        publisher = publisher,
+        publishDate = publishDate,
+        extent = extent,
+        publicationType = publicationType,
+        sourceUrl = sourceUrl,
+        isbn = isbn,
+        language = language,
+        subjects = subjects,
+        subjectList = subjectList?.takeIf { it.isNotEmpty() },
+        rights = rights,
+        pageProgressionDirection = pageProgressionDirection,
+        primaryWritingMode = primaryWritingMode,
+        editedFields = editedMetadataFields?.takeIf { it.isNotEmpty() },
+    )
 }

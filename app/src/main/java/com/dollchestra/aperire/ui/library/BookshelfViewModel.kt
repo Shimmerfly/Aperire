@@ -193,7 +193,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         AppDataRegistry.cloudSyncRepository(application)
     }
     private val transferManager = AppDataRegistry.transferManager(application)
-    private val extensionDownloadExecutor = AppDataRegistry.extensionDownloadExecutor(application)
 
     private val _snapshot = MutableStateFlow(BookshelfSnapshot())
 
@@ -825,14 +824,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             initialValue = emptyMap()
         )
 
-    private val unreadUpdateBookUuids: StateFlow<Set<String>> = extensionDownloadExecutor.observeAllBindings()
-        .map { bindings ->
-            bindings.asSequence()
-                .filter { it.hasUnreadRemoteUpdate }
-                .map { it.bookUuid }
-                .toSet()
-        }
-        .distinctUntilChanged()
+    private val unreadUpdateBookUuids: StateFlow<Set<String>> = bookRepository.observeUnreadRemoteUpdateBookUuids()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,

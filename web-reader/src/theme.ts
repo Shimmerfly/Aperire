@@ -9,6 +9,24 @@ import { readerStore, resolvePagedColumnCount } from './store';
 import { getViewportWidth, getViewportHeight } from './utils';
 import { refreshAdaptiveColors } from './adaptive-color';
 
+function parseHexToRgbTriplet(hex?: string | null): string | null {
+    if (!hex) return null;
+    const raw = hex.trim().replace(/^#/, '');
+    if (raw.length === 3 || raw.length === 4) {
+        const r = parseInt(raw[0] + raw[0], 16);
+        const g = parseInt(raw[1] + raw[1], 16);
+        const b = parseInt(raw[2] + raw[2], 16);
+        return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : `${r}, ${g}, ${b}`;
+    }
+    if (raw.length === 6 || raw.length === 8) {
+        const r = parseInt(raw.slice(0, 2), 16);
+        const g = parseInt(raw.slice(2, 4), 16);
+        const b = parseInt(raw.slice(4, 6), 16);
+        return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : `${r}, ${g}, ${b}`;
+    }
+    return null;
+}
+
 export function applyPaletteToDom(palette: PaletteState): void {
     if (typeof document === 'undefined' || !document.documentElement) return;
     if (!palette.bgHex && !palette.fgHex) return;
@@ -17,7 +35,16 @@ export function applyPaletteToDom(palette: PaletteState): void {
     const darkImageMode = palette.darkImageMode ?? 'dimmed';
     if (typeof root.style?.setProperty === 'function') {
         if (palette.bgHex) root.style.setProperty('--reader-bg', palette.bgHex, 'important');
-        if (palette.fgHex) root.style.setProperty('--reader-fg', palette.fgHex, 'important');
+        if (palette.fgHex) {
+            root.style.setProperty('--reader-fg', palette.fgHex, 'important');
+            const fgRgb = parseHexToRgbTriplet(palette.fgHex);
+            if (fgRgb) root.style.setProperty('--reader-fg-rgb', fgRgb, 'important');
+        }
+        if (palette.accentHex) {
+            root.style.setProperty('--reader-accent', palette.accentHex, 'important');
+            const accentRgb = parseHexToRgbTriplet(palette.accentHex);
+            if (accentRgb) root.style.setProperty('--reader-accent-rgb', accentRgb, 'important');
+        }
         root.style.setProperty('--reader-img-brightness', `${palette.imgBrightness ?? 1.0}`, 'important');
         root.style.setProperty('color-scheme', isDark ? 'dark' : 'light');
     }
@@ -50,7 +77,9 @@ export function applyTypographyToDom(typography: TypographyState): void {
         if (typography.wordSpacingPx !== undefined) root.style.setProperty('--reader-word-spacing', `${typography.wordSpacingPx}px`, 'important');
         if (typography.indentEm !== undefined) root.style.setProperty('--reader-indent', `${typography.indentEm}em`, 'important');
         if (typography.textAlign) {
-            const cssAlign = typography.textAlign === 'auto' ? 'initial' : typography.textAlign;
+            const cssAlign = typography.textAlign === 'auto'
+                ? 'initial'
+                : (typography.textAlign === 'left' ? 'start' : typography.textAlign);
             root.style.setProperty('--reader-text-align', cssAlign, 'important');
         }
         if (typography.hyphens) root.style.setProperty('--reader-hyphens', typography.hyphens, 'important');
@@ -87,7 +116,7 @@ function prewarmActiveCustomFonts(
         if (prewarmedFontSignatures.has(signature)) continue;
         prewarmedFontSignatures.add(signature);
 
-        document.fonts.load(`${weight} 16px '${activeFont.id}'`, '阅读正文，。！？Ab12').catch(() => {
+        document.fonts.load(`${weight} 16px '${activeFont.id}'`).catch(() => {
             prewarmedFontSignatures.delete(signature);
         });
     }
@@ -157,6 +186,11 @@ export function applyLayoutClassesToDom(
 
     syncTarget(html);
     syncTarget(body);
+    if (!vertical && rtl) {
+        html.setAttribute?.('dir', 'rtl');
+    } else {
+        html.removeAttribute?.('dir');
+    }
 }
 
 export function setStyleClasses(classes: string[]): void {
@@ -176,17 +210,34 @@ export function setStyleClasses(classes: string[]): void {
     }
 }
 
+export function applyDocumentLanguageToDom(language?: string | null): void {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    const normalized = typeof language === 'string' ? language.trim() : '';
+    if (normalized) {
+        root.setAttribute?.('lang', normalized);
+    } else {
+        root.removeAttribute?.('lang');
+    }
+}
+
 export function syncAllThemeToDom(): void {
     if (typeof document === 'undefined') return;
     const state = readerStore.getState();
     applyPaletteToDom(state.palette);
     applyTypographyToDom(state.typography);
     applyLayoutClassesToDom(state.layout);
+    applyDocumentLanguageToDom(state.metadata.language);
 }
 
 readerStore.subscribeKey('palette', applyPaletteToDom);
 readerStore.subscribeKey('typography', applyTypographyToDom);
 readerStore.subscribeKey('layout', (curr) => applyLayoutClassesToDom(curr));
+readerStore.subscribeKey('metadata', (curr, prev) => {
+    if (curr.language !== prev.language) {
+        applyDocumentLanguageToDom(curr.language);
+    }
+});
 
 let lastViewportW = 0;
 let lastViewportH = 0;

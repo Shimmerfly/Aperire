@@ -58,14 +58,16 @@ class WebEngineControllerTest {
 
     private fun createTestController(
         onNavigationAck: ((Long, Int, Boolean, String?) -> Unit)? = null,
-        onProgressUpdate: ((Int, Int, Float, Int, Int, Long, String) -> Unit)? = null,
+        onProgressUpdate: ((Int, Int, Float, Int, Int, Long, String, String?) -> Unit)? = null,
         onToggleControls: () -> Unit = {},
         onDoubleTap: (() -> Unit)? = null,
         onImageLongPress: ((ReaderOutboundEvent.ImageLongPress) -> Unit)? = null,
+        onFootnoteTap: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
         onPrevChapter: () -> Unit = {},
         onNextChapter: () -> Unit = {},
         onHaptic: (String) -> Unit = {},
-        onTextSelectionChanged: ((ReaderOutboundEvent.TextSelectionChanged) -> Unit)? = null
+        onTextSelectionChanged: ((ReaderOutboundEvent.TextSelectionChanged) -> Unit)? = null,
+        onNavigationAckSettled: ((Int, Boolean) -> Unit)? = null
     ): WebEngineController {
         val controller = WebEngineController()
         val mockState = ReaderCanvasState(
@@ -75,15 +77,19 @@ class WebEngineControllerTest {
             onToggleControls = onToggleControls,
             onDoubleTap = onDoubleTap,
             onImageLongPress = onImageLongPress,
+            onFootnoteTap = onFootnoteTap,
             onPrevChapter = onPrevChapter,
             onNextChapter = onNextChapter,
-            onProgressUpdate = onProgressUpdate ?: { _, _, _, _, _, _, _ -> },
+            onProgressUpdate = onProgressUpdate ?: { _, _, _, _, _, _, _, _ -> },
             onNavigationAck = onNavigationAck,
             onTextSelectionChanged = onTextSelectionChanged
         )
         controller.bindHost(object : WebHostBridge {
             override val state: ReaderCanvasState = mockState
             override fun onHaptic(type: String) = onHaptic(type)
+            override fun onNavigationAckSettled(chapterIndex: Int, success: Boolean) {
+                onNavigationAckSettled?.invoke(chapterIndex, success)
+            }
         })
         return controller
     }
@@ -115,11 +121,17 @@ class WebEngineControllerTest {
         var ackRequestId = 0L
         var ackChapterIndex = -1
         var ackSuccess = false
+        var settledAckChapter = -1
+        var settledAckSuccess = false
         val controller = createTestController(
             onNavigationAck = { reqId, chIdx, success, _ ->
                 ackRequestId = reqId
                 ackChapterIndex = chIdx
                 ackSuccess = success
+            },
+            onNavigationAckSettled = { chIdx, ok ->
+                settledAckChapter = chIdx
+                settledAckSuccess = ok
             }
         )
         val transport = RecordingTransport()
@@ -131,6 +143,8 @@ class WebEngineControllerTest {
         assertEquals(42L, ackRequestId)
         assertEquals(3, ackChapterIndex)
         assertTrue(ackSuccess)
+        assertEquals(3, settledAckChapter)
+        assertTrue(settledAckSuccess)
         val ready = controller.currentPhase as WebEnginePhase.Ready
         assertEquals(3, ready.activeChapterIndex)
     }
@@ -176,9 +190,10 @@ class WebEngineControllerTest {
         var totPage = 0
         var progressEpoch = -1L
         var progressSnippet = ""
+        var progressAnchor: String? = null
 
         val controller = createTestController(
-            onProgressUpdate = { chIdx, blkIdx, prog, cur, tot, epoch, snippet ->
+            onProgressUpdate = { chIdx, blkIdx, prog, cur, tot, epoch, snippet, activeAnchor ->
                 progressChapter = chIdx
                 progressBlock = blkIdx
                 progressVal = prog
@@ -186,6 +201,7 @@ class WebEngineControllerTest {
                 totPage = tot
                 progressEpoch = epoch
                 progressSnippet = snippet
+                progressAnchor = activeAnchor
             }
         )
         val transport = RecordingTransport()
@@ -200,12 +216,14 @@ class WebEngineControllerTest {
                 progress = 0.65f,
                 currentPage = 4,
                 totalPages = 15,
-                snippet = "Sample visible line"
+                snippet = "Sample visible line",
+                activeAnchor = "sigil_toc_id_29"
             )
         )
 
         assertEquals(88L, progressEpoch)
         assertEquals("Sample visible line", progressSnippet)
+        assertEquals("sigil_toc_id_29", progressAnchor)
         assertEquals(3, progressChapter)
         assertEquals(10, progressBlock)
         assertEquals(0.65f, progressVal, 0.0001f)
@@ -222,6 +240,8 @@ class WebEngineControllerTest {
         var clickedAlt: String? = null
         var clickedWidth = 0
         var clickedHeight = 0
+        var footnoteText = ""
+        var footnoteAnchor: String? = null
         var hapticType = ""
 
         val controller = createTestController(
@@ -232,6 +252,10 @@ class WebEngineControllerTest {
                 clickedAlt = event.alt
                 clickedWidth = event.width
                 clickedHeight = event.height
+            },
+            onFootnoteTap = { event ->
+                footnoteText = event.text
+                footnoteAnchor = event.anchorId
             },
             onHaptic = { hapticType = it }
         )
@@ -246,6 +270,13 @@ class WebEngineControllerTest {
                 height = 800
             )
         )
+        controller.handleOutboundEvent(
+            ReaderOutboundEvent.FootnoteTap(
+                text = "Duokan footnote body",
+                label = "[1]",
+                anchorId = "note_1"
+            )
+        )
         controller.handleOutboundEvent(ReaderOutboundEvent.Haptic(type = HapticFeedbackType.TURN))
 
         assertTrue(controlsToggled)
@@ -254,6 +285,8 @@ class WebEngineControllerTest {
         assertEquals("Alt text", clickedAlt)
         assertEquals(600, clickedWidth)
         assertEquals(800, clickedHeight)
+        assertEquals("Duokan footnote body", footnoteText)
+        assertEquals("note_1", footnoteAnchor)
         assertEquals("turn", hapticType)
     }
 
@@ -308,7 +341,8 @@ class WebEngineControllerTest {
             chapters = chapters,
             seekRequestId = 10L,
             initialProgress = 0.25f,
-            initialCharOffset = 40
+            initialCharOffset = 40,
+            bookLanguage = "rus"
         )
 
         assertTrue(transport.loadedUrls.isEmpty())
@@ -319,6 +353,15 @@ class WebEngineControllerTest {
         val cfg = transport.sentCommands[cfgIdx] as ReaderInboundCommand.ConfigureBook
         assertEquals(BOOK_UUID, cfg.bookUuid)
         assertEquals(4, cfg.totalChapters)
+        assertEquals("ru", cfg.language)
+
+        // Same language is deduplicated; editing book language emits an updated ConfigureBook
+        val countBeforeSync = transport.sentCommands.size
+        controller.syncBookLanguage(BOOK_UUID, chapters, "ru")
+        assertEquals(countBeforeSync, transport.sentCommands.size)
+        controller.syncBookLanguage(BOOK_UUID, chapters, "de_DE")
+        val updatedCfg = transport.sentCommands.last() as ReaderInboundCommand.ConfigureBook
+        assertEquals("de-DE", updatedCfg.language)
         val nav = transport.sentCommands[navIdx] as ReaderInboundCommand.Navigate
         assertEquals(10L, nav.requestId)
         assertEquals(1, nav.chapterIndex)

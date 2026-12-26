@@ -200,6 +200,7 @@ class WebBridgeHandler(
         const val EVENT_PAGE_TURN_REQUEST = "PAGE_TURN_REQUEST"
         const val EVENT_DOUBLE_TAP = "DOUBLE_TAP"
         const val EVENT_IMAGE_LONG_PRESS = "IMAGE_LONG_PRESS"
+        const val EVENT_FOOTNOTE_TAP = "FOOTNOTE_TAP"
         const val EVENT_PREV_CHAPTER = "PREV_CHAPTER"
         const val EVENT_NEXT_CHAPTER = "NEXT_CHAPTER"
         const val EVENT_HAPTIC = "HAPTIC"
@@ -249,6 +250,11 @@ class WebBridgeHandler(
                     val img = ReaderJson.decodeFromString<ReaderOutboundEvent.ImageLongPress>(safeJsonStr)
                     require(img.url.isNotEmpty()) { "IMAGE_LONG_PRESS url cannot be empty" }
                     img
+                }
+                EVENT_FOOTNOTE_TAP -> {
+                    val footnote = ReaderJson.decodeFromString<ReaderOutboundEvent.FootnoteTap>(safeJsonStr)
+                    require(footnote.text.isNotBlank()) { "FOOTNOTE_TAP text cannot be blank" }
+                    footnote
                 }
                 EVENT_PREV_CHAPTER -> ReaderOutboundEvent.PrevChapter
                 EVENT_NEXT_CHAPTER -> ReaderOutboundEvent.NextChapter

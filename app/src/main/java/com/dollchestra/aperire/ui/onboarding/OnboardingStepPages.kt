@@ -96,7 +96,7 @@ import com.dollchestra.aperire.ui.settings.WebDavConfigurationContent
 // region 1. Constants & Editorial Print Header
 
 private object OnboardingStepDefaults {
-    val SupportedFormats = listOf("EPUB", "MOBI", "AZW3", "TXT")
+    val SupportedFormats = listOf("EPUB", "MOBI", "AZW3", "AZW", "FB2", "TXT")
     val CloudServiceOrder = listOf(
         CloudServiceType.GoogleDrive,
         CloudServiceType.OneDrive,
@@ -400,7 +400,6 @@ internal fun OnboardingAppearanceStep(
     val currentTertiarySeed = remember(settings.tertiarySeedColorHex) {
         parseOptionalHexColor(settings.tertiarySeedColorHex)
     }
-    val isAmoledAvailable = settings.darkMode != DarkModePreference.Light
 
     Column(
         verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
@@ -448,8 +447,7 @@ internal fun OnboardingAppearanceStep(
                 SegmentedSwitchItem(
                     title = stringResource(R.string.appearance_amoled_black),
                     subtitle = stringResource(R.string.appearance_amoled_black_desc),
-                    checked = settings.amoledDark && isAmoledAvailable,
-                    enabled = isAmoledAvailable,
+                    checked = settings.amoledDark,
                     onCheckedChange = { onAction(OnboardingAction.ToggleAmoledDark(it)) },
                 )
             }

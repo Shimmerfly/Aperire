@@ -5,9 +5,9 @@
 
 ## Project Overview
 
-Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `TXT` & optional user-installed third-party extensions) built with **Jetpack Compose**, **Kotlin**, and **Material 3 Expressive (MD3E)**.
+Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, `TXT` & optional user-installed third-party extensions) built with **Jetpack Compose**, **Kotlin**, and **Material 3 Expressive (MD3E)**.
 
-- **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 31` (Android 12+) | `Java 17` target (`Gradle Daemon JDK 21+`)
+- **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 28` (Android 9+) | `Java 17` target (`Gradle Daemon JDK 21+`)
 - **Toolchain & Library Versions (SSOT)**: See [`gradle/libs.versions.toml`](gradle/libs.versions.toml), [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties), and [`app/build.gradle.kts`](app/build.gradle.kts).
 
 | Area | Tech Stack | Role / Scope |
@@ -17,7 +17,7 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `TXT` & o
 | **Web Reader** | TypeScript (`web-reader/src/`) + `WebView` | Bundled automatically by Gradle (`buildWebReader`) into generated APK assets (`reader/reader-bridge.js`) |
 | **Extensions** | Neutral TypeScript SDK (`extensions/sdk/`) + QuickJS runtime (`core/data/.../data/extension/`) | Zero built-in sources; users add external HTTPS extension repositories and install SHA-256 verified IIFE bundles on demand |
 | **Persistence & Sync** | Room (`KSP`), DataStore Preferences, `WorkManager`, `OkHttp` | Local SSOT (`core/data/.../data/db/`, `data/preferences/`), Google Drive, OneDrive, WebDAV & S3-compatible sync |
-| **Parsing & TTS** | `TxtParser`, `EpubParser` (`Jsoup`), `MobiParser`, `commons-compress`, `AndroidSVG`, `TextToSpeech` | `EPUB` / `MOBI` / `AZW3` / `TXT` ingestion (`core/data/.../data/parser/`) & playback (`core/data/.../data/tts/`) |
+| **Parsing & TTS** | `TxtParser`, `EpubParser` (`Jsoup`), `MobiParser`, `commons-compress`, `AndroidSVG`, `TextToSpeech` | `EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` ingestion (`core/data/.../data/parser/`) & playback (`core/data/.../data/tts/`), plus debug-only neural TTS runtime (`:core:ai`) |
 
 ---
 
@@ -31,12 +31,15 @@ flowchart TD
     DesignSystem[":core:designsystem (MD3E Theme / Motion / Kit / AperireIcons)"]
     Data[":core:data (Room KSP / DataStore / Parsers / QuickJS / Sync / TTS)"]
     Domain[":core:domain (Pure JVM Models / Math / Contracts)"]
+    Ai[":core:ai (Debug-only Neural TTS Runtime / AIDL IPC)"]
 
     App -->|"UI Primitives & Theme"| DesignSystem
     App -->|"Via AppDataRegistry, Repositories & Stores"| Data
     App -->|"Uses Models, Math & Protocols"| Domain
     DesignSystem -->|"Uses Appearance & Avatar Models"| Domain
     Data -->|"Implements Contracts & Uses Domain Models"| Domain
+    App -.->|"debugImplementation only"| Ai
+    Ai -->|"Uses Domain Models"| Domain
 ```
 
 1. **App & UI Layer (`:app` — `app/src/main/java/.../ui/**`)**:
@@ -49,14 +52,14 @@ flowchart TD
    - Pure JVM Kotlin module (`org.jetbrains.kotlin.jvm`) covering bounded contexts: `domain/book/`, `domain/extension/`, `domain/library/`, `domain/reader/`, `domain/stats/`, and `domain/system/`.
    - **Invariant**: **100% pure Kotlin** enforced at compile time with zero Android Framework (`android.*`) or `:core:data` dependencies.
 4. **Data Layer (`:core:data` — `core/data/src/main/java/.../data/**`)**:
-   - Android Library isolating Room KSP (`core/data/schemas/`) without the Compose compiler; Single Source of Truth (SSOT) wired via `AppDataRegistry.configure(AppDataConfig)` for persistence (`db/`, `preferences/`), file sandboxing and backup (`storage/`), format ingestion (`parser/`: `TxtParser`, `EpubParser`, `MobiParser`, unified `BookArchive`, `ChineseScriptConverter`, `OpenTypeParser`), sandboxed extension runtime & caching (`extension/`: `ExtensionJsRuntime`, `ExtensionHttpBridge`, `ExtensionHtmlBridge`, `EncryptedExtensionCookieStore`, `ExtensionRepositoryManager`, `ExtensionDownloadExecutor`), orchestration (`repository/`), system TTS (`tts/`), diagnostics (`diagnostics/`), and cloud sync/transfer (`remote/google/`, `remote/onedrive/`, `remote/webdav/`, `remote/s3/`, `remote/sync/`, `remote/transfer/`), plus shared `testFixtures`.
-   - **SAF Sandboxing Invariant**: Copy external SAF streams into app-private sandbox storage (`context.filesDir/books/{uuid}.*`) upon import before invoking `TxtParser`, `EpubParser`, or `MobiParser`.
-   - **Terminal Structured Output Invariant**: Format pipelines (`EpubChapterPipeline` for `EPUB`/`MOBI`/`AZW3` and `TxtParser` for `TXT`) must deliver pre-structured, render-ready `<section class="mr-chapter">` HTML (merged parts, rebased asset URLs) directly from the data layer—never semi-finished HTML requiring client-side DOM reshuffling.
+   - Android Library isolating Room KSP (`core/data/schemas/`) without the Compose compiler; Single Source of Truth (SSOT) wired via `AppDataRegistry.configure(AppDataConfig)` for persistence (`db/`, `preferences/`), file sandboxing and backup (`storage/`), format ingestion (`parser/`: `TxtParser`, `EpubParser`, `MobiParser`, `Fb2Parser`, unified `BookArchive`, `ChineseScriptConverter`, `OpenTypeParser`), sandboxed extension runtime & caching (`extension/`: `ExtensionJsRuntime`, `ExtensionHttpBridge`, `ExtensionHtmlBridge`, `EncryptedExtensionCookieStore`, `ExtensionRepositoryManager`, `ExtensionDownloadExecutor`), orchestration (`repository/`), system TTS (`tts/`), diagnostics (`diagnostics/`), and cloud sync/transfer (`remote/google/`, `remote/onedrive/`, `remote/webdav/`, `remote/s3/`, `remote/sync/`, `remote/transfer/`), plus shared `testFixtures`.
+   - **SAF Sandboxing Invariant**: Copy external SAF streams into app-private sandbox storage (`context.filesDir/books/{uuid}.*`) upon import before invoking `TxtParser`, `EpubParser`, `MobiParser`, or `Fb2Parser`.
+   - **Terminal Structured Output Invariant**: Format pipelines (`EpubChapterPipeline` for `EPUB`/`MOBI`/`AZW3`/`AZW`, `Fb2HtmlConverter` for `FB2` and `TxtParser` for `TXT`) must deliver pre-structured, render-ready `<section class="mr-chapter">` HTML (merged parts, rebased asset URLs) directly from the data layer—never semi-finished HTML requiring client-side DOM reshuffling.
 
 ### Core Subsystems
 
-1. **Unified Web Reader Engine (`TXT` / `EPUB` / `MOBI` / `AZW3` / Online Serials)**:
-   - **Persistent App Shell & Control Split**: Native Compose governs outer chrome (`ReaderTopBar`, `ReaderDock`, `ReaderNavigationSheet`, `ReaderSettingsPanel`, `ReaderSearchPanel`, `ReaderTtsPanel`, `ReaderAutoTurnPanel`, `ReaderBrightnessPanel`, `ReaderProgressPanel`, `ReaderSelectionToolbar`, `ReaderStatusBar`), `DampedPullOverlay`, and `ReaderCoverCanvas` cover-to-content transitions. `ReaderWebCanvas` + `WebEngineController` (`WebEnginePhase` state machine) run a persistent App Shell (`shell.html`) over the virtual origin `https://reader.aperire.local/` (`BookAssetProvider` intercepts local/remote chapter assets and `__aperire/fonts/`), driving `web-reader/src/stage/` (two-tier `ChapterCache`, paged/scroll/vertical-RTL layouts, online streaming with conservative preloading, search & TTS highlights) via `ConfigureBook` + `Navigate` without reloading documents, and recovering from WebView render-process crashes via `webViewRecreateEpoch`.
+1. **Unified Web Reader Engine (`TXT` / `EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / Online Serials)**:
+   - **Persistent App Shell & Control Split**: Native Compose governs outer chrome (`ReaderTopBar`, `ReaderDock`, `ReaderNavigationSheet`, `ReaderSettingsPanel`, `ReaderSearchSheet` / `ReaderSearchCapsuleFlight`, `ReaderFootnotePopover`, `ReaderTtsPanel`, `ReaderAutoTurnPanel`, `ReaderBrightnessPanel`, `ReaderProgressPanel`, `ReaderSelectionToolbar`, `ReaderStatusBar`), `DampedPullOverlay`, and `ReaderCoverCanvas` cover-to-content transitions. `ReaderWebCanvas` + `WebEngineController` (`WebEnginePhase` state machine) run a persistent App Shell (`shell.html`) over the virtual origin `https://reader.aperire.local/` (`BookAssetProvider` intercepts local/remote chapter assets and `__aperire/fonts/`), driving `web-reader/src/stage/` (two-tier `ChapterCache`, paged/scroll/vertical-RTL layouts, online streaming with conservative preloading, search & TTS highlights) via `ConfigureBook` + `Navigate` without reloading documents, and recovering from WebView render-process crashes via `webViewRecreateEpoch`.
    - **Epoch & Watchdog Resilience**: Cross-boundary seeking, progress updates, and settings persistence (`ReaderViewModel`, `ReaderSettingsViewModel`) use strictly monotonic generation epochs (`AtomicLong` / `AtomicLongArray`) with coroutine timeout watchdogs to prevent stale updates and deadlocks.
 2. **Sandboxed Extension Engine & Discover (`extensions/sdk/`, `data/extension/`, `ui/discover/`)**:
    - **Zero Built-in Sources & External Repositories**: Aperire ships zero bundled site parsers and hardcodes zero repository URLs. `ExtensionRepositoryManager` persists user-added HTTPS repositories (`filesDir/extensions/repos.json`) and installed bundles (`filesDir/extensions/installed/`), enforcing public-domain HTTPS/SSRF checks, mandatory SHA-256 verification, cross-repository ID ownership guards, and explicit user confirmation on install or domain-scope expansion. The Discover bottom tab auto-hides when no extensions are installed (`DiscoverTabVisibility.Auto`, configurable in Settings).
@@ -74,7 +77,8 @@ flowchart TD
 3. **Platform Leakage into Domain**: Never pass Android `Context`, `Bitmap`, or `View` into `domain/`.
 4. **Reinventing Existing Utilities**: Always search (`rg`) before creating new UI components or helper functions.
 5. **Timing Speculation & Downstream Masking**: Never use physical clock delays (`delay`, `sleep`, `setTimeout`, `requestAnimationFrame`) to guess layout readiness, and never mask upstream unpreparedness with artificial opacity cuts or surrogate states.
-6. **Unbounded Asynchronous Locks**: Never introduce cross-boundary locks lacking timeout cancellation or epoch guards.
+6. **Debug-only Neural TTS Isolation**: `:core:ai` (Sherpa-ONNX neural TTS runtime in the `:ai` process) is wired only via `debugImplementation` and the variant `AiRuntimeBridge`; release and nightly build against the no-op release bridge. `:core:domain` owns the shared `AiRuntimeStatus` model.
+7. **Unbounded Asynchronous Locks**: Never introduce cross-boundary locks lacking timeout cancellation or epoch guards.
 
 ---
 

@@ -90,6 +90,8 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookExportOptions
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookImportOrigin
 import com.dollchestra.aperire.domain.book.CoverSearchSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
@@ -127,7 +129,11 @@ import kotlin.math.roundToInt
 
 sealed interface BookDetailAction {
     data object Back : BookDetailAction
-    data class OpenChapter(val chapterIndex: Int, val bookId: Long? = null) : BookDetailAction
+    data class OpenChapter(
+        val chapterIndex: Int,
+        val bookId: Long? = null,
+        val targetAnchor: String? = null
+    ) : BookDetailAction
     data class SelectSeriesBook(val bookId: Long) : BookDetailAction
     data object ToggleDescription : BookDetailAction
     data object ToggleBookmarks : BookDetailAction
@@ -149,11 +155,12 @@ sealed interface BookDetailAction {
 fun BookDetailScreen(
     viewModel: BookDetailViewModel,
     onBack: () -> Unit,
-    onOpenReader: (bookId: Long, chapterIndex: Int) -> Unit,
+    onOpenReader: (bookId: Long, chapterIndex: Int, targetAnchor: String?) -> Unit,
     onSearchByEntity: (BookshelfSearchEntityFilter) -> Unit = {},
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     onOpenDiscoverWorkDetail: ((extensionId: String, workId: String, title: String) -> Unit)? = null,
+    onEditMetadata: ((bookId: Long) -> Unit)? = null,
     isEnteringTransitionProvider: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -203,6 +210,7 @@ fun BookDetailScreen(
         onResolveExportSpec = viewModel::resolveExportSpec,
         onExportBookToUri = viewModel::exportBookToUri,
         onPrepareShareBook = viewModel::prepareShareBook,
+        onEditMetadata = onEditMetadata,
         onAction = { action ->
             dispatchBookDetailAction(
                 action = action,
@@ -225,7 +233,7 @@ private fun dispatchBookDetailAction(
     uiState: BookDetailUiState,
     seriesBooks: List<Book>,
     onBack: () -> Unit,
-    onOpenReader: (bookId: Long, chapterIndex: Int) -> Unit,
+    onOpenReader: (bookId: Long, chapterIndex: Int, targetAnchor: String?) -> Unit,
     onSearchByEntity: (BookshelfSearchEntityFilter) -> Unit
 ) {
     when (action) {
@@ -237,7 +245,7 @@ private fun dispatchBookDetailAction(
                 seriesBooks = seriesBooks,
                 fallbackBookId = viewModel.activeBookId
             ) ?: return
-            onOpenReader(resolvedBookId, action.chapterIndex)
+            onOpenReader(resolvedBookId, action.chapterIndex, action.targetAnchor)
         }
         is BookDetailAction.SelectSeriesBook -> viewModel.selectBook(action.bookId)
         BookDetailAction.ToggleDescription -> viewModel.toggleDescriptionExpanded()
@@ -303,9 +311,10 @@ fun BookDetailContent(
     onReparseBook: (suspend () -> Result<Unit>)? = null,
     onReleaseLocalFile: (suspend () -> Result<Unit>)? = null,
     onAttachLocalSource: (suspend (Uri, String) -> Result<Book>)? = null,
-    onResolveExportSpec: ((Book) -> BookExportSpec)? = null,
-    onExportBookToUri: (suspend (bookId: Long, destinationUri: Uri) -> Result<Unit>)? = null,
-    onPrepareShareBook: (suspend (bookId: Long) -> Result<PreparedShareBook>)? = null
+    onResolveExportSpec: ((Book, BookExportOptions) -> BookExportSpec)? = null,
+    onExportBookToUri: (suspend (bookId: Long, destinationUri: Uri, options: BookExportOptions) -> Result<Unit>)? = null,
+    onPrepareShareBook: (suspend (bookId: Long, options: BookExportOptions) -> Result<PreparedShareBook>)? = null,
+    onEditMetadata: ((bookId: Long) -> Unit)? = null,
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
     var showRemoveDialog by remember { mutableStateOf(false) }
@@ -314,8 +323,10 @@ fun BookDetailContent(
     var showCategoryDialog by remember { mutableStateOf(false) }
     var showCreateCategorySheet by remember { mutableStateOf(false) }
     var showFullTocSheet by remember { mutableStateOf(false) }
+    var exportOptionsRequest by remember { mutableStateOf<Pair<Book, BookExportMode>?>(null) }
     var activeImagePreview by remember { mutableStateOf<BookImagePreview?>(null) }
     var pendingExportBookId by remember { mutableStateOf<Long?>(null) }
+    var pendingExportOptions by remember { mutableStateOf(BookExportOptions.ORIGINAL) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
     val currentSnackbarResources by rememberUpdatedState(LocalResources.current)
@@ -348,10 +359,12 @@ fun BookDetailContent(
         contract = CreateBookDocumentContract()
     ) { destinationUri ->
         val bookId = pendingExportBookId
+        val options = pendingExportOptions
         pendingExportBookId = null
+        pendingExportOptions = BookExportOptions.ORIGINAL
         if (destinationUri == null || bookId == null) return@rememberLauncherForActivityResult
         snackbarScope.launch {
-            val result = currentOnExportBookToUri?.invoke(bookId, destinationUri)
+            val result = currentOnExportBookToUri?.invoke(bookId, destinationUri, options)
                 ?: Result.failure(IllegalStateException("Export handler unavailable"))
             val msgRes = if (result.isSuccess) {
                 R.string.book_detail_export_success
@@ -951,6 +964,48 @@ fun BookDetailContent(
                         allBookCategoriesMap[displayBook.id].orEmpty()
                     }
 
+                    val triggerDirectExport: (Book, BookExportOptions) -> Unit = { targetBook, options ->
+                        val spec = onResolveExportSpec?.invoke(targetBook, options)
+                        if (spec != null) {
+                            pendingExportBookId = spec.bookId
+                            pendingExportOptions = options
+                            exportBookLauncher.launch(spec)
+                        }
+                    }
+
+                    val triggerDirectShare: (Book, BookExportOptions) -> Unit = { targetBook, options ->
+                        val targetId = targetBook.id
+                        snackbarScope.launch {
+                            val shareResult = onPrepareShareBook?.invoke(targetId, options)
+                                ?.mapCatching { prepared ->
+                                    sharePreparedBookFile(
+                                        context = context,
+                                        prepared = prepared,
+                                        chooserTitle = currentSnackbarResources.getString(
+                                            R.string.book_detail_share_file
+                                        )
+                                    )
+                                }
+                                ?: Result.failure(IllegalStateException("Share handler unavailable"))
+                            if (shareResult.isFailure) {
+                                snackbarHostState.showSnackbar(
+                                    message = currentSnackbarResources.getString(
+                                        R.string.book_detail_share_failed
+                                    ),
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    }
+
+                    val shouldPromptExportOptions: (Book) -> Boolean = { targetBook ->
+                        val isLocalEpub = targetBook.hasLocalSource &&
+                            targetBook.format.equals(BookFormat.EPUB.extension, ignoreCase = true)
+                        val isLocalTxt = targetBook.hasLocalSource &&
+                            targetBook.format.equals(BookFormat.TXT.extension, ignoreCase = true)
+                        targetBook.isMetadataUserEdited || isLocalTxt || (isLocalEpub && !targetBook.coverPath.isNullOrBlank())
+                    }
+
                     val topActionBarContent: @Composable (
                         collapseProgressProvider: () -> Float,
                         showCollapsingTitle: Boolean,
@@ -969,6 +1024,11 @@ fun BookDetailContent(
                             onCopyTitle = { onAction(BookDetailAction.CopyText(displayBook.title, displayBook.title)) },
                             onCopyRemotePath = { path -> onAction(BookDetailAction.CopyText(remotePathLabel, path)) },
                             onOpenTransfers = onOpenTransfers,
+                            onEditMetadata = if (isSameAsCommitted && onEditMetadata != null) {
+                                { onEditMetadata(displayBook.id) }
+                            } else {
+                                null
+                            },
                             onMarkComplete = if (isSameAsCommitted) {
                                 {
                                     onAction(BookDetailAction.MarkAsFinished)
@@ -1013,34 +1073,21 @@ fun BookDetailContent(
                                 onResolveExportSpec != null
                             ) {
                                 {
-                                    val spec = onResolveExportSpec(displayBook)
-                                    pendingExportBookId = spec.bookId
-                                    exportBookLauncher.launch(spec)
+                                    if (shouldPromptExportOptions(displayBook)) {
+                                        exportOptionsRequest = displayBook to BookExportMode.ExportToUri
+                                    } else {
+                                        triggerDirectExport(displayBook, BookExportOptions.ORIGINAL)
+                                    }
                                 }
                             } else {
                                 null
                             },
                             onShareBook = if (canExportOrShare && onPrepareShareBook != null) {
                                 {
-                                    val targetId = displayBook.id
-                                    snackbarScope.launch {
-                                        val shareResult = onPrepareShareBook(targetId).mapCatching { prepared ->
-                                            sharePreparedBookFile(
-                                                context = context,
-                                                prepared = prepared,
-                                                chooserTitle = currentSnackbarResources.getString(
-                                                    R.string.book_detail_share_file
-                                                )
-                                            )
-                                        }
-                                        if (shareResult.isFailure) {
-                                            snackbarHostState.showSnackbar(
-                                                message = currentSnackbarResources.getString(
-                                                    R.string.book_detail_share_failed
-                                                ),
-                                                duration = SnackbarDuration.Short
-                                            )
-                                        }
+                                    if (shouldPromptExportOptions(displayBook)) {
+                                        exportOptionsRequest = displayBook to BookExportMode.ShareFile
+                                    } else {
+                                        triggerDirectShare(displayBook, BookExportOptions.ORIGINAL)
                                     }
                                 }
                             } else {
@@ -1093,8 +1140,8 @@ fun BookDetailContent(
                             showDragHandle = showDragHandle,
                             onToggleDescription = { handleToggleDescription() },
                             onToggleBookmarks = { onAction(BookDetailAction.ToggleBookmarks) },
-                            onSelectChapter = { index ->
-                                onAction(BookDetailAction.OpenChapter(index, displayBook.id))
+                            onSelectChapter = { index, anchor ->
+                                onAction(BookDetailAction.OpenChapter(index, displayBook.id, anchor))
                             },
                             onOpenFullToc = { showFullTocSheet = true },
                             onDeleteBookmark = { bookmarkId -> onAction(BookDetailAction.DeleteBookmark(bookmarkId)) },
@@ -1117,6 +1164,9 @@ fun BookDetailContent(
                                             "application/epub+zip",
                                             "text/plain",
                                             "application/x-mobipocket-ebook",
+                                            "application/vnd.amazon.ebook",
+                                            "application/x-fictionbook+xml",
+                                            "application/fb2+zip",
                                             "application/octet-stream",
                                             "*/*"
                                         )
@@ -1374,15 +1424,30 @@ fun BookDetailContent(
                         )
                     }
 
+                    exportOptionsRequest?.let { (targetBook, exportMode) ->
+                        BookExportOptionsSheet(
+                            book = targetBook,
+                            mode = exportMode,
+                            onConfirm = { options ->
+                                exportOptionsRequest = null
+                                when (exportMode) {
+                                    BookExportMode.ExportToUri -> triggerDirectExport(targetBook, options)
+                                    BookExportMode.ShareFile -> triggerDirectShare(targetBook, options)
+                                }
+                            },
+                            onDismiss = { exportOptionsRequest = null },
+                        )
+                    }
+
                     if (showFullTocSheet) {
                         BookDetailTocSheet(
                             tocTree = loadState.tocTree,
                             flatItems = loadState.flatItems,
                             totalChapters = loadState.totalChapters,
                             currentChapterIndex = loadState.progress?.resumeChapterIndex ?: 0,
-                            onSelectChapter = { index ->
+                            onSelectChapter = { index, anchor ->
                                 showFullTocSheet = false
-                                onAction(BookDetailAction.OpenChapter(index))
+                                onAction(BookDetailAction.OpenChapter(index, targetAnchor = anchor))
                             },
                             onDismiss = { showFullTocSheet = false }
                         )

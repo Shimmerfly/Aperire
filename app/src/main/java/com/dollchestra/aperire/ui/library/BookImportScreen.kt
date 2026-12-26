@@ -318,6 +318,8 @@ fun BookImportScreen(
                     "application/epub+zip",
                     "application/x-mobipocket-ebook",
                     "application/vnd.amazon.ebook",
+                    "application/x-fictionbook+xml",
+                    "application/fb2+zip",
                     "application/octet-stream",
                     "*/*"
                 )
@@ -571,9 +573,7 @@ fun BookImportContent(
                 onMinFileSizeKbChange = onMinFileSizeKbChange,
                 onRequestAddScanDirectory = onRequestAddScanDirectory,
                 onRemoveScanDirectory = onRemoveScanDirectory,
-                onRequestAddCloudScanDirectory = { serviceType ->
-                    activeModal = BookImportModal.PickCloudDirectory(serviceType)
-                },
+                onAddCloudScanDirectory = onAddCloudScanDirectory,
                 onRemoveCloudScanDirectory = onRemoveCloudScanDirectory,
                 onNavigateToAccounts = {
                     activeModal = BookImportModal.None

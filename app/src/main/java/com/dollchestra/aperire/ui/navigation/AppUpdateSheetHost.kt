@@ -33,6 +33,23 @@ import java.io.File
 fun AppUpdateSheetHost(
     canAutoPresent: Boolean,
 ) {
+    val appContext = LocalContext.current.applicationContext
+    val isUpdateManagerInitialized by remember(appContext) {
+        AppDataRegistry.observeAppUpdateManagerInitialized(appContext)
+    }.collectAsStateWithLifecycle()
+    var hasMounted by remember { mutableStateOf(canAutoPresent || isUpdateManagerInitialized) }
+    if (!hasMounted && (canAutoPresent || isUpdateManagerInitialized)) {
+        hasMounted = true
+    }
+    if (!hasMounted) return
+
+    AppUpdateSheetHostContent(canAutoPresent = canAutoPresent)
+}
+
+@Composable
+private fun AppUpdateSheetHostContent(
+    canAutoPresent: Boolean,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val updateManager = remember(context) { AppDataRegistry.appUpdateManager(context.applicationContext) }

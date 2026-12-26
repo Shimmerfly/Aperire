@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.net.toUri
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.StoragePermissionRevokedException
 import com.dollchestra.aperire.domain.book.decodePercentUtf8
 import com.dollchestra.aperire.domain.library.BookManagementSettings
@@ -269,7 +270,7 @@ class BookScanner(private val context: Context) {
             }
 
             val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else 0L
-            val ext = name.substringAfterLast('.', "").lowercase()
+            val ext = BookFormat.resolveExtension(name)
             if (ext !in scanContext.normalizedExtensions || size < scanContext.minSizeBytes) continue
 
             val lastModified = if (lastModifiedIndex >= 0 && !cursor.isNull(lastModifiedIndex)) {
@@ -300,7 +301,7 @@ fun filterScannedFiles(
     val minSizeBytes = minFileSizeKb.coerceAtLeast(0) * 1024L
     val normalizedExtensions = supportedExtensions.mapTo(HashSet(supportedExtensions.size)) { it.lowercase() }
     return files.filter { file ->
-        val ext = file.name.substringAfterLast('.', "").lowercase()
+        val ext = BookFormat.resolveExtension(file.name)
         ext in normalizedExtensions && file.size >= minSizeBytes
     }
 }

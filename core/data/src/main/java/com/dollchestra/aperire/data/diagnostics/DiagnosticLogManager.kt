@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import android.webkit.WebView
+import androidx.annotation.RequiresApi
 import androidx.core.content.pm.PackageInfoCompat
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.domain.system.DiagnosticLogSanitizer
@@ -41,7 +42,22 @@ data class PendingCrashReport(
 data class WebViewPackageSnapshot(
     val packageName: String,
     val versionName: String,
-)
+) {
+    val majorVersion: Int?
+        get() = parseChromiumMajorVersion(versionName)
+}
+
+const val MIN_RECOMMENDED_WEBVIEW_MAJOR = 105
+
+fun parseChromiumMajorVersion(versionName: String?): Int? {
+    val head = versionName?.trim()?.substringBefore('.') ?: return null
+    return head.toIntOrNull()?.takeIf { it > 0 }
+}
+
+fun detectCurrentWebViewMajorVersion(): Int? =
+    runCatching { WebView.getCurrentWebViewPackage() }.getOrNull()
+        ?.versionName
+        ?.let(::parseChromiumMajorVersion)
 
 data class DiagnosticEnvironmentSnapshot(
     val appVersionName: String,
@@ -78,7 +94,6 @@ object DiagnosticLogManager {
     private const val MAX_EXPORT_CRASH_FILES = 3
     private const val MAX_EXIT_INFO_COUNT = 5
     private const val MAX_CRASH_HEADLINE_CHARS = 120
-    private const val MAX_CRASH_SNIPPET_CHARS = 1_400
 
     private val writeLock = Any()
     private val crashHandlerInstalled = AtomicBoolean(false)
@@ -263,13 +278,6 @@ object DiagnosticLogManager {
         }
     }
 
-    fun extractCrashSnippet(crashText: String, maxChars: Int = MAX_CRASH_SNIPPET_CHARS): String {
-        val sanitized = DiagnosticLogSanitizer.sanitize(crashText).trim()
-        if (sanitized.length <= maxChars) return sanitized
-        val budget = (maxChars - 16).coerceAtLeast(0)
-        return sanitized.take(budget).trimEnd() + "\n…(truncated)…"
-    }
-
     fun clearAllLogs(context: Context? = appContext) {
         val root = resolveDiagnosticsRoot(context) ?: return
         synchronized(writeLock) {
@@ -432,6 +440,12 @@ object DiagnosticLogManager {
     }
 
     private fun collectHistoricalProcessExitInfo(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
+        return collectHistoricalProcessExitInfoApi30(context)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun collectHistoricalProcessExitInfoApi30(context: Context): String {
         val activityManager = context.getSystemService(ActivityManager::class.java) ?: return ""
         val exitInfos = runCatching {
             activityManager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXIT_INFO_COUNT * 2)
@@ -461,6 +475,7 @@ object DiagnosticLogManager {
         }.trimEnd()
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun exitReasonName(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_ANR -> "ANR"
         ApplicationExitInfo.REASON_CRASH -> "CRASH"

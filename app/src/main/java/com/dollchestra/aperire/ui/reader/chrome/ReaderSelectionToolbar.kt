@@ -63,6 +63,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -133,6 +134,7 @@ fun ReaderSelectionToolbar(
             translationY = position.y - bleedTopPx
         }
     ) {
+        ReportSnapshotObstruction()
         Box(modifier = Modifier.padding(shadowLevel.bleedInsets)) {
             Surface(
                 shape = PillShape,

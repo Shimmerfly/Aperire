@@ -3,10 +3,8 @@ package com.dollchestra.aperire.ui.settings
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,13 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,9 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -47,7 +41,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -73,7 +66,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
@@ -435,40 +427,6 @@ fun BookshelfSettingsContent(
                                                     },
                                                 )
                                             }
-                                            item(key = "roamOrganizationInfo") {
-                                                ExpressiveSegmentedListItem(
-                                                    leadingContent = {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(38.dp)
-                                                                .clip(CircleShape)
-                                                                .background(MaterialTheme.colorScheme.secondaryContainer),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = BookshelfViewMode.Roam.icon,
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                                modifier = Modifier.size(20.dp),
-                                                            )
-                                                        }
-                                                    },
-                                                    supportingContent = {
-                                                        Text(
-                                                            text = stringResource(R.string.bookshelf_roam_follows_organization_desc),
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    },
-                                                    content = {
-                                                        Text(
-                                                            text = stringResource(R.string.bookshelf_roam_follows_organization),
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            fontWeight = FontWeight.Medium,
-                                                        )
-                                                    },
-                                                )
-                                            }
                                         }
                                     }
                                 }
@@ -513,7 +471,7 @@ fun BookshelfSettingsContent(
                             SegmentedSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_category_bar),
                                 subtitle = stringResource(R.string.bookshelf_settings_show_category_bar_desc),
-                                icon = AperireIcons.ViewCarousel,
+                                icon = AperireIcons.Toolbar,
                                 checked = settings.showCategoryBar,
                                 onCheckedChange = { onAction(BookshelfSettingsAction.ToggleShowCategoryBar(it)) },
                             )

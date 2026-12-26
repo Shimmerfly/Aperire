@@ -292,6 +292,96 @@ class BookStorageHelperTest {
         assertEquals(200, decoded.height)
     }
 
+    @Test
+    fun decodeSampledImage_upscalesSmallVectorSvgForSharpDisplayAndDetectsDarkInkBackdrop() {
+        val smallVectorSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+                <line x1="10" y1="50" x2="190" y2="50" stroke="#111111" stroke-width="12"/>
+            </svg>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val decoded = BookStorageHelper.decodeSampledImage(
+            bytes = smallVectorSvg,
+            reqWidth = 1200,
+            reqHeight = 1200,
+            allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        )
+        assertNotNull(decoded)
+        assertEquals(1200, decoded!!.bitmap.width)
+        assertEquals(600, decoded.bitmap.height)
+        assertEquals(ImageBackdropKind.LightPaper, decoded.backdropKind)
+        decoded.bitmap.recycle()
+    }
+
+    @Test
+    fun classifyBitmapBackdrop_distinguishesOpaqueDarkInkAndLightInkTransparency() {
+        val opaqueRgba = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(30, 30, 30))
+        }
+        assertEquals(ImageBackdropKind.Opaque, classifyBitmapBackdrop(opaqueRgba))
+        opaqueRgba.recycle()
+
+        val darkInkTransparent = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.TRANSPARENT)
+            for (x in 16 until 48) {
+                for (y in 28 until 36) {
+                    setPixel(x, y, Color.BLACK)
+                }
+            }
+        }
+        assertEquals(ImageBackdropKind.LightPaper, classifyBitmapBackdrop(darkInkTransparent))
+        darkInkTransparent.recycle()
+
+        val lightInkTransparent = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.TRANSPARENT)
+            for (x in 16 until 48) {
+                for (y in 28 until 36) {
+                    setPixel(x, y, Color.WHITE)
+                }
+            }
+        }
+        assertEquals(ImageBackdropKind.DarkMatte, classifyBitmapBackdrop(lightInkTransparent))
+        lightInkTransparent.recycle()
+    }
+
+    @Test
+    fun decodeSampledImage_transparentPngClassifiesDarkAndLightInkCorrectly() {
+        val darkPng = createTransparentDiagramPng(Color.rgb(18, 18, 18))
+        val darkDecoded = BookStorageHelper.decodeSampledImage(
+            bytes = darkPng,
+            reqWidth = 400,
+            reqHeight = 400
+        )
+        assertNotNull(darkDecoded)
+        assertEquals(ImageBackdropKind.LightPaper, darkDecoded!!.backdropKind)
+        darkDecoded.bitmap.recycle()
+
+        val lightPng = createTransparentDiagramPng(Color.rgb(245, 245, 245))
+        val lightDecoded = BookStorageHelper.decodeSampledImage(
+            bytes = lightPng,
+            reqWidth = 400,
+            reqHeight = 400
+        )
+        assertNotNull(lightDecoded)
+        assertEquals(ImageBackdropKind.DarkMatte, lightDecoded!!.backdropKind)
+        lightDecoded.bitmap.recycle()
+    }
+
+    private fun createTransparentDiagramPng(inkColor: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.TRANSPARENT)
+        for (x in 20 until 100) {
+            for (y in 34 until 46) {
+                bitmap.setPixel(x, y, inkColor)
+            }
+        }
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bitmap.recycle()
+            out.toByteArray()
+        }
+    }
+
     private fun createSolidImageBytes(
         width: Int,
         height: Int,

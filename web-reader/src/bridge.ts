@@ -36,6 +36,7 @@ export interface ReaderOutboundEventMap {
         currentPage?: number;
         totalPages?: number;
         snippet?: string;
+        activeAnchor?: string;
     };
     TAP_CENTER: Record<string, never>;
     TAP_ACTION: { action: TapAction };
@@ -46,6 +47,12 @@ export interface ReaderOutboundEventMap {
         alt?: string;
         width?: number;
         height?: number;
+        rect?: NormalizedImageRect;
+    };
+    FOOTNOTE_TAP: {
+        text: string;
+        label?: string;
+        anchorId?: string;
         rect?: NormalizedImageRect;
     };
     PREV_CHAPTER: Record<string, never>;
@@ -89,6 +96,7 @@ export interface InboundConfigureBookCommand {
     chapterUrls: (string | null)[];
     memoryBudget?: Partial<ReaderMemoryBudget>;
     conservativePreload?: boolean;
+    language?: string | null;
 }
 
 export interface InboundTrimMemoryCommand {
@@ -107,6 +115,7 @@ export interface InboundApplyPaletteCommand {
     imgBrightness?: number;
     isDark?: boolean;
     darkImageMode?: 'original' | 'dimmed' | 'deep_dimmed' | 'invert';
+    accentHex?: string;
 }
 
 export interface InboundApplyTypographyCommand {
@@ -165,6 +174,7 @@ export interface InboundNavigateCommand {
     initialCharOffset?: number;
     targetImagePath?: string;
     targetAnchor?: string;
+    tocAnchors?: string[];
 }
 
 export interface InboundTurnPageCommand {
@@ -185,6 +195,10 @@ export interface InboundSeekInChapterCommand {
 
 export interface InboundClearSelectionCommand {
     type: 'CLEAR_SELECTION';
+}
+
+export interface InboundClearFootnoteHighlightCommand {
+    type: 'CLEAR_FOOTNOTE_HIGHLIGHT';
 }
 
 export interface InboundSetSearchHighlightsCommand {
@@ -228,6 +242,7 @@ export type ReaderInboundCommand =
     | InboundTurnPageCommand
     | InboundSeekInChapterCommand
     | InboundClearSelectionCommand
+    | InboundClearFootnoteHighlightCommand
     | InboundSetSearchHighlightsCommand
     | InboundSetTtsHighlightCommand
     | InboundSetAutoScrollCommand;
@@ -244,9 +259,40 @@ function getBridge(): NativeBridge | null {
     return window.ReaderBridge ?? null;
 }
 
+const PROGRESS_THROTTLE_MS = 100;
+
 let progressRafHandle: FrameHandle | null = null;
+let progressTrailingTimer: ReturnType<typeof setTimeout> | null = null;
+let lastProgressDispatchTime = 0;
 let pendingProgressPayload: ReaderOutboundEventMap['PROGRESS_CHANGED'] | null = null;
 let lastDispatchedProgress: ReaderOutboundEventMap['PROGRESS_CHANGED'] | null = null;
+
+function nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
+
+function clearScheduledProgressFlush(): void {
+    if (progressRafHandle !== null) {
+        cancelFrame(progressRafHandle);
+        progressRafHandle = null;
+    }
+    if (progressTrailingTimer !== null) {
+        clearTimeout(progressTrailingTimer);
+        progressTrailingTimer = null;
+    }
+}
+
+function flushPendingProgressNow(): void {
+    clearScheduledProgressFlush();
+    const toSend = pendingProgressPayload;
+    pendingProgressPayload = null;
+    if (!toSend || isSameProgressPayload(lastDispatchedProgress, toSend)) return;
+    lastDispatchedProgress = toSend;
+    lastProgressDispatchTime = nowMs();
+    Bridge.sendEvent('PROGRESS_CHANGED', toSend);
+}
 
 function isSameProgressPayload(
     a: ReaderOutboundEventMap['PROGRESS_CHANGED'] | null,
@@ -260,6 +306,7 @@ function isSameProgressPayload(
         a.currentPage === b.currentPage &&
         a.totalPages === b.totalPages &&
         (a.snippet ?? '') === (b.snippet ?? '') &&
+        (a.activeAnchor ?? '') === (b.activeAnchor ?? '') &&
         Math.abs(a.progress - b.progress) < 0.0005
     );
 }
@@ -337,6 +384,22 @@ export const Bridge = {
         });
     },
 
+    onFootnoteTap(
+        text: string,
+        label?: string,
+        anchorId?: string,
+        rect?: NormalizedImageRect
+    ): void {
+        const trimmed = text?.trim();
+        if (!trimmed) return;
+        this.sendEvent('FOOTNOTE_TAP', {
+            text: trimmed,
+            label: label?.trim() || undefined,
+            anchorId: anchorId?.trim() || undefined,
+            rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined
+        });
+    },
+
     onPrevChapter(): void {
         this.sendEvent('PREV_CHAPTER');
     },
@@ -353,7 +416,8 @@ export const Bridge = {
         totalPages?: number,
         immediate: boolean = false,
         epoch: number = 0,
-        snippet?: string
+        snippet?: string,
+        activeAnchor?: string
     ): void {
         if (!Number.isFinite(percent)) {
             console.warn(`Bridge.onProgressUpdate: Non-finite progress percentage: ${percent}`);
@@ -364,6 +428,7 @@ export const Bridge = {
             return;
         }
         const normalizedSnippet = snippet?.trim();
+        const normalizedAnchor = activeAnchor?.trim();
         const payload: ReaderOutboundEventMap['PROGRESS_CHANGED'] = {
             epoch,
             chapterIndex,
@@ -371,16 +436,15 @@ export const Bridge = {
             blockIndex: Math.round(blockIndex),
             ...(currentPage !== undefined ? { currentPage: Math.round(currentPage) } : {}),
             ...(totalPages !== undefined ? { totalPages: Math.max(1, Math.round(totalPages)) } : {}),
-            ...(normalizedSnippet ? { snippet: normalizedSnippet } : {})
+            ...(normalizedSnippet ? { snippet: normalizedSnippet } : {}),
+            ...(normalizedAnchor ? { activeAnchor: normalizedAnchor } : {})
         };
 
         if (immediate) {
-            if (progressRafHandle !== null) {
-                cancelFrame(progressRafHandle);
-                progressRafHandle = null;
-            }
+            clearScheduledProgressFlush();
             pendingProgressPayload = null;
             lastDispatchedProgress = payload;
+            lastProgressDispatchTime = nowMs();
             this.sendEvent('PROGRESS_CHANGED', payload);
             return;
         }
@@ -390,21 +454,33 @@ export const Bridge = {
         }
 
         pendingProgressPayload = payload;
+        const pageOrChapterChanged =
+            lastDispatchedProgress === null ||
+            lastDispatchedProgress.chapterIndex !== payload.chapterIndex ||
+            lastDispatchedProgress.currentPage !== payload.currentPage ||
+            lastDispatchedProgress.totalPages !== payload.totalPages;
+        const elapsed = nowMs() - lastProgressDispatchTime;
 
-        if (progressRafHandle === null) {
-            progressRafHandle = scheduleFrame(() => {
-                progressRafHandle = null;
-                if (pendingProgressPayload) {
-                    if (!isSameProgressPayload(lastDispatchedProgress, pendingProgressPayload)) {
-                        const toSend = pendingProgressPayload;
-                        pendingProgressPayload = null;
-                        lastDispatchedProgress = toSend;
-                        this.sendEvent('PROGRESS_CHANGED', toSend);
-                    } else {
-                        pendingProgressPayload = null;
-                    }
-                }
-            }, 16);
+        if (pageOrChapterChanged || elapsed >= PROGRESS_THROTTLE_MS) {
+            if (progressTrailingTimer !== null) {
+                clearTimeout(progressTrailingTimer);
+                progressTrailingTimer = null;
+            }
+            if (progressRafHandle === null) {
+                progressRafHandle = scheduleFrame(() => {
+                    progressRafHandle = null;
+                    flushPendingProgressNow();
+                }, 16);
+            }
+            return;
+        }
+
+        if (progressRafHandle === null && progressTrailingTimer === null) {
+            const waitMs = Math.max(16, PROGRESS_THROTTLE_MS - elapsed);
+            progressTrailingTimer = setTimeout(() => {
+                progressTrailingTimer = null;
+                flushPendingProgressNow();
+            }, waitMs);
         }
     },
 
@@ -483,6 +559,7 @@ export function validateInboundCommand(cmd: any): boolean {
                 (cmd.mode === undefined || cmd.mode === 'preview' || cmd.mode === 'commit' || cmd.mode === 'cancel')
             );
         case 'CLEAR_SELECTION':
+        case 'CLEAR_FOOTNOTE_HIGHLIGHT':
             return true;
         case 'SET_SEARCH_HIGHLIGHTS':
             return typeof cmd.query === 'string';
@@ -519,8 +596,8 @@ export function _resetInboundBridgeForTesting(): void {
     isClientReady = false;
     isReplaying = false;
     pendingCommands.length = 0;
-    cancelFrame(progressRafHandle);
-    progressRafHandle = null;
+    clearScheduledProgressFlush();
+    lastProgressDispatchTime = 0;
     pendingProgressPayload = null;
     lastDispatchedProgress = null;
 }

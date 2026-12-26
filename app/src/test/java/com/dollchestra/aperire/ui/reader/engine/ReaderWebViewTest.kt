@@ -550,6 +550,51 @@ class ReaderWebViewTest {
         assertTrue(webView.touchPhase is TouchPipelinePhase.DampedNative)
     }
 
+    @Test
+    fun nativePageTurn_capturesSeamlessBoundaryDragForSlideAndNativeModes() {
+        // Slide mode: useNativePageTurn = false, but seamless cross-chapter boundary drag is native-owned
+        webView.isScrollMode = false
+        webView.useNativePageTurn = false
+        webView.canNativeCrossChapterNext = true
+        webView.canNativeCrossChapterPrev = true
+        webView.canPullNext = false
+        webView.canPullPrev = false
+        webView.isRtlProgression = false
+        webView.isAtFirstPageInChapter = false
+        webView.isAtLastPageInChapter = true
+
+        var startedForward: Boolean? = null
+        var downCalled = false
+        webView.onNativePageTurnDown = { downCalled = true }
+        webView.onNativePageTurnDragStart = { forward, _, _, _, _ ->
+            startedForward = forward
+            true
+        }
+
+        val downTime = SystemClock.uptimeMillis()
+        dispatchSingleTouch(downTime, downTime, MotionEvent.ACTION_DOWN, 700f, 600f)
+        assertTrue(downCalled)
+        dispatchSingleTouch(downTime, downTime + 12, MotionEvent.ACTION_MOVE, 700f - touchSlop - 30f, 600f)
+
+        val phase = webView.touchPhase as TouchPipelinePhase.PageTurnNative
+        assertTrue(phase.forward)
+        assertEquals(true, startedForward)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL), webView.forwardedActions)
+        dispatchSingleTouch(downTime, downTime + 24, MotionEvent.ACTION_UP, 400f, 600f)
+        assertEquals(TouchPipelinePhase.Idle, webView.touchPhase)
+
+        // Mid-chapter in Slide mode stays forwarded to WebView (zero native capture)
+        webView.forwardedActions.clear()
+        startedForward = null
+        webView.isAtLastPageInChapter = false
+        val down2 = downTime + 200
+        dispatchSingleTouch(down2, down2, MotionEvent.ACTION_DOWN, 700f, 600f)
+        dispatchSingleTouch(down2, down2 + 12, MotionEvent.ACTION_MOVE, 700f - touchSlop - 30f, 600f)
+        assertEquals(null, startedForward)
+        assertEquals(TouchPipelinePhase.Tracking, webView.touchPhase)
+        dispatchSingleTouch(down2, down2 + 24, MotionEvent.ACTION_UP, 500f, 600f)
+    }
+
     private fun dispatchMouseTouch(
         downTime: Long,
         eventTime: Long,

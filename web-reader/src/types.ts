@@ -72,6 +72,7 @@ export interface PaletteState {
     imgBrightness: number;
     isDark?: boolean;
     darkImageMode?: DarkImageMode;
+    accentHex?: string;
 }
 
 export interface CustomFontDto {
@@ -120,6 +121,7 @@ export interface MetadataState {
     chapterUrls: (string | null)[];
     memoryBudget?: ReaderMemoryBudget;
     conservativePreload?: boolean;
+    language?: string;
 }
 
 export interface ReaderState {

@@ -28,7 +28,7 @@ internal object TxtChapterSplitter {
 
     private val CHINESE_CHAPTER_PATTERN = Pattern.compile(
         """^$DECORATIVE_PREFIX?""" +
-            """(第\s*([0-9０-９零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+)\s*[章节回卷折篇集幕部话話讲講])(.*)$"""
+            """(第\s*([0-9０-９零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+)\s*[章节節回卷巻折篇編集幕部话話讲講])(.*)$"""
     )
     private val ENGLISH_CHAPTER_PATTERN = Pattern.compile(
         """^(?:[☆★●◆◇■□=*【\[（(]+\s*)?(""" +
@@ -36,9 +36,15 @@ internal object TxtChapterSplitter {
             """(?:$|[\s:：.\-—].{0,40})|(?:Prologue|Epilogue)(?:$|[\s:：\-—].{0,40}))$""",
         Pattern.CASE_INSENSITIVE
     )
+    private val RUSSIAN_CHAPTER_PATTERN = Pattern.compile(
+        """^(?:[☆★●◆◇■□=*【\[（(]+\s*)?(""" +
+            """(?:Глава|Часть|Книга|Раздел|Том|Акт|Действие|Эпизод|Песнь)\s+([0-9]+|[IVXLCDM]+)""" +
+            """(?:$|[\s:：.\-—].{0,40})|(?:Пролог|Эпилог|Предисловие|Послесловие|Введение|Заключение)(?:$|[\s:：.\-—].{0,40}))$""",
+        Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
+    )
     private val SPECIAL_SECTION_PATTERN = Pattern.compile(
         """^(?:[☆★●◆◇■□※·•=*【\[（(]+[\s、.]*)?""" +
-            """((?:楔子|序章|前言|引子|尾声|终章|后记|番外|外传|完本感言|大结局)""" +
+            """((?:楔子|序章|序幕|前言|引子|尾声|终章|終章|后记|後記|あとがき|まえがき|プロローグ|エピローグ|幕間|番外編|番外|外传|外伝|完本感言|大结局)""" +
             """(?:\s*([0-9０-９零〇一二两三四五六七八九十百]+))?|序言)(.*)$"""
     )
     private val TIER2_NUMERIC_DELIM_PATTERN = Pattern.compile(
@@ -132,6 +138,7 @@ internal object TxtChapterSplitter {
         }
         matchChineseChapter(trimmed)?.let { return it }
         matchEnglishChapter(trimmed)?.let { return it }
+        matchRussianChapter(trimmed)?.let { return it }
         return matchSpecialSection(trimmed)
     }
 
@@ -166,8 +173,10 @@ internal object TxtChapterSplitter {
     fun isPossibleChapterStart(c: Char): Boolean = when (c) {
         in '0'..'9', in '０'..'９',
         'C', 'c', 'P', 'p', 'B', 'b', 'S', 's', 'A', 'a', 'E', 'e', 'V', 'v',
+        'А', 'а', 'В', 'в', 'Г', 'г', 'Д', 'д', 'З', 'з', 'К', 'к', 'П', 'п', 'Р', 'р', 'Т', 'т', 'Ч', 'ч', 'Э', 'э',
         '[', '(', '=', '-', '*',
-        '第', '楔', '序', '尾', '番', '后', '前', '引', '终', '外', '完', '大', '正', '卷', '免',
+        '第', '楔', '序', '尾', '番', '后', '後', '前', '引', '终', '終', '外', '完', '大', '正', '卷', '免', '幕',
+        'あ', 'ま', 'プ', 'エ',
         '零', '〇', '一', '二', '两', '三', '四', '五', '六', '七', '八', '九', '十', '百', '千',
         '☆', '★', '●', '◆', '◇', '■', '□', '※', '·', '•', '─', '—', '【', '（' -> true
         else -> false
@@ -178,12 +187,30 @@ internal object TxtChapterSplitter {
         val b0 = bytes[offset].toInt() and 0xFF
         if (b0 < 0x80) return isPossibleChapterStart(b0.toChar())
         if (b0 == 0xC2 && offset + 1 < end && (bytes[offset + 1].toInt() and 0xFF) == 0xB7) return true
+        if ((b0 == 0xD0 || b0 == 0xD1) && offset + 1 < end) {
+            val seq2 = (b0 shl 8) or (bytes[offset + 1].toInt() and 0xFF)
+            return when (seq2) {
+                0xD090, 0xD0B0, // А, а
+                0xD092, 0xD0B2, // В, в
+                0xD093, 0xD0B3, // Г, г
+                0xD094, 0xD0B4, // Д, д
+                0xD097, 0xD0B7, // З, з
+                0xD09A, 0xD0BA, // К, к
+                0xD09F, 0xD0BF, // П, п
+                0xD0A0, 0xD180, // Р, р
+                0xD0A2, 0xD182, // Т, т
+                0xD0A7, 0xD187, // Ч, ч
+                0xD0AD, 0xD18D -> true // Э, э
+                else -> false
+            }
+        }
         if (offset + 2 >= end) return false
         val seq = (b0 shl 16) or ((bytes[offset + 1].toInt() and 0xFF) shl 8) or (bytes[offset + 2].toInt() and 0xFF)
         if (seq in 0xEFBC90..0xEFBC99) return true
         return when (seq) {
-            0xE7ACAC, 0xE795AA, 0xE5BA8F, 0xE5B0BE, 0xE5908E, 0xE5898D, 0xE5BC95, 0xE6A594,
-            0xE7BB88, 0xE5A496, 0xE5AE8C, 0xE5A4A7, 0xE6ADA3, 0xE58DB7, 0xE5858D,
+            0xE7ACAC, 0xE795AA, 0xE5BA8F, 0xE5B0BE, 0xE5908E, 0xE5BE8C, 0xE5898D, 0xE5BC95, 0xE6A594,
+            0xE7BB88, 0xE7B582, 0xE5A496, 0xE5AE8C, 0xE5A4A7, 0xE6ADA3, 0xE58DB7, 0xE5858D, 0xE5B995,
+            0xE38182, 0xE381BE, 0xE38397, 0xE382A8,
             0xE99BB6, 0xE38087, 0xE4B880, 0xE4BA8C, 0xE4B8A4, 0xE4B889, 0xE59B9B,
             0xE4BA94, 0xE585AD, 0xE4B883, 0xE585AB, 0xE4B99D, 0xE58D81, 0xE799BE, 0xE58D83,
             0xE29886, 0xE29885, 0xE2978F, 0xE29786, 0xE29787, 0xE296A0, 0xE296A1,
@@ -201,6 +228,15 @@ internal object TxtChapterSplitter {
 
     private fun matchEnglishChapter(trimmed: String): CandidateMatch? {
         val m = ENGLISH_CHAPTER_PATTERN.matcher(trimmed)
+        if (!m.matches()) return null
+        val title = cleanTitle(trimmed)
+        if (endsWithProseSentencePunctuation(title)) return null
+        val seq = m.group(2)?.let(::parseArabicOrRomanNumber)
+        return CandidateMatch(CandidateFamily.Primary, title, seq)
+    }
+
+    private fun matchRussianChapter(trimmed: String): CandidateMatch? {
+        val m = RUSSIAN_CHAPTER_PATTERN.matcher(trimmed)
         if (!m.matches()) return null
         val title = cleanTitle(trimmed)
         if (endsWithProseSentencePunctuation(title)) return null

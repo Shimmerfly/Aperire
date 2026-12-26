@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -15,10 +16,12 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
+import com.dollchestra.aperire.domain.system.AppIcon
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
 import com.dollchestra.aperire.domain.system.DarkModePreference
@@ -170,6 +173,106 @@ class AppearanceSettingsUiTest {
         composeRule.waitForIdle()
 
         assertTrue(navigatedToPalettePreview)
+    }
+
+    @Test
+    fun appearanceSettings_heroThemeModeSelectorSwitchesModeAndGatesAmoled() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var settings by mutableStateOf(AppearanceSettings(darkMode = DarkModePreference.System))
+
+        composeRule.setContent {
+            AperireTheme(appearanceSettings = settings) {
+                AppearanceSettingsContent(
+                    settings = settings,
+                    onAction = { action ->
+                        if (action is AppearanceAction.SelectDarkMode) {
+                            settings = settings.copy(darkMode = action.mode)
+                        }
+                    },
+                )
+            }
+        }
+
+        val systemLabel = context.getString(R.string.appearance_theme_mode_system)
+        val lightLabel = context.getString(R.string.appearance_theme_mode_light)
+        val darkLabel = context.getString(R.string.appearance_theme_mode_dark)
+        val amoledTitle = context.getString(R.string.appearance_amoled_black)
+
+        composeRule.onNodeWithText(systemLabel).assertIsSelected()
+        composeRule.onNodeWithText(amoledTitle).assertIsEnabled()
+
+        composeRule.onNodeWithText(lightLabel).performClick()
+        composeRule.waitForIdle()
+        assertEquals(DarkModePreference.Light, settings.darkMode)
+        composeRule.onNodeWithText(lightLabel).assertIsSelected()
+        composeRule.onNodeWithText(amoledTitle).assertIsEnabled()
+
+        composeRule.onNodeWithText(darkLabel).performClick()
+        composeRule.waitForIdle()
+        assertEquals(DarkModePreference.Dark, settings.darkMode)
+        composeRule.onNodeWithText(darkLabel).assertIsSelected()
+        composeRule.onNodeWithText(amoledTitle).assertIsEnabled()
+    }
+
+    @Test
+    fun appearanceSettings_appIconSelectorDispatchesSelectedIconAndHolidaySwitch() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var currentIcon by mutableStateOf(AppIcon.Light)
+        var autoHolidayIcon by mutableStateOf(true)
+
+        composeRule.setContent {
+            AperireTheme {
+                AppearanceSettingsContent(
+                    settings = AppearanceSettings(),
+                    currentAppIcon = currentIcon,
+                    autoHolidayIcon = autoHolidayIcon,
+                    onAction = { action ->
+                        when (action) {
+                            is AppearanceAction.SelectAppIcon -> currentIcon = action.icon
+                            is AppearanceAction.ToggleAutoHolidayIcon -> autoHolidayIcon = action.enabled
+                            else -> Unit
+                        }
+                    },
+                )
+            }
+        }
+
+        val iconSectionTitle = context.getString(R.string.appearance_app_icon)
+        val autoHolidayTitle = context.getString(R.string.appearance_app_icon_auto_holiday)
+        val christmasLabel = context.getString(R.string.appearance_app_icon_christmas)
+        val chineseNewYearLabel = context.getString(R.string.appearance_app_icon_chinese_new_year)
+        val botanicalLabel = context.getString(R.string.appearance_app_icon_botanical)
+        val darkLabel = context.getString(R.string.appearance_app_icon_dark)
+
+        val listNode = composeRule.onNode(hasScrollToNodeAction())
+        listNode.performScrollToNode(hasText(iconSectionTitle))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription(christmasLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppIcon.Christmas, currentIcon)
+        composeRule.onNodeWithContentDescription(christmasLabel).assertIsSelected()
+
+        composeRule.onNodeWithContentDescription(chineseNewYearLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppIcon.ChineseNewYear, currentIcon)
+        composeRule.onNodeWithContentDescription(chineseNewYearLabel).assertIsSelected()
+
+        composeRule.onNodeWithContentDescription(botanicalLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppIcon.Botanical, currentIcon)
+        composeRule.onNodeWithContentDescription(botanicalLabel).assertIsSelected()
+
+        composeRule.onNodeWithContentDescription(darkLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppIcon.Dark, currentIcon)
+        composeRule.onNodeWithContentDescription(darkLabel).assertIsSelected()
+
+        listNode.performScrollToNode(hasText(autoHolidayTitle))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(autoHolidayTitle).performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, autoHolidayIcon)
     }
 
     @Test

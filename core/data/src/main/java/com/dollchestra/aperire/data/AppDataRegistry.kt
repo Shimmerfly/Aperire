@@ -4,12 +4,14 @@ import android.content.Context
 import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
 import com.dollchestra.aperire.data.extension.repo.ExtensionRepositoryManager
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterAssetLoader
+import com.dollchestra.aperire.data.preferences.AppIconSettingsStore
 import com.dollchestra.aperire.data.preferences.AppLanguageStore
 import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
 import com.dollchestra.aperire.data.preferences.BookManagementSettingsStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.DeveloperSettingsStore
 import com.dollchestra.aperire.data.preferences.GoogleAccountStore
+import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
 import com.dollchestra.aperire.data.preferences.LocalBackupSettingsStore
 import com.dollchestra.aperire.data.preferences.OnboardingSettingsStore
 import com.dollchestra.aperire.data.preferences.OneDriveAccountStore
@@ -22,6 +24,7 @@ import com.dollchestra.aperire.data.preferences.WebDavConfigStore
 import com.dollchestra.aperire.data.remote.transfer.CloudDirectoryScanner
 import com.dollchestra.aperire.data.remote.transfer.CloudScanCacheStore
 import com.dollchestra.aperire.data.transfer.TransferManager
+import com.dollchestra.aperire.data.remote.BookMetadataSearchService
 import com.dollchestra.aperire.data.remote.CoverSearchService
 import com.dollchestra.aperire.data.remote.google.GoogleAuthManager
 import com.dollchestra.aperire.data.remote.google.GoogleDriveClient
@@ -45,10 +48,17 @@ import com.dollchestra.aperire.data.tts.TtsBackendRegistry
 import com.dollchestra.aperire.data.tts.TtsPlaybackController
 
 import com.dollchestra.aperire.domain.system.CloudServiceType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 /**
@@ -91,6 +101,7 @@ object AppDataRegistry {
         val bookRepository: BookRepository by bookRepositoryLazy
 
         fun close() {
+            ttsActiveMirrorScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             if (bookRepositoryLazy.isInitialized()) {
                 bookRepositoryLazy.value.close()
             }
@@ -108,6 +119,8 @@ object AppDataRegistry {
         val readerSearchHistoryStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { ReaderSearchHistoryStore(context) }
         val bookshelfSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { BookshelfSettingsStore(context) }
         val appearanceSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppearanceSettingsStore(context) }
+        val interactionSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { InteractionSettingsStore(context) }
+        val appIconSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppIconSettingsStore(context) }
         val appLanguageStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { AppLanguageStore(context) }
         val onboardingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { OnboardingSettingsStore(context) }
         val developerSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { DeveloperSettingsStore(context) }
@@ -211,12 +224,14 @@ object AppDataRegistry {
         }
         val appUpdateRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             AppUpdateRepository(
-                baseOkHttpClient = sharedOkHttpClient,
+                baseOkHttpClientProvider = { sharedOkHttpClient },
                 githubRepo = config.updateGithubRepo,
                 githubToken = config.updateGithubToken,
             )
         }
-        val appUpdateManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        private val _appUpdateManagerInitialized = MutableStateFlow(false)
+        val appUpdateManagerInitialized: StateFlow<Boolean> = _appUpdateManagerInitialized.asStateFlow()
+        val appUpdateManagerLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             AppUpdateManager(
                 context = context,
                 updateRepository = appUpdateRepository,
@@ -224,23 +239,40 @@ object AppDataRegistry {
                 isNightlyBuild = config.isNightly,
                 installedVersionName = config.versionName,
                 installedVersionCode = config.versionCode,
-            )
+            ).also {
+                _appUpdateManagerInitialized.value = true
+            }
         }
+        val appUpdateManager: AppUpdateManager by appUpdateManagerLazy
         val coverSearchService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             CoverSearchService(sharedOkHttpClient)
+        }
+        val bookMetadataSearchService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            BookMetadataSearchService(sharedOkHttpClient)
         }
         val ttsBackendRegistry by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             TtsBackendRegistry(context).also { config.onTtsBackendRegistryCreated(context, it) }
         }
-        val ttsPlaybackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        private val ttsActiveMirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val _ttsActive = MutableStateFlow(false)
+        val ttsActive: StateFlow<Boolean> = _ttsActive.asStateFlow()
+        val ttsPlaybackControllerLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             TtsPlaybackController(
                 context = context,
                 bookRepository = bookRepository,
                 settingsStore = readingSettingsStore,
                 backendCatalog = ttsBackendRegistry,
                 onServiceStateChanged = { active -> config.onTtsServiceStateChanged(context, active) },
-            )
+            ).also { controller ->
+                ttsActiveMirrorScope.launch {
+                    controller.state
+                        .map { it.isActive }
+                        .distinctUntilChanged()
+                        .collect { active -> _ttsActive.value = active }
+                }
+            }
         }
+        val ttsPlaybackController: TtsPlaybackController by ttsPlaybackControllerLazy
         val cloudDirectoryScanner by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             CloudDirectoryScanner(
                 webDavConfigStore = webDavConfigStore,
@@ -259,7 +291,7 @@ object AppDataRegistry {
         val extensionRepositoryManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             ExtensionRepositoryManager(
                 context = context,
-                httpClient = sharedOkHttpClient,
+                httpClientProvider = { sharedOkHttpClient },
             )
         }
         val onlineChapterAssetLoader by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -280,23 +312,23 @@ object AppDataRegistry {
         val transferManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             TransferManager(
                 context = context,
-                bookRepository = bookRepository,
-                bookLibraryService = bookLibraryService,
-                webDavConfigStore = webDavConfigStore,
-                googleAccountStore = googleAccountStore,
-                googleAuthManager = googleAuthManager,
-                webDavClient = webDavClient,
-                googleDriveClient = googleDriveClient,
-                cloudDirectoryScanner = cloudDirectoryScanner,
+                bookRepositoryProvider = { bookRepository },
+                bookLibraryServiceProvider = { bookLibraryService },
+                webDavConfigStoreProvider = { webDavConfigStore },
+                googleAccountStoreProvider = { googleAccountStore },
+                googleAuthManagerProvider = { googleAuthManager },
+                webDavClientProvider = { webDavClient },
+                googleDriveClientProvider = { googleDriveClient },
+                cloudDirectoryScannerProvider = { cloudDirectoryScanner },
                 onForegroundNeededChanged = { needed ->
                     config.onTransferForegroundChanged(context, needed)
                 },
-                oneDriveAccountStore = oneDriveAccountStore,
-                oneDriveAuthManager = oneDriveAuthManager,
-                oneDriveClient = oneDriveClient,
-                s3ConfigStore = s3ConfigStore,
-                s3Client = s3Client,
-                extensionDownloadExecutor = extensionDownloadExecutor,
+                oneDriveAccountStoreProvider = { oneDriveAccountStore },
+                oneDriveAuthManagerProvider = { oneDriveAuthManager },
+                oneDriveClientProvider = { oneDriveClient },
+                s3ConfigStoreProvider = { s3ConfigStore },
+                s3ClientProvider = { s3Client },
+                extensionDownloadExecutorProvider = { extensionDownloadExecutor },
                 permissionExpiredMessageProvider = { config.permissionExpiredMessage(context) },
             )
         }
@@ -325,6 +357,10 @@ object AppDataRegistry {
     fun bookshelfSettingsStore(context: Context): BookshelfSettingsStore = holder(context).bookshelfSettingsStore
 
     fun appearanceSettingsStore(context: Context): AppearanceSettingsStore = holder(context).appearanceSettingsStore
+
+    fun interactionSettingsStore(context: Context): InteractionSettingsStore = holder(context).interactionSettingsStore
+
+    fun appIconSettingsStore(context: Context): AppIconSettingsStore = holder(context).appIconSettingsStore
 
     fun appLanguageStore(context: Context): AppLanguageStore = holder(context).appLanguageStore
 
@@ -385,11 +421,21 @@ object AppDataRegistry {
 
     fun appUpdateManager(context: Context): AppUpdateManager = holder(context).appUpdateManager
 
+    fun observeAppUpdateManagerInitialized(context: Context): StateFlow<Boolean> =
+        holder(context).appUpdateManagerInitialized
+
     fun coverSearchService(context: Context): CoverSearchService = holder(context).coverSearchService
+
+    fun bookMetadataSearchService(context: Context): BookMetadataSearchService =
+        holder(context).bookMetadataSearchService
 
     fun ttsBackendRegistry(context: Context): TtsBackendRegistry = holder(context).ttsBackendRegistry
 
     fun ttsPlaybackController(context: Context): TtsPlaybackController = holder(context).ttsPlaybackController
+
+    fun observeTtsActive(context: Context): StateFlow<Boolean> = holder(context).ttsActive
+
+    fun isTtsActiveNow(): Boolean = instance?.ttsActive?.value == true
 
     fun cloudDirectoryScanner(context: Context): CloudDirectoryScanner = holder(context).cloudDirectoryScanner
 

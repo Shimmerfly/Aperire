@@ -151,4 +151,35 @@ class ExtensionAuthStateCacheTest {
         assertNull(cache.cachedStatus("jp.kakuyomu"))
         assertNull(cache.authStatuses.value["jp.kakuyomu"])
     }
+
+    @Test
+    fun `hydrateInitialEntries populates untouched ids without overwriting runtime mutations or persisting`() {
+        val persistCalls = AtomicInteger(0)
+        val cache = ExtensionAuthStateCache(
+            ttlMs = 60_000L,
+            clock = { 10_000L },
+            onPersist = { persistCalls.incrementAndGet() },
+        )
+
+        cache.recordSignedOut("ext.mutated")
+        assertEquals(1, persistCalls.get())
+
+        cache.hydrateInitialEntries(
+            mapOf(
+                "ext.mutated" to CachedExtensionAuthEntry(
+                    status = ExtensionAuthStatus(isLoggedIn = true, displayName = "stale"),
+                    verifiedAtMs = 5_000L,
+                ),
+                "ext.loaded" to CachedExtensionAuthEntry(
+                    status = ExtensionAuthStatus(isLoggedIn = true, displayName = "fresh"),
+                    verifiedAtMs = 9_000L,
+                ),
+            )
+        )
+
+        assertEquals(1, persistCalls.get())
+        assertFalse(cache.cachedStatus("ext.mutated")?.isLoggedIn == true)
+        assertEquals("fresh", cache.cachedStatus("ext.loaded")?.displayName)
+        assertEquals("fresh", cache.authStatuses.value["ext.loaded"]?.displayName)
+    }
 }

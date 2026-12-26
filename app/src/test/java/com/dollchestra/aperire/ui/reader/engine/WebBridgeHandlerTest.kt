@@ -166,6 +166,40 @@ class WebBridgeHandlerTest {
     }
 
     @Test
+    fun testFootnoteTapEventDispatchAndBlankRejection() {
+        val events = mutableListOf<ReaderOutboundEvent>()
+        val handler = WebBridgeHandler(
+            onEvent = { events.add(it) },
+            dispatchToMain = { it() }
+        )
+
+        val payload = """
+            {
+                "text": "制：地名，又名虎牢关。",
+                "label": "[1]",
+                "anchorId": "note_1",
+                "rect": { "left": 0.2, "top": 0.3, "right": 0.25, "bottom": 0.33 }
+            }
+        """.trimIndent()
+        handler.onNativeEvent(
+            type = "FOOTNOTE_TAP",
+            payloadJson = payload
+        )
+        handler.onNativeEvent(
+            type = "FOOTNOTE_TAP",
+            payloadJson = """{"text":"   "}"""
+        )
+
+        assertEquals(1, events.size)
+        val footnote = events.single() as ReaderOutboundEvent.FootnoteTap
+        assertEquals("制：地名，又名虎牢关。", footnote.text)
+        assertEquals("[1]", footnote.label)
+        assertEquals("note_1", footnote.anchorId)
+        assertNotNull(footnote.rect)
+        assertTrue(footnote.rect!!.isValid)
+    }
+
+    @Test
     fun testUnknownEventDispatch() {
         var receivedEvent: ReaderOutboundEvent? = null
         val handler = WebBridgeHandler(

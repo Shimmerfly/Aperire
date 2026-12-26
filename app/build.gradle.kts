@@ -79,11 +79,11 @@ android {
 
     defaultConfig {
         applicationId = "com.dollchestra.aperire"
-        minSdk = 31
+        minSdk = 28
         targetSdk = 36
         versionCode = providers.gradleProperty("aperireVersionCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("aperireVersionName").orNull?.takeIf { it.isNotBlank() }
-            ?: "0.1.6"
+            ?: "0.1.8"
         manifestPlaceholders["appName"] = "@string/app_name"
         manifestPlaceholders["oneDriveAuthScheme"] = "aperire"
         manifestPlaceholders["googleAuthScheme"] = googleAuthSchemeFor(googleReleaseOAuthClientId, "release")
@@ -267,7 +267,7 @@ android {
                 "META-INF/androidx/**/LICENSE.txt",
                 "META-INF/jsoup/LICENSE",
                 "META-INF/*.version",
-                "kotlin/**/*.kotlin_builtins",
+                "**/*.kotlin_builtins",
                 "DebugProbesKt.bin",
             )
         }
@@ -478,8 +478,20 @@ tasks.register<Exec>("runDebug") {
     description = "Build web-reader and debug APK, then delta-install and launch via Android CLI."
     dependsOn("assembleDebug")
     val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    val debugAppId = android.defaultConfig.applicationId + ".debug"
+    val fallbackActivity = "com.dollchestra.aperire.MainActivity"
     doFirst {
-        commandLine("android", "run", debugApk.get().asFile.absolutePath)
+        val resolved = runCatching {
+            val process = ProcessBuilder(
+                "adb", "shell", "cmd", "package", "resolve-activity", "--brief",
+                "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", debugAppId,
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            process.waitFor()
+            output.trim().lineSequence().lastOrNull()?.substringAfter('/')?.trim()
+        }.getOrNull()
+        val launchActivity = resolved?.takeIf { it.isNotEmpty() } ?: fallbackActivity
+        commandLine("android", "run", "--activity", launchActivity, debugApk.get().asFile.absolutePath)
     }
 }
 

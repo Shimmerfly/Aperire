@@ -1,5 +1,6 @@
 import { initGestures } from './gestures';
 import { initSelection, clearSelection } from './selection';
+import { clearActiveFootnoteHighlight } from './footnote';
 import { stageManager } from './stage';
 import { initViewportVars, syncAllThemeToDom, applyCustomCssToDom } from './theme';
 import {
@@ -40,8 +41,14 @@ function normalizeMemoryBudget(raw?: Partial<ReaderMemoryBudget>): ReaderMemoryB
 export function handleReaderCommand(cmd: ReaderInboundCommand): void {
     switch (cmd.type) {
         case 'CONFIGURE_BOOK': {
-            const prevUuid = getMetadata().bookUuid;
-            const isBookChanged = Boolean(prevUuid && prevUuid !== cmd.bookUuid);
+            const prevMeta = getMetadata();
+            const isBookChanged = Boolean(prevMeta.bookUuid && prevMeta.bookUuid !== cmd.bookUuid);
+            const nextLanguage = typeof cmd.language === 'string' ? cmd.language.trim() : '';
+            const isLanguageChangedInPlace = !isBookChanged &&
+                prevMeta.bookUuid === cmd.bookUuid &&
+                (prevMeta.language || '') !== nextLanguage;
+            const canReanchor = isLanguageChangedInPlace && stageManager.isStageSettled();
+            const anchorBlockIndex = canReanchor ? stageManager.getVisibleBlockIndex() : -1;
             if (isBookChanged) {
                 stageManager.resetStage();
             }
@@ -52,8 +59,14 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 chapterUrls: cmd.chapterUrls,
                 memoryBudget: normalizeMemoryBudget(cmd.memoryBudget),
                 conservativePreload: Boolean(cmd.conservativePreload),
+                language: nextLanguage,
             });
             stageManager.applyMemoryPolicy();
+            if (canReanchor && anchorBlockIndex >= 0) {
+                stageManager.pagedLayout.markDirty();
+                stageManager.scrollLayout.markDirty();
+                stageManager.scheduleReanchor(anchorBlockIndex, false);
+            }
             break;
         }
         case 'TRIM_MEMORY':
@@ -69,6 +82,7 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                     minChapterIndex: 0,
                     chapterUrls: [],
                     conservativePreload: false,
+                    language: '',
                 });
             }
             break;
@@ -80,6 +94,7 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 imgBrightness: cmd.imgBrightness ?? 1.0,
                 isDark: cmd.isDark ?? false,
                 darkImageMode: cmd.darkImageMode ?? 'dimmed',
+                ...(cmd.accentHex ? { accentHex: cmd.accentHex } : {}),
             });
             break;
         case 'APPLY_TYPOGRAPHY': {
@@ -180,7 +195,8 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 initialProgress: cmd.initialProgress,
                 initialCharOffset: cmd.initialCharOffset,
                 targetImagePath: cmd.targetImagePath,
-                targetAnchor: cmd.targetAnchor
+                targetAnchor: cmd.targetAnchor,
+                tocAnchors: Array.isArray(cmd.tocAnchors) ? cmd.tocAnchors : undefined
             }).catch((err: any) => {
                 console.error('[WebReader] NAVIGATE failed:', err);
                 Bridge.reportError(err?.message || String(err), err?.stack);
@@ -209,6 +225,9 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
         }
         case 'CLEAR_SELECTION':
             clearSelection();
+            break;
+        case 'CLEAR_FOOTNOTE_HIGHLIGHT':
+            clearActiveFootnoteHighlight();
             break;
         case 'SET_SEARCH_HIGHLIGHTS':
             stageManager.setSearchHighlights({

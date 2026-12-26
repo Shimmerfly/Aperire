@@ -4,6 +4,7 @@ import {
     readerStore,
     getMetadata,
     getChapterTurnMode,
+    getPageTurnAnimation,
     isPaged,
     isRtlProgression,
     isVerticalWriting,
@@ -14,10 +15,19 @@ import {
     getViewportHeight,
     scheduleFrame,
     cancelFrame,
+    scrollByInstant,
     type FrameHandle
 } from './utils';
 import { stageManager } from './stage';
 import { isSelectionActive, clearSelection } from './selection';
+import {
+    DEFAULT_FOOTNOTE_SNAP_RADIUS_PX,
+    findNearestFootnoteTriggerAtPoint,
+    isFootnoteIconElement,
+    isFootnoteTriggerElement,
+    resolveFootnoteHit,
+    setActiveFootnoteTrigger
+} from './footnote';
 
 declare global {
     interface Window {
@@ -45,10 +55,10 @@ export function getDragSlopCssPx(): number {
 }
 
 function isInteractiveElement(target: EventTarget | null): boolean {
+    if (!target || !(target instanceof Element)) return false;
     return Boolean(
-        target &&
-        target instanceof Element &&
-        target.closest('a, button, [role="button"], input, select, textarea')
+        target.closest('a, button, [role="button"], input, select, textarea') ||
+        isFootnoteTriggerElement(target)
     );
 }
 
@@ -84,6 +94,7 @@ export function findImageTargetAtPoint(clientX: number, clientY: number): ImageT
 
     const imgEl = el.closest('img');
     if (imgEl instanceof HTMLImageElement) {
+        if (isFootnoteIconElement(imgEl)) return null;
         const src = imgEl.currentSrc || imgEl.src;
         if (!src) return null;
         const rect = imgEl.getBoundingClientRect();
@@ -179,7 +190,11 @@ export function resolveTapAction(
 }
 
 function dispatchDirectionalTurn(forward: boolean, fractionX: number, fractionY: number, instant: boolean): void {
-    if (!instant && usesNativePageTurnAnimation() && !stageManager.isAtPagedBoundary(forward)) {
+    const routeToNative = !instant && (
+        usesNativePageTurnAnimation() ||
+        (isPaged() && getPageTurnAnimation() === 'slide' && stageManager.isAtPagedBoundary(forward))
+    );
+    if (routeToNative) {
         Bridge.onPageTurnRequest(forward, fractionX, fractionY);
         return;
     }
@@ -274,6 +289,24 @@ let singleTapTimer: ReturnType<typeof setTimeout> | null = null;
 let lastTapTimestamp = 0;
 let lastTapX = 0;
 let lastTapY = 0;
+let lastFootnoteTapTimestamp = 0;
+const FOOTNOTE_TAP_DEDUP_MS = 320;
+
+function dispatchResolvedFootnote(target: EventTarget | null): boolean {
+    const hit = resolveFootnoteHit(target, stageManager.getActiveSection());
+    if (!hit) return false;
+    lastFootnoteTapTimestamp = performance.now();
+    resetDoubleTapState();
+    setActiveFootnoteTrigger(hit.trigger);
+    Bridge.onHaptic('turn');
+    Bridge.onFootnoteTap(
+        hit.payload.text,
+        hit.payload.label,
+        hit.payload.anchorId,
+        hit.payload.rect
+    );
+    return true;
+}
 
 export function clearPendingSingleTap(): void {
     if (singleTapTimer !== null) {
@@ -325,6 +358,16 @@ function tryDispatchTap(
     const hitTarget = document.elementFromPoint(clientX, clientY) ?? eventTarget;
     if (isInteractiveElement(hitTarget)) {
         resetDoubleTapState();
+        return true;
+    }
+
+    const snappedFootnote = findNearestFootnoteTriggerAtPoint(
+        clientX,
+        clientY,
+        stageManager.getActiveSection(),
+        DEFAULT_FOOTNOTE_SNAP_RADIUS_PX
+    );
+    if (snappedFootnote && dispatchResolvedFootnote(snappedFootnote)) {
         return true;
     }
 
@@ -729,16 +772,29 @@ export function initGestures(): () => void {
 
         if (isVerticalWriting() && Math.abs(deltaY) >= Math.abs(deltaX) && deltaY !== 0) {
             if (e.cancelable) e.preventDefault();
-            if (typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
-                const scrollLeftDelta = reverseWheel ? deltaY : -deltaY;
-                window.scrollBy({ left: scrollLeftDelta, top: 0, behavior: 'instant' });
-            }
+            const scrollLeftDelta = reverseWheel ? deltaY : -deltaY;
+            scrollByInstant(scrollLeftDelta, 0);
         }
     };
 
     const onDocumentClick = (e: MouseEvent) => {
         const target = e.target;
         if (!target || !(target instanceof Element)) return;
+
+        if (performance.now() - lastFootnoteTapTimestamp < FOOTNOTE_TAP_DEDUP_MS) {
+            if (isFootnoteTriggerElement(target) || target.closest('a[href^="#"]')) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+        }
+
+        if (dispatchResolvedFootnote(target)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+
         const anchorEl = target.closest('a[href]');
         if (!anchorEl) return;
         const rawHref = anchorEl.getAttribute('href')?.trim() || '';

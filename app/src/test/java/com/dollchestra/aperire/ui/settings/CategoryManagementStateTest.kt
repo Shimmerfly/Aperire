@@ -144,4 +144,109 @@ class CategoryManagementStateTest {
             eventCollector.cancel()
         }
     }
+
+    @Test
+    fun resolveReorderTargetId_swapsPastMidpointWithoutOscillationForUnequalHeights() {
+        val beforeSwap = listOf(
+            ReorderSlotGeometry(id = 1L, index = 0, offset = 0, size = 60),
+            ReorderSlotGeometry(id = 2L, index = 1, offset = 62, size = 120),
+        )
+        // 底边 62 + 60 = 122 未超过 B 中点 122，不触发
+        assertNull(
+            resolveReorderTargetId(
+                draggedId = 1L,
+                currentIndex = 0,
+                draggedTop = 62f,
+                draggedSize = 60,
+                visibleSlots = beforeSwap,
+            )
+        )
+        // 底边 63 + 60 = 123 > 122，触发向下交换到 id=2
+        assertEquals(
+            2L,
+            resolveReorderTargetId(
+                draggedId = 1L,
+                currentIndex = 0,
+                draggedTop = 63f,
+                draggedSize = 60,
+                visibleSlots = beforeSwap,
+            )
+        )
+
+        // 交换完成后在相同 draggedTop=63f 下，上边 63 未小于 B 新中点 60，不会反向乒乓
+        val afterSwap = listOf(
+            ReorderSlotGeometry(id = 2L, index = 0, offset = 0, size = 120),
+            ReorderSlotGeometry(id = 1L, index = 1, offset = 122, size = 60),
+        )
+        assertNull(
+            resolveReorderTargetId(
+                draggedId = 1L,
+                currentIndex = 1,
+                draggedTop = 63f,
+                draggedSize = 60,
+                visibleSlots = afterSwap,
+            )
+        )
+        // 继续向上拖过 B 新中点 60 才触发换回
+        assertEquals(
+            2L,
+            resolveReorderTargetId(
+                draggedId = 1L,
+                currentIndex = 1,
+                draggedTop = 59f,
+                draggedSize = 60,
+                visibleSlots = afterSwap,
+            )
+        )
+    }
+
+    @Test
+    fun resolveReorderTargetId_ignoresStaleLayoutBeforeRelayoutCompletes() {
+        val staleLayout = listOf(
+            ReorderSlotGeometry(id = 1L, index = 0, offset = 0, size = 100),
+            ReorderSlotGeometry(id = 2L, index = 1, offset = 102, size = 100),
+        )
+        assertNull(
+            resolveReorderTargetId(
+                draggedId = 1L,
+                currentIndex = 1,
+                draggedTop = 10f,
+                draggedSize = 100,
+                visibleSlots = staleLayout,
+            )
+        )
+    }
+
+    @Test
+    fun reconcileOptimisticCategories_preservesPendingOrderUntilConfirmedOrMutated() {
+        val a = Category(id = 1L, name = "A")
+        val b = Category(id = 2L, name = "B")
+        val c = Category(id = 3L, name = "C")
+        val pending = listOf(2L, 3L, 1L)
+
+        // Room 尚未回推新顺序但内容有更新：保持乐观顺序并合并最新实体
+        val aRenamed = a.copy(name = "A2")
+        val (keptOrder, stillPending) = reconcileOptimisticCategories(
+            upstream = listOf(aRenamed, b, c),
+            pendingCommitIds = pending,
+        )
+        assertEquals(listOf(b, c, aRenamed), keptOrder)
+        assertEquals(pending, stillPending)
+
+        // Room 回推与乐观顺序一致：释放 pending 锁
+        val (confirmed, clearedPending) = reconcileOptimisticCategories(
+            upstream = listOf(b, c, aRenamed),
+            pendingCommitIds = pending,
+        )
+        assertEquals(listOf(b, c, aRenamed), confirmed)
+        assertNull(clearedPending)
+
+        // 外部增删分类导致集合变化：立即以上游为准并清除 pending 锁
+        val (mutated, resetPending) = reconcileOptimisticCategories(
+            upstream = listOf(a, b),
+            pendingCommitIds = pending,
+        )
+        assertEquals(listOf(a, b), mutated)
+        assertNull(resetPending)
+    }
 }

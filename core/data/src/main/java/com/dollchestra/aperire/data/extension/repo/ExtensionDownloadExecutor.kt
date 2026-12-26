@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.BookCategoryCrossRef
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookManifestEntity
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookmarkEntity
@@ -25,6 +26,7 @@ import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverProbeState
@@ -226,12 +228,14 @@ class ExtensionDownloadExecutor(
                     coverProbeState = if (committedCover != null) CoverProbeState.READY else CoverProbeState.MISSING,
                     wordCount = initialWordCount,
                     totalChapters = episodes.size,
-                    subtitle = detail.subtitle?.takeIf { it.isNotBlank() },
-                    sourceUrl = detail.webUrl.takeIf { it.isNotBlank() },
-                    language = detail.language.takeIf { it.isNotBlank() },
-                    subjects = subjects,
-                    pageProgressionDirection = pageProgression,
-                    primaryWritingMode = writingMode,
+                    metadataJson = BookMetadataPayload(
+                        subtitle = detail.subtitle?.takeIf { it.isNotBlank() },
+                        sourceUrl = detail.webUrl.takeIf { it.isNotBlank() },
+                        language = detail.language.takeIf { it.isNotBlank() },
+                        subjects = subjects,
+                        pageProgressionDirection = pageProgression,
+                        primaryWritingMode = writingMode,
+                    ).encodeOrNull(),
                     metadataUpdatedAt = now,
                     createdAt = now,
                 )
@@ -424,7 +428,7 @@ class ExtensionDownloadExecutor(
             workId = workId,
             detail = detail,
             existingBinding = existingBinding,
-            fallbackSourceUrl = updatedBookEntity.sourceUrl.orEmpty(),
+            fallbackSourceUrl = updatedBookEntity.metadata().sourceUrl.orEmpty(),
             chapterCount = remapped.built.chapters.size,
             now = now,
         )
@@ -684,6 +688,7 @@ private class OnlineEpubExporter(
                 detail = detail,
                 chapters = chapterInputs,
                 assets = assets,
+                bookMetadata = target.book,
             ),
             outputFile = epubFile,
         )
@@ -845,26 +850,40 @@ private fun buildSyncedBookEntity(
     committedCover: Pair<String, String>?,
     now: Long,
 ): BookEntity {
+    val existingMeta = existing.metadata()
+    val edited = existingMeta.editedFields.orEmpty()
+    fun pickSynced(field: BookMetadataField, remoteVal: String?, localVal: String?): String? {
+        if (field.storageKey in edited) return localVal
+        return remoteVal?.takeIf { it.isNotBlank() } ?: localVal
+    }
     val (writingMode, pageProgression) = detail?.let {
         OnlineTocMapper.resolveWritingLayoutHints(it.writingMode)
-    } ?: (existing.primaryWritingMode to existing.pageProgressionDirection)
-    return existing.copy(
-        title = detail?.title?.takeIf { it.isNotBlank() } ?: existing.title,
-        author = detail?.authorName?.takeIf { it.isNotBlank() } ?: existing.author,
-        description = detail?.description?.takeIf { it.isNotBlank() } ?: existing.description,
-        subtitle = detail?.subtitle?.takeIf { it.isNotBlank() } ?: existing.subtitle,
-        sourceUrl = detail?.webUrl?.takeIf { it.isNotBlank() } ?: existing.sourceUrl,
-        language = detail?.language?.takeIf { it.isNotBlank() } ?: existing.language,
-        subjects = detail?.let(::buildSubjectsString) ?: existing.subjects,
+    } ?: (existingMeta.primaryWritingMode to existingMeta.pageProgressionDirection)
+    val nextMeta = existingMeta.copy(
+        subtitle = pickSynced(BookMetadataField.Subtitle, detail?.subtitle, existingMeta.subtitle),
+        sourceUrl = pickSynced(BookMetadataField.SourceUrl, detail?.webUrl, existingMeta.sourceUrl),
+        language = pickSynced(BookMetadataField.Language, detail?.language, existingMeta.language),
+        subjects = pickSynced(BookMetadataField.Subjects, detail?.let(::buildSubjectsString), existingMeta.subjects),
         primaryWritingMode = writingMode,
         pageProgressionDirection = pageProgression,
+    )
+    val nextTitle = if (BookMetadataField.Title.storageKey in edited) {
+        existing.title
+    } else {
+        detail?.title?.takeIf { it.isNotBlank() } ?: existing.title
+    }
+    return existing.copy(
+        title = nextTitle,
+        author = pickSynced(BookMetadataField.Author, detail?.authorName, existing.author),
+        description = pickSynced(BookMetadataField.Description, detail?.description, existing.description),
+        metadataJson = nextMeta.encodeOrNull(),
         totalChapters = built.chapters.size,
         wordCount = resolvedWordCount.coerceAtLeast(built.totalEstimatedChars),
         coverPath = committedCover?.second ?: existing.coverPath,
         coverHash = committedCover?.first ?: existing.coverHash,
         coverUpdatedAt = if (committedCover != null) now else existing.coverUpdatedAt,
         coverProbeState = if (committedCover != null) CoverProbeState.READY else existing.coverProbeState,
-        metadataUpdatedAt = now,
+        metadataUpdatedAt = if (edited.isNotEmpty()) existing.metadataUpdatedAt else now,
     )
 }
 

@@ -69,6 +69,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -107,6 +108,7 @@ fun ReaderTopBar(
         ) + fadeOut(animationSpec = MotionTokens.smoothPlacement()),
         modifier = modifier
     ) {
+        ReportSnapshotObstruction()
         val backProgress = rememberLatchedBackProgress(
             progressState = backProgressState,
             visible = visible,

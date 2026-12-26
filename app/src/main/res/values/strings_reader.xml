@@ -38,9 +38,22 @@
     <string name="reader_image_viewer_close">Close</string>
     <string name="reader_image_jump_to_location">Jump to text position</string>
     <string name="reader_image_save">Save image</string>
+    <string name="reader_image_more_actions">More options</string>
     <string name="reader_image_saved">Saved to gallery</string>
     <string name="reader_image_save_failed">Save failed</string>
+    <string name="reader_image_canvas_backdrop">Canvas backdrop</string>
+    <string name="reader_image_canvas_paper">Light paper backdrop</string>
+    <string name="reader_image_canvas_dark_invert">Dark inverted backdrop</string>
+    <string name="reader_image_canvas_checkerboard">Transparency grid backdrop</string>
+    <string name="reader_image_canvas_dark">Dark backdrop</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
+
+    <!-- Reader Footnote Popup -->
+    <string name="reader_footnote_title">Footnote</string>
+    <string name="reader_footnote_title_with_label">Footnote %1$s</string>
+    <string name="reader_footnote_copy">Copy</string>
+    <string name="reader_footnote_copied_toast">Footnote copied</string>
+    <string name="reader_footnote_jump_to_source">Jump to note</string>
 
     <!-- Reader Settings Sheet Categories -->
     <string name="reader_settings_title">Reader settings</string>
@@ -108,7 +121,7 @@
     <string name="reader_settings_letter_spacing_val">%1$s sp</string>
     <string name="reader_settings_letter_spacing_min">-1.0 sp</string>
     <string name="reader_settings_letter_spacing_max">5.0 sp</string>
-    <string name="reader_settings_word_spacing">Latin word spacing</string>
+    <string name="reader_settings_word_spacing">Word spacing</string>
     <string name="reader_settings_word_spacing_val">%1$s sp</string>
     <string name="reader_settings_word_spacing_min">0.0 sp</string>
     <string name="reader_settings_word_spacing_max">8.0 sp</string>
@@ -127,10 +140,10 @@
     <string name="reader_settings_punctuation_trim_all">All</string>
     <string name="reader_settings_punctuation_trim_start">Line start</string>
     <string name="reader_settings_punctuation_trim_none">Off</string>
-    <string name="reader_settings_cjk_latin_spacing">CJK–Latin spacing</string>
-    <string name="reader_settings_cjk_latin_spacing_desc">Add subtle spacing between CJK and Latin or numbers</string>
-    <string name="reader_settings_hyphenation">Latin hyphenation</string>
-    <string name="reader_settings_hyphenation_desc">Break long Latin words across lines with hyphens</string>
+    <string name="reader_settings_cjk_latin_spacing">Mixed-script spacing</string>
+    <string name="reader_settings_cjk_latin_spacing_desc">Add subtle spacing between CJK scripts and letters or numbers</string>
+    <string name="reader_settings_hyphenation">Hyphenation</string>
+    <string name="reader_settings_hyphenation_desc">Break long words across lines with hyphens</string>
 
     <!-- Text Processing -->
     <string name="reader_settings_section_text_processing">Text processing</string>
@@ -556,6 +569,8 @@
     <string name="reader_tts_next_sentence">Next sentence</string>
     <string name="reader_tts_auto_follow">Follow speech</string>
     <string name="reader_tts_auto_follow_desc">Turn pages automatically to follow speech</string>
+    <string name="reader_tts_stop_on_exit">Stop on exit</string>
+    <string name="reader_tts_stop_on_exit_desc">Stop playback when leaving the reader</string>
     <string name="reader_tts_options">Read aloud options</string>
     <string name="reader_tts_section_playback">Playback</string>
     <string name="reader_tts_section_voice">Voice</string>
@@ -653,4 +668,5 @@
     <string name="reader_online_error_network_desc">Check your connection and try again</string>
     <string name="reader_online_action_retry">Retry</string>
     <string name="reader_online_action_login">Sign in</string>
+    <string name="reader_webview_outdated_toast">System WebView (v%1$d) is outdated; update to v%2$d or newer for full layout support</string>
 </resources>

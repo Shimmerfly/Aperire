@@ -670,26 +670,40 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         expect(prevSpy).not.toHaveBeenCalled();
     });
 
-    it('bypasses PAGE_TURN_REQUEST bounce when tapping at paged chapter boundary under native page turn animation', () => {
+    it('routes both mid-chapter and chapter-boundary taps to PAGE_TURN_REQUEST under native animation, and routes only boundaries under slide', () => {
         readerStore.update('layout', { mode: 'paged', animation: 'cover', progression: 'ltr' });
         const pageTurnReqSpy = spyOn(Bridge, 'onPageTurnRequest').mockImplementation(() => {});
         spies.push(pageTurnReqSpy);
         const nextSpy = stageManager.turnNextPage as unknown as ReturnType<typeof spyOn>;
         const prevSpy = stageManager.turnPrevPage as unknown as ReturnType<typeof spyOn>;
 
-        // At page 1 (offset 0): tapping left is at boundary -> direct turnPrevPage; tapping right is mid-chapter -> PAGE_TURN_REQUEST
+        // Cover mode at page 1 (offset 0): both boundary prev and mid-chapter next route to Native PAGE_TURN_REQUEST
         mockOffsetX = 0;
         mockMaxScroll = 720;
 
         harness.dispatchTouch('touchstart', [{ identifier: 7, clientX: 40, clientY: 400 }]);
         harness.dispatchTouch('touchend', [], [{ identifier: 7, clientX: 40, clientY: 400 }]);
-        expect(prevSpy).toHaveBeenCalledTimes(1);
-        expect(pageTurnReqSpy).not.toHaveBeenCalled();
+        expect(pageTurnReqSpy).toHaveBeenCalledTimes(1);
+        expect(prevSpy).not.toHaveBeenCalled();
 
         harness.dispatchTouch('touchstart', [{ identifier: 8, clientX: 320, clientY: 400 }]);
         harness.dispatchTouch('touchend', [], [{ identifier: 8, clientX: 320, clientY: 400 }]);
-        expect(pageTurnReqSpy).toHaveBeenCalledTimes(1);
+        expect(pageTurnReqSpy).toHaveBeenCalledTimes(2);
         expect(nextSpy).not.toHaveBeenCalled();
+
+        // Slide mode at page 1 (offset 0): boundary prev routes to Native PAGE_TURN_REQUEST; mid-chapter next stays local Web slide
+        readerStore.update('layout', { mode: 'paged', animation: 'slide', progression: 'ltr' });
+        pageTurnReqSpy.mockClear();
+
+        harness.dispatchTouch('touchstart', [{ identifier: 9, clientX: 40, clientY: 400 }]);
+        harness.dispatchTouch('touchend', [], [{ identifier: 9, clientX: 40, clientY: 400 }]);
+        expect(pageTurnReqSpy).toHaveBeenCalledTimes(1);
+        expect(prevSpy).not.toHaveBeenCalled();
+
+        harness.dispatchTouch('touchstart', [{ identifier: 10, clientX: 320, clientY: 400 }]);
+        harness.dispatchTouch('touchend', [], [{ identifier: 10, clientX: 320, clientY: 400 }]);
+        expect(pageTurnReqSpy).toHaveBeenCalledTimes(1);
+        expect(nextSpy).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -723,7 +737,7 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         });
 
         spies.push(
-            spyOn(stageManager.pagedLayout, 'getCurrentOffsetX').mockImplementation(() => 0),
+            spyOn(stageManager.pagedLayout, 'getCurrentOffsetX').mockImplementation(() => 360),
             spyOn(stageManager.pagedLayout, 'getMetrics').mockImplementation(() => ({
                 viewportWidth: 360,
                 viewportHeight: 800,

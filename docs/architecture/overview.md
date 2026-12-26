@@ -10,11 +10,11 @@
 
 | 模块序号 | 模块名称 | 专项架构文档 | 核心职责与关键抽象 | 涉及核心路径 |
 | :---: | :--- | :--- | :--- | :--- |
-| **00** | **物理代码架构** | [directory-structure.md](directory-structure.md) | 多模块物理目录拓扑、包级设计不变式、选址决策树与测试镜像规范 | `app/`, `core/{domain,data,designsystem}/`<br/>`web-reader/`, `extensions/` |
-| **01** | **格式解析与导入管线** | [book-ingestion-and-parsers.md](book-ingestion-and-parsers.md) | EPUB / MOBI / AZW3 / TXT 解码、统一 `BookSessionPool`、本地/云端扫描与并发入库管线 | `core/data/.../parser/`, `storage/`<br/>`core/data/.../repository/BookLibraryService.kt` |
+| **00** | **物理代码架构** | [directory-structure.md](directory-structure.md) | 多模块物理目录拓扑、包级设计不变式、选址决策树与测试镜像规范 | `app/`, `core/{domain,data,designsystem,ai}/`<br/>`web-reader/`, `extensions/` |
+| **01** | **格式解析与导入管线** | [book-ingestion-and-parsers.md](book-ingestion-and-parsers.md) | EPUB / MOBI / AZW3 / AZW / FB2 / TXT 解码、统一 `BookSessionPool`、本地/云端扫描与并发入库管线 | `core/data/.../parser/`, `storage/`<br/>`core/data/.../repository/BookLibraryService.kt` |
 | **02** | **TXT 数据流与 HTML 管道** | [txt-pipeline.md](txt-pipeline.md) | TXT 字符集嗅探、`TxtChapterSplitter` 双层分章、超长章切块、$O(1)$ 字节寻址与终端 HTML 包装 | `core/data/.../parser/TxtParser.kt`<br/>`core/data/.../parser/TxtChapterSplitter.kt` |
 | **03** | **统一 Web 阅读引擎** | [web-reader-engine.md](web-reader-engine.md) | 常驻 App Shell、Native GPU 翻页、单章舞台、有界缓存、终端结构契约与全双工手势阻尼 | `web-reader/src/`<br/>`app/.../ui/reader/` |
-| **04** | **数据持久化与存储** | [data-persistence.md](data-persistence.md) | SAF 沙箱隔离存储、Room v3 14 表响应式数据库、内容寻址封面库、DataStore 与硬件加密 | `core/data/.../repository/`<br/>`core/data/.../db/`, `storage/` |
+| **04** | **数据持久化与存储** | [data-persistence.md](data-persistence.md) | SAF 沙箱隔离存储、Room v6 14 表响应式数据库（`metadataJson` 紧凑载荷）、内容寻址封面库、DataStore 与硬件加密 | `core/data/.../repository/`<br/>`core/data/.../db/`, `storage/` |
 | **05** | **多设备云同步与传输** | [cloud-sync.md](cloud-sync.md) | `.aperire` 冷备、多端最终一致性、时钟漂移保护 LWW、Google Drive / OneDrive / WebDAV / S3 同步与传输队列 | `core/data/.../remote/`<br/>`core/domain/.../system/` |
 | **06** | **外部扩展与发现引擎** | [extensions.md](extensions.md) | 中立 TypeScript SDK、用户自添外部 HTTPS 仓库、QuickJS 沙箱、域名白名单、加密 Cookie 与 EPUB3 离线缓存（[开发者指南 →](../guides/extension-development.md)） | `extensions/sdk/`<br/>`core/data/.../extension/`, `app/.../ui/discover/` |
 | **07** | **MD3E 设计系统与动效** | [design-system.md](design-system.md) | 动态取色与 Pure Dark OLED 色阶、`ThemeReveal`、`MotionTokens`、`AperireIcons` 生成流与原子 Kit 契约 | `core/designsystem/`<br/>`scripts/icons.ts` |
@@ -114,8 +114,8 @@ flowchart TD
     subgraph Data ["Data Layer (:core:data)"]
         direction TB
         Repo["Repositories & BookLibraryService"]
-        DB["Room v3 Database & DataStore"]
-        Parser["Parser Pipeline & BookSessionPool<br/>(EPUB / MOBI / AZW3 / TXT)"]
+        DB["Room v6 Database & DataStore"]
+        Parser["Parser Pipeline & BookSessionPool<br/>(EPUB / MOBI / AZW3 / AZW / FB2 / TXT)"]
         RemoteExt["Cloud Sync/Transfer · QuickJS Extensions · TTS"]
 
         Repo --> DB
@@ -176,7 +176,7 @@ sequenceDiagram
 | **Design System** | `:core:designsystem` (`core/designsystem/src/main/.../ui/designsystem/`) | MD3E 动态色彩引擎、MotionTokens、通用 Kit 组件、`AperireIcons` 与共享 UI 资源 | 输入: Theme / State 参数<br/>输出: 无状态 Compose 原语 | 零 `:core:data` 或业务页面依赖，仅依赖 `:core:domain` 与 Compose/UI 库。 |
 | **Domain** | `:core:domain` (`core/domain/src/main/.../domain/`) | 纯业务领域模型 (`book/`, `extension/`, `library/`, `stats/`, `system/`)、无状态数学算子与跨端协议 (`reader/`) | 输入: 领域值对象<br/>输出: Pure Kotlin Models / Math Results | **100% 纯 JVM Kotlin**（编译期强制），零 Android SDK 或 `:core:data` 依赖。 |
 | **Data** | `:core:data` (`core/data/src/main/.../data/`) | SSOT 真相源，Room (KSP) / DataStore 持久化，文件解析与清洗管道，QuickJS 扩展运行时与云同步 | 输入: Domain Intent<br/>输出: StateFlow / Terminal Structures | 独立隔离 Room KSP（零 Compose 编译器）；解析管道必须产出开箱即用的终端结构 (`<section class="mr-chapter">`)；外部 SAF 文件导入时强制复制到沙盒私有存储；扩展请求严格受清单域名白名单限制。 |
-| **Web Reader** | `web-reader/src/` | 全格式 (EPUB / MOBI / AZW3 / TXT / 在线连载) 排版栅格化与虚拟画布 | 输入: TS Protocol Message<br/>输出: DOM Rendering / Scroll Events | 不维护持久化状态源。纯受控组件，完全听从 Native 调度，零运行期 DOM 节点洗牌。 |
+| **Web Reader** | `web-reader/src/` | 全格式 (EPUB / MOBI / AZW3 / AZW / FB2 / TXT / 在线连载) 排版栅格化与虚拟画布 | 输入: TS Protocol Message<br/>输出: DOM Rendering / Scroll Events | 不维护持久化状态源。纯受控组件，完全听从 Native 调度，零运行期 DOM 节点洗牌。 |
 | **Extensions** | `extensions/` | 中立 TypeScript 扩展 SDK（零内置书源，供用户自添外部 HTTPS 仓库按需安装） | 输入: Manifest & Source Site HTML/JSON<br/>输出: Typed RemoteWork / Chapter DTO | 零直接网络或存储权限，所有 HTTP / HTML / KV 操作必须经 Native 宿主桥接与域名白名单审查。 |
 
 ### 1.5 宿主环境与边到边全屏避让
@@ -195,3 +195,6 @@ sequenceDiagram
    - 在后台 IO 协程中异步预热静态资产与最近阅读书籍的数据分片（`ReaderEngineWarmup.warmupStaticAssets` / `prewarmBookData`），消除首开阅读器时的阻塞抖动。
 5. **内存压力响应与回收**:
    - 在 `MainActivity.onTrimMemory(level)` 中调用 `ReaderEngineWarmup.trimMemory(level)`，在系统内存紧张时按级别回收预热池中的空闲 WebView 实例。
+6. **全局交互开关与启动图标同步**:
+   - 通过 `InteractionSettingsStore` 下发 `LocalHapticFeedbackEnabled` 与 `LocalPredictiveBackEnabled`，统一控制全局触感反馈与预测性返回手势。
+   - 启动与前台期间由 `AppIconManager.syncIfNeeded` 对齐桌面别名组件状态（先启用目标图标再关闭其余别名），依据 `AppIconSettingsStore` 中的基础图标与节日窗口策略（如圣诞窗口 `12-18 ~ 12-28`）自动应用当期节日图标。

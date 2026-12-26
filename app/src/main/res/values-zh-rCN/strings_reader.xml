@@ -38,9 +38,22 @@
     <string name="reader_image_viewer_close">关闭</string>
     <string name="reader_image_jump_to_location">跳转至正文位置</string>
     <string name="reader_image_save">保存图片</string>
+    <string name="reader_image_more_actions">更多操作</string>
     <string name="reader_image_saved">已保存至相册</string>
     <string name="reader_image_save_failed">保存失败</string>
+    <string name="reader_image_canvas_backdrop">画布底色</string>
+    <string name="reader_image_canvas_paper">暖白纸面底</string>
+    <string name="reader_image_canvas_dark_invert">暗底反色</string>
+    <string name="reader_image_canvas_checkerboard">透明棋盘格</string>
+    <string name="reader_image_canvas_dark">深色底</string>
     <string name="reader_gallery_page_counter">%1$d / %2$d</string>
+
+    <!-- 阅读器弹注浮层 (Reader Footnote Popup) -->
+    <string name="reader_footnote_title">注释</string>
+    <string name="reader_footnote_title_with_label">注释 %1$s</string>
+    <string name="reader_footnote_copy">复制</string>
+    <string name="reader_footnote_copied_toast">已复制注释</string>
+    <string name="reader_footnote_jump_to_source">跳至原注</string>
 
     <!-- 阅读器设置面板分类 (Reader Settings Sheet Categories) -->
     <string name="reader_settings_title">阅读设置</string>
@@ -86,7 +99,7 @@
     <string name="reader_font_settings_import_success">已导入字体「%1$s」</string>
     <string name="reader_font_settings_import_failed">导入字体失败，请检查文件格式</string>
     <string name="reader_font_settings_fallback_section">回退字体栈</string>
-    <string name="reader_font_settings_fallback_desc">主字体缺字时按顺序回退，适合中西文混排</string>
+    <string name="reader_font_settings_fallback_desc">主字体缺字时按顺序回退，适合多语种混排</string>
     <string name="reader_font_settings_fallback_primary_tag">主字体</string>
     <string name="reader_font_settings_fallback_add">添加回退字体</string>
     <string name="reader_font_settings_fallback_move_up">上移</string>
@@ -108,7 +121,7 @@
     <string name="reader_settings_letter_spacing_val">%1$s sp</string>
     <string name="reader_settings_letter_spacing_min">-1.0 sp</string>
     <string name="reader_settings_letter_spacing_max">5.0 sp</string>
-    <string name="reader_settings_word_spacing">西文词距</string>
+    <string name="reader_settings_word_spacing">词距</string>
     <string name="reader_settings_word_spacing_val">%1$s sp</string>
     <string name="reader_settings_word_spacing_min">0.0 sp</string>
     <string name="reader_settings_word_spacing_max">8.0 sp</string>
@@ -118,7 +131,7 @@
     </plurals>
     <string name="reader_settings_indent_min">0</string>
     <string name="reader_settings_indent_max">4 格</string>
-    <string name="reader_settings_text_align">对齐方式</string>
+    <string name="reader_settings_text_align">文本对齐</string>
     <string name="reader_settings_align_auto">遵循原书</string>
     <string name="reader_settings_align_justify">两端对齐</string>
     <string name="reader_settings_align_left">左对齐</string>
@@ -126,10 +139,10 @@
     <string name="reader_settings_punctuation_trim_all">全部挤压</string>
     <string name="reader_settings_punctuation_trim_start">仅行首挤压</string>
     <string name="reader_settings_punctuation_trim_none">关闭</string>
-    <string name="reader_settings_cjk_latin_spacing">中西文自动留白</string>
-    <string name="reader_settings_cjk_latin_spacing_desc">在中日韩文字与西文或数字之间自动添加细空隙</string>
-    <string name="reader_settings_hyphenation">西文断词连字符</string>
-    <string name="reader_settings_hyphenation_desc">西文单词跨行时自动断词</string>
+    <string name="reader_settings_cjk_latin_spacing">混排自动留白</string>
+    <string name="reader_settings_cjk_latin_spacing_desc">在中日韩文字与字母或数字之间添加细空隙</string>
+    <string name="reader_settings_hyphenation">自动断词</string>
+    <string name="reader_settings_hyphenation_desc">长单词跨行时自动以连字符断开</string>
 
     <!-- 文本处理 (Text Processing) -->
     <string name="reader_settings_section_text_processing">文本处理</string>
@@ -547,6 +560,8 @@
     <string name="reader_tts_next_sentence">下一句</string>
     <string name="reader_tts_auto_follow">跟随定位</string>
     <string name="reader_tts_auto_follow_desc">随朗读进度自动翻页定位</string>
+    <string name="reader_tts_stop_on_exit">退出阅读时停止</string>
+    <string name="reader_tts_stop_on_exit_desc">离开阅读页后自动停止朗读</string>
     <string name="reader_tts_options">朗读选项</string>
     <string name="reader_tts_section_playback">播放</string>
     <string name="reader_tts_section_voice">语音</string>
@@ -644,4 +659,5 @@
     <string name="reader_online_error_network_desc">请检查网络连接后重试</string>
     <string name="reader_online_action_retry">重试</string>
     <string name="reader_online_action_login">去登录</string>
+    <string name="reader_webview_outdated_toast">系统 WebView 版本过低（v%1$d），建议升级至 v%2$d 及以上以获得完整排版体验</string>
 </resources>

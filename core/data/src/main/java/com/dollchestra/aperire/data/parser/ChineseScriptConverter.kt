@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.parser
 
 import android.icu.text.Transliterator
+import android.os.Build
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import com.dollchestra.aperire.domain.reader.ReaderJson
@@ -37,15 +38,27 @@ class CachedChapterBundle(
  */
 object ChineseScriptConverter {
 
+    val isSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
     private val toSimplifiedLocal = ThreadLocal.withInitial {
-        runCatching { Transliterator.getInstance("Traditional-Simplified") }.getOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { Transliterator.getInstance("Traditional-Simplified") }.getOrNull()
+        } else {
+            null
+        }
     }
 
     private val toTraditionalLocal = ThreadLocal.withInitial {
-        runCatching { Transliterator.getInstance("Simplified-Traditional") }.getOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { Transliterator.getInstance("Simplified-Traditional") }.getOrNull()
+        } else {
+            null
+        }
     }
 
     fun convertText(text: String, mode: ChineseConversionMode): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return text
         if (mode == ChineseConversionMode.None || text.isEmpty() || !containsCjkIdeograph(text)) {
             return text
         }

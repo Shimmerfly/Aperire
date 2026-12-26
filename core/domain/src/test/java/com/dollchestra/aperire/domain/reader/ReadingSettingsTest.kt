@@ -64,7 +64,7 @@ class ReadingSettingsTest {
         assertEquals(0f, settings.letterSpacingSp)
         assertEquals(0f, settings.wordSpacingSp)
         assertEquals(2f, settings.indentChars)
-        assertEquals(TextAlignMode.Justify, settings.textAlign)
+        assertEquals(TextAlignMode.Auto, settings.textAlign)
         assertTrue(settings.isHyphenationEnabled)
         assertFalse(settings.collapseBlankLines)
         assertTrue(settings.disabledCssFilters.isEmpty())
@@ -335,6 +335,26 @@ class ReadingSettingsTest {
             ResolvedWritingLayout.VERTICAL_RTL,
             ResolvedWritingLayout.resolve(WritingMode.VerticalRtl, "horizontal-tb", "ltr")
         )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Auto, null, "rtl", "ar")
+        )
+        assertEquals(
+            ResolvedWritingLayout.VERTICAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Auto, null, "rtl", "ja")
+        )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Auto, null, null, "he")
+        )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_RTL,
+            ResolvedWritingLayout.resolve(WritingMode.Horizontal, null, "rtl", "ar")
+        )
+        assertEquals(
+            ResolvedWritingLayout.HORIZONTAL_LTR,
+            ResolvedWritingLayout.resolve(WritingMode.Horizontal, "vertical-rl", "rtl", "ja")
+        )
     }
 
     @Test
@@ -474,11 +494,16 @@ class ReadingSettingsTest {
     fun sideEdgeSlots_swapDragGesturesMigrateJumpTrailAndKeepPresetsDecoupled() {
         val initial = ReadingSettings.DEFAULT
         assertEquals(SideEdgeSlot.Left, initial.sideOf(SideEdgeComponent.EdgeBrightness))
-        assertEquals(SideEdgeSlot.Right, initial.sideOf(SideEdgeComponent.JumpTrail))
-        assertEquals(SideEdgeSlot.Right, initial.sideOf(SideEdgeComponent.ChapterEdgeRail))
+        assertTrue(initial.rightEdgeComponents.isEmpty())
+        assertEquals(null, initial.sideOf(SideEdgeComponent.JumpTrail))
+        assertEquals(null, initial.sideOf(SideEdgeComponent.ChapterEdgeRail))
+
+        val populated = initial.copy(
+            rightEdgeComponents = listOf(SideEdgeComponent.JumpTrail, SideEdgeComponent.ChapterEdgeRail)
+        )
 
         // Selecting ChapterEdgeRail on Left swaps conflicting EdgeBrightness to Right
-        val swapped = initial.toggleSideEdgeComponent(SideEdgeSlot.Left, SideEdgeComponent.ChapterEdgeRail)
+        val swapped = populated.toggleSideEdgeComponent(SideEdgeSlot.Left, SideEdgeComponent.ChapterEdgeRail)
         assertEquals(listOf(SideEdgeComponent.ChapterEdgeRail), swapped.leftEdgeComponents)
         assertEquals(
             listOf(SideEdgeComponent.JumpTrail, SideEdgeComponent.EdgeBrightness),

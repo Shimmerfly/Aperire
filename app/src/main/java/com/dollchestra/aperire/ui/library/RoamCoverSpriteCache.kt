@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.ui.components.formatCreatorListForContext
 import com.dollchestra.aperire.ui.components.book.PageBlockDepth
 import com.dollchestra.aperire.ui.components.book.isCjkBookTitle
 import com.dollchestra.aperire.ui.components.book.procedural.buildEditorialProceduralCoverDrawer
@@ -436,7 +437,7 @@ internal class RoamCoverSpriteCache(
                         size = faceSize,
                         density = density,
                         cleanTitle = cleanTitle,
-                        author = book.author,
+                        author = formatCreatorListForContext(appContext, book.authors),
                         isCjk = isCjk,
                         spec = spec,
                         textMeasurer = textMeasurer,
@@ -492,7 +493,7 @@ internal class RoamCoverSpriteCache(
     private fun computeContentHash(book: Book): Int {
         var h = book.coverPath?.hashCode() ?: 0
         h = 31 * h + book.title.hashCode()
-        h = 31 * h + (book.author?.hashCode() ?: 0)
+        h = 31 * h + book.authors.hashCode()
         return h
     }
 }

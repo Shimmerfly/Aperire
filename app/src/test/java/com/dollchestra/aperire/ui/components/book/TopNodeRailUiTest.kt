@@ -193,7 +193,7 @@ class TopNodeRailUiTest {
                         TocPane(
                             flatItems = flatItems,
                             currentChapterIndex = currentChapterIndex,
-                            onSelectChapter = {},
+                            onSelectChapter = { _, _ -> },
                             navigationState = navState,
                             modifier = Modifier
                                 .fillMaxWidth()

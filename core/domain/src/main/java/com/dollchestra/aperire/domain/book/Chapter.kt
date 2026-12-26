@@ -77,7 +77,7 @@ data class Chapter(
         } ?: "chapter_${index}.html"
 
     val isCover: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        index == 0 && (hasCoverMarker(title) || resourcePaths.any { hasCoverMarker(it) })
+        index == 0 && (hasCoverMarker(title) || resourcePaths.any { hasCoverMarker(it.substringBefore('#')) })
     }
 }
 
@@ -135,6 +135,62 @@ fun List<TocNode>.findAncestorsForChapter(chapterIndex: Int): Set<String> {
         }
     }
     return emptySet()
+}
+
+/**
+ * 按目录树深度优先顺序收集指定物理章节内全部不重复子章节锚点 ID。
+ */
+fun List<TocNode>.collectChapterAnchors(chapterIndex: Int): List<String> {
+    val result = ArrayList<String>()
+    val seen = HashSet<String>()
+    fun walk(nodes: List<TocNode>) {
+        for (node in nodes) {
+            if (node.targetChapterIndex == chapterIndex) {
+                val anchor = node.targetAnchor?.trim()
+                if (!anchor.isNullOrEmpty() && seen.add(anchor.lowercase())) {
+                    result.add(anchor)
+                }
+            }
+            if (node.children.isNotEmpty()) {
+                walk(node.children)
+            }
+        }
+    }
+    walk(this)
+    return result
+}
+
+/**
+ * 解析当前阅读位置对应的唯一命中目录节点（优先精确匹配子章节锚点，否则回落到章节根节点或首个同章节点）。
+ */
+fun List<TocNode>.resolveActiveTocNode(
+    chapterIndex: Int,
+    activeAnchorId: String?
+): TocNode? {
+    val normalizedAnchor = activeAnchorId?.trim()?.takeIf { it.isNotEmpty() }
+    var rootCandidate: TocNode? = null
+    var firstCandidate: TocNode? = null
+
+    fun walk(nodes: List<TocNode>): TocNode? {
+        for (node in nodes) {
+            if (node.targetChapterIndex == chapterIndex) {
+                if (firstCandidate == null) firstCandidate = node
+                val nodeAnchor = node.targetAnchor?.trim()?.takeIf { it.isNotEmpty() }
+                if (normalizedAnchor != null && nodeAnchor.equals(normalizedAnchor, ignoreCase = true)) {
+                    return node
+                }
+                if (rootCandidate == null && nodeAnchor == null) {
+                    rootCandidate = node
+                }
+            }
+            if (node.children.isNotEmpty()) {
+                walk(node.children)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    return walk(this) ?: rootCandidate ?: firstCandidate
 }
 
 /**

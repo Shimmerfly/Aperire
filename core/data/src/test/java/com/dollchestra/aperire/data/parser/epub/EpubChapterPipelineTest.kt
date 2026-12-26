@@ -923,4 +923,177 @@ class EpubChapterPipelineTest {
             assertEquals(516, illustrations[0].height)
         }
     }
+
+    @Test
+    fun testHarvestIllustrationsAlignsBlockIndexWithDomBlockOrder() {
+        val tempZip = File.createTempFile("test_illust_block_index_", ".epub").apply { deleteOnExit() }
+        val pngHeader200 = byteArrayOf(
+            0x89.toByte(), 0x50.toByte(), 0x4E.toByte(), 0x47.toByte(),
+            0x0D.toByte(), 0x0A.toByte(), 0x1A.toByte(), 0x0A.toByte(),
+            0x00, 0x00, 0x00, 0x0D,
+            'I'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(),
+            0x00, 0x00, 0x00, 0xC8.toByte(),
+            0x00, 0x00, 0x00, 0xC8.toByte(),
+            0x08, 0x06, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        )
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Images/scene.png"))
+            zip.write(pngHeader200)
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html><body>
+                    <h1>Title</h1>
+                    <p>First paragraph</p>
+                    <p>Second paragraph</p>
+                    <figure><img src="../Images/scene.png" alt="Scene"/></figure>
+                </body></html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 102L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val illustrations = pipeline.harvestChapterIllustrations(archive, 102L, chapter)
+            assertEquals(1, illustrations.size)
+            // DOM BLOCK_SELECTOR order: 0=h1, 1=p, 2=p, 3=figure, 4=img
+            assertEquals(4, illustrations[0].blockIndex)
+        }
+    }
+
+    @Test
+    fun testFootnoteIconsAreExcludedFromIllustrationsAndMarkedInline() {
+        val tempZip = File.createTempFile("test_footnote_icons_", ".epub").apply { deleteOnExit() }
+        val pngHeader200 = byteArrayOf(
+            0x89.toByte(), 0x50.toByte(), 0x4E.toByte(), 0x47.toByte(),
+            0x0D.toByte(), 0x0A.toByte(), 0x1A.toByte(), 0x0A.toByte(),
+            0x00, 0x00, 0x00, 0x0D,
+            'I'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(),
+            0x00, 0x00, 0x00, 0xC8.toByte(), // 200
+            0x00, 0x00, 0x00, 0xC8.toByte(), // 200
+            0x08, 0x06, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        )
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Images/note.png"))
+            zip.write(pngHeader200)
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+                <body>
+                    <p>
+                        多看注释<a class="duokan-footnote" href="#note_1" id="noteref_1"><img id="dk" class="duokan-footnote" src="../Images/note.png"/></a>
+                        微信注释<img id="wx" class="qqreader-footnote" alt="制：地名。" src="../Images/note.png"/>
+                        掌阅注释<img id="zy" class="zhangyue-footnote" zy-footnote="掌阅注释正文" src="../Images/note.png"/>
+                        掌阅内联注释<img id="zyspan" class="epub-footnote" alt="内联注释正文" src="../Images/note.png"/>
+                        阅微注释<span class="reader_footer_note js_readerFooterNote" data-wr-footernote="阅微注释正文"></span>
+                        EPUB3注释<a epub:type="noteref" href="#note_2"><img id="e3" src="../Images/note.png"/></a>
+                        术语注释<a epub:type="glossref" href="#gl1"><img id="gl" src="../Images/note.png"/></a>
+                    </p>
+                    <aside id="note_2" epub:type="footnote">脚注正文</aside>
+                    <aside id="gl1" epub:type="glossdef">术语正文</aside>
+                </body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 101L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val html = pipeline.processChapterHtml(archive, 101L, "OEBPS/Text/ch1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parse(html)
+
+            for (id in listOf("dk", "wx", "zy", "zyspan", "e3", "gl")) {
+                val img = doc.getElementById(id)!!
+                assertTrue("$id 应获得 mr-inline-img 类", img.hasClass("mr-inline-img"))
+                assertTrue("$id 应获得 mr-footnote-icon 类", img.hasClass("mr-footnote-icon"))
+                assertFalse("$id 不应被标为块级插图", img.hasClass("mr-block-img"))
+            }
+            assertEquals("微信读书弹注 alt 文本应原样保留", "制：地名。", doc.getElementById("wx")!!.attr("alt"))
+            assertEquals("掌阅弹注属性应原样保留", "掌阅注释正文", doc.getElementById("zy")!!.attr("zy-footnote"))
+            assertEquals("阅微弹注 span 应保留", "阅微注释正文", doc.selectFirst(".js_readerFooterNote")!!.attr("data-wr-footernote"))
+
+            val illustrations = pipeline.harvestChapterIllustrations(archive, 101L, chapter)
+            assertTrue("200x200 弹注图标不应进入插图画廊", illustrations.isEmpty())
+        }
+    }
+
+    @Test
+    fun testPreservesChapterAndInlineLanguageAttributes() {
+        val tempZip = File.createTempFile("test_chapter_lang_", ".epub").apply { deleteOnExit() }
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Text/ch1.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="rus">
+                <body>
+                    <p>Привет, <span id="quote" xml:lang="fre">bonjour</span> и <em id="de" lang="de_de">Hallo</em>.</p>
+                </body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(bookId = 103L, index = 0, title = "Ch1", resourcePath = "OEBPS/Text/ch1.xhtml")
+            val bundle = pipeline.processChapterBundle(archive, 103L, "OEBPS/Text/ch1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parseBodyFragment(bundle.payload.sectionHtml)
+            val section = doc.selectFirst("section.mr-chapter")!!
+            assertEquals("ru", section.attr("lang"))
+            assertEquals("fr", doc.getElementById("quote")!!.attr("lang"))
+            assertEquals("de-DE", doc.getElementById("de")!!.attr("lang"))
+        }
+    }
+
+    @Test
+    fun testPreservesDocumentDirAndSplitPartLangAndDirAttributes() {
+        val tempZip = File.createTempFile("test_chapter_dir_", ".epub").apply { deleteOnExit() }
+        ZipOutputStream(FileOutputStream(tempZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/Text/part1.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" lang="ar" dir="rtl">
+                <body><p>مرحبا بالعالم</p></body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("OEBPS/Text/part2.xhtml"))
+            zip.write(
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml" lang="en" dir="ltr">
+                <body><p id="en-note">English appendix</p></body>
+                </html>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zip.closeEntry()
+        }
+
+        EpubArchive.open(tempZip).use { archive ->
+            val chapter = Chapter(
+                bookId = 104L,
+                index = 0,
+                title = "Ch1",
+                resourcePath = "OEBPS/Text/part1.xhtml|OEBPS/Text/part2.xhtml"
+            )
+            val bundle = pipeline.processChapterBundle(archive, 104L, "OEBPS/Text/part1.xhtml", listOf(chapter))
+            val doc = org.jsoup.Jsoup.parseBodyFragment(bundle.payload.sectionHtml)
+            val section = doc.selectFirst("section.mr-chapter")!!
+            assertEquals("ar", section.attr("lang"))
+            assertEquals("rtl", section.attr("dir"))
+            val noteWrapper = doc.getElementById("part1_en-note")!!.parent()!!
+            assertEquals("en", noteWrapper.attr("lang"))
+            assertEquals("ltr", noteWrapper.attr("dir"))
+        }
+    }
 }

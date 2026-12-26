@@ -59,7 +59,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.ArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupSwitcher
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
@@ -93,7 +92,7 @@ fun StatsDistributionCard(
     distribution: PeriodReadingDistribution,
     periodAccent: ExpressiveAccentPair,
     modifier: Modifier = Modifier,
-    skeuomorphicCover: Boolean = true,
+    skeuomorphicCover: Boolean = false,
     onOpenBookDetail: (Long) -> Unit = {},
     onRequestPurgeBook: (Book) -> Unit = {},
     onOpenAllSliceBooks: (String, String?, List<BookReadingRankItem>) -> Unit = { _, _, _ -> },
@@ -123,9 +122,7 @@ fun StatsDistributionCard(
             variant = ButtonGroupVariant.Connected,
             transition = SwitchTransition.SharedAxis(clip = false),
             contentSpacing = StatsDistributionDefaults.CardTopGap,
-            contentModifier = Modifier
-                .fillMaxWidth()
-                .clip(StandaloneSegmentShape),
+            contentModifier = Modifier.fillMaxWidth(),
             itemLabel = { stringResource(it.labelRes) },
             modifier = Modifier
                 .fillMaxWidth()

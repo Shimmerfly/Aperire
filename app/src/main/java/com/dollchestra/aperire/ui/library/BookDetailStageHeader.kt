@@ -101,9 +101,9 @@ import com.dollchestra.aperire.domain.book.BookImportOrigin
 import com.dollchestra.aperire.domain.book.extractCloudDirectoryPath
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
 import com.dollchestra.aperire.ui.components.labelRes
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchSuggestionKind
-import com.dollchestra.aperire.domain.library.parseBookSubjects
 import com.dollchestra.aperire.ui.components.book.BookCardDefaults
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookImportOriginStatusGlyph
@@ -1200,6 +1200,7 @@ internal fun BookDetailTopActionBar(
     onCopyRemotePath: (String) -> Unit,
     onOpenTransfers: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditMetadata: (() -> Unit)? = null,
     onMarkComplete: (() -> Unit)? = null,
     onResetProgress: (() -> Unit)? = null,
     onReparseBook: (() -> Unit)? = null,
@@ -1365,6 +1366,7 @@ internal fun BookDetailTopActionBar(
                 isFinished = isFinished,
                 isReparsing = isReparsing,
                 onCopyTitle = onCopyTitle,
+                onEditMetadata = onEditMetadata,
                 onMarkComplete = onMarkComplete,
                 onResetProgress = onResetProgress,
                 onReparseBook = onReparseBook,
@@ -1518,12 +1520,15 @@ private fun HeaderFloatingIconButton(
 private fun rememberPinnedCreatorText(book: Book): String? {
     val illLabel = stringResource(R.string.book_detail_illustrator)
     val trlLabel = stringResource(R.string.book_detail_translator)
+    val authorsText = rememberFormattedCreatorList(book.authors)
+    val illustratorsText = rememberFormattedCreatorList(book.illustrators)
+    val translatorsText = rememberFormattedCreatorList(book.translators)
 
-    return remember(book.author, book.illustrator, book.translator, illLabel, trlLabel) {
-        book.author?.takeIf { it.isNotBlank() }
+    return remember(authorsText, illustratorsText, translatorsText, illLabel, trlLabel) {
+        authorsText
             ?: buildList {
-                book.illustrator?.takeIf { it.isNotBlank() }?.let { add("$illLabel $it") }
-                book.translator?.takeIf { it.isNotBlank() }?.let { add("$trlLabel $it") }
+                illustratorsText?.let { add("$illLabel $it") }
+                translatorsText?.let { add("$trlLabel $it") }
             }.takeIf { it.isNotEmpty() }?.joinToString("  ")
     }
 }
@@ -1725,75 +1730,66 @@ private fun BookDetailHeroMetaContent(
             )
         }
 
-        val author = targetBook.author?.trim()?.takeIf { it.isNotEmpty() }
-        val illustrator = targetBook.illustrator?.trim()?.takeIf { it.isNotEmpty() }
-        val illustratorNames = remember(illustrator) { parseBookSubjects(illustrator) }
-        val translator = targetBook.translator?.trim()?.takeIf { it.isNotEmpty() }
+        val authors = targetBook.authors
+        val illustratorNames = targetBook.illustrators
+        val translatorText = rememberFormattedCreatorList(targetBook.translators)
 
-        if (author != null) {
+        if (authors.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = author,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(PillShape)
-                    .clickable(onClickLabel = searchByEntityLabel) {
-                        onSearchByEntity(
-                            BookshelfSearchEntityFilter(
-                                kind = BookshelfSearchSuggestionKind.Author,
-                                value = author
-                            )
-                        )
-                    }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxWidth(0.92f)
+            ) {
+                authors.forEach { authorName ->
+                    Text(
+                        text = authorName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(PillShape)
+                            .clickable(onClickLabel = searchByEntityLabel) {
+                                onSearchByEntity(
+                                    BookshelfSearchEntityFilter(
+                                        kind = BookshelfSearchSuggestionKind.Author,
+                                        value = authorName
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
 
-        if (illustrator != null || translator != null) {
-            Spacer(modifier = Modifier.height(if (author != null) 2.dp else 6.dp))
+        if (illustratorNames.isNotEmpty() || translatorText != null) {
+            Spacer(modifier = Modifier.height(if (authors.isNotEmpty()) 2.dp else 6.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(0.92f)
             ) {
-                if (illustratorNames.size > 1) {
-                    illustratorNames.forEach { artist ->
-                        HeroSecondaryCredit(
-                            roleLabel = stringResource(R.string.book_detail_illustrator),
-                            names = artist,
-                            onClickLabel = searchByEntityLabel,
-                            onClick = {
-                                onSearchByEntity(
-                                    BookshelfSearchEntityFilter(
-                                        kind = BookshelfSearchSuggestionKind.Illustrator,
-                                        value = artist
-                                    )
-                                )
-                            }
-                        )
-                    }
-                } else if (illustrator != null) {
+                illustratorNames.forEach { artist ->
                     HeroSecondaryCredit(
                         roleLabel = stringResource(R.string.book_detail_illustrator),
-                        names = illustrator,
+                        names = artist,
                         onClickLabel = searchByEntityLabel,
                         onClick = {
                             onSearchByEntity(
                                 BookshelfSearchEntityFilter(
                                     kind = BookshelfSearchSuggestionKind.Illustrator,
-                                    value = illustrator
+                                    value = artist
                                 )
                             )
                         }
                     )
                 }
-                if (translator != null) {
+                if (translatorText != null) {
                     HeroSecondaryCredit(
                         roleLabel = stringResource(R.string.book_detail_translator),
-                        names = translator
+                        names = translatorText
                     )
                 }
             }
@@ -1908,6 +1904,7 @@ private fun BookDetailMoreDropdownMenu(
     isFinished: Boolean,
     isReparsing: Boolean,
     onCopyTitle: () -> Unit,
+    onEditMetadata: (() -> Unit)? = null,
     onMarkComplete: (() -> Unit)? = null,
     onResetProgress: (() -> Unit)? = null,
     onReparseBook: (() -> Unit)? = null,
@@ -1918,6 +1915,7 @@ private fun BookDetailMoreDropdownMenu(
     onRequestRemove: (() -> Unit)? = null,
     onRequestPurge: (() -> Unit)? = null
 ) {
+    val editMetadataLabel = stringResource(R.string.book_detail_edit_metadata)
     val uploadToCloudLabel = stringResource(R.string.book_detail_upload_to_cloud)
     val copyTitleLabel = stringResource(R.string.book_detail_copy_title)
     val exportFileLabel = stringResource(R.string.book_detail_export_file)
@@ -1930,6 +1928,9 @@ private fun BookDetailMoreDropdownMenu(
     val purgeRecordLabel = stringResource(R.string.book_purge_record_action)
 
     val mainActions = buildList {
+        if (onEditMetadata != null) {
+            add(BookDetailMenuAction(editMetadataLabel, AperireIcons.Edit) { onEditMetadata() })
+        }
         if (onUploadToCloud != null) {
             add(BookDetailMenuAction(uploadToCloudLabel, AperireIcons.CloudUpload) { onUploadToCloud() })
         }
@@ -1990,35 +1991,15 @@ private fun BookDetailMoreDropdownMenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = BookDetailDefaults.MoreMenuBodyMaxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        bottom = if (hasDestructiveFooter) MenuDefaults.GroupSpacing else 0.dp
-                    )
             ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
-                    mainActions.forEachIndexed { index, action ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(action.label) },
-                            selected = false,
-                            onClick = {
-                                onDismissRequest()
-                                action.onClick()
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = null
-                                )
-                            },
-                            enabled = action.enabled,
-                        )
-                    }
-                }
-                if (hasProgressSection) {
-                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
-                        progressActions.forEachIndexed { index, action ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                        mainActions.forEachIndexed { index, action ->
                             ExpressiveSelectableMenuItem(
                                 text = { Text(action.label) },
                                 selected = false,
@@ -2026,7 +2007,7 @@ private fun BookDetailMoreDropdownMenu(
                                     onDismissRequest()
                                     action.onClick()
                                 },
-                                shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
+                                shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
                                 leadingIcon = {
                                     Icon(
                                         imageVector = action.icon,
@@ -2037,28 +2018,52 @@ private fun BookDetailMoreDropdownMenu(
                             )
                         }
                     }
-                }
-            }
-            if (hasDestructiveFooter) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
-                    destructiveActions.forEachIndexed { index, action ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(action.label) },
-                            selected = false,
-                            onClick = {
-                                onDismissRequest()
-                                action.onClick()
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = destructiveActions.size),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = null
+                    if (hasProgressSection) {
+                        Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
+                            progressActions.forEachIndexed { index, action ->
+                                ExpressiveSelectableMenuItem(
+                                    text = { Text(action.label) },
+                                    selected = false,
+                                    onClick = {
+                                        onDismissRequest()
+                                        action.onClick()
+                                    },
+                                    shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = action.icon,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    enabled = action.enabled,
                                 )
-                            },
-                            enabled = action.enabled,
-                            colors = expressiveDestructiveMenuItemColors(),
-                        )
+                            }
+                        }
+                    }
+                }
+                if (hasDestructiveFooter) {
+                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
+                        destructiveActions.forEachIndexed { index, action ->
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(action.label) },
+                                selected = false,
+                                onClick = {
+                                    onDismissRequest()
+                                    action.onClick()
+                                },
+                                shapes = MenuDefaults.itemShape(index = index, count = destructiveActions.size),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = action.icon,
+                                        contentDescription = null
+                                    )
+                                },
+                                enabled = action.enabled,
+                                colors = expressiveDestructiveMenuItemColors(),
+                            )
+                        }
                     }
                 }
             }

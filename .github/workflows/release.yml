@@ -1,15 +1,17 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0)"
-        required: true
+        description: "Release tag to re-run (e.g. v0.1.0); leave empty to release the current main HEAD"
+        required: false
         type: string
+        default: ""
       sync_cdn:
         description: "Sync release APK to dl.aperire.dollchestra.com (disable when re-running an older tag)"
         required: false
@@ -20,99 +22,133 @@ on:
         required: false
         type: boolean
         default: true
+      skip_ci_gate:
+        description: "Bypass the main CI gate (only for re-running an already verified tag)"
+        required: false
+        type: boolean
+        default: false
+      build_personal:
+        description: "Build and publish the personal (Google Drive read-only) APK for this tag"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   resolve-metadata:
     name: Resolve Release Metadata
-    if: github.repository == 'sayakaho/Aperire'
+    if: |
+      github.repository == 'sayakaho/Aperire' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
       tag: ${{ steps.version.outputs.tag }}
       name: ${{ steps.version.outputs.name }}
       code: ${{ steps.version.outputs.code }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      sha: ${{ steps.version.outputs.sha }}
+      tag_exists: ${{ steps.version.outputs.tag_exists }}
     steps:
       - name: Checkout release helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.sha }}
           fetch-depth: 1
-          sparse-checkout: scripts/ci-release-tools.py
+          sparse-checkout: |
+            scripts/ci-release-tools.py
+            app/build.gradle.kts
           persist-credentials: false
 
       - name: Resolve release version metadata
         id: version
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         run: python3 scripts/ci-release-tools.py resolve-release
 
   verify:
-    name: Verify Web, Detekt & Unit Tests
+    name: Verify Main CI Passed
     needs: resolve-metadata
-    if: github.repository == 'sayakaho/Aperire'
+    if: github.repository == 'sayakaho/Aperire' && needs.resolve-metadata.outputs.should_release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.resolve-metadata.outputs.tag }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Android & Gradle environment
-        uses: ./.github/actions/setup-android-env
-        with:
-          setup-bun: "true"
-          cache-read-only: "true"
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-
-      - name: Typecheck & test web-reader, extensions and icons
+      - name: Wait for main CI result on release commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          SKIP_GATE: ${{ inputs.skip_ci_gate }}
+          SHA: ${{ needs.resolve-metadata.outputs.sha }}
         run: |
-          bun install --cwd web-reader --frozen-lockfile
-          bun run --cwd web-reader typecheck
-          bun test --cwd web-reader
-          bun install --cwd extensions --frozen-lockfile
-          bun run --cwd extensions typecheck
-          bun test --cwd extensions
-          bun run scripts/icons.ts check
-
-      - name: Run Detekt & Unit Tests
-        run: ./gradlew detekt testAllUnit --continue --stacktrace
-
-      - name: Upload unit test report on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-unit-test-report-${{ needs.resolve-metadata.outputs.name }}
-          path: |
-            app/build/reports/tests/testDebugUnitTest
-            core/*/build/reports/tests
-            feature/*/build/reports/tests
-          retention-days: 7
-          if-no-files-found: ignore
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            echo "Triggered by a successful main CI run on ${SHA}."
+            exit 0
+          fi
+          if [ "${SKIP_GATE:-false}" = "true" ]; then
+            echo "skip_ci_gate=true; bypassing main CI gate."
+            exit 0
+          fi
+          echo "Verifying main CI for ${SHA}."
+          DEADLINE=$(( $(date +%s) + 24 * 60 ))
+          while :; do
+            RESULT="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=50" \
+              --jq '[.workflow_runs[] | select(.event == "push")] | sort_by(.created_at) | last // {} | "\(.status // "")|\(.conclusion // "")"')"
+            STATUS="${RESULT%%|*}"
+            CONCLUSION="${RESULT#*|}"
+            case "$STATUS" in
+              completed)
+                if [ "$CONCLUSION" = "success" ]; then
+                  echo "Main CI passed for ${SHA}."
+                  exit 0
+                fi
+                echo "Main CI concluded ${CONCLUSION} for ${SHA}; refusing to publish." >&2
+                exit 1
+                ;;
+              "")
+                echo "No push CI run found yet for ${SHA}."
+                ;;
+              *)
+                echo "Main CI is ${STATUS} for ${SHA}; waiting..."
+                ;;
+            esac
+            if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+              echo "Timed out waiting for main CI on ${SHA}. Push the commit to main and wait for CI before releasing." >&2
+              exit 1
+            fi
+            sleep 20
+          done
 
   lint:
     name: Verify Android Lint
     needs: resolve-metadata
-    if: github.repository == 'sayakaho/Aperire'
+    if: github.repository == 'sayakaho/Aperire' && needs.resolve-metadata.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.resolve-metadata.outputs.tag }}
+          ref: ${{ needs.resolve-metadata.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -143,7 +179,7 @@ jobs:
   build-apk:
     name: Build Signed Release APK
     needs: resolve-metadata
-    if: github.repository == 'sayakaho/Aperire'
+    if: github.repository == 'sayakaho/Aperire' && needs.resolve-metadata.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -154,7 +190,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.resolve-metadata.outputs.tag }}
+          ref: ${{ needs.resolve-metadata.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -228,9 +264,9 @@ jobs:
           if-no-files-found: ignore
 
   publish:
-    name: Publish GitHub Release & Sync CDN
+    name: Publish GitHub Release
     needs: [resolve-metadata, verify, lint, build-apk]
-    if: github.repository == 'sayakaho/Aperire'
+    if: github.repository == 'sayakaho/Aperire' && needs.resolve-metadata.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -241,12 +277,38 @@ jobs:
       - name: Checkout CHANGELOG.md & release helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.resolve-metadata.outputs.tag }}
+          ref: ${{ needs.resolve-metadata.outputs.sha }}
           fetch-depth: 1
           sparse-checkout: |
             CHANGELOG.md
             scripts/ci-release-tools.py
           persist-credentials: false
+
+      - name: Create release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve-metadata.outputs.tag }}
+          SHA: ${{ needs.resolve-metadata.outputs.sha }}
+          TAG_EXISTS: ${{ needs.resolve-metadata.outputs.tag_exists }}
+        run: |
+          if [ "$TAG_EXISTS" = "true" ]; then
+            EXISTING_SHA="$(gh api "repos/${REPO}/git/ref/tags/${TAG}" --jq '.object.sha')"
+            if [ "$(gh api "repos/${REPO}/git/ref/tags/${TAG}" --jq '.object.type')" = "tag" ]; then
+              EXISTING_SHA="$(gh api "repos/${REPO}/git/tags/${EXISTING_SHA}" --jq '.object.sha')"
+            fi
+            if [ "$EXISTING_SHA" != "$SHA" ]; then
+              echo "Tag ${TAG} already exists at ${EXISTING_SHA}, not ${SHA}; refusing to move it." >&2
+              exit 1
+            fi
+            echo "Tag ${TAG} already points to ${SHA}."
+            exit 0
+          fi
+          gh api -X POST "repos/${REPO}/git/refs" \
+            -f ref="refs/tags/${TAG}" \
+            -f sha="${SHA}" >/dev/null
+          echo "Created tag ${TAG} at ${SHA}."
 
       - name: Download staged release artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -286,27 +348,6 @@ jobs:
             release-dist/Aperire-${{ needs.resolve-metadata.outputs.name }}.apk
             release-dist/SHA256SUMS.txt
 
-      - name: Sync release CDN
-        if: needs.resolve-metadata.outputs.prerelease == 'false' && (github.event_name != 'workflow_dispatch' || inputs.sync_cdn)
-        shell: bash
-        env:
-          SYNC_SECRET: ${{ secrets.RELEASE_CDN_SYNC_SECRET }}
-          RELEASE_TAG: ${{ needs.resolve-metadata.outputs.tag }}
-        run: |
-          if [ -z "$SYNC_SECRET" ]; then
-            echo "::warning::RELEASE_CDN_SYNC_SECRET is not configured; skipping dl.aperire.dollchestra.com sync."
-            exit 0
-          fi
-          BODY="{\"tag\":\"${RELEASE_TAG}\"}"
-          TIMESTAMP="$(date +%s)"
-          SIGNATURE="$(printf '%s.%s' "$TIMESTAMP" "$BODY" | openssl dgst -sha256 -hmac "$SYNC_SECRET" -hex | awk '{print $NF}')"
-          curl -fsS --retry 4 --retry-delay 5 --retry-all-errors \
-            -X POST "https://dl.aperire.dollchestra.com/_sync" \
-            -H "X-Sync-Timestamp: ${TIMESTAMP}" \
-            -H "X-Sync-Signature: sha256=${SIGNATURE}" \
-            -H "Content-Type: application/json" \
-            -d "$BODY"
-
       - name: Notify Telegram Release topic
         if: github.event_name != 'workflow_dispatch' || inputs.notify_telegram
         continue-on-error: true
@@ -323,3 +364,200 @@ jobs:
           APK_SIZE: ${{ needs.build-apk.outputs.apk_size }}
           RELEASE_NOTES_PATH: ${{ steps.notes.outputs.body_path }}
         run: python3 scripts/ci-release-tools.py notify-telegram
+
+  sync-cdn:
+    name: Sync Release CDN
+    needs: [resolve-metadata, publish]
+    if: github.repository == 'sayakaho/Aperire' && needs.resolve-metadata.outputs.prerelease == 'false' && (github.event_name != 'workflow_dispatch' || inputs.sync_cdn)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Sync dl.aperire.dollchestra.com
+        shell: bash
+        env:
+          SYNC_SECRET: ${{ secrets.RELEASE_CDN_SYNC_SECRET }}
+          RELEASE_TAG: ${{ needs.resolve-metadata.outputs.tag }}
+        run: |
+          if [ -z "$SYNC_SECRET" ]; then
+            echo "::warning::RELEASE_CDN_SYNC_SECRET is not configured; skipping dl.aperire.dollchestra.com sync."
+            exit 0
+          fi
+          BODY="{\"tag\":\"${RELEASE_TAG}\"}"
+          TIMESTAMP="$(date +%s)"
+          SIGNATURE="$(printf '%s.%s' "$TIMESTAMP" "$BODY" | openssl dgst -sha256 -hmac "$SYNC_SECRET" -hex | awk '{print $NF}')"
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --retry-max-time 120 \
+            --connect-timeout 15 --max-time 60 \
+            -X POST "https://dl.aperire.dollchestra.com/_sync" \
+            -H "X-Sync-Timestamp: ${TIMESTAMP}" \
+            -H "X-Sync-Signature: sha256=${SIGNATURE}" \
+            -H "Content-Type: application/json" \
+            -d "$BODY"
+
+  build-personal-apk:
+    name: Build Personal Release APK
+    needs: resolve-metadata
+    if: |
+      github.repository == 'sayakaho/Aperire' && needs.resolve-metadata.outputs.should_release == 'true' && (
+        (github.event_name == 'workflow_dispatch' && inputs.build_personal) ||
+        (github.event_name != 'workflow_dispatch' && vars.ENABLE_PERSONAL_RELEASE == 'true')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      apk_name: ${{ steps.artifacts.outputs.apk_name }}
+      version: ${{ steps.meta.outputs.name }}
+      version_code: ${{ steps.meta.outputs.code }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      cross_repo: ${{ steps.meta.outputs.cross_repo }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.resolve-metadata.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve version & target repository
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: workflow_dispatch
+          INPUT_TAG: ${{ needs.resolve-metadata.outputs.tag }}
+          REF_NAME: ${{ needs.resolve-metadata.outputs.tag }}
+          CURRENT_REPO: ${{ github.repository }}
+          PERSONAL_RELEASE_REPO: ${{ vars.PERSONAL_RELEASE_REPO }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RELEASE_TOKEN: ${{ secrets.PERSONAL_RELEASE_TOKEN }}
+          DEFAULT_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-release-tools.py resolve-personal
+
+      - name: Verify personal secrets & decode keystore
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PERSONAL_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PERSONAL_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PERSONAL_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PERSONAL_SIGNING_KEY_PASSWORD }}
+          GOOGLE_CLIENT_ID: ${{ secrets.PERSONAL_GOOGLE_OAUTH_CLIENT_ID }}
+          CROSS_REPO: ${{ steps.meta.outputs.cross_repo }}
+          RELEASE_TOKEN: ${{ secrets.PERSONAL_RELEASE_TOKEN }}
+        run: |
+          if [ "$CROSS_REPO" = "true" ] && [ -z "$RELEASE_TOKEN" ]; then
+            echo "PERSONAL_RELEASE_REPO points to another repository, so PERSONAL_RELEASE_TOKEN (contents:write PAT) is required." >&2
+            exit 1
+          fi
+          python3 scripts/ci-release-tools.py decode-keystore \
+            --keystore-env KEYSTORE_BASE64 \
+            --require-env KEYSTORE_BASE64 \
+            --require-env STORE_PASSWORD \
+            --require-env KEY_ALIAS \
+            --require-env KEY_PASSWORD \
+            --require-env GOOGLE_CLIENT_ID \
+            --filename personal.jks
+
+      - name: Set up Android & Gradle environment
+        uses: ./.github/actions/setup-android-env
+        with:
+          setup-bun: "true"
+          cache-read-only: "true"
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Install web-reader dependencies
+        run: bun install --cwd web-reader --frozen-lockfile
+
+      - name: Build Signed Personal Release APK
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.PERSONAL_SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.PERSONAL_SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.PERSONAL_SIGNING_KEY_PASSWORD }}
+          GOOGLE_DRIVE_READONLY_ENABLED: "true"
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.PERSONAL_GOOGLE_OAUTH_CLIENT_ID }}
+          UPDATE_GITHUB_REPO: ${{ steps.meta.outputs.target_repo }}
+          UPDATE_GITHUB_TOKEN: ${{ secrets.PERSONAL_UPDATE_READ_TOKEN }}
+          VERSION_NAME: ${{ steps.meta.outputs.name }}
+          VERSION_CODE: ${{ steps.meta.outputs.code }}
+        run: |
+          ./gradlew assembleRelease \
+            -PaperireVersionName="$VERSION_NAME" \
+            -PaperireVersionCode="$VERSION_CODE" \
+            --stacktrace
+
+      - name: Prepare release artifacts & checksums
+        id: artifacts
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.name }}
+        run: |
+          python3 scripts/ci-release-tools.py stage-apk \
+            --apk-dir app/build/outputs/apk/release \
+            --apk-name "Aperire-Personal-${VERSION}.apk"
+
+      - name: Prepare personal release notes
+        id: notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.name }}
+          VERSION_CODE: ${{ steps.meta.outputs.code }}
+        run: python3 scripts/ci-release-tools.py render-personal-notes
+
+      - name: Stage personal release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: personal-release-dist-${{ steps.meta.outputs.name }}
+          path: |
+            release-dist/Aperire-Personal-${{ steps.meta.outputs.name }}.apk
+            release-dist/SHA256SUMS.txt
+            release-dist/PERSONAL_NOTES.md
+          retention-days: 1
+
+  publish-personal:
+    name: Publish Personal Release
+    needs: [resolve-metadata, verify, publish, build-personal-apk]
+    if: github.repository == 'sayakaho/Aperire' && always() && needs.resolve-metadata.outputs.should_release == 'true' && needs.verify.result == 'success' && needs.publish.result == 'success' && needs.build-personal-apk.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download personal release artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: personal-release-dist-${{ needs.build-personal-apk.outputs.version }}
+          path: release-dist
+
+      - name: Publish Release to Target Repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ needs.build-personal-apk.outputs.cross_repo == 'true' && secrets.PERSONAL_RELEASE_TOKEN || github.token }}
+          TARGET_REPO: ${{ vars.PERSONAL_RELEASE_REPO || github.repository }}
+          RELEASE_TAG: ${{ needs.build-personal-apk.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.build-personal-apk.outputs.prerelease }}
+          APK_NAME: ${{ needs.build-personal-apk.outputs.apk_name }}
+          BODY_PATH: release-dist/PERSONAL_NOTES.md
+        run: |
+          if [ -z "$TARGET_REPO" ] || [ "$TARGET_REPO" = "sayakaho/Aperire" ]; then
+            echo "Refusing to publish a personal drive.readonly APK to '${TARGET_REPO}'." >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              "release-dist/${APK_NAME}" \
+              "release-dist/SHA256SUMS.txt" \
+              --repo "$TARGET_REPO" \
+              --clobber
+            gh release edit "$RELEASE_TAG" \
+              --repo "$TARGET_REPO" \
+              --notes-file "$BODY_PATH"
+          else
+            FLAGS=(--repo "$TARGET_REPO" --title "Aperire Personal ${RELEASE_TAG}" --notes-file "$BODY_PATH")
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              FLAGS+=(--prerelease)
+            fi
+            gh release create "$RELEASE_TAG" \
+              "release-dist/${APK_NAME}" \
+              "release-dist/SHA256SUMS.txt" \
+              "${FLAGS[@]}"
+          fi

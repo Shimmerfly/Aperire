@@ -286,4 +286,59 @@ describe('Vertical-RL & RTL Layout Engine Specifications', () => {
         );
         expect(visible?.index).toBe(1);
     });
+
+    it('horizontal RTL sets html[dir="rtl"], translates positively, and resolves right-edge blocks', () => {
+        const attrs = new Map<string, string>();
+        htmlEl.setAttribute = (name: string, val: string) => { attrs.set(name, val); };
+        htmlEl.removeAttribute = (name: string) => { attrs.delete(name); };
+
+        readerStore.update('layout', {
+            mode: 'paged',
+            writingMode: 'horizontal-tb',
+            progression: 'rtl',
+            animation: 'none',
+            scrollStepFraction: 0.9,
+        });
+        applyLayoutClassesToDom(readerStore.getState().layout);
+        expect(attrs.get('dir')).toBe('rtl');
+        expect(htmlEl.classList.contains('writing-horizontal')).toBe(true);
+        expect(htmlEl.classList.contains('progression-rtl')).toBe(true);
+
+        // 3 pages wide: 360 * 3 + 16 * 2 = 1112, step = 376
+        const section = {
+            style: { transform: '', opacity: '1' },
+            scrollWidth: 1112,
+            scrollHeight: 800,
+            getAttribute: (name: string) => name === 'data-chapter-index' ? '0' : null,
+            querySelectorAll: () => [],
+            classList: createClassList(),
+        } as any;
+        htmlEl.scrollWidth = 1112;
+
+        const paged = new PagedLayout();
+        paged.mount({ chapterIndex: 0, section, newBodyClasses: [] });
+        const metrics = paged.measureMetrics(section);
+        expect(metrics.step).toBe(376);
+        expect(metrics.totalPages).toBe(3);
+
+        paged.turnNextPage({ currentChapterIndex: 0, totalChapters: 2, scrollStepFraction: 0.9 });
+        expect(paged.getCurrentOffsetX()).toBe(376);
+        expect(section.style.transform).toBe('translate3d(376px, 0, 0)');
+
+        const visibleRtl = findPagedVisibleBlock(
+            [
+                { getBoundingClientRect: () => ({ left: 380, right: 720, top: 0, bottom: 100 }) } as any,
+                { getBoundingClientRect: () => ({ left: 40, right: 340, top: 0, bottom: 100 }) } as any,
+            ],
+            360,
+            false,
+            true
+        );
+        expect(visibleRtl?.index).toBe(1);
+
+        // Switching back to LTR removes html[dir]
+        readerStore.update('layout', { writingMode: 'horizontal-tb', progression: 'ltr' });
+        applyLayoutClassesToDom(readerStore.getState().layout);
+        expect(attrs.has('dir')).toBe(false);
+    });
 });

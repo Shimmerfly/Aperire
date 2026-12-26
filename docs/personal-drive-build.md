@@ -48,9 +48,9 @@ Optional **Repository Variables**:
 | Variable | Description |
 | :--- | :--- |
 | `PERSONAL_RELEASE_REPO` | Target `owner/repo` for releases (defaults to your forked repo when omitted; initialize with a README if using a new private repo) |
-| `ENABLE_PERSONAL_RELEASE` | Set to `true` to automatically build a personal release on every `v*` tag / Release Please publish |
+| `ENABLE_PERSONAL_RELEASE` | Set to `true` to automatically build a personal release alongside every release |
 
-Run **Actions → Personal Release (Google Drive Read-Only) → Run workflow**. The generated APK automatically points **Settings → About → Check for updates** to your target repository.
+Run **Actions → Release → Run workflow** with `build_personal` enabled. The generated APK automatically points **Settings → About → Check for updates** to your target repository.
 
 ## 4. Or Build Locally
 

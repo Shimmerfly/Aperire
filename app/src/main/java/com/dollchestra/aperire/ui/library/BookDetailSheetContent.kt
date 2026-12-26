@@ -12,7 +12,6 @@ import androidx.annotation.StringRes
 import androidx.collection.LruCache
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,10 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -88,12 +84,14 @@ import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.data.storage.BitmapScaleMode
+import com.dollchestra.aperire.data.storage.ImageBackdropKind
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.ui.components.labelRes
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.discover.labelResOrNull
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchSuggestionKind
@@ -101,12 +99,15 @@ import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
+import com.dollchestra.aperire.ui.components.book.DecodedGalleryImage
 import com.dollchestra.aperire.ui.components.book.FlatTocItem
+import com.dollchestra.aperire.ui.components.book.GalleryAdaptiveThumbnailImage
+import com.dollchestra.aperire.ui.components.book.GalleryArtboardTokens
 import com.dollchestra.aperire.ui.components.book.TocPane
 import com.dollchestra.aperire.ui.components.book.TocPreviewList
 import com.dollchestra.aperire.ui.components.book.TopNodeRail
 import com.dollchestra.aperire.ui.components.book.bookIllustrationAnchorKey
-import com.dollchestra.aperire.ui.components.book.decodeBookThumbnailBitmap
+import com.dollchestra.aperire.ui.components.book.decodeBookThumbnailImage
 import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -157,7 +158,7 @@ internal fun BookDetailSheet(
     showDragHandle: Boolean,
     onToggleDescription: () -> Unit,
     onToggleBookmarks: () -> Unit,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onOpenFullToc: () -> Unit,
     onDeleteBookmark: (Long) -> Unit,
     onOpenCategoryEditor: () -> Unit,
@@ -819,7 +820,7 @@ internal fun BookDetailSheet(
                                 lastReadAt = book.lastReadAt,
                                 chapters = animatedLoadState.chapters,
                                 historySummary = animatedLoadState.historySummary,
-                                onSelectChapter = onSelectChapter,
+                                onSelectChapter = { idx -> onSelectChapter(idx, null) },
                                 formatRelativeTime = { timestamp -> formatRelativeTime(timestamp) },
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -1038,7 +1039,7 @@ private fun BookDetailIllustrationStrip(
     modifier: Modifier = Modifier
 ) {
     val thumbnailCache = remember(bookId) {
-        LruCache<String, ImageBitmap>(BookDetailDefaults.IllustrationThumbCacheSize)
+        LruCache<String, DecodedGalleryImage>(BookDetailDefaults.IllustrationThumbCacheSize)
     }
 
     DisposableEffect(bookId, thumbnailCache) {
@@ -1073,7 +1074,7 @@ private fun BookDetailIllustrationCard(
     bookId: Long,
     illustration: BookIllustration,
     anchorRegistry: BookImageAnchorRegistry,
-    thumbnailCache: LruCache<String, ImageBitmap>,
+    thumbnailCache: LruCache<String, DecodedGalleryImage>,
     onLoadImageBytes: (suspend (path: String) -> ByteArray?)?,
     onClick: () -> Unit
 ) {
@@ -1101,7 +1102,7 @@ private fun BookDetailIllustrationCard(
         (targetHeightPx * ratio).roundToInt().coerceAtLeast(1)
     }
     val cacheKey = "${anchorKey}_${targetWidthPx}x${targetHeightPx}"
-    val thumbnailBitmap by produceState<ImageBitmap?>(
+    val decodedThumbnail by produceState<DecodedGalleryImage?>(
         initialValue = thumbnailCache[cacheKey],
         key1 = cacheKey,
         key2 = onLoadImageBytes
@@ -1109,7 +1110,7 @@ private fun BookDetailIllustrationCard(
         if (value != null || onLoadImageBytes == null) return@produceState
         value = withContext(Dispatchers.IO) {
             val bytes = onLoadImageBytes(normalizedPath) ?: return@withContext null
-            decodeBookThumbnailBitmap(
+            decodeBookThumbnailImage(
                 bytes = bytes,
                 reqWidth = targetWidthPx,
                 reqHeight = targetHeightPx,
@@ -1121,7 +1122,7 @@ private fun BookDetailIllustrationCard(
         }
     }
 
-    val latestThumbnail by rememberUpdatedState(thumbnailBitmap)
+    val latestDecoded by rememberUpdatedState(decodedThumbnail)
     var cardCoords by remember(anchorKey) { mutableStateOf<LayoutCoordinates?>(null) }
 
     DisposableEffect(anchorRegistry, anchorKey) {
@@ -1130,12 +1131,13 @@ private fun BookDetailIllustrationCard(
         }
     }
 
+    val thumbnailBitmap = decodedThumbnail?.bitmap
     val aspectRatio = remember(illustration.width, illustration.height, thumbnailBitmap) {
         val rawRatio = when {
             illustration.width > 0 && illustration.height > 0 ->
                 illustration.width.toFloat() / illustration.height.toFloat()
-            thumbnailBitmap != null && thumbnailBitmap!!.height > 0 ->
-                thumbnailBitmap!!.width.toFloat() / thumbnailBitmap!!.height.toFloat()
+            thumbnailBitmap != null && thumbnailBitmap.height > 0 ->
+                thumbnailBitmap.width.toFloat() / thumbnailBitmap.height.toFloat()
             else -> BUNKOBON_ASPECT_RATIO
         }
         rawRatio.coerceIn(
@@ -1155,7 +1157,8 @@ private fun BookDetailIllustrationCard(
                     key = anchorKey,
                     coordinates = coords,
                     shape = cardShape,
-                    placeholderProvider = { latestThumbnail }
+                    placeholderProvider = { latestDecoded?.bitmap },
+                    backdropKindProvider = { latestDecoded?.backdropKind ?: ImageBackdropKind.Opaque }
                 )
             }
             .graphicsLayer {
@@ -1170,14 +1173,12 @@ private fun BookDetailIllustrationCard(
             )
             .clickable(onClick = onClick)
     ) {
-        val bitmap = thumbnailBitmap
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
+        val decoded = decodedThumbnail
+        if (decoded != null) {
+            GalleryAdaptiveThumbnailImage(
+                image = decoded,
                 contentDescription = illustration.alt?.takeIf { it.isNotBlank() } ?: illustration.chapterTitle,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.Medium,
-                modifier = Modifier.fillMaxSize()
+                innerPadding = GalleryArtboardTokens.DetailCardPadding
             )
         }
     }
@@ -1189,7 +1190,7 @@ internal fun BookDetailTocSheet(
     flatItems: List<FlatTocItem>,
     totalChapters: Int,
     currentChapterIndex: Int,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     AperireModalBottomSheet(
@@ -1325,13 +1326,13 @@ private fun BookmarkSegmentedRow(
     bookmark: Bookmark,
     chapterTitle: String,
     isReadable: Boolean,
-    onSelectChapter: (Int) -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
 ) {
     ExpressiveSegmentedListItem(
         selected = false,
         onClick = if (!isReadable) null else {
-            { onSelectChapter(bookmark.chapterIndex) }
+            { onSelectChapter(bookmark.chapterIndex, null) }
         },
         leadingContent = {
             Icon(
@@ -1431,6 +1432,58 @@ private fun MetadataRow(
                 }
             )
         }
+        is BookDetailMetadataItem.Links -> {
+            val linkColor = MaterialTheme.colorScheme.primary
+            ExpressiveSegmentedListItem(
+                selected = false,
+                onLongClick = { onCopyText(labelText, item.urls.joinToString("\n")) },
+                leadingContent = {
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(88.dp)
+                    )
+                },
+                content = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.urls.forEach { url ->
+                            val annotatedUrl = rememberLinkifiedText(
+                                text = url,
+                                linkColor = linkColor
+                            )
+                            Text(
+                                text = annotatedUrl,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            )
+        }
+        is BookDetailMetadataItem.CreatorNames -> {
+            val formatted = rememberFormattedCreatorList(item.names).orEmpty()
+            ExpressiveSegmentedListItem(
+                selected = false,
+                onLongClick = { onCopyText(labelText, formatted) },
+                leadingContent = {
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(88.dp)
+                    )
+                },
+                content = {
+                    Text(
+                        text = formatted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            )
+        }
         is BookDetailMetadataItem.Text -> {
             val annotatedText = rememberLinkifiedText(
                 text = item.value,
@@ -1499,9 +1552,10 @@ internal fun BookDetailRemoveDialog(
     val coverTargetSizePx = remember(density) {
         resolveCoverTargetSizePx(coverWidth, density)
     }
-    val metaLine = remember(book.author, book.format) {
+    val formattedAuthors = rememberFormattedCreatorList(book.authors)
+    val metaLine = remember(formattedAuthors, book.format) {
         buildList {
-            book.author?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            formattedAuthors?.let(::add)
             book.format.trim().takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT)?.let(::add)
         }.joinToString(" · ")
     }

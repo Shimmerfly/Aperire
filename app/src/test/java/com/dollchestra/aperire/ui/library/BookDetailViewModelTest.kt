@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.BookEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.ChapterEntity
 import com.dollchestra.aperire.data.db.ReadingHistoryEntity
@@ -131,7 +132,7 @@ class BookDetailViewModelTest {
                 shelfState = shelfState,
                 title = title,
                 author = author,
-                publisher = "测试出版社",
+                metadataJson = BookMetadataPayload(publisher = "测试出版社").encodeOrNull(),
                 series = series,
                 seriesPosition = seriesPosition,
                 createdAt = createdAt,

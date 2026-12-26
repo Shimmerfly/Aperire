@@ -1,6 +1,7 @@
 package com.dollchestra.aperire
 
 import android.app.Application
+import android.os.Build
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -62,7 +63,9 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .components {
-                add(StaticImageDecoder.Factory())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    add(StaticImageDecoder.Factory())
+                }
             }
             .memoryCache {
                 MemoryCache.Builder()

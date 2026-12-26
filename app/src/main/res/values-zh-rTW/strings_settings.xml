@@ -36,6 +36,23 @@
     <string name="appearance_language_zh_hans">简体中文</string>
     <string name="appearance_language_zh_hant">繁體中文</string>
     <string name="appearance_language_ja">日本語</string>
+    <string name="appearance_haptic_feedback">觸感回饋</string>
+    <string name="appearance_haptic_feedback_desc">點擊、開關與拖動操作時提供震動回饋</string>
+    <string name="appearance_predictive_back">預測式返回手勢</string>
+    <string name="appearance_predictive_back_desc">側滑返回時預覽目標頁面；關閉後鬆手直接返回（僅 Android 13 及以上支援）</string>
+    <string name="appearance_app_icon">應用程式圖示</string>
+    <string name="appearance_app_icon_light">淺色</string>
+    <string name="appearance_app_icon_dark">深色</string>
+    <string name="appearance_app_icon_monet">莫內海鹽</string>
+    <string name="appearance_app_icon_sepia">羊皮書卷</string>
+    <string name="appearance_app_icon_wisteria">紫藤暮色</string>
+    <string name="appearance_app_icon_porcelain">青花霽藍</string>
+    <string name="appearance_app_icon_paper">宣紙水墨</string>
+    <string name="appearance_app_icon_botanical">茶綠森系</string>
+    <string name="appearance_app_icon_christmas">聖誕</string>
+    <string name="appearance_app_icon_chinese_new_year">春節</string>
+    <string name="appearance_app_icon_auto_holiday">節日圖示</string>
+    <string name="appearance_app_icon_auto_holiday_desc">節日期間自動切換限定圖示，結束後恢復原圖示</string>
     <string name="appearance_seed_color_custom">自訂顏色</string>
     <string name="appearance_seed_color_system_dynamic">系統動態桌布色彩</string>
     <string name="appearance_seed_color_dialog_title">自訂主題色</string>
@@ -80,67 +97,6 @@
     <string name="palette_preview_spec_2021">Spec 2021 (M3)</string>
     <string name="palette_preview_copied">已複製 %1$s</string>
     <string name="palette_preview_clipboard_label">色碼</string>
-
-    <!-- 色彩角色與調色盤 -->
-    <string name="color_role_palette_primary">主色調 (Primary)</string>
-    <string name="color_role_palette_secondary">次色調 (Secondary)</string>
-    <string name="color_role_palette_tertiary">第三色調 (Tertiary)</string>
-    <string name="color_role_palette_neutral">中性色 (Neutral)</string>
-    <string name="color_role_palette_neutral_variant">中性變體 (Neutral Variant)</string>
-
-    <string name="color_role_primary">主色 (Primary)</string>
-    <string name="color_role_on_primary">主色前景色</string>
-    <string name="color_role_primary_container">主色容器</string>
-    <string name="color_role_on_primary_container">主色容器前景色</string>
-
-    <string name="color_role_secondary">次色 (Secondary)</string>
-    <string name="color_role_on_secondary">次色前景色</string>
-    <string name="color_role_secondary_container">次色容器</string>
-    <string name="color_role_on_secondary_container">次色容器前景色</string>
-
-    <string name="color_role_tertiary">第三色 (Tertiary)</string>
-    <string name="color_role_on_tertiary">第三色前景色</string>
-    <string name="color_role_tertiary_container">第三色容器</string>
-    <string name="color_role_on_tertiary_container">第三色容器前景色</string>
-
-    <string name="color_role_error">錯誤色 (Error)</string>
-    <string name="color_role_on_error">錯誤前景色</string>
-    <string name="color_role_error_container">錯誤容器</string>
-    <string name="color_role_on_error_container">錯誤容器前景色</string>
-
-    <string name="color_role_primary_fixed">固定主色</string>
-    <string name="color_role_primary_fixed_dim">固定暗主色</string>
-    <string name="color_role_on_primary_fixed">固定主色前景色</string>
-    <string name="color_role_on_primary_fixed_variant">固定主色變體前景色</string>
-
-    <string name="color_role_secondary_fixed">固定次色</string>
-    <string name="color_role_secondary_fixed_dim">固定暗次色</string>
-    <string name="color_role_on_secondary_fixed">固定次色前景色</string>
-    <string name="color_role_on_secondary_fixed_variant">固定次色變體前景色</string>
-
-    <string name="color_role_tertiary_fixed">固定第三色</string>
-    <string name="color_role_tertiary_fixed_dim">固定暗第三色</string>
-    <string name="color_role_on_tertiary_fixed">固定第三色前景色</string>
-    <string name="color_role_on_tertiary_fixed_variant">固定第三色變體前景色</string>
-
-    <string name="color_role_surface_dim">暗表面 (Surface Dim)</string>
-    <string name="color_role_surface">標準表面 (Surface)</string>
-    <string name="color_role_surface_bright">亮表面 (Surface Bright)</string>
-    <string name="color_role_surface_container_lowest">極低容器 (Lowest)</string>
-    <string name="color_role_surface_container_low">低容器 (Low)</string>
-    <string name="color_role_surface_container">標準容器 (Container)</string>
-    <string name="color_role_surface_container_high">高容器 (High)</string>
-    <string name="color_role_surface_container_highest">極高容器 (Highest)</string>
-    <string name="color_role_on_surface">表面前景色</string>
-    <string name="color_role_on_surface_variant">表面變體前景色</string>
-    <string name="color_role_outline">輪廓線 (Outline)</string>
-    <string name="color_role_outline_variant">弱輪廓線 (Outline Variant)</string>
-
-    <string name="color_role_inverse_surface">反轉表面</string>
-    <string name="color_role_inverse_on_surface">反轉表面前景色</string>
-    <string name="color_role_inverse_primary">反轉主色</string>
-    <string name="color_role_scrim">半透明遮罩 (Scrim)</string>
-    <string name="color_role_shadow">陰影 (Shadow)</string>
 
     <!-- 儲存空間與快取明細 (Storage & Cache Breakdown) -->
     <string name="data_backup_title">儲存空間與快取</string>

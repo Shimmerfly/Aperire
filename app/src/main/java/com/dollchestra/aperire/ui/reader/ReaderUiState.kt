@@ -4,6 +4,7 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
+import com.dollchestra.aperire.domain.book.resolveActiveTocNode
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.ReadingAnchor
 
@@ -84,6 +85,7 @@ data class ReaderUiState(
     val initialChapterProgress: Float = 0f,
     val targetImagePath: String? = null,
     val targetAnchor: String? = null,
+    val activeAnchorId: String? = null,
     val navigationPhase: ReaderNavigationPhase = ReaderNavigationPhase.Idle(0),
     val currentPage: Int = 1,
     val totalPages: Int = 0,
@@ -123,6 +125,16 @@ data class ReaderUiState(
     val isCurrentChapterCover: Boolean
         get() = isChapterCover(currentChapterIndex)
 
+    val currentDisplayChapterTitle: String
+        get() {
+            val activeTocTitle = if (!activeAnchorId.isNullOrBlank()) {
+                tocTree.resolveActiveTocNode(currentChapterIndex, activeAnchorId)?.title?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            return activeTocTitle ?: chapters.getOrNull(currentChapterIndex)?.title.orEmpty()
+        }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
@@ -140,6 +152,7 @@ data class ReaderUiState(
         if (initialChapterProgress != other.initialChapterProgress) return false
         if (targetImagePath != other.targetImagePath) return false
         if (targetAnchor != other.targetAnchor) return false
+        if (activeAnchorId != other.activeAnchorId) return false
         if (navigationPhase != other.navigationPhase) return false
         if (currentPage != other.currentPage) return false
         if (totalPages != other.totalPages) return false
@@ -172,6 +185,7 @@ data class ReaderUiState(
         result = 31 * result + initialChapterProgress.hashCode()
         result = 31 * result + (targetImagePath?.hashCode() ?: 0)
         result = 31 * result + (targetAnchor?.hashCode() ?: 0)
+        result = 31 * result + (activeAnchorId?.hashCode() ?: 0)
         result = 31 * result + navigationPhase.hashCode()
         result = 31 * result + currentPage
         result = 31 * result + totalPages

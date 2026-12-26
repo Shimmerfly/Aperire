@@ -1,5 +1,7 @@
 package com.dollchestra.aperire.domain.reader
 
+import java.text.Normalizer
+import java.util.Locale
 import kotlin.math.abs
 
 enum class BookSearchScope {
@@ -206,14 +208,48 @@ object BookSearchNavigator {
 
 /**
  * 与 WebView 端 `search-highlight.ts` 保持语义一致的全文匹配器。
+ *
+ * 统一执行 NFC 归一化、软连字符 (`\u00AD`) 与俄语重音符 (`\u0301`) 剥离、`ё/Ё -> е/Е` 折叠、
+ * Unicode 空白（含 `\u00A0`）折叠，并保留折叠后坐标到原文偏移的精确映射，避免 `İ` 等大小写变长字符错位。
  */
 object BookSearchMatcher {
+    private const val SOFT_HYPHEN = '\u00AD'
+    private const val COMBINING_ACUTE = '\u0301'
+
+    data class MatchRange(
+        val start: Int,
+        val end: Int
+    )
+
+    internal class SearchTextProjection(
+        val folded: String,
+        private val origStart: IntArray?,
+        private val origEnd: IntArray?
+    ) {
+        fun mapStart(foldedIndex: Int): Int = origStart?.get(foldedIndex) ?: foldedIndex
+
+        fun mapEndExclusive(foldedEndExclusive: Int): Int =
+            origEnd?.get(foldedEndExclusive - 1) ?: foldedEndExclusive
+    }
+
+    fun isSearchWhitespace(c: Char): Boolean = c.isWhitespace() || Character.isSpaceChar(c)
+
     fun isWordChar(c: Char): Boolean {
         if (c == '_') return true
         if (c.isDigit()) return true
+        val type = Character.getType(c).toByte()
+        if (type == Character.NON_SPACING_MARK ||
+            type == Character.COMBINING_SPACING_MARK ||
+            type == Character.ENCLOSING_MARK
+        ) {
+            return true
+        }
         if (!c.isLetter()) return false
         return !isCjkOrIdeograph(c)
     }
+
+    fun normalizeQuery(query: String, matchCase: Boolean): String =
+        project(query, matchCase).folded
 
     fun hasWholeWordBoundaries(text: String, matchStart: Int, matchEnd: Int): Boolean {
         if (matchStart < 0 || matchEnd <= matchStart || matchEnd > text.length) return false
@@ -228,41 +264,47 @@ object BookSearchMatcher {
         return true
     }
 
+    fun findMatchRange(
+        text: String,
+        query: String,
+        startIndex: Int,
+        options: BookSearchOptions
+    ): MatchRange? {
+        val needle = normalizeQuery(query, options.matchCase)
+        if (needle.isEmpty() || startIndex >= text.length) return null
+        val projection = project(text, options.matchCase)
+        val folded = projection.folded
+        if (folded.length < needle.length) return null
+        var cursor = 0
+        while (cursor <= folded.length - needle.length) {
+            val found = folded.indexOf(needle, startIndex = cursor)
+            if (found < 0) return null
+            val origStart = projection.mapStart(found)
+            if (origStart >= startIndex &&
+                (!options.wholeWord || hasWholeWordBoundaries(folded, found, found + needle.length))
+            ) {
+                return MatchRange(origStart, projection.mapEndExclusive(found + needle.length))
+            }
+            cursor = found + 1
+        }
+        return null
+    }
+
     fun indexOfMatch(
         text: String,
         query: String,
         startIndex: Int,
         options: BookSearchOptions
-    ): Int {
-        if (query.isEmpty() || startIndex > text.length - query.length) return -1
-        val ignoreCase = !options.matchCase
-        var cursor = startIndex.coerceAtLeast(0)
-        while (cursor <= text.length - query.length) {
-            val found = text.indexOf(query, startIndex = cursor, ignoreCase = ignoreCase)
-            if (found < 0) return -1
-            if (!options.wholeWord || hasWholeWordBoundaries(text, found, found + query.length)) {
-                return found
-            }
-            cursor = found + 1
-        }
-        return -1
-    }
+    ): Int = findMatchRange(text, query, startIndex, options)?.start ?: -1
 
     fun countMatchesInText(
         text: String,
         query: String,
         options: BookSearchOptions = BookSearchOptions()
     ): Int {
-        if (query.isEmpty() || text.length < query.length) return 0
-        var count = 0
-        var searchFrom = 0
-        while (searchFrom <= text.length - query.length) {
-            val found = indexOfMatch(text, query, searchFrom, options)
-            if (found < 0) break
-            count++
-            searchFrom = found + query.length
-        }
-        return count
+        val needle = normalizeQuery(query, options.matchCase)
+        if (needle.isEmpty()) return 0
+        return countMatchesWithNormalizedQuery(text, needle, options)
     }
 
     fun countMatchesInBlocks(
@@ -270,14 +312,190 @@ object BookSearchMatcher {
         query: String,
         options: BookSearchOptions = BookSearchOptions()
     ): Int {
-        if (query.isEmpty() || blocks.isEmpty()) return 0
+        val needle = normalizeQuery(query, options.matchCase)
+        if (needle.isEmpty() || blocks.isEmpty()) return 0
         var total = 0
         for (i in blocks.indices) {
             val block = blocks[i]
-            if (block.length < query.length) continue
-            total += countMatchesInText(block, query, options)
+            if (block.isEmpty()) continue
+            total += countMatchesWithNormalizedQuery(block, needle, options)
         }
         return total
+    }
+
+    internal fun countMatchesWithNormalizedQuery(
+        text: String,
+        normalizedQuery: String,
+        options: BookSearchOptions
+    ): Int {
+        if (normalizedQuery.isEmpty() || text.isEmpty()) return 0
+        val projection = project(text, options.matchCase)
+        val folded = projection.folded
+        if (folded.length < normalizedQuery.length) return 0
+        var count = 0
+        var searchFrom = 0
+        while (searchFrom <= folded.length - normalizedQuery.length) {
+            val found = folded.indexOf(normalizedQuery, startIndex = searchFrom)
+            if (found < 0) break
+            if (!options.wholeWord || hasWholeWordBoundaries(folded, found, found + normalizedQuery.length)) {
+                count++
+                searchFrom = found + normalizedQuery.length
+            } else {
+                searchFrom = found + 1
+            }
+        }
+        return count
+    }
+
+    internal fun project(source: String, matchCase: Boolean): SearchTextProjection {
+        if (source.isEmpty()) return SearchTextProjection("", null, null)
+        if (canUseIdentityFastPath(source)) {
+            val folded = if (matchCase) source else source.lowercase(Locale.ROOT)
+            if (folded.length == source.length) {
+                return SearchTextProjection(folded, null, null)
+            }
+        }
+        return projectWithMapping(source, matchCase)
+    }
+
+    private fun canUseIdentityFastPath(source: String): Boolean {
+        var prevSpace = false
+        for (i in source.indices) {
+            val c = source[i]
+            if (isSpecialSearchChar(c)) return false
+            if (isSearchWhitespace(c)) {
+                val isCanonicalInnerSpace = c == ' ' && !prevSpace && i > 0 && i < source.lastIndex
+                if (!isCanonicalInnerSpace) return false
+                prevSpace = true
+            } else {
+                prevSpace = false
+                if (c.code >= 0x0300 && isCombiningMark(c)) return false
+            }
+        }
+        return true
+    }
+
+    private fun isSpecialSearchChar(c: Char): Boolean = when (c) {
+        SOFT_HYPHEN, COMBINING_ACUTE, 'ё', 'Ё', '\u0130' -> true
+        else -> false
+    }
+
+    private fun projectWithMapping(source: String, matchCase: Boolean): SearchTextProjection {
+        val len = source.length
+        val out = StringBuilder(len)
+        var starts = IntArray(len.coerceAtLeast(8))
+        var ends = IntArray(len.coerceAtLeast(8))
+        var outLen = 0
+
+        fun appendMapped(ch: Char, origStart: Int, origEnd: Int) {
+            if (outLen >= starts.size) {
+                val newCap = starts.size * 2
+                starts = starts.copyOf(newCap)
+                ends = ends.copyOf(newCap)
+            }
+            out.append(ch)
+            starts[outLen] = origStart
+            ends[outLen] = origEnd
+            outLen++
+        }
+
+        var i = 0
+        var hasContent = false
+        var pendingWsStart = -1
+        var pendingWsEnd = -1
+
+        while (i < len) {
+            val c = source[i]
+            if (isSearchWhitespace(c)) {
+                if (hasContent) {
+                    if (pendingWsStart < 0) pendingWsStart = i
+                    pendingWsEnd = i + 1
+                }
+                i++
+            } else {
+                val clusterStart = i
+                val clusterEnd = advanceClusterEnd(source, i, len)
+                i = clusterEnd
+                val normalizedCluster = normalizeCluster(source, clusterStart, clusterEnd, matchCase)
+                if (normalizedCluster.isNotEmpty()) {
+                    if (pendingWsStart >= 0) {
+                        appendMapped(' ', pendingWsStart, pendingWsEnd)
+                        pendingWsStart = -1
+                    }
+                    hasContent = true
+                    for (k in normalizedCluster.indices) {
+                        appendMapped(normalizedCluster[k], clusterStart, clusterEnd)
+                    }
+                }
+            }
+        }
+
+        return SearchTextProjection(
+            folded = out.toString(),
+            origStart = starts,
+            origEnd = ends
+        )
+    }
+
+    private fun advanceClusterEnd(source: String, start: Int, len: Int): Int {
+        var end = start + Character.charCount(Character.codePointAt(source, start))
+        while (end < len) {
+            val cp = Character.codePointAt(source, end)
+            if (!isCombiningCodePoint(cp)) return end
+            end += Character.charCount(cp)
+        }
+        return end
+    }
+
+    private fun normalizeCluster(
+        source: String,
+        start: Int,
+        end: Int,
+        matchCase: Boolean
+    ): String {
+        if (end - start == 1) {
+            val c = source[start]
+            if (c == SOFT_HYPHEN || c == COMBINING_ACUTE) return ""
+            val foldedYo = when (c) {
+                'ё' -> 'е'
+                'Ё' -> 'Е'
+                else -> c
+            }
+            if (matchCase) return foldedYo.toString()
+            if (foldedYo == '\u0130') return foldedYo.toString().lowercase(Locale.ROOT)
+            return foldedYo.lowercaseChar().toString()
+        }
+
+        val raw = source.substring(start, end)
+        val nfc = Normalizer.normalize(raw, Normalizer.Form.NFC)
+        val cleaned = buildString(nfc.length) {
+            for (k in nfc.indices) {
+                val ch = nfc[k]
+                if (ch == SOFT_HYPHEN || ch == COMBINING_ACUTE) continue
+                append(
+                    when (ch) {
+                        'ё' -> 'е'
+                        'Ё' -> 'Е'
+                        else -> ch
+                    }
+                )
+            }
+        }
+        return if (matchCase || cleaned.isEmpty()) cleaned else cleaned.lowercase(Locale.ROOT)
+    }
+
+    private fun isCombiningMark(c: Char): Boolean {
+        val type = Character.getType(c).toByte()
+        return type == Character.NON_SPACING_MARK ||
+            type == Character.COMBINING_SPACING_MARK ||
+            type == Character.ENCLOSING_MARK
+    }
+
+    private fun isCombiningCodePoint(cp: Int): Boolean {
+        val type = Character.getType(cp).toByte()
+        return type == Character.NON_SPACING_MARK ||
+            type == Character.COMBINING_SPACING_MARK ||
+            type == Character.ENCLOSING_MARK
     }
 
     private fun isCjkOrIdeograph(c: Char): Boolean {
@@ -340,7 +558,7 @@ object BookSearchSnippetExtractor {
                 mappedStart = normalized.length
             }
             val c = rawSlice[i]
-            if (c.isWhitespace()) {
+            if (BookSearchMatcher.isSearchWhitespace(c)) {
                 if (!prevSpace && normalized.isNotEmpty() && !(hasLeadingEllipsis && normalized.length == ELLIPSIS.length)) {
                     normalized.append(' ')
                     prevSpace = true
@@ -377,15 +595,15 @@ object BookSearchSnippetExtractor {
             val c = source[i]
             if (isClauseBoundary(c)) {
                 var next = i + 1
-                while (next < matchStart && source[next].isWhitespace()) next++
+                while (next < matchStart && BookSearchMatcher.isSearchWhitespace(source[next])) next++
                 if (next < matchStart) return next
             }
         }
-        if (isLatinWordChar(source[rawStart]) && isLatinWordChar(source[rawStart - 1])) {
+        if (BookSearchMatcher.isWordChar(source[rawStart]) && BookSearchMatcher.isWordChar(source[rawStart - 1])) {
             for (i in rawStart..maxSnap) {
-                if (source[i].isWhitespace()) {
+                if (BookSearchMatcher.isSearchWhitespace(source[i])) {
                     var next = i + 1
-                    while (next < matchStart && source[next].isWhitespace()) next++
+                    while (next < matchStart && BookSearchMatcher.isSearchWhitespace(source[next])) next++
                     if (next < matchStart) return next
                 }
             }
@@ -398,9 +616,6 @@ object BookSearchSnippetExtractor {
         else -> false
     }
 
-    private fun isLatinWordChar(c: Char): Boolean =
-        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
-
     fun findMatchesInBlocks(
         chapterIndex: Int,
         chapterTitle: String,
@@ -409,34 +624,48 @@ object BookSearchSnippetExtractor {
         maxMatches: Int = Int.MAX_VALUE,
         options: BookSearchOptions = BookSearchOptions()
     ): List<BookSearchMatch> {
-        if (query.isEmpty() || maxMatches <= 0 || blocks.isEmpty()) return emptyList()
+        val needle = BookSearchMatcher.normalizeQuery(query, options.matchCase)
+        if (needle.isEmpty() || maxMatches <= 0 || blocks.isEmpty()) return emptyList()
         val matches = ArrayList<BookSearchMatch>()
         val totalBlocks = blocks.size.coerceAtLeast(1)
         var occurrenceInChapter = 0
         for (blockIndex in blocks.indices) {
             if (matches.size >= maxMatches) break
             val blockText = blocks[blockIndex]
-            if (blockText.length < query.length) continue
+            if (blockText.isEmpty()) continue
+            val projection = BookSearchMatcher.project(blockText, options.matchCase)
+            val folded = projection.folded
+            if (folded.length < needle.length) continue
             var searchFrom = 0
             var occurrenceInBlock = 0
-            while (matches.size < maxMatches && searchFrom <= blockText.length - query.length) {
-                val found = BookSearchMatcher.indexOfMatch(blockText, query, searchFrom, options)
-                if (found < 0) break
-                val window = extractWindow(blockText, found, query.length)
-                matches.add(
-                    BookSearchMatch(
-                        chapterIndex = chapterIndex,
-                        chapterTitle = chapterTitle,
-                        blockIndex = blockIndex,
-                        chapterProgress = (blockIndex.toFloat() / totalBlocks.toFloat()).coerceIn(0f, 1f),
-                        snippet = window.text,
-                        matchStartInSnippet = window.matchStart,
-                        matchEndInSnippet = window.matchEnd,
-                        occurrenceIndexInBlock = occurrenceInBlock++,
-                        occurrenceIndexInChapter = occurrenceInChapter++
+            while (matches.size < maxMatches && searchFrom <= folded.length - needle.length) {
+                val found = folded.indexOf(needle, startIndex = searchFrom)
+                if (found < 0) {
+                    searchFrom = folded.length
+                } else if (
+                    options.wholeWord &&
+                    !BookSearchMatcher.hasWholeWordBoundaries(folded, found, found + needle.length)
+                ) {
+                    searchFrom = found + 1
+                } else {
+                    val origStart = projection.mapStart(found)
+                    val origEnd = projection.mapEndExclusive(found + needle.length)
+                    val window = extractWindow(blockText, origStart, origEnd - origStart)
+                    matches.add(
+                        BookSearchMatch(
+                            chapterIndex = chapterIndex,
+                            chapterTitle = chapterTitle,
+                            blockIndex = blockIndex,
+                            chapterProgress = (blockIndex.toFloat() / totalBlocks.toFloat()).coerceIn(0f, 1f),
+                            snippet = window.text,
+                            matchStartInSnippet = window.matchStart,
+                            matchEndInSnippet = window.matchEnd,
+                            occurrenceIndexInBlock = occurrenceInBlock++,
+                            occurrenceIndexInChapter = occurrenceInChapter++
+                        )
                     )
-                )
-                searchFrom = found + query.length
+                    searchFrom = found + needle.length
+                }
             }
         }
         return matches

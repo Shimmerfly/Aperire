@@ -2,7 +2,7 @@
 
 [← 返回架构总览](overview.md) · [格式解析与导入管线总览 →](book-ingestion-and-parsers.md)
 
-本文档遵循信息金字塔编排规范，详细阐述 Aperire 的 **TXT 纯文本编码探测、双层评分分章引擎、统一会话池与 $O(1)$ 字节寻址切片管道**。在统一阅读器架构下，TXT 与 EPUB / MOBI / AZW3 / 外部扩展在线连载统一收敛至 Web Reader 渲染微内核，TXT 管道专注于 **“低内存流式分章、超长章安全切块、SAF/沙盒统一无锁寻址与终端规范 HTML 直出”**。
+本文档遵循信息金字塔编排规范，详细阐述 Aperire 的 **TXT 纯文本编码探测、双层评分分章引擎、统一会话池与 $O(1)$ 字节寻址切片管道**。在统一阅读器架构下，TXT 与 EPUB / MOBI / AZW3 / AZW / FB2 / 外部扩展在线连载统一收敛至 Web Reader 渲染微内核，TXT 管道专注于 **“低内存流式分章、超长章安全切块、SAF/沙盒统一无锁寻址与终端规范 HTML 直出”**。
 
 ---
 
@@ -13,7 +13,7 @@
 ```mermaid
 flowchart TD
     DiskFile["本地 TXT 文件<br/>(应用沙盒 / SAF content://)"]
-    ByteReader["ByteLineReader & detectCharset<br/>(BOM / 8KB UTF-8 严检 / GB18030 回退)"]
+    ByteReader["ByteLineReader & detectCharset<br/>(BOM / 8KB UTF-8 严检 / LegacyCharsetSniffer 评分 / GB18030 回退)"]
     Splitter["TxtChapterSplitter<br/>(Primary + Tier2 评分 · 目录块过滤 · 64KB 超长章切分)"]
     RoomDB["Room 数据库 (chapters)<br/>(startByteOffset / byteLength / resourcePath)"]
     SessionPool["BookSessionPool & BookSession<br/>(BookReadChannel 复用 · 4MB 字节预算 LRU)"]
@@ -41,7 +41,7 @@ TXT 数据管道源码收敛于 [`core/data/.../data/parser/`](../../core/data/s
 ```mermaid
 flowchart TB
     subgraph IngestionStage ["1. 导入与索引构建期 (TxtParser & TxtChapterSplitter)"]
-        CharsetDetector["detectCharset<br/>(BOM 匹配 / 8KB UTF-8 严格解码 / GB18030)"]
+        CharsetDetector["detectCharset + LegacyCharsetSniffer<br/>(BOM / 8KB UTF-8 严检 / CJK·西里尔·西欧多候选统计评分)"]
         PrimaryTier["Primary 规则匹配<br/>(中文章回 / 英文 Chapter / 序言番外)"]
         Tier2Scorer["Tier2 候选统计评分<br/>(数字/中文序号 · 间隔中位数 · 覆盖率打分)"]
         TocFilter["TOC 连续目录块过滤<br/>(>=5 行且字节间隔 <=160B 自动跳过)"]
@@ -77,9 +77,9 @@ flowchart TB
 ## 3. 核心机制深潜 (L4)
 
 ### 3.1 编码嗅探与零内存暴涨流式扫描
-1. **编码嗅探 (`TxtParser.detectCharset`)**：
-   - 优先识别 UTF-8 / UTF-16LE / UTF-16BE BOM；
-   - 无 BOM 时采样前 **`8192` 字节 (`CHARSET_SAMPLE_SIZE`)** 执行严格 UTF-8 解码（`CodingErrorAction.REPORT`）；检测到非法序列自动回退至兼容中文最全的 `GB18030`。
+1. **编码嗅探 (`TxtParser.detectCharset` + `LegacyCharsetSniffer`)**：
+   - 优先识别 UTF-8 / UTF-16LE / UTF-16BE BOM（并统一剥离正文开头的 BOM 字符）；
+   - 无 BOM 时采样前 **`8192` 字节 (`CHARSET_SAMPLE_SIZE`)** 执行严格 UTF-8 解码；非纯 ASCII 且严格 UTF-8 失败时，委托 `LegacyCharsetSniffer.detect` 对 `GB18030`、`Shift-JIS`、`Big5`、`EUC-JP`、`EUC-KR`、`windows-1251`、`KOI8-R`、`windows-1252` 等候选做严格解码与按非 ASCII 字节归一化评分，仅在候选均不可信时回退 `GB18030`。
 2. **流式字节行读取 (`ByteLineReader`)**：
    - 使用 `64KB` (`LINE_READER_BUFFER_SIZE`) 滑动缓冲区直接在原始字节上扫描 `\n`，妥善处理 CRLF 跨块边界与 UTF-16 宽字符低位对齐；
    - 全程仅保存候选标题与稀疏段落检查点，不将整书正文载入堆内存，数百 MB 超大 TXT 亦不会 OOM。
@@ -104,13 +104,15 @@ flowchart TB
    - 利用 `FileChannel.read(ByteBuffer, long position)` 的位置读取无锁并发特性，Chromium 并发章节预取无需加互斥锁；单次读取上限由 `MAX_CHAPTER_READ_BYTES = 16MB` 兜底防护。
 3. **快速摘要、全文搜索与 TTS 段落提取**：
    - `loadChapterSnippet` 直接从 `startByteOffset` 局部读取至多 `4096B` 提取摘要，耗时 $< 0.1\text{ms}$；
-   - `searchChapter` 与 `extractChapterBlocks` 直接复用同一字节切片通道，分别支撑书内全文搜索与系统 TTS 朗读分块。
+   - `searchChapter` 与 `extractChapterBlocks` 直接复用同一字节切片通道，与 EPUB 侧 `HtmlBlockExtractor` 保持一致的段落块切分语义，统一交由领域层 `BookSearchMatcher`（Unicode 折叠投影 + 原文索引映射 + 整词边界判定）完成匹配计数，确保书内检索计数与 Web 端 `search-highlight.ts` 高亮范围严格对齐。
 
 ### 3.4 规范终端 HTML5 包装与样式解耦
 - `TxtParser.parseContentToHtml` 将纯文本直接转换为符合 Web Reader 舞台契约的终端结构，再包装为 `ChapterBundlePayload` JSON：
   - 外层包裹 `<section class="mr-chapter" id="chapter-$index" data-chapter-index="$index">`；
   - 首行标题转义为 `<h2>`（与预期章节标题比对去重），正文非空行去除首尾空白后转义为 `<p>`；
   - 不注入全角空格 `　　` 或内联像素样式，段首缩进与空白行策略由 Web Reader CSS（`--reader-indent`）与排版配置统一接管。
+4. **TXT 转 EPUB3 导出 ([`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt))**：
+   - 基于同一分章结果生成合规 EPUB3 容器（OPF 注入编辑后的标题、多作者、语言、封面与 `page-progression-direction`），仅在导出暂存目录生成副本，不改动原 TXT。
 
 ---
 
@@ -119,6 +121,7 @@ flowchart TB
 | 模块 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
 | **TXT 解析与切片** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) | 编码探测、`ByteLineReader`、局部字节读取、终端 HTML / `ChapterBundlePayload` 封装、摘要与搜索 |
+| **编码与检索辅助** | [`CharsetSniffer.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/CharsetSniffer.kt) · [`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt) | `LegacyCharsetSniffer` 多候选统计编码评分、XML 声明编码解析与 TXT 转 EPUB3 导出 |
 | **双层分章引擎** | [`TxtChapterSplitter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtChapterSplitter.kt) | Primary/Tier2 标题分级评分、目录块过滤、`BoundaryCheckpoints` 超长章与无章切块 |
 | **统一会话池** | [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt) | 跨页面复用 `BookReadChannel` / `BookArchive`、`4MB` 字节预算 TXT LRU 缓存与内存回收 |
 | **虚拟域资产网关** | [`BookAssetProvider.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/BookAssetProvider.kt) | 虚拟域名拦截、相邻章节窗口预载、实时简繁转换与 WebView 资源响应供给 |

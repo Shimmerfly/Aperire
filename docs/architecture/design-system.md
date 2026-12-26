@@ -38,7 +38,17 @@ flowchart LR
 
 ### 2.2 零全树重组的帷幕切换 ([`ThemeReveal.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/ThemeReveal.kt))
 - `AperireTheme` 直接传递终态 `ColorScheme`（不逐帧插值 `ColorScheme` 避免触发全树每帧重组）；
-- 主题切换动画由 `ThemeReveal` 承担：先通过 `GraphicsLayer` 捕获切换前画面快照（超时保护 `120ms`），再从触控原点发起 `420ms` 扩散揭幕——API 33+ 使用 AGSL `RuntimeShader` 绘制 `18dp` 羽化软边与微弱边缘阴影，低版本平滑回退至 `clipPath` 圆形裁切。
+- 主题切换动画由 `ThemeReveal` 承担：先通过 `GraphicsLayer` 捕获切换前画面快照（超时保护 `120ms`），再从触控原点发起 `420ms` 扩散揭幕——API 33+ 使用 AGSL `RuntimeShader` 绘制 `18dp` 羽化软边与微弱边缘阴影，API 28–32 回退至 `clipPath` 圆形裁切；
+- 主题预览页通过 `AppearanceHeroStage` 展示氛围背景与帷幕同步的模式切换坞。
+
+### 2.3 触感反馈与预测性返回开关 (`Haptics.kt` & `NavigationBackScope.kt`)
+- `InteractionSettingsStore` 持久化 `hapticFeedbackEnabled` 与 `predictiveBackEnabled`（默认开启），由 `MainActivity` 下发至 `LocalHapticFeedbackEnabled` 与 `LocalPredictiveBackEnabled`；
+- 应用内触感反馈统一经 `Haptics.kt` 与 `isHapticFeedbackEnabledSync()` 门禁检查；预测性返回在 `NavigationBackScope` 中根据开关门控手势拦截与预览回调。
+
+### 2.4 桌面启动图标与节日窗口 (`domain/system/AppIcon.kt` & `AppIconManager`)
+- **Launcher Activity Alias**：`AndroidManifest.xml` 通过多组 `activity-alias` 声明常规图标（Light/Dark/Monet/Sepia/Wisteria/Porcelain/Paper/Botanical）与节日图标（Christmas），纯矢量 `mipmap-anydpi` 资源（无密度位图冗余）；
+- **先启用后禁用切换**：`AppIconManager.apply` 在全局锁下先将目标别名设为 `ENABLED` 再逐一禁用其余别名，避免切换瞬间桌面图标消失；
+- **节日窗口策略**：`AppIconPreference(baseIcon, autoHolidayIcon, dismissedHolidayKey)` 按 `HolidayWindow`（固定公历区间或基于农历正月初一锚点的 `AnchoredDays` 偏移区间，支持跨年归属同一 `occurrenceKey`）解析有效图标；节日期间用户手动切换其他图标会记入 `dismissedHolidayKey` 以抑制当期自动覆盖；偏好持久化于 `AppIconSettingsStore`（`SharedPreferences`）。
 
 ---
 
@@ -80,7 +90,7 @@ Aperire **严禁引入 `material-icons-extended` 或 `material-icons-core`**，�
 | 组件 | 源码文件 | 设计契约与约束 |
 | :--- | :--- | :--- |
 | **顶部溶解脚手架** | [`AperireScaffold.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireScaffold.kt) | 顶栏滚动过渡由内容顶缘 Alpha 溶解（`aperireTopEdgeFade`）驱动，而非硬切纯色叠层；统一处理 Edge-to-Edge Insets 与宽屏自适应布局 |
-| **扁平分段列表** | [`AperireSegmentedList.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt) | 统一设置项、单选、开关、下拉与就地展开容器，提供按压圆角微变与导航箭头微推反馈；**严禁卡片套卡片嵌套** |
+| **扁平分段列表** | [`AperireSegmentedList.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt) | 统一设置项、单选、开关、下拉与就地展开容器，提供按压圆角微变与导航箭头微推反馈；`SegmentedSwitchItem` 将整行点击与开关本体交互解耦并保留原生涟漪；**严禁卡片套卡片嵌套** |
 | **浮动胶囊导航坞** | [`FloatingDock.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/FloatingDock.kt) | 主界面底部悬浮导航栏，协同 `mandatorySystemGestures` / `navigationBars` 安全避让与动效图标 |
 | **窗内模态抽屉 & 弹窗** | [`AperireModalBottomSheet.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireModalBottomSheet.kt) · [`AperireDialog.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireDialog.kt) · [`ExpressiveMenu.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ExpressiveMenu.kt) | 统一手势、蒙层、预测性返回（`NavigationBackScope`）与退场生命周期 |
 | **表达性交互控件** | [`ButtonGroup.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ButtonGroup.kt) · [`AperireSegmentedSlider.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedSlider.kt) · [`AperireChips.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireChips.kt) · [`ExpressiveToggleIconButton.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ExpressiveToggleIconButton.kt) | 分组挤压弹性按钮、分段滑块、筛选胶囊与带发光水波纹（`LuminousRipple`）的切换控件 |

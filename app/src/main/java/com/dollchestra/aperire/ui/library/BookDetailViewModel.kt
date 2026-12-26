@@ -24,8 +24,11 @@ import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookCreatorRole
+import com.dollchestra.aperire.domain.book.BookExportOptions
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverSearchSource
@@ -73,8 +76,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -92,9 +97,19 @@ sealed interface BookDetailMetadataItem {
         val isSecondary: Boolean = false
     ) : BookDetailMetadataItem
 
+    data class CreatorNames(
+        override val labelRes: Int,
+        val names: List<String>
+    ) : BookDetailMetadataItem
+
     data class Tags(
         override val labelRes: Int,
         val tags: List<String>
+    ) : BookDetailMetadataItem
+
+    data class Links(
+        override val labelRes: Int,
+        val urls: List<String>
     ) : BookDetailMetadataItem
 }
 
@@ -166,6 +181,11 @@ data class BookExportSpec(
     val fileName: String,
     val mimeType: String
 )
+
+internal enum class BookExportMode {
+    ExportToUri,
+    ShareFile,
+}
 
 data class BookDetailUiState(
     val loadState: BookDetailLoadState = BookDetailLoadState.Loading,
@@ -500,19 +520,20 @@ class BookDetailViewModel(
             null
         }
         if (targetId != _activeBookId.value) return
-        val latestReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return
-        if (latestReady.book.id != targetId) return
-
-        _uiState.value = _uiState.value.copy(
-            loadState = latestReady.copy(
-                book = updatedBook,
-                metadataItems = buildMetadataItems(updatedBook),
-                fileItems = buildFileItems(updatedBook, latestReady.chapters),
-                tocTree = updatedToc?.tocTree ?: latestReady.tocTree,
-                flatItems = updatedToc?.flatItems ?: latestReady.flatItems,
-                totalChapters = updatedToc?.totalChapters ?: latestReady.totalChapters
+        _uiState.update { state ->
+            val latestReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+            if (latestReady.book.id != targetId) return@update state
+            state.copy(
+                loadState = latestReady.copy(
+                    book = updatedBook,
+                    metadataItems = buildMetadataItems(updatedBook),
+                    fileItems = buildFileItems(updatedBook, latestReady.chapters),
+                    tocTree = updatedToc?.tocTree ?: latestReady.tocTree,
+                    flatItems = updatedToc?.flatItems ?: latestReady.flatItems,
+                    totalChapters = updatedToc?.totalChapters ?: latestReady.totalChapters
+                )
             )
-        )
+        }
     }
 
     private fun observeUploadState() {
@@ -526,17 +547,19 @@ class BookDetailViewModel(
                     .distinctUntilChanged()
             }.collect { (targetId, isUploading, progress) ->
                 if (targetId != _activeBookId.value) return@collect
-                val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return@collect
-                if (currentReady.book.id != targetId) return@collect
-                if (currentReady.isUploadingToCloud == isUploading && currentReady.uploadProgress == progress) {
-                    return@collect
-                }
-                _uiState.value = _uiState.value.copy(
-                    loadState = currentReady.copy(
-                        isUploadingToCloud = isUploading,
-                        uploadProgress = progress
+                _uiState.update { state ->
+                    val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                    if (currentReady.book.id != targetId) return@update state
+                    if (currentReady.isUploadingToCloud == isUploading && currentReady.uploadProgress == progress) {
+                        return@update state
+                    }
+                    state.copy(
+                        loadState = currentReady.copy(
+                            isUploadingToCloud = isUploading,
+                            uploadProgress = progress
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -562,25 +585,27 @@ class BookDetailViewModel(
                     .distinctUntilChanged()
             }.collect { (targetId, binding, cachedCount) ->
                 if (targetId != _activeBookId.value) return@collect
-                val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return@collect
-                if (currentReady.book.id != targetId) return@collect
                 val sourceName = resolveRemoteSourceName(binding?.extensionId)
-                val clearCheckResult = binding?.hasUnreadRemoteUpdate == false &&
-                    currentReady.remoteBinding?.hasUnreadRemoteUpdate == true
-                val isSameRemoteSnapshot = currentReady.remoteBinding == binding &&
-                    currentReady.remoteSourceName == sourceName &&
-                    currentReady.cachedChapterCount == cachedCount
-                if (isSameRemoteSnapshot && !clearCheckResult) {
-                    return@collect
-                }
-                _uiState.value = _uiState.value.copy(
-                    loadState = currentReady.copy(
-                        remoteBinding = binding,
-                        remoteSourceName = sourceName,
-                        cachedChapterCount = cachedCount,
-                        lastRemoteUpdateCheck = if (clearCheckResult) null else currentReady.lastRemoteUpdateCheck,
+                _uiState.update { state ->
+                    val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                    if (currentReady.book.id != targetId) return@update state
+                    val clearCheckResult = binding?.hasUnreadRemoteUpdate == false &&
+                        currentReady.remoteBinding?.hasUnreadRemoteUpdate == true
+                    val isSameRemoteSnapshot = currentReady.remoteBinding == binding &&
+                        currentReady.remoteSourceName == sourceName &&
+                        currentReady.cachedChapterCount == cachedCount
+                    if (isSameRemoteSnapshot && !clearCheckResult) {
+                        return@update state
+                    }
+                    state.copy(
+                        loadState = currentReady.copy(
+                            remoteBinding = binding,
+                            remoteSourceName = sourceName,
+                            cachedChapterCount = cachedCount,
+                            lastRemoteUpdateCheck = if (clearCheckResult) null else currentReady.lastRemoteUpdateCheck,
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -604,15 +629,18 @@ class BookDetailViewModel(
             return Result.failure(IllegalStateException("Already checking updates"))
         }
         val targetId = currentReady.book.id
-        _uiState.value = _uiState.value.copy(
-            loadState = currentReady.copy(isCheckingRemoteUpdate = true)
-        )
+        _uiState.update { state ->
+            val ready = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+            if (ready.book.id != targetId) return@update state
+            state.copy(loadState = ready.copy(isCheckingRemoteUpdate = true))
+        }
         return try {
             val result = extensionDownloadExecutor.checkForUpdates(bookUuid)
                 ?: return Result.failure(IllegalStateException("Remote binding not found"))
-            val latest = _uiState.value.loadState as? BookDetailLoadState.Ready
-            if (latest != null && latest.book.id == targetId) {
-                _uiState.value = _uiState.value.copy(
+            _uiState.update { state ->
+                val latest = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                if (latest.book.id != targetId) return@update state
+                state.copy(
                     loadState = latest.copy(
                         isCheckingRemoteUpdate = false,
                         lastRemoteUpdateCheck = result,
@@ -621,19 +649,17 @@ class BookDetailViewModel(
             }
             Result.success(result)
         } catch (ce: CancellationException) {
-            val latest = _uiState.value.loadState as? BookDetailLoadState.Ready
-            if (latest != null && latest.book.id == targetId) {
-                _uiState.value = _uiState.value.copy(
-                    loadState = latest.copy(isCheckingRemoteUpdate = false)
-                )
+            _uiState.update { state ->
+                val latest = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                if (latest.book.id != targetId) return@update state
+                state.copy(loadState = latest.copy(isCheckingRemoteUpdate = false))
             }
             throw ce
         } catch (e: Exception) {
-            val latest = _uiState.value.loadState as? BookDetailLoadState.Ready
-            if (latest != null && latest.book.id == targetId) {
-                _uiState.value = _uiState.value.copy(
-                    loadState = latest.copy(isCheckingRemoteUpdate = false)
-                )
+            _uiState.update { state ->
+                val latest = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                if (latest.book.id != targetId) return@update state
+                state.copy(loadState = latest.copy(isCheckingRemoteUpdate = false))
             }
             Result.failure(e)
         }
@@ -699,11 +725,11 @@ class BookDetailViewModel(
                 .collect { (targetId, snapshot) ->
                     if (targetId != _activeBookId.value) return@collect
                     latestSnapshot = BookLiveSnapshot(targetId, snapshot)
-                    val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return@collect
-                    if (currentReady.book.id != targetId) return@collect
-                    val nextReady = currentReady.withSnapshot(snapshot)
-                    if (nextReady != currentReady) {
-                        _uiState.value = _uiState.value.copy(loadState = nextReady)
+                    _uiState.update { state ->
+                        val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                        if (currentReady.book.id != targetId) return@update state
+                        val nextReady = currentReady.withSnapshot(snapshot)
+                        if (nextReady != currentReady) state.copy(loadState = nextReady) else state
                     }
                 }
         }
@@ -716,11 +742,11 @@ class BookDetailViewModel(
         loadJob?.cancel()
         harvestJob?.cancel()
         loadJob = viewModelScope.launch {
-            val currentLoadState = _uiState.value.loadState
-            val isSameBookReady = currentLoadState is BookDetailLoadState.Ready &&
-                currentLoadState.book.id == targetBookId
-            if (!isSameBookReady) {
-                _uiState.value = _uiState.value.copy(loadState = BookDetailLoadState.Loading)
+            _uiState.update { state ->
+                val currentLoadState = state.loadState
+                val isSameBookReady = currentLoadState is BookDetailLoadState.Ready &&
+                    currentLoadState.book.id == targetBookId
+                if (isSameBookReady) state else state.copy(loadState = BookDetailLoadState.Loading)
             }
 
             try {
@@ -729,9 +755,9 @@ class BookDetailViewModel(
 
                 val book = loaded.book
                 if (book == null) {
-                    _uiState.value = _uiState.value.copy(
-                        loadState = BookDetailLoadState.Error("Book not found")
-                    )
+                    _uiState.update { state ->
+                        state.copy(loadState = BookDetailLoadState.Error("Book not found"))
+                    }
                     return@launch
                 }
 
@@ -766,8 +792,8 @@ class BookDetailViewModel(
                     isCheckingRemoteUpdate = existingReady?.isCheckingRemoteUpdate ?: false,
                     lastRemoteUpdateCheck = existingReady?.lastRemoteUpdateCheck,
                 ).withSnapshot(effectiveSnapshot)
-                if (_uiState.value.loadState != nextReady) {
-                    _uiState.value = _uiState.value.copy(loadState = nextReady)
+                _uiState.update { state ->
+                    if (state.loadState != nextReady) state.copy(loadState = nextReady) else state
                 }
 
                 latestObservedBookFor(targetBookId)
@@ -785,9 +811,11 @@ class BookDetailViewModel(
                 throw ce
             } catch (e: Exception) {
                 if (!isEpochActive(targetBookId, epoch)) return@launch
-                _uiState.value = _uiState.value.copy(
-                    loadState = BookDetailLoadState.Error(e.message ?: "Failed to load book")
-                )
+                _uiState.update { state ->
+                    state.copy(
+                        loadState = BookDetailLoadState.Error(e.message ?: "Failed to load book")
+                    )
+                }
             }
         }
     }
@@ -859,11 +887,11 @@ class BookDetailViewModel(
     }
 
     fun toggleDescriptionExpanded() {
-        _uiState.value = _uiState.value.copy(isDescriptionExpanded = !_uiState.value.isDescriptionExpanded)
+        _uiState.update { it.copy(isDescriptionExpanded = !it.isDescriptionExpanded) }
     }
 
     fun toggleBookmarksExpanded() {
-        _uiState.value = _uiState.value.copy(isBookmarksExpanded = !_uiState.value.isBookmarksExpanded)
+        _uiState.update { it.copy(isBookmarksExpanded = !it.isBookmarksExpanded) }
     }
 
     fun setBookCategories(categoryIds: List<Long>) {
@@ -900,11 +928,11 @@ class BookDetailViewModel(
         viewModelScope.launch {
             bookRepository.resetProgress(targetId)
             val progress = bookRepository.getProgress(targetId)
-            val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return@launch
-            if (currentReady.book.id != targetId) return@launch
-            _uiState.value = _uiState.value.copy(
-                loadState = currentReady.copy(progress = progress)
-            )
+            _uiState.update { state ->
+                val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                if (currentReady.book.id != targetId) return@update state
+                state.copy(loadState = currentReady.copy(progress = progress))
+            }
         }
     }
 
@@ -913,11 +941,11 @@ class BookDetailViewModel(
         viewModelScope.launch {
             bookRepository.markAsFinished(targetId)
             val progress = bookRepository.getProgress(targetId)
-            val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return@launch
-            if (currentReady.book.id != targetId) return@launch
-            _uiState.value = _uiState.value.copy(
-                loadState = currentReady.copy(progress = progress)
-            )
+            _uiState.update { state ->
+                val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+                if (currentReady.book.id != targetId) return@update state
+                state.copy(loadState = currentReady.copy(progress = progress))
+            }
         }
     }
 
@@ -963,10 +991,12 @@ class BookDetailViewModel(
 
     suspend fun reparseBook(): Result<Unit> {
         val targetId = _activeBookId.value
-        if (_uiState.value.isReparsing) {
+        val previous = _uiState.getAndUpdate { state ->
+            if (state.isReparsing) state else state.copy(isReparsing = true)
+        }
+        if (previous.isReparsing) {
             return Result.failure(IllegalStateException("Already reparsing"))
         }
-        _uiState.value = _uiState.value.copy(isReparsing = true)
         return try {
             reparseBookAction(targetId)
                 ?: return Result.failure(IllegalStateException("Book not found"))
@@ -980,34 +1010,50 @@ class BookDetailViewModel(
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
-            if (_uiState.value.isReparsing) {
-                _uiState.value = _uiState.value.copy(isReparsing = false)
+            _uiState.update { state ->
+                if (state.isReparsing) state.copy(isReparsing = false) else state
             }
         }
     }
 
-    fun resolveExportSpec(book: Book): BookExportSpec {
-        val effectiveFormat = if (!book.hasLocalSource && book.isOnlineStreamable) {
-            BookFormat.EPUB.extension
-        } else {
-            book.format
+    fun resolveExportSpec(
+        book: Book,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): BookExportSpec {
+        val isOnlineBook = !book.hasLocalSource && book.isOnlineStreamable
+        val isConvertingTxt = book.hasLocalSource &&
+            options.convertTxtToEpub &&
+            book.format.equals(BookFormat.TXT.extension, ignoreCase = true)
+        val effectiveFormat = when {
+            isOnlineBook || isConvertingTxt -> BookFormat.EPUB.extension
+            book.originalFileName.endsWith(".fb2.zip", ignoreCase = true) -> "fb2.zip"
+            else -> book.format
         }
+        val preferTitle = (options.injectMetadata || isOnlineBook || isConvertingTxt) &&
+            BookMetadataField.Title.storageKey in book.editedMetadataFields
+        val mimeFormat = if (effectiveFormat == "fb2.zip") BookFormat.FB2.extension else effectiveFormat
         return BookExportSpec(
             bookId = book.id,
             fileName = BookStorageHelper.resolveExportFileName(
                 title = book.title,
                 originalFileName = book.originalFileName,
-                format = effectiveFormat
+                format = effectiveFormat,
+                preferTitle = preferTitle,
             ),
-            mimeType = BookStorageHelper.resolveBookMimeType(effectiveFormat)
+            mimeType = BookStorageHelper.resolveBookMimeType(mimeFormat)
         )
     }
 
-    suspend fun exportBookToUri(bookId: Long, destinationUri: Uri): Result<Unit> =
-        bookRepository.exportBookToUri(bookId, destinationUri)
+    suspend fun exportBookToUri(
+        bookId: Long,
+        destinationUri: Uri,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): Result<Unit> = bookRepository.exportBookToUri(bookId, destinationUri, options)
 
-    suspend fun prepareShareBook(bookId: Long): Result<PreparedShareBook> =
-        bookRepository.prepareShareableBookFile(bookId)
+    suspend fun prepareShareBook(
+        bookId: Long,
+        options: BookExportOptions = BookExportOptions.ORIGINAL,
+    ): Result<PreparedShareBook> = bookRepository.prepareShareableBookFile(bookId, options)
 
     fun purgeBook(onPurged: () -> Unit) {
         val targetId = _activeBookId.value
@@ -1081,11 +1127,11 @@ class BookDetailViewModel(
         bookRepository.loadBackdropBitmap(targetBookId)?.asImageBitmap()
 
     private fun applyUpdatedBook(updatedBook: Book) {
-        val currentReady = _uiState.value.loadState as? BookDetailLoadState.Ready ?: return
-        if (currentReady.book.id != updatedBook.id) return
-        _uiState.value = _uiState.value.copy(
-            loadState = currentReady.copy(book = updatedBook)
-        )
+        _uiState.update { state ->
+            val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
+            if (currentReady.book.id != updatedBook.id) return@update state
+            state.copy(loadState = currentReady.copy(book = updatedBook))
+        }
     }
 
     private fun readPooledArchiveEntryBytes(targetBookId: Long, entryPath: String): ByteArray? {
@@ -1159,8 +1205,26 @@ private fun BookDetailLoadState.Ready.withSnapshot(snapshot: LiveDetailSnapshot)
     allCategories = snapshot.allCategories
 )
 
+internal fun BookCreatorRole.labelRes(): Int = when (this) {
+    BookCreatorRole.Author -> R.string.book_metadata_field_author
+    BookCreatorRole.Illustrator -> R.string.book_detail_illustrator
+    BookCreatorRole.Translator -> R.string.book_detail_translator
+    BookCreatorRole.OriginalAuthor -> R.string.book_metadata_role_original_author
+    BookCreatorRole.Editor -> R.string.book_metadata_role_editor
+    BookCreatorRole.Supervisor -> R.string.book_metadata_role_supervisor
+    BookCreatorRole.CharacterDesigner -> R.string.book_metadata_role_character_designer
+}
+
 internal fun buildMetadataItems(book: Book): List<BookDetailMetadataItem> {
     return buildList {
+        book.extraCreators
+            .groupBy { it.role }
+            .forEach { (role, entries) ->
+                val names = entries.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct()
+                if (names.isNotEmpty()) {
+                    add(BookDetailMetadataItem.CreatorNames(role.labelRes(), names))
+                }
+            }
         book.publisher?.takeIf { it.isNotBlank() }?.let {
             add(BookDetailMetadataItem.Text(R.string.book_detail_publisher, it))
         }
@@ -1179,14 +1243,12 @@ internal fun buildMetadataItems(book: Book): List<BookDetailMetadataItem> {
         book.isbn?.takeIf { it.isNotBlank() }?.let {
             add(BookDetailMetadataItem.Text(R.string.book_detail_isbn, it))
         }
-        book.sourceUrl?.takeIf { it.isNotBlank() }?.let {
-            add(BookDetailMetadataItem.Text(R.string.book_detail_source_url, it))
+        val urls = book.sourceUrls
+        if (urls.isNotEmpty()) {
+            add(BookDetailMetadataItem.Links(R.string.book_detail_source_url, urls))
         }
-        book.subjects?.takeIf { it.isNotBlank() }?.let { subjects ->
-            val tags = subjects.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            if (tags.isNotEmpty()) {
-                add(BookDetailMetadataItem.Tags(R.string.book_detail_subjects, tags))
-            }
+        if (book.subjectList.isNotEmpty()) {
+            add(BookDetailMetadataItem.Tags(R.string.book_detail_subjects, book.subjectList))
         }
         book.rights?.takeIf { it.isNotBlank() }?.let {
             add(BookDetailMetadataItem.Text(R.string.book_detail_rights, it, isSecondary = true))

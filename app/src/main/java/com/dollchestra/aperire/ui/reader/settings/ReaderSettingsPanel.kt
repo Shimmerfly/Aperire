@@ -6,15 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,12 +32,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
+import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedControlsIcon
@@ -57,6 +60,17 @@ enum class ReaderSettingsCategory(
     Typography(R.string.reader_settings_cat_typography, AperireIcons.FormatSize),
     PageTheme(R.string.reader_settings_cat_page_theme, AperireIcons.AutoStories),
     Controls(R.string.reader_settings_cat_controls, AperireIcons.TouchApp)
+}
+
+enum class ReaderSettingsSubPage {
+    DisabledCssFilters,
+    CustomTapGrid,
+    KeyboardShortcuts,
+}
+
+private sealed interface ReaderSettingsSheetPage {
+    data object Main : ReaderSettingsSheetPage
+    data class SubPage(val subPage: ReaderSettingsSubPage) : ReaderSettingsSheetPage
 }
 
 @Stable
@@ -112,11 +126,13 @@ fun ReaderSettingsSheet(
     state: ReaderSettingsSheetState = rememberReaderSettingsSheetState(),
     isRtlReading: Boolean? = null,
     isVerticalWriting: Boolean? = null,
+    onOpenSubPage: (ReaderSettingsSubPage) -> Unit = {},
     onNavigateToCustomCss: () -> Unit = {},
     onNavigateToFontSettings: () -> Unit = {},
     viewModel: ReaderSettingsViewModel = viewModel()
 ) {
     val peekController = remember { SliderPeekController() }
+    var activeSubPage by remember { mutableStateOf<ReaderSettingsSubPage?>(null) }
 
     DisposableEffect(viewModel) {
         onDispose {
@@ -126,6 +142,13 @@ fun ReaderSettingsSheet(
     }
 
     val isSideSheet = currentAperireAdaptiveLayout().isExpanded
+    val backStack = remember(activeSubPage) {
+        if (activeSubPage == null) {
+            listOf(ReaderSettingsSheetPage.Main)
+        } else {
+            listOf(ReaderSettingsSheetPage.Main, ReaderSettingsSheetPage.SubPage(activeSubPage!!))
+        }
+    }
 
     AperireModalBottomSheet(
         onDismissRequest = {
@@ -138,24 +161,141 @@ fun ReaderSettingsSheet(
         sideSheetEdge = AdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
     ) {
-        ReaderSettingsPanel(
-            selectedCategory = state.selectedCategory,
-            onCategorySelected = { state.selectedCategory = it },
-            viewModel = viewModel,
-            isRtlReading = isRtlReading,
-            isVerticalWriting = isVerticalWriting,
-            onNavigateToCustomCss = {
-                viewModel.flushPendingChangesNow()
-                onNavigateToCustomCss()
-            },
-            onNavigateToFontSettings = {
-                viewModel.flushPendingChangesNow()
-                onNavigateToFontSettings()
-            },
-            bottomDockMargin = if (isSideSheet) 0.dp else DockMetrics.BottomMargin,
-            listStateForCategory = state::listStateFor,
-            modifier = Modifier.weight(1f)
-        )
+        AperireSheetDrillDownHost(
+            backStack = backStack,
+            onPop = { activeSubPage = null },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) { page ->
+            when (page) {
+                ReaderSettingsSheetPage.Main -> {
+                    ReaderSettingsPanel(
+                        selectedCategory = state.selectedCategory,
+                        onCategorySelected = { state.selectedCategory = it },
+                        viewModel = viewModel,
+                        isRtlReading = isRtlReading,
+                        isVerticalWriting = isVerticalWriting,
+                        onOpenSubPage = { subPage ->
+                            peekController.clear()
+                            activeSubPage = subPage
+                        },
+                        onNavigateToCustomCss = {
+                            viewModel.flushPendingChangesNow()
+                            onNavigateToCustomCss()
+                        },
+                        onNavigateToFontSettings = {
+                            viewModel.flushPendingChangesNow()
+                            onNavigateToFontSettings()
+                        },
+                        bottomDockMargin = if (isSideSheet) 0.dp else DockMetrics.BottomMargin,
+                        listStateForCategory = state::listStateFor,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is ReaderSettingsSheetPage.SubPage -> {
+                    ReaderSettingsSubPageDrillDownBody(
+                        subPage = page.subPage,
+                        viewModel = viewModel,
+                        isRtlReading = isRtlReading,
+                        onBack = { activeSubPage = null },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Suppress("ViewModelForwarding")
+@Composable
+fun ReaderSettingsSubPageSheet(
+    subPage: ReaderSettingsSubPage,
+    viewModel: ReaderSettingsViewModel,
+    onDismiss: () -> Unit,
+    isRtlReading: Boolean? = null,
+) {
+    val settings by viewModel.settings.collectAsState()
+    when (subPage) {
+        ReaderSettingsSubPage.DisabledCssFilters -> {
+            DisabledCssFiltersSheet(
+                disabledFilters = settings.disabledCssFilters,
+                onDismiss = onDismiss,
+                onToggleFilter = { filter ->
+                    viewModel.onTypographyAction(TypographyAction.ToggleDisabledCssFilter(filter))
+                },
+            )
+        }
+        ReaderSettingsSubPage.CustomTapGrid -> {
+            val initialSettings = remember(subPage) { viewModel.settings.value }
+            CustomTapGridEditorSheet(
+                initialSettings = initialSettings,
+                onSave = { x1, x2, y1, y2, actions ->
+                    viewModel.onControlsAction(ControlsAction.SaveCustomTapGrid(x1, x2, y1, y2, actions))
+                    onDismiss()
+                },
+                onDismiss = onDismiss,
+            )
+        }
+        ReaderSettingsSubPage.KeyboardShortcuts -> {
+            val effectiveRtl = isRtlReading ?: (settings.writingMode == WritingMode.VerticalRtl)
+            ReaderKeyboardShortcutsSheet(
+                overrides = settings.keyboardShortcutOverrides,
+                isRtlProgression = effectiveRtl,
+                onOverridesChange = { updated ->
+                    viewModel.onControlsAction(ControlsAction.UpdateKeyboardShortcutOverrides(updated))
+                },
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderSettingsSubPageDrillDownBody(
+    subPage: ReaderSettingsSubPage,
+    viewModel: ReaderSettingsViewModel,
+    isRtlReading: Boolean?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val settings by viewModel.settings.collectAsState()
+    when (subPage) {
+        ReaderSettingsSubPage.DisabledCssFilters -> {
+            DisabledCssFiltersContent(
+                disabledFilters = settings.disabledCssFilters,
+                onToggleFilter = { filter ->
+                    viewModel.onTypographyAction(TypographyAction.ToggleDisabledCssFilter(filter))
+                },
+                onBack = onBack,
+                onConfirm = null,
+                modifier = modifier,
+            )
+        }
+        ReaderSettingsSubPage.CustomTapGrid -> {
+            val initialSettings = remember(subPage) { viewModel.settings.value }
+            CustomTapGridEditorContent(
+                initialSettings = initialSettings,
+                onSave = { x1, x2, y1, y2, actions ->
+                    viewModel.onControlsAction(ControlsAction.SaveCustomTapGrid(x1, x2, y1, y2, actions))
+                    onBack()
+                },
+                onBack = onBack,
+                modifier = modifier,
+            )
+        }
+        ReaderSettingsSubPage.KeyboardShortcuts -> {
+            val effectiveRtl = isRtlReading ?: (settings.writingMode == WritingMode.VerticalRtl)
+            ReaderKeyboardShortcutsContent(
+                overrides = settings.keyboardShortcutOverrides,
+                isRtlProgression = effectiveRtl,
+                onOverridesChange = { updated ->
+                    viewModel.onControlsAction(ControlsAction.UpdateKeyboardShortcutOverrides(updated))
+                },
+                onBack = onBack,
+                modifier = modifier,
+            )
+        }
     }
 }
 
@@ -168,6 +308,7 @@ fun ReaderSettingsPanel(
     viewModel: ReaderSettingsViewModel = viewModel(),
     isRtlReading: Boolean? = null,
     isVerticalWriting: Boolean? = null,
+    onOpenSubPage: (ReaderSettingsSubPage) -> Unit = {},
     onNavigateToCustomCss: () -> Unit = {},
     onNavigateToFontSettings: () -> Unit = {},
     showBottomDock: Boolean = true,
@@ -216,6 +357,7 @@ fun ReaderSettingsPanel(
                 ReaderSettingsCategory.Typography -> {
                     ReaderTypographySettings(
                         viewModel = viewModel,
+                        onOpenDisableCssFilters = { onOpenSubPage(ReaderSettingsSubPage.DisabledCssFilters) },
                         onNavigateToCustomCss = onNavigateToCustomCss,
                         onNavigateToFontSettings = onNavigateToFontSettings,
                         contentPadding = contentPadding,
@@ -238,6 +380,8 @@ fun ReaderSettingsPanel(
                     ReaderControlsSettings(
                         viewModel = viewModel,
                         isRtlReading = isRtlReading,
+                        onOpenCustomTapGrid = { onOpenSubPage(ReaderSettingsSubPage.CustomTapGrid) },
+                        onOpenKeyboardShortcuts = { onOpenSubPage(ReaderSettingsSubPage.KeyboardShortcuts) },
                         contentPadding = contentPadding,
                         listState = listStateForCategory?.invoke(category) ?: rememberLazyListState(),
                         scrollToTopController = controlsScrollController,

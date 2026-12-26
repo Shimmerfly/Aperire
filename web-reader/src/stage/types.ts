@@ -48,6 +48,7 @@ export interface LayoutEngineCallbacks {
     onProgress: (info: ScrollProgressInfo, immediate?: boolean) => void;
     onBoundary: (direction: 'next' | 'prev') => void;
     onHaptic?: (type: 'boundary' | 'turn') => void;
+    shouldEmitProgress?: () => boolean;
 }
 
 export interface LayoutEngine {

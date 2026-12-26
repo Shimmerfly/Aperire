@@ -740,4 +740,36 @@ describe('PagedLayout Animation Generation Guard & Interruption Invariants', () 
         expect(pagedLayout.getCurrentOffsetX()).toBe(416);
         expect(reportedPages).toEqual([2]);
     });
+
+    it('avoids forced layout getBoundingClientRect queries synchronously on turnNextPage commit frame', () => {
+        let rectCalls = 0;
+        const blocks = Array.from({ length: 16 }, (_, i) => ({
+            textContent: `段落 ${i}`,
+            querySelector: () => null,
+            getBoundingClientRect: () => {
+                rectCalls += 1;
+                return { left: i * 100, right: i * 100 + 80, top: 0, bottom: 20 };
+            },
+        }));
+        const mock = createWaapiSection(1, 1232);
+        (mock.section as any).querySelectorAll = () => blocks;
+
+        const reportedPages: number[] = [];
+        pagedLayout.setCallbacks({
+            onProgress: (info) => reportedPages.push(info.currentPage),
+            onBoundary: () => {},
+        });
+        pagedLayout.mount({ chapterIndex: 1, section: mock.section, newBodyClasses: [] });
+        rectCalls = 0;
+
+        pagedLayout.turnNextPage({
+            currentChapterIndex: 1,
+            totalChapters: 5,
+            scrollStepFraction: 0.9,
+            instant: true,
+        });
+
+        expect(reportedPages).toEqual([2]);
+        expect(rectCalls).toBe(0);
+    });
 });

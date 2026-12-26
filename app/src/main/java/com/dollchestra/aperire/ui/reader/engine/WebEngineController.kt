@@ -2,6 +2,7 @@ package com.dollchestra.aperire.ui.reader.engine
 
 import android.util.Log
 import android.webkit.WebView
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.HapticFeedbackType
@@ -28,6 +29,7 @@ interface WebHostBridge {
     fun onHaptic(type: String)
     fun onPageTurnRequest(forward: Boolean, tapFractionX: Float, tapFractionY: Float) {}
     fun onPageVisualSettled(chapterIndex: Int, currentPage: Int, totalPages: Int) {}
+    fun onNavigationAckSettled(chapterIndex: Int, success: Boolean) {}
     fun onNextChapterRequest() = state.onNextChapter()
 }
 
@@ -40,7 +42,9 @@ data class PendingChapterDispatch(
     val initialCharOffset: Int,
     val targetImagePath: String? = null,
     val targetAnchor: String? = null,
+    val tocAnchors: List<String> = emptyList(),
     val conservativePreload: Boolean = false,
+    val bookLanguage: String? = null,
 ) {
     internal val toEnd: Boolean get() = initialCharOffset == Int.MAX_VALUE
     internal val isInitialAtFirstPage: Boolean get() = !toEnd && initialProgress <= 0.05f
@@ -64,6 +68,7 @@ data class PendingChapterDispatch(
             initialCharOffset = initialCharOffset,
             targetImagePath = targetImagePath,
             targetAnchor = effectiveAnchor,
+            tocAnchors = tocAnchors.takeIf { it.isNotEmpty() },
         )
     }
 }
@@ -133,6 +138,7 @@ private data class PendingSettingsInput(
     val fgHex: String,
     val isDark: Boolean,
     val resolvedLayout: ResolvedWritingLayout,
+    val accentHex: String? = null,
 )
 // endregion
 
@@ -166,6 +172,7 @@ class WebEngineController : ReaderEngineHandle {
     private var configuredChapterCount: Int = -1
     private var configuredMemoryConfig: ReaderMemoryConfig? = null
     private var configuredConservativePreload: Boolean = false
+    private var configuredBookLanguage: String? = null
 
     internal val lastPaletteCommand: ReaderInboundCommand.ApplyPalette? get() = appliedStyleSnapshot?.paletteCommand
     internal val lastTypographyCommand: ReaderInboundCommand.ApplyTypography? get() = appliedStyleSnapshot?.typographyCommand
@@ -199,6 +206,13 @@ class WebEngineController : ReaderEngineHandle {
         val activeTransport = transport ?: return
         if (_phase.value is WebEnginePhase.Ready) {
             activeTransport.sendCommand(ReaderInboundCommand.ClearSelection)
+        }
+    }
+
+    override fun clearFootnoteHighlight() {
+        val activeTransport = transport ?: return
+        if (_phase.value is WebEnginePhase.Ready) {
+            activeTransport.sendCommand(ReaderInboundCommand.ClearFootnoteHighlight)
         }
     }
 
@@ -399,11 +413,12 @@ class WebEngineController : ReaderEngineHandle {
         isDark: Boolean,
         resolvedLayout: ResolvedWritingLayout = ResolvedWritingLayout.HORIZONTAL_LTR,
         virtualOrigin: String = READER_VIRTUAL_ORIGIN,
+        accentHex: String? = null,
     ) {
-        val input = PendingSettingsInput(settings, bgHex, fgHex, isDark, resolvedLayout)
+        val input = PendingSettingsInput(settings, bgHex, fgHex, isDark, resolvedLayout, accentHex)
         lastSettingsInput = input
         appliedStyleInput = input
-        appliedStyleSnapshot = WarmedShellStyleSnapshot.from(settings, bgHex, fgHex, isDark, resolvedLayout, virtualOrigin)
+        appliedStyleSnapshot = WarmedShellStyleSnapshot.from(settings, bgHex, fgHex, isDark, resolvedLayout, virtualOrigin, accentHex)
         refreshVisualStyleSignature()
     }
 
@@ -415,11 +430,12 @@ class WebEngineController : ReaderEngineHandle {
         resolvedLayout: ResolvedWritingLayout = lastSettingsInput?.resolvedLayout ?: ResolvedWritingLayout.HORIZONTAL_LTR,
         force: Boolean = false,
         virtualOrigin: String = hostBridge?.virtualOrigin ?: READER_VIRTUAL_ORIGIN,
+        accentHex: String? = null,
     ) {
-        val input = PendingSettingsInput(settings, bgHex, fgHex, isDark, resolvedLayout)
+        val input = PendingSettingsInput(settings, bgHex, fgHex, isDark, resolvedLayout, accentHex)
         if (!force && appliedStyleInput == input && appliedStyleSnapshot != null) return
         lastSettingsInput = input
-        val targetSnapshot = WarmedShellStyleSnapshot.from(settings, bgHex, fgHex, isDark, resolvedLayout, virtualOrigin)
+        val targetSnapshot = WarmedShellStyleSnapshot.from(settings, bgHex, fgHex, isDark, resolvedLayout, virtualOrigin, accentHex)
         val commands = targetSnapshot.diffCommandsFrom(
             previous = appliedStyleSnapshot,
             force = force,
@@ -492,7 +508,9 @@ class WebEngineController : ReaderEngineHandle {
         initialCharOffset: Int,
         targetImagePath: String? = null,
         targetAnchor: String? = null,
+        tocAnchors: List<String> = emptyList(),
         conservativePreload: Boolean = false,
+        bookLanguage: String? = null,
     ) {
         val minIdx = ReaderSeekMath.resolveMinChapterIndex(chapters)
         if (chapter.isCover || chapter.index < minIdx) {
@@ -510,9 +528,11 @@ class WebEngineController : ReaderEngineHandle {
             initialCharOffset = initialCharOffset,
             targetImagePath = targetImagePath,
             targetAnchor = targetAnchor,
+            tocAnchors = tocAnchors,
             conservativePreload = conservativePreload,
+            bookLanguage = bookLanguage,
         )
-        val configureCmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload)
+        val configureCmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload, bookLanguage)
 
         when (val current = _phase.value) {
             is WebEnginePhase.Detached -> {
@@ -587,7 +607,9 @@ class WebEngineController : ReaderEngineHandle {
         initialCharOffset: Int,
         targetImagePath: String? = null,
         targetAnchor: String? = null,
+        tocAnchors: List<String> = emptyList(),
         conservativePreload: Boolean = false,
+        bookLanguage: String? = null,
     ) {
         val current = _phase.value
         if (current is WebEnginePhase.Ready && current.activeBookUuid == bookUuid && seekRequestId <= 0L) return
@@ -600,8 +622,23 @@ class WebEngineController : ReaderEngineHandle {
             initialCharOffset = initialCharOffset,
             targetImagePath = targetImagePath,
             targetAnchor = targetAnchor,
+            tocAnchors = tocAnchors,
             conservativePreload = conservativePreload,
+            bookLanguage = bookLanguage,
         )
+    }
+
+    fun syncBookLanguage(
+        bookUuid: String,
+        chapters: List<Chapter>,
+        bookLanguage: String?,
+        conservativePreload: Boolean = false,
+    ) {
+        if (configuredBookUuid != bookUuid || chapters.isEmpty()) return
+        val minIdx = ReaderSeekMath.resolveMinChapterIndex(chapters)
+        val cmd = buildConfigureCommandIfNeeded(bookUuid, chapters, minIdx, conservativePreload, bookLanguage)
+            ?: return
+        sendCommandOrQueue(cmd)
     }
 
     fun turnPage(forward: Boolean, instant: Boolean = false, silent: Boolean = false) =
@@ -662,6 +699,7 @@ class WebEngineController : ReaderEngineHandle {
                     Log.w(TAG, "Navigation failed for requestId=${event.requestId}, chapterIndex=${event.chapterIndex}: ${event.error}")
                 }
                 dispatchNavigationAck(event.requestId, event.chapterIndex, event.success, event.error)
+                bridge?.onNavigationAckSettled(event.chapterIndex, event.success)
             }
             is ReaderOutboundEvent.ProgressChanged -> {
                 (_phase.value as? WebEnginePhase.Ready)?.let {
@@ -678,7 +716,8 @@ class WebEngineController : ReaderEngineHandle {
                     event.currentPage,
                     event.totalPages,
                     event.epoch,
-                    event.snippet.orEmpty()
+                    event.snippet.orEmpty(),
+                    event.activeAnchor
                 )
                 bridge?.onPageVisualSettled(event.chapterIndex, event.currentPage, event.totalPages)
             }
@@ -693,6 +732,7 @@ class WebEngineController : ReaderEngineHandle {
             )
             is ReaderOutboundEvent.DoubleTap -> bridge?.state?.onDoubleTap?.invoke()
             is ReaderOutboundEvent.ImageLongPress -> bridge?.state?.onImageLongPress?.invoke(event)
+            is ReaderOutboundEvent.FootnoteTap -> bridge?.state?.onFootnoteTap?.invoke(event)
             is ReaderOutboundEvent.PrevChapter -> bridge?.state?.onPrevChapter?.invoke()
             is ReaderOutboundEvent.NextChapter -> bridge?.onNextChapterRequest()
             is ReaderOutboundEvent.Haptic -> bridge?.onHaptic(
@@ -721,6 +761,7 @@ class WebEngineController : ReaderEngineHandle {
                     isDark = input.isDark,
                     resolvedLayout = input.resolvedLayout,
                     virtualOrigin = hostBridge?.virtualOrigin ?: READER_VIRTUAL_ORIGIN,
+                    accentHex = input.accentHex,
                 ).also { appliedStyleSnapshot = it }
             }
         )?.diffCommandsFrom(previous = null, force = true) { hostBridge?.resolveCustomCss().orEmpty() }.orEmpty()
@@ -739,7 +780,8 @@ class WebEngineController : ReaderEngineHandle {
                     pendingNav.bookUuid,
                     pendingNav.chapters,
                     minIdx,
-                    pendingNav.conservativePreload
+                    pendingNav.conservativePreload,
+                    pendingNav.bookLanguage
                 )?.let { cfg ->
                     removeAll { it is ReaderInboundCommand.ConfigureBook }
                     add(cfg)
@@ -784,7 +826,9 @@ class WebEngineController : ReaderEngineHandle {
             initialCharOffset = pending.initialCharOffset,
             targetImagePath = pending.targetImagePath,
             targetAnchor = pending.targetAnchor,
+            tocAnchors = pending.tocAnchors,
             conservativePreload = pending.conservativePreload,
+            bookLanguage = pending.bookLanguage,
         )
     }
 
@@ -801,6 +845,7 @@ class WebEngineController : ReaderEngineHandle {
         configuredChapterCount = -1
         configuredMemoryConfig = null
         configuredConservativePreload = false
+        configuredBookLanguage = null
     }
 
     private fun refreshVisualStyleSignature() {
@@ -815,11 +860,14 @@ class WebEngineController : ReaderEngineHandle {
         chapters: List<Chapter>,
         minIdx: Int,
         conservativePreload: Boolean = false,
+        bookLanguage: String? = null,
     ): ReaderInboundCommand.ConfigureBook? {
         val memoryConfig = BookAssetProvider.memoryConfig
+        val normalizedLanguage = BookMetadataSanitizer.normalizeLanguageTag(bookLanguage)
         val isSameBook = configuredBookUuid == bookUuid && configuredChapterCount == chapters.size
         val isSameConfig = configuredMemoryConfig == memoryConfig &&
-            configuredConservativePreload == conservativePreload
+            configuredConservativePreload == conservativePreload &&
+            configuredBookLanguage == normalizedLanguage
         if (isSameBook && isSameConfig) {
             return null
         }
@@ -827,6 +875,7 @@ class WebEngineController : ReaderEngineHandle {
         configuredChapterCount = chapters.size
         configuredMemoryConfig = memoryConfig
         configuredConservativePreload = conservativePreload
+        configuredBookLanguage = normalizedLanguage
         return ReaderInboundCommand.ConfigureBook(
             bookUuid = bookUuid,
             totalChapters = chapters.size,
@@ -834,6 +883,7 @@ class WebEngineController : ReaderEngineHandle {
             chapterUrls = BookAssetProvider.resolveChapterUrls(bookUuid, chapters),
             memoryBudget = ReaderMemoryBudgetPayload.from(memoryConfig),
             conservativePreload = conservativePreload,
+            language = normalizedLanguage,
         )
     }
 
@@ -898,6 +948,7 @@ class WebEngineController : ReaderEngineHandle {
         is ReaderInboundCommand.TurnPage,
         is ReaderInboundCommand.SeekInChapter,
         is ReaderInboundCommand.ClearSelection,
+        is ReaderInboundCommand.ClearFootnoteHighlight,
         is ReaderInboundCommand.SetAutoScroll,
         is ReaderInboundCommand.TrimMemory -> 4
     }

@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import android.webkit.WebView
 import android.widget.EdgeEffect
 import androidx.core.graphics.withTranslation
+import androidx.core.widget.EdgeEffectCompat
 import com.dollchestra.aperire.domain.reader.DampedOverscrollMath
 import com.dollchestra.aperire.domain.reader.DampedPullDirection
 import com.dollchestra.aperire.domain.reader.PageTurnMath
@@ -38,6 +39,8 @@ open class ReaderWebView(context: Context) : WebView(context) {
     var isAtLastPageInChapter: Boolean = true
     var isSelectionActive: Boolean = false
     var useNativePageTurn: Boolean = false
+    var canNativeCrossChapterPrev: Boolean = false
+    var canNativeCrossChapterNext: Boolean = false
     var mouseWheelTurnEnabled: Boolean = true
     var pullThresholdDp: Float = DampedOverscrollMath.THRESHOLD_DP
     var onOverscrollPullDelta: ((rawDeltaPx: Float, direction: DampedPullDirection, thresholdPx: Float) -> Float)? = null
@@ -243,6 +246,27 @@ open class ReaderWebView(context: Context) : WebView(context) {
         finishAllEdgeEffects()
     }
 
+    fun cancelActiveEdgeCompetingGesture() {
+        when (touchPhase) {
+            is TouchPipelinePhase.DampedNative -> {
+                touchPhase = TouchPipelinePhase.NativePostCancelIdle(multiTouchLocked = true)
+                onOverscrollReset?.invoke()
+                finishAllEdgeEffects()
+            }
+            is TouchPipelinePhase.PageTurnNative -> {
+                touchPhase = TouchPipelinePhase.NativePostCancelIdle(multiTouchLocked = true)
+                finishPageTurnDrag(currentTouchX, currentTouchY, cancelled = true)
+            }
+            TouchPipelinePhase.Tracking -> {
+                touchPhase = TouchPipelinePhase.NativePostCancelIdle(multiTouchLocked = true)
+                dispatchSyntheticWebCancel(currentTouchX, currentTouchY)
+                recyclePageTurnVelocityTracker()
+            }
+            TouchPipelinePhase.Idle,
+            is TouchPipelinePhase.NativePostCancelIdle -> Unit
+        }
+    }
+
     fun resetOverscrollState() {
         touchPhase = TouchPipelinePhase.Idle
         horizontalDecided = false
@@ -279,6 +303,8 @@ open class ReaderWebView(context: Context) : WebView(context) {
         isRtlProgression = false
         isSelectionActive = false
         useNativePageTurn = false
+        canNativeCrossChapterPrev = false
+        canNativeCrossChapterNext = false
         mouseWheelTurnEnabled = true
     }
 
@@ -289,7 +315,9 @@ open class ReaderWebView(context: Context) : WebView(context) {
     private fun handleActionDown(event: MotionEvent): Boolean {
         lastDownTimeMs = event.downTime
         recyclePageTurnVelocityTracker()
-        if (!isScrollMode && useNativePageTurn) {
+        val mayUseNativeTurn = !isScrollMode &&
+            (useNativePageTurn || canNativeCrossChapterPrev || canNativeCrossChapterNext)
+        if (mayUseNativeTurn) {
             pageTurnVelocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
             onNativePageTurnDown?.invoke()
         }
@@ -448,10 +476,15 @@ open class ReaderWebView(context: Context) : WebView(context) {
             return true
         }
 
-        if (!isScrollMode && useNativePageTurn) {
+        if (!isScrollMode) {
             val forward = PageTurnMath.isForwardDrag(totalDx, isRtlProgression)
-            val canTurnInChapter = if (forward) !isAtLastPageInChapter else !isAtFirstPageInChapter
-            if (canTurnInChapter && onNativePageTurnDragStart?.invoke(forward, downX, downY, x, y) == true) {
+            val atBoundary = if (forward) isAtLastPageInChapter else isAtFirstPageInChapter
+            val allowNativeTurn = if (atBoundary) {
+                if (forward) canNativeCrossChapterNext else canNativeCrossChapterPrev
+            } else {
+                useNativePageTurn
+            }
+            if (allowNativeTurn && onNativePageTurnDragStart?.invoke(forward, downX, downY, x, y) == true) {
                 touchPhase = TouchPipelinePhase.PageTurnNative(forward)
                 cancelWebTouchPipeline(event)
                 return true
@@ -616,25 +649,17 @@ open class ReaderWebView(context: Context) : WebView(context) {
         touchX: Float,
         touchY: Float,
     ) {
-        val viewWidth = width.toFloat().coerceAtLeast(1f)
-        val viewHeight = height.toFloat().coerceAtLeast(1f)
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
+        val xRatio = (touchX / w).coerceIn(0f, 1f)
+        val yRatio = (touchY / h).coerceIn(0f, 1f)
+        val pullY = (deltaPullPx / h) * EDGE_EFFECT_PULL_GAIN
+        val pullX = (deltaPullPx / w) * EDGE_EFFECT_PULL_GAIN
         when (dir) {
-            DampedPullDirection.Up -> {
-                val displacement = (touchX / viewWidth).coerceIn(0f, 1f)
-                bottomEdgeEffect.onPullDistance((deltaPullPx / viewHeight) * EDGE_EFFECT_PULL_GAIN, 1f - displacement)
-            }
-            DampedPullDirection.Down -> {
-                val displacement = (touchX / viewWidth).coerceIn(0f, 1f)
-                topEdgeEffect.onPullDistance((deltaPullPx / viewHeight) * EDGE_EFFECT_PULL_GAIN, displacement)
-            }
-            DampedPullDirection.Left -> {
-                val displacement = (touchY / viewHeight).coerceIn(0f, 1f)
-                rightEdgeEffect.onPullDistance((deltaPullPx / viewWidth) * EDGE_EFFECT_PULL_GAIN, displacement)
-            }
-            DampedPullDirection.Right -> {
-                val displacement = (touchY / viewHeight).coerceIn(0f, 1f)
-                leftEdgeEffect.onPullDistance((deltaPullPx / viewWidth) * EDGE_EFFECT_PULL_GAIN, 1f - displacement)
-            }
+            DampedPullDirection.Up -> EdgeEffectCompat.onPullDistance(bottomEdgeEffect, pullY, 1f - xRatio)
+            DampedPullDirection.Down -> EdgeEffectCompat.onPullDistance(topEdgeEffect, pullY, xRatio)
+            DampedPullDirection.Left -> EdgeEffectCompat.onPullDistance(rightEdgeEffect, pullX, yRatio)
+            DampedPullDirection.Right -> EdgeEffectCompat.onPullDistance(leftEdgeEffect, pullX, 1f - yRatio)
         }
         postInvalidateOnAnimation()
     }

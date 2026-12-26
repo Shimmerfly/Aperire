@@ -3,10 +3,13 @@ package com.dollchestra.aperire.data.parser.epub
 import androidx.collection.LruCache
 import com.dollchestra.aperire.data.parser.BookArchive
 import com.dollchestra.aperire.data.parser.CachedChapterBundle
+import com.dollchestra.aperire.data.parser.HtmlBlockExtractor
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
+import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -147,15 +150,25 @@ class EpubChapterPipeline(
         }
         if (targetPaths.isEmpty()) return emptyList()
 
-        val allIllustrations = ArrayList<BookIllustration>()
-        var nextBlockIndex = 0
-        for (path in targetPaths) {
-            val rawHtml = runCatching { archive.readTextLenient(path) }.getOrNull()
-            if (rawHtml != null && (
+        val rawParts = targetPaths.map { path ->
+            path to runCatching { archive.readTextLenient(path) }.getOrNull()
+        }
+        val lastImagePartIdx = rawParts.indexOfLast { (_, rawHtml) ->
+            rawHtml != null && (
                 rawHtml.contains("<img", ignoreCase = true) || rawHtml.contains("<image", ignoreCase = true)
                 )
-            ) {
-                val doc = Jsoup.parse(normalizeRawChapterHtml(rawHtml))
+        }
+        if (lastImagePartIdx < 0) return emptyList()
+
+        val allIllustrations = ArrayList<BookIllustration>()
+        var blockOffset = 0
+        for (i in 0..lastImagePartIdx) {
+            val (path, rawHtml) = rawParts[i]
+            if (rawHtml == null) continue
+            val doc = Jsoup.parse(normalizeRawChapterHtml(rawHtml))
+            val hasImageMarkup = rawHtml.contains("<img", ignoreCase = true) ||
+                rawHtml.contains("<image", ignoreCase = true)
+            if (hasImageMarkup) {
                 val pass = processDocumentSinglePass(
                     doc = doc,
                     chapterFilePath = path,
@@ -168,10 +181,13 @@ class EpubChapterPipeline(
                     collectIllustrations = true,
                     hoistStyles = false,
                     resourcePrefix = "/",
-                    initialBlockIndex = nextBlockIndex
+                    initialBlockIndex = blockOffset,
+                    computeDomBlockCount = i < lastImagePartIdx
                 )
                 allIllustrations.addAll(pass.illustrations)
-                nextBlockIndex += pass.illustrations.size
+                blockOffset += pass.domBlockCount
+            } else {
+                blockOffset += doc.body().select(HtmlBlockExtractor.BLOCK_SELECTOR).size
             }
         }
         return allIllustrations
@@ -306,7 +322,7 @@ class EpubChapterPipeline(
     ): Pair<Document, SinglePassResult> {
         val firstPath = splitPaths.first()
         val primaryDoc = Jsoup.parse(normalizeRawChapterHtml(archive.readTextLenient(firstPath)))
-        val firstPass = processDocumentSinglePass(
+            val firstPass = processDocumentSinglePass(
             doc = primaryDoc,
             chapterFilePath = firstPath,
             archive = archive,
@@ -318,10 +334,12 @@ class EpubChapterPipeline(
             collectIllustrations = collectIllustrations,
             hoistStyles = true,
             resourcePrefix = resourcePrefix,
-            initialBlockIndex = 0
+            initialBlockIndex = 0,
+            computeDomBlockCount = collectIllustrations
         )
 
         var hasVisibleText = firstPass.hasVisibleText
+        var blockOffset = firstPass.domBlockCount
         val allIllustrations = ArrayList(firstPass.illustrations)
         val externalCssUrls = LinkedHashSet(firstPass.externalCssUrls)
         val inlineCssChunks = ArrayList(firstPass.inlineCssChunks)
@@ -330,6 +348,8 @@ class EpubChapterPipeline(
 
         val primaryHead = primaryDoc.head()
         val primaryBody = primaryDoc.body()
+        val primaryLang = resolveDocumentLanguage(primaryDoc, primaryBody)
+        val primaryDir = resolveDocumentDir(primaryDoc, primaryBody)
 
         for (i in 1 until splitPaths.size) {
             val partPath = splitPaths[i]
@@ -347,9 +367,11 @@ class EpubChapterPipeline(
                 collectIllustrations = collectIllustrations,
                 hoistStyles = true,
                 resourcePrefix = resourcePrefix,
-                initialBlockIndex = allIllustrations.size
+                initialBlockIndex = blockOffset,
+                computeDomBlockCount = collectIllustrations && i < splitPaths.lastIndex
             )
             if (partPass.hasVisibleText) hasVisibleText = true
+            blockOffset += partPass.domBlockCount
             allIllustrations.addAll(partPass.illustrations)
             externalCssUrls.addAll(partPass.externalCssUrls)
             inlineCssChunks.addAll(partPass.inlineCssChunks)
@@ -367,8 +389,21 @@ class EpubChapterPipeline(
                     }
                 }
             }
-            partDoc.body().childNodes().toList().forEach { node ->
-                primaryBody.appendChild(node)
+            val partBody = partDoc.body()
+            val partLang = resolveDocumentLanguage(partDoc, partBody)?.takeIf { it != primaryLang }
+            val partDir = resolveDocumentDir(partDoc, partBody)?.takeIf { it != primaryDir }
+            if (partLang != null || partDir != null) {
+                val wrapper = primaryDoc.createElement("div")
+                if (partLang != null) wrapper.attr("lang", partLang)
+                if (partDir != null) wrapper.attr("dir", partDir)
+                partBody.childNodes().toList().forEach { node ->
+                    wrapper.appendChild(node)
+                }
+                primaryBody.appendChild(wrapper)
+            } else {
+                partBody.childNodes().toList().forEach { node ->
+                    primaryBody.appendChild(node)
+                }
             }
         }
 
@@ -400,18 +435,18 @@ class EpubChapterPipeline(
         collectIllustrations: Boolean,
         hoistStyles: Boolean,
         resourcePrefix: String,
-        initialBlockIndex: Int
+        initialBlockIndex: Int,
+        computeDomBlockCount: Boolean = false
     ): SinglePassResult {
         val normChapterPath = ReaderPathMath.normalizePath(chapterFilePath)
         val baseDir = if (normChapterPath.contains('/')) normChapterPath.substringBeforeLast('/') + "/" else ""
         val chapterIndexAttr = if (chapterIndex >= 0) chapterIndex.toString() else null
 
         var hasVisibleText = false
-        val illustrations = ArrayList<BookIllustration>()
+        val collectedIllustrations = ArrayList<Pair<BookIllustration, Element>>()
         val externalCssUrls = LinkedHashSet<String>()
         val inlineCssChunks = ArrayList<String>()
         var fixedViewport: Pair<Int, Int>? = null
-        var blockIdx = initialBlockIndex
         var bodyDepth = -1
         var skipDepth = Int.MAX_VALUE
 
@@ -466,7 +501,7 @@ class EpubChapterPipeline(
 
                 when (tag) {
                     "img" -> {
-                        val added = handleImgElement(
+                        handleImgElement(
                             node = node,
                             baseDir = baseDir,
                             normPrefix = resourcePrefix,
@@ -477,11 +512,9 @@ class EpubChapterPipeline(
                             rebaseUrls = rebaseUrls,
                             alreadyRebasedSrcset = sanitize && rebaseUrls,
                             collectIllustrations = collectIllustrations,
-                            blockIdx = blockIdx,
-                            outIllustrations = illustrations,
+                            outIllustrations = collectedIllustrations,
                             resolveDims = ::resolveImageDimensions
                         )
-                        if (added) blockIdx++
                     }
                     "style" -> {
                         var css = node.data()
@@ -524,7 +557,7 @@ class EpubChapterPipeline(
                         }
                     }
                     else -> if (rebaseUrls) {
-                        val added = handleOtherRebasableTag(
+                        handleOtherRebasableTag(
                             node = node,
                             tag = tag,
                             baseDir = baseDir,
@@ -535,11 +568,9 @@ class EpubChapterPipeline(
                             chapterTitle = chapterTitle,
                             alreadyRebasedSrcset = sanitize,
                             collectIllustrations = collectIllustrations,
-                            blockIdx = blockIdx,
-                            outIllustrations = illustrations,
+                            outIllustrations = collectedIllustrations,
                             resolveDims = ::resolveImageDimensions
                         )
-                        if (added) blockIdx++
                     }
                 }
             }
@@ -563,12 +594,30 @@ class EpubChapterPipeline(
             }
         }
 
+        val needsDomBlocks = collectedIllustrations.isNotEmpty() || computeDomBlockCount
+        val domBlocks = if (needsDomBlocks) doc.body().select(HtmlBlockExtractor.BLOCK_SELECTOR) else null
+        val illustrations = if (collectedIllustrations.isEmpty()) {
+            emptyList()
+        } else {
+            val blockIndexByElement = IdentityHashMap<Element, Int>(domBlocks!!.size)
+            for (idx in domBlocks.indices) {
+                blockIndexByElement[domBlocks[idx]] = idx
+            }
+            collectedIllustrations.mapIndexed { ordinal, (illust, el) ->
+                val resolvedIdx = blockIndexByElement[el]
+                    ?: el.parents().firstNotNullOfOrNull { blockIndexByElement[it] }
+                    ?: ordinal
+                illust.copy(blockIndex = initialBlockIndex + resolvedIdx)
+            }
+        }
+
         return SinglePassResult(
             hasVisibleText = hasVisibleText,
             illustrations = illustrations,
             externalCssUrls = externalCssUrls,
             inlineCssChunks = inlineCssChunks,
-            fixedViewport = fixedViewport
+            fixedViewport = fixedViewport,
+            domBlockCount = domBlocks?.size ?: 0
         )
     }
 
@@ -662,6 +711,14 @@ private val DECORATIVE_TOKEN_REGEX = Regex(
     """\b(gaiji|emoji|ornament|divider|icon|line|logo|badge|bullet)\b""",
     RegexOption.IGNORE_CASE
 )
+private val FOOTNOTE_ICON_CLASS_REGEX = Regex(
+    """(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|zhangyue-footnote|""" +
+        """epub-footnote|reader_footer_note|js_readerFooterNote|footnote-icon|footnote-img|""" +
+        """noteref|biblioref|glossref)(?:$|[\s_-])""",
+    RegexOption.IGNORE_CASE
+)
+private val FOOTNOTE_REF_TYPE_TOKENS = listOf("noteref", "biblioref", "glossref")
+private val FOOTNOTE_REF_ROLES = listOf("doc-noteref", "doc-biblioref", "doc-glossref")
 
 private fun normalizeUrlForSchemeCheck(rawUrl: String): String =
     rawUrl.filterNot { it.isWhitespace() || it.code < 0x20 }.trim()
@@ -771,7 +828,8 @@ private data class SinglePassResult(
     val illustrations: List<BookIllustration>,
     val externalCssUrls: LinkedHashSet<String>,
     val inlineCssChunks: ArrayList<String>,
-    val fixedViewport: Pair<Int, Int>?
+    val fixedViewport: Pair<Int, Int>?,
+    val domBlockCount: Int = 0
 )
 
 private fun buildBundlePayload(
@@ -817,12 +875,22 @@ private fun ensureStageSection(
     isSingleIllustration: Boolean = false
 ): Element {
     val body = doc.body()
+    val inheritedLang = resolveDocumentLanguage(doc, body)
+    val inheritedDir = resolveDocumentDir(doc, body)
     val existingSection = body.selectFirst("section.mr-chapter")
     if (existingSection != null) {
         existingSection.attr("id", "chapter-$chapterIndex")
         existingSection.attr("data-chapter-index", chapterIndex.toString())
         if (isSingleIllustration && !existingSection.hasClass("mr-single-illustration-chapter")) {
             existingSection.addClass("mr-single-illustration-chapter")
+        }
+        val sectionLang = extractNormalizedLangAttr(existingSection) ?: inheritedLang
+        if (sectionLang != null) {
+            existingSection.attr("lang", sectionLang)
+        }
+        val sectionDir = extractNormalizedDirAttr(existingSection) ?: inheritedDir
+        if (sectionDir != null) {
+            existingSection.attr("dir", sectionDir)
         }
         return existingSection
     }
@@ -834,12 +902,36 @@ private fun ensureStageSection(
     section.attr("class", "$baseClass$singleIllustClass")
     section.attr("id", "chapter-$chapterIndex")
     section.attr("data-chapter-index", chapterIndex.toString())
+    if (inheritedLang != null) {
+        section.attr("lang", inheritedLang)
+    }
+    if (inheritedDir != null) {
+        section.attr("dir", inheritedDir)
+    }
 
     for (node in body.childNodes().toList()) {
         section.appendChild(node)
     }
     body.appendChild(section)
     return section
+}
+
+private fun resolveDocumentLanguage(doc: Document, body: Element): String? =
+    extractNormalizedLangAttr(body) ?: doc.selectFirst("html")?.let(::extractNormalizedLangAttr)
+
+private fun extractNormalizedLangAttr(el: Element): String? {
+    val raw = el.attr("lang").ifBlank { el.attr("xml:lang") }
+    return BookMetadataSanitizer.normalizeLanguageTag(raw)
+}
+
+private fun resolveDocumentDir(doc: Document, body: Element): String? =
+    extractNormalizedDirAttr(body) ?: doc.selectFirst("html")?.let(::extractNormalizedDirAttr)
+
+private fun extractNormalizedDirAttr(el: Element): String? {
+    return when (el.attr("dir").trim().lowercase()) {
+        "ltr", "rtl", "auto" -> el.attr("dir").trim().lowercase()
+        else -> null
+    }
 }
 
 private fun rebaseExternalRootCssUrls(css: String, resourcePrefix: String): String {
@@ -981,7 +1073,7 @@ private fun isRelativeResourceUrl(url: String): Boolean {
         )
 }
 
-private fun normalizeRawChapterHtml(html: String): String {
+internal fun normalizeRawChapterHtml(html: String): String {
     var result = html.removePrefix("\uFEFF")
     val firstNonWs = result.indexOfFirst { !it.isWhitespace() }
     if (firstNonWs != -1 && result.startsWith("<?xml", firstNonWs, ignoreCase = true)) {
@@ -1101,6 +1193,20 @@ private fun sanitizeAndMaybeRebaseAttributes(
         }
     }
     attrsToRemove?.forEach { el.removeAttr(it) }
+    syncNormalizedLangAttribute(el)
+}
+
+private fun syncNormalizedLangAttribute(el: Element) {
+    val hasLang = el.hasAttr("lang")
+    val hasXmlLang = el.hasAttr("xml:lang")
+    if (!hasLang && !hasXmlLang) return
+    val normalized = BookMetadataSanitizer.normalizeLanguageTag(if (hasLang) el.attr("lang") else null)
+        ?: BookMetadataSanitizer.normalizeLanguageTag(if (hasXmlLang) el.attr("xml:lang") else null)
+    if (normalized != null) {
+        el.attr("lang", normalized)
+    } else if (hasLang) {
+        el.removeAttr("lang")
+    }
 }
 
 private fun shouldRemoveChapterAttribute(lowerKey: String, value: String, isAnchor: Boolean): Boolean {
@@ -1129,21 +1235,19 @@ private fun handleImgElement(
     rebaseUrls: Boolean,
     alreadyRebasedSrcset: Boolean,
     collectIllustrations: Boolean,
-    blockIdx: Int,
-    outIllustrations: MutableList<BookIllustration>,
+    outIllustrations: MutableList<Pair<BookIllustration, Element>>,
     resolveDims: (BookArchive, String, Long) -> Pair<Int, Int>?
-): Boolean {
+) {
     if (!node.hasAttr("decoding")) node.attr("decoding", "async")
     val resolvedPath = resolveAndRebaseImgSrc(node, baseDir, normPrefix, rebaseUrls)
     if (rebaseUrls && !alreadyRebasedSrcset) rebaseSrcset(node, baseDir, normPrefix)
 
     val (w, h) = resolveImgDimensions(node, archive, resolvedPath, bookId, resolveDims)
-    val addedIllustration = if (collectIllustrations && archive != null && !resolvedPath.isNullOrEmpty()) {
-        maybeCollectImgIllustration(node, resolvedPath, w, h, chapterIndex, chapterTitle, blockIdx, outIllustrations)
-    } else false
+    if (collectIllustrations && archive != null && !resolvedPath.isNullOrEmpty()) {
+        maybeCollectImgIllustration(node, resolvedPath, w, h, chapterIndex, chapterTitle, outIllustrations)
+    }
 
     classifyImageContainer(node, w, h)
-    return addedIllustration
 }
 
 private fun resolveAndRebaseImgSrc(
@@ -1219,6 +1323,24 @@ private fun appendAspectRatioStyle(node: Element, width: Int, height: Int) {
     node.attr("style", nextStyle)
 }
 
+private fun isFootnoteIconElement(node: Element): Boolean {
+    if (node.hasAttr("zy-footnote")) return true
+    if (FOOTNOTE_ICON_CLASS_REGEX.containsMatchIn(node.className())) return true
+    val parent = node.parent() ?: return false
+    if (FOOTNOTE_ICON_CLASS_REGEX.containsMatchIn(parent.className())) return true
+    if (parent.normalName() == "a") {
+        val epubType = parent.attr("epub:type")
+        val role = parent.attr("role")
+        if (
+            FOOTNOTE_REF_TYPE_TOKENS.any { epubType.contains(it, ignoreCase = true) } ||
+            FOOTNOTE_REF_ROLES.any { role.equals(it, ignoreCase = true) }
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
 private fun maybeCollectImgIllustration(
     node: Element,
     resolvedPath: String,
@@ -1226,13 +1348,13 @@ private fun maybeCollectImgIllustration(
     h: Int,
     chapterIndex: Int,
     chapterTitle: String,
-    blockIdx: Int,
-    outIllustrations: MutableList<BookIllustration>
-): Boolean {
+    outIllustrations: MutableList<Pair<BookIllustration, Element>>
+) {
+    if (isFootnoteIconElement(node)) return
     val validDims = w > 0 && h > 0 && checkQualifyingIllustration(w, h)
-    if (!validDims) return false
+    if (!validDims) return
     val combinedClass = "${node.className()} ${node.parent()?.className().orEmpty()}"
-    if (DECORATIVE_TOKEN_REGEX.containsMatchIn(combinedClass)) return false
+    if (DECORATIVE_TOKEN_REGEX.containsMatchIn(combinedClass)) return
     val rawAlt = node.attr("alt").trim().ifEmpty { null }
     val figcaptionAlt = if (rawAlt == null) {
         node.parents().firstOrNull { it.normalName() == "figure" }
@@ -1246,13 +1368,17 @@ private fun maybeCollectImgIllustration(
             alt = rawAlt ?: figcaptionAlt,
             width = w,
             height = h,
-            blockIndex = blockIdx
-        )
+            blockIndex = 0
+        ) to node
     )
-    return true
 }
 
 private fun classifyImageContainer(node: Element, w: Int, h: Int) {
+    if (isFootnoteIconElement(node)) {
+        node.addClass("mr-inline-img")
+        node.addClass("mr-footnote-icon")
+        return
+    }
     val parent = node.parent() ?: return
     val parentTag = parent.normalName()
     val isDirectSingleChild = parent.children().size == 1 && parent.ownText().isBlank()
@@ -1297,19 +1423,18 @@ private fun handleOtherRebasableTag(
     chapterTitle: String,
     alreadyRebasedSrcset: Boolean,
     collectIllustrations: Boolean,
-    blockIdx: Int,
-    outIllustrations: MutableList<BookIllustration>,
+    outIllustrations: MutableList<Pair<BookIllustration, Element>>,
     resolveDims: (BookArchive, String, Long) -> Pair<Int, Int>?
-): Boolean {
+) {
     when (tag) {
         "a", "area" -> rebaseNavigationHref(node, baseDir, normPrefix)
         "source" -> {
             rebaseAttr(node, "src", baseDir, normPrefix)
             if (!alreadyRebasedSrcset) rebaseSrcset(node, baseDir, normPrefix)
         }
-        "image" -> return handleSvgImageElement(
+        "image" -> handleSvgImageElement(
             node, baseDir, normPrefix, archive, bookId, chapterIndex, chapterTitle,
-            collectIllustrations, blockIdx, outIllustrations, resolveDims
+            collectIllustrations, outIllustrations, resolveDims
         )
         "use" -> {
             rebaseAttr(node, "href", baseDir, normPrefix)
@@ -1324,7 +1449,6 @@ private fun handleOtherRebasableTag(
         }
         "audio", "track" -> rebaseAttr(node, "src", baseDir, normPrefix)
     }
-    return false
 }
 
 private fun handleSvgImageElement(
@@ -1336,10 +1460,9 @@ private fun handleSvgImageElement(
     chapterIndex: Int,
     chapterTitle: String,
     collectIllustrations: Boolean,
-    blockIdx: Int,
-    outIllustrations: MutableList<BookIllustration>,
+    outIllustrations: MutableList<Pair<BookIllustration, Element>>,
     resolveDims: (BookArchive, String, Long) -> Pair<Int, Int>?
-): Boolean {
+) {
     val rawHref = node.attr("href").trim().ifEmpty { node.attr("xlink:href").trim() }
     val resolvedSvgImgPath: String? = when {
         rawHref.startsWith(normPrefix) -> ReaderPathMath.normalizePath(
@@ -1360,11 +1483,12 @@ private fun handleSvgImageElement(
         }
     }
     val canCollect = collectIllustrations && archive != null && !resolvedSvgImgPath.isNullOrEmpty()
-    if (!canCollect) return false
+    if (!canCollect) return
     val dims = resolveDims(archive, resolvedSvgImgPath, bookId)
     val w = dims?.first ?: node.attr("width").toFloatOrNull()?.toInt() ?: 0
     val h = dims?.second ?: node.attr("height").toFloatOrNull()?.toInt() ?: 0
-    if (w <= 0 || h <= 0 || !checkQualifyingIllustration(w, h)) return false
+    if (w <= 0 || h <= 0 || !checkQualifyingIllustration(w, h)) return
+    val blockAnchorEl = node.parents().firstOrNull { it.normalName() == "svg" } ?: node
     outIllustrations.add(
         BookIllustration(
             path = resolvedSvgImgPath,
@@ -1373,8 +1497,7 @@ private fun handleSvgImageElement(
             alt = null,
             width = w,
             height = h,
-            blockIndex = blockIdx
-        )
+            blockIndex = 0
+        ) to blockAnchorEl
     )
-    return true
 }

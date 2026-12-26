@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,8 +48,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.reader.KeyShortcutBinding
 import com.dollchestra.aperire.domain.reader.ReaderKeyboardShortcuts
 import com.dollchestra.aperire.domain.reader.ReaderShortcutAction
@@ -113,6 +116,7 @@ internal fun ReaderKeyboardShortcutsContent(
     isRtlProgression: Boolean,
     onOverridesChange: (Map<ReaderShortcutAction, List<KeyShortcutBinding>>) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     var recordingAction by remember { mutableStateOf<ReaderShortcutAction?>(null) }
     var lastCapturedKeyCode by remember { mutableStateOf<Int?>(null) }
@@ -196,29 +200,16 @@ internal fun ReaderKeyboardShortcutsContent(
             }
             .padding(horizontal = 20.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.reader_settings_keyboard_shortcuts),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            TextButton(
-                enabled = overrides.isNotEmpty(),
-                onClick = {
-                    recordingAction = null
-                    captureNotice = null
-                    onOverridesChange(emptyMap())
-                    haptics.click()
-                },
-            ) {
-                Text(text = stringResource(R.string.reader_settings_keyboard_shortcuts_reset))
-            }
-        }
+        ReaderKeyboardShortcutsHeader(
+            canReset = overrides.isNotEmpty(),
+            onBack = onBack,
+            onReset = {
+                recordingAction = null
+                captureNotice = null
+                onOverridesChange(emptyMap())
+                haptics.click()
+            },
+        )
 
         AnimatedVisibility(visible = recordingAction != null) {
             val activeAction = recordingAction
@@ -295,6 +286,50 @@ internal fun ReaderKeyboardShortcutsContent(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ReaderKeyboardShortcutsHeader(
+    canReset: Boolean,
+    onBack: (() -> Unit)?,
+    onReset: () -> Unit,
+) {
+    val haptics = AperireHaptics.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(
+                onClick = {
+                    haptics.click()
+                    onBack()
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = AperireIcons.ArrowBack,
+                    contentDescription = stringResource(DesignSystemR.string.action_back),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.reader_settings_keyboard_shortcuts),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            enabled = canReset,
+            onClick = onReset,
+        ) {
+            Text(text = stringResource(R.string.reader_settings_keyboard_shortcuts_reset))
         }
     }
 }

@@ -3,6 +3,7 @@ package com.dollchestra.aperire.domain.library
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookImportOrigin
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.extractOriginalDirectoryName
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
@@ -239,21 +240,27 @@ private fun Book.scopedSearchScore(
             }
         }
         BookshelfSearchScope.Author -> {
-            val variants = author
-                ?.let { aliasIndex.searchVariantsFor(GroupAliasScope.Author, it, mergeCjkVariants) }
-                .orEmpty()
+            val rawCandidates = buildList {
+                addAll(authors)
+                author?.trim()?.takeIf { it.isNotEmpty() && it !in authors }?.let(::add)
+            }
+            val variants = rawCandidates
+                .flatMap { aliasIndex.searchVariantsFor(GroupAliasScope.Author, it, mergeCjkVariants) }
+                .distinct()
             scoreCandidateVariants(normalizedTerms, variants)
         }
         BookshelfSearchScope.Illustrator -> {
-            val raw = illustrator?.trim().orEmpty()
-            if (raw.isEmpty()) return 0
             val candidates = buildList {
-                add(normalizeSearchField(raw, mergeCjkVariants))
-                parseBookSubjects(raw).forEach { part ->
+                illustrators.forEach { part ->
                     val normalized = normalizeSearchField(part, mergeCjkVariants)
                     if (normalized.isNotEmpty()) add(normalized)
                 }
+                illustrator?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    val normalized = normalizeSearchField(raw, mergeCjkVariants)
+                    if (normalized.isNotEmpty()) add(normalized)
+                }
             }.distinct()
+            if (candidates.isEmpty()) return 0
             scoreCandidateVariants(normalizedTerms, candidates)
         }
         BookshelfSearchScope.Series -> {
@@ -263,7 +270,7 @@ private fun Book.scopedSearchScore(
             scoreCandidateVariants(normalizedTerms, variants)
         }
         BookshelfSearchScope.Subject -> {
-            val candidates = parseBookSubjects(subjects)
+            val candidates = subjectList
                 .map { normalizeSearchField(it, mergeCjkVariants) }
                 .filter { it.isNotEmpty() }
             scoreCandidateVariants(normalizedTerms, candidates)
@@ -367,21 +374,24 @@ private fun Book.matchesEntityFilter(
     if (targetKey.isEmpty()) return true
     return when (entity.kind) {
         BookshelfSearchSuggestionKind.Author -> {
-            val raw = author?.trim().orEmpty()
-            raw.isNotEmpty() && aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, raw, mergeCjkVariants).key == targetKey
+            authors.any { name ->
+                aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, name, mergeCjkVariants).key == targetKey
+            } || author?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, raw, mergeCjkVariants).key == targetKey
+            } == true
         }
         BookshelfSearchSuggestionKind.Series -> {
             val raw = series?.trim().orEmpty()
             raw.isNotEmpty() && aliasIndex.resolveGroupIdentity(GroupAliasScope.Series, raw, mergeCjkVariants).key == targetKey
         }
         BookshelfSearchSuggestionKind.Illustrator -> {
-            val raw = illustrator?.trim().orEmpty()
-            if (raw.isEmpty()) return false
-            normalizeSearchField(raw, mergeCjkVariants) == targetKey ||
-                parseBookSubjects(raw).any { normalizeSearchField(it, mergeCjkVariants) == targetKey }
+            illustrators.any { normalizeSearchField(it, mergeCjkVariants) == targetKey } ||
+                illustrator?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    normalizeSearchField(raw, mergeCjkVariants) == targetKey
+                } == true
         }
         BookshelfSearchSuggestionKind.Subject -> {
-            parseBookSubjects(subjects).any { normalizeSearchField(it, mergeCjkVariants) == targetKey }
+            subjectList.any { normalizeSearchField(it, mergeCjkVariants) == targetKey }
         }
     }
 }
@@ -565,7 +575,7 @@ fun buildBookshelfSearchSuggestions(
             BookshelfSearchSuggestionKind.Author -> collectAliasScoped(
                 kind = kind,
                 aliasScope = GroupAliasScope.Author,
-                rawValues = matchedBooks.asSequence().map { it.author }
+                rawValues = matchedBooks.asSequence().flatMap { it.authors.asSequence() }
             )
             BookshelfSearchSuggestionKind.Series -> collectAliasScoped(
                 kind = kind,
@@ -574,11 +584,11 @@ fun buildBookshelfSearchSuggestions(
             )
             BookshelfSearchSuggestionKind.Subject -> collectPlainValues(
                 kind = kind,
-                rawValues = matchedBooks.asSequence().flatMap { parseBookSubjects(it.subjects).asSequence() }
+                rawValues = matchedBooks.asSequence().flatMap { it.subjectList.asSequence() }
             )
             BookshelfSearchSuggestionKind.Illustrator -> collectPlainValues(
                 kind = kind,
-                rawValues = matchedBooks.asSequence().flatMap { parseBookSubjects(it.illustrator).asSequence() }
+                rawValues = matchedBooks.asSequence().flatMap { it.illustrators.asSequence() }
             )
         }
     }
@@ -595,10 +605,10 @@ fun resolveAvailableSearchScopes(books: List<Book>): List<BookshelfSearchScope> 
     var hasSeries = false
     var hasSubject = false
     for (book in books) {
-        if (!hasAuthor && !book.author.isNullOrBlank()) hasAuthor = true
-        if (!hasIllustrator && !book.illustrator.isNullOrBlank()) hasIllustrator = true
+        if (!hasAuthor && book.authors.isNotEmpty()) hasAuthor = true
+        if (!hasIllustrator && book.illustrators.isNotEmpty()) hasIllustrator = true
         if (!hasSeries && !book.series.isNullOrBlank()) hasSeries = true
-        if (!hasSubject && parseBookSubjects(book.subjects).isNotEmpty()) hasSubject = true
+        if (!hasSubject && book.subjectList.isNotEmpty()) hasSubject = true
         if (hasAuthor && hasIllustrator && hasSeries && hasSubject) break
     }
     return buildList {
@@ -913,10 +923,10 @@ data class BookshelfSettings(
     val directReading: Boolean = true,
     val resumeReaderOnLaunch: Boolean = true,
     val startupCategoryKey: String? = null,
-    val skeuomorphicCover: Boolean = true,
+    val skeuomorphicCover: Boolean = false,
     val gridProgressStyle: BookshelfGridProgressStyle = BookshelfGridProgressStyle.Ring,
     val listProgressStyle: BookshelfListProgressStyle = BookshelfListProgressStyle.LinearBar,
-    val showImportOriginBadge: Boolean = true,
+    val showImportOriginBadge: Boolean = false,
     val gridColumns: Int = 0,
     val sortBy: BookshelfSortBy = BookshelfSortBy.DateAdded,
     val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Descending,
@@ -1028,7 +1038,8 @@ data class BookGroup(
     val type: BookshelfGroupBy,
     val name: String,
     val books: List<Book>,
-    val key: String = name
+    val key: String = name,
+    val displayAuthors: List<String> = emptyList(),
 ) {
     val bookCount: Int get() = books.size
 }
@@ -1042,9 +1053,14 @@ sealed interface BookshelfDisplayItem {
 
     data class SingleBook(
         val book: Book,
-        override val isPinned: Boolean = false
+        override val isPinned: Boolean = false,
+        val sectionKey: String? = null,
     ) : BookshelfDisplayItem {
-        override val id: String = "book_${book.id}"
+        override val id: String = if (sectionKey != null) {
+            "section_${sectionKey}_book_${book.id}"
+        } else {
+            "book_${book.id}"
+        }
     }
 
     data class Group(
@@ -1151,6 +1167,7 @@ private fun unwrapSoloBookGroups(
     val orderIndex = HashMap<Long, Int>(books.size)
     books.forEachIndexed { index, book -> orderIndex[book.id] = index }
     val mergedSingles = (soloGroups.map { it.books.first() } + ungroupedBooks)
+        .distinctBy { it.id }
         .sortedBy { orderIndex[it.id] ?: Int.MAX_VALUE }
     return multiGroups to mergedSingles
 }
@@ -1173,6 +1190,194 @@ private fun buildRelevanceOrderedDisplayItems(
     }
 }
 
+private const val COMPOSITE_AUTHOR_GROUP_KEY_PREFIX = "composite:"
+private const val COMPOSITE_AUTHOR_KEY_DELIMITER = "\u001F"
+
+private class AuthorBucket(
+    val key: String,
+    val canonicalOverride: String?,
+) {
+    val rawNames = ArrayList<String>(4)
+    val bookIndices = ArrayList<Int>(4)
+    var anchorBookIndex: Int = -1
+    var anchorAuthorCount: Int = Int.MAX_VALUE
+
+    fun recordBook(bookIndex: Int, authorCount: Int, rawName: String) {
+        bookIndices.add(bookIndex)
+        rawNames.add(rawName)
+        if (authorCount < anchorAuthorCount) {
+            anchorAuthorCount = authorCount
+            anchorBookIndex = bookIndex
+        }
+    }
+
+    fun resolveDisplayName(preferSimplifiedDisplay: Boolean): String =
+        canonicalOverride ?: resolveCanonicalGroupName(rawNames, preferSimplifiedScript = preferSimplifiedDisplay)
+}
+
+private fun resolveCompositeAuthorAlias(
+    book: Book,
+    aliasIndex: GroupAliasIndex,
+): Pair<ResolvedGroupIdentity, String>? {
+    if (aliasIndex.isEmpty || book.authors.size < 2) return null
+    val rawAuthor = book.author?.trim()?.takeIf { it.isNotEmpty() }
+    if (rawAuthor != null) {
+        val rawIdentity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, rawAuthor)
+        if (rawIdentity.matchedRule != null) return rawIdentity to rawAuthor
+    }
+    val joined = BookMetadataSanitizer.joinCreators(book.authors) ?: return null
+    if (joined != rawAuthor) {
+        val joinedIdentity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, joined)
+        if (joinedIdentity.matchedRule != null) return joinedIdentity to joined
+    }
+    return null
+}
+
+private fun resolveBookAuthorIdentities(
+    book: Book,
+    aliasIndex: GroupAliasIndex,
+): List<Pair<ResolvedGroupIdentity, String>> {
+    resolveCompositeAuthorAlias(book, aliasIndex)?.let { return listOf(it) }
+    val seenKeys = HashSet<String>(book.authors.size)
+    val resolved = ArrayList<Pair<ResolvedGroupIdentity, String>>(book.authors.size)
+    for (authorName in book.authors) {
+        val identity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, authorName)
+        if (identity.key.isNotEmpty() && seenKeys.add(identity.key)) {
+            resolved.add(identity to authorName)
+        }
+    }
+    return resolved
+}
+
+private fun isSortedStrictSubset(sub: List<Int>, sup: List<Int>): Boolean {
+    val subSize = sub.size
+    val supSize = sup.size
+    if (subSize >= supSize) return false
+    if (subSize == 0) return true
+    if (sub[0] < sup[0] || sub[subSize - 1] > sup[supSize - 1]) return false
+    var i = 0
+    var j = 0
+    while (i < subSize && j < supSize) {
+        val subVal = sub[i]
+        val supVal = sup[j]
+        when {
+            subVal == supVal -> {
+                i++
+                j++
+            }
+            subVal > supVal -> {
+                j++
+                if (supSize - j < subSize - i) return false
+            }
+            else -> return false
+        }
+    }
+    return i == subSize
+}
+
+private fun buildAuthorGroupFromClass(
+    members: List<AuthorBucket>,
+    indexedBooks: List<Book>,
+    preferSimplifiedDisplay: Boolean,
+): BookGroup {
+    val bookIndices = members.first().bookIndices
+    val groupBooks = List(bookIndices.size) { indexedBooks[bookIndices[it]] }
+    if (members.size == 1) {
+        val only = members.first()
+        return BookGroup(
+            type = BookshelfGroupBy.Author,
+            name = only.resolveDisplayName(preferSimplifiedDisplay),
+            books = groupBooks,
+            key = only.key,
+        )
+    }
+    val displayAuthors = members.map { it.resolveDisplayName(preferSimplifiedDisplay) }
+    val compositeKey = buildString {
+        append(COMPOSITE_AUTHOR_GROUP_KEY_PREFIX)
+        members.map { it.key }.sorted().joinTo(this, separator = COMPOSITE_AUTHOR_KEY_DELIMITER)
+    }
+    return BookGroup(
+        type = BookshelfGroupBy.Author,
+        name = BookMetadataSanitizer.joinCreators(displayAuthors) ?: displayAuthors.joinToString(" / "),
+        books = groupBooks,
+        key = compositeKey,
+        displayAuthors = displayAuthors,
+    )
+}
+
+private fun resolveMaximalAuthorClass(
+    bucket: AuthorBucket,
+    resolvedKeysByBook: List<List<String>>,
+    bucketsByKey: Map<String, AuthorBucket>,
+): List<AuthorBucket>? {
+    if (bucket.anchorAuthorCount == 1) return listOf(bucket)
+    // 任意满足 S(bucket) ⊆ S(other) 的作者必出现在 bucket 的锚点书上，局部扫描即可精确判定。
+    val anchorCoAuthorKeys = resolvedKeysByBook[bucket.anchorBookIndex]
+    val members = ArrayList<AuthorBucket>(anchorCoAuthorKeys.size)
+    for (otherKey in anchorCoAuthorKeys) {
+        if (otherKey == bucket.key) {
+            members.add(bucket)
+            continue
+        }
+        val other = bucketsByKey.getValue(otherKey)
+        val sizeCmp = other.bookIndices.size.compareTo(bucket.bookIndices.size)
+        if (sizeCmp > 0 && isSortedStrictSubset(bucket.bookIndices, other.bookIndices)) {
+            return null
+        }
+        if (sizeCmp == 0 && other.bookIndices == bucket.bookIndices) {
+            members.add(other)
+        }
+    }
+    return members
+}
+
+private fun partitionBooksByAuthor(
+    books: List<Book>,
+    preferSimplifiedDisplay: Boolean,
+    aliasIndex: GroupAliasIndex,
+): Pair<List<BookGroup>, List<Book>> {
+    if (books.isEmpty()) return emptyList<BookGroup>() to emptyList()
+
+    val indexedBooks = ArrayList<Book>(books.size)
+    val resolvedKeysByBook = ArrayList<List<String>>(books.size)
+    val noAuthor = ArrayList<Book>()
+    val bucketsByKey = LinkedHashMap<String, AuthorBucket>()
+
+    for (book in books) {
+        if (book.authors.isEmpty()) {
+            noAuthor.add(book)
+            continue
+        }
+        val entries = resolveBookAuthorIdentities(book, aliasIndex)
+        if (entries.isEmpty()) {
+            noAuthor.add(book)
+            continue
+        }
+        val bookIndex = indexedBooks.size
+        indexedBooks.add(book)
+        val keys = ArrayList<String>(entries.size)
+        for ((identity, rawName) in entries) {
+            keys.add(identity.key)
+            val bucket = bucketsByKey.getOrPut(identity.key) {
+                AuthorBucket(key = identity.key, canonicalOverride = identity.canonicalNameOverride)
+            }
+            bucket.recordBook(bookIndex = bookIndex, authorCount = entries.size, rawName = rawName)
+        }
+        resolvedKeysByBook.add(keys)
+    }
+    if (indexedBooks.isEmpty()) return emptyList<BookGroup>() to books
+
+    val emittedKeys = HashSet<String>(bucketsByKey.size)
+    val groups = ArrayList<BookGroup>(bucketsByKey.size)
+    for (bucket in bucketsByKey.values) {
+        if (bucket.key in emittedKeys) continue
+        val members = resolveMaximalAuthorClass(bucket, resolvedKeysByBook, bucketsByKey) ?: continue
+        members.forEach { emittedKeys.add(it.key) }
+        groups.add(buildAuthorGroupFromClass(members, indexedBooks, preferSimplifiedDisplay))
+    }
+    return groups to noAuthor
+}
+
 private fun partitionBooksByGroup(
     books: List<Book>,
     groupBy: BookshelfGroupBy,
@@ -1182,27 +1387,11 @@ private fun partitionBooksByGroup(
     textBucketResolver: BookshelfTextBucketResolver,
 ): Pair<List<BookGroup>, List<Book>> = when (groupBy) {
     BookshelfGroupBy.None -> emptyList<BookGroup>() to books
-    BookshelfGroupBy.Author -> {
-        val (withAuthor, noAuthor) = books.partition { !it.author.isNullOrBlank() }
-        val canonicalOverrides = HashMap<String, String>()
-        val groups = withAuthor.groupBy { book ->
-            val identity = aliasIndex.resolveGroupIdentity(GroupAliasScope.Author, book.author!!)
-            identity.canonicalNameOverride?.let { canonicalOverrides.putIfAbsent(identity.key, it) }
-            identity.key
-        }.map { (groupKey, groupBooks) ->
-            val displayName = canonicalOverrides[groupKey] ?: resolveCanonicalGroupName(
-                rawValues = groupBooks.mapNotNull { it.author },
-                preferSimplifiedScript = preferSimplifiedDisplay
-            )
-            BookGroup(
-                type = BookshelfGroupBy.Author,
-                name = displayName,
-                books = groupBooks,
-                key = groupKey
-            )
-        }
-        groups to noAuthor
-    }
+    BookshelfGroupBy.Author -> partitionBooksByAuthor(
+        books = books,
+        preferSimplifiedDisplay = preferSimplifiedDisplay,
+        aliasIndex = aliasIndex,
+    )
     BookshelfGroupBy.Series -> {
         val (withSeries, noSeries) = books.partition { !it.series.isNullOrBlank() }
         val canonicalOverrides = HashMap<String, String>()
@@ -1440,14 +1629,15 @@ fun resolveSeriesBooks(
 fun buildGroupBookDisplayItems(
     group: BookGroup,
     settings: BookshelfSettings,
+    sectionKey: String? = null,
 ): List<BookshelfDisplayItem.SingleBook> {
     if (group.type == BookshelfGroupBy.Series || settings.pinnedBookUuids.isEmpty()) {
-        return group.books.map { BookshelfDisplayItem.SingleBook(it) }
+        return group.books.map { BookshelfDisplayItem.SingleBook(it, sectionKey = sectionKey) }
     }
     val (pinnedBooks, normalBooks) = group.books.partition { settings.isBookPinned(it.bookUuid) }
     return buildList(group.books.size) {
-        pinnedBooks.forEach { add(BookshelfDisplayItem.SingleBook(it, isPinned = true)) }
-        normalBooks.forEach { add(BookshelfDisplayItem.SingleBook(it, isPinned = false)) }
+        pinnedBooks.forEach { add(BookshelfDisplayItem.SingleBook(it, isPinned = true, sectionKey = sectionKey)) }
+        normalBooks.forEach { add(BookshelfDisplayItem.SingleBook(it, isPinned = false, sectionKey = sectionKey)) }
     }
 }
 
@@ -1501,9 +1691,10 @@ fun buildSubGroupDisplayItems(
     return buildList(subGroupItems.size + parentGroup.books.size + 1) {
         for (subGroupItem in subGroupItems) {
             val subGroup = subGroupItem.group
+            val subSectionKey = "${subGroup.type.name}_${subGroup.key}"
             add(
                 BookshelfDisplayItem.SectionHeader(
-                    key = "${subGroup.type.name}_${subGroup.key}",
+                    key = subSectionKey,
                     subGroupType = effectiveSubGroupBy,
                     title = subGroup.name,
                     bookCount = subGroup.bookCount,
@@ -1511,19 +1702,22 @@ fun buildSubGroupDisplayItems(
                     isPinned = subGroupItem.isPinned
                 )
             )
-            addAll(buildGroupBookDisplayItems(subGroup, settings))
+            addAll(buildGroupBookDisplayItems(subGroup, settings, sectionKey = subSectionKey))
         }
         if (looseBookItems.isNotEmpty()) {
+            val ungroupedKey = "${effectiveSubGroupBy.name}_ungrouped"
             add(
                 BookshelfDisplayItem.SectionHeader(
-                    key = "${effectiveSubGroupBy.name}_ungrouped",
+                    key = ungroupedKey,
                     subGroupType = effectiveSubGroupBy,
                     title = null,
                     bookCount = looseBookItems.size,
                     group = null
                 )
             )
-            addAll(looseBookItems)
+            looseBookItems.forEach { item ->
+                add(item.copy(sectionKey = ungroupedKey))
+            }
         }
     }
 }
@@ -1793,9 +1987,9 @@ fun resolveBookSortText(
     }
     BookshelfSortBy.FileName -> stripFileNameExtension(book.originalFileName)
     BookshelfSortBy.Author -> if (indexLocale == BookshelfIndexLocale.Japanese) {
-        book.authorSort?.takeIf { it.isNotBlank() } ?: book.author.orEmpty()
+        book.authorSort?.takeIf { it.isNotBlank() } ?: book.authors.firstOrNull() ?: book.author.orEmpty()
     } else {
-        book.author.orEmpty()
+        book.authors.firstOrNull() ?: book.author.orEmpty()
     }
     BookshelfSortBy.Series -> book.series.orEmpty()
     BookshelfSortBy.DateAdded,

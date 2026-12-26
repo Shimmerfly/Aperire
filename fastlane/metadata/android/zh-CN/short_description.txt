@@ -1,1 +1,1 @@
-本地优先的开源电子书阅读器，支持 EPUB / MOBI / AZW3 / TXT 与竖排排版
+本地优先的开源电子书阅读器，支持 EPUB / MOBI / AZW3 / AZW / FB2 / TXT 与竖排排版

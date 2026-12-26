@@ -3,6 +3,7 @@ package com.dollchestra.aperire.data.parser
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import com.dollchestra.aperire.data.parser.epub.EpubArchive
+import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
 import com.dollchestra.aperire.data.parser.mobi.MobiArchive
 import com.dollchestra.aperire.domain.book.BookFormat
 import java.io.File
@@ -50,30 +51,57 @@ abstract class AbstractBookArchive : BookArchive {
     override fun hasPendingForegroundRead(): Boolean = activeForegroundReads.get() > 0
 
     override fun extractEntryPath(rawPath: String): String = splitHref(rawPath).first
+
+    override fun readBytesOrNull(path: String): ByteArray? {
+        if (!hasEntry(path)) return null
+        return runCatching { readBytes(path) }.getOrNull()
+    }
+
+    override fun readText(path: String, charset: Charset): String =
+        readBytes(path).toString(charset)
+
+    override fun readTextOrNull(path: String, charset: Charset): String? {
+        if (!hasEntry(path)) return null
+        return runCatching { readText(path, charset) }.getOrNull()
+    }
+
+    override fun <T> useEntryStream(path: String, block: (InputStream) -> T): T? {
+        val bytes = readBytesOrNull(path) ?: return null
+        return java.io.ByteArrayInputStream(bytes).use(block)
+    }
 }
 
 object BookArchiveOpener {
-    fun open(file: File, format: String): BookArchive {
-        return when {
-            BookFormat.isMobiFormat(format) -> MobiArchive.open(file)
-            format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> EpubArchive.open(file)
-            else -> error("Unsupported archive format: $format")
-        }
-    }
+    fun open(file: File, format: String): BookArchive = openByFormat(
+        format = format,
+        mobi = { MobiArchive.open(file) },
+        epub = { EpubArchive.open(file) },
+        fb2 = { Fb2Archive.open(file) },
+    )
 
-    fun open(pfd: ParcelFileDescriptor, format: String): BookArchive {
-        return when {
-            BookFormat.isMobiFormat(format) -> MobiArchive.open(pfd)
-            format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> EpubArchive.open(pfd)
-            else -> error("Unsupported archive format: $format")
-        }
-    }
+    fun open(pfd: ParcelFileDescriptor, format: String): BookArchive = openByFormat(
+        format = format,
+        mobi = { MobiArchive.open(pfd) },
+        epub = { EpubArchive.open(pfd) },
+        fb2 = { Fb2Archive.open(pfd) },
+    )
 
-    fun open(context: Context, fileUri: String, format: String): BookArchive {
-        return when {
-            BookFormat.isMobiFormat(format) -> MobiArchive.open(context, fileUri)
-            format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> EpubArchive.open(context, fileUri)
-            else -> error("Unsupported archive format: $format")
-        }
+    fun open(context: Context, fileUri: String, format: String): BookArchive = openByFormat(
+        format = format,
+        mobi = { MobiArchive.open(context, fileUri) },
+        epub = { EpubArchive.open(context, fileUri) },
+        fb2 = { Fb2Archive.open(context, fileUri) },
+    )
+
+    private inline fun openByFormat(
+        format: String,
+        mobi: () -> BookArchive,
+        epub: () -> BookArchive,
+        fb2: () -> BookArchive,
+    ): BookArchive = when {
+        BookFormat.isMobiFormat(format) -> mobi()
+        format.equals(BookFormat.EPUB.extension, ignoreCase = true) -> epub()
+        format.equals(BookFormat.FB2.extension, ignoreCase = true) -> fb2()
+        else -> error("Unsupported archive format: $format")
     }
 }

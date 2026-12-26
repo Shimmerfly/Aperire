@@ -2,12 +2,15 @@ package com.dollchestra.aperire
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
+import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
+import com.dollchestra.aperire.data.preferences.OnboardingSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.warmupSeedPresetSwatches
@@ -15,6 +18,7 @@ import com.dollchestra.aperire.ui.reader.engine.BookAssetProvider
 import com.dollchestra.aperire.ui.reader.engine.COVER_DECODE_MIN_HEIGHT
 import com.dollchestra.aperire.ui.reader.engine.COVER_DECODE_MIN_WIDTH
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
+import com.dollchestra.aperire.ui.settings.AppIconManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -38,11 +42,15 @@ object AppWarmupCoordinator {
 
     private val BACKGROUND_SCHEDULE_SYNC_DELAY = 1_500.milliseconds
     private val STARTUP_REVEAL_WARMUP_FALLBACK = 1_500.milliseconds
+    private const val TAG = "AppWarmupCoordinator"
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val defaultScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val appWarmed = AtomicBoolean(false)
+    private val firstFrameCommitted = AtomicBoolean(false)
+    private val postFirstFrameObserversStarted = AtomicBoolean(false)
+    private val pendingInitialForegroundSync = AtomicBoolean(false)
     private val schedulesSynced = AtomicBoolean(false)
     private val settingsHubWarmed = AtomicBoolean(false)
     private val recentBookWarmed = AtomicBoolean(false)
@@ -57,38 +65,23 @@ object AppWarmupCoordinator {
         if (!appWarmed.compareAndSet(false, true)) return
         val appContext = context.applicationContext
 
+        // 非阻塞触发 SharedPreferences 底层异步读盘，抢占 Application 到首帧的间隔窗口。
         AppearanceSettingsStore.preloadSyncMirror(appContext)
+        InteractionSettingsStore.preloadSyncMirror(appContext)
         BookshelfSettingsStore.preloadStartupMirror(appContext)
-        ReadingSettingsStore.preloadSyncMirror(appContext)
+        OnboardingSettingsStore.preloadSyncMirror(appContext)
 
         ioScope.launch { AppDatabase.getInstance(appContext) }
-        ioScope.launch {
-            val developerStore = AppDataRegistry.developerSettingsStore(appContext)
-            developerStore.warmup()
-            developerStore.settingsFlow.collect { devSettings ->
-                val effectiveConfig = devSettings.effectiveMemoryConfig
-                DiagnosticLogManager.verboseLoggingEnabled = devSettings.verboseLoggingEnabled
-                BookAssetProvider.memoryConfig = effectiveConfig
-                ReaderEngineWarmup.setMemoryPolicy(appContext, devSettings.readerMemoryPolicy, effectiveConfig)
-                ReaderEngineWarmup.applyWebViewDebugging(appContext, devSettings.webViewDebuggingEnabled)
-            }
-        }
         ioScope.launch { AppDataRegistry.appearanceSettingsStore(appContext).warmup() }
         ioScope.launch { AppDataRegistry.bookshelfSettingsStore(appContext).warmup() }
         ioScope.launch {
-            val readingStore = AppDataRegistry.readingSettingsStore(appContext)
-            readingStore.warmup()
-            readingStore.settingsFlow.drop(1).collect {
-                ReaderEngineWarmup.syncSettingsToPooledShell(appContext)
+            val startupResumeBookId = BookshelfSettingsStore.getStartupResumeReaderBookIdSync(appContext)
+            if (startupResumeBookId != null) {
+                recentBookWarmed.set(true)
+                ReadingSettingsStore.preloadSyncMirror(appContext)
+                ReaderEngineWarmup.warmupForImmediateReader(appContext)
+                ReaderEngineWarmup.prewarmBookData(appContext, startupResumeBookId)
             }
-        }
-        ioScope.launch { ReaderEngineWarmup.warmupStaticAssets(appContext) }
-
-        val startupResumeBookId = BookshelfSettingsStore.getStartupResumeReaderBookIdSync(appContext)
-        if (startupResumeBookId != null) {
-            recentBookWarmed.set(true)
-            ReaderEngineWarmup.warmupForImmediateReader(appContext)
-            ReaderEngineWarmup.prewarmBookData(appContext, startupResumeBookId)
         }
     }
 
@@ -111,13 +104,23 @@ object AppWarmupCoordinator {
         if (startupRevealCompleted.get()) {
             ReaderEngineWarmup.ensurePoolWarmedOnIdle(appContext)
         }
+        if (!firstFrameCommitted.get()) {
+            pendingInitialForegroundSync.set(true)
+            return
+        }
+        triggerForegroundAutoSync(appContext)
+    }
+
+    fun onBackground(context: Context) {
+        val appContext = context.applicationContext
         ioScope.launch {
-            val syncSettings = runCatching {
-                AppDataRegistry.syncSettingsStore(appContext).settingsFlow.first()
-            }.getOrNull() ?: return@launch
-            if (!syncSettings.autoSyncEnabled || !syncSettings.autoSyncOnAppStart) return@launch
-            if (!syncSettings.autoSyncScope.hasAnySelected) return@launch
-            AppDataRegistry.cloudAutoSyncManager(appContext).requestPullOnForeground(syncSettings)
+            runCatching {
+                AppIconManager(appContext).syncIfNeeded(
+                    store = AppDataRegistry.appIconSettingsStore(appContext),
+                )
+            }.onFailure { error ->
+                Log.w(TAG, "Failed to sync holiday app icon on background", error)
+            }
         }
     }
 
@@ -193,6 +196,9 @@ object AppWarmupCoordinator {
     }
 
     private fun onFirstFrameCommitted(appContext: Context) {
+        firstFrameCommitted.set(true)
+        startPostFirstFrameObservers(appContext)
+
         if (!readerHandledStartup.get()) {
             if (startupRevealCompleted.get()) {
                 ReaderEngineWarmup.warmupOnIdle(appContext)
@@ -207,9 +213,48 @@ object AppWarmupCoordinator {
         if (schedulesSynced.compareAndSet(false, true)) {
             ioScope.launch {
                 delay(BACKGROUND_SCHEDULE_SYNC_DELAY)
+                if (pendingInitialForegroundSync.compareAndSet(true, false)) {
+                    triggerForegroundAutoSync(appContext)
+                }
                 runCatching { AppDataRegistry.cloudAutoSyncManager(appContext).syncWorkSchedule() }
                 runCatching { AppDataRegistry.localAutoBackupManager(appContext).syncWorkSchedule() }
             }
+        } else if (pendingInitialForegroundSync.compareAndSet(true, false)) {
+            triggerForegroundAutoSync(appContext)
+        }
+    }
+
+    private fun startPostFirstFrameObservers(appContext: Context) {
+        if (!postFirstFrameObserversStarted.compareAndSet(false, true)) return
+        ioScope.launch {
+            val developerStore = AppDataRegistry.developerSettingsStore(appContext)
+            developerStore.warmup()
+            developerStore.settingsFlow.collect { devSettings ->
+                val effectiveConfig = devSettings.effectiveMemoryConfig
+                DiagnosticLogManager.verboseLoggingEnabled = devSettings.verboseLoggingEnabled
+                BookAssetProvider.memoryConfig = effectiveConfig
+                ReaderEngineWarmup.setMemoryPolicy(appContext, devSettings.readerMemoryPolicy, effectiveConfig)
+                ReaderEngineWarmup.applyWebViewDebugging(appContext, devSettings.webViewDebuggingEnabled)
+            }
+        }
+        ioScope.launch {
+            val readingStore = AppDataRegistry.readingSettingsStore(appContext)
+            readingStore.warmup()
+            ReaderEngineWarmup.warmupStaticAssets(appContext)
+            readingStore.settingsFlow.drop(1).collect {
+                ReaderEngineWarmup.syncSettingsToPooledShell(appContext)
+            }
+        }
+    }
+
+    private fun triggerForegroundAutoSync(appContext: Context) {
+        ioScope.launch {
+            val syncSettings = runCatching {
+                AppDataRegistry.syncSettingsStore(appContext).settingsFlow.first()
+            }.getOrNull() ?: return@launch
+            if (!syncSettings.autoSyncEnabled || !syncSettings.autoSyncOnAppStart) return@launch
+            if (!syncSettings.autoSyncScope.hasAnySelected) return@launch
+            AppDataRegistry.cloudAutoSyncManager(appContext).requestPullOnForeground(syncSettings)
         }
     }
 }

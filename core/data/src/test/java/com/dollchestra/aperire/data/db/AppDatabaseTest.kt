@@ -229,4 +229,39 @@ class AppDatabaseTest {
         assertFalse(fingerprints.matches(null, "BookC.epub", 1000L))
         assertFalse(fingerprints.matches(null, "BookA.epub", 9999L))
     }
+
+    @Test
+    fun testBookMetadataPayload_compactEncodingUnknownKeysAndMerge() {
+        assertEquals(null, BookMetadataPayload().encodeOrNull())
+        assertEquals(null, BookMetadataPayload(publisher = "   ", isbn = "").encodeOrNull())
+
+        val rich = BookMetadataPayload(
+            originalTitle = "三体",
+            publisher = "重庆出版社",
+            isbn = "978-7-229-03093-3",
+            primaryWritingMode = "vertical-rl",
+        )
+        val encoded = rich.encodeOrNull()!!
+        assertFalse("Empty fields must not bloat JSON: $encoded", encoded.contains("subtitle"))
+        assertEquals(rich, BookMetadataPayload.decode(encoded))
+
+        val decodedFuture = BookMetadataPayload.decode(
+            """{"publisher":"未来社","futureField":"ignored-safely","futureNumber":42}"""
+        )
+        assertEquals("未来社", decodedFuture.publisher)
+        assertEquals(null, decodedFuture.isbn)
+
+        val other = BookMetadataPayload(
+            publisher = "新版出版社",
+            translator = "译者甲",
+        )
+        val archiveFirst = rich.mergeWith(other, preferOther = false)
+        assertEquals("重庆出版社", archiveFirst.publisher)
+        assertEquals("译者甲", archiveFirst.translator)
+
+        val remoteFirst = rich.mergeWith(other, preferOther = true)
+        assertEquals("新版出版社", remoteFirst.publisher)
+        assertEquals("978-7-229-03093-3", remoteFirst.isbn)
+        assertEquals("译者甲", remoteFirst.translator)
+    }
 }
