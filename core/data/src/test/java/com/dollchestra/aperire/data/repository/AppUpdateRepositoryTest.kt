@@ -373,6 +373,73 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
+    fun checkLatestRelease_sendsIfNoneMatchAndReplaysCachedBodyOn304() = runBlocking {
+        val payload = """
+            {
+              "tag_name": "v0.2.0",
+              "name": "Aperire 0.2.0",
+              "body": "notes",
+              "published_at": "2026-12-05T08:00:00Z",
+              "html_url": "https://github.com/sayakaho/Aperire/releases/tag/v0.2.0",
+              "prerelease": false,
+              "assets": []
+            }
+        """.trimIndent()
+        var observedEtag: String? = null
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                observedEtag = chain.request().header("If-None-Match")
+                val isNotModified = observedEtag == "\"etag-v1\""
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(if (isNotModified) 304 else 200)
+                    .message("Mock")
+                    .header("ETag", "\"etag-v1\"")
+                    .body((if (isNotModified) "" else payload).toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        val repository = AppUpdateRepository(baseOkHttpClient = client)
+
+        val first = repository.checkLatestRelease(channel = UpdateChannel.STABLE).getOrThrow()
+        assertEquals("\"etag-v1\"", first.etag)
+        assertEquals("v0.2.0", first.release?.tagName)
+
+        val second = repository.checkLatestRelease(
+            channel = UpdateChannel.STABLE,
+            etag = first.etag,
+            cachedBody = first.rawBody,
+        ).getOrThrow()
+        assertEquals("\"etag-v1\"", observedEtag)
+        assertEquals("v0.2.0", second.release?.tagName)
+    }
+
+    @Test
+    fun checkLatestRelease_mapsRateLimitToTypedException() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(403)
+                    .message("rate limited")
+                    .header("X-RateLimit-Remaining", "0")
+                    .header("X-RateLimit-Reset", "1800000000")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        val repository = AppUpdateRepository(baseOkHttpClient = client)
+
+        val result = repository.checkLatestRelease(channel = UpdateChannel.STABLE)
+
+        assertTrue(result.isFailure)
+        val error = result.exceptionOrNull() as UpdateRateLimitException
+        assertEquals(1_800_000_000_000L, error.resetAtMs)
+    }
+
+    @Test
     fun issueTemplateUrls_useGitHubIssueForms() {
         assertEquals(
             "https://github.com/sayakaho/Aperire/issues/new/choose",

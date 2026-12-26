@@ -14,57 +14,44 @@ class UpdateSettingsTest {
     }
 
     @Test
-    fun isAutoCheckDue_returnsFalseWhenAutoCheckDisabled() {
-        val settings = UpdateSettings(autoCheckEnabled = false, lastAutoCheckAtMs = 0L)
-        assertFalse(settings.isAutoCheckDue(nowMs = 10_000L, isNightlyBuild = false))
-        assertFalse(settings.isAutoCheckDue(nowMs = 10_000L, isNightlyBuild = true))
+    fun isAutoCheckDue_returnsFalseWhenAutoCheckDisabledOrBackingOff() {
+        val disabled = UpdateSettings(autoCheckEnabled = false, lastAutoCheckAtMs = 0L)
+        assertFalse(disabled.isAutoCheckDue(nowMs = 10_000L, isNightlyBuild = false))
+
+        val backingOff = UpdateSettings(
+            autoCheckEnabled = true,
+            lastAutoCheckAtMs = 0L,
+            autoCheckBackoffUntilMs = 20_000L,
+        )
+        assertFalse(backingOff.isAutoCheckDue(nowMs = 10_000L, isNightlyBuild = false))
+        assertEquals(20_000L, backingOff.nextAutoCheckAtMs(nowMs = 10_000L, isNightlyBuild = false))
+        assertTrue(backingOff.isAutoCheckDue(nowMs = 20_000L, isNightlyBuild = false))
     }
 
     @Test
-    fun isAutoCheckDue_respects24HourCooldownForStableAndPreview() {
+    fun isAutoCheckDue_respectsChannelCooldowns() {
         val lastCheck = 1_000_000L
-        val settings = UpdateSettings(
-            channel = UpdateChannel.PREVIEW,
-            autoCheckEnabled = true,
-            lastAutoCheckAtMs = lastCheck,
-        )
+        val stable = UpdateSettings(channel = UpdateChannel.STABLE, lastAutoCheckAtMs = lastCheck)
+        assertFalse(stable.isAutoCheckDue(lastCheck + UpdateSettings.STABLE_CHECK_COOLDOWN_MS - 1L, false))
+        assertTrue(stable.isAutoCheckDue(lastCheck + UpdateSettings.STABLE_CHECK_COOLDOWN_MS, false))
 
-        assertFalse(
-            settings.isAutoCheckDue(
-                nowMs = lastCheck + UpdateSettings.STANDARD_CHECK_COOLDOWN_MS - 1L,
-                isNightlyBuild = false,
-            )
-        )
-        assertTrue(
-            settings.isAutoCheckDue(
-                nowMs = lastCheck + UpdateSettings.STANDARD_CHECK_COOLDOWN_MS,
-                isNightlyBuild = false,
-            )
-        )
+        val preview = UpdateSettings(channel = UpdateChannel.PREVIEW, lastAutoCheckAtMs = lastCheck)
+        assertFalse(preview.isAutoCheckDue(lastCheck + UpdateSettings.PREVIEW_CHECK_COOLDOWN_MS - 1L, false))
+        assertTrue(preview.isAutoCheckDue(lastCheck + UpdateSettings.PREVIEW_CHECK_COOLDOWN_MS, false))
     }
 
     @Test
-    fun isAutoCheckDue_respects12HourCooldownForNightlyBuild() {
-        val lastCheck = 1_000_000L
+    fun isAutoCheckDue_nightlyAlignsWithDailyReleaseSlot() {
+        val lastCheck = java.time.Instant.parse("2026-12-25T20:00:00Z").toEpochMilli()
+        val slotMs = java.time.Instant.parse("2026-12-26T19:30:00Z").toEpochMilli()
         val settings = UpdateSettings(
-            channel = UpdateChannel.STABLE,
-            autoCheckEnabled = true,
+            channel = UpdateChannel.NIGHTLY,
             lastAutoCheckAtMs = lastCheck,
         )
-
-        assertEquals(UpdateChannel.NIGHTLY, settings.effectiveChannel(isNightlyBuild = true))
-        assertFalse(
-            settings.isAutoCheckDue(
-                nowMs = lastCheck + UpdateSettings.NIGHTLY_CHECK_COOLDOWN_MS - 1L,
-                isNightlyBuild = true,
-            )
-        )
-        assertTrue(
-            settings.isAutoCheckDue(
-                nowMs = lastCheck + UpdateSettings.NIGHTLY_CHECK_COOLDOWN_MS,
-                isNightlyBuild = true,
-            )
-        )
+        assertEquals(slotMs, UpdateSettings.nightlyReleaseSlotAtOrBefore(slotMs + 60_000L))
+        assertFalse(settings.isAutoCheckDue(slotMs - 1L, isNightlyBuild = false))
+        assertTrue(settings.isAutoCheckDue(slotMs, isNightlyBuild = false))
+        assertEquals(slotMs, settings.nextAutoCheckAtMs(lastCheck + 60_000L, isNightlyBuild = false))
     }
 
     @Test

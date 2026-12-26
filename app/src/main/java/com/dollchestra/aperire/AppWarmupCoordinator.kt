@@ -104,6 +104,7 @@ object AppWarmupCoordinator {
         if (startupRevealCompleted.get()) {
             ReaderEngineWarmup.ensurePoolWarmedOnIdle(appContext)
         }
+        AppDataRegistry.appUpdateManager(appContext).onAppForeground()
         if (!firstFrameCommitted.get()) {
             pendingInitialForegroundSync.set(true)
             return
@@ -113,6 +114,7 @@ object AppWarmupCoordinator {
 
     fun onBackground(context: Context) {
         val appContext = context.applicationContext
+        AppDataRegistry.appUpdateManager(appContext).onAppBackground()
         ioScope.launch {
             runCatching {
                 AppIconManager(appContext).syncIfNeeded(
@@ -198,6 +200,7 @@ object AppWarmupCoordinator {
     private fun onFirstFrameCommitted(appContext: Context) {
         firstFrameCommitted.set(true)
         startPostFirstFrameObservers(appContext)
+        AppDataRegistry.appUpdateManager(appContext).onAppForeground()
 
         if (!readerHandledStartup.get()) {
             if (startupRevealCompleted.get()) {

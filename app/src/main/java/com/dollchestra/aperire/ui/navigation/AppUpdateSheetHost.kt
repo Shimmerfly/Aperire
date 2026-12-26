@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.dollchestra.aperire.LocalStartupSplashCleared
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.repository.AppUpdateEvent
@@ -34,11 +35,12 @@ fun AppUpdateSheetHost(
     canAutoPresent: Boolean,
 ) {
     val appContext = LocalContext.current.applicationContext
+    val startupSplashCleared = LocalStartupSplashCleared.current
     val isUpdateManagerInitialized by remember(appContext) {
         AppDataRegistry.observeAppUpdateManagerInitialized(appContext)
     }.collectAsStateWithLifecycle()
-    var hasMounted by remember { mutableStateOf(canAutoPresent || isUpdateManagerInitialized) }
-    if (!hasMounted && (canAutoPresent || isUpdateManagerInitialized)) {
+    var hasMounted by remember { mutableStateOf(startupSplashCleared || isUpdateManagerInitialized) }
+    if (!hasMounted && (startupSplashCleared || isUpdateManagerInitialized)) {
         hasMounted = true
     }
     if (!hasMounted) return
@@ -110,14 +112,7 @@ private fun AppUpdateSheetHostContent(
         }
     }
 
-    // Trigger background auto-check only when settled on the main bookshelf host and foregrounded.
-    LaunchedEffect(canAutoPresent, lifecycleOwner, updateManager) {
-        if (!canAutoPresent) return@LaunchedEffect
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            updateManager.checkForUpdatesIfDue()
-        }
-    }
-
+    // Auto-check runs in AppUpdateManager; only the prompt presentation is deferred until the bookshelf settles.
     LaunchedEffect(canAutoPresent, updateState.pendingAutoPromptReleaseKey) {
         if (canAutoPresent && updateState.pendingAutoPromptReleaseKey != null) {
             updateManager.presentPendingAutoPromptIfEligible()
