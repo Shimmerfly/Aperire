@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,6 +79,7 @@ import kotlin.math.roundToInt
 
 internal const val FAST_SCROLLER_THUMB_TEST_TAG = "aperire_fast_scroller_thumb"
 internal const val FAST_SCROLLER_BUBBLE_TEST_TAG = "aperire_fast_scroller_bubble"
+internal const val FAST_SCROLLER_TRACK_TEST_TAG = "aperire_fast_scroller_segmented_track"
 
 private val IdleThumbWidth = 5.dp
 private val IdleThumbHeight = 44.dp
@@ -85,16 +87,21 @@ private val ActiveThumbWidth = 24.dp
 private val ActiveThumbHeight = 48.dp
 private val IdleThumbEndMargin = 4.dp
 private val ActiveThumbEndMargin = 8.dp
+private val IdleTrackWidth = 3.dp
+private val ActiveTrackWidth = 4.dp
+private val SegmentTrackGap = 3.dp
+private val SegmentTrackMinHeight = 6.dp
 private val ThumbHitWidth = 48.dp
 private val ThumbHitVerticalSlop = 10.dp
 private val TrackVerticalInset = 8.dp
 private val HideSlideDistance = 16.dp
 private val BubbleToThumbSpacing = 12.dp
 private val BubbleMinSize = 48.dp
-private val BubbleMaxWidth = 180.dp
+private val DefaultBubbleMaxWidth = 180.dp
 private val BubbleHorizontalPadding = 16.dp
 private val BubbleEnterOffset = 8.dp
 private val ThumbIconSize = 16.dp
+private val EmptySegmentStartIndices = IntArray(0)
 private val BubbleShape = RoundedCornerShape(
     topStart = 24.dp,
     bottomStart = 24.dp,
@@ -103,6 +110,11 @@ private val BubbleShape = RoundedCornerShape(
 )
 
 private const val IDLE_THUMB_ALPHA = 0.48f
+private const val IDLE_TRACK_ALPHA = 0.20f
+private const val ACTIVE_TRACK_ALPHA = 0.30f
+private const val IDLE_ACTIVE_SEGMENT_ALPHA = 0.38f
+private const val DRAG_ACTIVE_SEGMENT_ALPHA = 0.62f
+private const val MAX_TRACK_SEGMENTS = 24
 private const val AUTO_HIDE_DELAY_MS = 1300L
 private const val BUCKET_HAPTIC_THROTTLE_MS = 40L
 private const val MIN_SCREENS_TO_ENABLE = 1.8f
@@ -121,6 +133,11 @@ enum class FastScrollItemKind {
     ExpandedGroup,
 }
 
+enum class FastScrollHapticStyle {
+    Subtle,
+    Tick,
+}
+
 /**
  * 统一抽象 `LazyGridState` 与 `LazyListState` 的快速滚动状态与双向定位契约。
  */
@@ -133,6 +150,7 @@ interface AperireFastScrollState {
     fun beginDragSession(startFraction: Float) {}
     fun endDragSession() {}
     fun resolveAnchorDataIndex(fraction: Float): Int
+    fun resolveFractionForDataIndex(dataIndex: Int): Float = 0f
     suspend fun scrollToFraction(fraction: Float)
 }
 
@@ -198,7 +216,7 @@ private class FastScrollerController {
     var frozenHitAnchorY by mutableIntStateOf(0)
     var containerSize by mutableStateOf(IntSize.Zero)
     var cachedBubbleLabel: String = ""
-    private var lastBucketLabel: String? = null
+    private var lastBucketKey: Any? = null
     private var lastHapticTimeMs: Long = 0L
 
     fun startDrag(startFraction: Float, hitAnchorY: Int) {
@@ -206,12 +224,14 @@ private class FastScrollerController {
         isDragging = true
         isVisible = true
         dragFraction = startFraction
+        lastBucketKey = null
         lastHapticTimeMs = SystemClock.uptimeMillis()
     }
 
     fun endDrag(): Boolean {
         if (!isDragging) return false
         isDragging = false
+        lastBucketKey = null
         return true
     }
 
@@ -232,14 +252,14 @@ private class FastScrollerController {
     fun isInteractive(canShow: Boolean, visibilityProgress: Float): Boolean =
         canShow && (isVisible || isDragging || visibilityProgress > VISIBILITY_EPSILON)
 
-    fun shouldTriggerBucketHaptic(newLabel: String?): Boolean {
+    fun shouldTriggerBucketHaptic(newKey: Any?): Boolean {
         if (!isDragging) {
-            lastBucketLabel = null
+            lastBucketKey = null
             return false
         }
-        val changed = newLabel != null && lastBucketLabel != null && newLabel != lastBucketLabel
-        if (newLabel != null) {
-            lastBucketLabel = newLabel
+        val changed = newKey != null && lastBucketKey != null && newKey != lastBucketKey
+        if (newKey != null) {
+            lastBucketKey = newKey
         }
         if (!changed) return false
         val now = SystemClock.uptimeMillis()
@@ -286,7 +306,8 @@ private fun rememberFastScrollerMotionStates(
 
 /**
  * MD3E 意图驱动双态变形快速滚动手柄覆盖层：
- * 浏览滚动时贴右轻显现细胶囊，抓取拖拽时弹簧展宽为高亮悬浮握把并弹出左侧水滴指向索引气泡。
+ * 浏览滚动时贴右轻显现细胶囊（传入多段 [segmentStartIndices] 时伴随淡色分段轨道），
+ * 抓取拖拽时弹簧展宽为高亮悬浮握把并弹出左侧水滴指向索引气泡。
  */
 @Composable
 fun AperireFastScrollerOverlay(
@@ -295,6 +316,11 @@ fun AperireFastScrollerOverlay(
     enabled: Boolean = true,
     trackPadding: PaddingValues = PaddingValues(0.dp),
     labelForIndex: ((dataIndex: Int) -> String?)? = null,
+    segmentStartIndices: IntArray = EmptySegmentStartIndices,
+    hapticBucketForIndex: ((dataIndex: Int) -> Any?)? = null,
+    hapticStyle: FastScrollHapticStyle = FastScrollHapticStyle.Subtle,
+    bubbleMaxWidth: Dp = DefaultBubbleMaxWidth,
+    onAnchorDataIndexChange: ((Int?) -> Unit)? = null,
     onDraggingChange: (Boolean) -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -304,6 +330,7 @@ fun AperireFastScrollerOverlay(
     val controller = remember { FastScrollerController() }
     val currentState by rememberUpdatedState(state)
     val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
+    val currentOnAnchorDataIndexChange by rememberUpdatedState(onAnchorDataIndexChange)
     val currentHaptics by rememberUpdatedState(haptics)
     val canShow = enabled && state.canShow
 
@@ -314,11 +341,27 @@ fun AperireFastScrollerOverlay(
         onDraggingChange = { currentOnDraggingChange(it) },
     )
 
+    val activeDragDataIndexState = remember(state, controller, canShow) {
+        derivedStateOf {
+            if (!canShow || !controller.isDragging) return@derivedStateOf null
+            state.resolveAnchorDataIndex(controller.dragFraction).takeIf { it >= 0 }
+        }
+    }
+
+    LaunchedEffect(activeDragDataIndexState) {
+        snapshotFlow { activeDragDataIndexState.value }
+            .distinctUntilChanged()
+            .collect { anchorIndex ->
+                currentOnAnchorDataIndexChange?.invoke(anchorIndex)
+            }
+    }
+
     val rawLabelState = rememberActiveBubbleLabelState(
-        state = state,
+        activeDragDataIndexProvider = { activeDragDataIndexState.value },
         controller = controller,
-        canShow = canShow,
         labelForIndex = labelForIndex,
+        hapticBucketForIndex = hapticBucketForIndex,
+        hapticStyle = hapticStyle,
     )
     val rawLabel = rawLabelState.value
     if (!rawLabel.isNullOrBlank()) {
@@ -368,6 +411,19 @@ fun AperireFastScrollerOverlay(
     ) {
         if (!isOverlayMounted) return@Box
 
+        if (segmentStartIndices.size in 2..MAX_TRACK_SEGMENTS) {
+            FastScrollerSegmentedTrack(
+                segmentStartIndices = segmentStartIndices,
+                stateProvider = { currentState },
+                visibilityProvider = { motion.visibility.value },
+                dragProvider = { motion.drag.value },
+                effectiveFractionProvider = { controller.effectiveFraction { currentState.scrollFraction } },
+                trackTopPxProvider = { currentTrackTopPx },
+                trackBottomInsetPxProvider = { currentTrackBottomInsetPx },
+                thumbHeightPx = activeThumbHeightPx,
+            )
+        }
+
         FastScrollerHitAnchor(
             excludeSystemGesture = controller.isVisible || controller.isDragging,
             isDragging = controller.isDragging,
@@ -404,6 +460,7 @@ fun AperireFastScrollerOverlay(
         if (isBubbleMounted && displayBubbleLabel.isNotEmpty()) {
             FastScrollerBubble(
                 label = displayBubbleLabel,
+                bubbleMaxWidth = bubbleMaxWidth,
                 bubbleProgressProvider = { motion.bubble.value },
                 isDark = isDark,
                 trackTopPx = trackTopPx,
@@ -479,33 +536,131 @@ private fun FastScrollerLifecycleEffects(
 
 @Composable
 private fun rememberActiveBubbleLabelState(
-    state: AperireFastScrollState,
+    activeDragDataIndexProvider: () -> Int?,
     controller: FastScrollerController,
-    canShow: Boolean,
     labelForIndex: ((dataIndex: Int) -> String?)?,
+    hapticBucketForIndex: ((dataIndex: Int) -> Any?)?,
+    hapticStyle: FastScrollHapticStyle,
 ): State<String?> {
     val haptics = AperireHaptics.current
     val currentHaptics by rememberUpdatedState(haptics)
-    val currentCanShow by rememberUpdatedState(canShow)
+    val currentActiveDragDataIndexProvider by rememberUpdatedState(activeDragDataIndexProvider)
     val currentLabelForIndex by rememberUpdatedState(labelForIndex)
-    val rawLabelState = remember(state, controller) {
+    val currentHapticBucketForIndex by rememberUpdatedState(hapticBucketForIndex)
+    val currentHapticStyle by rememberUpdatedState(hapticStyle)
+    val rawLabelState = remember {
         derivedStateOf {
-            if (!currentCanShow || !controller.isDragging) return@derivedStateOf null
-            val activeDataIndex = state.resolveAnchorDataIndex(controller.dragFraction)
-            if (activeDataIndex < 0) return@derivedStateOf null
+            val activeDataIndex = currentActiveDragDataIndexProvider() ?: return@derivedStateOf null
             currentLabelForIndex?.invoke(activeDataIndex)?.takeIf { it.isNotBlank() }
         }
     }
-    LaunchedEffect(controller, rawLabelState) {
-        snapshotFlow { controller.isDragging to rawLabelState.value }
+    val hapticBucketState = remember(rawLabelState) {
+        derivedStateOf {
+            val activeDataIndex = currentActiveDragDataIndexProvider() ?: return@derivedStateOf null
+            val customResolver = currentHapticBucketForIndex
+            if (customResolver != null) {
+                customResolver(activeDataIndex)
+            } else {
+                rawLabelState.value
+            }
+        }
+    }
+    LaunchedEffect(controller, hapticBucketState) {
+        snapshotFlow { controller.isDragging to hapticBucketState.value }
             .distinctUntilChanged()
-            .collect { (_, label) ->
-                if (controller.shouldTriggerBucketHaptic(label)) {
-                    currentHaptics.subtleTick()
+            .collect { (_, bucketKey) ->
+                if (controller.shouldTriggerBucketHaptic(bucketKey)) {
+                    when (currentHapticStyle) {
+                        FastScrollHapticStyle.Subtle -> currentHaptics.subtleTick()
+                        FastScrollHapticStyle.Tick -> currentHaptics.tick()
+                    }
                 }
             }
     }
     return rawLabelState
+}
+
+@Composable
+private fun BoxScope.FastScrollerSegmentedTrack(
+    segmentStartIndices: IntArray,
+    stateProvider: () -> AperireFastScrollState,
+    visibilityProvider: () -> Float,
+    dragProvider: () -> Float,
+    effectiveFractionProvider: () -> Float,
+    trackTopPxProvider: () -> Float,
+    trackBottomInsetPxProvider: () -> Float,
+    thumbHeightPx: Float,
+) {
+    val colors = MaterialTheme.colorScheme
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rtlSign = if (isRtl) -1f else 1f
+    val inactiveBaseColor = colors.onSurfaceVariant
+    val activeBaseColor = colors.primary
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val clampedVis = visibilityProvider().coerceIn(0f, 1f)
+                val slideOutPx = HideSlideDistance.toPx() * (1f - clampedVis)
+                translationX = slideOutPx * rtlSign
+                alpha = clampedVis
+            }
+            .drawBehind {
+                val clampedDrag = dragProvider().coerceIn(0f, 1f)
+                val trackTopPx = trackTopPxProvider()
+                val trackBottomPx = (size.height - trackBottomInsetPxProvider()).coerceAtLeast(trackTopPx)
+                val railHeightPx = trackBottomPx - trackTopPx
+                if (railHeightPx <= thumbHeightPx) return@drawBehind
+
+                val state = stateProvider()
+                val startFractions = FloatArray(segmentStartIndices.size) { i ->
+                    state.resolveFractionForDataIndex(segmentStartIndices[i])
+                }
+                val segments = computeFastScrollTrackSegments(
+                    segmentStartFractions = startFractions,
+                    railTopPx = trackTopPx,
+                    railBottomPx = trackBottomPx,
+                    thumbHeightPx = thumbHeightPx,
+                    gapPx = SegmentTrackGap.toPx(),
+                    minSegmentHeightPx = SegmentTrackMinHeight.toPx(),
+                )
+                if (segments.size < 2) return@drawBehind
+
+                val currentFraction = effectiveFractionProvider().coerceIn(0f, 1f)
+                val activeSegmentIdx = resolveActiveTrackSegmentIndex(startFractions, currentFraction)
+
+                val trackWidthPx = lerp(IdleTrackWidth.toPx(), ActiveTrackWidth.toPx(), clampedDrag)
+                val idleCenterFromEndPx = IdleThumbEndMargin.toPx() + IdleThumbWidth.toPx() * 0.5f
+                val activeCenterFromEndPx = ActiveThumbEndMargin.toPx() + ActiveThumbWidth.toPx() * 0.5f
+                val centerFromEndPx = lerp(idleCenterFromEndPx, activeCenterFromEndPx, clampedDrag)
+                val left = if (isRtl) {
+                    centerFromEndPx - trackWidthPx * 0.5f
+                } else {
+                    size.width - centerFromEndPx - trackWidthPx * 0.5f
+                }
+                val cornerRadius = CornerRadius(trackWidthPx * 0.5f, trackWidthPx * 0.5f)
+                val inactiveColor = inactiveBaseColor.copy(
+                    alpha = lerp(IDLE_TRACK_ALPHA, ACTIVE_TRACK_ALPHA, clampedDrag),
+                )
+                val activeColor = activeBaseColor.copy(
+                    alpha = lerp(IDLE_ACTIVE_SEGMENT_ALPHA, DRAG_ACTIVE_SEGMENT_ALPHA, clampedDrag),
+                )
+
+                for (i in segments.indices) {
+                    val seg = segments[i]
+                    val segHeight = (seg.bottomPx - seg.topPx).coerceAtLeast(1f)
+                    val isActiveSegment = activeSegmentIdx in seg.firstSegmentIndex..seg.lastSegmentIndex
+                    drawRoundRect(
+                        color = if (isActiveSegment) activeColor else inactiveColor,
+                        topLeft = Offset(left, seg.topPx),
+                        size = Size(trackWidthPx, segHeight),
+                        cornerRadius = cornerRadius,
+                    )
+                }
+            }
+            .testTag(FAST_SCROLLER_TRACK_TEST_TAG),
+    )
 }
 
 @Composable
@@ -643,6 +798,7 @@ private fun BoxScope.FastScrollerThumb(
 @Composable
 private fun BoxScope.FastScrollerBubble(
     label: String,
+    bubbleMaxWidth: Dp,
     bubbleProgressProvider: () -> Float,
     isDark: Boolean,
     trackTopPx: Float,
@@ -694,7 +850,7 @@ private fun BoxScope.FastScrollerBubble(
             modifier = Modifier
                 .height(BubbleMinSize)
                 .defaultMinSize(minWidth = BubbleMinSize)
-                .widthIn(max = BubbleMaxWidth)
+                .widthIn(max = bubbleMaxWidth)
                 .aperireDropShadow(
                     shape = BubbleShape,
                     level = bubbleShadow,
@@ -926,6 +1082,25 @@ internal data class LockedDragGeometry(
             anchorFraction >= 1f - BOUNDARY_EPSILON -> f * anchorScrollPx
             f <= anchorFraction -> (f / anchorFraction) * anchorScrollPx
             else -> anchorScrollPx + ((f - anchorFraction) / (1f - anchorFraction)) * (maxScrollPx - anchorScrollPx)
+        }
+    }
+
+    /**
+     * [targetScrollPxForFraction] 的严格反函数：将行像素位置映射回轨道进度比例。
+     */
+    fun fractionForScrollPx(scrollPx: Float): Float {
+        if (scrollPx <= 0f) return 0f
+        val effectiveMax = if (anchorFraction >= 1f - BOUNDARY_EPSILON) anchorScrollPx else maxScrollPx
+        if (effectiveMax <= 0f || scrollPx >= effectiveMax) return 1f
+        return when {
+            anchorFraction <= BOUNDARY_EPSILON -> (scrollPx / maxScrollPx).coerceIn(0f, 1f)
+            anchorFraction >= 1f - BOUNDARY_EPSILON -> (scrollPx / anchorScrollPx).coerceIn(0f, 1f)
+            scrollPx <= anchorScrollPx ->
+                if (anchorScrollPx <= 0f) 0f else ((scrollPx / anchorScrollPx) * anchorFraction).coerceIn(0f, 1f)
+            else -> {
+                val tailSpan = (maxScrollPx - anchorScrollPx).coerceAtLeast(1f)
+                (anchorFraction + ((scrollPx - anchorScrollPx) / tailSpan) * (1f - anchorFraction)).coerceIn(0f, 1f)
+            }
         }
     }
 
@@ -1318,6 +1493,15 @@ private abstract class BaseLazyFastScrollState(
         return resolveDataIndexForPixelFraction(rowMap, geom, clamped)
     }
 
+    override fun resolveFractionForDataIndex(dataIndex: Int): Float {
+        if (rowMap.itemCount <= 1 || rowMap.rowCount <= 0) return 0f
+        val clamped = dataIndex.coerceIn(0, rowMap.itemCount - 1)
+        if (clamped == 0) return 0f
+        val geom = lockedGeometry ?: metrics.geometry
+            ?: return (clamped.toFloat() / (rowMap.itemCount - 1).toFloat()).coerceIn(0f, 1f)
+        return resolvePixelFractionForDataIndex(rowMap, geom, clamped)
+    }
+
     override suspend fun scrollToFraction(fraction: Float) {
         if (rowMap.itemCount == 0) return
         val geom = lockedGeometry ?: metrics.geometry ?: return
@@ -1519,6 +1703,113 @@ internal fun resolveDataIndexForPixelFraction(
     val (targetRow, _) = geometry.locateRowForScrollPx(targetScrollPx)
     return rowMap.rowFirstDataIndex[targetRow.coerceIn(0, rowMap.rowCount - 1)]
         .coerceIn(0, rowMap.itemCount - 1)
+}
+
+internal fun resolvePixelFractionForDataIndex(
+    rowMap: FastScrollRowMap,
+    geometry: LockedDragGeometry,
+    dataIndex: Int,
+): Float {
+    if (rowMap.itemCount <= 1 || rowMap.rowCount <= 0) return 0f
+    val clamped = dataIndex.coerceIn(0, rowMap.itemCount - 1)
+    if (clamped == 0) return 0f
+    val row = rowMap.dataIndexToRow[clamped].coerceIn(0, rowMap.rowCount - 1)
+    val rowTopPx = geometry.rowTopOffsetsPx[row]
+    return geometry.fractionForScrollPx(rowTopPx)
+}
+
+internal data class FastScrollTrackSegment(
+    val topPx: Float,
+    val bottomPx: Float,
+    val firstSegmentIndex: Int,
+    val lastSegmentIndex: Int,
+)
+
+/**
+ * 将逻辑分卷起始比例投影到物理轨道区间，并合并过密断点，保证每段之间存在清晰断开间隙且不产生零高段。
+ */
+internal fun computeFastScrollTrackSegments(
+    segmentStartFractions: FloatArray,
+    railTopPx: Float,
+    railBottomPx: Float,
+    thumbHeightPx: Float,
+    gapPx: Float,
+    minSegmentHeightPx: Float,
+): List<FastScrollTrackSegment> {
+    val count = segmentStartFractions.size
+    if (count < 2) return emptyList()
+    val railHeight = railBottomPx - railTopPx
+    if (railHeight <= thumbHeightPx) return emptyList()
+
+    val halfThumb = thumbHeightPx * 0.5f
+    val scrollableSpan = (railHeight - thumbHeightPx).coerceAtLeast(0f)
+    val halfGap = gapPx.coerceAtLeast(0f) * 0.5f
+    val safeMinHeight = minSegmentHeightPx.coerceAtLeast(1f)
+
+    // 每个保留断点记录 (逻辑起始段下标, 断点 Y 坐标)
+    val keptBreakIndices = IntArray(count)
+    val keptBreakYs = FloatArray(count)
+    var keptCount = 0
+    var currentSegTop = railTopPx
+
+    for (i in 1 until count) {
+        val f = segmentStartFractions[i].coerceIn(0f, 1f)
+        val breakY = railTopPx + halfThumb + scrollableSpan * f
+        val prevSegBottom = breakY - halfGap
+        val nextSegTop = breakY + halfGap
+        val prevValid = prevSegBottom - currentSegTop >= safeMinHeight
+        val tailRemainingValid = railBottomPx - nextSegTop >= safeMinHeight
+        if (prevValid && tailRemainingValid) {
+            keptBreakIndices[keptCount] = i
+            keptBreakYs[keptCount] = breakY
+            keptCount++
+            currentSegTop = nextSegTop
+        }
+    }
+
+    if (keptCount == 0) return emptyList()
+
+    val result = ArrayList<FastScrollTrackSegment>(keptCount + 1)
+    var segTop = railTopPx
+    var firstLogicalIdx = 0
+    for (k in 0 until keptCount) {
+        val nextLogicalIdx = keptBreakIndices[k]
+        val breakY = keptBreakYs[k]
+        result.add(
+            FastScrollTrackSegment(
+                topPx = segTop,
+                bottomPx = breakY - halfGap,
+                firstSegmentIndex = firstLogicalIdx,
+                lastSegmentIndex = nextLogicalIdx - 1,
+            ),
+        )
+        segTop = breakY + halfGap
+        firstLogicalIdx = nextLogicalIdx
+    }
+    result.add(
+        FastScrollTrackSegment(
+            topPx = segTop,
+            bottomPx = railBottomPx,
+            firstSegmentIndex = firstLogicalIdx,
+            lastSegmentIndex = count - 1,
+        ),
+    )
+    return result
+}
+
+internal fun resolveActiveTrackSegmentIndex(
+    segmentStartFractions: FloatArray,
+    currentFraction: Float,
+): Int {
+    if (segmentStartFractions.isEmpty()) return -1
+    val clamped = currentFraction.coerceIn(0f, 1f)
+    if (clamped >= 1f - BOUNDARY_EPSILON) return segmentStartFractions.lastIndex
+    for (i in segmentStartFractions.lastIndex downTo 0) {
+        if (clamped >= segmentStartFractions[i] - BOUNDARY_EPSILON) {
+            return i
+        }
+    }
+    return 0
 }
 
 // endregion

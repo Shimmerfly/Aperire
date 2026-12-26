@@ -1209,14 +1209,14 @@ internal fun BookDetailTocSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(vertical = 6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = stringResource(R.string.book_detail_section_toc),
@@ -1237,7 +1237,7 @@ internal fun BookDetailTocSheet(
             if (tocNavigationState.showTopRail) {
                 TopNodeRail(
                     navigationState = tocNavigationState,
-                    modifier = Modifier.padding(bottom = 6.dp)
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
                 )
             }
 
@@ -1246,6 +1246,7 @@ internal fun BookDetailTocSheet(
                 currentChapterIndex = currentChapterIndex,
                 onSelectChapter = onSelectChapter,
                 navigationState = tocNavigationState,
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 showLocateFab = true,
                 modifier = Modifier
                     .fillMaxWidth()
