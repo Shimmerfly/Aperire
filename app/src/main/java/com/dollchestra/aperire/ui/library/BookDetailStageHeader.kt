@@ -1991,6 +1991,9 @@ private fun BookDetailMoreDropdownMenu(
                     .fillMaxWidth()
                     .heightIn(max = BookDetailDefaults.MoreMenuBodyMaxHeight)
                     .verticalScroll(rememberScrollState())
+                    .padding(
+                        bottom = if (hasDestructiveFooter) MenuDefaults.GroupSpacing else 0.dp
+                    )
             ) {
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
                     mainActions.forEachIndexed { index, action ->
@@ -2037,7 +2040,6 @@ private fun BookDetailMoreDropdownMenu(
                 }
             }
             if (hasDestructiveFooter) {
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
                     destructiveActions.forEachIndexed { index, action ->
                         ExpressiveSelectableMenuItem(
