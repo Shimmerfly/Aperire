@@ -110,6 +110,9 @@ fun ExpressiveMenuPopup(
         properties = PopupProperties(
             focusable = expanded && focusable,
             dismissOnClickOutside = expanded,
+            // Edge-to-edge window: anchor bounds include system bar offsets while the default
+            // visible display bounds do not, which pushes bottom-anchored menus away from their anchor.
+            clippingEnabled = false,
         ),
         content = content,
     )
