@@ -95,6 +95,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -1141,6 +1142,8 @@ internal fun S3ConfigurationContent(
     onSaveConfig: () -> Unit,
     onClearConfig: () -> Unit
 ) {
+    val haptics = AperireHaptics.current
+
     var secretVisible by remember { mutableStateOf(false) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var protocolMenuExpanded by remember { mutableStateOf(false) }
@@ -1288,7 +1291,10 @@ internal fun S3ConfigurationContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(ExpressiveShapes.medium)
-                .clickable { onPathStyleChange(!draftConfig.pathStyle) }
+                .clickable {
+                    haptics.toggle(!draftConfig.pathStyle)
+                    onPathStyleChange(!draftConfig.pathStyle)
+                }
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
             Column(

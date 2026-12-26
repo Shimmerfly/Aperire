@@ -308,6 +308,7 @@ fun SegmentedSwitchItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shapes = currentSegmentedShapes()
+    val haptics = AperireHaptics.current
     val pressFeedback = rememberSegmentedPressFeedback(
         interactionSource = interactionSource,
         shapes = shapes,
@@ -329,7 +330,10 @@ fun SegmentedSwitchItem(
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
         SegmentedListItem(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                haptics.toggle(next)
+                onCheckedChange(next)
+            },
             interactionSource = interactionSource,
             shapes = remember(shapes) { shapes.copy(selectedShape = shapes.shape) },
             verticalAlignment = Alignment.CenterVertically,

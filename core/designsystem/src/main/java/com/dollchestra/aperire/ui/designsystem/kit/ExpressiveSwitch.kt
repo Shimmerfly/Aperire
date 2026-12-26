@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 
 @Composable
 fun ExpressiveSwitch(
@@ -24,9 +25,15 @@ fun ExpressiveSwitch(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     showThumbIcon: Boolean = true,
 ) {
+    val haptics = AperireHaptics.current
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = onCheckedChange?.let { callback ->
+            { next ->
+                haptics.toggle(next)
+                callback(next)
+            }
+        },
         modifier = modifier,
         thumbContent = thumbContent ?: if (showThumbIcon && (checked || enabled)) {
             {

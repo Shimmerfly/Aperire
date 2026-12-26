@@ -75,6 +75,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
 import kotlinx.coroutines.launch
@@ -130,6 +131,7 @@ fun CloudUploadDestinationSheet(
     }
     val hasAnyRelativeDirectory = sampleRelativeDirs.isNotEmpty()
     var preserveLocalStructure by remember { mutableStateOf(true) }
+    val haptics = AperireHaptics.current
 
     val availableServices = remember(
         webDavConfig.isValid,
@@ -587,7 +589,10 @@ fun CloudUploadDestinationSheet(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     ExpressiveSegmentedListItem(
-                        onClick = { preserveLocalStructure = !preserveLocalStructure },
+                        onClick = {
+                            haptics.toggle(!preserveLocalStructure)
+                            preserveLocalStructure = !preserveLocalStructure
+                        },
                         shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1),
                         leadingContent = {
                             Surface(
