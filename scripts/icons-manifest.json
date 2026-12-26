@@ -656,9 +656,6 @@
       "symbol": "undo",
       "autoMirror": true
     },
-    "UnfoldMore": {
-      "symbol": "unfold_more"
-    },
     "Upgrade": {
       "symbol": "upgrade"
     },

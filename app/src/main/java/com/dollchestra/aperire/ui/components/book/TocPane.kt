@@ -61,6 +61,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.FastScrollBubbleTone
 import com.dollchestra.aperire.ui.designsystem.kit.FastScrollHapticStyle
 import com.dollchestra.aperire.ui.designsystem.kit.FastScrollItemKind
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
@@ -173,7 +174,7 @@ class TocNavigationState internal constructor(
         val targetPos = currentReadingPos
         if (targetPos < 0) return
         val targetScrollIndex = (targetPos - TocPaneConfig.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
-        pinnedTopNodeId = null
+        pinnedTopNodeId = flatItems.getOrNull(targetPos)?.topLevelId
         if (listState.firstVisibleItemIndex != targetScrollIndex) {
             listState.scrollToItem(targetScrollIndex)
         }
@@ -302,6 +303,16 @@ fun TocPane(
     val labelForIndex = remember(flatItems) {
         { index: Int -> flatItems.getOrNull(index)?.node?.title }
     }
+    val topTitleById = remember(navigationState.topNodes) {
+        navigationState.topNodes.associate { it.id to it.title }
+    }
+    val subtitleForIndex = remember(flatItems, topTitleById, hasVolumeSegments) {
+        if (hasVolumeSegments) {
+            { index: Int -> flatItems.getOrNull(index)?.topLevelId?.let(topTitleById::get) }
+        } else {
+            null
+        }
+    }
     val hapticBucketForIndex = remember(flatItems, hasVolumeSegments) {
         if (hasVolumeSegments) {
             { index: Int -> flatItems.getOrNull(index)?.topLevelId }
@@ -358,13 +369,16 @@ fun TocPane(
             AperireFastScrollerOverlay(
                 state = fastScrollState,
                 labelForIndex = labelForIndex,
+                subtitleForIndex = subtitleForIndex,
                 segmentStartIndices = segmentStartIndices,
                 hapticBucketForIndex = hapticBucketForIndex,
                 hapticStyle = if (hasVolumeSegments) FastScrollHapticStyle.Tick else FastScrollHapticStyle.Subtle,
+                bubbleTone = FastScrollBubbleTone.Surface,
                 bubbleMaxWidth = TocPaneConfig.FAST_SCROLL_BUBBLE_MAX_WIDTH,
                 onAnchorDataIndexChange = { anchorIndex ->
                     navigationState.fastScrollAnchorIndex = anchorIndex
                 },
+                onTrackTap = navigationState::cancelActiveScroll,
                 onDraggingChange = { dragging ->
                     isFastScrolling = dragging
                     if (dragging) {

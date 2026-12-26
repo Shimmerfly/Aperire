@@ -115,7 +115,7 @@ class TocPaneUiTest {
         assertEquals("vol_3", navState.activeTopNodeId)
         composeRule.onNodeWithTag("aperire_fast_scroller_bubble")
             .assertIsDisplayed()
-            .assertTextEquals("Volume 4 Chapter 20")
+            .assertTextEquals("Volume 4", "Volume 4 Chapter 20")
         composeRule.onNodeWithContentDescription(locateFabLabel).assertDoesNotExist()
 
         // 松手后仍不在当前阅读章，定位 FAB 恢复显示
