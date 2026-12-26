@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -382,6 +383,7 @@ fun <T> SegmentedDropdownItem(
     val haptics = AperireHaptics.current
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
+    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     val arrowRotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -399,7 +401,7 @@ fun <T> SegmentedDropdownItem(
     val parentRippleConfig = LocalRippleConfiguration.current
     val pillAlpha = if (effectiveEnabled) 1f else SegmentedDisabledAlpha
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.trackPressPosition { anchorOffset = it.round() }) {
         CompositionLocalProvider(LocalRippleConfiguration provides null) {
             SegmentedListItem(
                 onClick = {
@@ -475,7 +477,7 @@ fun <T> SegmentedDropdownItem(
             OffsetAnchoredExpressiveMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                modifier = Modifier.align(Alignment.BottomStart),
+                anchorOffset = anchorOffset,
             ) {
                 options.forEachIndexed { index, option ->
                     ExpressiveSelectableMenuItem(
