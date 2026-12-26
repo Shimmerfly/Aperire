@@ -190,6 +190,7 @@ internal object BookDetailDefaults {
     const val SlotCover = 3
     const val SlotCarousel = 4
     const val SlotReadCta = 5
+    val MoreMenuBodyMaxHeight = 420.dp
 }
 
 private data class BookDetailBackdropKey(
@@ -1985,11 +1986,10 @@ private fun BookDetailMoreDropdownMenu(
             onDismissRequest = onDismissRequest,
             alignment = PopoverAlignment.End,
         ) {
-            val bodyMaxHeight = if (hasDestructiveFooter) 260.dp else 420.dp
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = bodyMaxHeight)
+                    .heightIn(max = BookDetailDefaults.MoreMenuBodyMaxHeight)
                     .verticalScroll(rememberScrollState())
             ) {
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
