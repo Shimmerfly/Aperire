@@ -56,10 +56,13 @@ flowchart TD
 ```
 
 ### 步骤 1：Logcat 错误捕获 (Error-First Probe)
-诊断的第一步，单命令检索当前 App 进程的全部错误与 WebView Console 输出：
+诊断的第一步，单命令检索当前 App 进程的全部错误与 WebView Console 输出。
+> **包名注意**：Debug 构建（`runDebug`）的 `applicationId` 为 `com.dollchestra.aperire.debug`，Nightly 为 `com.dollchestra.aperire.nightly`，正式版为 `com.dollchestra.aperire`。`pidof` 必须使用当前实际运行的变体包名（下例自动优先匹配 `.debug`）：
 ```bash
-adb logcat -d --pid=$(adb shell pidof com.dollchestra.aperire) "*:E" "AndroidRuntime:E" | tail -n 100
+PKG=$(adb shell pm list packages 'com.dollchestra.aperire*' | sed 's/^package://' | rg -x 'com\.dollchestra\.aperire(\.debug|\.nightly)?$' | head -1 | tr -d '\r')
+adb logcat -d --pid="$(adb shell pidof "${PKG:-com.dollchestra.aperire.debug}" | tr -d '\r')" "*:E" "AndroidRuntime:E" | tail -n 100
 ```
+> CDP 脚本 `cdp_snapshot.ts` 默认按 `.debug` → `.nightly` → release 顺序自动定位运行中的包 PID，也可通过环境变量 `APP_PACKAGE` 显式指定。
 > [!TIP]
 > 重点过滤关键词：`ReaderConsole`（Web 控制台）、`AndroidRuntime`（原生崩溃）、`FATAL`。
 > 若发现形如 `Uncaught TypeError: Cannot read properties of null (reading 'appendChild') -- line 1`，立即标记出抛错位置与上下文。
@@ -78,9 +81,9 @@ bun .agents/skills/runtime-debugger/scripts/cdp_snapshot.ts "<expr>"
    ```bash
    bun .agents/skills/runtime-debugger/scripts/cdp_snapshot.ts "JSON.stringify({ bgVar: getComputedStyle(document.documentElement).getPropertyValue('--reader-bg'), htmlBg: getComputedStyle(document.documentElement).backgroundColor, bodyBg: document.body ? getComputedStyle(document.body).backgroundColor : null })"
    ```
-3. **排查章节 Stage 挂载与当前章节状态**：
+3. **排查章节 Stage 挂载与当前章节状态**（常驻 App Shell `https://reader.aperire.local/__aperire/shell.html` 内章节节点为 `section.mr-chapter[data-chapter-index]`，**不存在 `#mr-active-stage` 包装节点**）：
    ```bash
-   bun .agents/skills/runtime-debugger/scripts/cdp_snapshot.ts "JSON.stringify({ activeStage: !!document.getElementById('mr-active-stage'), chapters: Array.from(document.querySelectorAll('[data-chapter-index]')).map(el => ({ index: el.getAttribute('data-chapter-index'), height: el.offsetHeight, text: el.innerText.slice(0, 60) })) })"
+   bun .agents/skills/runtime-debugger/scripts/cdp_snapshot.ts "JSON.stringify({ shellUrl: location.href, activeSections: Array.from(document.querySelectorAll('section.mr-chapter[data-chapter-index]')).map(el => ({ index: el.getAttribute('data-chapter-index'), height: el.offsetHeight, text: el.innerText.slice(0, 60) })) })"
    ```
 
 ---
@@ -111,9 +114,9 @@ sequenceDiagram
 
 2. **CDP 精准动作触发 (Precision Action Trigger)**：
    在用户授权下，通过 CDP 模拟下发业务指令或事件（避免外部物理输入的不确定性）：
-   - **模拟切章指令**：
+   - **模拟跨章跳转指令**（桥接入口 `window.onReaderCommand` 校验 `InboundNavigateCommand`，`type` 必须为 `'NAVIGATE'`，必需字段 `requestId` 与 `chapterIndex >= 0`，`url` 必须使用虚拟源 `https://reader.aperire.local/...`；跨章 `NAVIGATE` 会同时触发 Native 进度/位置回写，非只读操作）：
      ```bash
-     bun .agents/skills/runtime-debugger/scripts/cdp_snapshot.ts "window.onReaderCommand && window.onReaderCommand(JSON.stringify({ type: 'NAVIGATE_TO', chapterIndex: 1, url: 'https://mr.local/OEBPS/Text/chapter1.xhtml', direction: 'next', toEnd: false, requestId: 999 }))"
+     bun .agents/skills/runtime-debugger/scripts/cdp_snapshot.ts "window.onReaderCommand && window.onReaderCommand(JSON.stringify({ type: 'NAVIGATE', chapterIndex: 1, url: 'https://reader.aperire.local/books/current/ch1.xhtml', direction: 'jump', toEnd: false, requestId: 999 }))"
      ```
    - **模拟滚动或边界到达**：
      ```bash
@@ -123,7 +126,7 @@ sequenceDiagram
 3. **瞬态错误捕获 (Transient Capture)**：
    触发后立即拉取该动作产生的第一手日志：
    ```bash
-   adb logcat -d --pid=$(adb shell pidof com.dollchestra.aperire) | tail -n 80
+   adb logcat -d --pid="$(adb shell pidof "${PKG:-com.dollchestra.aperire.debug}" | tr -d '\r')" | tail -n 80
    ```
    *重点观察：指令反序列化是否通过？Promise 是否抛出 Unhandled Rejection？网络 fetch 是否遭遇 404？*
 
@@ -151,9 +154,8 @@ sequenceDiagram
 
 ---
 
-## 5. 设备交互零侵入红线 (Zero Intrusion Red Lines)
+## 5. 设备交互与可控性准则 (Device Interaction Discipline)
 
-为保障用户设备的绝对安全，排查全程严守只读与非侵入红线：
-1. **严禁模拟物理输入**：未经用户显式要求（如明确发出“在手机上点击测试”），绝不执行 `adb shell input`（`tap`, `swipe`, `text`, `keyevent`）或 monkey；
-2. **严禁屏幕截屏**：绝不执行 `screencap` 或截取屏幕画面；
-3. **严禁自发控制生命周期**：绝不自发触发 `adb shell am start`, `adb shell am force-stop`, 或 `pm install`。安装与重启必须由用户显式批准或在终端执行。
+为准确复现 UI 缺陷且避免破坏用户当前工作现场，遵守以下约束：
+1. **UI 检查优先 `android` CLI**：截屏与布局层级优先使用 `android screen` / `android layout`，点击、滑动与文本输入优先使用 `android input`（避免直接裸用 `adb shell input` / `adb exec-out screencap`）；复现用户描述的特定交互时可直接使用 `screen`/`layout`/`input` 做闭环验证（执行后及时退出全屏/弹窗等临时状态）。仅在用户要求猴子压测等特殊场景才使用 `monkey`。
+2. **生命周期操作需克制**：如需重启 App 清空状态，说明原因后执行（`adb shell am force-stop <pkg>` 后配合 `runDebug` 或 `adb shell am start`），但不要未经许可卸载、清数据（`pm clear`）或刷写非当前仓库构建的 APK。

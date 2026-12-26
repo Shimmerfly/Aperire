@@ -8,11 +8,13 @@
 
 ## 1. 全局物理目录拓扑全景
 
-项目源码通过 5 个 Gradle 模块在编译期强制隔离纯领域内核 (`:core:domain`)、数据与持久化 (`:core:data`)、设计系统 (`:core:designsystem`)、隔离 AI 运行时 (`:core:ai`) 与应用表现层 (`:app`)，搭配虚拟域排版微内核 (`web-reader/`) 与中立扩展协议 SDK (`extensions/sdk/`)：
+项目源码包含 5 个 Gradle 模块（`:app`、`:core:domain`、`:core:data`、`:core:designsystem`、`:core:ai`），在编译期隔离纯领域内核 (`:core:domain`)、数据与持久化 (`:core:data`)、设计系统 (`:core:designsystem`)、隔离神经 TTS 运行时 (`:core:ai`) 与应用表现层 (`:app`)，搭配虚拟域排版微内核 (`web-reader/`) 与中立扩展协议 SDK (`extensions/sdk/`)。
+
+> **构建变体与 `:core:ai` 隔离**：`:app` 有三个 `buildTypes`——`debug`（`applicationIdSuffix = ".debug"`）、`release`（开启 R8 minify/shrink）、`nightly`（`initWith(release)`，`applicationIdSuffix = ".nightly"`，`IS_NIGHTLY = true`）。**只有 `debug` 通过 `debugImplementation(project(":core:ai"))` 打包 `:core:ai`**；`release` 与 `nightly` 通过各自 source set 下的 `app/src/{release,nightly}/java/com/dollchestra/aperire/ai/AiRuntimeBridge.kt`（`isAiRuntimeAvailable = false`）链接到同名 no-op 桥接对象，只有 `debug` 的 `AiRuntimeBridge` 连接到真实的 `:core:ai` 运行时（`app/src/main` 统一面向 `AiRuntimeBridge` 编程）。
 
 ```text
 core/domain/src/main/java/com/dollchestra/aperire/domain/
-├── book/                    # 图书客观内容模型与存储异常（纯 JVM 模块，零 Android SDK 依赖）
+├── book/                    # 图书客观内容模型、ParserVersions 与存储异常（纯 JVM 模块，零 Android SDK 依赖）
 ├── extension/               # 扩展能力契约、远程作品/章节模型与域异常
 ├── library/                 # 藏书馆、书架分类与阅读历史
 ├── reader/                  # 阅读器排版配置、无状态物理/寻址算子与跨端协议
@@ -23,34 +25,44 @@ core/domain/src/main/java/com/dollchestra/aperire/domain/
 core/data/
 ├── schemas/                 # Room 数据库 Schema 导出目录（KSP 仅在此模块运行，无 Compose 编译器）
 ├── src/main/java/com/dollchestra/aperire/data/
-│   ├── db/                  # Room 数据库配置（v6）、DatabaseMigrations、BookMetadataPayload 与 DAO/Entity
+│   ├── db/                  # Room 数据库配置（v7，含 AutoMigration 6→7）、DatabaseMigrations、BookMetadataPayload 与 DAO/Entity
 │   ├── diagnostics/         # 诊断日志采集与导出（含最低推荐 WebView 版本检测）
 │   ├── extension/           # QuickJS 沙箱运行时、域名白名单 HTTP 桥、HTML 清洗、加密 Cookie、热更新与离线下载
 │   ├── parser/              # EPUB / MOBI / AZW3 / AZW / FB2 / TXT 解码、CharsetSniffer、HtmlBlockExtractor、元数据注入与导出
 │   ├── preferences/         # DataStore Preferences 与 SharedPreferences 偏好存储（外观/阅读/交互/桌面图标）及硬件加密
-│   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、子树扫描、传输队列、封面与元数据检索（BookMetadataSearchService / CoverSearchService / SafePublicDns）
+│   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、云端子树扫描（data/remote/transfer/ 下扫描器）、封面与元数据检索（BookMetadataSearchService / CoverSearchService / SafePublicDns）
+│   ├── transfer/            # TransferManager 与持久化传输队列存储（TransferQueueStore）
 │   ├── repository/          # 面向 UI 供给的业务仓储（聚合 Room/DataStore 暴露只读 Flow）
-│   ├── storage/             # 沙箱文件存储、内容寻址封面库、定时备份与空间统计
-│   └── tts/                 # 系统 Text-to-Speech 播放调度控制器
+│   ├── storage/             # SAF 目录扫描（BookScanner）、沙盒文件与 BookStorageHelper、内容寻址封面库、定时备份与空间统计
+│   └── tts/                 # TTS 播放调度控制器与系统/合成后端（TtsPlaybackController、SystemTtsEngine、TtsBackendRegistry）
+│   # 顶层另有 SSOT 装配入口 AppDataRegistry.kt 与 AppDataConfig.kt
 └── src/testFixtures/        # 跨模块复用的 Robolectric KeyStore Shadow 测试基座
 
-core/ai/
-├── src/main/aidl/           # :ai 运行时进程 IPC 接口（IAiRuntimeService）
+core/ai/                     # 仅 debugImplementation 打包进 Debug 包（独立进程 :ai）
+├── src/main/aidl/com/dollchestra/aperire/ai/ipc/  # AIDL 接口 IAiRuntimeService 与 AiAudioTransferResult（包 com.dollchestra.aperire.ai.ipc）
 └── src/main/java/com/dollchestra/aperire/ai/
-    ├── service/             # AiRuntimeService、NeuralTtsEngine、NeuralTtsWorker、SherpaTtsConfigBuilder
-    ├── client/              # AiRuntimeClient（跨进程绑定）
-    ├── storage/             # AiModelStorage
-    └── tts/                 # RemoteNeuralTtsSynthesizer
+    ├── AiRuntimeCoordinator.kt  # 神经 TTS 模型与任务协调入口
+    ├── ipc/                     # IPC 辅助类
+    ├── service/                 # AiRuntimeService（:ai 进程服务）与 NeuralTts 引擎封装
+    ├── client/                  # AiRuntimeClient（跨进程绑定）
+    ├── storage/                 # AiModelStorage（模型下载/存储）
+    └── tts/                     # RemoteNeuralTtsSynthesizer
 
 core/designsystem/
 ├── src/main/java/com/dollchestra/aperire/ui/designsystem/
 │   ├── icons/               # Material Symbols Rounded 矢量图标索引（AperireIcons）与动效图标
-│   ├── kit/                 # 通用 MD3E 原子组件（AperireScaffold、AperireSegmentedList、ButtonGroup、FloatingDock 等）
+│   ├── kit/                 # 通用 MD3E 原子组件（AperireScaffold、AperireSegmentedList、AperireSheetDrillDownHost、ButtonGroup、FloatingDock、AperireModalBottomSheet 等）
 │   └── theme/               # Material 3 Expressive 动态颜色引擎、触感与物理动效（MotionTokens）
 └── src/main/res/            # 共享设计系统多语言文案与花朵矢量图（com.dollchestra.aperire.core.designsystem.R）
 
+app/src/{debug,release,nightly}/java/com/dollchestra/aperire/ai/
+└── AiRuntimeBridge.kt       # 按构建变体替换的桥接对象（debug 链接 :core:ai；release/nightly 为 no-op）
+
 app/src/main/java/com/dollchestra/aperire/
-├── data/                    # Android 前台服务宿主（TransferForegroundService、TtsPlaybackService）
+├── AppWarmupCoordinator.kt  # 冷启动空闲预热与后台图标同步协调
+├── data/
+│   ├── transfer/            # TransferForegroundService（前台服务）
+│   └── tts/                 # TtsPlaybackService（带 MediaSession 的 TTS 前台服务）
 └── ui/                      # 100% 原生 Jetpack Compose 界面、ViewModel 与交互外壳
     ├── components/          # 业务耦合表现层组件（书籍卡片、云盘目录选择、分类编辑等）
     ├── discover/            # 发现页、作品详情、作者页、筛选抽屉与书源 WebView 登录
@@ -63,10 +75,13 @@ app/src/main/java/com/dollchestra/aperire/
 
 config/
 ├── compose/                 # 共享 Compose 稳定性配置（compose_compiler_config.conf）
-└── detekt/                  # 全仓共享 Detekt 规则与基线
+└── detekt/                  # 全仓共享 Detekt 规则（detekt.yml）与基线（detekt-baseline.xml）；根 build.gradle.kts 统一为各模块挂载 compose-rules（io.nlopez.compose.rules:detekt）并提供 detektDiff 任务
 
 web-reader/                  # EPUB / MOBI / AZW3 / AZW / FB2 / TXT / 外部扩展在线连载 WebView 渲染微内核（TypeScript 实现，自动打包）
 ├── src/
+│   ├── types.ts             # [L0] 强类型指令/事件契约与常量（PageMode、ChapterTurnMode 等）
+│   ├── utils.ts / motion.ts  # [L1] 无状态 DOM/视口工具与动效辅助
+│   ├── adaptive-color.ts    # 自适应正文/强调色推导
 │   ├── bridge.ts            # Chromium JavaBridge 跨端事件收发调度
 │   ├── footnote.ts          # 脚注锚点解析与浮层弹窗（EPUB 3 / 出版商注释格式）
 │   ├── gestures.ts          # 水平多指触摸拦截与阻尼手势平滑处理
@@ -77,6 +92,10 @@ web-reader/                  # EPUB / MOBI / AZW3 / AZW / FB2 / TXT / 外部扩�
 │   ├── store.ts             # 响应式全局状态机
 │   └── theme.ts             # CSS 变量动态注入与图片暗色自适应压暗
 └── package.json
+
+# 打包产物：Gradle buildWebReader（bun build src/index.ts --target=browser --format=iife --minify）
+# 输出至 app/build/generated/webReaderAssets/reader/reader-bridge.js 并注册为额外 main assets 目录，
+# app/src/main/assets/reader/ 下只签入静态 reader-theme.css，不签入 reader-bridge.js。
 
 extensions/                  # 中立扩展协议 SDK（零内置站点解析代码）
 ├── sdk/                     # 强类型扩展 SDK、宿主桥接类型与能力定义
@@ -109,11 +128,11 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
 
 - **严格不变式 (Strict Invariant)**：
   - 作为全应用唯一的物理生命周期与存储真理源（SSOT）；
-  - 导入书籍时必须立即将 SAF 文档流拷贝至应用沙盒专属私有目录（`context.filesDir/books/{uuid}.*`），防止 URI 权限过期失效。
+  - 本地 SAF 书籍默认采用原位引用（`BookSourceOrigin.LOCAL_SAF`），导入时通过 `takePersistableUriPermission` 持久化读权限并基于只读 PFD / `BookStorageHelper` 直接解析和流式读取；仅在外部 Intent 导入或显式沙盒拷贝（`isReference=false`）时复制到应用私有目录 `context.filesDir/books/{uuid}.{ext}`（`LOCAL_SANDBOX`）。严禁假定 `book.fileUri` 必为本地文件路径。
 - **终端结构直出原则 (Terminal Structured Output)**：
   - 解析管道（`EpubChapterPipeline`、`Fb2HtmlConverter` 与 `TxtParser`）必须直接产出开箱即用的终端结构（变基绝对路径、DOM 碎片合并、语言与书写方向标注、包装规范 `<section class="mr-chapter">` 节点），严禁向 UI 输出半成品结构迫使视图层做二次 DOM 处理。
-- **DAO 返回约束**：
-  - Room DAO 中的 `suspend` 挂起写操作必须显式返回 `Int`（受影响行数）或 `Long`（生成的 Row ID），严禁返回 `Unit`（规避 KSP 字节码签名异常）。
+- **DAO 返回约定**：
+  - Room DAO 的 `suspend` 写操作可按需返回 `Int`（受影响行数）/`Long`（新 Row ID）或 `Unit`（当前仓库大量 `upsert*`/`delete*` DAO 正常返回 `Unit`，批量插入可返回 `List<Long>`，如 `insertBookmarks`）；调用方在只需确认成功语义时不要对返回值做强假设。
 
 ### 2.3 原生表现层 (`ui/`)
 
@@ -146,6 +165,7 @@ flowchart TD
     ReaderRouter -- "无状态物理几何 / 翻页 / 数学换算算子" --> D_Math["<b>domain/reader/</b><br/>ReaderSeekMath, ReaderGestureMath, PageTurnMath, ReaderPathMath"]
     ReaderRouter -- "Native 与 WebView 跨端 IPC 通信契约" --> D_Protocol["<b>domain/reader/</b><br/>EpubBridgeProtocol"]
 
+    DomainRouter -- "神经 TTS 运行时状态契约" --> D_AI["<b>domain/ai/</b><br/>AiModels (AiRuntimeStatus)"]
     DomainRouter -- "应用全局外观 / 云配置 / 更新 / 诊断" --> D_System["<b>domain/system/</b><br/>AppearanceSettings, CloudSync, UpdateSettings, DiagnosticLogSanitizer"]
 
     %% 平台依赖分支 -> data 或 ui

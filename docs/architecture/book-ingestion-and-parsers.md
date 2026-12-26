@@ -15,18 +15,19 @@ flowchart LR
     TransferQ["云端扫描与统一传输队列<br/>(CloudDirectoryScanner · TransferManager)"]
     LibSvc["并发入库中枢<br/>(BookLibraryService)"]
     Parsers["多格式解析引擎<br/>(EpubParser / MobiParser / Fb2Parser / TxtParser)"]
-    Sandbox["应用沙盒与封面库<br/>(filesDir/books · covers/{hash}.webp)"]
-    RoomDB["Room v6 SSOT<br/>(books / book_sources / book_fingerprints / chapters)"]
+    Sandbox["沙盒文件与内容寻址封面库<br/>(filesDir/books · covers/{hash}.webp)"]
+    RoomDB["Room v7 SSOT<br/>(books / book_sources / book_fingerprints / chapters)"]
     SessionPool["统一会话池<br/>(BookSessionPool)"]
     Reader["阅读器 / 详情 / 搜索 / TTS"]
 
     LocalSAF --> LibSvc
     CloudDrives --> TransferQ --> LibSvc
-    LibSvc -->|"并发解析 (上限 4) & 魔数探测"| Parsers
-    LibSvc -->|"沙盒拷贝 & 内容寻址封面"| Sandbox
+    LibSvc -->|"并发解析 (上限 4) & 魔数探测<br/>(SAF PFD 原位 或 沙盒 File)"| Parsers
+    LibSvc -->|"isReference=false 沙盒拷贝 & 内容寻址封面"| Sandbox
     LibSvc -->|"指纹去重 / 自动复活 / 原子写库"| RoomDB
     RoomDB --> SessionPool
     Sandbox --> SessionPool
+    LocalSAF -->|"LOCAL_SAF 原位通道<br/>(BookStorageHelper / SAF PFD)"| SessionPool
     SessionPool -->|"Archive / FileChannel / 章节 Bundle 缓存"| Reader
 ```
 
@@ -94,6 +95,7 @@ flowchart TB
 2. **元数据与 TOC 区间分桶 (`EpubMetadataParser` / `EpubTocParser`)**：
    - 当标准 `META-INF/container.xml` 缺失或异常时，回退嗅探 OPF / NCX / HTML Spine；忽略 `idref` 大小写差异；
    - 以 EPUB 2 NCX / EPUB 3 Nav 目录项作为逻辑边界合并相邻 Spine 切片，但严格施加 **`MAX_MERGED_SLICE_COUNT = 8`** 与 **`MAX_MERGED_CHAPTER_BYTES = 96KB`** 合并上限，防止粗粒度目录把数十个大章节合并成单个巨型 DOM 拖慢渲染。
+   - **同一 Spine 内的多锚点子章节（Multi-Anchor TOC）**：当单个物理 Spine 文件对应多个 `#anchor` 目录项（`meta.tocItems.size > 1`）时，`EpubTocParser.stepTocGuidedDraft` 只生成**一个 `anchorId = null` 的共享 `Chapter` 行**（DB v4→v5 迁移 `consolidateSplitSpineChapters` 也将旧版按多锚点拆出的多行合并为单行），子标题通过 `TocNode.targetChapterIndex`（指向同一章）+ `TocNode.targetAnchor`（锚点 ID）挂在目录树上，由 `collectChapterAnchors` 与 `resolveActiveTocNode(chapterIndex, activeAnchorId)` 负责定位与高亮当前子节；`Chapter.anchorId` 仅用于单条目带锚点章自身的锚点，切勿再把一个物理文件拆成多行章节。
 3. **单遍终态清洗管道 ([`EpubChapterPipeline.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubChapterPipeline.kt))**：
    - 将以 `|` 拼接的多物理切片在内存单遍清洗并合并为标准 `<section class="mr-chapter">` 与作用域内联 CSS；
    - 自动展开自闭合非空 XHTML 标签、提升 `<body>` 样式、变基相对与根相对链接/CSS URL、剥离 `<script>` 与事件属性、将单图 SVG 包装归一化为 `<img>` 并经 `EpubImageHeaderParser` 注入固有宽高；
@@ -120,7 +122,6 @@ flowchart TB
 
 ### 3.5 TXT 管道与 OpenType 字体解析
 - **TXT 管道**：编码嗅探、双层评分分章（`TxtChapterSplitter`）与 `64KB` 超长章切块详见 [txt-pipeline.md](txt-pipeline.md)。
-- **TXT 管道**：编码嗅探、双层评分分章（`TxtChapterSplitter`）与 `64KB` 超长章切块详见 [txt-pipeline.md](txt-pipeline.md)。
 - **OpenType 字体解析 ([`OpenTypeParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/OpenTypeParser.kt))**：解析用户导入字体的 `OS/2`、`name`、`ttcf`（TrueType Collection）与 `fvar`/`wght` 可变字重轴信息，驱动自定义字体列表展示与 Web Reader 字重映射。
 
 ---
@@ -144,7 +145,7 @@ sequenceDiagram
     participant Scanner as BookScanner / CloudDirectoryScanner
     participant Transfer as TransferManager
     participant Lib as BookLibraryService
-    participant DB as Room v6 (book_fingerprints / books)
+    participant DB as Room v7 (book_fingerprints / books)
 
     alt 本地目录扫描
         UI->>Scanner: 扫描已授权 SAF 目录 (最多 4 路并发目录查询 · 100ms 进度节流)
@@ -157,20 +158,23 @@ sequenceDiagram
     end
 
     UI->>Lib: 批量导入请求 (BATCH_PARSE_CONCURRENCY_MAX = 4)
-    Lib->>Lib: 魔数格式嗅探 + 计算文件哈希 + 沙盒落盘 + 并发解析元数据/封面
+    Lib->>Lib: 魔数格式嗅探 + 计算文件哈希 + 并发解析元数据/封面<br/>(isReference=true 原位读取 SAF PFD；isReference=false 落盘 filesDir/books 沙盒)
     Lib->>DB: 在 importMutex 临界区查 book_fingerprints
     alt 命中历史指纹
         Lib->>DB: 自动复活既有 bookUuid 档案 · 仅回填缺失元数据/封面 · 清除同 UUID 墓碑
     else 全新书目
         Lib->>DB: 原子事务写入 books / book_sources / book_fingerprints / chapters / book_manifests
     end
-    Note over Lib: 若拷贝或事务失败，自动清理未落库的残留沙盒文件与临时封面
+    Note over Lib: 若解析或事务失败，回滚并清理本次创建的沙盒副本与临时封面（原位 SAF 源文件不删）
 ```
 
 ### 关键并发与一致性不变量
 1. **在架状态单一真相源**：导入页的“已在书架”状态严格从 Room `book_fingerprints` / `book_sources` 推导，绝不依赖历史传输完成队列记录，避免删书/归档后状态失真。
 2. **并发解析 + 串行入库临界区**：[`BookLibraryService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookLibraryService.kt) 将 CPU/IO 密集的解析阶段限制为最多 `4` 并发（`Semaphore`），数据库落库与挂接由 `importMutex` 串行化，单书元数据回填与原位自愈则按 `bookId` 分片至 `64` 槽 `bookLocks` 避免跨书互相阻塞。
-3. **SAF 沙盒隔离与零残留回滚**：外部 SAF 流先落盘应用私有沙盒（`filesDir/books/{uuid}.*`）再触发解析与入库；任一环节失败时自动回滚并清理临时文件与未提交封面。
+3. **SAF 原位引用与沙盒双轨来源（`BookSourceOrigin`）**：
+   - `LOCAL_SAF`（`isReference = true`，默认方式，覆盖目录扫描、导入页单文件导入及 `LocalImportRequest`）：不复制原文件，通过 `takeReadPermissionIfContent`（`takePersistableUriPermission`）持有持久读权限，导入时基于只读 PFD（`openReadOnlyPfd` + `calculateFastFingerprint(pfd)` + `parsePfdContent`）解析，阅读时由 `BookStorageHelper` / `BookSessionPool` 通过 SAF 描述符原位寻址；`book_sources.localFileUri` 保存 `content://` URI。
+   - `LOCAL_SANDBOX`（`isReference = false`）：将外部流拷贝至应用私有沙盒 `filesDir/books/{uuid}.{ext}` 后按本地文件解析，适用于外部 Intent（打开方式/分享，`ExternalBookImport`）、下载传输队列落盘及 `attachLocalSourceToBook`（书籍详情页手动关联源文件，`BookDetailViewModel.attachLocalSource` 传 `false`）等场景；`book_sources.localFileUri` 保存沙盒文件绝对路径。
+   - **零残留回滚**：入库或解析失败时自动回滚事务并清理本次未提交入库的沙盒副本与临时封面，原位引用的外部 SAF 源文件不会被删除；`isReference` 是否默认原位取决于调用方，严禁假设 `book.fileUri` 一定是本地文件路径。
 
 ---
 

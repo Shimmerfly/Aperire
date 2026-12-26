@@ -31,6 +31,19 @@ const DEFAULT_EXPRESSION = `JSON.stringify({
 
 const FORWARD_PORT = Number(process.env.CDP_PORT) || 9225;
 
+function resolveAppPid(): string {
+  const preferred = process.env.APP_PACKAGE?.trim();
+  const candidates = preferred
+    ? [preferred]
+    : ['com.dollchestra.aperire.debug', 'com.dollchestra.aperire.nightly', 'com.dollchestra.aperire'];
+  for (const pkg of candidates) {
+    const out = execSync(`adb shell pidof ${pkg}`, { encoding: 'utf-8' }).trim();
+    const first = out.split(/\s+/)[0];
+    if (first) return first;
+  }
+  return '';
+}
+
 const cleanup = () => {
   try {
     execSync(`adb forward --remove tcp:${FORWARD_PORT}`, { stdio: 'ignore' });
@@ -60,10 +73,9 @@ async function run() {
   const expression = await getExpression();
 
   try {
-    const pidOut = execSync('adb shell pidof com.dollchestra.aperire', { encoding: 'utf-8' }).trim();
-    const pid = pidOut.split(/\s+/)[0];
+    const pid = resolveAppPid();
     if (!pid) {
-      console.error('Error: Aperire process not found on connected device.');
+      console.error('Error: Aperire process not found on connected device (tried .debug, .nightly, and release package IDs; set APP_PACKAGE to override).');
       process.exit(1);
     }
 
@@ -88,9 +100,8 @@ async function run() {
 
     // Prioritize reader page target
     const pageTarget = targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl && (
-      t.url?.includes('aperire') ||
-      t.url?.includes('.xhtml') ||
-      t.url?.includes('.html')
+      t.url?.includes('reader.aperire.local') ||
+      t.url?.includes('aperire')
     )) || targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl) || targets[0];
 
     if (!pageTarget?.webSocketDebuggerUrl) {

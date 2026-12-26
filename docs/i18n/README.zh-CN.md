@@ -114,7 +114,7 @@ cd Aperire
 1. 确保 `local.properties` 已正确指向 Android SDK（`sdk.dir=...`），且 `bun` 在 `PATH` 中可用。
 2. 构建并将 Debug APK 安装至已连接的真机或模拟器（Gradle 构建过程中会自动执行 `buildWebReader`）：
    ```bash
-   ./gradlew installDebug
+   ./scripts/gradlew-serial.sh runDebug
    ```
 3. *（可选）* 如需对 `web-reader/` 或 `extensions/` SDK 契约执行 TypeScript 类型检查或单元测试，先安装一次开发依赖：
    ```bash
@@ -124,28 +124,28 @@ cd Aperire
 
 ### 常用开发命令
 
-所有构建、静态检查与测试任务均可直接通过 `./gradlew` 与 `bun` 执行：
+本地执行 Gradle 任务统一通过 `./scripts/gradlew-serial.sh`（跨进程锁复用同一个 Gradle 守护进程；CI 或一次性运行也可直接用 `./gradlew`），TypeScript 检查通过 `bun` 执行：
 
 | 用途 | 命令 |
 | :--- | :--- |
-| **快速 Kotlin 类型检查** | `./gradlew compileAllDebugKotlin` |
-| **Detekt + Compose 规则检查** | `./gradlew detekt` / `./gradlew detektDiff` |
-| **Android Lint** | `./gradlew lintDebug` |
-| **全量静态诊断** | `./gradlew staticCheck --continue` |
-| **Web Reader 类型检查** | `bun run --cwd web-reader typecheck` *（或 `./gradlew checkWebReader`）* |
-| **打包 Web Reader JS** | `./gradlew buildWebReader` *（构建 APK 时自动执行）* |
-| **运行 Web Reader 单元测试** | `bun test --cwd web-reader` *（或 `./gradlew testWebReader`）* |
-| **扩展 SDK 类型检查** | `bun run --cwd extensions typecheck` *（或 `./gradlew checkExtensions`）* |
-| **运行全部 Kotlin 单元测试** | `./gradlew testAllUnit` |
-| **运行指定单元测试** | `./gradlew :<module>:<testTask> --tests "*<Name>*"` *（如 `:core:domain:test` 或 `:core:data:testDebugUnitTest`）* |
-| **构建 Debug APK** | `./gradlew assembleDebug` |
-| **增量安装并在设备运行** | `./gradlew runDebug` |
+| **快速 Kotlin 类型检查** | `./scripts/gradlew-serial.sh compileAllDebugKotlin` |
+| **Detekt + Compose 规则检查** | `./scripts/gradlew-serial.sh detekt` / `./scripts/gradlew-serial.sh detektDiff` |
+| **Android Lint** | `./scripts/gradlew-serial.sh :app:lintDebug` |
+| **全量静态诊断** | `./scripts/gradlew-serial.sh :app:staticCheck --continue` |
+| **Web Reader 类型检查** | `bun run --cwd web-reader typecheck` *(`./scripts/gradlew-serial.sh checkWebReader`)* |
+| **打包 Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` |
+| **运行 Web Reader 单元测试** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
+| **扩展 SDK 类型检查** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **运行全部 Kotlin 单元测试** | `./scripts/gradlew-serial.sh testAllUnit` |
+| **运行指定单元测试** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
+| **构建 Debug APK** | `./scripts/gradlew-serial.sh assembleDebug` |
+| **增量安装并在设备运行** | `./scripts/gradlew-serial.sh runDebug` |
 
 ### 版本发布与个人构建
 
 版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：更新 `app/build.gradle.kts` 的 `versionName` 与 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交并推送到 `main`；main CI 通过后，Release 工作流将运行 Android Lint、构建并签名 `Aperire-<version>.apk`、创建 `vX.Y.Z` 标签、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
 
-如需使用自己的 Google Cloud 项目启用完整的 Google Drive 目录浏览权限（`drive.readonly`），请参阅 [个人构建指南](../personal-drive-build.md)（通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 零代码修改即可支持）。
+如需使用自己的 Google Cloud 项目启用完整的 Google Drive 目录浏览权限（`drive.readonly`），请参阅 [个人构建指南](../personal-drive-build.md)（需 fork 后调整 `release.yml` 中的 `github.repository` 限制，或使用本地构建，详见指南说明）。
 
 ## 架构设计
 
@@ -173,6 +173,9 @@ Aperire 通过 5 个 Gradle 模块在编译期强制约束单向边界，并搭�
    ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）与 FB2（Fb2Parser）解析管线
    ├──► QuickJS 扩展运行时、域名白名单 HTTP 桥、加密 Cookie 与 EPUB3 构建器
    └──► Google Drive、OneDrive、WebDAV 与 S3 兼容远程同步/传输网关
+
+:core:ai — 隔离神经 TTS 运行时（`:ai` 进程，AIDL + Sherpa-ONNX；仅 Debug 构建）
+   └──► 仅通过 debugImplementation 引入；Release 与 Nightly 使用空实现 AiRuntimeBridge（系统 TTS）
 
 web-reader/ — TypeScript 阅读舞台（由 Gradle + Bun 自动打包）
    └──► app/build/generated/webReaderAssets/reader/reader-bridge.js
@@ -206,6 +209,7 @@ Aperire/
 │   └── build.gradle.kts
 ├── core/
 │   ├── domain/                     # 纯 JVM Kotlin 模型、阅读数学/协议、扩展契约与统计领域层
+│   ├── ai/                         # 隔离神经 TTS 运行时（`:ai` 进程，Sherpa-ONNX）— 仅 debugImplementation
 │   ├── data/                       # Room KSP（schemas/）、DataStore、解析器、QuickJS 运行时、云同步、TTS 与 testFixtures
 │   └── designsystem/               # MD3E 主题、MotionTokens、通用组件、AperireIcons 与共享 UI 资源
 ├── assets/                         # 应用图标与展示截图

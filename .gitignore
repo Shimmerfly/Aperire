@@ -1,59 +1,38 @@
-# Built binaries and caches
+# Build outputs, caches & dependencies
 build/
-*/build/
 .gradle/
+.kotlin/
 node_modules/
-*/node_modules/
 
-# Android Studio / IntelliJ IDEA
-*.iml
+# IDE / editor files
 .idea/
-*.ipr
-*.iws
+*.iml
+.vscode/
 
-# Keystore and local signing
+# Signing keys & local SDK/credential config (keep shared debug keystore)
 *.jks
 *.keystore
 *.p12
 keystore.properties
 !keystore/debug.keystore
-
-# Local configuration
 local.properties
-/local.properties
 
-# OS files
+# OS & log noise
 .DS_Store
 Thumbs.db
-
-# Android profiler captures and native build outputs
-/captures
-.externalNativeBuild
-.cxx
-
-# VS Code
-.vscode/
-
-# Logs
 *.log
 
-# Skill reference sources
-.agents/skills/md3e-advisor/references/
-
-# Temporary scratch & compiler caches
-test_split.kt
-.kotlin/
-
-# Local/ephemeral Claude Code & agent files
+# Python / agent scratch & vendored workspace plugins
+__pycache__/
+*.pyc
+tmp/
+.agents/plugins/
 .claude/worktrees/
 .claude/settings.local.json
 *.local.md
 *.local.json
 
-# Local/ephemeral prototypes, audit reports & scratch docs
+# Local-only docs, ADRs & sample books
 docs/_local/
-
-# Local sample & test books
 sample-books/
 test-books/
-

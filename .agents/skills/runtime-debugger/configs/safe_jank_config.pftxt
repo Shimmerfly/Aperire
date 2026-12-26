@@ -18,6 +18,8 @@ data_sources {
       atrace_categories: "dalvik"
       atrace_categories: "res"
       atrace_categories: "database"
+      atrace_apps: "com.dollchestra.aperire.debug"
+      atrace_apps: "com.dollchestra.aperire.nightly"
       atrace_apps: "com.dollchestra.aperire"
     }
   }

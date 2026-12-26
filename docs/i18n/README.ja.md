@@ -114,7 +114,7 @@ cd Aperire
 1. `local.properties` が Android SDK（`sdk.dir=...`）を指していること、および `bun` が `PATH` に通っていることを確認します。
 2. 接続中の端末またはエミュレータへ Debug APK をビルド・インストールします（Gradle ビルド時に `buildWebReader` が自動実行されます）：
    ```bash
-   ./gradlew installDebug
+   ./scripts/gradlew-serial.sh runDebug
    ```
 3. *（任意）* `web-reader/` や `extensions/` SDK コントラクトの TypeScript 型チェックや単体テストを実行する場合は、初回のみ開発依存関係をインストールします：
    ```bash
@@ -124,28 +124,28 @@ cd Aperire
 
 ### 開発コマンド一覧
 
-ビルド、静的解析、テストの各タスクは `./gradlew` と `bun` から直接実行できます：
+ローカルで Gradle タスクを実行する際は `./scripts/gradlew-serial.sh`（プロセス間ロックで Gradle Daemon を共有）を使用し、TypeScript チェックには `bun` を使用します（CI や単発実行では `./gradlew` も使用可）：
 
 | 目的 | コマンド |
 | :--- | :--- |
-| **高速 Kotlin 型チェック** | `./gradlew compileAllDebugKotlin` |
-| **Detekt + Compose ルール検証** | `./gradlew detekt` / `./gradlew detektDiff` |
-| **Android Lint** | `./gradlew lintDebug` |
-| **静的診断一括実行** | `./gradlew staticCheck --continue` |
-| **Web Reader 型チェック** | `bun run --cwd web-reader typecheck` *（または `./gradlew checkWebReader`）* |
-| **Web Reader JS バンドル** | `./gradlew buildWebReader` *（APK ビルド時に自動実行）* |
-| **Web Reader テスト実行** | `bun test --cwd web-reader` *（または `./gradlew testWebReader`）* |
-| **拡張機能 SDK 型チェック** | `bun run --cwd extensions typecheck` *（または `./gradlew checkExtensions`）* |
-| **全 Kotlin 単体テスト実行** | `./gradlew testAllUnit` |
-| **特定テストの実行** | `./gradlew :<module>:<testTask> --tests "*<Name>*"` *（例：`:core:domain:test` / `:core:data:testDebugUnitTest`）* |
-| **Debug APK のビルド** | `./gradlew assembleDebug` |
-| **実機へのインストール＆起動** | `./gradlew runDebug` |
+| **高速 Kotlin 型チェック** | `./scripts/gradlew-serial.sh compileAllDebugKotlin` |
+| **Detekt + Compose ルール検証** | `./scripts/gradlew-serial.sh detekt` / `./scripts/gradlew-serial.sh detektDiff` |
+| **Android Lint** | `./scripts/gradlew-serial.sh :app:lintDebug` |
+| **静的診断一括実行** | `./scripts/gradlew-serial.sh :app:staticCheck --continue` |
+| **Web Reader 型チェック** | `bun run --cwd web-reader typecheck` *(`./scripts/gradlew-serial.sh checkWebReader`)* |
+| **Web Reader JS バンドル** | `./scripts/gradlew-serial.sh buildWebReader` |
+| **Web Reader テスト実行** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
+| **拡張機能 SDK 型チェック** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **全 Kotlin 単体テスト実行** | `./scripts/gradlew-serial.sh testAllUnit` |
+| **特定テストの実行** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
+| **Debug APK のビルド** | `./scripts/gradlew-serial.sh assembleDebug` |
+| **実機へのインストール＆起動** | `./scripts/gradlew-serial.sh runDebug` |
 
 ### リリースとバージョニング
 
 リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。`app/build.gradle.kts` の `versionName` と [`CHANGELOG.md`](../../CHANGELOG.md) を更新し、`chore(release): vX.Y.Z` としてコミットして `main` にプッシュすると、main CI 成功後に Release ワークフローが Android Lint の実行、`Aperire-<version>.apk` への署名、`vX.Y.Z` タグの作成、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期を自動実行します。
 
-ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によりコード変更なしで対応しています）。
+ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（フォーク後に `release.yml` の `github.repository` 制限を調整するか、ローカルビルドを使用してください）。
 
 ## アーキテクチャ
 
@@ -173,6 +173,9 @@ Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコン�
    ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）、FB2（Fb2Parser）パイプライン
    ├──► QuickJS 拡張ランタイム、ドメインホワイトリスト HTTP ブリッジ、暗号化 Cookie、EPUB3 ビルダー
    └──► Google Drive・OneDrive・WebDAV・S3 互換リモート同期／転送ゲートウェイ
+
+:core:ai — 分離された神経 TTS ランタイム（`:ai` プロセス、AIDL + Sherpa-ONNX；Debug ビルドのみ）
+   └──► debugImplementation のみで組み込み。Release / Nightly は no-op の AiRuntimeBridge（システム TTS）を使用
 
 web-reader/ — TypeScript リーディングステージ（Gradle + Bun により自動バンドル）
    └──► app/build/generated/webReaderAssets/reader/reader-bridge.js
@@ -206,6 +209,7 @@ Aperire/
 │   └── build.gradle.kts
 ├── core/
 │   ├── domain/                     # Pure JVM Kotlin モデル、リーダー演算・プロトコル、拡張機能コントラクト、統計
+│   ├── ai/                         # 分離された神経 TTS ランタイム（`:ai` プロセス、Sherpa-ONNX）— debugImplementation のみ
 │   ├── data/                       # Room KSP（schemas/）、DataStore、パーサー、QuickJS、クラウド同期、TTS、testFixtures
 │   └── designsystem/               # MD3E テーマ、MotionTokens、共通 UI キット、AperireIcons、共有 UI リソース
 ├── assets/                         # アプリアイコン＆紹介用スクリーンショット

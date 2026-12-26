@@ -23,30 +23,29 @@ This skill provides a battle-tested, high-performance motion design specificatio
 
 ## Standard Motion Token System
 
-Always reference these physical token presets instead of guessing spring stiffness or damping ratios:
+Always reference `MotionTokens` in [`core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Motion.kt`](../../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Motion.kt) instead of guessing spring stiffness or damping ratios (or copying unadapted PixelPlayer presets):
 
-| Token Name | Parameters | Purpose / Recommended Usage |
+| `MotionTokens` Member | Parameters / Value | Purpose / Recommended Usage |
 | :--- | :--- | :--- |
-| `BouncyInteractive` | `dampingRatio = Spring.DampingRatioMediumBouncy`<br>`stiffness = Spring.StiffnessMediumLow` | Primary interactive cards, sheet drops, toggles requiring lively organic feedback |
-| `SmoothPlacement` | `dampingRatio = Spring.DampingRatioNoBouncy`<br>`stiffness = Spring.StiffnessMediumLow` | Drag-to-reorder list item placement (`Modifier.animateItem()`), layout settlements |
-| `SnappyToggle` | `dampingRatio = Spring.DampingRatioMediumBouncy`<br>`stiffness = Spring.StiffnessMedium` | Micro-interactions: icon 180° rotation, scale bounce (1.08x), segmented toggle pill |
-| `SubtleSquash` | `dampingRatio = Spring.DampingRatioMediumBouncy`<br>`stiffness = Spring.StiffnessVeryLow` | Sheet bottom overshoot squash, drag resistance stretch, overscroll damping |
-| `M3EmphasizedEasing` | `CubicBezierEasing(0.2f, 0f, 0f, 1f)` | Full-screen page entry/exit, modal presentation transitions |
-| `M3AccelerateEasing` | `CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)` | Fast dismissals, exiting elements fading out |
-| `M3DecelerateEasing` | `CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)` | Entering elements decelerating into resting place |
+| `bouncyInteractive<T>()` / `BouncyInteractiveFloat` | `dampingRatio = DampingRatioMediumBouncy`, `stiffness = StiffnessMediumLow` | Primary interactive cards, sheet drops, toggles requiring lively organic feedback |
+| `smoothPlacement<T>()` / `SmoothPlacementFloat` (`SmoothPlacementIntOffset` / `IntSize` / `SmoothPlacementOffset`) | `dampingRatio = DampingRatioNoBouncy`, `stiffness = StiffnessMediumLow` | Container expansion, layout settlements, smooth position offsets |
+| `ItemReorderPlacement` | `DampingRatioNoBouncy`, `stiffness = 320f`, `IntOffset.VisibilityThreshold` | Drag-to-reorder list/grid item placement (`Modifier.animateItem`) |
+| `snappyToggle<T>()` / `SnappyToggleFloat` | `dampingRatio = DampingRatioMediumBouncy`, `stiffness = StiffnessMedium` | Switch toggles, icon flips, selected pill slide |
+| `SnappyNoBounceFloat` | `DampingRatioNoBouncy`, `stiffness = 900f` | Crisp non-bouncy opacity/value snaps |
+| `iconPlayful<T>()` / `IconPlayfulFloat`, `IconWiggleFloat` | `iconPlayful`: `0.48f / 520f`; `IconWiggleFloat`: `0.42f / 480f` | Icon scale overshoot, selection wiggle, press bounce |
+| `ExpressiveExpandIntSize` / `ExpressiveCollapseIntSize` (`IntOffset` equivalents) & `expressiveCorner<T>()` | Expand: `0.78 / 500`; Collapse: `1.0 / 560`; Corner: `1.0 / 520` | Segmented list & container vertical expand/collapse (`expressiveSizeTransform()`) |
+| `M3EmphasizedEasing` / `M3DecelerateEasing` / `M3AccelerateEasing` | `(0.2,0,0,1)` / `(0.05,0.7,0.1,1)` / `(0.3,0,0.8,0.15)` | MD3E cubic-bezier curves used by transition specs |
 
 ---
 
 ## The 8 Core Motion Patterns
 
-### 1. Navigation Shared Axis & Asymmetric Parallax Transitions
-Full-screen transitions follow Material 3 Expressive Shared Axis standards with asymmetric parallax and alpha curves:
-- **Forward Navigation**:
-  - Target Screen: Slides in from `+50%` of screen width (50% parallax depth), fading in via `M3DecelerateEasing` (`0ms -> 450ms`).
-  - Source Screen: Slides out to `-25%` of screen width (-25% parallax depth), fading out via `M3AccelerateEasing` (`0ms -> 300ms`).
-- **Backward/Pop Navigation**:
-  - Exact reverse mirror to give the user physical spatial continuity.
-- *Reference Template*: `.agents/skills/compose-motion-designer/references/navigation_shared_axis.kt.txt`
+### 1. Navigation & Horizontal Transitions (`horizontalSlideTransition`)
+For Navigation 3 in Aperire: prefer existing navigation transitions and `BookCoverTransition.kt` cover transition choreography rather than custom `NavBackStackEntry` (Navigation 2) `AnimatedContentTransitionScope` code. For tab/pane horizontal switches and shared-axis X content swaps, use **`MotionTokens.horizontalSlideTransition(direction, slideRatio = DefaultSlideRatio)`**:
+- **Entering content**: `fadeIn` (`180ms`, delay `35ms`, `M3DecelerateEasing`) + `slideInHorizontally` (`220ms`, delay `35ms`, `M3DecelerateEasing`, offset `8%` of width × direction).
+- **Exiting content**: `fadeOut` (`100ms`, `M3AccelerateEasing`) + `slideOutHorizontally` (`100ms`, offset `-8%` of width × direction).
+- Direction is derived with `MotionTokens.resolveSlideDirection(orderedItems, initial, target)`. For heterogeneous form/panel swaps, use `MotionTokens.crossfadeTransition()`.
+- *Generic parallax reference*: `.agents/skills/compose-motion-designer/references/navigation_shared_axis.kt.txt` (generic self-contained template; in Aperire use `MotionTokens.horizontalSlideTransition` / `ContentTransform` with `NavKey`, not Nav2 `NavBackStackEntry`).
 
 ### 2. Gesture Physics: Three-Stage Tension & Dynamic Resistance
 Prevent conflicts between vertical item dismissals and parent scroll lists:
@@ -68,13 +67,13 @@ Bottom player/detail sheets transitioning from mini-dock (collapsed) to full-scr
 - **Midpoint Layer Hand-off (0.5f)**: 
   - Mini-dock layer: `alpha = (1f - fraction * 2f).coerceIn(0f, 1f)`
   - Full-screen layer: `alpha = ((fraction - 0.5f) * 2f).coerceIn(0f, 1f)`
-- **Touch-Down Overshoot Squash**: When dragging past the top/bottom boundary, map overscroll delta to `visualOvershootScaleY` (e.g. `0.96f`) using `SubtleSquash` spring.
+- **Touch-Down Overshoot Squash**: When dragging past the top/bottom boundary, map overscroll delta to `visualOvershootScaleY` (e.g. `0.96f`) using `MotionTokens.bouncyInteractive()` spring.
 - *Reference Template*: `.agents/skills/compose-motion-designer/references/sheet_layer_orchestration.kt.txt`
 
 ### 5. Optimistic Drag Reordering & Placement Physics
 Eliminate jitter when reordering lists backed by asynchronous stores (Room / DataStore):
 - **Local Optimistic Mirror**: Maintain `localList` or `dragPreviewOrder` state within Compose. Drag events update this local state instantly.
-- **Placement Spec**: Configure `Modifier.animateItem(placementSpec = spring(stiffness = StiffnessMediumLow, dampingRatio = NoBouncy))`.
+- **Placement Spec**: Configure `Modifier.animateItem(placementSpec = MotionTokens.ItemReorderPlacement)` (`stiffness = 320f, dampingRatio = NoBouncy`).
 - **Async Persistence Decoupling**: Do NOT write every intermediate drag swap to the database/DataStore. Only commit final reordered indices on gesture release.
 - *Reference Template*: `.agents/skills/compose-motion-designer/references/optimistic_list_reorder.kt.txt`
 
@@ -112,9 +111,9 @@ When implementing an animation in Aperire:
 4. **Is it an in-place button or control state toggle?**
    $\to$ Does it share a Row with other controls?
      - Yes $\to$ Use **Row Weight Squash & Stretch Morphing**.
-     - No $\to$ Use **SnappyToggle** (180° rotation + 1.08x scale bounce).
+     - No $\to$ Use **`MotionTokens.snappyToggle` / `SnappyToggleFloat`** (or `iconPlayful` for icon pop).
 5. **Is it an interactive list (reordering, sorting)?**
-   $\to$ Use **Optimistic Drag Reordering** with `SmoothPlacement` (`NoBouncy`).
+   $\to$ Use **Optimistic Drag Reordering** with `MotionTokens.ItemReorderPlacement`.
 6. **Is it focused browsing (e.g. lyrics, reading modes, book covers)?**
    $\to$ Use **Dynamic Depth Blur** and **Parallax Carousel**.
 
@@ -123,6 +122,6 @@ When implementing an animation in Aperire:
 ## Performance & QA Checklist
 
 - [ ] **No Recomposition in Motion**: All rapid animated values (`fraction`, `dragOffset`, `rotation`) are read inside lambda blocks (`Modifier.graphicsLayer { ... }` or `Modifier.offset { ... }`).
-- [ ] **No Raw Tween for Micro-Interactions**: Bounces and toggles must use `spring()`. Never use linear timing for physical touch reactions.
+- [ ] **No Raw Tween for Micro-Interactions**: Bounces and toggles must use `MotionTokens` springs (`bouncyInteractive`, `snappyToggle`, etc.). Never use linear timing for physical touch reactions.
 - [ ] **DataStore Decoupling**: Gestures never await DataStore writes. Optimistic local state buffers all visual updates.
 - [ ] **Accessibility (Reduced Motion)**: Respect system animations scale. When developer settings disable animations, spring animations must resolve immediately without hanging.

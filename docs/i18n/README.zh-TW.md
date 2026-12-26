@@ -114,7 +114,7 @@ cd Aperire
 1. 確認 `local.properties` 已正確指向 Android SDK（`sdk.dir=...`），且 `bun` 可在 `PATH` 中使用。
 2. 建置並將 Debug APK 安裝至已連線的實體裝置或模擬器（Gradle 建置過程會自動執行 `buildWebReader`）：
    ```bash
-   ./gradlew installDebug
+   ./scripts/gradlew-serial.sh runDebug
    ```
 3. *（選用）* 若需對 `web-reader/` 或 `extensions/` SDK 契約執行 TypeScript 型別檢查或單元測試，請先安裝一次開發相依套件：
    ```bash
@@ -124,28 +124,28 @@ cd Aperire
 
 ### 常用開發指令
 
-所有建置、靜態分析與測試任務皆可直接透過 `./gradlew` 與 `bun` 執行：
+本機執行 Gradle 任務統一透過 `./scripts/gradlew-serial.sh`（跨程序鎖重用單一 Gradle Daemon；CI 或單次執行也可直接用 `./gradlew`），TypeScript 檢查透過 `bun` 執行：
 
 | 用途 | 指令 |
 | :--- | :--- |
-| **快速 Kotlin 型別檢查** | `./gradlew compileAllDebugKotlin` |
-| **Detekt + Compose 規則檢查** | `./gradlew detekt` / `./gradlew detektDiff` |
-| **Android Lint** | `./gradlew lintDebug` |
-| **完整靜態診斷** | `./gradlew staticCheck --continue` |
-| **Web Reader 型別檢查** | `bun run --cwd web-reader typecheck` *（或 `./gradlew checkWebReader`）* |
-| **打包 Web Reader JS** | `./gradlew buildWebReader` *（建置 APK 時自動執行）* |
-| **執行 Web Reader 單元測試** | `bun test --cwd web-reader` *（或 `./gradlew testWebReader`）* |
-| **擴充 SDK 型別檢查** | `bun run --cwd extensions typecheck` *（或 `./gradlew checkExtensions`）* |
-| **執行全部 Kotlin 單元測試** | `./gradlew testAllUnit` |
-| **執行指定單元測試** | `./gradlew :<module>:<testTask> --tests "*<Name>*"` *（例如 `:core:domain:test` 或 `:core:data:testDebugUnitTest`）* |
-| **建置 Debug APK** | `./gradlew assembleDebug` |
-| **增量安裝並在裝置執行** | `./gradlew runDebug` |
+| **快速 Kotlin 型別檢查** | `./scripts/gradlew-serial.sh compileAllDebugKotlin` |
+| **Detekt + Compose 規則檢查** | `./scripts/gradlew-serial.sh detekt` / `./scripts/gradlew-serial.sh detektDiff` |
+| **Android Lint** | `./scripts/gradlew-serial.sh :app:lintDebug` |
+| **完整靜態診斷** | `./scripts/gradlew-serial.sh :app:staticCheck --continue` |
+| **Web Reader 型別檢查** | `bun run --cwd web-reader typecheck` *(`./scripts/gradlew-serial.sh checkWebReader`)* |
+| **打包 Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` |
+| **執行 Web Reader 單元測試** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
+| **擴充 SDK 型別檢查** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **執行全部 Kotlin 單元測試** | `./scripts/gradlew-serial.sh testAllUnit` |
+| **執行指定單元測試** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
+| **建置 Debug APK** | `./scripts/gradlew-serial.sh assembleDebug` |
+| **增量安裝並在裝置執行** | `./scripts/gradlew-serial.sh runDebug` |
 
 ### 版本發布與個人建置
 
 版本發布遵循語意化版本規範（`vMAJOR.MINOR.PATCH`），由 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自動執行：更新 `app/build.gradle.kts` 的 `versionName` 與 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交並推送到 `main`；main CI 通過後，Release 工作流將執行 Android Lint、建置並簽署 `Aperire-<version>.apk`、建立 `vX.Y.Z` 標籤、產生附帶 SLSA 建置溯源證明的 `SHA256SUMS.txt`、發布至 GitHub Releases，並同步分發至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
 
-若想使用自己的 Google Cloud 專案啟用完整的 Google Drive 資料夾瀏覽權限（`drive.readonly`），請參閱 [個人建置指南](../personal-drive-build.md)（透過 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 即可無需修改程式碼完成建置）。
+若想使用自己的 Google Cloud 專案啟用完整的 Google Drive 資料夾瀏覽權限（`drive.readonly`），請參閱 [個人建置指南](../personal-drive-build.md)（需 fork 後調整 `release.yml` 中的 `github.repository` 限制，或使用本機建置，詳見指南說明）。
 
 ## 架構設計
 
@@ -173,6 +173,9 @@ Aperire 透過 5 個 Gradle 模組在編譯時期強制落實單向依賴邊界�
    ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）與 FB2（Fb2Parser）解析管線
    ├──► QuickJS 擴充執行環境、網域白名單 HTTP 橋接、加密 Cookie 與 EPUB3 建構器
    └──► Google Drive、OneDrive、WebDAV 與 S3 相容遠端同步／傳輸閘道
+
+:core:ai — 隔離神經 TTS 執行環境（`:ai` 處理序，AIDL + Sherpa-ONNX；僅 Debug 建置）
+   └──► 僅透過 debugImplementation 引入；Release 與 Nightly 使用空實作 AiRuntimeBridge（系統 TTS）
 
 web-reader/ — TypeScript 閱讀引擎（由 Gradle + Bun 自動打包）
    └──► app/build/generated/webReaderAssets/reader/reader-bridge.js
@@ -206,6 +209,7 @@ Aperire/
 │   └── build.gradle.kts
 ├── core/
 │   ├── domain/                     # 純 JVM Kotlin 模型、閱讀數學／協定、擴充契約與統計領域層
+│   ├── ai/                         # 隔離神經 TTS 執行環境（`:ai` 處理序，Sherpa-ONNX）— 僅 debugImplementation
 │   ├── data/                       # Room KSP（schemas/）、DataStore、解析器、QuickJS 執行環境、雲端同步、TTS 與 testFixtures
 │   └── designsystem/               # MD3E 主題、MotionTokens、通用元件、AperireIcons 與共用 UI 資源
 ├── assets/                         # App 圖示與展示截圖

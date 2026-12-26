@@ -9,7 +9,7 @@ Aperire 本身**不内置任何在线书源或默认仓库地址**，所有扩�
 ## 1. 仓库托管与 `manifest.json` 规范
 
 ### 1.1 托管安全前提
-用户在「设置 → 扩展」添加仓库 URL 时，[`ExtensionRepositoryManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/repo/ExtensionRepositoryManager.kt) 会执行严格校验：
+用户在「设置 → 书籍管理 → 扩展」添加仓库 URL 时，[`ExtensionRepositoryManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/repo/ExtensionRepositoryManager.kt) 会执行严格校验：
 - **仅允许 `https://` 与公网域名**：拒绝 `http://`、`localhost`、IPv4/IPv6 字面量以及 `.local` / `.localhost` / `.internal` / `.lan` / `.home.arpa` 等内网后缀；
 - **URL 规范化**：若 URL 末段不以 `.json` 结尾，自动补全 `/manifest.json`；
 - **体积上限**：`manifest.json` 最大 **`1 MB`**，单个扩展脚本最大 **`8 MB`**。
@@ -45,12 +45,12 @@ Aperire 本身**不内置任何在线书源或默认仓库地址**，所有扩�
 | :--- | :---: | :--- |
 | `schemaVersion` | 是 | 固定为 `1` |
 | `repositoryName` | 否 | 仓库展示名称，缺省时回退为仓库域名 |
-| `id` | 是 | 稳定唯一标识符；同一 `id` 绑定来源仓库，禁止跨仓劫持覆盖 |
+| `id` | 是 | 稳定唯一标识符，必须匹配 `^[a-z0-9][a-z0-9._-]{1,63}$`（小写字母/数字开头，2~64 位小写字母、数字或 `._-`）；同一 `id` 绑定来源仓库，禁止跨仓劫持覆盖 |
 | `name` / `version` | 是 | 非空；更新检测采用点分版本号比较，同版本时对比 `sha256` 差异 |
-| `apiVersion` | 是 | 必须等于 `1`（`EXTENSION_API_VERSION`） |
+| `apiVersion` | 是 | 必须等于 `1`（Kotlin `SUPPORTED_EXTENSION_API_VERSION` / TS SDK `EXTENSION_API_VERSION`） |
 | `lang` | 是 | 语言标签（如 `zh-CN`、`ja`、`en`） |
-| `domains` | 是 | 非空公网域名白名单；**所有 `host.fetch` 请求与重定向终态 `finalHost` 均须命中此列表**；更新时若新增域名，App 会向用户高亮弹窗二次确认 |
-| `entry` | 是 | 与 `manifest.json` 同目录的脚本文件名，严格匹配 `^[A-Za-z0-9._-]+\.js$`（禁止子路径与 `..`） |
+| `domains` | 是 | 非空公网域名白名单（`domains.isNotEmpty()` 且每项均为公网主机名）；**所有 `host.fetch` 请求与重定向终态 `finalHost` 均须命中此列表**；更新时若新增域名，App 会向用户高亮弹窗二次确认 |
+| `entry` | 否 | 脚本相对文件名；留空时默认回退为 `${id}.js`。非空时严格匹配 `^[A-Za-z0-9._-]+\.js$`（禁止子路径与 `..`）；仍建议显式填写 |
 | `sha256` | 是 | 64 位十六进制 SHA-256 摘要，安装时与下载字节流逐字节核验 |
 | `icon` | 否 | 仅接受内联 `data:image/(png|webp|jpeg);base64,...`，长度上限 `128 KB` |
 | `sizeBytes` | 否 | 建议填写脚本字节大小，用于目录展示 |
@@ -213,7 +213,7 @@ defineExtension(plugin);
 
 | API | 用途与限制 |
 | :--- | :--- |
-| `host.fetch({ url, method?, headers?, body? })` | 仅允许 `GET` / `POST`；请求及重定向终态域名必须命中 `manifest.domains`；单主机默认最小请求间隔 **`450ms`**；遇 `429` 自动按 `Retry-After` 指数退避重试最多 3 次（上限 `15s`）；单次连接超时 `15s` / 读取超时 `25s` |
+| `host.fetch({ url, method?, headers?, body? })` | SDK 类型限定 `GET` / `POST`（Native `buildOkHttpRequest` 中非 `POST` 的方法回退为 `GET`）；请求及重定向终态域名必须命中 `manifest.domains`；单主机默认最小请求间隔 **`450ms`**；遇 `429` 自动按 `Retry-After` 指数退避重试最多 3 次（上限 `15s`）；单次连接超时 `15s` / 读取超时 `25s` |
 | `host.htmlSelectAll(html, selector)` / `host.htmlSelectFirst(...)` | 宿主原生 Jsoup CSS 选择器解析，避免在 QuickJS 中引入笨重的纯 JS HTML 解析器 |
 | `host.htmlCleanChapter(html)` | 使用宿主白名单清洗章节 HTML，剥离 `<script>` 与危险事件属性，保留 `<ruby>`、`<rt>`、着重号与基础段落语义 |
 | `host.storageGet(key)` / `host.storageSet(key, value)` | 按 `extensionId` 隔离的持久化 KV 存储（`filesDir/extensions/kv/<id>.json`）；传 `null` 删除键 |
@@ -249,5 +249,5 @@ stat -f "%z" dist/example-source.js   # Linux: stat -c "%s" dist/example-source.
 发布前自检：
 1. `bun run --cwd extensions typecheck` 与 `bun test --cwd extensions`（若在本地对接 SDK）通过；
 2. `dist/manifest.json` 与 `dist/*.js` 部署于同一 HTTPS 静态目录（如 GitHub Pages / Cloudflare Pages）；
-3. `manifest.json` 中的 `id`、`version`、`apiVersion: 1`、`domains`、`entry`、`sha256` 与实际产出的脚本严格一致；
-4. 在 Aperire「设置 → 扩展」添加该仓库 URL，验证安装权限弹窗、发现页浏览、章节阅读及离线 EPUB3 导出流程。
+3. `manifest.json` 中的 `id`（匹配 `^[a-z0-9][a-z0-9._-]{1,63}$`）、`version`、`apiVersion: 1`、非空 `domains`、非空时匹配 `^[A-Za-z0-9._-]+\.js$` 的 `entry`、`sha256` 与实际产出的脚本严格一致；
+4. 在 Aperire「设置 → 书籍管理 → 扩展」添加该仓库 URL，验证安装权限弹窗、发现页浏览、章节阅读及离线 EPUB3 导出流程。

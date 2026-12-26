@@ -2,7 +2,7 @@
 
 [← 返回架构总览](overview.md) · [格式解析与导入管线 →](book-ingestion-and-parsers.md)
 
-本文档遵循信息金字塔编排规范，详细阐述 Aperire 的 **Web 富文本与纯文本统一阅读引擎与跨端渲染架构**。该系统将 **Android 原生宿主中枢**（`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `NativePageTurnController`, `BookAssetProvider`, `WebEngineController`, `WebEngineBridge`）与 **Web 渲染微内核**（`web-reader/src/` 编译产物 `reader-bridge.js`，运行于常驻 App Shell `shell.html`）熔铸为一个闭环系统，实现全格式本地图书（EPUB / MOBI / AZW3 / AZW / FB2 / TXT）与用户自安装外部扩展在线连载的高性能光栅化渲染、分页/滚动/竖排 RTL 无刷新热重排、Native GPU 仿真翻页及无缝手势交互。
+本文档遵循信息金字塔编排规范，详细阐述 Aperire 的 **Web 富文本与纯文本统一阅读引擎与跨端渲染架构**。该系统将 **Android 原生宿主中枢**（`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `NativePageTurnController`, `BookAssetProvider`, `WebEngineController`, `WebEngineBridge`）与 **Web 渲染微内核**（`web-reader/src/` 编译产物 `reader-bridge.js`，运行于常驻 App Shell `https://reader.aperire.local/__aperire/shell.html`（`ReaderAssetCache.buildShellHtml` 内存构建））熔铸为一个闭环系统，实现全格式本地图书（EPUB / MOBI / AZW3 / AZW / FB2 / TXT）与用户自安装外部扩展在线连载的高性能光栅化渲染、分页/滚动/竖排 RTL 无刷新热重排、Native GPU 仿真翻页及无缝手势交互。
 
 ---
 
@@ -12,7 +12,7 @@
 
 ### 1.1 核心设计准则
 
-1. **数据层终结清洗**：所有格式（EPUB、MOBI、AZW3、AZW、FB2、TXT 与外部扩展在线章节）在 Data 层完成编码嗅探、分章、正文清洗、绝对路径变基、简繁转换（可选）与排版结构包装，向下游直接供给开箱即用的 `ChapterBundlePayload`（标准 `<section class="mr-chapter">` HTML + 作用域内联 CSS）。
+1. **终端结构包装与按需简繁转换**：所有格式（EPUB、MOBI、AZW3、AZW、FB2、TXT 与外部扩展在线章节）在解析层完成编码嗅探、分章、正文清洗、绝对路径变基与 `<section class="mr-chapter">` 结构包装，产出开箱即用的 `ChapterBundlePayload`。简繁转换统一发生在 **`BookAssetProvider` 响应序列化时**（`bundle.toUtf8Bytes(chineseConversionProvider())` 调 `ChineseScriptConverter.convertBundlePayload`），会话/章节缓存中保留未转换原语言内容以同时服务简繁切换。
 2. **排版样式绝对收敛**：正文节点不携带破坏排版的硬编码样式（如全角空格缩进 `　　`），所有字号、行距、段距、首行缩进、空行规则与竖排书写模式由 Web Reader CSS 全局变量与主题系统统一调度。
 
 ### 1.2 标准章节节点规范 (`<section class="mr-chapter">`)
@@ -150,12 +150,12 @@ flowchart TB
 | **M1 手势与交互控制** | [`ReaderCanvas.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderCanvas.kt)<br/>[`ReaderGestureMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReaderGestureMath.kt)<br/>[`ReaderEdgeRailMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReaderEdgeRailMath.kt)<br/>[`SelectionAnchorMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/SelectionAnchorMath.kt)<br/>[`DampedPullOverlay.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/DampedPullOverlay.kt)<br/>[`ReaderWebView.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderWebView.kt)<br/>[`ReaderHardwareEffects.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/ReaderHardwareEffects.kt) | [`gestures.ts`](../../web-reader/src/gestures.ts) `[L5]`<br/>[`selection.ts`](../../web-reader/src/selection.ts) `[L5]` | **SSOT 纯数学模型 + 跨端对齐**<br/>Native 掌管物理常量、边缘滑轨（`ReaderSideEdgeRails`）与垂直 120Hz 越界截断；Web 掌管水平拖拽、选区锚点上报与 0ms 本地热区判定。 |
 | **M2 外壳控制与沉浸视口** | [`ReaderScreen.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/ReaderScreen.kt)<br/>[`ReaderTopBar.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderTopBar.kt) · [`ReaderDock.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderDock.kt)<br/>[`ReaderSearchCapsuleFlight.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderSearchCapsuleFlight.kt) · [`ReaderSearchSheet.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderSearchSheet.kt)<br/>[`ReaderStatusBar.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderStatusBar.kt) · [`ReaderNavigationSheet.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderNavigationSheet.kt)<br/>[`ReaderSearchSheet.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderSearchSheet.kt) · [`ReaderTtsPanel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderTtsPanel.kt) · [`ReaderTtsSheet.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderTtsSheet.kt)<br/>[`ReaderFootnotePopover.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderFootnotePopover.kt) · [`ReaderAutoTurnPanel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderAutoTurnPanel.kt) · [`ReaderBrightnessPanel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderBrightnessPanel.kt)<br/>[`ReaderProgressPanel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderProgressPanel.kt) · [`ReaderSelectionToolbar.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderSelectionToolbar.kt)<br/>[`ReaderJumpTrailOverlay.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderJumpTrailOverlay.kt) · [`ReaderSideEdgeRails.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/chrome/ReaderSideEdgeRails.kt)<br/>[`ReaderSettingsPanel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/settings/ReaderSettingsPanel.kt) | *(无)* | **100% 原生 Compose 纯外壳**<br/>统一底部胶囊坞状态机（`ReaderBottomBarMode`：`Hidden` / `Controls` / `Search` / `ReadAloud`）与搜索胶囊飞行动画（`ReaderSearchCapsuleFlight`）实现搜索、朗读面板与主 Dock 无缝衔接；其余涵盖全屏 Insets 避让、目录/书签、亮度、进度、选区、跳转轨迹与排版设置面板。 |
 | **M3 统一画布与排版渲染** | [`ReaderCanvas.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderCanvas.kt)<br/>[`ReaderWebCanvas.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderWebCanvas.kt) | [`stage/layout-base.ts`](../../web-reader/src/stage/layout-base.ts) `[L4]`<br/>[`stage/paged-layout.ts`](../../web-reader/src/stage/paged-layout.ts) `[L4]`<br/>[`stage/scroll-layout.ts`](../../web-reader/src/stage/scroll-layout.ts) `[L4]`<br/>[`stage/cache.ts`](../../web-reader/src/stage/cache.ts) `[L4]`<br/>[`stage/blank-lines.ts`](../../web-reader/src/stage/blank-lines.ts) `[L4]`<br/>[`stage/read-zone-dimmer.ts`](../../web-reader/src/stage/read-zone-dimmer.ts) `[L4]`<br/>[`search-highlight.ts`](../../web-reader/src/search-highlight.ts) · [`tts-highlight.ts`](../../web-reader/src/tts-highlight.ts) `[L4]`<br/>[`utils.ts`](../../web-reader/src/utils.ts) / [`motion.ts`](../../web-reader/src/motion.ts) `[L1]` | **正文排版光栅化与高亮叠加**<br/>统一多栏分页、垂直滚动与竖排 RTL 排版；有界内存 `ChapterCache`；支持空行规则、阅读区压暗、搜索命中与 TTS 朗读实时高亮。 |
-| **M4 寻址导航与常驻 Shell 状态机** | [`ReaderViewModel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/ReaderViewModel.kt)<br/>[`ReaderSeekMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReaderSeekMath.kt)<br/>[`ReaderPathMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReaderPathMath.kt)<br/>[`ReadingJumpHistory.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReadingJumpHistory.kt)<br/>[`WebEngineController.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/WebEngineController.kt) | [`stage/index.ts`](../../web-reader/src/stage/index.ts) `[L4]` (`StageManager`)<br/>[`index.ts`](../../web-reader/src/index.ts) `[L6]` (`Mediator` 路由) | **常驻 App Shell + 代际锁防倒流**<br/>`WebEnginePhase` 四态机驱动 `ConfigureBook`（含 `bookUuid` 与规范化 BCP-47 `language`）+ `Navigate`（零文档重载），支持 `#anchor` 寻址、语言热切换锚点保持（`scheduleReanchor`）、跳转回溯栈、`seekRequestId` 进度锁、5.0s 看门狗与 `webViewRecreateEpoch` 崩溃重建。 |
+| **M4 寻址导航与常驻 Shell 状态机** | [`ReaderViewModel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/ReaderViewModel.kt)<br/>[`ReaderSeekMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReaderSeekMath.kt)<br/>[`ReaderPathMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReaderPathMath.kt)<br/>[`ReadingJumpHistory.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/ReadingJumpHistory.kt)<br/>[`WebEngineController.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/WebEngineController.kt) | [`stage/index.ts`](../../web-reader/src/stage/index.ts) `[L4]` (`StageManager`)<br/>[`index.ts`](../../web-reader/src/index.ts) `[L6]` (`Mediator` 路由) | **常驻 App Shell + 代际锁防倒流**<br/>`WebEnginePhase` 四态机驱动 `ConfigureBook`（含 `bookUuid` 与规范化 BCP-47 `language`）+ `Navigate`（零文档重载），支持 `#anchor` 寻址、语言热切换锚点保持（`scheduleReanchor`）、跳转回溯栈、`ReaderNavigationPhase.Seeking.epoch`（`currentEpoch` 单调递增）进度锁防倒流（区别于寻址回执关联 ID `seekRequestId`）、超时看门狗与 `webViewRecreateEpoch` 崩溃重建。 |
 | **M5 跨端通信与切片调度** | [`EpubBridgeProtocol.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/EpubBridgeProtocol.kt)<br/>[`WebEngineBridge.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/WebEngineBridge.kt) | [`bridge.ts`](../../web-reader/src/bridge.ts) `[L3]`<br/>[`types.ts`](../../web-reader/src/types.ts) `[L0]` | **强类型 IPC 与差量分发**<br/>Palette / Typography / Mode / Gestures / CustomCss 切片 Hash 差量过滤，未就绪指令队列缓冲，JavaBridge 线程切主线程与异常熔断。 |
-| **M6 样式主题与动态排版** | [`ReaderTheme.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/ReaderTheme.kt)<br/>[`ReaderSettingsViewModel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/settings/ReaderSettingsViewModel.kt)<br/>[`reader-theme.css`](../../app/src/main/assets/reader/reader-theme.css) | [`theme.ts`](../../web-reader/src/theme.ts) `[L3]`<br/>[`store.ts`](../../web-reader/src/store.ts) `[L2]` | **0 刷新即时 CSS 变量重排**<br/>响应式更新 `:root` 变量与 `html[lang]`（触发字体回退与 CJK/西文标点排版规则）、默认 `TextAlignMode.Auto` 对齐、用户自定义字体（`__aperire/fonts/`）与自定义 CSS、暗色图片压暗及章节内联样式回收。 |
+| **M6 样式主题与动态排版** | [`ReaderTheme.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/ReaderTheme.kt)<br/>[`ReaderSettingsViewModel.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/settings/ReaderSettingsViewModel.kt)<br/>[`reader-theme.css`](../../app/src/main/assets/reader/reader-theme.css) | [`theme.ts`](../../web-reader/src/theme.ts) `[L3]`<br/>[`store.ts`](../../web-reader/src/store.ts) `[L2]` | **0 刷新即时 CSS 变量重排**<br/>响应式更新 `:root` 变量与 `html[lang]`（触发字体回退与 CJK/西文标点排版规则）、默认 `TextAlignMode.Auto` 对齐、用户自定义字体（`__aperire/fonts/`）与自定义 CSS、暗色图片压暗及章节资源样式切换（`stage/index.ts` 的 `applyChapterAssets` / `clearChapterAssets` 替换 `link[data-mr-chapter-css]` 与单一 `#mr-chapter-style` 内联 `<style>`）。 |
 | **M7 资产供给与统一会话池** | [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt)<br/>[`BookArchive.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookArchive.kt)<br/>[`EpubChapterPipeline.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubChapterPipeline.kt)<br/>[`ChineseScriptConverter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/ChineseScriptConverter.kt)<br/>[`BookAssetProvider.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/BookAssetProvider.kt)<br/>[`BookWebViewClient.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/BookWebViewClient.kt)<br/>[`ReaderEngineWarmup.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderEngineWarmup.kt) | *(无)* | **零落盘流式供给与会话复用**<br/>`https://reader.aperire.local/` 虚拟域拦截常驻 `shell.html`、章节 Bundle、图片、`__aperire/fonts/` 字体与外部扩展代理图；通过 `BookSessionPool` 复用 EPUB/MOBI 归档句柄与 TXT `BookReadChannel`，支持可选简繁转换与内存压力回收。 |
 | **M8 零白屏启动与共享转场** | [`ReaderCoverCanvas.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderCoverCanvas.kt)<br/>[`EpubCoverSniffer.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubCoverSniffer.kt)<br/>[`ReaderCanvas.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/ReaderCanvas.kt) | *(无)* | **首屏视觉连续性**<br/>书架卡片共享元素展开，Chapter 0 原生位图 120fps 瞬时呈现，后台静默预热正文，渐隐消融无缝交接。 |
-| **M9 Native GPU 翻页动效引擎** | [`NativePageTurnController.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/NativePageTurnController.kt)<br/>[`NativePageTurnOverlay.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/NativePageTurnOverlay.kt)<br/>[`PageTurnMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/PageTurnMath.kt) | *(通过 `onPageVisualSettled` 协同)* | **零闪烁硬件翻页覆盖层**<br/>通过 GPU `PixelCopy` 捕获与硬件合成器像素一致的书页快照（规避软件 `WebView.draw` 触发布局抖动），翻页特效延伸至全屏边到边覆盖；受净空门禁 + 2 帧 VSync 保护，结合 `WebView.postVisualStateCallback` 与单调 generation 实现仿真卷曲（API 33+ AGSL Curl，API 28–32 回退 Canvas 几何卷曲 `drawFallbackCanvasCurl`）、覆盖与平移翻页；省电模式（`LocalPowerSaveMode`）下仍保留原生翻页能力。 |
+| **M9 Native GPU 翻页动效引擎** | [`NativePageTurnController.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/NativePageTurnController.kt)<br/>[`NativePageTurnOverlay.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/NativePageTurnOverlay.kt)<br/>[`PageTurnMath.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/reader/PageTurnMath.kt) | 接收 Native 下发的 `TURN_PAGE`（`forward` / `instant` / `silent`）指令执行 Web 页码/进度切换 | **硬件快照覆盖翻页**<br/>当分页动效属于 `PageTurnAnimation.usesNativeSnapshot`（`Cover` / `Fade` / `Curl`；`Slide` 仅在跨章由 Native 协同，`None` 为零动画）时，`NativePageTurnController` 通过 `PixelCopy` 捕获书页快照，在原生覆盖层绘制交叉淡入淡出（`Fade`）、覆盖（`Cover`）与仿真卷曲（`Curl`：API 33+ AGSL `RuntimeShader` / 低版本 Canvas 几何回退），延伸到边到边；跨章交接绑定 `NAV_ACK` + `WebView.postVisualStateCallback` 门禁。省电模式不再裁剪原生翻页动画。 |
 
 ---
 
@@ -196,18 +196,20 @@ flowchart TD
     L1["<b>L1 无状态工具与动效 (utils.ts / motion.ts)</b><br/>DOM 探查 · 位图 GPU 解码 · 合成器动画控制"]
     L0["<b>L0 底层契约与常量 (types.ts)</b><br/>强类型指令/事件契约 · 物理常量哨兵 · 纯枚举"]
 
-    L6 --> L5 & L4 & L3 & L2
-    L5 --> L4 & L3 & L2 & L1
-    L4 --> L3 & L2 & L1
-    L3 --> L2 & L0
+    L6 --> L5 & L4 & L3 & L2 & L1 & L0
+    L5 --> L3 & L2 & L1 & L0
+    L4 --> L5 & L3 & L2 & L1 & L0
+    L3 --> L2 & L1 & L0
     L2 --> L0
     L1 --> L0
 ```
 
-三大导入禁令：
-1. **L4 排版层剥离 Bridge**：排版引擎自身不直接 import `bridge.ts`，所有切章与跨端进度汇报统一经回调由 `StageManager` / `index.ts` 调度。
-2. **L3 单向呈现层不反向写状态**：`theme.ts` 纯响应式订阅 Store 更新 DOM，严禁反向修改 Store。
-3. **L0 契约绝对纯净**：仅保留类型声明与无副作用常量，禁止引入任何业务逻辑或运行时 DOM 操作。
+> 说明：上图箭头表示允许的高层依赖方向（具体以各文件 `import` 为准）。例如 `stage/index.ts`（`StageManager`）除排版模块外，还直接 `import { Bridge } from '../bridge'` 上报 `PROGRESS_CHANGED` / `NAV_ACK` 与翻页/切章请求，并引用 `theme` 与 `selection`；`theme.ts` 则 import `store`、`types`、`utils` 与 `adaptive-color`。
+
+三条核心依赖约束：
+1. **L6 入口（`index.ts` Mediator）负责入站命令路由与元数据生命周期**：所有来自 Native 的 `ReaderInboundCommand` 经 `bridge.ts` 解析与 `validateInboundCommand` 校验后由 `index.ts` 路由至 `readerStore` 与 `stageManager`；`stage/index.ts` 只向外发起结果/事件通知（进度、ACK、翻页请求），不自行解析 Native JSON 入站命令。
+2. **L3 `theme.ts` 单向呈现**：`theme.ts` 响应式读取/订阅 `readerStore` 更新 `:root` CSS 变量与 Class（并提供视口尺寸工具与 `upsertHeadStyle` 辅助），严禁反向写入或篡改 `readerStore` 状态。
+3. **L0 契约绝对纯净**：`types.ts` 仅保留类型声明与无副作用常量/纯判定函数（如 `LAYOUT_MANAGED_CLASSES`、`isNativePageTurnAnimation`），禁止执行 DOM 操作或引入业务副作用。
 
 ---
 
@@ -224,7 +226,7 @@ flowchart TB
     end
 
     subgraph Enhancers ["渲染增强与有界缓存"]
-        Cache["<b>cache.ts (ChapterCache)</b><br/>有界 Bundle 缓存 (默认 10章/2MB · 扩展 20章/4MB)<br/>预构建 DOM 切片 (最多 2 章) · 错峰闲时预热"]
+        Cache["<b>cache.ts (ChapterCache)</b><br/>有界 Bundle 缓存（默认 STANDARD 10章/2MB，由 ReaderMemoryConfig 下发）<br/>预构建 DOM 切片 (最多 2 章) · 错峰闲时预热"]
         Helpers["<b>blank-lines.ts · read-zone-dimmer.ts</b><br/>空行规则标注 · 阅读区聚焦压暗"]
     end
 
@@ -233,9 +235,14 @@ flowchart TB
     StageManager --> Cache & Helpers
 ```
 
-### 有界两级内存缓存预算 ([`web-reader/src/stage/cache.ts`](../../web-reader/src/stage/cache.ts))：
-- **L1 有界章节载荷缓存 (`bundleCache`)**：按章节数与估算字节数双重封顶（默认 `DEFAULT_MAX_CACHED_CHAPTERS = 10` / `DEFAULT_MAX_CACHE_BYTES = 2MB`，扩展模式 `20` 章 / `4MB`），超限时按距当前锚点章最远距离淘汰，杜绝数千章长篇小说内存持续增长。
-- **L2 预构建 DOM 切片 (`preparedSections`)**：严格限制最多缓存 `MAX_PREPARED_SECTIONS = 2` 个相邻章节的离屏 `<section>`（且受单章 `96KB` / `600` 子节点上限保护），经 `requestIdleCallback` 错峰构建并限额预热图片（每章 `3~8` 张），防止长篇或插图密集书籍触发 WebView OOM 或主线程掉帧。
+### 有界双层内存缓存预算 ([`web-reader/src/stage/cache.ts`](../../web-reader/src/stage/cache.ts))：
+- **预算来源**：`cache.ts` 不定义硬编码默认常量，而是读取 `DEFAULT_MEMORY_BUDGET`（`web-reader/src/store.ts`：`maxCachedChapters = 10`、`maxCacheBytes = 2MB`、`maxPreparedSections = 2`、`preloadScope = 'standard'`），运行期由 Native `ReaderMemoryConfig`（`domain/system/DeveloperSettings.kt`）通过 `ConfigureBook` 的 `ReaderMemoryBudgetPayload` 下发覆盖：
+  - `STANDARD`：10 章 / 2MB，开启预构建 DOM 与图片预热，`preloadScope = standard`；
+  - `PERFORMANCE`（开发者性能预设）：`PERFORMANCE_CACHED_CHAPTERS = 20` 章 / 4MB（`maxCacheBytes` 按 `clamped * 2MB / 10` 比例缩放，1..24 章区间钳制）；
+  - `CONSERVATIVE`（省电/低内存预设）：3 章 / 512KB，`enablePreparedDom = false`、`enableImagePrewarm = false`、`preloadScope = next_only`。
+- **L1 有界章节载荷缓存 (`bundleCache`)**：按章节数与估算字节数双重封顶，超限时按距当前锚点章最远距离淘汰，杜绝数千章长篇小说内存持续增长。
+- **L2 预构建 DOM 切片 (`preparedSections`)**：受 `maxPreparedSections`（默认 2）个相邻章节离屏 `<section>` 上限保护，且受 `cache.ts` 常量约束——单章 `MAX_PREPARED_SECTION_CHARS = 96KB`、`MAX_PREPARED_SECTION_CHILDREN = 600`，每章闲时预加载图片 `MAX_PREWARM_IMAGES_PER_CHAPTER = 3` 张、预构建图片属性补全 `MAX_PREPARED_IMAGES_PER_CHAPTER = 8` 张，经 `requestIdleCallback` 错峰构建，防止插图密集书籍触发 OOM 或掉帧。
+- **预加载范围**：由 `PRELOAD_OFFSETS` 按 `ReaderPreloadScope`（`off` / `next_only` / `standard: [1,-1,2]` / `expanded: [1,-1,2,3,-2,4]`）决定邻章预取偏移。
 
 ---
 
@@ -263,7 +270,7 @@ sequenceDiagram
         Cover-->>User: 承接 SharedTransition 展开动画
     and 后台：复用预热常驻 App Shell 并切换书籍
         Screen->>WebCanvas: 挂载目标正文起始章
-        WebCanvas->>Warmup: acquire(context) 复用已载入 shell.html 的 WebView
+        WebCanvas->>Warmup: acquireWebView(context, activeHandler) 复用已载入 App Shell 的 WebView
         Warmup-->>WebCanvas: 返回就绪的 ReaderWebView (MutableContextWrapper 换绑 Activity)
         WebCanvas->>Ctrl: attach / dispatch(PendingChapterDispatch)
         Ctrl->>Web: sendCommand(ConfigureBook + Palette/Typography + Navigate)
@@ -301,7 +308,13 @@ sequenceDiagram
     Theme->>Theme: 更新 :root CSS 变量与 HTML/Body Class (零 reload、保持阅读位)
 ```
 
-### 场景 C1：Native GPU 快照翻页（仿真卷曲 / 覆盖 / 平滑翻页）
+### 场景 C1：原生翻页动画与跨章翻页模式 (`ChapterTurnMode`)
+
+`PageTurnAnimation` 包含 `Slide` / `Cover` / `Fade` / `Curl` / `None`（`usesNativeSnapshot` 仅 `Cover`/`Fade`/`Curl` 为 true）。同时，阅读设置 `ChapterTurnMode`（`DampedPull` 默认 vs `Seamless`）决定分页模式到章节边界时采用「阻尼越界切章」还是「原生无缝跨章翻页」，该配置经 `SetPageMode` 下发至 Web `store.chapterTurnMode`。
+
+- **`DampedPull`（或滚动模式）**：到达章节首/尾继续拖拽时，Web 端 `gestures.ts` 触发阻尼越界与切章请求，原生层配合 `DampedPullOverlay` 呈现阻尼提示并在跨章切换时完成过渡。
+- **`Seamless`（分页模式非滚动）**：`ReaderWebCanvas` 通过 `allowNativeSeamlessChapter` 放行原生无缝跨章预加载与跨章手势承接（`canNativeCrossChapterPrev/Next`），跨章翻页无需松手回弹等待。
+- **章内原生快照翻页（`Cover`/`Fade`/`Curl`）交接时序**：
 
 ```mermaid
 sequenceDiagram
@@ -312,14 +325,17 @@ sequenceDiagram
     participant WebView as ReaderWebView
     participant Web as Web Reader Kernel
 
-    Note over TurnCtrl,WebView: 静止就绪期：净空门禁通过 + 等待 2 帧 VSync 后经 PixelCopy 预捕当前页快照
-    User->>Overlay: 按下拖拽或轻触翻页热区
-    Overlay->>TurnCtrl: onDragStart / triggerAnimatedTurn (递增 transitionGeneration)
-    TurnCtrl->>WebView: 通知 Web 端翻页 (turnWebPage) 并挂起底图就绪门禁
-    Web->>Web: 同步切换至目标页码并汇报 onPageVisualSettled
-    WebView-->>TurnCtrl: WebView.postVisualStateCallback 确认新帧已提交至 GPU 合成器
-    TurnCtrl->>Overlay: 驱动 progress 动画 (AGSL Curl / Cover / Slide)
-    Overlay-->>User: 60~120fps 硬件加速翻页，动画结束无缝撤除覆盖层并释放/轮换快照
+    Note over TurnCtrl,WebView: 净空门禁通过 + VSync 稳定后经 PixelCopy 预捕当前页快照（PowerSave 不关闭原生翻页）
+    User->>Overlay: 拖拽或点击翻页热区
+    Overlay->>TurnCtrl: 手势入口（递增 transitionGeneration）
+    TurnCtrl->>WebView: host.turnWebPage(forward, instant=true, silent=true) 静默推进底层 Web 页码
+    Web->>Web: 更新页码/滚动位置并上报 PROGRESS_CHANGED (含 chapterIndex/currentPage/totalPages)
+    TurnCtrl->>TurnCtrl: 经 WebEngineController 回调 onPageVisualSettled(chapterIndex, currentPage, totalPages) 标记目标页就绪
+    Note over TurnCtrl,WebView: 跨章翻页额外等待 Web NAV_ACK(requestId) + WebView.postVisualStateCallback 确认光栅化帧已提交
+    TurnCtrl->>Overlay: 驱动 progress 动画 (AGSL Curl / Fade 交叉淡化 / Cover 覆盖)
+    Overlay-->>User: 硬件加速覆盖层动画结束后撤除覆盖层并回收快照
+
+    Note over TurnCtrl,Web: 若 Web 侧先收到 TURN_PAGE (instant=false) 且非原生快照模式，则直接由 Web motion.ts 播放过渡或由原生在触发快照时已切到目标页
 ```
 
 ### 场景 C2：垂直滚动模式——原生 Stretch EdgeEffect 与手势截断闭环
@@ -377,38 +393,36 @@ sequenceDiagram
     participant Chromium as Chromium (shell.html)
     participant TS as Web 微内核 (index.ts / stage)
 
-    Note over Native,TS: 阶段 1：常驻 App Shell 一次性装载 (WebEnginePhase: Detached -> AwaitingLoad -> LoadingDocument -> Ready)
-    Controller->>Chromium: 仅首次加载 https://reader.aperire.local/__aperire/shell.html
-    Chromium->>Provider: 请求 shell.html 与 reader-bridge.js / reader-theme.css
-    Provider-->>Chromium: 从内置资产直出外壳与脚本
-    TS->>Bridge: 发出 INIT_READY 事件并刷新 pendingCommands
-    Bridge->>Controller: 状态跃迁至 Ready (记录 generation)
+    Note over Controller,TS: 阶段 1：常驻 App Shell 一次性装载 (WebEnginePhase 状态机推进)
+    Controller->>Chromium: 加载 https://reader.aperire.local/__aperire/shell.html
+    Chromium->>Provider: 请求 __aperire/shell.html 及版本化 __aperire/v{hash}/bridge.js、theme.css
+    Note over Provider: shell.html 由 ReaderAssetCache.buildShellHtml(version) 在内存生成；bridge.js 字节读取自 APK assets/reader/reader-bridge.js（Gradle buildWebReader 产物），由 ReaderAssetCache 缓存直出
+    Provider-->>Chromium: 返回 shell HTML、bridge.js 与 theme.css
+    TS->>Bridge: 桥接就绪回调 onNativeEvent (Bridge.notifyNative 发送事件至 JavaBridge)
+    Bridge->>Controller: 跃迁至 Ready 并冲刷 pendingCommands
 
-    Note over Native,TS: 阶段 2：切书 / 切章零重载调度
-    Native->>Controller: 新书或跨章 Seek (携带单调 seekRequestId)
-    opt 书籍 UUID 变化
-        Controller->>Bridge: 发送 ConfigureBook(bookUuid, totalChapters, ...)
+    Note over Controller,TS: 阶段 2：切书 / 切章零重载调度
+    Native->>Controller: 新书打开或跨章 Seek (携带单调 seekRequestId 关联请求)
+    opt ConfigureBook 输入快照变化 (bookUuid / chapterCount / memoryConfig / conservativePreload / language 任一变更)
+        Controller->>Bridge: 发送 CONFIGURE_BOOK (bookUuid, totalChapters, chapterUrls, language, ...)
     end
-    Controller->>Bridge: 发送 Navigate(requestId, chapterIndex, url, targetAnchor, ...)
-    Bridge->>Chromium: evaluateJavascript(window.onReaderCommand(json))
-    TS->>Provider: fetch 虚拟域章节 Bundle (JSON)
-    Provider-->>TS: 返回清洗后 ChapterBundlePayload
-    TS->>TS: 原子置换 #mr-active-stage、应用锚点/进度、调度邻章预热
+    Controller->>Bridge: 发送 NAVIGATE (type='NAVIGATE', requestId, chapterIndex, url, targetAnchor, ...)
+    Bridge->>Chromium: evaluateJavascript("window.onReaderCommand(json)")（带 typeof window 存在性守卫）
+    TS->>Provider: fetch 虚拟域章节 URL (https://reader.aperire.local/books/{bookUuid}/...?__chapter={index} 返回 Bundle JSON)
+    Provider-->>TS: 返回清洗后 ChapterBundlePayload（按 chineseConversionProvider 转换简繁）
+    TS->>TS: 替换 document.body 下的 section.mr-chapter、应用章节 CSS (applyChapterAssets)、定位锚点/进度并预热邻章
 
-    Note over Native,TS: 阶段 3：出站回执与崩溃自愈
+    Note over Controller,TS: 阶段 3：出站回执与崩溃自愈
     par 进度节流合并上报
-        TS->>Bridge: PROGRESS_UPDATE (percent, charOffset, curPage, totPage)
+        TS->>Bridge: PROGRESS_CHANGED (epoch, chapterIndex, progress, blockIndex, currentPage?, totalPages?, snippet?, activeAnchor?)
     and 寻址确认
-        TS->>Bridge: NAV_ACK (requestId, chapterIndex)
+        TS->>Bridge: NAV_ACK (requestId, chapterIndex, success?)
     end
-    Bridge->>Controller: 切主线程派发事件
-    Controller->>Native: 释放 activePendingEpoch 进度锁并更新 UiState
+    Bridge->>Controller: JavaBridge 回调切主线程解析 ReaderOutboundEvent
+    Controller->>Native: 校验事件 epoch 与 ReaderNavigationPhase.Seeking.epoch 一致后更新 _uiState（isProgressEventValid）并结算寻址看门狗
     Note over Chromium,Native: 若 WebView 渲染进程意外终止 (onRenderProcessGone)，递增 webViewRecreateEpoch 重建宿主并自动恢复当前章位
-```
 
----
-
-## 5. 核心跨端运行机制深潜
+```## 5. 核心跨端运行机制深潜
 
 1. **[M7 资产供给] 上下文动态置换与预热池安全复用 (`MutableContextWrapper` & `ReaderEngineWarmup`)**：
    - 应用空闲阶段（`AppWarmupCoordinator`）使用 `ApplicationContext` 预初始化 `ReaderWebView` 并预载常驻 `shell.html`；挂载时通过 `MutableContextWrapper` 换绑当前 Activity 以支持系统文本选择菜单，退出时重置为 `ApplicationContext` 防止 Activity 泄漏，同时校验 WebView 状态并响应 `onTrimMemory` 回收空闲实例。
@@ -417,13 +431,13 @@ sequenceDiagram
 3. **[M9 原生 GPU 翻页] `PixelCopy` 快照生命周期与净空门禁**：
    - 为避免传统 `WebView.draw(Canvas)` 在软件路径引发排版挤压或字体闪烁，`NativePageTurnController` 仅在净空门禁（封面、设置抽屉、阻尼指示器均完全退场）放行且等待 2 帧 VSync 稳定后，通过 `PixelCopy` 捕获与屏幕合成器 100% 一致的硬件快照；翻页交接结合 `WebView.postVisualStateCallback` 确保底层目标页完成光栅化后再撤除覆盖层。
 4. **[M3 排版与缓存] 单章独占舞台与有界预算淘汰**：
-   - `#mr-active-stage` 保持单章独占自然文档流；`ChapterCache` 同时受章节数、字节数与预构建 DOM 上限约束，搭配单章切块上限（TXT `64KB`、EPUB/MOBI 合并上限 `96KB` / `8` 切片），从上下游双向收紧显存与堆内存峰值。
+   - `document.body` 下保持当前活动 `section.mr-chapter[data-chapter-index]` 单章独占自然文档流（不存在 `#mr-active-stage` 容器 ID，定位选择器见 `stage/index.ts` 中 `section.mr-chapter[data-chapter-index="..."]`）；`ChapterCache` 同时受章节数、字节数与预构建 DOM 上限约束，搭配单章切块上限（TXT `64KB`、EPUB/MOBI 合并上限 `96KB` / `8` 切片），从上下游双向收紧显存与堆内存峰值。
 5. **[M7 资产与会话池] 虚拟域隔离与统一 `BookSessionPool`**：
    - `BookAssetProvider` 拦截 `https://reader.aperire.local/` 下的常驻 Shell、书籍章节、内嵌资源、`__aperire/fonts/` 自定义字体与外部扩展图片代理请求；底层通过 `BookSessionPool` 共享 `BookArchive`（EPUB/MOBI）与 TXT `BookReadChannel` 会话，消除阅读页、详情页、搜索与 TTS 间的重复打开/解压开销。
 6. **[M1 手势交互] 水平分页、垂直滚动解耦与侧边滑轨**：
    - 水平分页支持 Web 本地 0ms 热区翻页、阻尼边界切章与 Native GPU 翻页协同；垂直滚动模式对 Web 端 `touchmove` 零拦截以保留 Chromium 原生滚动，仅在越界首帧由 `ReaderWebView` 接管并经 `EdgeEffectCompat` 驱动边缘回弹（API 31+ Stretch、API 28–30 Glow）；支持左右侧边滑轨快速调节亮度/翻页与三档阻尼灵敏度。
-7. **[M6 样式主题] 内联 CSS 作用域垃圾回收与暗色适配**：
-   - 章节内联 `<style>` 均绑定 `data-chapter-index`，在舞台原子置换、非连续跳章与切书重置时自动执行 `removeChapterStyles`，杜绝跨章样式污染；暗色主题下同步应用图片压暗系数与可选阅读区压暗（`read-zone-dimmer.ts`）。
+7. **[M6 样式主题] 章节样式置换与暗色适配**：
+   - 章节外部样式表与内联样式不由散落的 `<style>` 节点堆积：每次切换舞台时由 `StageManager.applyChapterAssets`（`stage/index.ts`）替换全部 `link[data-mr-chapter-css="true"]` 外链节点（以 `lastExternalCssKey` 去重避免重复拉取）并复用更新唯一的 `<style id="mr-chapter-style">`（由 `upsertHeadStyle` 维护），舞台清空时调用 `clearChapterAssets` 清理外链并置空该样式节点，杜绝跨章样式残留；暗色主题下同步应用图片压暗系数与可选阅读区压暗（`read-zone-dimmer.ts`）。
 8. **[WebView 105+ 兼容] 跨 API 28 与旧版 Chromium 渲染降级**：
    - `minSdk` 降至 API 28（Android 9）后，原生层 `ReaderWebView` 统一通过 `EdgeEffectCompat` 调用边缘拉伸、`Theme.kt` 对 API < 33 主题揭幕回退至 `clipPath` 裁切、`NativePageTurnOverlay` 对 API < 33 卷曲翻页回退至 Canvas 几何绘制、自定义字体回退在 API < 29 使用 `Typeface.createFromFile`；TTS/传输前台服务通过 `ServiceCompat.startForeground` 在 API < 29 传入类型 `0`。
    - Web 微内核在 `utils.ts` 对不支持 `:has()` 的 WebView 自动回退到等价的 DOM 嵌套检查（`queryBlocks` / `closestBlock`），对不支持 `behavior: 'instant'` 的环境回退至双参数 `window.scrollTo(left, top)` / `scrollBy`；`theme.ts` 同步注入 `--reader-fg-rgb` / `--reader-accent-rgb` 数值三元组以替代高版本 `color-mix()`。

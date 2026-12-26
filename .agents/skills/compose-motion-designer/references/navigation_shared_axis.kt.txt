@@ -1,19 +1,16 @@
 package com.dollchestra.aperire.ui.motion.references
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.navigation.NavBackStackEntry
 
 /**
- * Material 3 Expressive Shared Axis Transitions with Asymmetric Parallax.
- * Extracted from PixelPlayer navigation specifications.
+ * Generic parallax transition reference. In Aperire prefer MotionTokens.horizontalSlideTransition
+ * (8% slide, 180ms/220ms enter, 100ms exit) and Navigation 3 ContentTransform; avoid Navigation 2 NavBackStackEntry.
  */
 object MotionTransitions {
     val EmphasizedEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
@@ -23,57 +20,29 @@ object MotionTransitions {
     const val DurationEnter = 450
     const val DurationExit = 300
 
-    /**
-     * Standard Forward Navigation Enter:
-     * - Parallax slide in from right (+50% screen width)
-     * - Decelerating alpha fade in
-     */
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.sharedAxisEnter(): EnterTransition {
-        return slideInHorizontally(
-            initialOffsetX = { fullWidth -> (fullWidth * 0.5f).toInt() },
-            animationSpec = tween(durationMillis = DurationEnter, easing = EmphasizedEasing)
-        ) + fadeIn(
-            animationSpec = tween(durationMillis = DurationEnter, easing = DecelerateEasing)
+    fun sharedAxisForward(direction: Int = 1): ContentTransform {
+        return ContentTransform(
+            targetContentEnter = slideInHorizontally(
+                initialOffsetX = { fullWidth -> (fullWidth * 0.5f * direction).toInt() },
+                animationSpec = tween(durationMillis = DurationEnter, easing = EmphasizedEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = DurationEnter, easing = DecelerateEasing)),
+            initialContentExit = slideOutHorizontally(
+                targetOffsetX = { fullWidth -> -(fullWidth * 0.25f * direction).toInt() },
+                animationSpec = tween(durationMillis = DurationExit, easing = EmphasizedEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = DurationExit, easing = AccelerateEasing)),
         )
     }
 
-    /**
-     * Standard Forward Navigation Exit:
-     * - Subtle parallax slide out to left (-25% screen width)
-     * - Accelerated alpha fade out (faster than enter to keep screen clean)
-     */
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.sharedAxisExit(): ExitTransition {
-        return slideOutHorizontally(
-            targetOffsetX = { fullWidth -> -(fullWidth * 0.25f).toInt() },
-            animationSpec = tween(durationMillis = DurationExit, easing = EmphasizedEasing)
-        ) + fadeOut(
-            animationSpec = tween(durationMillis = DurationExit, easing = AccelerateEasing)
-        )
-    }
-
-    /**
-     * Backward Navigation (Pop Enter):
-     * - Returning screen slides back from left (-25% screen width)
-     */
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.sharedAxisPopEnter(): EnterTransition {
-        return slideInHorizontally(
-            initialOffsetX = { fullWidth -> -(fullWidth * 0.25f).toInt() },
-            animationSpec = tween(durationMillis = DurationEnter, easing = EmphasizedEasing)
-        ) + fadeIn(
-            animationSpec = tween(durationMillis = DurationEnter, easing = DecelerateEasing)
-        )
-    }
-
-    /**
-     * Backward Navigation (Pop Exit):
-     * - Top screen slides off to right (+50% screen width)
-     */
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.sharedAxisPopExit(): ExitTransition {
-        return slideOutHorizontally(
-            targetOffsetX = { fullWidth -> (fullWidth * 0.5f).toInt() },
-            animationSpec = tween(durationMillis = DurationExit, easing = EmphasizedEasing)
-        ) + fadeOut(
-            animationSpec = tween(durationMillis = DurationExit, easing = AccelerateEasing)
+    fun sharedAxisPop(direction: Int = 1): ContentTransform {
+        return ContentTransform(
+            targetContentEnter = slideInHorizontally(
+                initialOffsetX = { fullWidth -> -(fullWidth * 0.25f * direction).toInt() },
+                animationSpec = tween(durationMillis = DurationEnter, easing = EmphasizedEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = DurationEnter, easing = DecelerateEasing)),
+            initialContentExit = slideOutHorizontally(
+                targetOffsetX = { fullWidth -> (fullWidth * 0.5f * direction).toInt() },
+                animationSpec = tween(durationMillis = DurationExit, easing = EmphasizedEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = DurationExit, easing = AccelerateEasing)),
         )
     }
 }

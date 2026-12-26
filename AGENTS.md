@@ -3,156 +3,118 @@
 > Project-level guidance for AI coding agents working on **Aperire**.
 > Focus: Architecture invariants, tiered verification workflow, coding conventions, and skill routing.
 
-## Project Overview
+## 1. Project & Module Invariants
 
 Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, `TXT` & optional user-installed third-party extensions) built with **Jetpack Compose**, **Kotlin**, and **Material 3 Expressive (MD3E)**.
 
-- **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 28` (Android 9+) | `Java 17` target (`Gradle Daemon JDK 21+`)
-- **Toolchain & Library Versions (SSOT)**: See [`gradle/libs.versions.toml`](gradle/libs.versions.toml), [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties), and [`app/build.gradle.kts`](app/build.gradle.kts).
+- **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 28` | `Java 17` target (`Gradle Daemon JDK 21+`). Versions SSOT: [`gradle/libs.versions.toml`](gradle/libs.versions.toml) and [`app/build.gradle.kts`](app/build.gradle.kts).
+- **Module Graph & Hard Boundaries**:
+  - `:app` → `:core:designsystem`, `:core:data`, `:core:domain`, plus `debugImplementation(project(":core:ai"))` only.
+  - `:core:designsystem` / `:core:data` / `:core:ai` → `:core:domain`. **`:core:designsystem` must never depend on `:core:data`.**
+  - **`:core:domain`** is 100% pure JVM Kotlin: zero `android.*` framework types (`Context`, `Bitmap`, `View`, or AndroidX annotations) and zero `:core:data` dependencies.
+  - **`:app` UI & ViewModels** must never access Room DAOs (`data/db/`) or raw SAF file streams directly—route persistence and preferences through `AppDataRegistry`, repositories (`data/repository/`), and `data/preferences/` stores; reader archive/chapter/font access goes through `BookAssetProvider` and `BookSessionPool`.
+  - **Neural TTS isolation**: `:core:ai` (Sherpa-ONNX in `:ai` process) is wired only in debug via variant `AiRuntimeBridge` (`app/src/{debug,release,nightly}/`); release and nightly use the no-op bridge (`AiRuntimeStatus` lives in `:core:domain`).
 
-| Area | Tech Stack | Role / Scope |
-| :--- | :--- | :--- |
-| **UI & Design** | Jetpack Compose + MD3E, `MaterialKolor`, `Coil`, `Sora Editor` | Dynamic theme/motion/kit & icons (`core/designsystem/`), screens, covers & custom CSS editor (`app/`) |
-| **Navigation** | Jetpack Navigation 3 (`NavBackStack`, `kotlinx.serialization`) | Type-safe routes, predictive back & cover transitions (`app/.../ui/navigation/`) |
-| **Web Reader** | TypeScript (`web-reader/src/`) + `WebView` | Bundled automatically by Gradle (`buildWebReader`) into generated APK assets (`reader/reader-bridge.js`) |
-| **Extensions** | Neutral TypeScript SDK (`extensions/sdk/`) + QuickJS runtime (`core/data/.../data/extension/`) | Zero built-in sources; users add external HTTPS extension repositories and install SHA-256 verified IIFE bundles on demand |
-| **Persistence & Sync** | Room (`KSP`), DataStore Preferences, `WorkManager`, `OkHttp` | Local SSOT (`core/data/.../data/db/`, `data/preferences/`), Google Drive, OneDrive, WebDAV & S3-compatible sync |
-| **Parsing & TTS** | `TxtParser`, `EpubParser` (`Jsoup`), `MobiParser`, `commons-compress`, `AndroidSVG`, `TextToSpeech` | `EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` ingestion (`core/data/.../data/parser/`) & playback (`core/data/.../data/tts/`), plus debug-only neural TTS runtime (`:core:ai`) |
+## 2. Core Subsystem Contracts
 
----
+### Data, Storage & Persistence (`:core:data`, `:core:domain`)
 
-## Architecture & Subsystem Contracts
+- **Dual Local Source & SAF (`BookSourceOrigin`)**:
+  - `LOCAL_SAF` (in-place SAF URI reference, default for `importBook` / `LocalImportRequest` / directory scans, `isReference = true`): persist read permission (`takePersistableUriPermission`), parse via read-only PFD in `BookLibraryService`, and stream through `BookStorageHelper` (`openInputStream` / `openReadChannel` → `BookReadChannel`) and `BookSessionPool`—**do not force a sandbox copy**.
+  - `LOCAL_SANDBOX` (`isReference = false`, copied to `context.filesDir/books/{uuid}.{ext}`): used for external Intent imports (`ACTION_VIEW`/`ACTION_SEND`), downloaded transfers, and explicit source attachment. **`book.fileUri` (`source?.localFileUri`) may be a `content://` URI—never treat it as a `File` path or bypass `BookStorageHelper`.**
+- **Book-Centric Pluggable Sources**: Bibliographic identity (`books`) is decoupled from media sources (`book_sources` 1:0..1, `BookSourceOrigin` includes local, WebDAV, S3, Google Drive, OneDrive, `ONLINE_PLUGIN`). Multi-anchor TOC entries inside one physical spine file map to **one shared `Chapter`** via `TocNode.targetChapterIndex` + `TocNode.targetAnchor` (with `collectChapterAnchors` / `resolveActiveTocNode` resolving sub-section highlight)—do not split physical spine files into duplicate chapter rows.
+- **Terminal Structured Output Invariant**: Format pipelines (`EpubChapterPipeline` for `EPUB`/`MOBI`/`AZW3`/`AZW`, `Fb2HtmlConverter` for `FB2`, `TxtParser` for `TXT`) must emit render-ready `<section class="mr-chapter">` HTML (merged parts, rebased asset URLs) from `:core:data`—never semi-finished HTML requiring DOM reshuffling in the client.
+- **Non-Destructive Export, Lazy Parser Upgrades & Archive Ownership**: Metadata injection/export (`EpubMetadataInjector`, `Fb2MetadataInjector`, `TxtToEpubExporter`) writes temp copies under `cacheDir/export_staging`—never mutate source files in place. Extraction changes bump `ParserVersions` (`domain/book/ParserVersions.kt`) for **lazy per-book re-parse on open** (`ensureBookMetadataUnlocked`), never full-library disk rescans. `BookArchive` instances (`EpubArchive`/`MobiArchive`/`Fb2Archive`, `open(File)` and `open(ParcelFileDescriptor)`) and TXT channels are owned/refcounted by `BookSessionPool`—do not open archives ad hoc in screens/services.
+- **Persistence Non-Destruction**: Never delete/alter released Room tables/columns in place or use `fallbackToDestructiveMigration()`. Bump `AppDatabase` version with an `AutoMigration` (`core/data/schemas/<v>.json`) or a `Migration` in `DatabaseMigrations.ALL` (`DatabaseMigrations.kt`), and extend `AppDatabaseMigrationTest`. DataStore keys, `.aperire` backups, and cloud sync schemas likewise require non-destructive migrations.
 
-### Module Layout & Dependency Invariants
+### Unified Web Reader (`web-reader/`, `app/.../ui/reader/`)
 
-```mermaid
-flowchart TD
-    App[":app (Screens / ViewModels / Navigation 3 / Reader Engine / Services)"]
-    DesignSystem[":core:designsystem (MD3E Theme / Motion / Kit / AperireIcons)"]
-    Data[":core:data (Room KSP / DataStore / Parsers / QuickJS / Sync / TTS)"]
-    Domain[":core:domain (Pure JVM Models / Math / Contracts)"]
-    Ai[":core:ai (Debug-only Neural TTS Runtime / AIDL IPC)"]
+- **Persistent App Shell & Virtual Origin**: `ReaderWebCanvas` + `WebEngineController` keep one resident App Shell (`https://reader.aperire.local/__aperire/shell.html` built by `ReaderEngineWarmup`) and switch books/chapters via `ConfigureBook` + `Navigate` without document reloads. `BookAssetProvider` intercepts chapter, image, and `__aperire/fonts/` requests on `https://reader.aperire.local/`. Outer chrome lives in native Compose (`ui/reader/chrome/`, `ui/reader/settings/`).
+- **Position SSOT & Epoch Guards**: Reading progress and active position belong strictly to Native ViewModel + Room—Web Reader reports positions and never persists independent state. Cross-boundary seeking, progress, and settings updates use monotonic generation epochs with coroutine timeout watchdogs; WebView render crashes recover via `webViewRecreateEpoch`.
+- **Native Snapshot Page Turns**: Paged `Cover` / `Fade` / `Curl` (`PageTurnAnimation.usesNativeSnapshot` / TS `isNativePageTurnAnimation`) render via `NativePageTurnController` + `NativePageTurnOverlay`; `Slide`/`None` render in the web stage (which yields when `usesNativePageTurnAnimation()`). Cross-chapter mode `ChapterTurnMode` (`DampedPull` / `Seamless`) governs boundary pull vs seamless turns. Do not use clock delays (`delay`/`sleep`/`setTimeout`/`requestAnimationFrame`) to guess layout readiness.
 
-    App -->|"UI Primitives & Theme"| DesignSystem
-    App -->|"Via AppDataRegistry, Repositories & Stores"| Data
-    App -->|"Uses Models, Math & Protocols"| Domain
-    DesignSystem -->|"Uses Appearance & Avatar Models"| Domain
-    Data -->|"Implements Contracts & Uses Domain Models"| Domain
-    App -.->|"debugImplementation only"| Ai
-    Ai -->|"Uses Domain Models"| Domain
-```
+### Extensions (`extensions/sdk/`, `data/extension/`, `ui/discover/`)
 
-1. **App & UI Layer (`:app` — `app/src/main/java/.../ui/**`)**:
-   - Declarative Jetpack Compose screens driven by `ViewModel` `StateFlow`s, Navigation 3 (`Navigation.kt`, `Routes.kt`, `BookCoverTransition`), foreground Android services (`TransferForegroundService`, `TtsPlaybackService`), and the unified reader engine (`ReaderCanvas`, `ReaderWebCanvas`, `ReaderCoverCanvas`, `BookAssetProvider`).
-   - **Invariant**: Composables and ViewModels must **never** access Room DAOs (`data/db/`) or execute raw external SAF file I/O directly; route persistence and preferences through `AppDataRegistry`, `data/repository/`, and `data/preferences/` (and reader archive/font streaming through `BookAssetProvider`).
-2. **Design System Layer (`:core:designsystem` — `core/designsystem/src/main/java/.../ui/designsystem/**`)**:
-   - Standalone Android Library owning MD3E theming, motion tokens, reusable kit components, `AperireIcons`, and shared UI string/drawable resources (`com.dollchestra.aperire.core.designsystem.R`); shares Compose stability rules via [`config/compose/compose_compiler_config.conf`](config/compose/compose_compiler_config.conf).
-   - **Invariant**: Zero `:core:data` or feature/screen dependencies; depends only on `:core:domain` and UI/Compose libraries.
-3. **Domain Layer (`:core:domain` — `core/domain/src/main/java/.../domain/**`)**:
-   - Pure JVM Kotlin module (`org.jetbrains.kotlin.jvm`) covering bounded contexts: `domain/book/`, `domain/extension/`, `domain/library/`, `domain/reader/`, `domain/stats/`, and `domain/system/`.
-   - **Invariant**: **100% pure Kotlin** enforced at compile time with zero Android Framework (`android.*`) or `:core:data` dependencies.
-4. **Data Layer (`:core:data` — `core/data/src/main/java/.../data/**`)**:
-   - Android Library isolating Room KSP (`core/data/schemas/`) without the Compose compiler; Single Source of Truth (SSOT) wired via `AppDataRegistry.configure(AppDataConfig)` for persistence (`db/`, `preferences/`), file sandboxing and backup (`storage/`), format ingestion (`parser/`: `TxtParser`, `EpubParser`, `MobiParser`, `Fb2Parser`, unified `BookArchive`, `ChineseScriptConverter`, `OpenTypeParser`), sandboxed extension runtime & caching (`extension/`: `ExtensionJsRuntime`, `ExtensionHttpBridge`, `ExtensionHtmlBridge`, `EncryptedExtensionCookieStore`, `ExtensionRepositoryManager`, `ExtensionDownloadExecutor`), orchestration (`repository/`), system TTS (`tts/`), diagnostics (`diagnostics/`), and cloud sync/transfer (`remote/google/`, `remote/onedrive/`, `remote/webdav/`, `remote/s3/`, `remote/sync/`, `remote/transfer/`), plus shared `testFixtures`.
-   - **SAF Sandboxing Invariant**: Copy external SAF streams into app-private sandbox storage (`context.filesDir/books/{uuid}.*`) upon import before invoking `TxtParser`, `EpubParser`, `MobiParser`, or `Fb2Parser`.
-   - **Terminal Structured Output Invariant**: Format pipelines (`EpubChapterPipeline` for `EPUB`/`MOBI`/`AZW3`/`AZW`, `Fb2HtmlConverter` for `FB2` and `TxtParser` for `TXT`) must deliver pre-structured, render-ready `<section class="mr-chapter">` HTML (merged parts, rebased asset URLs) directly from the data layer—never semi-finished HTML requiring client-side DOM reshuffling.
+- **Zero Built-in Sources**: Ships zero bundled parsers and zero hardcoded repository URLs. `ExtensionRepositoryManager` manages user-added public HTTPS repositories and SHA-256-verified IIFE bundles, enforcing SSRF checks, domain whitelists, cross-repo ID guards, and explicit user confirmation on install or domain-scope expansion. Discover tab auto-hides when no extensions are installed (`DiscoverTabVisibility.Auto`).
+- **Sandboxed QuickJS Runtime**: Bundles run in QuickJS (`data/extension/runtime/`: `ExtensionJsRuntime`, `ExtensionHttpBridge`, `ExtensionHtmlBridge`, `EncryptedExtensionCookieStore`; repo/download logic in `data/extension/repo/`; EPUB3 export `Epub3Builder` in `data/extension/builder/`). Remote bindings and online chapter caches live in `remote_book_bindings` / `remote_chapter_cache` via `AppDatabase.remoteBookDao()` (`RemoteBookDb.kt`).
 
-### Core Subsystems
+### Design System (`:core:designsystem`)
 
-1. **Unified Web Reader Engine (`TXT` / `EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / Online Serials)**:
-   - **Persistent App Shell & Control Split**: Native Compose governs outer chrome (`ReaderTopBar`, `ReaderDock`, `ReaderNavigationSheet`, `ReaderSettingsPanel`, `ReaderSearchSheet` / `ReaderSearchCapsuleFlight`, `ReaderFootnotePopover`, `ReaderTtsPanel`, `ReaderAutoTurnPanel`, `ReaderBrightnessPanel`, `ReaderProgressPanel`, `ReaderSelectionToolbar`, `ReaderStatusBar`), `DampedPullOverlay`, and `ReaderCoverCanvas` cover-to-content transitions. `ReaderWebCanvas` + `WebEngineController` (`WebEnginePhase` state machine) run a persistent App Shell (`shell.html`) over the virtual origin `https://reader.aperire.local/` (`BookAssetProvider` intercepts local/remote chapter assets and `__aperire/fonts/`), driving `web-reader/src/stage/` (two-tier `ChapterCache`, paged/scroll/vertical-RTL layouts, online streaming with conservative preloading, search & TTS highlights) via `ConfigureBook` + `Navigate` without reloading documents, and recovering from WebView render-process crashes via `webViewRecreateEpoch`.
-   - **Epoch & Watchdog Resilience**: Cross-boundary seeking, progress updates, and settings persistence (`ReaderViewModel`, `ReaderSettingsViewModel`) use strictly monotonic generation epochs (`AtomicLong` / `AtomicLongArray`) with coroutine timeout watchdogs to prevent stale updates and deadlocks.
-2. **Sandboxed Extension Engine & Discover (`extensions/sdk/`, `data/extension/`, `ui/discover/`)**:
-   - **Zero Built-in Sources & External Repositories**: Aperire ships zero bundled site parsers and hardcodes zero repository URLs. `ExtensionRepositoryManager` persists user-added HTTPS repositories (`filesDir/extensions/repos.json`) and installed bundles (`filesDir/extensions/installed/`), enforcing public-domain HTTPS/SSRF checks, mandatory SHA-256 verification, cross-repository ID ownership guards, and explicit user confirmation on install or domain-scope expansion. The Discover bottom tab auto-hides when no extensions are installed (`DiscoverTabVisibility.Auto`, configurable in Settings).
-   - **Sandboxed QuickJS Runtime**: Installed IIFE bundles execute inside QuickJS (`ExtensionJsRuntime`) with manifest-enforced domain whitelists & host rate limiting (`ExtensionHttpBridge`), cookieless public image fetching, HTML sanitization (`ExtensionHtmlBridge`), Keystore-encrypted WebView login cookies (`EncryptedExtensionCookieStore`), and Room-backed remote bindings/chapter caches (`RemoteBookDb`) plus EPUB3 offline export.
-3. **Material 3 Expressive Design System (`:core:designsystem`)**:
-   - **Dynamic Color & Surface Hierarchy**: Rooted in [`AperireTheme`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Theme.kt) (`MaterialExpressiveTheme`, `MotionScheme.expressive()`, `animateColorScheme`, and `buildAppColorScheme` with Pure Dark OLED surface ramp). Main screen canvases use `MaterialTheme.colorScheme.canvasContainer` (`surfaceContainer` in light mode to elevate cards; `surface` in dark/pure-dark mode), with top-bar scroll transitions driven by content top-edge alpha dissolution (`aperireTopEdgeFade` in [`AperireScaffold.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireScaffold.kt)) rather than opaque color overlays ([`Color.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Color.kt)).
-   - **Design System Kit (`core/designsystem/.../ui/designsystem/kit/`)**: Flat `AperireSegmentedList` partitioning with in-place expansion—prohibit nested card-in-card containers ([`AperireSegmentedList.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt))—alongside `AperireScaffold`, `AperireModalBottomSheet`, `FloatingDock`, `ButtonGroup`, `AperireEmptyState` (`AperireEmptySectionCard`), and `LuminousRipple`.
-   - **Icons (`core/designsystem/.../ui/designsystem/icons/`)**: All monochrome UI icons use generated Material Symbols Rounded (Weight 400) `ImageVector`s via [`AperireIcons`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/icons/AperireIcons.kt) backed by [`scripts/icons-manifest.json`](scripts/icons-manifest.json) and [`scripts/icons.ts`](scripts/icons.ts) (`bun run scripts/icons.ts add <symbol_name>` / `remove` / `sync` / `check`); multi-color brand logos stay in `res/drawable/`. Never re-add `material-icons-extended` or `material-icons-core`.
-   - **Tactile Physics**: Driven by [`MotionTokens`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Motion.kt) (`BouncyInteractiveFloat`, `SmoothPlacementFloat`, `SnappyNoBounceFloat`, `ItemReorderPlacement`, `horizontalSlideTransition`).
+- **Color, Surfaces & Motion**: Rooted in `AperireTheme` (`Theme.kt`, Pure Dark OLED ramp via `buildAppColorScheme`/`rememberAppColorScheme`). Main screen canvases use `MaterialTheme.colorScheme.canvasContainer` and top-bar scroll fades use `aperireTopEdgeFade`—never opaque background overlays or raw `Color(0xFF...)` hex literals. Animations use `MotionTokens` springs and specs (`Motion.kt`), not ad-hoc stiff tweens or raw hex colors/paddings.
+- **Kit Lists, Modals & Drill-Down**: Use flat `AperireSegmentedList` partitioning—prohibit nested card-in-card containers. Inside `LazyColumn`, use `settingsSections { section(...) { block(...) / expandableBlock(...) / segmentedGroup(...) } }` from [`AperireSegmentedList.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt) for contract-enforced spacing and shared corner shapes.
+  - Bottom sheets must use `AperireModalBottomSheet` (never raw `material3.ModalBottomSheet`), dialogs `AperireDialog` / `AperireConfirmDialog`. Multi-level sheet drill-down uses **`AperireSheetDrillDownHost(backStack, onPop)`** (predictive-back integrated, LIFO nested stacks)—never stack modal sheets to simulate navigation depth.
+- **Icons**: All monochrome UI icons use generated Material Symbols Rounded (Weight 400) vectors via `AperireIcons` backed by [`scripts/icons-manifest.json`](scripts/icons-manifest.json) and [`scripts/icons.ts`](scripts/icons.ts) (`bun run scripts/icons.ts add <symbol_name>` / `remove` / `sync` / `check`). Multi-color brand logos stay in `res/drawable/`. Never re-add `material-icons-extended` or `material-icons-core`.
 
-### Architectural Anti-Patterns (Strictly Forbidden)
+## 3. Build, Verification & Device Workflow
 
-1. **Split-Brain State**: Progress and active reading position belong strictly to ViewModel / Room. Web Reader canvases report positions to Native and never persist independent state.
-2. **Hardcoded UI Tokens**: Never hardcode raw hex colors (`Color(0xFF...)`) or arbitrary layout paddings; resolve against `MaterialTheme.colorScheme` and design tokens.
-3. **Platform Leakage into Domain**: Never pass Android `Context`, `Bitmap`, or `View` into `domain/`.
-4. **Reinventing Existing Utilities**: Always search (`rg`) before creating new UI components or helper functions.
-5. **Timing Speculation & Downstream Masking**: Never use physical clock delays (`delay`, `sleep`, `setTimeout`, `requestAnimationFrame`) to guess layout readiness, and never mask upstream unpreparedness with artificial opacity cuts or surrogate states.
-6. **Debug-only Neural TTS Isolation**: `:core:ai` (Sherpa-ONNX neural TTS runtime in the `:ai` process) is wired only via `debugImplementation` and the variant `AiRuntimeBridge`; release and nightly build against the no-op release bridge. `:core:domain` owns the shared `AiRuntimeStatus` model.
-7. **Unbounded Asynchronous Locks**: Never introduce cross-boundary locks lacking timeout cancellation or epoch guards.
+**All local Gradle invocations MUST run through `./scripts/gradlew-serial.sh`** (cross-process lock sharing one warm daemon). Full test suites, static analysis, and whole-repo Android Lint are offloaded to GitHub Actions:
 
----
+- **Local L0 — Web Reader / Extension SDK / Icons** (negligible cost):
+  - Web Reader: `bun run --cwd web-reader typecheck` and `bun test --cwd web-reader`.
+  - Extensions: `bun run --cwd extensions typecheck` and `bun test --cwd extensions`.
+  - Icons: `bun run scripts/icons.ts check`.
+  - APK JS bundle is produced automatically by Gradle `buildWebReader` into `app/build/generated/webReaderAssets/reader/reader-bridge.js` (depended on by `merge*Assets`)—never copy or commit `reader-bridge.js` into `src/main/assets/`.
+- **Local L1 — Kotlin Compile & Targeted JVM Tests**:
+  - Run `./scripts/gradlew-serial.sh compileAllDebugKotlin` (append `compileAllDebugUnitTestKotlin` when tests change). If local compile fails solely in files concurrently edited by another agent, verify on a clean baseline via L2 instead.
+  - Pure JVM `:core:domain:test` and single-class `--tests "*TargetTest*"` runs are allowed locally.
+- **Forbidden Locally Unless User Explicitly Asks**: `testAllUnit`, full `:app:testDebugUnitTest`, `lintDebug`, full `detekt`, `staticCheck` / `staticCheckDiff` (note `staticCheck` is `:app`-only anyway), `assembleRelease`, and `./gradlew clean`.
+- **Cloud L2 — Targeted Shadow Verification** ([`agent-verify.yml`](.github/workflows/agent-verify.yml)):
+  - Push an isolated commit containing **only the current task's changes** (via temporary Git index/tree or a dedicated worktree—never sweep other agents' uncommitted files into `main` or switch `HEAD`) to `ci/verify-<slug>`. Watch in the background with `gh run watch --exit-status`, fix and re-push to the same branch on failure, and delete the temporary remote branch when green.
+  - `agent-verify.yml` runs `android-targeted` (`compileAllDebugKotlin` + `compileAllDebugUnitTestKotlin` + `detektDiff -PdetektBase=HEAD~1` + auto-mapped tests, plus `icons.ts check` on icon changes), and `web-reader` / `extensions` jobs when their paths change. Note local `detektDiff` without `-PdetektBase` scans working-tree dirty files only.
+  - Commit trailers override auto-mapping: `Verify-Tests: *Pattern*` (supports globs and `.method` suffix; `none` for compile/detekt-only; `all` only when explicitly requested) and `Verify-Lint: true` (only when explicitly requested or touching lint-critical manifest/resources; `lintDebug` is otherwise owned by `nightly.yml` and `main` CI).
+- **Device & Previews**: Use `android preview render` for fast `@Preview` inspection; `./scripts/gradlew-serial.sh runDebug` for delta-install and launch (package `com.dollchestra.aperire.debug`; Nightly is `.nightly`); `android` CLI (`screen`, `layout`, `input`, `device hub`, `analyze`) for screenshots, UI hierarchy, and interaction. Kernel-level `sched` ftrace/Perfetto tracing is strictly forbidden on development devices—use `.agents/skills/runtime-debugger/configs/safe_jank_config.pftxt`.
 
-## Build, Verification & Device Workflow
+## 4. Skill & Documentation Routing
 
-All local Gradle invocations MUST run through `./scripts/gradlew-serial.sh` (cross-process lock sharing one warm daemon on 16 GB hosts). Heavy tests, static analysis, and whole-repo Android Lint are offloaded to GitHub Actions via the `safe-ship` shadow-verify workflow:
+Read the matching skill or reference doc **when working in that specific domain** (do not bulk-read unrelated docs):
 
-| Tier / Purpose | Command | Execution Host & Scope |
-| :--- | :--- | :--- |
-| **L0: Web Reader, Extension SDK & Icons** (<2s) | `bun run --cwd web-reader typecheck` / `bun test --cwd web-reader` / `bun run --cwd extensions typecheck` / `bun run scripts/icons.ts check` | **Local** — negligible memory/CPU |
-| **L1: Fast Kotlin Compile Gate** (~1–3s) | `./scripts/gradlew-serial.sh compileAllDebugKotlin` *(add `compileAllDebugUnitTestKotlin` when editing tests; pure JVM `:core:domain:test` also runs locally)* | **Local (serialized)** — syntax/type gate across all modules |
-| **L2: Targeted Cloud Verify** (~2m) | `safe-ship` (`shadow-push` → `ci/verify-<slug>` → `gh run watch` → `shadow-clean`) | **GitHub Actions** ([`agent-verify.yml`](.github/workflows/agent-verify.yml)) — runs multi-module `detektDiff -PdetektBase=HEAD~1`, targeted module unit tests (auto-mapped or via `--trailer "Verify-Tests: *Name*"`), and `web-reader` |
-| **L3: Mainline Regression** | Push / PR to `main` | **GitHub Actions** ([`ci.yml`](.github/workflows/ci.yml)) — full `detekt`, full `testAllUnit`, single-writer `main` cache hydration, PR-only conditional R8 |
-| **L4: Nightly Full Audit & Build** | Daily 02:00 UTC+8 / manual dispatch | **GitHub Actions** ([`nightly.yml`](.github/workflows/nightly.yml)) — full `lintDebug`, full `detekt`, full `testAllUnit`, signed `assembleNightly` + failure bundle |
-| **Device Run & Preview** | `./scripts/gradlew-serial.sh runDebug` / `android preview render` | **Local** — delta-install APK deployment & Compose previews |
+| Task Domain | Reference (Skill or Architecture Doc) |
+| :--- | :--- |
+| Motion tokens, gestures & physics | [`Motion.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Motion.kt) · [`compose-motion-designer/SKILL.md`](.agents/skills/compose-motion-designer/SKILL.md) |
+| MD3E theming, colors, segmented lists & sheets | [`design-system.md`](docs/architecture/design-system.md) · [`AperireSegmentedList.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt) · [`AperireSheetDrillDownHost.kt`](core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSheetDrillDownHost.kt) |
+| Adaptive layout / edge-to-edge insets (only when modifying those) | [`adaptive/SKILL.md`](.agents/skills/adaptive/SKILL.md) · [`edge-to-edge/SKILL.md`](.agents/skills/edge-to-edge/SKILL.md) |
+| Navigation 3 routes & predictive back | [`navigation-3/SKILL.md`](.agents/skills/navigation-3/SKILL.md) · [`navigation-event/SKILL.md`](.agents/skills/navigation-event/SKILL.md) |
+| i18n string resources & UX copy | [`i18n-advisor/SKILL.md`](.agents/skills/i18n-advisor/SKILL.md) |
+| Room DB, migrations, SAF & cloud sync | [`data-persistence.md`](docs/architecture/data-persistence.md) · [`cloud-sync.md`](docs/architecture/cloud-sync.md) |
+| Book parsers, formats & TXT pipeline | [`book-ingestion-and-parsers.md`](docs/architecture/book-ingestion-and-parsers.md) · [`txt-pipeline.md`](docs/architecture/txt-pipeline.md) |
+| Web Reader bridge, stage & layouts | [`web-reader-engine.md`](docs/architecture/web-reader-engine.md) |
+| Extension SDK & repository security | [`extensions.md`](docs/architecture/extensions.md) · [`docs/guides/extension-development.md`](docs/guides/extension-development.md) |
+| Runtime logs, CDP DOM & Perfetto jank | [`runtime-debugger/SKILL.md`](.agents/skills/runtime-debugger/SKILL.md) |
+| R8 / ProGuard keep rules | [`r8-analyzer/SKILL.md`](.agents/skills/r8-analyzer/SKILL.md) |
 
-### Tiered Verification Strategy (Cloud-Offload First)
+## 5. Coding & Testing Conventions
 
-1. **Routine Kotlin & Android edits**:
-   - Run **L1** locally (`./scripts/gradlew-serial.sh compileAllDebugKotlin`, plus `compileAllDebugUnitTestKotlin` if tests changed; pure JVM `:core:domain:test` can run locally in <2s). If local compilation fails **solely in unrelated files** being edited concurrently by another agent, skip local compilation and verify on a clean baseline via **L2**.
-   - Offload `detektDiff` and targeted unit tests to **L2** using `safe-ship` (`shadow-push --branch ci/verify-<slug>` → `gh run watch --exit-status` → fix on failure → `shadow-clean` on green). Pass `--trailer "Verify-Tests: *TargetTest*"` when targeting specific tests (`Verify-Tests: none` for compile/detekt-only, `Verify-Tests: all` only when explicitly needed).
-   - **Do NOT run heavy full-suite Gradle tasks locally** (`testAllUnit`, `:app:testDebugUnitTest`, `lintDebug`, full `detekt`, `staticCheck`, `assembleRelease`) unless the user explicitly asks for local execution.
-2. **Web Reader & Extension SDK edits (`web-reader/src/**`, `extensions/sdk/**`)**:
-   - Run **L0** locally (`bun run --cwd web-reader typecheck` / `bun test --cwd web-reader`, and `bun run --cwd extensions typecheck`); run `bun run --cwd web-reader build` only when generated APK assets need updating locally.
-3. **Whole-repo Android Lint (`lintDebug`)**:
-   - Owned exclusively by [`nightly.yml`](.github/workflows/nightly.yml); never run locally or on PRs by default.
-4. **UI Preview & Device Verification**:
-   - Use standalone `android preview render` (no IDE or device required) to inspect `@Preview` layouts without APK builds; use `./scripts/gradlew-serial.sh runDebug` (or `android run` for Kotlin-only changes) for delta-install deployment, `android` CLI (`screen`, `layout`, `input`, `device hub`) for UI inspection, and `adb` only for low-level operations (`logcat`, `forward`, `run-as`, `shell`). Avoid `./gradlew clean`.
+### Kotlin, KDoc & Initialization
 
----
+- **No Boilerplate KDoc**: Never list trivial `@param`/`@property` tags for self-explanatory names (`viewModel`, `onBack`, `settings`, `modifier`, `onClick`, `title`, `id`), generic pattern labels, or comments on obvious `Sealed Action` branches. No narrative comments about visual appearance, task history, or bug backstory.
+- **High-Signal Comments Only**: Concise 1–2 sentence comments only for non-obvious invariants—format/unit contracts (`#RRGGBB` without alpha, wall-clock vs uptime), physics rationale, concurrency/epoch guarantees, or resource ownership cleanup.
+- **Constants & `<clinit>` Safety**: Extract magic numbers and bare paths into `private const val` (`UPPER_SNAKE_CASE`). Never initialize file-level `val` properties via helpers referencing `val`s declared later in the same file (JVM `<clinit>` resolves forward refs as `null`); order top-down or use `get()` / `lazy`.
 
-## Skill & Documentation Routing
+### Compose & Detekt Contracts (`config/detekt/detekt.yml` + compose-rules)
 
-Before modifying code in a specialized domain, inspect the corresponding skill or reference doc:
+Follow upfront so L2 `detektDiff` passes without suppressions or baseline additions:
 
-| Domain / Task | Core Packages / Files | Mandatory Skill / Documentation |
-| :--- | :--- | :--- |
-| **Motion, Gestures & Physics** | `core/designsystem/.../theme/Motion.kt`, `app/.../ui/components/`, `app/.../ui/reader/` | [.agents/skills/compose-motion-designer/SKILL.md](.agents/skills/compose-motion-designer/SKILL.md) |
-| **MD3E Design, Color & Lists** | `core/designsystem/`, `app/.../ui/components/`, `app/.../ui/settings/` | [.agents/skills/compose-motion-designer/SKILL.md](.agents/skills/compose-motion-designer/SKILL.md) · [.agents/skills/styles/SKILL.md](.agents/skills/styles/SKILL.md) · [.agents/skills/adaptive/SKILL.md](.agents/skills/adaptive/SKILL.md) · [.agents/skills/edge-to-edge/SKILL.md](.agents/skills/edge-to-edge/SKILL.md) |
-| **Navigation & Predictive Back** | `app/.../ui/navigation/` | [.agents/skills/navigation-3/SKILL.md](.agents/skills/navigation-3/SKILL.md) · [.agents/skills/navigation-event/SKILL.md](.agents/skills/navigation-event/SKILL.md) |
-| **Internationalization (i18n)** | `{app,core/designsystem}/src/main/res/values*/strings*.xml` | [.agents/skills/i18n-advisor/SKILL.md](.agents/skills/i18n-advisor/SKILL.md) |
-| **Storage, DB, Sync, Extensions & Engine** | `core/data/`, `core/domain/`, `web-reader/`, `extensions/` | [`docs/architecture/data-persistence.md`](docs/architecture/data-persistence.md) · [`docs/architecture/cloud-sync.md`](docs/architecture/cloud-sync.md) · [`docs/architecture/extensions.md`](docs/architecture/extensions.md) · [`docs/architecture/web-reader-engine.md`](docs/architecture/web-reader-engine.md) |
-| **Preview, Device & Analysis** | `@Preview`, AVD / Device, APK | `android` CLI (`android-cli` skill: `preview`, `run`, `install`, `layout`, `screen`, `input`, `device hub`, `analyze`) |
-| **Bug RCA & Runtime Diagnostics** | ADB / CDP / Perfetto | [.agents/skills/runtime-debugger/SKILL.md](.agents/skills/runtime-debugger/SKILL.md) · [.agents/skills/android-profiler/SKILL.md](.agents/skills/android-profiler/SKILL.md) |
-| **Testing & R8 Optimization** | `*/src/test/`, `app/proguard-rules.pro` | [.agents/skills/testing-setup/SKILL.md](.agents/skills/testing-setup/SKILL.md) · [.agents/skills/r8-analyzer/SKILL.md](.agents/skills/r8-analyzer/SKILL.md) |
+- **Parameters & Modifier**: `modifier: Modifier = Modifier` required on UI-emitting composables, applied to the root node, never reused across siblings. Event lambdas (`onClick`, `onAction`, `content`) go last (`content` trailing). Do not pass `MutableState` or mutable collections as parameters.
+- **Naming, Slots & Previews**: `@Composable` returning `Unit` uses `PascalCase`; returning a value uses `camelCase`. Content emitters return `Unit`, emit into one container (`MultipleEmitters`), and invoke a `content` slot at most once (`ContentSlotReused`). **`@Preview` composables must be `private`** (`PreviewPublic`); prefer `@PreviewAperireFormFactors`. Never use Material 2 composables (`Material2`).
+- **ViewModels & State**: Create `ViewModel`s (`viewModel()` or `provideFactory`) only at screen/navigation roots and never pass them down into child composables (`ViewModelForwarding`/`ViewModelInjection`)—children take plain state + callbacks. Collect flows via `collectAsStateWithLifecycle()`. Prefer primitive state delegates (`mutableFloatStateOf`/`mutableIntStateOf`), `remember` derived values, and non-composable or appropriately visible default-parameter helpers (`DefaultsVisibility`). Line length **≤ 140**; function/constructor parameters **≤ 15** (`LongParameterList`).
+- **Compiler Stability**: `app` and `core:designsystem` share [`config/compose/compose_compiler_config.conf`](config/compose/compose_compiler_config.conf) with an explicit class allowlist. Keep UI state parameters stable (or list truly immutable cross-module classes there) rather than assuming `UnstableCollections` (disabled in Detekt) will catch unstable types.
 
----
+### File Layout & Top-Down Ordering
 
-## Aperire Coding & Testing Conventions
+Organize source files from highest abstraction to lowest: (1) constants/defaults & public entry functions/classes → (2) child composables & event handlers → (3) core orchestration/drawing → (4) private math/geometry/extension helpers.
 
-### 1. Kotlin, Compose KDoc & Initialization
+- **`// region` Threshold**: Prohibited in files `< 300` lines. In files `> 300` lines with heavy low-level logic, use concise `// region <N>. <Name>` / `// endregion` blocks without prose headers.
+- **Reorder Before Splitting**: Prefer top-down reordering and `// region` folding over splitting cohesive files unless requested.
 
-- **No Boilerplate KDoc**: Never list trivial `@param`/`@property` tags for self-explanatory names (`viewModel`, `onBack`, `settings`, `modifier`, `onClick`, `onAction`, `title`, `id`, `size`), generic pattern labels (`"Stateless presentation layer"`, `"Action sealed interface"`), or comments on obvious `Sealed Action` branches.
-- **High-Signal Comments Only**: Reserve concise 1–2 sentence comments for non-obvious invariants—implicit format/unit contracts (`#RRGGBB` without alpha, wall-clock ms vs uptime ticks), physics/geometry rationale, concurrency/epoch guarantees (`https://reader.aperire.local/` interception, Chromium JavaBridge cross-thread posting), or resource cleanup safety.
-- **Constants & Top-Level Initialization**: Extract magic numbers and bare paths into `companion object` or file-private constants. Never initialize file-level `val` properties via helper calls that reference `val`s declared later in the same file (JVM `<clinit>` evaluates forward references as `null`, bypassing Kotlin null-safety); declare dependencies top-down or use `get()` / `lazy`.
+### Internationalization, Testing & Worktrees
 
-### 2. File Layout & Top-Down Ordering
+- **i18n**: All user-facing strings use `R.string.*` across `values/`, `values-zh-rCN/`, `values-zh-rTW/`, and `values-ja/`, preserving exact filename and key order parity. `:app` strings are split into `strings.xml` and `strings_{bookshelf,discover,history,reader,settings}.xml`—edit the matching domain file in all 4 locales (`i18n-advisor` skill has copy rules). Design-system strings live in `core/designsystem/src/main/res/values*/strings.xml` (`com.dollchestra.aperire.core.designsystem.R`). Adding settings rows requires updating `SettingsSearchIndex.kt` (`SettingsSearchIndexTest` covers it).
+- **Test Mapping & Robolectric Harness**: Tests mirror production packages in `src/test/java/` as `{ClassName}Test.kt` and Compose UI tests as `{Feature}UiTest.kt`.
+  - Default Robolectric `sdk` is pinned in each Android module's `src/test/resources/robolectric.properties`—do not hardcode `sdk` in `@Config` unless targeting a specific API branch.
+  - Compose UI tests use `@RunWith(RobolectricTestRunner::class)` + `@Config(qualifiers = "w411dp-h915dp-xxhdpi")` + `androidx.compose.ui.test.junit4.v2.createComposeRule()` (not the non-`.v2` package), wrapping stateless `*Content` composables in `AperireTheme`.
+  - Target `ui/designsystem/kit/` and stateless `*Content` panels. Do **not** use Robolectric UI tests for `ui/reader/engine/` (`WebView`), `ReaderHardwareEffects`, `SoraEditor` internals, or full `ReaderScreen`—cover those via `bun test`, controller unit tests, or device runs.
+  - Prefer `performSemanticsAction(SemanticsActions.OnClick / SetProgress)` inside `LazyColumn`/modal sheets, and `performTouchInput` for isolated single-component gestures. Test non-trivial contracts and branches only—no enum-count/default-value/constant mirror assertions.
 
-Organize every source file from **highest abstraction at the top to lowest-level implementation at the bottom**:
-1. **Layer 1 — Entry & Contracts**: File-level constants / `Defaults`, `public` / `internal` Composables, primary class or core interfaces.
-2. **Layer 2 — State & Interaction**: Child Composables, gesture/event handlers, input mapping and hit-testing.
-3. **Layer 3 — Core Execution / Rendering**: Palettes, caches, primary drawing or orchestration flow.
-4. **Layer 4 — Low-Level Implementation**: Procedural geometry/path builders, complex algorithms, `private` math and extension helpers.
+### Worktree Isolation
 
-- **`// region` Threshold**: **Prohibited** in files `< 300` lines. Only use concise `// region <N>. <Name>` / `// endregion` blocks in files `> 300` lines with heavy low-level logic; never add prose headers around regions.
-- **Reorder Before Splitting**: Prefer top-down reordering and `// region` folding over splitting cohesive files into fragments unless explicitly requested.
-
-### 3. Internationalization, Testing & Worktrees
-
-- **i18n**: 100% of user-facing strings must use `R.string.*` across `values/`, `values-zh-rCN/`, `values-zh-rTW/`, and `values-ja/` ([.agents/skills/i18n-advisor/SKILL.md](.agents/skills/i18n-advisor/SKILL.md)). Shared design-system strings live in `core/designsystem/src/main/res/values*/strings.xml` (`com.dollchestra.aperire.core.designsystem.R`).
-- **Test Mapping**: Unit tests mirror production packages under each module's `src/test/java/` (`core/domain/`, `core/data/`, `core/designsystem/`, `app/`) as `{ClassName}Test.kt`; headless JVM Compose UI tests live alongside them as `{FeatureOrComponent}UiTest.kt`.
-- **Robolectric Tests (`*Test.kt` & `*UiTest.kt`)**:
-  - **Global SDK Config**: Default Robolectric SDK is pinned in each Android module's `src/test/resources/robolectric.properties` (`app/`, `core/data/`, `core/designsystem/`) to prevent `targetSdk` drift and split SDK caches. Do **not** hardcode `sdk` in `@Config` unless a test explicitly targets a specific API-level branch; use `@Config(...)` only for per-class overrides such as `qualifiers`, `shadows`, or `manifest`.
-  - **Headless Compose UI Harness (`*UiTest.kt`)**: Annotate with `@RunWith(RobolectricTestRunner::class)` and `@Config(qualifiers = "w411dp-h915dp-xxhdpi")`, and use `androidx.compose.ui.test.junit4.v2.createComposeRule()`.
-  - **Scope**: Target shared `ui/designsystem/kit/` primitives and stateless Compose `*Content` panels (`ui/reader/settings/`, `ui/reader/chrome/`, `ui/components/`, `ui/settings/`, `ui/library/`). Do **not** use Robolectric UI tests for `ui/reader/engine/` (`WebView`), `ReaderHardwareEffects`, `SoraEditor` internals, or full `ReaderScreen` hosting—cover those via `bun test --cwd web-reader`, controller unit tests, Compose Previews, or device verification.
-  - **Input Reliability**: Under Robolectric + Compose BOM, use `performTouchInput` for isolated single-component gesture tests, and prefer `performSemanticsAction(SemanticsActions.OnClick / SetProgress)` inside multi-`PointerInput` lists/sheets (`LazyColumn`, modal scrims) to avoid touch-routing drift.
-- **Worktree Isolation**: Keep edits, `./gradlew` tasks, and Web Reader builds strictly scoped to the current worktree; never touch files in sibling worktrees or mutate shared external configs unexpectedly.
+Keep edits, Gradle builds, and Web Reader bundles strictly scoped to the current worktree; never touch files in sibling worktrees or mutate shared external configs unexpectedly.
