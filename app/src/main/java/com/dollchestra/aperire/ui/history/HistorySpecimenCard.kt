@@ -67,10 +67,10 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
@@ -79,7 +79,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBud
 import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.rememberHapticLongClick
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
@@ -957,11 +957,12 @@ private fun ZineDetailContextMenu(
     onOpenDetail: () -> Unit,
     onRequestPurge: (() -> Unit)? = null,
 ) {
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = onDismiss,
             alignment = PopoverAlignment.End,
+            width = 180.dp,
         ) {
             val menuItems = buildList {
                 add(Triple(stringResource(R.string.bookshelf_action_detail), AperireIcons.Info, onOpenDetail))
@@ -976,12 +977,12 @@ private fun ZineDetailContextMenu(
                 }
             }
             ScrollableMenuGroup(
-                maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                maxHeight = AperireMenuDefaults.MaxHeight,
                 shapes = MenuDefaults.groupShapes(),
             ) {
                 menuItems.forEachIndexed { index, (label, icon, action) ->
                     val destructive = index == menuItems.lastIndex && onRequestPurge != null
-                    ExpressiveSelectableMenuItem(
+                    AperireSelectableMenuItem(
                         text = { Text(label) },
                         selected = false,
                         onClick = {
@@ -996,7 +997,7 @@ private fun ZineDetailContextMenu(
                             )
                         },
                         colors = if (destructive) {
-                            expressiveDestructiveMenuItemColors()
+                            aperireDestructiveMenuItemColors()
                         } else {
                             MenuDefaults.selectableItemColors()
                         },

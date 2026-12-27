@@ -62,13 +62,13 @@ import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -413,17 +413,18 @@ private fun BookmarkItemCard(
                 )
             }
 
-            ExpressiveMenuTheme {
-                ExpressiveMenuPopup(
+            AperireMenuTheme {
+                AperirePopoverMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                     alignment = PopoverAlignment.End,
+                    width = 180.dp,
                 ) {
                     ScrollableMenuGroup(
-                        maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                        maxHeight = AperireMenuDefaults.MaxHeight,
                         shapes = MenuDefaults.groupShapes(),
                     ) {
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.reader_bookmark_jump)) },
                             selected = false,
                             onClick = {
@@ -433,7 +434,7 @@ private fun BookmarkItemCard(
                             shapes = MenuDefaults.itemShape(index = 0, count = 3),
                             leadingIcon = { Icon(AperireIcons.MyLocation, contentDescription = null) },
                         )
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.reader_bookmark_copy_snippet)) },
                             selected = false,
                             onClick = {
@@ -449,7 +450,7 @@ private fun BookmarkItemCard(
                             shapes = MenuDefaults.itemShape(index = 1, count = 3),
                             leadingIcon = { Icon(AperireIcons.ContentCopy, contentDescription = null) },
                         )
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.reader_bookmark_delete)) },
                             selected = false,
                             onClick = {
@@ -458,7 +459,7 @@ private fun BookmarkItemCard(
                             },
                             shapes = MenuDefaults.itemShape(index = 2, count = 3),
                             leadingIcon = { Icon(AperireIcons.Delete, contentDescription = null) },
-                            colors = expressiveDestructiveMenuItemColors(),
+                            colors = aperireDestructiveMenuItemColors(),
                         )
                     }
                 }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -25,14 +24,17 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupPositionProvider
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
+import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,7 +45,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class ExpressiveMenuUiTest {
+class AperireMenuUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -56,7 +58,7 @@ class ExpressiveMenuUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                ExpressiveMenuTheme {
+                AperireMenuTheme {
                     extraSmall = MaterialTheme.shapes.extraSmall as RoundedCornerShape
                     medium = MaterialTheme.shapes.medium as RoundedCornerShape
                     large = MaterialTheme.shapes.large as RoundedCornerShape
@@ -121,7 +123,7 @@ class ExpressiveMenuUiTest {
                 )
             ) {
                 expectedError = MaterialTheme.colorScheme.error
-                colors = expressiveDestructiveMenuItemColors()
+                colors = aperireDestructiveMenuItemColors()
             }
         }
         composeRule.waitForIdle()
@@ -137,14 +139,14 @@ class ExpressiveMenuUiTest {
         composeRule.setContent {
             AperireTheme {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                    ExpressiveMenuTheme {
+                    AperireMenuTheme {
                         ScrollableMenuGroup(
                             maxHeight = 180.dp,
                             title = "Header",
                             modifier = Modifier.testTag("menu_group"),
                         ) {
                             repeat(12) { index ->
-                                ExpressiveSelectableMenuItem(
+                                AperireSelectableMenuItem(
                                     selected = false,
                                     onClick = {},
                                     text = { Text("Item ${index + 1}") },
@@ -176,12 +178,12 @@ class ExpressiveMenuUiTest {
     }
 
     @Test
-    fun menuPositionFallbackKeepsRequestedStartAlignmentClamped() {
-        lateinit var provider: DropdownMenuPopupPositionProvider
+    fun menuPositionClampsBleedFrameInsideWindow() {
+        lateinit var provider: PopupPositionProvider
 
         composeRule.setContent {
             AperireTheme {
-                provider = rememberExpressiveMenuPositionProvider(
+                provider = rememberAperireMenuPositionProvider(
                     direction = PopoverDirection.Below,
                     alignment = PopoverAlignment.Start,
                 )
@@ -189,7 +191,6 @@ class ExpressiveMenuUiTest {
         }
         composeRule.waitForIdle()
 
-        val margin = with(composeRule.density) { 8.dp.roundToPx() }
         val position = provider.calculatePosition(
             anchorBounds = IntRect(-20, 100, 20, 140),
             windowSize = IntSize(1200, 800),
@@ -197,16 +198,16 @@ class ExpressiveMenuUiTest {
             popupContentSize = IntSize(200, 100),
         )
 
-        assertEquals(margin, position.x)
+        assertEquals(0, position.x)
     }
 
     @Test
     fun menuPositionKeepsAnchorSpacingOnBothSides() {
-        lateinit var provider: DropdownMenuPopupPositionProvider
+        lateinit var provider: PopupPositionProvider
 
         composeRule.setContent {
             AperireTheme {
-                provider = rememberExpressiveMenuPositionProvider(
+                provider = rememberAperireMenuPositionProvider(
                     direction = PopoverDirection.Auto,
                     alignment = PopoverAlignment.End,
                 )
@@ -214,7 +215,7 @@ class ExpressiveMenuUiTest {
         }
         composeRule.waitForIdle()
 
-        val spacing = with(composeRule.density) { ExpressiveMenuDefaults.AnchorSpacing.roundToPx() }
+        val spacing = with(composeRule.density) { AperireMenuDefaults.AnchorSpacing.roundToPx() }
         val windowSize = IntSize(1000, 2000)
         val menuSize = IntSize(400, 600)
 
@@ -237,5 +238,96 @@ class ExpressiveMenuUiTest {
         )
         assertEquals(anchorWithSpaceAbove.top - menuSize.height - spacing, above.y)
         assertEquals(anchorWithSpaceAbove.right, above.x + menuSize.width)
+    }
+
+    @Test
+    fun menuPositionWithShadowBleedKeepsVisualGapAndClampsInsideWindow() {
+        lateinit var provider: PopupPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                provider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.End,
+                    shadowLevel = AperireShadowLevel.Panel,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val spacing = with(composeRule.density) { AperireMenuDefaults.AnchorSpacing.roundToPx() }
+        val bleedH = with(composeRule.density) { AperireShadowLevel.Panel.bleedHorizontal.roundToPx() }
+        val bleedTop = with(composeRule.density) { AperireShadowLevel.Panel.bleedTop.roundToPx() }
+        val bleedBottom = with(composeRule.density) { AperireShadowLevel.Panel.bleedBottom.roundToPx() }
+        val cardSize = IntSize(400, 300)
+        val popupSize = IntSize(cardSize.width + bleedH * 2, cardSize.height + bleedTop + bleedBottom)
+
+        val anchor = IntRect(600, 300, 960, 380)
+        val below = provider.calculatePosition(
+            anchorBounds = anchor,
+            windowSize = IntSize(1080, 1920),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = popupSize,
+        )
+        assertEquals(anchor.bottom + spacing, below.y + bleedTop)
+        assertEquals(anchor.right, below.x + bleedH + cardSize.width)
+
+        val edgeAnchor = IntRect(1020, 300, 1080, 380)
+        val edgeClamped = provider.calculatePosition(
+            anchorBounds = edgeAnchor,
+            windowSize = IntSize(1080, 1920),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = popupSize,
+        )
+        assertEquals(1080 - popupSize.width, edgeClamped.x)
+    }
+
+    @Test
+    fun closingMenuIgnoresItemClicksAndReversesWhenReopenedMidExit() {
+        var expanded by mutableStateOf(false)
+        var clickCount = 0
+
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AperireMenuTheme {
+                        AperirePopoverMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            width = 220.dp,
+                        ) {
+                            AperireMenuGroup {
+                                AperireSelectableMenuItem(
+                                    selected = false,
+                                    onClick = { clickCount += 1 },
+                                    text = { Text("Action") },
+                                    shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { expanded = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Action").assertIsDisplayed()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { expanded = false }
+        composeRule.mainClock.advanceTimeBy(32L)
+
+        composeRule.onNodeWithText("Action").performClick()
+        assertEquals(0, clickCount)
+
+        composeRule.runOnIdle { expanded = true }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Action").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clickCount)
     }
 }

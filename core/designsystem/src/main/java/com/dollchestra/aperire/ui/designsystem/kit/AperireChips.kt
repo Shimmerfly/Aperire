@@ -94,6 +94,7 @@ private object AperireChipDefaults {
     val IconSize: Dp = FilterChipDefaults.IconSize
     val CompactIconSize: Dp = 15.dp
     val TrailingActionHitSize: Dp = 28.dp
+    val MenuDefaultWidth: Dp = 180.dp
     val MenuMaxLabelWidth: Dp = 160.dp
 
     val FloatingBorderWidth: Dp = 0.5.dp
@@ -316,22 +317,23 @@ fun <T> AperireMenuFilterChip(
             },
         )
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 direction = menuDirection,
                 alignment = menuAlignment,
+                width = AperireChipDefaults.MenuDefaultWidth,
                 focusable = menuFocusable,
                 onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    maxHeight = AperireMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     val entries: List<T?> = listOf(null) + options
                     entries.forEachIndexed { index, option ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(if (option == null) allOptionLabel else optionLabel(option)) },
                             selected = if (option == null) selectedValue == null else option == selectedValue,
                             onClick = {
@@ -339,13 +341,6 @@ fun <T> AperireMenuFilterChip(
                                 expanded = false
                             },
                             shapes = MenuDefaults.itemShape(index = index, count = entries.size),
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
                         )
                     }
                 }

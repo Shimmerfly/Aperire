@@ -49,7 +49,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -114,7 +113,8 @@ import com.dollchestra.aperire.domain.library.ImportSortOrder
 import com.dollchestra.aperire.domain.library.ImportSourceFilter
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
@@ -135,9 +135,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveCheckableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
@@ -739,11 +739,12 @@ private fun ImportSourceMenuButton(
             )
         }
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
                 alignment = PopoverAlignment.Start,
+                width = 220.dp,
             ) {
                 ScrollableMenuGroup(
                     maxHeight = ImportSourceMenuMaxHeight,
@@ -751,7 +752,7 @@ private fun ImportSourceMenuButton(
                     title = stringResource(R.string.cloud_import_source_menu_title),
                 ) {
                     ImportSourceFilter.entries.forEachIndexed { index, option ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(option.labelRes())) },
                             selected = option == selectedSourceFilter,
                             onClick = {
@@ -762,13 +763,6 @@ private fun ImportSourceMenuButton(
                                 index = index,
                                 count = ImportSourceFilter.entries.size
                             ),
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
                         )
                     }
                 }
@@ -2030,12 +2024,13 @@ private fun CategorySelectionPopover(
     onAddCategoryClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             alignment = PopoverAlignment.End,
+            width = 260.dp,
         ) {
             ScrollableMenuGroup(
                 maxHeight = CategorySelectionMenuMaxHeight,
@@ -2057,7 +2052,7 @@ private fun CategorySelectionPopover(
                     }
                 } else {
                     categories.forEachIndexed { index, category ->
-                        ExpressiveCheckableMenuItem(
+                        AperireCheckableMenuItem(
                             text = { Text(category.name) },
                             checked = category.id in selectedCategoryIds,
                             onCheckedChange = {
@@ -2076,8 +2071,8 @@ private fun CategorySelectionPopover(
                 }
             }
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                ExpressiveSelectableMenuItem(
+            AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                AperireSelectableMenuItem(
                     text = { Text(stringResource(R.string.bookshelf_category_add)) },
                     selected = false,
                     onClick = {

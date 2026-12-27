@@ -66,10 +66,10 @@ import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -241,17 +241,17 @@ fun DiagnosticLogsContent(
                         contentDescription = stringResource(R.string.developer_logs_action_more),
                     )
                 }
-                ExpressiveMenuTheme {
-                    ExpressiveMenuPopup(
+                AperireMenuTheme {
+                    AperirePopoverMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
                         alignment = PopoverAlignment.End,
                     ) {
                         ScrollableMenuGroup(
-                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                            maxHeight = AperireMenuDefaults.MaxHeight,
                             shapes = MenuDefaults.groupShapes(),
                         ) {
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_logs_action_email)) },
                                 selected = false,
                                 onClick = {
@@ -264,7 +264,7 @@ fun DiagnosticLogsContent(
                                 },
                                 enabled = !uiState.isBusy,
                             )
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_action_copy)) },
                                 selected = false,
                                 onClick = {
@@ -277,7 +277,7 @@ fun DiagnosticLogsContent(
                                 },
                                 enabled = rawTabText.isNotBlank(),
                             )
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
                                 selected = false,
                                 onClick = {
@@ -289,7 +289,7 @@ fun DiagnosticLogsContent(
                                     Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
                                 },
                             )
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.developer_clear_logs)) },
                                 selected = false,
                                 onClick = {

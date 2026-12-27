@@ -38,7 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -113,14 +112,16 @@ import com.dollchestra.aperire.ui.components.book.CoverBlurScrim
 import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveScrollableMenuColumn
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
@@ -190,6 +191,7 @@ internal object BookDetailDefaults {
     const val SlotCover = 3
     const val SlotCarousel = 4
     const val SlotReadCta = 5
+    val MoreMenuWidth = 220.dp
     val MoreMenuBodyMaxHeight = 420.dp
 }
 
@@ -1301,8 +1303,8 @@ internal fun BookDetailTopActionBar(
             }
 
             if (importOrigin.isCloud && !isUploadingToCloud) {
-                ExpressiveMenuTheme {
-                    ExpressiveMenuPopup(
+                AperireMenuTheme {
+                    AperirePopoverMenu(
                         expanded = showOriginMenu,
                         onDismissRequest = { showOriginMenu = false },
                         alignment = PopoverAlignment.End,
@@ -1310,10 +1312,10 @@ internal fun BookDetailTopActionBar(
                         val hasRemotePath = !cloudRemotePath.isNullOrBlank()
                         val itemCount = if (hasRemotePath) 2 else 1
                         ScrollableMenuGroup(
-                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                            maxHeight = AperireMenuDefaults.MaxHeight,
                             shapes = MenuDefaults.groupShapes(),
                         ) {
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(importOrigin.labelRes)) },
                                 selected = false,
                                 onClick = {},
@@ -1321,7 +1323,7 @@ internal fun BookDetailTopActionBar(
                                 shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
                             )
                             if (hasRemotePath) {
-                                ExpressiveSelectableMenuItem(
+                                AperireSelectableMenuItem(
                                     text = { Text(cloudRemotePath) },
                                     selected = false,
                                     onClick = {
@@ -1981,24 +1983,20 @@ private fun BookDetailMoreDropdownMenu(
     val groupCount = 1 + (if (hasProgressSection) 1 else 0) + (if (hasDestructiveFooter) 1 else 0)
     val destructiveGroupIndex = 1 + (if (hasProgressSection) 1 else 0)
 
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             alignment = PopoverAlignment.End,
+            width = BookDetailDefaults.MoreMenuWidth,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = BookDetailDefaults.MoreMenuBodyMaxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        bottom = if (hasDestructiveFooter) MenuDefaults.GroupSpacing else 0.dp
-                    )
+            ExpressiveScrollableMenuColumn(
+                maxHeight = BookDetailDefaults.MoreMenuBodyMaxHeight,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
                     mainActions.forEachIndexed { index, action ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(action.label) },
                             selected = false,
                             onClick = {
@@ -2018,9 +2016,9 @@ private fun BookDetailMoreDropdownMenu(
                 }
                 if (hasProgressSection) {
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
+                    AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
                         progressActions.forEachIndexed { index, action ->
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(action.label) },
                                 selected = false,
                                 onClick = {
@@ -2041,9 +2039,10 @@ private fun BookDetailMoreDropdownMenu(
                 }
             }
             if (hasDestructiveFooter) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                AperireMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
                     destructiveActions.forEachIndexed { index, action ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(action.label) },
                             selected = false,
                             onClick = {
@@ -2058,7 +2057,7 @@ private fun BookDetailMoreDropdownMenu(
                                 )
                             },
                             enabled = action.enabled,
-                            colors = expressiveDestructiveMenuItemColors(),
+                            colors = aperireDestructiveMenuItemColors(),
                         )
                     }
                 }

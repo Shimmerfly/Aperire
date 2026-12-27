@@ -73,11 +73,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
@@ -877,14 +877,15 @@ private fun TransferNetworkPolicyMenu(
     onSelectWifiOnly: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             alignment = PopoverAlignment.End,
+            width = 236.dp,
         ) {
             ScrollableMenuGroup(
-                maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                maxHeight = AperireMenuDefaults.MaxHeight,
                 shapes = MenuDefaults.groupShapes(),
                 title = stringResource(R.string.transfers_menu_network_title),
             ) {
@@ -893,7 +894,7 @@ private fun TransferNetworkPolicyMenu(
                     R.string.transfers_network_allow_mobile to false,
                 )
                 items.forEachIndexed { index, (titleRes, wifiOnlyOption) ->
-                    ExpressiveSelectableMenuItem(
+                    AperireSelectableMenuItem(
                         text = { Text(stringResource(titleRes)) },
                         selected = wifiOnly == wifiOnlyOption,
                         onClick = {

@@ -79,9 +79,9 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -111,6 +111,7 @@ private object PalettePreviewDefaults {
     val RolesLandscapeBreakpoint = 680.dp
     val SectionSpacing = 16.dp
     val TonalStripShape = RoundedCornerShape(6.dp)
+    val PopoverWidth = 272.dp
     val TileHeight = 46.dp
     val StandardTones = listOf(0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 98, 99, 100)
 
@@ -589,11 +590,12 @@ private fun PalettePreviewControlsPopoverMenu(
         PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
     }
     val currentItemCount = currentOptionCount + if (page == PreviewMenuPage.Root) 0 else 1
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             alignment = PopoverAlignment.End,
+            width = PalettePreviewDefaults.PopoverWidth,
         ) {
             ScrollableMenuGroup(
                 maxHeight = PalettePreviewMenuMaxHeight,
@@ -711,7 +713,7 @@ private fun PopoverMenuHeader(
             Text(text = stringResource(page.titleRes))
         }
     } else {
-        ExpressiveSelectableMenuItem(
+        AperireSelectableMenuItem(
             text = { Text(stringResource(page.titleRes)) },
             selected = false,
             onClick = onBackToRoot,
@@ -736,7 +738,7 @@ private fun PreviewMenuCategoryItem(
     count: Int,
     onClick: () -> Unit,
 ) {
-    ExpressiveSelectableMenuItem(
+    AperireSelectableMenuItem(
         text = { Text(title) },
         selected = false,
         onClick = {
@@ -779,7 +781,7 @@ private fun <T> PreviewMenuOptionList(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
-            ExpressiveSelectableMenuItem(
+            AperireSelectableMenuItem(
                 text = { Text(labelProvider(option)) },
                 selected = option == selectedOption,
                 onClick = {
@@ -787,12 +789,14 @@ private fun <T> PreviewMenuOptionList(
                 },
                 shapes = MenuDefaults.itemShape(index = indexOffset + index, count = count),
                 leadingIcon = leadingIcon?.let { { it(option) } },
-                selectedLeadingIcon = {
-                    Icon(
-                        AperireIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                    )
+                selectedLeadingIcon = leadingIcon?.let {
+                    {
+                        Icon(
+                            AperireIcons.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                        )
+                    }
                 },
             )
         }

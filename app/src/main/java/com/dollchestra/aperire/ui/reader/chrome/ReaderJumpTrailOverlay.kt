@@ -64,8 +64,8 @@ import com.dollchestra.aperire.domain.reader.ReaderEdgeRailMath
 import com.dollchestra.aperire.domain.reader.ReadingAnchor
 import com.dollchestra.aperire.domain.reader.SideEdgeSlot
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -305,7 +305,7 @@ private fun JumpTrailMenuCard(
             .heightIn(max = MENU_MAX_HEIGHT)
             .aperireDropShadow(shape = MENU_SHAPE, level = AperireShadowLevel.Panel)
     ) {
-        ExpressiveMenuTheme {
+        AperireMenuTheme {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -381,7 +381,7 @@ private fun JumpTrailMenuItem(
         progressLabel
     }
 
-    ExpressiveSelectableMenuItem(
+    AperireSelectableMenuItem(
         selected = false,
         onClick = onClick,
         text = { Text(primaryText, maxLines = 2, overflow = TextOverflow.Ellipsis) },

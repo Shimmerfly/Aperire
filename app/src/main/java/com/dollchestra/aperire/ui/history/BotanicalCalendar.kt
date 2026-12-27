@@ -60,9 +60,9 @@ import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
@@ -99,6 +99,7 @@ private object BotanicalCalendarDefaults {
     val CompactDotSize = 4.dp
     val MilestoneBlossomRadius = 3.6.dp
     val StepperButtonSize = 36.dp
+    val MonthMenuWidth = 220.dp
     val MonthMenuMaxHeight = 280.dp
 }
 
@@ -445,12 +446,13 @@ private fun ZineCalendarMasthead(
                 }
             }
 
-            ExpressiveMenuTheme {
-                ExpressiveMenuPopup(
+            AperireMenuTheme {
+                AperirePopoverMenu(
                     expanded = menuExpanded,
                     onDismissRequest = onDismissMenu,
                     direction = PopoverDirection.Below,
                     alignment = PopoverAlignment.Start,
+                    width = BotanicalCalendarDefaults.MonthMenuWidth,
                 ) {
                     ScrollableMenuGroup(
                         maxHeight = BotanicalCalendarDefaults.MonthMenuMaxHeight,
@@ -459,7 +461,7 @@ private fun ZineCalendarMasthead(
                         availableMonths.forEachIndexed { index, ym ->
                             val isSelected = ym == displayedMonth
                             val itemDigest = monthDigests[ym]
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(formatPopoverMonth(ym)) },
                                 selected = isSelected,
                                 onClick = {
@@ -500,13 +502,6 @@ private fun ZineCalendarMasthead(
                                     }
                                 } else {
                                     null
-                                },
-                                selectedLeadingIcon = {
-                                    Icon(
-                                        AperireIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                    )
                                 },
                             )
                         }

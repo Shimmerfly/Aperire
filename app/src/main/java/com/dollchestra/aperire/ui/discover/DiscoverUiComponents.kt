@@ -88,11 +88,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
@@ -277,21 +277,22 @@ fun DiscoverSortMenuChip(
             },
         )
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 direction = menuDirection,
                 alignment = menuAlignment,
+                width = 196.dp,
                 focusable = menuFocusable,
                 onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    maxHeight = AperireMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     spec.options.forEachIndexed { index, option ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(option.label) },
                             selected = option.value == currentValue,
                             onClick = {
@@ -302,13 +303,6 @@ fun DiscoverSortMenuChip(
                                 index = index,
                                 count = spec.options.size
                             ),
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
                         )
                     }
                 }

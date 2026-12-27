@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -97,22 +96,25 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
 
+private val DiscoverAccountMenuWidth = 232.dp
 private val DiscoverAccountMenuMaxHeight = 260.dp
+private val DiscoverTopBarMenuWidth = 220.dp
 
 private sealed interface DiscoverTabItem {
     val label: String
@@ -412,11 +414,12 @@ private fun DiscoverAccountAction(
             }
         }
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = expanded,
                 onDismissRequest = onDismiss,
                 alignment = PopoverAlignment.End,
+                width = DiscoverAccountMenuWidth,
             ) {
                 val groupCount = if (hasPrimaryItems) 2 else 1
                 val primaryCount = when {
@@ -435,7 +438,7 @@ private fun DiscoverAccountAction(
                                 val userLabel = authStatus.displayName?.takeIf { it.isNotBlank() }?.let {
                                     stringResource(R.string.discover_account_signed_in_as, it)
                                 } ?: stringResource(R.string.discover_account_signed_in)
-                                ExpressiveSelectableMenuItem(
+                                AperireSelectableMenuItem(
                                     text = { Text(userLabel) },
                                     selected = true,
                                     onClick = {
@@ -461,7 +464,7 @@ private fun DiscoverAccountAction(
                                     },
                                 )
                             } else {
-                                ExpressiveSelectableMenuItem(
+                                AperireSelectableMenuItem(
                                     text = { Text(stringResource(R.string.discover_account_sign_in)) },
                                     selected = false,
                                     onClick = {
@@ -481,7 +484,7 @@ private fun DiscoverAccountAction(
                                 )
                             }
                         }
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.discover_open_extension_detail)) },
                             selected = false,
                             onClick = {
@@ -500,7 +503,7 @@ private fun DiscoverAccountAction(
                             },
                         )
                         if (supportsAuth && isLoggedIn) {
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.discover_account_sign_out)) },
                                 selected = false,
                                 onClick = {
@@ -517,11 +520,11 @@ private fun DiscoverAccountAction(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 },
-                                colors = expressiveDestructiveMenuItemColors(),
+                                colors = aperireDestructiveMenuItemColors(),
                             )
                         }
                     } else {
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.discover_manage_extensions)) },
                             selected = false,
                             onClick = {
@@ -543,8 +546,8 @@ private fun DiscoverAccountAction(
                 }
                 if (hasPrimaryItems) {
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                        ExpressiveSelectableMenuItem(
+                    AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.discover_manage_extensions)) },
                             selected = false,
                             onClick = {
@@ -606,18 +609,19 @@ private fun DiscoverTopBarTitle(
                 modifier = Modifier.size(22.dp),
             )
         }
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = menuExpanded,
                 onDismissRequest = onDismissMenu,
                 alignment = PopoverAlignment.Start,
+                width = DiscoverTopBarMenuWidth,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    maxHeight = AperireMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     extensions.forEachIndexed { index, record ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(record.manifest.name) },
                             selected = record.manifest.id == selectedId,
                             onClick = {

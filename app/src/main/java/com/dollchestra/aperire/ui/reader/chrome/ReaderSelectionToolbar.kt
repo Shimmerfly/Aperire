@@ -1,8 +1,9 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import android.app.SearchManager
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -198,11 +198,12 @@ fun ReaderSelectionToolbar(
                             onClick = { showMoreMenu = true }
                         )
 
-                        ExpressiveMenuTheme {
-                            ExpressiveMenuPopup(
+                        AperireMenuTheme {
+                            AperirePopoverMenu(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false },
                                 alignment = PopoverAlignment.End,
+                                width = 200.dp,
                             ) {
                                 val hasSecondaryActions = secondaryActions.isNotEmpty()
                                 val groupCount = if (hasSecondaryActions) 2 else 1
@@ -212,7 +213,7 @@ fun ReaderSelectionToolbar(
                                         shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                                     ) {
                                         secondaryActions.forEachIndexed { index, action ->
-                                            ExpressiveSelectableMenuItem(
+                                            AperireSelectableMenuItem(
                                                 text = { Text(action.label) },
                                                 selected = false,
                                                 onClick = {
@@ -237,13 +238,13 @@ fun ReaderSelectionToolbar(
                                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                                 }
 
-                                DropdownMenuGroup(
+                                AperireMenuGroup(
                                     shapes = MenuDefaults.groupShape(
                                         index = if (hasSecondaryActions) 1 else 0,
                                         count = groupCount
                                     )
                                 ) {
-                                    ExpressiveSelectableMenuItem(
+                                    AperireSelectableMenuItem(
                                         text = { Text(stringResource(R.string.reader_selection_web_search)) },
                                         selected = false,
                                         onClick = {
@@ -259,7 +260,7 @@ fun ReaderSelectionToolbar(
                                         },
                                     )
 
-                                    ExpressiveSelectableMenuItem(
+                                    AperireSelectableMenuItem(
                                         text = { Text(stringResource(R.string.reader_selection_share)) },
                                         selected = false,
                                         onClick = {

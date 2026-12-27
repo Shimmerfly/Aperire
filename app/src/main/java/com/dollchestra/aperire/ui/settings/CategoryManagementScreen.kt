@@ -92,14 +92,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -695,11 +695,12 @@ private fun CategoryItemRow(
                         modifier = Modifier.size(CategoryManagementDefaults.RowActionIconSize)
                     )
                 }
-                ExpressiveMenuTheme {
-                    ExpressiveMenuPopup(
+                AperireMenuTheme {
+                    AperirePopoverMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                         alignment = PopoverAlignment.End,
+                        width = 188.dp,
                     ) {
                         val menuItems = buildList {
                             add(Triple(stringResource(R.string.bookshelf_category_edit_action), AperireIcons.Edit, onEditClick))
@@ -715,12 +716,12 @@ private fun CategoryItemRow(
                             )
                         }
                         ScrollableMenuGroup(
-                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                            maxHeight = AperireMenuDefaults.MaxHeight,
                             shapes = MenuDefaults.groupShapes(),
                         ) {
                             menuItems.forEachIndexed { index, (label, icon, action) ->
                                 val destructive = index == menuItems.lastIndex
-                                ExpressiveSelectableMenuItem(
+                                AperireSelectableMenuItem(
                                     text = { Text(label) },
                                     selected = false,
                                     onClick = {
@@ -735,7 +736,7 @@ private fun CategoryItemRow(
                                         )
                                     },
                                     colors = if (destructive) {
-                                        expressiveDestructiveMenuItemColors()
+                                        aperireDestructiveMenuItemColors()
                                     } else {
                                         MenuDefaults.selectableItemColors()
                                     },

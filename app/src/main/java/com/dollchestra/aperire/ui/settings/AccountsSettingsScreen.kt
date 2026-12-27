@@ -74,10 +74,10 @@ import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
@@ -112,6 +112,7 @@ private object AccountsDefaults {
     val ServiceIconSize = 18.dp
     val BadgeIndicatorSize = 14.dp
     val ButtonSpinnerSize = 16.dp
+    val ProtocolMenuWidth = 160.dp
     val ProtocolDividerHeight = 20.dp
 }
 
@@ -1408,18 +1409,19 @@ private fun WebDavProtocolPrefixSelector(
                 )
             }
 
-            ExpressiveMenuTheme {
-                ExpressiveMenuPopup(
+            AperireMenuTheme {
+                AperirePopoverMenu(
                     expanded = expanded,
                     onDismissRequest = { onExpandedChange(false) },
                     alignment = PopoverAlignment.Start,
+                    width = AccountsDefaults.ProtocolMenuWidth,
                 ) {
                     ScrollableMenuGroup(
-                        maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                        maxHeight = AperireMenuDefaults.MaxHeight,
                         shapes = MenuDefaults.groupShapes(),
                     ) {
                         WebDavProtocol.entries.forEachIndexed { index, protocol ->
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(protocol.prefix) },
                                 selected = protocol == selectedProtocol,
                                 onClick = {

@@ -100,11 +100,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
@@ -389,11 +389,12 @@ private fun WorkDetailOverflowMenu(
             contentDescription = null,
             onClick = onExpand,
         )
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = expanded,
                 onDismissRequest = onDismiss,
                 alignment = PopoverAlignment.End,
+                width = 210.dp,
             ) {
                 val menuItems = listOf(
                     Triple(stringResource(R.string.discover_work_open_in_browser), AperireIcons.OpenInNew, onOpenInBrowser),
@@ -401,11 +402,11 @@ private fun WorkDetailOverflowMenu(
                     Triple(stringResource(R.string.discover_refresh), AperireIcons.Refresh, onRefresh),
                 )
                 ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    maxHeight = AperireMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     menuItems.forEachIndexed { index, (label, icon, action) ->
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(label) },
                             selected = false,
                             onClick = {

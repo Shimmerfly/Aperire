@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -46,11 +45,8 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -117,10 +113,12 @@ import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveScrollableMenuColumn
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
@@ -151,6 +149,7 @@ private val SELECTION_DOCK_ITEM_GAP = 10.dp
 private val SELECTION_DOCK_ACTION_WIDTH = 48.dp
 private val SELECTION_DOCK_ACTION_HEIGHT = 44.dp
 private val SELECTION_DOCK_BACK_SLIDE = 18.dp
+private val OVERFLOW_MENU_WIDTH = 236.dp
 private val TITLE_BADGE_HEIGHT = 20.dp
 private val TITLE_BADGE_CHEVRON_SIZE = 14.dp
 private val TITLE_BADGE_BOTTOM_OFFSET = 3.dp
@@ -423,15 +422,16 @@ private fun BookshelfCategoryTitleDropdown(
             )
         }
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
                 direction = PopoverDirection.Below,
                 alignment = PopoverAlignment.Start,
+                width = 228.dp,
             ) {
                 ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    maxHeight = AperireMenuDefaults.MaxHeight,
                     shapes = MenuDefaults.groupShapes(),
                 ) {
                     categories.forEachIndexed { index, category ->
@@ -440,7 +440,7 @@ private fun BookshelfCategoryTitleDropdown(
                             is BookshelfCategory.Custom -> category.name
                         }
                         val count = categoryCounts[category.key]
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(label) },
                             selected = category.key == selectedCategory.key,
                             onClick = {
@@ -462,13 +462,6 @@ private fun BookshelfCategoryTitleDropdown(
                                 }
                             } else {
                                 null
-                            },
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
                             },
                         )
                     }
@@ -762,24 +755,21 @@ private fun BookshelfOverflowMenuButton(
             }
         }
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
+        AperireMenuTheme {
+            AperirePopoverMenu(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
                 direction = PopoverDirection.Below,
                 alignment = PopoverAlignment.End,
+                width = OVERFLOW_MENU_WIDTH,
             ) {
                 val groupCount = if (showRoamActions) 3 else 2
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = ExpressiveMenuDefaults.MaxHeight)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                ExpressiveScrollableMenuColumn(maxHeight = AperireMenuDefaults.MaxHeight) {
                     val importGroupIndex = if (showRoamActions) 1 else 0
                     val manageGroupIndex = if (showRoamActions) 2 else 1
                     if (showRoamActions) {
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
-                            ExpressiveSelectableMenuItem(
+                        AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.bookshelf_roam_serendipity)) },
                                 selected = false,
                                 onClick = {
@@ -791,7 +781,7 @@ private fun BookshelfOverflowMenuButton(
                                     Icon(imageVector = AperireIcons.AutoAwesome, contentDescription = null)
                                 },
                             )
-                            ExpressiveSelectableMenuItem(
+                            AperireSelectableMenuItem(
                                 text = { Text(stringResource(R.string.bookshelf_roam_shuffle)) },
                                 selected = false,
                                 onClick = {
@@ -807,8 +797,8 @@ private fun BookshelfOverflowMenuButton(
                         Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
                     }
 
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = importGroupIndex, count = groupCount)) {
-                        ExpressiveSelectableMenuItem(
+                    AperireMenuGroup(shapes = MenuDefaults.groupShape(index = importGroupIndex, count = groupCount)) {
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.bookshelf_import_cd)) },
                             selected = false,
                             onClick = {
@@ -823,8 +813,8 @@ private fun BookshelfOverflowMenuButton(
                     }
 
                     Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = manageGroupIndex, count = groupCount)) {
-                        ExpressiveSelectableMenuItem(
+                    AperireMenuGroup(shapes = MenuDefaults.groupShape(index = manageGroupIndex, count = groupCount)) {
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.bookshelf_add_category_title)) },
                             selected = false,
                             onClick = {
@@ -836,7 +826,7 @@ private fun BookshelfOverflowMenuButton(
                                 Icon(imageVector = AperireIcons.Add, contentDescription = null)
                             },
                         )
-                        ExpressiveSelectableMenuItem(
+                        AperireSelectableMenuItem(
                             text = { Text(stringResource(R.string.bookshelf_settings_category_title)) },
                             selected = false,
                             onClick = {

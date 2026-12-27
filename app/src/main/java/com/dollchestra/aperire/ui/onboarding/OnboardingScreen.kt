@@ -101,10 +101,10 @@ import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryPickerSheet
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
@@ -231,6 +231,7 @@ private object OnboardingDefaults {
     val BottomBarTopFadePadding = 20.dp
     val BottomBarBottomPadding = 16.dp
     val ActionButtonHeight = 50.dp
+    val LanguageMenuWidth = 176.dp
     const val STAGE_SPRING_DAMPING = Spring.DampingRatioNoBouncy
     const val STAGE_SPRING_STIFFNESS = 280f
     // Keeps spring termination sub-pixel across the 150dp vertical travel between steps.
@@ -747,18 +748,19 @@ private fun OnboardingRunningHeader(
                         }
                     }
 
-                    ExpressiveMenuTheme {
-                        ExpressiveMenuPopup(
+                    AperireMenuTheme {
+                        AperirePopoverMenu(
                             expanded = languageMenuExpanded,
                             onDismissRequest = { languageMenuExpanded = false },
                             alignment = PopoverAlignment.End,
+                            width = OnboardingDefaults.LanguageMenuWidth,
                         ) {
                             ScrollableMenuGroup(
-                                maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                                maxHeight = AperireMenuDefaults.MaxHeight,
                                 shapes = MenuDefaults.groupShapes(),
                             ) {
                                 AppLanguage.entries.forEachIndexed { index, language ->
-                                    ExpressiveSelectableMenuItem(
+                                    AperireSelectableMenuItem(
                                         text = { Text(stringResource(language.labelRes)) },
                                         selected = language == currentLanguage,
                                         onClick = {
@@ -769,13 +771,6 @@ private fun OnboardingRunningHeader(
                                             index = index,
                                             count = AppLanguage.entries.size
                                         ),
-                                        selectedLeadingIcon = {
-                                            Icon(
-                                                AperireIcons.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                            )
-                                        },
                                     )
                                 }
                             }

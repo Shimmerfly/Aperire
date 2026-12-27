@@ -1,10 +1,11 @@
 package com.dollchestra.aperire.ui.reader.settings
 
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.reader.chrome.StatusBarSlotPreview
@@ -49,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,9 +58,9 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCompactFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveCheckableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1755,11 +1755,12 @@ private fun SideEdgeSlotPickerMenu(
         SideEdgeSlot.Right -> stringResource(R.string.status_bar_side_badge_right)
     }
 
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = true,
             onDismissRequest = onDismiss,
             alignment = menuAlignment,
+            width = 248.dp,
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
             ScrollableMenuGroup(
@@ -1770,7 +1771,7 @@ private fun SideEdgeSlotPickerMenu(
                 AllSideEdgeComponents.forEachIndexed { index, component ->
                     val isSelected = component in currentComponents
                     val isOnOpposite = component in oppositeComponents
-                    ExpressiveCheckableMenuItem(
+                    AperireCheckableMenuItem(
                         text = { Text(component.displayName()) },
                         checked = isSelected,
                         onCheckedChange = {
@@ -1815,8 +1816,8 @@ private fun SideEdgeSlotPickerMenu(
             }
             if (currentComponents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                    ExpressiveSelectableMenuItem(
+                AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    AperireSelectableMenuItem(
                         text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
                         selected = false,
                         onClick = {
@@ -1829,7 +1830,7 @@ private fun SideEdgeSlotPickerMenu(
                                 contentDescription = null
                             )
                         },
-                        colors = expressiveDestructiveMenuItemColors(),
+                        colors = aperireDestructiveMenuItemColors(),
                     )
                 }
             }
@@ -1967,11 +1968,12 @@ private fun SlotPickerMenu(
         StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
     }
 
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
+    AperireMenuTheme {
+        AperirePopoverMenu(
             expanded = true,
             onDismissRequest = onDismiss,
             alignment = menuAlignment,
+            width = 236.dp,
         ) {
             val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
             ScrollableMenuGroup(
@@ -1987,7 +1989,7 @@ private fun SlotPickerMenu(
                 AllStatusBarComponents.forEachIndexed { index, component ->
                     val isSelected = component in currentComponents
                     val canToggle = isSelected || !isFull
-                    ExpressiveCheckableMenuItem(
+                    AperireCheckableMenuItem(
                         text = { Text(component.displayName()) },
                         checked = isSelected,
                         onCheckedChange = {
@@ -2016,8 +2018,8 @@ private fun SlotPickerMenu(
             }
             if (currentComponents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                    ExpressiveSelectableMenuItem(
+                AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    AperireSelectableMenuItem(
                         text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
                         selected = false,
                         onClick = {
@@ -2030,7 +2032,7 @@ private fun SlotPickerMenu(
                                 contentDescription = null
                             )
                         },
-                        colors = expressiveDestructiveMenuItemColors(),
+                        colors = aperireDestructiveMenuItemColors(),
                     )
                 }
             }
