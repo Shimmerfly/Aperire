@@ -220,7 +220,7 @@ fun ExpressiveMenuPopup(
         popupPositionProvider = fullWindowPositionProvider,
         properties = popupProperties,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = modifier.fillMaxSize()) {
             // 透明拦截层：接管所有落在菜单之外的触摸，并统一走自己的关闭回调。
             Box(
                 modifier = Modifier
@@ -236,7 +236,7 @@ fun ExpressiveMenuPopup(
             Layout(
                 content = {
                     Column(
-                        modifier = modifier
+                        modifier = Modifier
                             .width(IntrinsicSize.Max)
                             .graphicsLayer {
                                 val currentScale = scale.value
@@ -446,12 +446,13 @@ fun ScrollableMenuGroup(
 fun OffsetAnchoredExpressiveMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
     anchorOffset: IntOffset = IntOffset.Zero,
     maxHeight: Dp = 320.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
-        modifier = Modifier.layout { measurable, constraints ->
+        modifier = modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(Constraints())
             val width = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
             layout(width, 0) {
