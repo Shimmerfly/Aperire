@@ -18,9 +18,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
-import com.dollchestra.aperire.ui.designsystem.kit.CanopyAtmosphereBackdrop
-import com.dollchestra.aperire.ui.designsystem.kit.CanopyAtmosphereForeground
-import com.dollchestra.aperire.ui.designsystem.kit.CanopyAtmosphereState
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCanopyAtmosphereBackdrop
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCanopyAtmosphereForeground
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCanopyAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.kit.CelestialLightState
 import com.dollchestra.aperire.ui.designsystem.kit.defaultHourForTimeOfDay
 import com.dollchestra.aperire.ui.designsystem.kit.resolveCelestialLight
@@ -89,7 +89,7 @@ private fun currentQuantizedLocalHour(): Float {
 
 @Composable
 internal fun BookshelfRoamBackdrop(
-    state: CanopyAtmosphereState,
+    state: AperireCanopyAtmosphereState,
     celestial: CelestialLightState,
     ambientSeconds: () -> Float,
     cameraWorldOffsetProvider: () -> Offset,
@@ -102,7 +102,7 @@ internal fun BookshelfRoamBackdrop(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.canvasContainer),
     ) {
-        CanopyAtmosphereBackdrop(
+        AperireCanopyAtmosphereBackdrop(
             state = state,
             celestial = celestial,
             ambientSeconds = ambientSeconds,
@@ -116,7 +116,7 @@ internal fun BookshelfRoamBackdrop(
 
 @Composable
 internal fun BookshelfRoamForeground(
-    state: CanopyAtmosphereState,
+    state: AperireCanopyAtmosphereState,
     celestial: CelestialLightState,
     ambientSeconds: () -> Float,
     cameraWorldOffsetProvider: () -> Offset,
@@ -124,7 +124,7 @@ internal fun BookshelfRoamForeground(
     worldUnitPx: Float,
     modifier: Modifier = Modifier,
 ) {
-    CanopyAtmosphereForeground(
+    AperireCanopyAtmosphereForeground(
         state = state,
         celestial = celestial,
         ambientSeconds = ambientSeconds,

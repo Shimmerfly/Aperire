@@ -27,14 +27,14 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class AperireSortItemUiTest {
+class AperireSortOptionsUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun sortOptionsSectionCyclesTriStateAndTogglesReshuffleAction() {
-        var selectedOrder by mutableStateOf(SortOrderOption.Ascending)
+        var selectedOrder by mutableStateOf(AperireSortOrderOption.Ascending)
         var selectedSortBy by mutableStateOf("Title")
         var reshuffleCount by mutableIntStateOf(0)
         val reshuffleButtonMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
@@ -42,7 +42,7 @@ class AperireSortItemUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                SortOptionsSection(
+                AperireSortOptionsSection(
                     selectedOrder = selectedOrder,
                     onSelectOrder = { selectedOrder = it },
                     onReshuffle = { reshuffleCount++ },
@@ -61,7 +61,7 @@ class AperireSortItemUiTest {
         composeRule.onNodeWithText("Sort order").performClick()
         composeRule.waitForIdle()
         val descHeight = composeRule.onNodeWithText("Sort order").getUnclippedBoundsInRoot().height
-        assertEquals(SortOrderOption.Descending, selectedOrder)
+        assertEquals(AperireSortOrderOption.Descending, selectedOrder)
         assertEquals(0, reshuffleCount)
         composeRule.onNode(reshuffleButtonMatcher).assertDoesNotExist()
 
@@ -71,19 +71,19 @@ class AperireSortItemUiTest {
         assertTrue("Expected sort item height >= 72.dp, got $ascHeight", ascHeight >= 72.dp)
         assertEquals(ascHeight, descHeight)
         assertEquals(ascHeight, randomHeight)
-        assertEquals(SortOrderOption.Random, selectedOrder)
+        assertEquals(AperireSortOrderOption.Random, selectedOrder)
         assertEquals(0, reshuffleCount)
         composeRule.onNodeWithText("Title").assertIsNotEnabled()
         composeRule.onNode(reshuffleButtonMatcher).assertIsDisplayed()
 
         composeRule.onNode(reshuffleButtonMatcher).performClick()
         composeRule.waitForIdle()
-        assertEquals(SortOrderOption.Random, selectedOrder)
+        assertEquals(AperireSortOrderOption.Random, selectedOrder)
         assertEquals(1, reshuffleCount)
 
         composeRule.onNodeWithText("Sort order").performClick()
         composeRule.waitForIdle()
-        assertEquals(SortOrderOption.Ascending, selectedOrder)
+        assertEquals(AperireSortOrderOption.Ascending, selectedOrder)
         composeRule.onNodeWithText("Title").assertIsEnabled()
         composeRule.onNode(reshuffleButtonMatcher).assertDoesNotExist()
     }

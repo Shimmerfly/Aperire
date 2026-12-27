@@ -58,8 +58,8 @@ import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
 import kotlinx.coroutines.launch
@@ -534,9 +534,9 @@ private fun CloudDirectoryLoadedContent(
                 items = folders,
                 key = { _, item -> item.idOrPath },
             ) { index, folder ->
-                ExpressiveSegmentedListItem(
+                AperireSegmentedListItem(
                     onClick = { onOpenFolder(folder) },
-                    shapes = ListItemDefaults.expressiveSegmentedShapes(
+                    shapes = ListItemDefaults.aperireSegmentedShapes(
                         index = index,
                         count = folders.size,
                     ),

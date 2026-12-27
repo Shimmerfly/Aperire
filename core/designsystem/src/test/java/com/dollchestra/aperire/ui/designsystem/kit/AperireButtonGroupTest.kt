@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ButtonGroupTest {
+class AperireButtonGroupTest {
 
     private enum class SampleMode { First, Second, Third }
 

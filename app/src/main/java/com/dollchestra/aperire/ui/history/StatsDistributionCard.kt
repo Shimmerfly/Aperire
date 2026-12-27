@@ -55,11 +55,11 @@ import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGauge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ArcGaugeSlice
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupSwitcher
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeSlice
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupSwitcher
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -110,17 +110,17 @@ fun StatsDistributionCard(
             .fillMaxWidth()
             .padding(top = StatsDistributionDefaults.SectionTopGap),
     ) {
-        SectionHeader(
+        AperireSectionHeader(
             title = stringResource(R.string.stats_section_distribution),
             modifier = Modifier.padding(horizontal = StatsDistributionDefaults.HorizontalPadding),
         )
         Spacer(modifier = Modifier.height(StatsDistributionDefaults.HeaderGap))
-        ButtonGroupSwitcher(
+        AperireButtonGroupSwitcher(
             items = StatsDistributionDimension.entries,
             selectedItem = selectedDimension,
-            onItemSelected = { selectedDimension = it },
-            variant = ButtonGroupVariant.Connected,
-            transition = SwitchTransition.SharedAxis(clip = false),
+            onSelectItem = { selectedDimension = it },
+            variant = AperireButtonGroupVariant.Connected,
+            transition = AperireSwitchTransition.SharedAxis(clip = false),
             contentSpacing = StatsDistributionDefaults.CardTopGap,
             contentModifier = Modifier.fillMaxWidth(),
             itemLabel = { stringResource(it.labelRes) },
@@ -331,7 +331,7 @@ private fun DistributionGaugeSummaryCard(
 
             val gaugeSlices = remember(cardState.slices, cardState.sliceColors) {
                 cardState.slices.mapIndexed { index, slice ->
-                    ArcGaugeSlice(
+                    AperireArcGaugeSlice(
                         key = slice.key,
                         fraction = slice.shareRatio,
                         color = cardState.sliceColors[index],

@@ -79,11 +79,11 @@ import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -459,7 +459,7 @@ fun PalettePreviewScreen(
     }
 
     if (showTertiaryColorDialog) {
-        ColorPickerDialog(
+        AperireColorPickerDialog(
             title = stringResource(R.string.appearance_cmf_tertiary_seed_dialog_title),
             initialColorHex = previewSettings.tertiarySeedColorHex?.takeIf { it.isNotBlank() }
                 ?: previewColorScheme.tertiary.toHex(),
@@ -597,7 +597,7 @@ private fun PalettePreviewControlsPopoverMenu(
             PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
         }
         val itemCount = indexOffset + optionCount
-        ScrollableMenuGroup(
+        AperireScrollableMenuGroup(
             maxHeight = PalettePreviewMenuMaxHeight,
             header = {
                 PopoverMenuHeader(

@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 
 @Composable
-fun ExpressiveSwitch(
+fun AperireSwitch(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,

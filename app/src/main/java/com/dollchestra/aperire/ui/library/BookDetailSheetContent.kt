@@ -112,18 +112,18 @@ import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
@@ -352,9 +352,9 @@ internal fun BookDetailSheet(
                                 }
                             }
 
-                            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                                 item(key = "book_categories") {
-                                    ExpressiveSegmentedListItem(
+                                    AperireSegmentedListItem(
                                         selected = false,
                                         onClick = onOpenCategoryEditor,
                                         leadingContent = {
@@ -430,9 +430,9 @@ internal fun BookDetailSheet(
                                     }
                                 }
 
-                                SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                                     item(key = "remote_source_header") {
-                                        ExpressiveSegmentedListItem(
+                                        AperireSegmentedListItem(
                                             selected = false,
                                             onClick = if (onOpenDiscoverWorkDetail != null) {
                                                 {
@@ -509,7 +509,7 @@ internal fun BookDetailSheet(
 
                                     if (onCheckRemoteUpdates != null || onEnqueueRemoteUpdate != null) {
                                         item(key = "remote_source_actions") {
-                                            ExpressiveSegmentedListItem(
+                                            AperireSegmentedListItem(
                                                 selected = false,
                                                 content = {
                                                     Row(
@@ -612,7 +612,7 @@ internal fun BookDetailSheet(
 
                                     if (cachedChapterCount > 0 && onClearRemoteCache != null) {
                                         item(key = "remote_clear_cache") {
-                                            ExpressiveSegmentedListItem(
+                                            AperireSegmentedListItem(
                                                 selected = false,
                                                 onClick = onClearRemoteCache,
                                                 leadingContent = {
@@ -640,21 +640,21 @@ internal fun BookDetailSheet(
 
                     if (hasMetadataSection) {
                         item(key = "section_header_metadata") {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = stringResource(R.string.book_detail_section_metadata),
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
                         }
 
                         item(key = "metadata_group") {
-                            SegmentedGroup(
+                            AperireSegmentedGroup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = horizontalPadding)
                             ) {
                                 if (descriptionText.isNotBlank()) {
                                     item(key = "desc") {
-                                        ExpressiveSegmentedListItem(
+                                        AperireSegmentedListItem(
                                             selected = false,
                                             onClick = onToggleDescription,
                                             content = {
@@ -687,7 +687,7 @@ internal fun BookDetailSheet(
                                                             color = MaterialTheme.colorScheme.primary,
                                                             fontWeight = FontWeight.SemiBold
                                                         )
-                                                        SegmentedExpandChevron(
+                                                        AperireSegmentedExpandChevron(
                                                             expanded = paneDescExpanded,
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             size = 16.dp,
@@ -719,7 +719,7 @@ internal fun BookDetailSheet(
 
                     if (!isLightweightPreview && showIllustrationsSection) {
                         item(key = "section_header_illustrations") {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = "${stringResource(R.string.book_detail_illustrations)} (${galleryIllustrations.size})",
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -739,7 +739,7 @@ internal fun BookDetailSheet(
 
                     if (!isLightweightPreview && (book.isReadable || animatedLoadState.flatItems.isNotEmpty())) {
                         item(key = "section_header_toc") {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = "${stringResource(R.string.book_detail_section_toc)} (${animatedLoadState.totalChapters})",
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -747,7 +747,7 @@ internal fun BookDetailSheet(
 
                         if (previewTocItems.isNotEmpty()) {
                             item(key = "toc_group") {
-                                SegmentedGroup(
+                                AperireSegmentedGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
@@ -770,7 +770,7 @@ internal fun BookDetailSheet(
 
                                     if (hasMoreTocItems) {
                                         item(key = "toc_view_all") {
-                                            ExpressiveSegmentedListItem(
+                                            AperireSegmentedListItem(
                                                 selected = false,
                                                 onClick = onOpenFullToc,
                                                 content = {
@@ -808,7 +808,7 @@ internal fun BookDetailSheet(
 
                     if (!isLightweightPreview) {
                         item(key = "section_header_history") {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = stringResource(R.string.book_detail_section_history),
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -827,7 +827,7 @@ internal fun BookDetailSheet(
                         }
 
                         item(key = "section_header_bookmarks") {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = stringResource(R.string.book_detail_bookmarks_header, animatedLoadState.bookmarks.size),
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -841,7 +841,7 @@ internal fun BookDetailSheet(
                                     modifier = Modifier.padding(horizontal = horizontalPadding),
                                 )
                             } else {
-                                SegmentedGroup(
+                                AperireSegmentedGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
@@ -880,7 +880,7 @@ internal fun BookDetailSheet(
                                         }
 
                                         item(key = "bookmarks_toggle") {
-                                            ExpressiveSegmentedListItem(
+                                            AperireSegmentedListItem(
                                                 selected = false,
                                                 onClick = onToggleBookmarks,
                                                 content = {
@@ -904,7 +904,7 @@ internal fun BookDetailSheet(
                                                             fontWeight = FontWeight.SemiBold
                                                         )
                                                         Spacer(modifier = Modifier.width(4.dp))
-                                                        SegmentedExpandChevron(
+                                                        AperireSegmentedExpandChevron(
                                                             expanded = paneBookmarksExpanded,
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             size = 18.dp,
@@ -919,7 +919,7 @@ internal fun BookDetailSheet(
                         }
 
                         item(key = "section_header_file") {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = stringResource(R.string.book_detail_section_file),
                                 modifier = Modifier.padding(horizontal = horizontalPadding)
                             )
@@ -927,7 +927,7 @@ internal fun BookDetailSheet(
 
                         if (animatedLoadState.fileItems.isNotEmpty()) {
                             item(key = "file_group") {
-                                SegmentedGroup(
+                                AperireSegmentedGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
@@ -951,7 +951,7 @@ internal fun BookDetailSheet(
                                         } else {
                                             item.value
                                         }
-                                        ExpressiveSegmentedListItem(
+                                        AperireSegmentedListItem(
                                             selected = false,
                                             onLongClick = { onCopyText(labelText, copyValue) },
                                             leadingContent = {
@@ -985,20 +985,20 @@ internal fun BookDetailSheet(
                                 firstChapterPath = animatedLoadState.chapters.firstOrNull()?.primaryResourcePath,
                             )
                             item(key = "section_header_parse_diagnostics") {
-                                SectionHeader(
+                                AperireSectionHeader(
                                     title = stringResource(R.string.book_detail_section_parse_diagnostics),
                                     modifier = Modifier.padding(horizontal = horizontalPadding)
                                 )
                             }
                             item(key = "parse_diagnostics_group") {
-                                SegmentedGroup(
+                                AperireSegmentedGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
                                 ) {
                                     items(diagnosticRows, key = { it.labelRes }) { row ->
                                         val labelText = stringResource(row.labelRes)
-                                        ExpressiveSegmentedListItem(
+                                        AperireSegmentedListItem(
                                             selected = false,
                                             onLongClick = { onCopyText(labelText, row.value) },
                                             leadingContent = {
@@ -1196,7 +1196,7 @@ internal fun BookDetailTocSheet(
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
         fixedHeightFraction = BookDetailDefaults.TocSheetHeightFraction,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
     ) {
         val tocNavigationState = rememberTocNavigationState(
@@ -1330,7 +1330,7 @@ private fun BookmarkSegmentedRow(
     onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
 ) {
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         onClick = if (!isReadable) null else {
             { onSelectChapter(bookmark.chapterIndex, null) }
@@ -1404,7 +1404,7 @@ private fun MetadataRow(
 
     when (item) {
         is BookDetailMetadataItem.Tags -> {
-            ExpressiveSegmentedListItem(
+            AperireSegmentedListItem(
                 selected = false,
                 leadingContent = {
                     Text(
@@ -1435,7 +1435,7 @@ private fun MetadataRow(
         }
         is BookDetailMetadataItem.Links -> {
             val linkColor = MaterialTheme.colorScheme.primary
-            ExpressiveSegmentedListItem(
+            AperireSegmentedListItem(
                 selected = false,
                 onLongClick = { onCopyText(labelText, item.urls.joinToString("\n")) },
                 leadingContent = {
@@ -1465,7 +1465,7 @@ private fun MetadataRow(
         }
         is BookDetailMetadataItem.CreatorNames -> {
             val formatted = rememberFormattedCreatorList(item.names).orEmpty()
-            ExpressiveSegmentedListItem(
+            AperireSegmentedListItem(
                 selected = false,
                 onLongClick = { onCopyText(labelText, formatted) },
                 leadingContent = {
@@ -1491,7 +1491,7 @@ private fun MetadataRow(
                 linkColor = MaterialTheme.colorScheme.primary
             )
 
-            ExpressiveSegmentedListItem(
+            AperireSegmentedListItem(
                 selected = false,
                 onLongClick = { onCopyText(labelText, item.value) },
                 leadingContent = {

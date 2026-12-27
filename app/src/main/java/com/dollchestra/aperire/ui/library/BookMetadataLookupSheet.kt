@@ -82,8 +82,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -648,7 +648,7 @@ private fun MetadataLookupSearchPane(
                             .weight(1f, fill = false),
                     ) {
                         item(key = "lookup_candidates_group") {
-                            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                                 items(lookupState.items, key = { it.id }) { candidate ->
                                     MetadataCandidateSegmentedRow(
                                         candidate = candidate,
@@ -691,7 +691,7 @@ private fun MetadataCandidateSegmentedRow(
         }
     }
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         onClick = onClick,
         leadingContent = {
@@ -879,10 +879,10 @@ private fun MetadataLookupDiffPane(
             ) {
                 if (diffs.isNotEmpty()) {
                     item(key = "diff_group") {
-                        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                             items(diffs, key = { it.field.storageKey }) { diff ->
                                 val checked = diff.field in selectedFields
-                                ExpressiveSegmentedListItem(
+                                AperireSegmentedListItem(
                                     selected = checked,
                                     onClick = { onToggleField(diff.field) },
                                     leadingContent = {
@@ -925,9 +925,9 @@ private fun MetadataLookupDiffPane(
 
                 if (hasCoverOption) {
                     item(key = "cover_option") {
-                        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                             item(key = "apply_cover") {
-                                ExpressiveSegmentedListItem(
+                                AperireSegmentedListItem(
                                     selected = applyRemoteCover,
                                     onClick = { onToggleApplyCover(!applyRemoteCover) },
                                     leadingContent = {

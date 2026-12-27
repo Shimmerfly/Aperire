@@ -31,11 +31,11 @@ import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
@@ -71,7 +71,7 @@ fun ReaderAutoTurnSheet(
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
         fixedHeightFraction = 0.72f,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
         modifier = modifier,
     ) {
@@ -150,7 +150,7 @@ internal fun ReaderAutoTurnSheetContent(
                 ) {
                     segmentedGroup(key = "pace") {
                         item(key = "scrollMode") {
-                            SegmentedDropdownItem(
+                            AperireSegmentedDropdownItem(
                                 title = stringResource(R.string.reader_auto_turn_scroll_mode),
                                 subtitle = if (isScrollPageMode) {
                                     stringResource(
@@ -177,7 +177,7 @@ internal fun ReaderAutoTurnSheetContent(
 
                         if (isContinuous) {
                             item(key = "scrollSpeed") {
-                                SegmentedSliderItem(
+                                AperireSegmentedSliderItem(
                                     title = stringResource(R.string.reader_auto_turn_scroll_speed),
                                     valueBadgeText = stringResource(
                                         R.string.reader_auto_turn_scroll_speed_val,
@@ -199,7 +199,7 @@ internal fun ReaderAutoTurnSheetContent(
                             }
                         } else {
                             item(key = "interval") {
-                                SegmentedSliderItem(
+                                AperireSegmentedSliderItem(
                                     title = stringResource(R.string.reader_auto_turn_interval),
                                     valueBadgeText = stringResource(
                                         R.string.reader_auto_turn_interval_val,
@@ -227,7 +227,7 @@ internal fun ReaderAutoTurnSheetContent(
                         }
 
                         item(key = "stopTimer") {
-                            SegmentedDropdownItem(
+                            AperireSegmentedDropdownItem(
                                 title = stringResource(R.string.reader_auto_turn_stop_timer),
                                 subtitle = if (sessionState.stopMode == AutoTurnStopMode.EndOfChapter) {
                                     stringResource(R.string.reader_auto_turn_stop_chapter_desc)
@@ -260,7 +260,7 @@ internal fun ReaderAutoTurnSheetContent(
                 ) {
                     segmentedGroup(key = "toggles") {
                         item(key = "holdToPause") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_hold_to_pause),
                                 subtitle = stringResource(R.string.reader_auto_turn_hold_to_pause_desc),
                                 checked = settings.autoTurnHoldToPause,
@@ -268,7 +268,7 @@ internal fun ReaderAutoTurnSheetContent(
                             )
                         }
                         item(key = "showProgress") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_show_progress),
                                 subtitle = stringResource(
                                     if (isContinuous) {
@@ -283,7 +283,7 @@ internal fun ReaderAutoTurnSheetContent(
                             )
                         }
                         item(key = "keepScreenOn") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_keep_screen_on),
                                 subtitle = stringResource(R.string.reader_auto_turn_keep_screen_on_desc),
                                 checked = settings.autoTurnKeepScreenOn,
@@ -291,7 +291,7 @@ internal fun ReaderAutoTurnSheetContent(
                             )
                         }
                         item(key = "volumeKeySpeed") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_volume_key_speed),
                                 subtitle = stringResource(R.string.reader_auto_turn_volume_key_speed_desc),
                                 checked = settings.autoTurnVolumeKeySpeed,

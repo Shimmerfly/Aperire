@@ -10,34 +10,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class FloatingDockTest {
+class AperireDockTest {
 
     @Test
     fun resolveBottomOffset_unifiesGestureHiddenPillThreeButtonAndIme() {
         assertEquals(
             36.dp,
-            DockMetrics.resolveBottomOffset(
+            AperireDockMetrics.resolveBottomOffset(
                 navigationBarBottom = 24.dp,
                 mandatoryGesturesBottom = 32.dp,
             ),
         )
         assertEquals(
             28.dp,
-            DockMetrics.resolveBottomOffset(
+            AperireDockMetrics.resolveBottomOffset(
                 navigationBarBottom = 0.dp,
                 mandatoryGesturesBottom = 28.dp,
             ),
         )
         assertEquals(
             60.dp,
-            DockMetrics.resolveBottomOffset(
+            AperireDockMetrics.resolveBottomOffset(
                 navigationBarBottom = 48.dp,
                 mandatoryGesturesBottom = 48.dp,
             ),
         )
         assertEquals(
             312.dp,
-            DockMetrics.resolveBottomOffset(
+            AperireDockMetrics.resolveBottomOffset(
                 navigationBarBottom = 24.dp,
                 mandatoryGesturesBottom = 32.dp,
                 imeBottom = 300.dp,
@@ -45,14 +45,14 @@ class FloatingDockTest {
         )
         assertEquals(
             12.dp,
-            DockMetrics.resolveBottomOffset(
+            AperireDockMetrics.resolveBottomOffset(
                 navigationBarBottom = 0.dp,
                 mandatoryGesturesBottom = 0.dp,
             ),
         )
         assertEquals(
             108,
-            DockMetrics.resolveBottomOffsetPx(
+            AperireDockMetrics.resolveBottomOffsetPx(
                 navigationBarBottomPx = 72,
                 mandatoryGesturesBottomPx = 96,
                 bottomMarginPx = 36,
@@ -62,7 +62,7 @@ class FloatingDockTest {
 
     @Test
     fun autoHideState_hidesOnDownScrollPastThresholdAndWakesOnUpScroll() {
-        val state = DockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
+        val state = AperireDockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
         val connection = state.nestedScrollConnection
 
         connection.onPostScroll(Offset(0f, -40f), Offset.Zero, NestedScrollSource.UserInput)
@@ -80,7 +80,7 @@ class FloatingDockTest {
 
     @Test
     fun autoHideState_resetsOppositeAccumulationAndClearsAfterFling() = runTest {
-        val state = DockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
+        val state = AperireDockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
         val connection = state.nestedScrollConnection
 
         connection.onPostScroll(Offset(0f, -50f), Offset.Zero, NestedScrollSource.UserInput)
@@ -95,7 +95,7 @@ class FloatingDockTest {
 
     @Test
     fun autoHideState_ignoresHorizontalAndBottomOverscrollButWakesOnTopOverscroll() {
-        val state = DockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
+        val state = AperireDockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
         val connection = state.nestedScrollConnection
 
         connection.onPostScroll(Offset(120f, -80f), Offset.Zero, NestedScrollSource.UserInput)
@@ -113,7 +113,7 @@ class FloatingDockTest {
 
     @Test
     fun autoHideState_lockedVisibleForcesShowAndBlocksHide() {
-        val state = DockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
+        val state = AperireDockAutoHideState(hideThresholdPx = 72f, showThresholdPx = 36f)
         val connection = state.nestedScrollConnection
 
         connection.onPostScroll(Offset(0f, -80f), Offset.Zero, NestedScrollSource.UserInput)

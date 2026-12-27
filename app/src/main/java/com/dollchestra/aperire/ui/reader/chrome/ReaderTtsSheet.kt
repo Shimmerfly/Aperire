@@ -32,14 +32,14 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedRadioItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedRadioItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -91,7 +91,7 @@ fun ReaderTtsSheet(
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
         fixedHeightFraction = 0.72f,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
         modifier = modifier,
     ) {
@@ -269,7 +269,7 @@ private fun TtsSheetMainPage(
                 ) {
                     segmentedGroup(key = "controls") {
                         item(key = "speechRate") {
-                            SegmentedSliderItem(
+                            AperireSegmentedSliderItem(
                                 title = stringResource(R.string.reader_tts_speed),
                                 valueBadgeText = stringResource(
                                     R.string.reader_tts_speed_val,
@@ -298,7 +298,7 @@ private fun TtsSheetMainPage(
                             )
                         }
                         item(key = "pitch") {
-                            SegmentedSliderItem(
+                            AperireSegmentedSliderItem(
                                 title = stringResource(R.string.reader_tts_pitch),
                                 valueBadgeText = stringResource(
                                     R.string.reader_tts_pitch_val,
@@ -327,7 +327,7 @@ private fun TtsSheetMainPage(
                             )
                         }
                         item(key = "autoFollow") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.reader_tts_auto_follow),
                                 subtitle = stringResource(R.string.reader_tts_auto_follow_desc),
                                 checked = state.autoFollow,
@@ -335,7 +335,7 @@ private fun TtsSheetMainPage(
                             )
                         }
                         item(key = "stopOnExitReader") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.reader_tts_stop_on_exit),
                                 subtitle = stringResource(R.string.reader_tts_stop_on_exit_desc),
                                 checked = state.stopOnExitReader,
@@ -350,10 +350,10 @@ private fun TtsSheetMainPage(
                     titleRes = R.string.reader_tts_sleep_timer
                 ) {
                     block(key = "timer_presets", contentType = "tts_timer_group") {
-                        ButtonGroup(
+                        AperireButtonGroup(
                             items = TtsSheetDefaults.TimerPresetsMin,
                             selectedItem = state.sleepTimerMinutes,
-                            onItemSelected = onSelectSleepTimer,
+                            onSelectItem = onSelectSleepTimer,
                             itemLabel = { minutes ->
                                 if (minutes == 0) {
                                     stringResource(R.string.reader_tts_timer_off)
@@ -372,7 +372,7 @@ private fun TtsSheetMainPage(
                 ) {
                     segmentedGroup(key = "voice_selectors") {
                         item(key = "engine") {
-                            SegmentedNavigationItem(
+                            AperireSegmentedNavigationItem(
                                 title = stringResource(R.string.reader_tts_engine),
                                 subtitle = currentEngineLabel,
                                 icon = AperireIcons.Memory,
@@ -380,7 +380,7 @@ private fun TtsSheetMainPage(
                             )
                         }
                         item(key = "voice") {
-                            SegmentedNavigationItem(
+                            AperireSegmentedNavigationItem(
                                 title = stringResource(R.string.reader_tts_voice),
                                 subtitle = currentVoiceLabel,
                                 icon = AperireIcons.RecordVoiceOver,
@@ -455,7 +455,7 @@ private fun TtsSheetPickerPage(
                 section(keyPrefix = "tts_picker") {
                     segmentedGroup(key = "options") {
                         item(key = "system_default") {
-                            SegmentedRadioItem(
+                            AperireSegmentedRadioItem(
                                 title = defaultLabel,
                                 selected = selectedId.isBlank(),
                                 onClick = {
@@ -466,7 +466,7 @@ private fun TtsSheetPickerPage(
                         }
                         options.forEach { option ->
                             item(key = option.id) {
-                                SegmentedRadioItem(
+                                AperireSegmentedRadioItem(
                                     title = option.title,
                                     subtitle = option.subtitle,
                                     selected = selectedId == option.id,

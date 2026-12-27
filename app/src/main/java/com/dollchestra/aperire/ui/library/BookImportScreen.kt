@@ -136,8 +136,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
@@ -1408,7 +1408,7 @@ private fun ImportFolderHeaderItem(
                 totalBookCount = totalBookCount
             )
 
-            SegmentedExpandChevron(
+            AperireSegmentedExpandChevron(
                 expanded = isExpanded,
                 tint = colors.outline,
             )
@@ -2018,7 +2018,7 @@ private fun CategorySelectionPopover(
         modifier = modifier,
         alignment = PopoverAlignment.End,
     ) {
-        ScrollableMenuGroup(
+        AperireScrollableMenuGroup(
             maxHeight = CategorySelectionMenuMaxHeight,
             shapes = MenuDefaults.groupShape(index = 0, count = 2),
             title = stringResource(R.string.book_import_category_section),

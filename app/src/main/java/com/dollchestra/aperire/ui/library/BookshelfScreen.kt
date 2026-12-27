@@ -102,7 +102,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.components.book.BookCardStyle
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -597,7 +597,7 @@ fun BookshelfScreen(
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
     isAmbientActive: Boolean = true,
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val resources = LocalResources.current
     val currentResources by rememberUpdatedState(resources)
@@ -786,7 +786,7 @@ fun BookshelfContent(
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
     isAmbientActive: Boolean = true,
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val books = uiState.books
     val readingProgressMap = uiState.readingProgressMap

@@ -38,9 +38,9 @@ import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import kotlinx.coroutines.launch
@@ -206,14 +206,14 @@ fun DeveloperOptionsContent(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header_diagnostics") {
-                SectionHeader(title = stringResource(R.string.developer_section_diagnostics))
+                AperireSectionHeader(title = stringResource(R.string.developer_section_diagnostics))
             }
             segmentedGroup(
                 keyPrefix = "dev_diagnostics",
                 bottomSpacing = DeveloperOptionsDefaults.SectionSpacing,
             ) {
                 item(key = "verbose_logging") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.developer_verbose_logging),
                         subtitle = stringResource(R.string.developer_verbose_logging_desc),
                         icon = AperireIcons.Terminal,
@@ -222,7 +222,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "diagnostic_logs") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.developer_logs_title),
                         subtitle = logStorageSubtitle,
                         icon = AperireIcons.Article,
@@ -230,7 +230,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "reader_debug_hud") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.developer_reader_debug_hud),
                         subtitle = stringResource(R.string.developer_reader_debug_hud_desc),
                         icon = AperireIcons.Layers,
@@ -239,7 +239,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "book_parse_diagnostics") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.developer_book_parse_diagnostics),
                         subtitle = stringResource(R.string.developer_book_parse_diagnostics_desc),
                         icon = AperireIcons.Troubleshoot,
@@ -250,14 +250,14 @@ fun DeveloperOptionsContent(
             }
 
             item(key = "header_engine") {
-                SectionHeader(title = stringResource(R.string.developer_section_engine))
+                AperireSectionHeader(title = stringResource(R.string.developer_section_engine))
             }
             segmentedGroup(
                 keyPrefix = "dev_engine",
                 bottomSpacing = DeveloperOptionsDefaults.SectionSpacing,
             ) {
                 item(key = "webview_info") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.developer_webview_info),
                         subtitle = webViewInfoSubtitle,
                         icon = AperireIcons.Web,
@@ -266,7 +266,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "webview_debugging") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.developer_webview_debugging),
                         subtitle = stringResource(R.string.developer_webview_debugging_desc),
                         icon = AperireIcons.DeveloperMode,
@@ -275,7 +275,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "reset_engine") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.developer_reset_engine),
                         subtitle = stringResource(R.string.developer_reset_engine_desc),
                         icon = AperireIcons.Refresh,
@@ -283,7 +283,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "reset_preferences") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.developer_reset_preferences),
                         subtitle = stringResource(R.string.developer_reset_preferences_desc),
                         icon = AperireIcons.RestartAlt,
@@ -292,7 +292,7 @@ fun DeveloperOptionsContent(
                     )
                 }
                 item(key = "open_onboarding") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.developer_open_onboarding),
                         subtitle = stringResource(R.string.developer_open_onboarding_desc),
                         icon = AperireIcons.RocketLaunch,
@@ -302,7 +302,7 @@ fun DeveloperOptionsContent(
             }
 
             item(key = "header_memory_policy") {
-                SectionHeader(title = stringResource(R.string.developer_section_memory_policy))
+                AperireSectionHeader(title = stringResource(R.string.developer_section_memory_policy))
             }
             item(key = "dev_memory_policy_cards") {
                 DeveloperMemoryPolicySection(
@@ -322,14 +322,14 @@ fun DeveloperOptionsContent(
 
             if (uiState.isDebugBuild) {
                 item(key = "header_debug_tools") {
-                    SectionHeader(title = stringResource(R.string.developer_section_debug_tools))
+                    AperireSectionHeader(title = stringResource(R.string.developer_section_debug_tools))
                 }
                 segmentedGroup(
                     keyPrefix = "dev_debug_tools",
                     bottomSpacing = DeveloperOptionsDefaults.BottomSpacing,
                 ) {
                     item(key = "test_crash") {
-                        SegmentedNavigationItem(
+                        AperireSegmentedNavigationItem(
                             title = stringResource(R.string.developer_test_crash),
                             subtitle = stringResource(R.string.developer_test_crash_desc),
                             icon = AperireIcons.Warning,

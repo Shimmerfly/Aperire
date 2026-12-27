@@ -150,12 +150,12 @@ private val TriStateIconSwapTransitionSpec = ContentTransform(
 
 // region 1. 公开契约与入口
 
-enum class SortOrderOption {
+enum class AperireSortOrderOption {
     Ascending,
     Descending,
     Random;
 
-    fun next(): SortOrderOption = when (this) {
+    fun next(): AperireSortOrderOption = when (this) {
         Ascending -> Descending
         Descending -> Random
         Random -> Ascending
@@ -163,9 +163,9 @@ enum class SortOrderOption {
 }
 
 @Composable
-fun <T> SortOptionsSection(
-    selectedOrder: SortOrderOption,
-    onSelectOrder: (SortOrderOption) -> Unit,
+fun <T> AperireSortOptionsSection(
+    selectedOrder: AperireSortOrderOption,
+    onSelectOrder: (AperireSortOrderOption) -> Unit,
     selectedSortBy: T,
     sortByOptions: List<T>,
     onSortByChange: (T) -> Unit,
@@ -174,7 +174,7 @@ fun <T> SortOptionsSection(
     sortByLabel: @Composable (T) -> String = { it.toString() },
     groupContainerColor: Color = defaultSegmentedContainerColor(),
 ) {
-    val sortByEnabled = selectedOrder != SortOrderOption.Random
+    val sortByEnabled = selectedOrder != AperireSortOrderOption.Random
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -187,7 +187,7 @@ fun <T> SortOptionsSection(
             title = stringResource(R.string.bookshelf_settings_sort_order),
         )
 
-        SegmentedGroup(
+        AperireSegmentedGroup(
             containerColor = groupContainerColor,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -195,7 +195,7 @@ fun <T> SortOptionsSection(
                 items = sortByOptions,
                 key = { it ?: Unit },
             ) { option ->
-                SegmentedRadioItem(
+                AperireSegmentedRadioItem(
                     title = sortByLabel(option),
                     selected = option == selectedSortBy,
                     enabled = sortByEnabled,
@@ -207,7 +207,7 @@ fun <T> SortOptionsSection(
 }
 
 @Composable
-fun <T> SortOptionsSection(
+fun <T> AperireSortOptionsSection(
     isAscending: Boolean,
     onToggleOrder: () -> Unit,
     selectedSortBy: T,
@@ -233,7 +233,7 @@ fun <T> SortOptionsSection(
             orderLabel = orderLabel,
         )
 
-        SegmentedGroup(
+        AperireSegmentedGroup(
             containerColor = groupContainerColor,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -241,7 +241,7 @@ fun <T> SortOptionsSection(
                 items = sortByOptions,
                 key = { it ?: Unit },
             ) { option ->
-                SegmentedRadioItem(
+                AperireSegmentedRadioItem(
                     title = sortByLabel(option),
                     selected = option == selectedSortBy,
                     onClick = { onSortByChange(option) },
@@ -257,7 +257,7 @@ fun <T> SortOptionsSection(
 
 @Composable
 private fun TriStateSegmentedSortOrderItem(
-    selectedOrder: SortOrderOption,
+    selectedOrder: AperireSortOrderOption,
     onCycleOrder: () -> Unit,
     onReshuffle: (() -> Unit)?,
     title: String,
@@ -266,7 +266,7 @@ private fun TriStateSegmentedSortOrderItem(
     val colorScheme = MaterialTheme.colorScheme
     val haptics = AperireHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isRandom = selectedOrder == SortOrderOption.Random
+    val isRandom = selectedOrder == AperireSortOrderOption.Random
     val sortPalettes = remember(
         colorScheme.primary,
         colorScheme.primaryContainer,
@@ -292,9 +292,9 @@ private fun TriStateSegmentedSortOrderItem(
     }
 
     val targetTone = when (selectedOrder) {
-        SortOrderOption.Descending -> sortPalettes.descending
-        SortOrderOption.Ascending -> sortPalettes.ascending
-        SortOrderOption.Random -> sortPalettes.random
+        AperireSortOrderOption.Descending -> sortPalettes.descending
+        AperireSortOrderOption.Ascending -> sortPalettes.ascending
+        AperireSortOrderOption.Random -> sortPalettes.random
     }
     val activeContainerColor by animateColorAsState(
         targetValue = targetTone.container,
@@ -308,11 +308,11 @@ private fun TriStateSegmentedSortOrderItem(
     )
     val iconContainerColor = activeContentColor.copy(alpha = 0.16f)
     val orderLabel = when (selectedOrder) {
-        SortOrderOption.Descending -> stringResource(R.string.bookshelf_settings_sort_descending)
-        SortOrderOption.Ascending -> stringResource(R.string.bookshelf_settings_sort_ascending)
-        SortOrderOption.Random -> stringResource(R.string.bookshelf_settings_sort_random)
+        AperireSortOrderOption.Descending -> stringResource(R.string.bookshelf_settings_sort_descending)
+        AperireSortOrderOption.Ascending -> stringResource(R.string.bookshelf_settings_sort_ascending)
+        AperireSortOrderOption.Random -> stringResource(R.string.bookshelf_settings_sort_random)
     }
-    val shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1)
+    val shapes = ListItemDefaults.aperireSegmentedShapes(index = 0, count = 1)
     val pressFeedback = rememberSegmentedPressFeedback(
         interactionSource = interactionSource,
         shapes = shapes,
@@ -324,13 +324,13 @@ private fun TriStateSegmentedSortOrderItem(
         SegmentedListItem(
             onClick = {
                 val nextOrder = selectedOrder.next()
-                haptics.toggle(nextOrder != SortOrderOption.Ascending)
+                haptics.toggle(nextOrder != AperireSortOrderOption.Ascending)
                 onCycleOrder()
             },
             interactionSource = interactionSource,
             shapes = shapes,
             verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.expressiveSegmentedColors(
+            colors = ListItemDefaults.aperireSegmentedColors(
                 containerColor = activeContainerColor,
                 contentColor = activeContentColor,
             ),
@@ -407,12 +407,12 @@ private fun TriStateSegmentedSortOrderItem(
 
 @Composable
 private fun TriStateSortLeadingIcon(
-    selectedOrder: SortOrderOption,
+    selectedOrder: AperireSortOrderOption,
     pressProgressProvider: () -> Float,
     iconContainerColor: Color,
     contentColor: Color,
 ) {
-    val isRandom = selectedOrder == SortOrderOption.Random
+    val isRandom = selectedOrder == AperireSortOrderOption.Random
 
     Surface(
         shape = CircleShape,
@@ -463,12 +463,12 @@ private fun TriStateSortLeadingIcon(
                 } else {
                     // 箭头进度归属非随机分支生命周期：升序 180° 顺时针翻至降序 360°(0°)，退出至随机态时保持基角、返回时按目标方向同步初始化
                     val arrowProgress = remember {
-                        Animatable(if (selectedOrder == SortOrderOption.Descending) 1f else 0f)
+                        Animatable(if (selectedOrder == AperireSortOrderOption.Descending) 1f else 0f)
                     }
                     LaunchedEffect(selectedOrder) {
-                        if (selectedOrder == SortOrderOption.Random) return@LaunchedEffect
+                        if (selectedOrder == AperireSortOrderOption.Random) return@LaunchedEffect
                         arrowProgress.animateTo(
-                            targetValue = if (selectedOrder == SortOrderOption.Descending) 1f else 0f,
+                            targetValue = if (selectedOrder == AperireSortOrderOption.Descending) 1f else 0f,
                             animationSpec = MotionTokens.SnappyToggleFloat,
                         )
                     }
@@ -495,7 +495,7 @@ private fun TriStateSortLeadingIcon(
 
 @Composable
 private fun TriStateSortTrailingControls(
-    selectedOrder: SortOrderOption,
+    selectedOrder: AperireSortOrderOption,
     showReshuffleAction: Boolean,
     reshuffleSpinProvider: () -> Float,
     contentColor: Color,
@@ -570,7 +570,7 @@ private fun TriStateSortTrailingControls(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.clearAndSetSemantics {},
         ) {
-            for (option in SortOrderOption.entries) {
+            for (option in AperireSortOrderOption.entries) {
                 val active = option == selectedOrder
                 val dotWidth by animateDpAsState(
                     targetValue = if (active) TriStateDotActiveWidth else TriStateDotInactiveWidth,
@@ -630,7 +630,7 @@ private fun SegmentedSortOrderItem(
         label = "sortOrderContentColor",
     )
     val iconContainerColor = activeContentColor.copy(alpha = 0.16f)
-    val shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1)
+    val shapes = ListItemDefaults.aperireSegmentedShapes(index = 0, count = 1)
     val pressFeedback = rememberSegmentedPressFeedback(
         interactionSource = interactionSource,
         shapes = shapes,
@@ -647,7 +647,7 @@ private fun SegmentedSortOrderItem(
             interactionSource = interactionSource,
             shapes = shapes,
             verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.expressiveSegmentedColors(
+            colors = ListItemDefaults.aperireSegmentedColors(
                 containerColor = activeContainerColor,
                 contentColor = activeContentColor,
             ),
@@ -869,7 +869,7 @@ private fun normalizeHue(hue: Double): Double {
 @Composable
 private fun TriStateSortOrderLightPreview() {
     AperireTheme {
-        var selectedOrder by remember { mutableStateOf(SortOrderOption.Random) }
+        var selectedOrder by remember { mutableStateOf(AperireSortOrderOption.Random) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -877,13 +877,13 @@ private fun TriStateSortOrderLightPreview() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TriStateSegmentedSortOrderItem(
-                selectedOrder = SortOrderOption.Ascending,
+                selectedOrder = AperireSortOrderOption.Ascending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
             TriStateSegmentedSortOrderItem(
-                selectedOrder = SortOrderOption.Descending,
+                selectedOrder = AperireSortOrderOption.Descending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
@@ -909,19 +909,19 @@ private fun TriStateSortOrderDarkPreview() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TriStateSegmentedSortOrderItem(
-                selectedOrder = SortOrderOption.Ascending,
+                selectedOrder = AperireSortOrderOption.Ascending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
             TriStateSegmentedSortOrderItem(
-                selectedOrder = SortOrderOption.Descending,
+                selectedOrder = AperireSortOrderOption.Descending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
             TriStateSegmentedSortOrderItem(
-                selectedOrder = SortOrderOption.Random,
+                selectedOrder = AperireSortOrderOption.Random,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",

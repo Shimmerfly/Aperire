@@ -69,9 +69,9 @@ class AperireSegmentedListUiTest {
 
                 Surface(tonalElevation = 1.dp) {
                     Box(modifier = Modifier.padding(16.dp)) {
-                        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                             item(key = "static_item") {
-                                ExpressiveSegmentedListItem(
+                                AperireSegmentedListItem(
                                     content = {
                                         staticContentColor = LocalContentColor.current
                                         Text("Static row")
@@ -114,20 +114,20 @@ class AperireSegmentedListUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                     item(key = "header") {
-                        ExpressiveSegmentedListItem(
+                        AperireSegmentedListItem(
                             onClick = { expanded = !expanded },
-                            trailingContent = { SegmentedExpandChevron(expanded = expanded) },
+                            trailingContent = { AperireSegmentedExpandChevron(expanded = expanded) },
                             content = { Text("Expand Header") },
                         )
                     }
                     expandableItems(expanded = expanded) {
                         item(key = "detail_1") {
-                            ExpressiveSegmentedListItem(content = { Text("Detail Row 1") })
+                            AperireSegmentedListItem(content = { Text("Detail Row 1") })
                         }
                         item(key = "detail_2") {
-                            ExpressiveSegmentedListItem(content = { Text("Detail Row 2") })
+                            AperireSegmentedListItem(content = { Text("Detail Row 2") })
                         }
                     }
                 }
@@ -161,18 +161,18 @@ class AperireSegmentedListUiTest {
                         section(keyPrefix = "demo") {
                             segmentedGroup(key = "toggles") {
                                 item(key = "master") {
-                                    SegmentedSwitchItem(
+                                    AperireSegmentedSwitchItem(
                                         title = "Master Switch",
                                         checked = switchOn,
                                         onCheckedChange = { switchOn = it },
                                     )
                                 }
                                 expandableItem(key = "sub", visible = switchOn) {
-                                    ExpressiveSegmentedListItem(content = { Text("Sub Option") })
+                                    AperireSegmentedListItem(content = { Text("Sub Option") })
                                 }
                             }
                             expandableBlock(key = "extra", expanded = blockOpen) {
-                                ExpressiveSegmentedListItem(content = { Text("Extra Block") })
+                                AperireSegmentedListItem(content = { Text("Extra Block") })
                             }
                         }
                     }
@@ -207,7 +207,7 @@ class AperireSegmentedListUiTest {
         composeRule.setContent {
             AperireTheme {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                    SegmentedDropdownItem(
+                    AperireSegmentedDropdownItem(
                         title = "Mode",
                         selectedValue = selected,
                         options = listOf("A", "B"),
@@ -235,9 +235,9 @@ class AperireSegmentedListUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                     item(key = "switch") {
-                        SegmentedSwitchItem(
+                        AperireSegmentedSwitchItem(
                             title = "Direct Toggle",
                             checked = checked,
                             onCheckedChange = { checked = it },

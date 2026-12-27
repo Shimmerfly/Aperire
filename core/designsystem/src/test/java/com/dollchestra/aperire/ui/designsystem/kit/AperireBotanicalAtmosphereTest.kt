@@ -15,7 +15,7 @@ class AperireBotanicalAtmosphereTest {
 
     @Test
     fun botanicalState_respondsToScrollWindDeduplicatesSameFrameAndSuppressesPauseSpike() {
-        val state = BotanicalAtmosphereState()
+        val state = AperireBotanicalAtmosphereState()
         val frameNanos = 8_333_333L // 120Hz
         state.step(nowNanos = 0L, ambientSec = 0f, scrollY = 0f)
 
@@ -51,7 +51,7 @@ class AperireBotanicalAtmosphereTest {
 
     @Test
     fun botanicalState_phaseLaggedBreezePropagatesContinuouslyAcrossLayers() {
-        val state = BotanicalAtmosphereState()
+        val state = AperireBotanicalAtmosphereState()
         val frameNanos = 41_666_667L // 24fps
         state.step(nowNanos = 0L, ambientSec = 0f, scrollY = 0f)
         repeat(30) { idx ->
@@ -174,7 +174,7 @@ class AperireBotanicalAtmosphereTest {
 
     @Test
     fun canopyState_advancesSmoothlyAt120HzEvenWhileAmbientClockIsFrozen() {
-        val state = CanopyAtmosphereState()
+        val state = AperireCanopyAtmosphereState()
         val frameNanos = 8_333_333L // 120Hz
         val worldUnitPx = 300f
         val density = 3f
@@ -238,7 +238,7 @@ class AperireBotanicalAtmosphereTest {
 
     @Test
     fun canopyState_pinchZoomFarFromOriginDoesNotCauseParallaxJump() {
-        val state = CanopyAtmosphereState()
+        val state = AperireCanopyAtmosphereState()
         val frameNanos = 16_000_000L
         val farOrigin = Offset(120f, -85f)
 
@@ -318,7 +318,7 @@ class AperireBotanicalAtmosphereTest {
 
     @Test
     fun touchWake_pushesNearbyParticlesLocallyAndDecaysAfterRelease() {
-        val state = CanopyAtmosphereState()
+        val state = AperireCanopyAtmosphereState()
         val frameNanos = 8_333_333L
         state.step(0L, 0f, Offset.Zero, 1f, 300f, 3f, isInspectionMode = false)
 

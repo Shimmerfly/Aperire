@@ -54,7 +54,7 @@ import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireWindFlowerEmblem
-import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereState
+import com.dollchestra.aperire.ui.designsystem.kit.AperireBotanicalAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -77,13 +77,13 @@ private val HERO_CARD_MIN_HEIGHT = 214.dp
 
 /**
  * 历史页顶部阅读概览卡。
- * 主装饰花与远景花影均绑定全局 [BotanicalAtmosphereState] 风场与节流时钟，在 Draw 阶段读取状态，
+ * 主装饰花与远景花影均绑定全局 [AperireBotanicalAtmosphereState] 风场与节流时钟，在 Draw 阶段读取状态，
  * 以 4 层立体花瓣随风摇曳与滚动视差替代机械旋转，零重组开销。
  */
 @Composable
 fun HistoryStatsHeroCard(
     summary: ReadingStatisticsSummary,
-    atmosphereState: BotanicalAtmosphereState,
+    atmosphereState: AperireBotanicalAtmosphereState,
     scrollParallaxPx: () -> Float,
     onOpenStats: () -> Unit,
     modifier: Modifier = Modifier,

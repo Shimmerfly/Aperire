@@ -88,7 +88,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -322,7 +322,7 @@ fun ExtensionLoginScreen(
         contentBottomSpacing = 0.dp,
         actions = {
             if (state.authSpec != null) {
-                ExpressiveToggleIconButton(
+                AperireToggleIconButton(
                     icon = AperireIcons.Refresh,
                     contentDescription = stringResource(R.string.discover_refresh),
                     tooltip = stringResource(R.string.discover_refresh),

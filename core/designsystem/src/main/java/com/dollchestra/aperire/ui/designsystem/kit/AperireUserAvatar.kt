@@ -76,7 +76,7 @@ private val AvatarCookieMorph by lazy {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ExpressiveUserAvatar(
+fun AperireUserAvatar(
     avatar: UserAvatar,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
@@ -258,7 +258,7 @@ private class CookieClipScratch(
 @Composable
 private fun ExpressiveUserAvatarUnconfiguredPreview() {
     AperireTheme {
-        ExpressiveUserAvatar(
+        AperireUserAvatar(
             avatar = UserAvatar.DEFAULT,
             size = 48.dp,
             isConfigured = false,
@@ -271,7 +271,7 @@ private fun ExpressiveUserAvatarUnconfiguredPreview() {
 @Composable
 private fun ExpressiveUserAvatarConfiguredPreview() {
     AperireTheme {
-        ExpressiveUserAvatar(
+        AperireUserAvatar(
             avatar = UserAvatar.DEFAULT,
             size = 92.dp,
             isConfigured = true,
@@ -285,7 +285,7 @@ private fun ExpressiveUserAvatarConfiguredPreview() {
 @Composable
 private fun ExpressiveUserAvatarDarkPreview() {
     AperireTheme(appearanceSettings = AppearanceSettings(darkMode = DarkModePreference.Dark)) {
-        ExpressiveUserAvatar(
+        AperireUserAvatar(
             avatar = UserAvatar.DEFAULT,
             size = 72.dp,
             isConfigured = true,

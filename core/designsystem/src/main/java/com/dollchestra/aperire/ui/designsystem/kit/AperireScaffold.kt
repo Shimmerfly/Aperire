@@ -265,10 +265,10 @@ fun AperireScaffold(
     val estimatedTopBarHeightDp = topBarInsetTop + DefaultTopBarHeight
     val resolvedBottomBase = when (effectiveBottomInset) {
         AperireBottomInset.SystemBar -> navBarsBottom
-        AperireBottomInset.MainFloatingBar -> DockMetrics.resolveBottomOffset(
+        AperireBottomInset.MainFloatingBar -> AperireDockMetrics.resolveBottomOffset(
             navigationBarBottom = navBarsBottom,
             mandatoryGesturesBottom = mandatoryGesturesBottom,
-        ) + DockMetrics.Height + DockMetrics.ContentGap
+        ) + AperireDockMetrics.Height + AperireDockMetrics.ContentGap
     }
     val resolvedBottomSpacing = contentBottomSpacing ?: when (effectiveBottomInset) {
         AperireBottomInset.SystemBar -> BottomContentSpacing
@@ -972,7 +972,7 @@ private fun AperireScaffoldPreview() {
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                SectionHeader("阅读器偏好")
+                AperireSectionHeader("阅读器偏好")
             }
         }
     }
@@ -992,7 +992,7 @@ private fun AperireScaffoldDarkPreview() {
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                SectionHeader("字体设置")
+                AperireSectionHeader("字体设置")
             }
         }
     }

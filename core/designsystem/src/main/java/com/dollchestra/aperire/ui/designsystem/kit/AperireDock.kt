@@ -75,7 +75,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 // region 1. 入口与契约
 
-object DockMetrics {
+object AperireDockMetrics {
     val Height: Dp = 58.dp
     val BottomMargin: Dp = 12.dp
     val ContentGap: Dp = 12.dp
@@ -124,7 +124,7 @@ private const val SCROLL_TO_TOP_MIN_KEEP_GRID_ROWS = 3
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
 @Stable
-class DockScrollToTopController {
+class AperireDockScrollToTopController {
     private val _events = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -137,11 +137,11 @@ class DockScrollToTopController {
 }
 
 @Composable
-fun rememberDockScrollToTopController(): DockScrollToTopController =
-    remember { DockScrollToTopController() }
+fun rememberAperireDockScrollToTopController(): AperireDockScrollToTopController =
+    remember { AperireDockScrollToTopController() }
 
 @Stable
-class DockAutoHideState(
+class AperireDockAutoHideState(
     hideThresholdPx: Float,
     showThresholdPx: Float,
 ) {
@@ -207,15 +207,15 @@ class DockAutoHideState(
 }
 
 @Composable
-fun rememberDockAutoHideState(
-    hideThreshold: Dp = DockMetrics.AutoHideScrollThreshold,
-    showThreshold: Dp = DockMetrics.AutoShowScrollThreshold,
-): DockAutoHideState {
+fun rememberAperireDockAutoHideState(
+    hideThreshold: Dp = AperireDockMetrics.AutoHideScrollThreshold,
+    showThreshold: Dp = AperireDockMetrics.AutoShowScrollThreshold,
+): AperireDockAutoHideState {
     val density = LocalDensity.current
     val hideThresholdPx = with(density) { hideThreshold.toPx() }
     val showThresholdPx = with(density) { showThreshold.toPx() }
     return remember {
-        DockAutoHideState(
+        AperireDockAutoHideState(
             hideThresholdPx = hideThresholdPx,
             showThresholdPx = showThresholdPx,
         )
@@ -226,7 +226,7 @@ fun rememberDockAutoHideState(
 }
 
 @Composable
-fun FloatingDockSurface(
+fun AperireDockSurface(
     modifier: Modifier = Modifier,
     shape: Shape = DockShape,
     color: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -236,7 +236,7 @@ fun FloatingDockSurface(
         shape = shape,
         color = color,
         modifier = modifier
-            .height(DockMetrics.Height)
+            .height(AperireDockMetrics.Height)
             .aperireDropShadow(shape = shape, level = AperireShadowLevel.Floating)
     ) {
         content()
@@ -244,7 +244,7 @@ fun FloatingDockSurface(
 }
 
 @Composable
-fun ExpressiveDockTabItem(
+fun AperireDockTabItem(
     title: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -336,8 +336,8 @@ fun ExpressiveDockTabItem(
 // region 2. 平滑回顶监听与物理引擎
 
 @Composable
-fun DockScrollToTopEffect(
-    controller: DockScrollToTopController?,
+fun AperireDockScrollToTopEffect(
+    controller: AperireDockScrollToTopController?,
     listState: LazyListState,
     enabled: Boolean = true,
     topAnchorHeightPx: Float? = null,
@@ -358,8 +358,8 @@ fun DockScrollToTopEffect(
 }
 
 @Composable
-fun DockScrollToTopEffect(
-    controller: DockScrollToTopController?,
+fun AperireDockScrollToTopEffect(
+    controller: AperireDockScrollToTopController?,
     gridState: LazyGridState,
     enabled: Boolean = true,
     hasZeroHeightTopAnchor: Boolean = false,
@@ -381,7 +381,7 @@ fun DockScrollToTopEffect(
 
 @Composable
 private fun ObserveScrollToTopEffect(
-    controller: DockScrollToTopController?,
+    controller: AperireDockScrollToTopController?,
     stateKey: Any,
     enabled: Boolean,
     scrollToTop: suspend () -> Unit,
@@ -643,18 +643,20 @@ private suspend fun ScrollableState.runUpwardLaunch(
         val targetDistance = viewportHeight * SCROLL_TO_TOP_LAUNCH_VIEWPORT_FRACTION
         var elapsed = 0f
         var previousPos = 0f
-        while (elapsed < SCROLL_TO_TOP_LAUNCH_DURATION_SEC) {
+        var isRunning = true
+        while (isRunning && elapsed < SCROLL_TO_TOP_LAUNCH_DURATION_SEC) {
             val dt = frameTracker.awaitDeltaSec()
-            if (dt <= 0f) continue
-            elapsed = (elapsed + dt).coerceAtMost(SCROLL_TO_TOP_LAUNCH_DURATION_SEC)
-            val fraction = elapsed / SCROLL_TO_TOP_LAUNCH_DURATION_SEC
-            val currentPos = targetDistance * fraction * fraction
-            val step = currentPos - previousPos
-            previousPos = currentPos
-            if (step > 0f) {
-                val consumed = scrollBy(-step)
-                endVelocity = consumed / dt
-                if (abs(consumed) < SCROLL_TO_TOP_CONSUMED_EPSILON_PX) break
+            if (dt > 0f) {
+                elapsed = (elapsed + dt).coerceAtMost(SCROLL_TO_TOP_LAUNCH_DURATION_SEC)
+                val fraction = elapsed / SCROLL_TO_TOP_LAUNCH_DURATION_SEC
+                val currentPos = targetDistance * fraction * fraction
+                val step = currentPos - previousPos
+                previousPos = currentPos
+                if (step > 0f) {
+                    val consumed = scrollBy(-step)
+                    endVelocity = consumed / dt
+                    isRunning = abs(consumed) >= SCROLL_TO_TOP_CONSUMED_EPSILON_PX
+                }
             }
         }
     }
@@ -680,24 +682,26 @@ private suspend fun ScrollableState.animateSpringToTop(
         var velocity = initialVelocityPxPerSec.coerceAtMost(0f)
         var remaining = remainingDistanceProvider()
 
-        while (!isAtTopProvider()) {
+        var isRunning = true
+        while (isRunning && !isAtTopProvider()) {
             if (remaining <= 1f) {
                 if (remaining > 0f) scrollBy(-remaining.coerceAtLeast(1f))
                 stoppedNearTop = true
-                break
+                isRunning = false
+            } else {
+                val dt = frameTracker.awaitDeltaSec()
+                if (dt > 0f) {
+                    val acceleration = -stiffness * remaining - damping * velocity
+                    velocity = (velocity + acceleration * dt).coerceAtMost(0f)
+                    val stepPx = (-velocity * dt)
+                        .coerceAtLeast(minOf(remaining, SCROLL_TO_TOP_MIN_LANDING_STEP_PX))
+                        .coerceAtMost(remaining)
+                    val consumed = scrollBy(-stepPx)
+                    remaining = remainingDistanceProvider()
+                    onRemainingDistancePx(remaining)
+                    isRunning = abs(consumed) >= SCROLL_TO_TOP_CONSUMED_EPSILON_PX
+                }
             }
-            val dt = frameTracker.awaitDeltaSec()
-            if (dt <= 0f) continue
-
-            val acceleration = -stiffness * remaining - damping * velocity
-            velocity = (velocity + acceleration * dt).coerceAtMost(0f)
-            val stepPx = (-velocity * dt)
-                .coerceAtLeast(minOf(remaining, SCROLL_TO_TOP_MIN_LANDING_STEP_PX))
-                .coerceAtMost(remaining)
-            val consumed = scrollBy(-stepPx)
-            remaining = remainingDistanceProvider()
-            onRemainingDistancePx(remaining)
-            if (abs(consumed) < SCROLL_TO_TOP_CONSUMED_EPSILON_PX) break
         }
     }
     if (stoppedNearTop && !isAtTopProvider()) {
@@ -736,13 +740,13 @@ private fun FloatingDockPreviewContent(
     AperireTheme(appearanceSettings = AppearanceSettings(darkMode = darkMode)) {
         var selectedIndex by remember { mutableIntStateOf(initialSelectedIndex) }
         Box(modifier = Modifier.padding(16.dp)) {
-            FloatingDockSurface {
+            AperireDockSurface {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(horizontal = 12.dp)
                 ) {
-                    ExpressiveDockTabItem(
+                    AperireDockTabItem(
                         title = "书架",
                         isSelected = selectedIndex == 0,
                         onClick = { selectedIndex = 0 }
@@ -754,7 +758,7 @@ private fun FloatingDockPreviewContent(
                             pulseTick = reselectTick,
                         )
                     }
-                    ExpressiveDockTabItem(
+                    AperireDockTabItem(
                         title = "足迹",
                         isSelected = selectedIndex == 1,
                         onClick = { selectedIndex = 1 }
@@ -766,7 +770,7 @@ private fun FloatingDockPreviewContent(
                             pulseTick = reselectTick,
                         )
                     }
-                    ExpressiveDockTabItem(
+                    AperireDockTabItem(
                         title = "设置",
                         isSelected = selectedIndex == 2,
                         onClick = { selectedIndex = 2 }

@@ -61,14 +61,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveUserAvatar
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireUserAvatar
 import com.dollchestra.aperire.ui.designsystem.kit.LocalEmbeddedInDetailPane
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
@@ -174,7 +174,7 @@ fun SettingsScreen(
     onSearchMatchCountChange: (Int) -> Unit = {},
     onSearchResultNavigate: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -372,11 +372,11 @@ fun SettingsContent(
     onSearchResultClick: (SettingsSearchTarget) -> Unit = {},
     contentWidth: AperireContentWidth = AperireContentWidth.Readable,
     actions: @Composable RowScope.() -> Unit = {},
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val listState = rememberLazyListState()
     val isTwoPaneMaster = selectedDestination != null
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
     )
@@ -416,7 +416,7 @@ fun SettingsContent(
                     }
                 } else {
                     item(key = "settings_search_header", contentType = "section_header") {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.settings_search_section_results, searchResults.size),
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
@@ -436,7 +436,7 @@ fun SettingsContent(
                             } else {
                                 item.groupLabel
                             }
-                            SegmentedNavigationItem(
+                            AperireSegmentedNavigationItem(
                                 title = item.title,
                                 subtitle = subtitleText,
                                 icon = item.entry.icon,
@@ -474,7 +474,7 @@ fun SettingsContent(
                         contentType = { "settings_category_item" },
                     ) { category ->
                         val isSelected = selectedDestination == category.toPaneDestination()
-                        SegmentedNavigationItem(
+                        AperireSegmentedNavigationItem(
                             title = stringResource(category.titleRes),
                             subtitle = stringResource(category.descRes),
                             icon = category.icon,
@@ -522,11 +522,11 @@ private fun SettingsAccountCard(
         stringResource(R.string.settings_account_title)
     }
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = onClick,
         selected = selected,
         leadingContent = {
-            ExpressiveUserAvatar(
+            AperireUserAvatar(
                 avatar = userProfile.avatar,
                 size = SettingsDefaults.AvatarSize,
                 isConfigured = userProfile.isConfigured

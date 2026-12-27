@@ -39,7 +39,7 @@ import com.dollchestra.aperire.domain.stats.BookReadingRankItem
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
@@ -77,7 +77,7 @@ internal fun StatsBookListSheet(
 
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
     ) {
         Column(
             modifier = Modifier

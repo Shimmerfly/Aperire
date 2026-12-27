@@ -132,7 +132,7 @@ fun defaultSegmentedContainerColor(): Color =
 // region 1. 契约与分段条目
 
 @Composable
-fun SectionHeader(
+fun AperireSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     animateNumbers: Boolean = false,
@@ -173,7 +173,7 @@ private fun SectionHeaderText(
 }
 
 @Composable
-fun SegmentedExpandChevron(
+fun AperireSegmentedExpandChevron(
     expanded: Boolean,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -195,7 +195,7 @@ fun SegmentedExpandChevron(
 }
 
 @Composable
-fun SegmentedNavigationItem(
+fun AperireSegmentedNavigationItem(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -218,12 +218,12 @@ fun SegmentedNavigationItem(
     )
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val itemColors = if (selected) {
-        ListItemDefaults.expressiveSegmentedColors(
+        ListItemDefaults.aperireSegmentedColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = selectedContent,
         )
     } else {
-        ListItemDefaults.expressiveSegmentedColors()
+        ListItemDefaults.aperireSegmentedColors()
     }
 
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
@@ -294,7 +294,7 @@ fun SegmentedNavigationItem(
 }
 
 @Composable
-fun SegmentedSwitchItem(
+fun AperireSegmentedSwitchItem(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -316,7 +316,7 @@ fun SegmentedSwitchItem(
     val parentRippleConfig = LocalRippleConfiguration.current
     val defaultContainer = defaultSegmentedContainerColor()
     val defaultContent = MaterialTheme.colorScheme.onSurface
-    val switchColors = ListItemDefaults.expressiveSegmentedColors(
+    val switchColors = ListItemDefaults.aperireSegmentedColors(
         containerColor = defaultContainer,
         contentColor = defaultContent,
         selectedContainerColor = defaultContainer,
@@ -349,7 +349,7 @@ fun SegmentedSwitchItem(
             supportingContent = subtitle?.let { { SegmentedItemSubtitle(it, enabled) } },
             trailingContent = {
                 CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
-                    ExpressiveSwitch(
+                    AperireSwitch(
                         checked = checked,
                         onCheckedChange = onCheckedChange,
                         enabled = enabled,
@@ -367,7 +367,7 @@ fun SegmentedSwitchItem(
 }
 
 @Composable
-fun <T> SegmentedDropdownItem(
+fun <T> AperireSegmentedDropdownItem(
     title: String,
     selectedValue: T,
     options: List<T>,
@@ -412,7 +412,7 @@ fun <T> SegmentedDropdownItem(
             interactionSource = interactionSource,
             shapes = shapes,
             verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.expressiveSegmentedColors(),
+            colors = ListItemDefaults.aperireSegmentedColors(),
             leadingContent = leadingContent ?: icon?.let {
                 {
                     SegmentedPressLeadingIcon(
@@ -491,7 +491,7 @@ fun <T> SegmentedDropdownItem(
 }
 
 @Composable
-fun SegmentedRadioItem(
+fun AperireSegmentedRadioItem(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -522,7 +522,7 @@ fun SegmentedRadioItem(
             interactionSource = interactionSource,
             shapes = shapes,
             verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.expressiveSegmentedColors(),
+            colors = ListItemDefaults.aperireSegmentedColors(),
             leadingContent = icon?.let {
                 {
                     SegmentedPressLeadingIcon(
@@ -579,7 +579,7 @@ fun SegmentedRadioItem(
 }
 
 @Composable
-fun ExpressiveSegmentedListItem(
+fun AperireSegmentedListItem(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -593,7 +593,7 @@ fun ExpressiveSegmentedListItem(
     supportingContent: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val resolvedColors = colors ?: ListItemDefaults.expressiveSegmentedColors()
+    val resolvedColors = colors ?: ListItemDefaults.aperireSegmentedColors()
     if (onClick == null && onLongClick == null) {
         val containerColor = when {
             !enabled -> resolvedColors.disabledContainerColor
@@ -687,14 +687,14 @@ private fun restoreRippleSlot(
 // region 2. 容器与作用域
 
 @Composable
-fun SegmentedGroup(
+fun AperireSegmentedGroup(
     modifier: Modifier = Modifier,
     outerCorner: Dp = 16.dp,
     innerCorner: Dp = 4.dp,
     containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
-    content: SegmentedGroupScope.() -> Unit
+    content: AperireSegmentedGroupScope.() -> Unit
 ) {
-    val scope = SegmentedGroupScope().apply(content)
+    val scope = AperireSegmentedGroupScope().apply(content)
     RenderSegmentedGroupElements(
         elements = scope.elements,
         outerCorner = outerCorner,
@@ -829,9 +829,9 @@ fun LazyListScope.segmentedGroup(
     containerColor: Color? = null,
     bottomSpacing: Dp = 0.dp,
     animateItems: Boolean = false,
-    content: SegmentedGroupScope.() -> Unit,
+    content: AperireSegmentedGroupScope.() -> Unit,
 ) {
-    val scope = SegmentedGroupScope().apply(content)
+    val scope = AperireSegmentedGroupScope().apply(content)
     if (!scope.hasMountedElements()) return
 
     emitSegmentedGroupInLazyList(
@@ -1207,9 +1207,9 @@ class SettingsSectionScope {
         outerCorner: Dp = 16.dp,
         innerCorner: Dp = 4.dp,
         containerColor: Color? = null,
-        content: SegmentedGroupScope.() -> Unit,
+        content: AperireSegmentedGroupScope.() -> Unit,
     ) {
-        val groupScope = SegmentedGroupScope().apply(content)
+        val groupScope = AperireSegmentedGroupScope().apply(content)
         blocks.add(
             SettingsSectionBlock.Segmented(
                 key = key,
@@ -1306,14 +1306,14 @@ open class SegmentedItemsScope {
 }
 
 @LazyScopeMarker
-class SegmentedGroupScope : SegmentedItemsScope() {
+class AperireSegmentedGroupScope : SegmentedItemsScope() {
     internal fun hasMountedElements(): Boolean = elements.hasMountedElements()
 
     fun <S> animatedItems(
         targetState: S,
         orderedStates: List<S> = emptyList(),
         key: ((S) -> Any)? = null,
-        transition: SwitchTransition = SwitchTransition.SharedAxis(),
+        transition: AperireSwitchTransition = AperireSwitchTransition.SharedAxis(),
         content: SegmentedItemsScope.(S) -> Unit
     ) {
         elements.add(
@@ -1384,7 +1384,7 @@ internal class AnimatedSegmentedGroupItems<S>(
     val targetState: S,
     val orderedStates: List<S> = emptyList(),
     val key: ((S) -> Any)? = null,
-    val transition: SwitchTransition = SwitchTransition.SharedAxis(),
+    val transition: AperireSwitchTransition = AperireSwitchTransition.SharedAxis(),
     val content: SegmentedItemsScope.(S) -> Unit
 ) : SegmentedGroupElement {
     private var cachedTargetItems: List<SegmentedGroupItemData>? = null
@@ -1421,7 +1421,7 @@ private fun <S> RenderAnimatedSegmentedItems(
         labelPrefix = "segmented_animated_clip",
     )
 
-    DirectionalSwitchContent(
+    AperireDirectionalSwitchContent(
         targetState = element.targetState,
         orderedItems = element.orderedStates,
         transition = element.transition.withClip(false),
@@ -1610,7 +1610,7 @@ internal fun rememberSegmentedPressFeedback(
 
 @Composable
 fun currentSegmentedShapes(): ListItemShapes =
-    LocalSegmentedListItemShapes.current ?: ListItemDefaults.expressiveSegmentedShapes(0, 1)
+    LocalSegmentedListItemShapes.current ?: ListItemDefaults.aperireSegmentedShapes(0, 1)
 
 @Composable
 private fun rememberExpressiveShapes(
@@ -1828,7 +1828,7 @@ fun segmentedShape(
 )
 
 @Composable
-fun ListItemDefaults.expressiveSegmentedShapes(
+fun ListItemDefaults.aperireSegmentedShapes(
     index: Int,
     count: Int,
     outerCorner: Dp = 16.dp,
@@ -1871,7 +1871,7 @@ fun ListItemDefaults.rememberReorderableSegmentedShapes(
 }
 
 @Composable
-fun ListItemDefaults.expressiveSegmentedColors(
+fun ListItemDefaults.aperireSegmentedColors(
     containerColor: Color = defaultSegmentedContainerColor(),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     selectedContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1902,9 +1902,9 @@ private fun SegmentedGroupPreview() {
         var selectedRadio by remember { mutableStateOf("系统") }
 
         Box(modifier = Modifier.padding(16.dp)) {
-            SegmentedGroup {
+            AperireSegmentedGroup {
                 item {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = "主题调色板",
                         subtitle = "探索 Material You 动态配色与调色风格",
                         icon = AperireIcons.Palette,
@@ -1912,7 +1912,7 @@ private fun SegmentedGroupPreview() {
                     )
                 }
                 item {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = "音效反馈",
                         subtitle = "按键与手势微触觉提示",
                         checked = switchChecked,
@@ -1921,7 +1921,7 @@ private fun SegmentedGroupPreview() {
                     )
                 }
                 item {
-                    SegmentedSliderItem(
+                    AperireSegmentedSliderItem(
                         title = "正文字号",
                         valueBadgeText = "${sliderValue.toInt()} sp",
                         value = sliderValue,
@@ -1933,7 +1933,7 @@ private fun SegmentedGroupPreview() {
                     )
                 }
                 item {
-                    SegmentedRadioItem(
+                    AperireSegmentedRadioItem(
                         title = "跟随系统语言",
                         selected = selectedRadio == "系统",
                         icon = AperireIcons.Language,
@@ -1951,15 +1951,15 @@ private fun SegmentedGroupDarkPreview() {
     AperireTheme(appearanceSettings = AppearanceSettings(darkMode = DarkModePreference.Dark)) {
         var switchChecked by remember { mutableStateOf(false) }
         Box(modifier = Modifier.padding(16.dp)) {
-            SegmentedGroup {
+            AperireSegmentedGroup {
                 item {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = "书籍分类管理",
                         onClick = {}
                     )
                 }
                 item {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = "自动同步",
                         checked = switchChecked,
                         onCheckedChange = { switchChecked = it }

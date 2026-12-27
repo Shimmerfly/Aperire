@@ -105,7 +105,7 @@ private val SliderResetPillShape = RoundedCornerShape(
 )
 
 @Composable
-fun SegmentedSliderItem(
+fun AperireSegmentedSliderItem(
     title: String,
     valueBadgeText: String,
     value: Float,
@@ -124,8 +124,8 @@ fun SegmentedSliderItem(
     val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
     val containerColor = defaultSegmentedContainerColor()
     val haptics = AperireHaptics.current
-    val peekController = LocalSliderPeekController.current
-    val peekProgress = LocalSliderPeekProgress.current
+    val peekController = LocalAperireSliderPeekController.current
+    val peekProgress = LocalAperireSliderPeekProgress.current
     val peekToken = remember { Any() }
     val sliderInteractionSource = remember { MutableInteractionSource() }
 
@@ -256,7 +256,7 @@ fun SegmentedSliderItem(
 @Composable
 private fun BindSliderPeekInteractions(
     interactionSource: MutableInteractionSource,
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     peekToken: Any,
     enabled: Boolean,
 ) {
@@ -367,7 +367,7 @@ private fun rememberSliderResetHandler(
 }
 
 private fun Modifier.sliderPeekEffect(
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     peekProgress: () -> Float,
     isPeekOwner: Boolean,
 ): Modifier = if (peekController == null) {

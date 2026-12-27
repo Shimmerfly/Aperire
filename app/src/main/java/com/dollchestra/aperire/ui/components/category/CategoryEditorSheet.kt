@@ -76,12 +76,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -256,12 +256,12 @@ fun CategoryEditorSheet(
                     )
                 }
 
-                SegmentedGroup(
+                AperireSegmentedGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     item(key = "rule_toggle") {
-                        SegmentedSwitchItem(
+                        AperireSegmentedSwitchItem(
                             title = stringResource(R.string.bookshelf_category_rule_title),
                             subtitle = stringResource(R.string.bookshelf_category_rule_desc),
                             icon = AperireIcons.AutoAwesome,
@@ -278,7 +278,7 @@ fun CategoryEditorSheet(
 
                     expandableItems(expanded = ruleEnabled) {
                         item(key = "match_mode") {
-                            SegmentedDropdownItem(
+                            AperireSegmentedDropdownItem(
                                 title = stringResource(R.string.bookshelf_category_rule_match_title),
                                 selectedValue = matchMode,
                                 options = CategoryRuleMatchMode.entries,
@@ -308,7 +308,7 @@ fun CategoryEditorSheet(
                         }
 
                         item(key = "add_condition") {
-                            ExpressiveSegmentedListItem(
+                            AperireSegmentedListItem(
                                 onClick = {
                                     val id = ++nextRowId
                                     conditionRows = conditionRows + ConditionDraftRow(id, CategoryRuleCondition())
@@ -816,7 +816,7 @@ private fun QuickCategoryPresetRow(
 private fun RuleMatchPreviewSection(
     matchedBookCount: Int
 ) {
-    SegmentedGroup(
+    AperireSegmentedGroup(
         containerColor = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier.fillMaxWidth()
     ) {

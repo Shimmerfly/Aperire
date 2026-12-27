@@ -170,7 +170,7 @@ fun resolveCelestialLight(hourOfDay: Float): CelestialLightState {
  * - 气流速度只驱动顺向惯性尾迹与柔和姿态倾角，叠加高斯衰减局部触控尾流（Touch Wake），零重组零分配。
  */
 @Stable
-class CanopyAtmosphereState {
+class AperireCanopyAtmosphereState {
     private var initialized = false
     private var lastNanos = 0L
     private var lastAmbientSec = 0f
@@ -323,11 +323,11 @@ class CanopyAtmosphereState {
 }
 
 @Composable
-fun rememberCanopyAtmosphereState(): CanopyAtmosphereState = remember { CanopyAtmosphereState() }
+fun rememberAperireCanopyAtmosphereState(): AperireCanopyAtmosphereState = remember { AperireCanopyAtmosphereState() }
 
 @Composable
-fun CanopyAtmosphereBackdrop(
-    state: CanopyAtmosphereState,
+fun AperireCanopyAtmosphereBackdrop(
+    state: AperireCanopyAtmosphereState,
     celestial: CelestialLightState,
     ambientSeconds: () -> Float,
     cameraWorldOffsetProvider: () -> Offset,
@@ -430,8 +430,8 @@ fun CanopyAtmosphereBackdrop(
 }
 
 @Composable
-fun CanopyAtmosphereForeground(
-    state: CanopyAtmosphereState,
+fun AperireCanopyAtmosphereForeground(
+    state: AperireCanopyAtmosphereState,
     celestial: CelestialLightState,
     ambientSeconds: () -> Float,
     cameraWorldOffsetProvider: () -> Offset,
@@ -1342,7 +1342,7 @@ private fun DrawScope.drawTyndallDustMotes(
     layer: CachedMoteLayerMetrics,
     beams: List<CachedCelestialBeam>,
     celestial: CelestialLightState,
-    state: CanopyAtmosphereState,
+    state: AperireCanopyAtmosphereState,
     wakeRadiusPx: Float,
     wakePushPx: Float,
 ) {
@@ -1426,7 +1426,7 @@ private fun DrawScope.drawTyndallDustMotes(
 private fun DrawScope.drawLunarFireflies(
     fireflies: List<CachedFirefly>,
     layer: CachedMoteLayerMetrics,
-    state: CanopyAtmosphereState,
+    state: AperireCanopyAtmosphereState,
     wakeRadiusPx: Float,
     wakePushPx: Float,
 ) {
@@ -1503,7 +1503,7 @@ private fun DrawScope.drawCanopyDriftingObjects(
     drifters: List<CachedCanopyDrifter>,
     scene: CachedCanopyForegroundScene,
     celestial: CelestialLightState,
-    state: CanopyAtmosphereState,
+    state: AperireCanopyAtmosphereState,
     zoom: Float,
 ) {
     val simSec = state.simTimeSec

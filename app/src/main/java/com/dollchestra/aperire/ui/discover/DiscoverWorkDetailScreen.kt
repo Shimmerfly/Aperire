@@ -103,13 +103,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -382,7 +382,7 @@ private fun WorkDetailOverflowMenu(
     onRefresh: () -> Unit,
 ) {
     Box {
-        ExpressiveToggleIconButton(
+        AperireToggleIconButton(
             icon = AperireIcons.MoreVert,
             contentDescription = null,
             onClick = onExpand,
@@ -843,9 +843,9 @@ private fun WorkDetailShelfRow(
     val isBusy = isAddingToShelf || isRemovingFromShelf
     val canInteract = (isInLibrary || hasChapters) && !isBusy
 
-    SegmentedGroup(modifier = modifier.fillMaxWidth()) {
+    AperireSegmentedGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "shelf_membership") {
-            ExpressiveSegmentedListItem(
+            AperireSegmentedListItem(
                 selected = false,
                 onClick = if (canInteract) onShelfClick else null,
                 leadingContent = {
@@ -963,8 +963,8 @@ private fun WorkDetailInfoSection(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(title = stringResource(R.string.discover_work_section_info))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.discover_work_section_info))
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             if (detail.description.isNotBlank()) {
                 item(key = "synopsis") {
                     WorkDetailSynopsisRow(description = detail.description)
@@ -995,7 +995,7 @@ private fun WorkDetailSynopsisRow(description: String) {
     var expanded by remember(description) { mutableStateOf(false) }
     var isOverflowing by remember(description) { mutableStateOf(false) }
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         onClick = if (isOverflowing || expanded) {
             { expanded = !expanded }
@@ -1037,7 +1037,7 @@ private fun WorkDetailSynopsisRow(description: String) {
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        SegmentedExpandChevron(
+                        AperireSegmentedExpandChevron(
                             expanded = expanded,
                             tint = MaterialTheme.colorScheme.primary,
                             size = 16.dp,
@@ -1054,7 +1054,7 @@ private fun WorkDetailMetricRow(
     metric: SemanticMetric,
     onLongClick: () -> Unit,
 ) {
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         onLongClick = onLongClick,
         leadingContent = {
@@ -1085,7 +1085,7 @@ private fun WorkDetailTagsRow(
     tags: List<ClickableTag>,
     onTagClick: (ClickableTag) -> Unit,
 ) {
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         leadingContent = {
             Text(
@@ -1143,12 +1143,12 @@ private fun WorkDetailExtraSectionBlock(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(title = section.title)
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = section.title)
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             val body = section.body
             if (!body.isNullOrBlank()) {
                 item(key = "body") {
-                    ExpressiveSegmentedListItem {
+                    AperireSegmentedListItem {
                         Text(
                             text = body,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1159,7 +1159,7 @@ private fun WorkDetailExtraSectionBlock(
             }
             section.items.forEachIndexed { idx, line ->
                 item(key = "item_$idx") {
-                    ExpressiveSegmentedListItem {
+                    AperireSegmentedListItem {
                         Text(
                             text = line,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1210,7 +1210,7 @@ private fun WorkDetailTocHeader(
             .fillMaxWidth()
             .padding(bottom = 2.dp),
     ) {
-        SectionHeader(
+        AperireSectionHeader(
             title = tocTitle,
             animateNumbers = true,
             modifier = Modifier.weight(1f),
@@ -1373,7 +1373,7 @@ private fun TocEpisodeSegmentedRow(
     val colors = MaterialTheme.colorScheme
     val dateMeta = episode.publishedAt?.take(10) ?: episode.updatedAt?.take(10)
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         selected = isSelectionMode && isSelected,

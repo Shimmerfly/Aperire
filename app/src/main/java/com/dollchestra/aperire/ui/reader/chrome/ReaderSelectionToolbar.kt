@@ -59,7 +59,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -207,7 +207,7 @@ fun ReaderSelectionToolbar(
                         ) {
                             if (secondaryActions.isNotEmpty()) {
                                 val groupCount = 2
-                                ScrollableMenuGroup(
+                                AperireScrollableMenuGroup(
                                     maxHeight = ReaderSelectionSecondaryMenuMaxHeight,
                                     shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                                 ) {

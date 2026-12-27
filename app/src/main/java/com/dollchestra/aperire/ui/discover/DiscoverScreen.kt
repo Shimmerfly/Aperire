@@ -99,14 +99,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
@@ -144,7 +144,7 @@ fun DiscoverScreen(
     onOpenTransfers: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -191,7 +191,7 @@ fun DiscoverScreen(
         onDispose { currentOnSelectionModeChange(false) }
     }
 
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
     )
@@ -398,7 +398,7 @@ private fun DiscoverAccountAction(
     val hasPrimaryItems = extensionId != null
     Box {
         Box {
-            ExpressiveToggleIconButton(
+            AperireToggleIconButton(
                 icon = if (supportsAuth) AperireIcons.AccountCircle else AperireIcons.MoreVert,
                 contentDescription = stringResource(R.string.discover_account),
                 tooltip = stringResource(R.string.discover_account),
@@ -429,7 +429,7 @@ private fun DiscoverAccountAction(
                     isLoggedIn -> 3
                     else -> 2
                 }
-                ScrollableMenuGroup(
+                AperireScrollableMenuGroup(
                     maxHeight = DiscoverAccountMenuMaxHeight,
                     shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                 ) {
@@ -597,16 +597,16 @@ private fun DiscoverControlHeader(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (tabItems.size > 1) {
-            ButtonGroup(
+            AperireButtonGroup(
                 items = tabItems,
                 selectedItem = selectedTabItem,
-                onItemSelected = { chosen ->
+                onSelectItem = { chosen ->
                     when (chosen) {
                         is DiscoverTabItem.Feed -> onSelectFeed(chosen.spec.id)
                         is DiscoverTabItem.Collection -> onSelectCollection(chosen.spec.id)
                     }
                 },
-                variant = ButtonGroupVariant.Scrollable,
+                variant = AperireButtonGroupVariant.Scrollable,
                 itemLabel = { it.label },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -665,7 +665,7 @@ private fun DiscoverTopBarActions(
     onOpenExtensionDetail: (String) -> Unit,
     onOpenExtensionManagement: () -> Unit,
 ) {
-    ExpressiveToggleIconButton(
+    AperireToggleIconButton(
         icon = AperireIcons.Link,
         contentDescription = stringResource(R.string.discover_open_url),
         tooltip = stringResource(R.string.discover_open_url),

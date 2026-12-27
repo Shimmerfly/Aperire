@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -89,14 +90,14 @@ private val ZeroContentPadding = PaddingValues(0.dp)
 private val EdgeFadeOutColors = listOf(Color.Black, Color.Transparent)
 private val EdgeFadeInColors = listOf(Color.Transparent, Color.Black)
 
-enum class ButtonGroupVariant {
+enum class AperireButtonGroupVariant {
     Connected,
     Standard,
     Scrollable,
 }
 
 @Immutable
-sealed interface SwitchTransition {
+sealed interface AperireSwitchTransition {
     val clip: Boolean
 
     /** Material 3 Shared Axis X 两段式横向滑切，适合同构或轻中量内容。 */
@@ -104,28 +105,28 @@ sealed interface SwitchTransition {
     data class SharedAxis(
         val slideRatio: Float = MotionTokens.DefaultSlideRatio,
         override val clip: Boolean = true,
-    ) : SwitchTransition
+    ) : AperireSwitchTransition
 
     /** 轻量两段式淡入淡出，适合结构异构的表单/面板。 */
     @Immutable
     data class Crossfade(
         override val clip: Boolean = true,
-    ) : SwitchTransition
+    ) : AperireSwitchTransition
 }
 
-internal fun SwitchTransition.withClip(clip: Boolean): SwitchTransition = when (this) {
-    is SwitchTransition.SharedAxis -> if (this.clip == clip) this else copy(clip = clip)
-    is SwitchTransition.Crossfade -> if (this.clip == clip) this else copy(clip = clip)
+internal fun AperireSwitchTransition.withClip(clip: Boolean): AperireSwitchTransition = when (this) {
+    is AperireSwitchTransition.SharedAxis -> if (this.clip == clip) this else copy(clip = clip)
+    is AperireSwitchTransition.Crossfade -> if (this.clip == clip) this else copy(clip = clip)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ButtonGroup(
+fun <T> AperireButtonGroup(
     items: List<T>,
     selectedItem: T?,
-    onItemSelected: (T) -> Unit,
+    onSelectItem: (T) -> Unit,
     modifier: Modifier = Modifier,
-    variant: ButtonGroupVariant = ButtonGroupVariant.Connected,
+    variant: AperireButtonGroupVariant = AperireButtonGroupVariant.Connected,
     enabled: Boolean = true,
     minItemWidth: Dp? = null,
     maxItemWidth: Dp? = null,
@@ -139,11 +140,11 @@ fun <T> ButtonGroup(
     if (items.isEmpty()) return
 
     when (variant) {
-        ButtonGroupVariant.Connected -> {
+        AperireButtonGroupVariant.Connected -> {
             ConnectedButtonGroupRow(
                 items = items,
                 selectedItem = selectedItem,
-                onItemSelected = onItemSelected,
+                onSelectItem = onSelectItem,
                 enabled = enabled,
                 minItemWidth = minItemWidth,
                 itemIcon = itemIcon,
@@ -153,11 +154,11 @@ fun <T> ButtonGroup(
                 modifier = modifier,
             )
         }
-        ButtonGroupVariant.Standard -> {
+        AperireButtonGroupVariant.Standard -> {
             StandardButtonGroupRow(
                 items = items,
                 selectedItem = selectedItem,
-                onItemSelected = onItemSelected,
+                onSelectItem = onSelectItem,
                 enabled = enabled,
                 scrollable = false,
                 minItemWidth = minItemWidth,
@@ -170,11 +171,11 @@ fun <T> ButtonGroup(
                 modifier = modifier,
             )
         }
-        ButtonGroupVariant.Scrollable -> {
+        AperireButtonGroupVariant.Scrollable -> {
             StandardButtonGroupRow(
                 items = items,
                 selectedItem = selectedItem,
-                onItemSelected = onItemSelected,
+                onSelectItem = onSelectItem,
                 enabled = enabled,
                 scrollable = true,
                 minItemWidth = minItemWidth,
@@ -195,11 +196,11 @@ fun <T> ButtonGroup(
  * 按 [orderedItems] 物理顺序驱动的受控切换容器，支持可分档转场策略。
  */
 @Composable
-fun <T> DirectionalSwitchContent(
+fun <T> AperireDirectionalSwitchContent(
     targetState: T,
     modifier: Modifier = Modifier,
     orderedItems: List<T> = emptyList(),
-    transition: SwitchTransition = SwitchTransition.SharedAxis(),
+    transition: AperireSwitchTransition = AperireSwitchTransition.SharedAxis(),
     animateSize: Boolean = true,
     contentKey: (T) -> Any = { it ?: Unit },
     label: String = "directional_switch_content",
@@ -214,7 +215,7 @@ fun <T> DirectionalSwitchContent(
                 null
             }
             when (transition) {
-                is SwitchTransition.SharedAxis -> {
+                is AperireSwitchTransition.SharedAxis -> {
                     val direction = MotionTokens.resolveSlideDirection(
                         orderedItems = orderedItems,
                         initial = initialState,
@@ -227,7 +228,7 @@ fun <T> DirectionalSwitchContent(
                         sizeTransform = sizeTransform,
                     )
                 }
-                is SwitchTransition.Crossfade -> {
+                is AperireSwitchTransition.Crossfade -> {
                     MotionTokens.crossfadeTransition(
                         clip = transition.clip,
                         sizeTransform = sizeTransform,
@@ -243,19 +244,19 @@ fun <T> DirectionalSwitchContent(
     }
 }
 
-/** 将 [ButtonGroup] 与 [DirectionalSwitchContent] 组合为一体式模式切换容器。 */
+/** 将 [AperireButtonGroup] 与 [AperireDirectionalSwitchContent] 组合为一体式模式切换容器。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ButtonGroupSwitcher(
+fun <T> AperireButtonGroupSwitcher(
     items: List<T>,
     selectedItem: T,
-    onItemSelected: (T) -> Unit,
+    onSelectItem: (T) -> Unit,
     modifier: Modifier = Modifier,
-    variant: ButtonGroupVariant = ButtonGroupVariant.Connected,
-    transition: SwitchTransition = SwitchTransition.SharedAxis(),
-    contentSpacing: Dp = AperireListSpacing.BlockGap,
     buttonGroupModifier: Modifier = Modifier.fillMaxWidth(),
     contentModifier: Modifier = Modifier.fillMaxWidth(),
+    variant: AperireButtonGroupVariant = AperireButtonGroupVariant.Connected,
+    transition: AperireSwitchTransition = AperireSwitchTransition.SharedAxis(),
+    contentSpacing: Dp = AperireListSpacing.BlockGap,
     itemLabel: @Composable (T) -> String = { it.toString() },
     content: @Composable (T) -> Unit,
 ) {
@@ -263,15 +264,15 @@ fun <T> ButtonGroupSwitcher(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(contentSpacing),
     ) {
-        ButtonGroup(
+        AperireButtonGroup(
             items = items,
             selectedItem = selectedItem,
-            onItemSelected = onItemSelected,
+            onSelectItem = onSelectItem,
             variant = variant,
             itemLabel = itemLabel,
             modifier = buttonGroupModifier,
         )
-        DirectionalSwitchContent(
+        AperireDirectionalSwitchContent(
             targetState = selectedItem,
             orderedItems = items,
             transition = transition,
@@ -290,7 +291,7 @@ fun <T> ButtonGroupSwitcher(
 private fun <T> ConnectedButtonGroupRow(
     items: List<T>,
     selectedItem: T?,
-    onItemSelected: (T) -> Unit,
+    onSelectItem: (T) -> Unit,
     enabled: Boolean,
     minItemWidth: Dp?,
     itemIcon: ((T) -> ImageVector?)?,
@@ -316,7 +317,7 @@ private fun <T> ConnectedButtonGroupRow(
                     enabled = enabled,
                     icon = itemIcon?.invoke(item),
                     customIcon = customIcon?.let { iconSlot -> { iconSlot(item) } },
-                    onClick = { onItemSelected(item) },
+                    onClick = { onSelectItem(item) },
                     interactionSource = interactionSource,
                     colors = toggleColors,
                     shapes = connectedButtonShapes(index, count),
@@ -347,7 +348,7 @@ private class ScrollableButtonGroupLayoutState {
 private fun <T> StandardButtonGroupRow(
     items: List<T>,
     selectedItem: T?,
-    onItemSelected: (T) -> Unit,
+    onSelectItem: (T) -> Unit,
     enabled: Boolean,
     scrollable: Boolean,
     minItemWidth: Dp?,
@@ -368,7 +369,7 @@ private fun <T> StandardButtonGroupRow(
             StandardButtonGroupContent(
                 items = items,
                 selectedItem = selectedItem,
-                onItemSelected = onItemSelected,
+                onSelectItem = onSelectItem,
                 enabled = enabled,
                 toggleColors = toggleColors,
                 minItemWidth = minItemWidth,
@@ -409,7 +410,7 @@ private fun <T> StandardButtonGroupRow(
         StandardButtonGroupContent(
             items = items,
             selectedItem = selectedItem,
-            onItemSelected = onItemSelected,
+            onSelectItem = onSelectItem,
             enabled = enabled,
             toggleColors = toggleColors,
             minItemWidth = minItemWidth,
@@ -510,7 +511,7 @@ private fun ScrollableButtonGroupAutoAlignEffect(
 private fun <T> StandardButtonGroupContent(
     items: List<T>,
     selectedItem: T?,
-    onItemSelected: (T) -> Unit,
+    onSelectItem: (T) -> Unit,
     enabled: Boolean,
     toggleColors: ToggleButtonColors,
     minItemWidth: Dp?,
@@ -522,7 +523,7 @@ private fun <T> StandardButtonGroupContent(
     onItemClick: (() -> Unit)? = null,
     onItemPlace: ((index: Int, left: Int, right: Int) -> Unit)? = null,
 ) {
-    M3ButtonGroup(
+    ButtonGroup(
         overflowIndicator = {},
         expandedRatio = ButtonGroupDefaults.ExpandedRatio,
         horizontalArrangement = ButtonGroupDefaults.HorizontalArrangement,
@@ -549,7 +550,7 @@ private fun <T> StandardButtonGroupContent(
                             customIcon = customIcon?.let { iconSlot -> { iconSlot(item) } },
                             onClick = {
                                 onItemClick?.invoke()
-                                onItemSelected(item)
+                                onSelectItem(item)
                             },
                             interactionSource = interactionSource,
                             colors = toggleColors,
@@ -889,11 +890,11 @@ private fun ConnectedButtonGroupPreview() {
     AperireTheme {
         var selectedMode by remember { mutableStateOf(DarkModePreference.System) }
         Box(modifier = Modifier.padding(16.dp)) {
-            ButtonGroup(
+            AperireButtonGroup(
                 items = DarkModePreference.entries,
                 selectedItem = selectedMode,
-                onItemSelected = { selectedMode = it },
-                variant = ButtonGroupVariant.Connected,
+                onSelectItem = { selectedMode = it },
+                variant = AperireButtonGroupVariant.Connected,
                 itemIcon = {
                     when (it) {
                         DarkModePreference.System -> AperireIcons.Routine
@@ -920,11 +921,11 @@ private fun StandardButtonGroupDarkPreview() {
         val options = remember { listOf("默认", "紧凑", "舒缓") }
         var selected by remember { mutableStateOf("紧凑") }
         Box(modifier = Modifier.padding(16.dp)) {
-            ButtonGroup(
+            AperireButtonGroup(
                 items = options,
                 selectedItem = selected,
-                onItemSelected = { selected = it },
-                variant = ButtonGroupVariant.Standard,
+                onSelectItem = { selected = it },
+                variant = AperireButtonGroupVariant.Standard,
             )
         }
     }

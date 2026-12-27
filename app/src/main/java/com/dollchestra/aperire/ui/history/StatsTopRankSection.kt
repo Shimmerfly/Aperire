@@ -46,12 +46,12 @@ import com.dollchestra.aperire.ui.components.book.BookCoverCollage
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
@@ -98,13 +98,13 @@ fun LazyListScope.statsTopRankItems(
                 .padding(horizontal = StatsTopRankDefaults.HorizontalPadding)
                 .padding(top = StatsTopRankDefaults.SectionTopGap, bottom = StatsTopRankDefaults.ListTopGap),
         ) {
-            SectionHeader(title = stringResource(R.string.stats_section_rankings))
+            AperireSectionHeader(title = stringResource(R.string.stats_section_rankings))
             Spacer(modifier = Modifier.height(StatsTopRankDefaults.HeaderGap))
-            ButtonGroup(
+            AperireButtonGroup(
                 items = StatsRankDimension.entries,
                 selectedItem = selectedDimension,
-                onItemSelected = onSelectDimension,
-                variant = ButtonGroupVariant.Scrollable,
+                onSelectItem = onSelectDimension,
+                variant = AperireButtonGroupVariant.Scrollable,
                 minItemWidth = StatsTopRankDefaults.MinTabWidth,
                 modifier = Modifier.fillMaxWidth(),
                 itemLabel = { stringResource(it.labelRes) },
@@ -113,10 +113,10 @@ fun LazyListScope.statsTopRankItems(
     }
 
     item(key = "stats_rank_content", contentType = "stats_rank_content") {
-        DirectionalSwitchContent(
+        AperireDirectionalSwitchContent(
             targetState = selectedDimension,
             orderedItems = StatsRankDimension.entries,
-            transition = SwitchTransition.SharedAxis(clip = false),
+            transition = AperireSwitchTransition.SharedAxis(clip = false),
             label = "stats_rank_dimension_transition",
             modifier = Modifier
                 .fillMaxWidth()
@@ -485,7 +485,7 @@ private fun GroupRankHeaderRow(
                     )
                 }
 
-                SegmentedExpandChevron(
+                AperireSegmentedExpandChevron(
                     expanded = isExpanded,
                     tint = colorScheme.outline,
                 )

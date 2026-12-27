@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class SelectableCardGestureUiTest {
+class GestureModifiersUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()

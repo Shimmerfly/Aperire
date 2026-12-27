@@ -380,9 +380,9 @@ class AperireModalBottomSheetUiTest {
     }
 
     @Test
-    fun `AperireModalBottomSheet clears SliderPeekController on dispose`() {
+    fun `AperireModalBottomSheet clears AperireSliderPeekController on dispose`() {
         var visible by mutableStateOf(true)
-        val peekController = SliderPeekController()
+        val peekController = AperireSliderPeekController()
         val token = Any()
 
         composeRule.setContent {

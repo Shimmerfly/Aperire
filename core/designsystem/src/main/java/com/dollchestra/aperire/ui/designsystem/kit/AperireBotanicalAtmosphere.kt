@@ -69,7 +69,7 @@ private const val FLUTTER_OMEGA = 2.15f
  * - 合成多谐波自然微风、慢速阵风包络、轻颤波与纵向滚动风，驱动背景、状态卡花朵与前景协同舞动。
  */
 @Stable
-class BotanicalAtmosphereState internal constructor(
+class AperireBotanicalAtmosphereState internal constructor(
     private val ambientClockState: State<Float>? = null,
 ) {
     private var initialized = false
@@ -195,16 +195,16 @@ class BotanicalAtmosphereState internal constructor(
 }
 
 @Composable
-fun rememberBotanicalAtmosphereState(
+fun rememberAperireBotanicalAtmosphereState(
     enabled: Boolean = true,
-): BotanicalAtmosphereState {
+): AperireBotanicalAtmosphereState {
     val ambientClock = rememberThrottledAmbientClock(enabled = enabled)
-    return remember(ambientClock) { BotanicalAtmosphereState(ambientClock) }
+    return remember(ambientClock) { AperireBotanicalAtmosphereState(ambientClock) }
 }
 
 @Composable
-fun BotanicalAtmosphereBackdrop(
-    state: BotanicalAtmosphereState,
+fun AperireBotanicalAtmosphereBackdrop(
+    state: AperireBotanicalAtmosphereState,
     scrollOffsetPx: () -> Float,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
@@ -259,8 +259,8 @@ fun BotanicalAtmosphereBackdrop(
 }
 
 @Composable
-fun BotanicalAtmosphereForeground(
-    state: BotanicalAtmosphereState,
+fun AperireBotanicalAtmosphereForeground(
+    state: AperireBotanicalAtmosphereState,
     scrollOffsetPx: () -> Float,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
@@ -836,7 +836,7 @@ private fun DrawScope.drawDappledSpots(
 private fun DrawScope.drawBotanicalEtchingLayer(
     sprigs: List<CachedEtchingSprig>,
     scene: CachedBackdropScene,
-    state: BotanicalAtmosphereState,
+    state: AperireBotanicalAtmosphereState,
     scrollY: Float,
 ) {
     for (sprig in sprigs) {
@@ -866,7 +866,7 @@ private fun DrawScope.drawBotanicalEtchingLayer(
 private fun DrawScope.drawDriftingPetalLayer(
     petals: List<CachedDriftingPetal>,
     scene: CachedForegroundScene,
-    state: BotanicalAtmosphereState,
+    state: AperireBotanicalAtmosphereState,
     scrollY: Float,
 ) {
     val ambientSec = state.simTimeSec

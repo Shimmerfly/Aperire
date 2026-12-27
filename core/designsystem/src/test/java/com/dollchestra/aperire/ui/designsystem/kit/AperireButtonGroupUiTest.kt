@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class ButtonGroupUiTest {
+class AperireButtonGroupUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -28,11 +28,11 @@ class ButtonGroupUiTest {
         composeRule.setContent {
             AperireTheme {
                 Box(modifier = Modifier.width(240.dp)) {
-                    ButtonGroup(
+                    AperireButtonGroup(
                         items = listOf("WebDAV", "Google Drive", "OneDrive"),
                         selectedItem = "WebDAV",
-                        onItemSelected = {},
-                        variant = ButtonGroupVariant.Standard,
+                        onSelectItem = {},
+                        variant = AperireButtonGroupVariant.Standard,
                         itemIcon = { AperireIcons.Cloud },
                         modifier = Modifier.fillMaxWidth(),
                     )

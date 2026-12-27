@@ -119,9 +119,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveScrollableMenuColumn
-import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuColumn
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
@@ -764,7 +764,7 @@ private fun BookshelfOverflowMenuButton(
             ),
                 ))
             }
-            ExpressiveScrollableMenuColumn(maxHeight = AperireMenuDefaults.MaxHeight) {
+            AperireScrollableMenuColumn(maxHeight = AperireMenuDefaults.MaxHeight) {
                 groups.forEachIndexed { index, actions ->
                     AperireMenuActionGroup(actions = actions, groupIndex = index, groupCount = groups.size)
                     if (index < groups.lastIndex) {
@@ -858,11 +858,11 @@ internal fun BookshelfSelectionDock(
             ),
         modifier = modifier
             .layout { measurable, constraints ->
-                val rawBottom = DockMetrics.resolveBottomOffsetPx(
+                val rawBottom = AperireDockMetrics.resolveBottomOffsetPx(
                     navigationBarBottomPx = navBars.getBottom(this),
                     mandatoryGesturesBottomPx = mandatoryGestures.getBottom(this),
                     imeBottomPx = ime.getBottom(this),
-                    bottomMarginPx = DockMetrics.BottomMargin.roundToPx(),
+                    bottomMarginPx = AperireDockMetrics.BottomMargin.roundToPx(),
                 )
                 val bleedBottomPx = shadowLevel.bleedBottom.roundToPx()
                 val extraBottom = (rawBottom - bleedBottomPx).coerceAtLeast(0)
@@ -873,9 +873,9 @@ internal fun BookshelfSelectionDock(
                 }
             }
             .padding(
-                top = (DockMetrics.ContentGap - shadowLevel.bleedTop).coerceAtLeast(0.dp),
-                start = (DockMetrics.HorizontalMargin - shadowLevel.bleedHorizontal).coerceAtLeast(0.dp),
-                end = (DockMetrics.HorizontalMargin - shadowLevel.bleedHorizontal).coerceAtLeast(0.dp),
+                top = (AperireDockMetrics.ContentGap - shadowLevel.bleedTop).coerceAtLeast(0.dp),
+                start = (AperireDockMetrics.HorizontalMargin - shadowLevel.bleedHorizontal).coerceAtLeast(0.dp),
+                end = (AperireDockMetrics.HorizontalMargin - shadowLevel.bleedHorizontal).coerceAtLeast(0.dp),
             ),
     ) {
         // 离屏层（alpha < 1）外包阴影安全留白，防止预测返回与进出场淡变裁切 2D 双层软阴影。
@@ -902,12 +902,12 @@ internal fun BookshelfSelectionDock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(SELECTION_DOCK_ITEM_GAP),
             ) {
-                FloatingDockSurface {
+                AperireDockSurface {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .height(DockMetrics.Height)
+                            .height(AperireDockMetrics.Height)
                             .padding(horizontal = 8.dp),
                     ) {
                         SelectionDockActionButton(
@@ -975,10 +975,10 @@ internal fun BookshelfSelectionDock(
                     },
                     state = rememberTooltipState(),
                 ) {
-                    FloatingDockSurface(
+                    AperireDockSurface(
                         shape = CircleShape,
                         color = colors.errorContainer,
-                        modifier = Modifier.size(DockMetrics.Height),
+                        modifier = Modifier.size(AperireDockMetrics.Height),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,

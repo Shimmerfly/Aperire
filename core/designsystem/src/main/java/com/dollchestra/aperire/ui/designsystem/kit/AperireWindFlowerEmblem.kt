@@ -76,12 +76,12 @@ private const val CAMERA_MIN_DISTANCE_UNITS = 10f
  * 4 层立体随风品牌花朵：
  * - 将花朵拆解为外层后瓣、中层舒展瓣、前景内冠与花蕊 4 个独立深度层，在 `drawWithCache` 内一次性离屏烘焙
  *   层次光影贴图与半分辨率多环羽化软投影；
- * - 绘制阶段零堆分配：共享 [BotanicalAtmosphereState] 统一风场与节流时钟，复用单组 3D `Camera` + `Matrix`
+ * - 绘制阶段零堆分配：共享 [AperireBotanicalAtmosphereState] 统一风场与节流时钟，复用单组 3D `Camera` + `Matrix`
  *   逐层施加相位滞后的 3D 俯仰/侧倾、立体高度视差与随风舒展缩放，高刷滚动无缝丝滑。
  */
 @Composable
 fun AperireWindFlowerEmblem(
-    atmosphereState: BotanicalAtmosphereState,
+    atmosphereState: AperireBotanicalAtmosphereState,
     modifier: Modifier = Modifier,
     scrollOffsetPx: () -> Float = { 0f },
     pressFraction: () -> Float = { 0f },

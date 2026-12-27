@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class AperireMenuUiTest {
+class AperirePopoverMenuUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -80,18 +80,18 @@ class AperireMenuUiTest {
         composeRule.setContent {
             AperireTheme {
                 Column {
-                    ExpressiveSwitch(
+                    AperireSwitch(
                         checked = checked,
                         onCheckedChange = { checked = it },
                         modifier = Modifier.testTag("enabled"),
                     )
-                    ExpressiveSwitch(
+                    AperireSwitch(
                         checked = true,
                         onCheckedChange = {},
                         enabled = false,
                         modifier = Modifier.testTag("disabled_checked"),
                     )
-                    ExpressiveSwitch(
+                    AperireSwitch(
                         checked = false,
                         onCheckedChange = {},
                         enabled = false,
@@ -141,7 +141,7 @@ class AperireMenuUiTest {
             AperireTheme {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
                     AperireMenuTheme {
-                        ScrollableMenuGroup(
+                        AperireScrollableMenuGroup(
                             maxHeight = 180.dp,
                             title = "Header",
                             modifier = Modifier.testTag("menu_group"),

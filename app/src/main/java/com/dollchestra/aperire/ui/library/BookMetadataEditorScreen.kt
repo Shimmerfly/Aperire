@@ -108,13 +108,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -787,8 +787,8 @@ private fun MetadataCoreSection(
     suggestions: MetadataLibrarySuggestions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_metadata_section_core))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_metadata_section_core))
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "title") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_metadata_field_title),
@@ -838,8 +838,8 @@ private fun MetadataCreatorsSection(
     creatorSuggestions: List<String>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_metadata_section_creators))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_metadata_section_creators))
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             form.creatorEntries.forEach { entry ->
                 item(key = "creator_${entry.id}") {
                     SegmentedCreatorRow(
@@ -870,8 +870,8 @@ private fun MetadataTagsSection(
     suggestedTags: List<String>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_detail_subjects))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_detail_subjects))
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "subjects") {
                 SegmentedTagFieldRow(
                     tags = form.subjectTags,
@@ -889,8 +889,8 @@ private fun MetadataTagsSection(
 @Composable
 private fun MetadataSourceUrlsSection(form: MetadataEditorFormState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_detail_source_url))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_detail_source_url))
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             form.sourceUrlEntries.forEach { entry ->
                 item(key = "source_url_${entry.id}") {
                     SegmentedSourceUrlRow(
@@ -919,8 +919,8 @@ private fun MetadataReleaseSection(
     suggestions: MetadataLibrarySuggestions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_metadata_subsection_release))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_metadata_subsection_release))
+        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "publisher") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_detail_publisher),
@@ -972,9 +972,9 @@ private fun MetadataMoreSection(
         stringResource(R.string.book_metadata_more_empty_hint)
     }
 
-    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "more_toggle") {
-            ExpressiveSegmentedListItem(
+            AperireSegmentedListItem(
                 onClick = onToggle,
                 content = {
                     Text(
@@ -997,7 +997,7 @@ private fun MetadataMoreSection(
                     )
                 },
                 trailingContent = {
-                    SegmentedExpandChevron(expanded = expanded)
+                    AperireSegmentedExpandChevron(expanded = expanded)
                 },
             )
         }

@@ -69,7 +69,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -806,7 +806,7 @@ private fun InstalledExtensionRow(
     val manifest = item.record.manifest
     val isDisabled = !item.record.enabled
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = isSelected,
         onClick = onClick,
         onLongClick = onLongClick,
@@ -959,7 +959,7 @@ private fun RepositoryRow(
     val colors = MaterialTheme.colorScheme
     val repoLabel = repo.name.ifBlank { repoDisplayHost(repo.url) }
     val extCount = snapshot?.manifest?.extensions?.size
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         onClick = null,
         leadingContent = {
@@ -1115,7 +1115,7 @@ private fun AvailableExtensionRow(
     val iconDataUri = remember(manifest.icon) {
         normalizeExtensionIconDataUri(manifest.icon)
     }
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         selected = false,
         onClick = null,
         leadingContent = {

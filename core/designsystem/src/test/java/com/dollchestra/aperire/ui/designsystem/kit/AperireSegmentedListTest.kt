@@ -180,7 +180,7 @@ class AperireSegmentedListTest {
 
     @Test
     fun testExpandableSegmentedGroupItemsVisibilityContract() {
-        val collapsedScope = SegmentedGroupScope().apply {
+        val collapsedScope = AperireSegmentedGroupScope().apply {
             expandableItems(expanded = false) {
                 item(key = "a") {}
                 item(key = "b") {}
@@ -190,7 +190,7 @@ class AperireSegmentedListTest {
         assertFalse(collapsedElement.hasVisibleItems())
         assertEquals(2, collapsedElement.getItems().size)
 
-        val expandedScope = SegmentedGroupScope().apply {
+        val expandedScope = AperireSegmentedGroupScope().apply {
             expandableItems(expanded = true) {
                 item(key = "a") {}
                 item(key = "hidden", visible = false) {}
@@ -200,7 +200,7 @@ class AperireSegmentedListTest {
         assertTrue(expandedElement.hasVisibleItems())
         assertEquals(1, expandedElement.getItems().size)
 
-        val emptyExpandedScope = SegmentedGroupScope().apply {
+        val emptyExpandedScope = AperireSegmentedGroupScope().apply {
             expandableItems(expanded = true) {
                 item(key = "hidden", visible = false) {}
             }
@@ -211,7 +211,7 @@ class AperireSegmentedListTest {
 
     @Test
     fun testExpandableItemSugarAndDynamicGroupMounting() {
-        val collapsedScope = SegmentedGroupScope().apply {
+        val collapsedScope = AperireSegmentedGroupScope().apply {
             expandableItem(visible = false, key = "detail") {}
         }
         assertTrue(collapsedScope.hasMountedElements())
@@ -226,7 +226,7 @@ class AperireSegmentedListTest {
         val collapsedElement = collapsedScope.elements.single() as ExpandableSegmentedGroupItems
         assertFalse(collapsedElement.hasVisibleItems())
 
-        val expandedScope = SegmentedGroupScope().apply {
+        val expandedScope = AperireSegmentedGroupScope().apply {
             expandableItem(visible = true, key = "detail") {}
         }
         val expandedElement = expandedScope.elements.single() as ExpandableSegmentedGroupItems
@@ -309,7 +309,7 @@ class AperireSegmentedListTest {
 
     @Test
     fun testAnimatedItemsDefaultTransitionAndMountingContract() {
-        val scope = SegmentedGroupScope().apply {
+        val scope = AperireSegmentedGroupScope().apply {
             animatedItems(targetState = false) { show ->
                 if (show) {
                     item(key = "a") {}
@@ -318,7 +318,7 @@ class AperireSegmentedListTest {
         }
         assertTrue(scope.hasMountedElements())
         val element = scope.elements.single() as AnimatedSegmentedGroupItems<*>
-        assertEquals(SwitchTransition.SharedAxis(), element.transition)
+        assertEquals(AperireSwitchTransition.SharedAxis(), element.transition)
         assertFalse(element.hasVisibleItems())
     }
 }

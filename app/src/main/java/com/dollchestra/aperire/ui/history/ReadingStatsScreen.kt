@@ -69,8 +69,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.time.LocalDate
@@ -207,11 +207,11 @@ fun ReadingStatsContent(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 8.dp),
             ) {
-                ButtonGroup(
+                AperireButtonGroup(
                     items = StatsPeriod.entries,
                     selectedItem = selectedPeriod,
-                    onItemSelected = { selectedPeriod = it },
-                    variant = ButtonGroupVariant.Scrollable,
+                    onSelectItem = { selectedPeriod = it },
+                    variant = AperireButtonGroupVariant.Scrollable,
                     minItemWidth = 56.dp,
                     modifier = Modifier
                         .widthIn(max = AdaptiveBreakpoints.WideContentMaxWidth)

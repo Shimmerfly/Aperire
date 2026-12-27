@@ -39,8 +39,8 @@ import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -125,14 +125,14 @@ fun DirectoryListSection(
         if (directories.isEmpty()) {
             DirectoryEmptyHintCard(hint = emptyHint)
         } else {
-            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                 items(
                     items = directories,
                     key = { it },
                 ) { path ->
                     val isRevoked = !isExcluded && path !in persistedUris
                     val displayPath = remember(path) { formatDisplayPath(path) }
-                    ExpressiveSegmentedListItem(
+                    AperireSegmentedListItem(
                         onClick = if (isRevoked) onAddClick else null,
                         leadingContent = {
                             Surface(
@@ -230,7 +230,7 @@ fun CloudDirectoryListSection(
         if (directories.isEmpty()) {
             DirectoryEmptyHintCard(hint = stringResource(R.string.cloud_import_dirs_empty))
         } else {
-            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                 items(
                     items = directories,
                     key = { it.id },
@@ -278,7 +278,7 @@ private fun CloudDirectoryRow(
     onConfigureCloudAccounts: () -> Unit,
 ) {
     val serviceLabel = stringResource(dir.serviceType.displayLabelRes())
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = if (!isConfigured) onConfigureCloudAccounts else null,
         leadingContent = {
             Surface(

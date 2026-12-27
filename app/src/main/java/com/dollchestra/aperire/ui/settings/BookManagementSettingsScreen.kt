@@ -43,9 +43,9 @@ import com.dollchestra.aperire.ui.components.cloud.DirectoryListSection
 import com.dollchestra.aperire.ui.components.cloud.formatFileSizeLabel
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -248,7 +248,7 @@ fun BookManagementSettingsContent(
 
                     segmentedGroup {
                         item(key = "min_size") {
-                            SegmentedDropdownItem(
+                            AperireSegmentedDropdownItem(
                                 title = stringResource(R.string.book_management_min_size_title),
                                 subtitle = stringResource(R.string.book_management_min_size_desc),
                                 icon = AperireIcons.Straighten,
@@ -267,7 +267,7 @@ fun BookManagementSettingsContent(
                 ) {
                     segmentedGroup {
                         item(key = "manage_extensions") {
-                            SegmentedNavigationItem(
+                            AperireSegmentedNavigationItem(
                                 title = stringResource(R.string.extensions_management_title),
                                 subtitle = stringResource(R.string.extensions_management_desc),
                                 icon = AperireIcons.Extension,
@@ -278,7 +278,7 @@ fun BookManagementSettingsContent(
                             val labelAuto = stringResource(R.string.extensions_discover_tab_auto)
                             val labelAlwaysShow = stringResource(R.string.extensions_discover_tab_always_show)
                             val labelAlwaysHide = stringResource(R.string.extensions_discover_tab_always_hide)
-                            SegmentedDropdownItem(
+                            AperireSegmentedDropdownItem(
                                 title = stringResource(R.string.extensions_discover_tab_title),
                                 subtitle = stringResource(R.string.extensions_discover_tab_desc),
                                 icon = AperireIcons.Visibility,
@@ -303,7 +303,7 @@ fun BookManagementSettingsContent(
                 ) {
                     segmentedGroup {
                         item(key = "auto_sync_on_launch") {
-                            SegmentedSwitchItem(
+                            AperireSegmentedSwitchItem(
                                 title = stringResource(R.string.book_management_auto_sync_title),
                                 subtitle = stringResource(R.string.book_management_auto_sync_desc),
                                 icon = AperireIcons.Sync,

@@ -120,9 +120,9 @@ import com.dollchestra.aperire.ui.components.resolveDisplayTitle
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.FastScrollItemKind
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyGridFastScrollState
@@ -246,7 +246,7 @@ private fun rememberBookshelfLayerScrollStates(
     isInitialDataLoaded: Boolean,
     scrollToTopEnabled: Boolean,
     listTopAnchorHeightPx: Float,
-    scrollToTopController: DockScrollToTopController?,
+    scrollToTopController: AperireDockScrollToTopController?,
 ): BookshelfLayerScrollStates {
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
@@ -255,13 +255,13 @@ private fun rememberBookshelfLayerScrollStates(
     val currentInitialDataLoaded by rememberUpdatedState(isInitialDataLoaded)
     val usesGridContainer = viewMode == BookshelfViewMode.Grid || listColumns > 1
 
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         gridState = gridState,
         enabled = scrollToTopEnabled && usesGridContainer,
         hasZeroHeightTopAnchor = true,
     )
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
         enabled = scrollToTopEnabled && !usesGridContainer,
@@ -304,7 +304,7 @@ internal fun BookshelfGroupDetailLayer(
     topBarBottomDp: Dp,
     topBarHeightPx: Int,
     listTopAnchorHeightPx: Float,
-    scrollToTopController: DockScrollToTopController?,
+    scrollToTopController: AperireDockScrollToTopController?,
     dismissKeyboardOnScroll: NestedScrollConnection,
     onRefresh: () -> Unit,
     onBookClick: (Book, Int, Boolean) -> Unit,
@@ -391,7 +391,7 @@ internal fun BookshelfCategoryPage(
     topBarHeightPx: Int,
     headerHeightPxProvider: () -> Int,
     listTopAnchorHeightPx: Float,
-    scrollToTopController: DockScrollToTopController?,
+    scrollToTopController: AperireDockScrollToTopController?,
     dismissKeyboardOnScroll: NestedScrollConnection,
     onBookClick: (Book, Int, Boolean) -> Unit,
     onGroupClick: (BookGroup) -> Unit,
@@ -884,9 +884,9 @@ private fun BookshelfItemCanvas(
     val listItemKindForIndex = remember(items) {
         { index: Int ->
             when (items.getOrNull(index)) {
-                is BookshelfDisplayItem.SectionHeader -> FastScrollItemKind.SectionHeader
-                is BookshelfDisplayItem.Group -> FastScrollItemKind.ExpandedGroup
-                else -> FastScrollItemKind.Standard
+                is BookshelfDisplayItem.SectionHeader -> AperireFastScrollItemKind.SectionHeader
+                is BookshelfDisplayItem.Group -> AperireFastScrollItemKind.ExpandedGroup
+                else -> AperireFastScrollItemKind.Standard
             }
         }
     }

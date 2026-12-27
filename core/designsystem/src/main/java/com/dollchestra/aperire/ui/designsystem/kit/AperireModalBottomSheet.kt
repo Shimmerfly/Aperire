@@ -111,12 +111,12 @@ private val ZERO_PEEK_PROGRESS: () -> Float = { 0f }
 @OptIn(ExperimentalMaterial3Api::class)
 private val EXPANDED_ONLY_SHEET_VALUES = setOf(SheetValue.Hidden, SheetValue.Expanded)
 
-enum class AdaptiveSheetEdge {
+enum class AperireAdaptiveSheetEdge {
     Start,
     End,
 }
 
-enum class SheetDismissStyle {
+enum class AperireSheetDismissStyle {
     Slide,
     Dissolve,
 }
@@ -125,7 +125,7 @@ enum class SheetDismissStyle {
  * 协调模态抽屉内的滑块拖动透视预览状态：拖动滑块时淡出遮罩、背景与无关控件，仅保留当前滑块悬浮。
  */
 @Stable
-class SliderPeekController {
+class AperireSliderPeekController {
     var activeSliderToken: Any? by mutableStateOf(null)
         private set
 
@@ -147,8 +147,8 @@ class SliderPeekController {
     }
 }
 
-val LocalSliderPeekController = staticCompositionLocalOf<SliderPeekController?> { null }
-val LocalSliderPeekProgress = staticCompositionLocalOf { ZERO_PEEK_PROGRESS }
+val LocalAperireSliderPeekController = staticCompositionLocalOf<AperireSliderPeekController?> { null }
+val LocalAperireSliderPeekProgress = staticCompositionLocalOf { ZERO_PEEK_PROGRESS }
 
 @Stable
 internal class SheetBackInterceptState {
@@ -171,12 +171,12 @@ internal class SheetBackInterceptState {
 
 internal val LocalSheetBackInterceptState = staticCompositionLocalOf<SheetBackInterceptState?> { null }
 internal val LocalSheetContainerColor = staticCompositionLocalOf { Color.Unspecified }
-val LocalSheetDismissAction = staticCompositionLocalOf<((SheetDismissStyle) -> Unit)?> { null }
+val LocalSheetDismissAction = staticCompositionLocalOf<((AperireSheetDismissStyle) -> Unit)?> { null }
 
 @Composable
 fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modifier {
-    if (LocalSliderPeekController.current == null) return this
-    val peekProgress = LocalSliderPeekProgress.current
+    if (LocalAperireSliderPeekController.current == null) return this
+    val peekProgress = LocalAperireSliderPeekProgress.current
     return if (shadowBleed != null) {
         this.aperireShadowBleedGraphicsLayer(level = shadowBleed) {
             alpha = (1f - peekProgress()).coerceIn(0f, 1f)
@@ -206,8 +206,8 @@ fun AperireModalBottomSheet(
     maxHeightFraction: Float = SHEET_DEFAULT_MAX_HEIGHT_FRACTION,
     fixedHeightFraction: Float? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    peekController: SliderPeekController? = null,
-    sideSheetEdge: AdaptiveSheetEdge? = null,
+    peekController: AperireSliderPeekController? = null,
+    sideSheetEdge: AperireAdaptiveSheetEdge? = null,
     sideSheetWidth: Dp = AdaptiveBreakpoints.SideSheetWidth,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -257,7 +257,7 @@ private fun StandardModalBottomSheet(
     maxHeightFraction: Float,
     fixedHeightFraction: Float?,
     containerColor: Color,
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -306,7 +306,7 @@ private fun StandardModalBottomSheet(
             }
         }
     }
-    val animateDismiss: (SheetDismissStyle) -> Unit =
+    val animateDismiss: (AperireSheetDismissStyle) -> Unit =
         remember(peekController, sheetState, scope, focusManager, keyboardController, dissolveProgress) {
             { style ->
                 if (currentDismissible && !isDismissing) {
@@ -317,8 +317,8 @@ private fun StandardModalBottomSheet(
                     scope.launch {
                         try {
                             when (style) {
-                                SheetDismissStyle.Slide -> sheetState.hide()
-                                SheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
+                                AperireSheetDismissStyle.Slide -> sheetState.hide()
+                                AperireSheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
                                     targetValue = 1f,
                                     animationSpec = tween(
                                         durationMillis = SHEET_DISSOLVE_DURATION_MS,
@@ -354,7 +354,7 @@ private fun StandardModalBottomSheet(
             enabled = (dismissOnBackPress && dismissible) || backInterceptState.hasActiveInterceptor,
             onEscape = {
                 if (!backInterceptState.popTop() && currentDismissOnBackPress && currentDismissible) {
-                    animateDismiss(SheetDismissStyle.Slide)
+                    animateDismiss(AperireSheetDismissStyle.Slide)
                 }
             },
         )
@@ -382,8 +382,8 @@ private fun StandardModalBottomSheet(
                 LocalSheetBackInterceptState provides backInterceptState,
                 LocalSheetContainerColor provides containerColor,
                 LocalSheetDismissAction provides animateDismiss,
-                LocalSliderPeekController provides peekController,
-                LocalSliderPeekProgress provides peekProgressProvider,
+                LocalAperireSliderPeekController provides peekController,
+                LocalAperireSliderPeekProgress provides peekProgressProvider,
                 content = body,
             )
         } else {
@@ -513,7 +513,7 @@ private fun resolveSheetContentHeightModifier(
 
 @Composable
 private fun rememberSliderPeekProgressProvider(
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     label: String,
 ): () -> Float {
     if (peekController == null) return ZERO_PEEK_PROGRESS
@@ -532,12 +532,12 @@ private class SideSheetJobHolder {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdaptiveModalSideSheet(
-    sideEdge: AdaptiveSheetEdge,
+    sideEdge: AperireAdaptiveSheetEdge,
     sideSheetWidth: Dp,
     dismissible: Boolean,
     dismissOnBackPress: Boolean,
     containerColor: Color,
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
@@ -546,7 +546,7 @@ private fun AdaptiveModalSideSheet(
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val isStartEdge = sideEdge == AdaptiveSheetEdge.Start
+    val isStartEdge = sideEdge == AperireAdaptiveSheetEdge.Start
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val sideDismissSign = if (isStartEdge == isLtr) -1f else 1f
     val dismissThresholdPx = with(density) { SHEET_DISMISS_DRAG_THRESHOLD.toPx() }
@@ -588,7 +588,7 @@ private fun AdaptiveModalSideSheet(
         }
     }
 
-    val animateDismiss: (SheetDismissStyle) -> Unit =
+    val animateDismiss: (AperireSheetDismissStyle) -> Unit =
         remember(focusManager, keyboardController, scope, revealProgress, dissolveProgress) {
             { style ->
                 if (currentDismissible && !isDismissing) {
@@ -600,14 +600,14 @@ private fun AdaptiveModalSideSheet(
                     scope.launch {
                         try {
                             when (style) {
-                                SheetDismissStyle.Slide -> revealProgress.animateTo(
+                                AperireSheetDismissStyle.Slide -> revealProgress.animateTo(
                                     targetValue = 1f,
                                     animationSpec = tween(
                                         durationMillis = SHEET_EXIT_DURATION_MS,
                                         easing = MotionTokens.M3AccelerateEasing,
                                     ),
                                 )
-                                SheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
+                                AperireSheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
                                     targetValue = 1f,
                                     animationSpec = tween(
                                         durationMillis = SHEET_DISSOLVE_DURATION_MS,
@@ -626,14 +626,14 @@ private fun AdaptiveModalSideSheet(
     ScopedNavigationBackHandler(
         progressState = backProgressState,
         isBackEnabled = dismissible && effectiveDismissOnBackPress && !isDismissing,
-        onBackComplete = { animateDismiss(SheetDismissStyle.Slide) },
+        onBackComplete = { animateDismiss(AperireSheetDismissStyle.Slide) },
     )
 
     val handleDragStopped: (Float) -> Unit = { directedVelocity ->
         if (currentDismissible &&
             (dragOffsetPxState.floatValue > dismissThresholdPx || directedVelocity > SHEET_DISMISS_VELOCITY_THRESHOLD)
         ) {
-            animateDismiss(SheetDismissStyle.Slide)
+            animateDismiss(AperireSheetDismissStyle.Slide)
         } else {
             jobHolder.snapBackJob?.cancel()
             jobHolder.snapBackJob = scope.launch {
@@ -659,8 +659,8 @@ private fun AdaptiveModalSideSheet(
         LocalSheetBackInterceptState provides backInterceptState,
         LocalSheetContainerColor provides containerColor,
         LocalSheetDismissAction provides animateDismiss,
-        LocalSliderPeekController provides peekController,
-        LocalSliderPeekProgress provides peekProgressProvider,
+        LocalAperireSliderPeekController provides peekController,
+        LocalAperireSliderPeekProgress provides peekProgressProvider,
     ) {
         Box(
             modifier = modifier
@@ -682,7 +682,7 @@ private fun AdaptiveModalSideSheet(
                         if (dismissible) {
                             Modifier.semantics {
                                 onClick {
-                                    animateDismiss(SheetDismissStyle.Slide)
+                                    animateDismiss(AperireSheetDismissStyle.Slide)
                                     true
                                 }
                             }
@@ -691,7 +691,7 @@ private fun AdaptiveModalSideSheet(
                         }
                     )
                     .pointerInput(animateDismiss) {
-                        detectTapGestures { animateDismiss(SheetDismissStyle.Slide) }
+                        detectTapGestures { animateDismiss(AperireSheetDismissStyle.Slide) }
                     },
             )
 

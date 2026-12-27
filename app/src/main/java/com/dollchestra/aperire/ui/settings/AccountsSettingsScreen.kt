@@ -79,18 +79,18 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveUserAvatar
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireUserAvatar
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -326,12 +326,12 @@ fun AccountsSettingsContent(
                     verticalArrangement = Arrangement.spacedBy(AccountsDefaults.SectionHeaderBottomPadding),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionSpacing)
                 ) {
-                    SectionHeader(title = stringResource(R.string.accounts_section_services))
-                    ButtonGroup(
+                    AperireSectionHeader(title = stringResource(R.string.accounts_section_services))
+                    AperireButtonGroup(
                         items = CloudServiceType.entries,
                         selectedItem = uiState.selectedService,
-                        onItemSelected = { onAction(AccountsAction.SelectCloudService(it)) },
-                        variant = ButtonGroupVariant.Scrollable,
+                        onSelectItem = { onAction(AccountsAction.SelectCloudService(it)) },
+                        variant = AperireButtonGroupVariant.Scrollable,
                         customIcon = { service ->
                             when (service) {
                                 CloudServiceType.WebDAV -> {
@@ -424,7 +424,7 @@ fun AccountsSettingsContent(
             }
 
             item(key = "cloud_actions_header") {
-                SectionHeader(
+                AperireSectionHeader(
                     title = stringResource(R.string.accounts_section_actions),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionHeaderBottomPadding)
                 )
@@ -434,7 +434,7 @@ fun AccountsSettingsContent(
                 bottomSpacing = AccountsDefaults.SectionSpacing
             ) {
                 item(key = "cloud_action_upload") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.accounts_action_upload_title),
                         subtitle = stringResource(R.string.accounts_action_upload_desc),
                         icon = AperireIcons.CloudUpload,
@@ -443,7 +443,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "cloud_action_sync") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.accounts_action_sync_title),
                         subtitle = stringResource(R.string.accounts_action_sync_desc),
                         icon = AperireIcons.CloudDownload,
@@ -454,7 +454,7 @@ fun AccountsSettingsContent(
             }
 
             item(key = "auto_sync_header") {
-                SectionHeader(
+                AperireSectionHeader(
                     title = stringResource(R.string.accounts_auto_sync_title),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionHeaderBottomPadding)
                 )
@@ -464,7 +464,7 @@ fun AccountsSettingsContent(
                 bottomSpacing = AccountsDefaults.SectionSpacing
             ) {
                 item(key = "auto_sync_enabled") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_switch),
                         subtitle = stringResource(R.string.accounts_auto_sync_switch_desc),
                         icon = AperireIcons.Sync,
@@ -473,7 +473,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_scope") {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.accounts_auto_sync_scope),
                         subtitle = formatDataScopeSummary(uiState.syncSettings.autoSyncScope),
                         icon = AperireIcons.Tune,
@@ -481,7 +481,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_on_start") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_on_start),
                         subtitle = stringResource(R.string.accounts_auto_sync_on_start_desc),
                         icon = AperireIcons.CloudDownload,
@@ -490,7 +490,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_on_exit") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_on_exit_reader),
                         subtitle = stringResource(R.string.accounts_auto_sync_on_exit_reader_desc),
                         icon = AperireIcons.CloudUpload,
@@ -499,7 +499,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_wifi_only") {
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_wifi_only),
                         subtitle = stringResource(R.string.accounts_auto_sync_wifi_only_desc),
                         icon = AperireIcons.Wifi,
@@ -508,7 +508,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_interval") {
-                    SegmentedDropdownItem(
+                    AperireSegmentedDropdownItem(
                         title = stringResource(R.string.accounts_auto_sync_interval),
                         selectedValue = uiState.syncSettings.autoSyncInterval,
                         options = AutoSyncInterval.entries,
@@ -650,7 +650,7 @@ private fun AccountProfileHero(
             .padding(top = 16.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        ExpressiveUserAvatar(
+        AperireUserAvatar(
             avatar = userProfile.avatar,
             size = AccountsDefaults.AvatarHeroSize,
             isHeartbeating = isSystemBusy,
@@ -764,9 +764,9 @@ private fun AvatarActionsBottomSheet(
                 modifier = Modifier.padding(bottom = 16.dp)
             )
 
-            SegmentedGroup {
+            AperireSegmentedGroup {
                 item {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(R.string.accounts_avatar_choose_photo),
                         subtitle = stringResource(R.string.accounts_avatar_choose_photo_desc),
                         icon = AperireIcons.PhotoLibrary,
@@ -774,7 +774,7 @@ private fun AvatarActionsBottomSheet(
                     )
                 }
                 item {
-                    SegmentedNavigationItem(
+                    AperireSegmentedNavigationItem(
                         title = stringResource(
                             when {
                                 hasGoogleAccount -> R.string.accounts_avatar_use_google
@@ -851,9 +851,9 @@ private fun CloudServiceConfigurationCard(
         color = MaterialTheme.colorScheme.surfaceBright,
         modifier = modifier.fillMaxWidth()
     ) {
-        DirectionalSwitchContent(
+        AperireDirectionalSwitchContent(
             targetState = selectedService,
-            transition = SwitchTransition.Crossfade(),
+            transition = AperireSwitchTransition.Crossfade(),
             label = "cloud_service_card_transition",
             modifier = Modifier.fillMaxWidth()
         ) { targetService ->
@@ -1311,7 +1311,7 @@ internal fun S3ConfigurationContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            ExpressiveSwitch(
+            AperireSwitch(
                 checked = draftConfig.pathStyle,
                 onCheckedChange = onPathStyleChange
             )

@@ -64,7 +64,7 @@ private val ToggleIconTransitionSpec =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpressiveToggleIconButton(
+fun AperireToggleIconButton(
     icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
@@ -155,13 +155,13 @@ fun ExpressiveToggleIconButton(
 private fun ExpressiveToggleIconButtonPreview() {
     AperireTheme {
         Row(modifier = Modifier.padding(16.dp)) {
-            ExpressiveToggleIconButton(
+            AperireToggleIconButton(
                 icon = AperireIcons.LightMode,
                 contentDescription = "Light Mode",
                 onClick = {},
                 tooltip = "切换模式"
             )
-            ExpressiveToggleIconButton(
+            AperireToggleIconButton(
                 icon = AperireIcons.DarkMode,
                 contentDescription = "Dark Mode",
                 onClick = {},

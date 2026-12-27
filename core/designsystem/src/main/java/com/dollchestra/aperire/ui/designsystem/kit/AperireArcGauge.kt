@@ -154,7 +154,7 @@ object AperireArcGaugeDefaults {
 }
 
 @Immutable
-data class ArcGaugeSlice(
+data class AperireArcGaugeSlice(
     val key: String,
     val fraction: Float,
     val color: Color,
@@ -162,7 +162,7 @@ data class ArcGaugeSlice(
 
 @Composable
 fun <T> AperireArcGauge(
-    slices: List<ArcGaugeSlice>,
+    slices: List<AperireArcGaugeSlice>,
     centerState: T,
     modifier: Modifier = Modifier,
     focusedSliceKey: String? = null,
@@ -460,7 +460,7 @@ private data class FocusEmphasisSpan(
 
 @Stable
 private class ArcGaugeAnimator(
-    initialSlices: List<ArcGaugeSlice>,
+    initialSlices: List<AperireArcGaugeSlice>,
     initialSweeps: List<Float>,
     initialFocusedKey: String?,
     initialReveal: Float,
@@ -499,7 +499,7 @@ private class ArcGaugeAnimator(
     }
 
     suspend fun animateGeometry(
-        slices: List<ArcGaugeSlice>,
+        slices: List<AperireArcGaugeSlice>,
         targetSweeps: List<Float>,
         hasData: Boolean,
     ) {
@@ -618,7 +618,7 @@ private class ArcGaugeAnimator(
     fun activeKeyAt(index: Int): String? = tracks.getOrNull(index)?.takeIf { it.isActive }?.key
 
     private fun buildStaticTracks(
-        slices: List<ArcGaugeSlice>,
+        slices: List<AperireArcGaugeSlice>,
         sweeps: List<Float>,
         focusedKey: String?,
     ): List<ArcSliceTrack> = slices.mapIndexed { index, slice ->
@@ -1164,7 +1164,7 @@ internal fun resolveRetractingEmptyTrack(
 
 internal fun mergeArcSliceTracks(
     currentTracks: List<ArcSliceTrack>,
-    newSlices: List<ArcGaugeSlice>,
+    newSlices: List<AperireArcGaugeSlice>,
     targetSweeps: List<Float>,
     focusedKey: String?,
     morphT: Float,
@@ -1268,10 +1268,10 @@ private fun AperireArcGaugePreview() {
         val scheme = MaterialTheme.colorScheme
         AperireArcGauge(
             slices = listOf(
-                ArcGaugeSlice(key = "a", fraction = 0.96f, color = scheme.primary),
-                ArcGaugeSlice(key = "b", fraction = 0.02f, color = scheme.tertiary),
-                ArcGaugeSlice(key = "c", fraction = 0.01f, color = scheme.secondary),
-                ArcGaugeSlice(key = "d", fraction = 0.01f, color = scheme.outline),
+                AperireArcGaugeSlice(key = "a", fraction = 0.96f, color = scheme.primary),
+                AperireArcGaugeSlice(key = "b", fraction = 0.02f, color = scheme.tertiary),
+                AperireArcGaugeSlice(key = "c", fraction = 0.01f, color = scheme.secondary),
+                AperireArcGaugeSlice(key = "d", fraction = 0.01f, color = scheme.outline),
             ),
             centerState = "96%" to "Fiction",
         ) { (value, label) ->

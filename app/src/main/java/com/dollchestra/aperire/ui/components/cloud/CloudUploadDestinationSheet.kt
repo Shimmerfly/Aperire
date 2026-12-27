@@ -66,15 +66,15 @@ import com.dollchestra.aperire.domain.system.OneDriveAccountProfile
 import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
@@ -392,11 +392,11 @@ fun CloudUploadDestinationSheet(
             }
 
             if (availableServices.size > 1 && selectedService != null) {
-                ButtonGroup(
+                AperireButtonGroup(
                     items = availableServices,
                     selectedItem = selectedService!!,
-                    onItemSelected = { selectedService = it },
-                    variant = ButtonGroupVariant.Scrollable,
+                    onSelectItem = { selectedService = it },
+                    variant = AperireButtonGroupVariant.Scrollable,
                     customIcon = { service ->
                         when (service) {
                             CloudServiceType.WebDAV -> Icon(
@@ -450,10 +450,10 @@ fun CloudUploadDestinationSheet(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
-                DirectionalSwitchContent(
+                AperireDirectionalSwitchContent(
                     targetState = selectedService,
                     orderedItems = availableServices,
-                    transition = SwitchTransition.SharedAxis(clip = false),
+                    transition = AperireSwitchTransition.SharedAxis(clip = false),
                     label = "cloud_upload_service_directories",
                     modifier = Modifier.fillMaxWidth(),
                 ) { targetService ->
@@ -463,9 +463,9 @@ fun CloudUploadDestinationSheet(
                         serviceDirectories.forEachIndexed { index, directory ->
                             val isSelected = selectedDirectory?.remotePathOrId == directory.remotePathOrId &&
                                 selectedDirectory?.serviceType == directory.serviceType
-                            ExpressiveSegmentedListItem(
+                            AperireSegmentedListItem(
                                 onClick = { selectedDirectory = directory },
-                                shapes = ListItemDefaults.expressiveSegmentedShapes(
+                                shapes = ListItemDefaults.aperireSegmentedShapes(
                                     index = index,
                                     count = totalItems
                                 ),
@@ -524,9 +524,9 @@ fun CloudUploadDestinationSheet(
                             )
                         }
 
-                        ExpressiveSegmentedListItem(
+                        AperireSegmentedListItem(
                             onClick = { activePickerService = targetService },
-                            shapes = ListItemDefaults.expressiveSegmentedShapes(
+                            shapes = ListItemDefaults.aperireSegmentedShapes(
                                 index = serviceDirectories.size,
                                 count = totalItems
                             ),
@@ -588,12 +588,12 @@ fun CloudUploadDestinationSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    ExpressiveSegmentedListItem(
+                    AperireSegmentedListItem(
                         onClick = {
                             haptics.toggle(!preserveLocalStructure)
                             preserveLocalStructure = !preserveLocalStructure
                         },
-                        shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1),
+                        shapes = ListItemDefaults.aperireSegmentedShapes(index = 0, count = 1),
                         leadingContent = {
                             Surface(
                                 shape = CircleShape,
@@ -635,7 +635,7 @@ fun CloudUploadDestinationSheet(
                             )
                         },
                         trailingContent = {
-                            ExpressiveSwitch(
+                            AperireSwitch(
                                 checked = preserveLocalStructure,
                                 onCheckedChange = { preserveLocalStructure = it }
                             )

@@ -95,9 +95,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -344,7 +344,7 @@ fun CategoryManagementContent(
                             bookCount = categoryBookCounts[category.id] ?: 0,
                             canMerge = canMerge,
                             shapes = shapes,
-                            colors = ListItemDefaults.expressiveSegmentedColors(),
+                            colors = ListItemDefaults.aperireSegmentedColors(),
                             interactionSource = rowInteractionSource,
                             dragHandleModifier = Modifier.categoryDragHandle(category.id, dragState),
                             onEditClick = { activeDialog = CategoryManagementDialog.Edit(category) },
@@ -631,7 +631,7 @@ private fun CategoryItemRow(
     }
     val ruleTextColor = if (activeConditionCount > 0) primaryColor else secondaryColor
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = onEditClick,
         shapes = shapes,
         colors = colors,

@@ -39,8 +39,8 @@ class AperireArcGaugeUiTest {
     @Test
     fun centerStateSwitch_animatesBothDirectionsWithoutHorizontalJitter() {
         val slices = listOf(
-            ArcGaugeSlice(key = "a", fraction = 0.7f, color = Color(0xFF00897B)),
-            ArcGaugeSlice(key = "b", fraction = 0.3f, color = Color(0xFF1E88E5)),
+            AperireArcGaugeSlice(key = "a", fraction = 0.7f, color = Color(0xFF00897B)),
+            AperireArcGaugeSlice(key = "b", fraction = 0.3f, color = Color(0xFF1E88E5)),
         )
 
         composeRule.setContent {

@@ -114,9 +114,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveScrollableMenuColumn
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuColumn
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
@@ -1307,7 +1307,7 @@ internal fun BookDetailTopActionBar(
                 ) {
                     val hasRemotePath = !cloudRemotePath.isNullOrBlank()
                     val itemCount = if (hasRemotePath) 2 else 1
-                    ScrollableMenuGroup {
+                    AperireScrollableMenuGroup {
                         AperireSelectableMenuItem(
                             text = { Text(stringResource(importOrigin.labelRes)) },
                             selected = false,
@@ -1975,7 +1975,7 @@ private fun BookDetailMoreDropdownMenu(
             progressActions.takeIf { it.isNotEmpty() },
         )
         val groupCount = groups.size + if (destructiveActions.isNotEmpty()) 1 else 0
-        ExpressiveScrollableMenuColumn(
+        AperireScrollableMenuColumn(
             maxHeight = BookDetailDefaults.MoreMenuBodyMaxHeight,
             modifier = Modifier.fillMaxWidth(),
         ) {

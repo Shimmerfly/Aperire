@@ -61,8 +61,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
@@ -292,7 +292,7 @@ fun LicensesContent(
 
                     filteredSections.forEachIndexed { index, section ->
                         item(key = "section_header_$index", contentType = "section_header") {
-                            SectionHeader(title = section.title)
+                            AperireSectionHeader(title = section.title)
                         }
                         segmentedGroup(
                             keyPrefix = "license_section_$index",
@@ -314,7 +314,7 @@ fun LicensesContent(
 
                     if (notices.licenseReferences.isNotEmpty()) {
                         item(key = "license_refs_header", contentType = "section_header") {
-                            SectionHeader(title = stringResource(R.string.about_licenses_section_references))
+                            AperireSectionHeader(title = stringResource(R.string.about_licenses_section_references))
                         }
                         segmentedGroup(keyPrefix = "license_refs") {
                             notices.licenseReferences.forEach { reference ->
@@ -467,7 +467,7 @@ private fun ExpandableLibrarySegmentItem(
                     library.licenses.forEach { license ->
                         LicenseBadgePill(license = license)
                     }
-                    SegmentedExpandChevron(
+                    AperireSegmentedExpandChevron(
                         expanded = expanded,
                         tint = colorScheme.outline,
                     )
@@ -603,7 +603,7 @@ private fun ExpandableLicenseReferenceItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                SegmentedExpandChevron(
+                AperireSegmentedExpandChevron(
                     expanded = expanded,
                     tint = colorScheme.outline,
                 )

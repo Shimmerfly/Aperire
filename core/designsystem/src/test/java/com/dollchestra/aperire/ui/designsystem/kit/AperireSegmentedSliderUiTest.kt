@@ -39,14 +39,14 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class SegmentedSliderPeekUiTest {
+class AperireSegmentedSliderUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun sliderDragWithPeekController_switchesToStandaloneShapeAndReleasesCleanly() {
-        val peekController = SliderPeekController()
+        val peekController = AperireSliderPeekController()
         var currentValue by mutableFloatStateOf(19f)
         var finishedCount = 0
 
@@ -58,12 +58,12 @@ class SegmentedSliderPeekUiTest {
                     label = "test_slider_peek"
                 )
                 CompositionLocalProvider(
-                    LocalSliderPeekController provides peekController,
-                    LocalSliderPeekProgress provides { peekProgressState.value }
+                    LocalAperireSliderPeekController provides peekController,
+                    LocalAperireSliderPeekProgress provides { peekProgressState.value }
                 ) {
-                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {
-                            SegmentedSliderItem(
+                            AperireSegmentedSliderItem(
                                 title = "Font size",
                                 valueBadgeText = "${currentValue} sp",
                                 value = currentValue,
@@ -103,7 +103,7 @@ class SegmentedSliderPeekUiTest {
 
     @Test
     fun sliderTapWithPeekController_updatesValueWithoutTriggeringPeek() {
-        val peekController = SliderPeekController()
+        val peekController = AperireSliderPeekController()
         var currentValue by mutableFloatStateOf(19f)
         var observedPeeking = false
 
@@ -113,12 +113,12 @@ class SegmentedSliderPeekUiTest {
                     observedPeeking = true
                 }
                 CompositionLocalProvider(
-                    LocalSliderPeekController provides peekController,
-                    LocalSliderPeekProgress provides { if (peekController.isPeeking) 1f else 0f }
+                    LocalAperireSliderPeekController provides peekController,
+                    LocalAperireSliderPeekProgress provides { if (peekController.isPeeking) 1f else 0f }
                 ) {
-                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {
-                            SegmentedSliderItem(
+                            AperireSegmentedSliderItem(
                                 title = "Font size",
                                 valueBadgeText = "${currentValue} sp",
                                 value = currentValue,
@@ -153,7 +153,7 @@ class SegmentedSliderPeekUiTest {
 
     @Test
     fun modalBottomSheetWithPeekController_mountsAndComposesSliderWithoutCrash() {
-        val peekController = SliderPeekController()
+        val peekController = AperireSliderPeekController()
         composeRule.setContent {
             AperireTheme {
                 AperireModalBottomSheet(
@@ -161,9 +161,9 @@ class SegmentedSliderPeekUiTest {
                     fixedHeightFraction = 0.72f,
                     peekController = peekController,
                 ) {
-                    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {
-                            SegmentedSliderItem(
+                            AperireSegmentedSliderItem(
                                 title = "Font size",
                                 valueBadgeText = "19.0 sp",
                                 value = 19f,
@@ -190,7 +190,7 @@ class SegmentedSliderPeekUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                SegmentedSliderItem(
+                AperireSegmentedSliderItem(
                     title = "Font size",
                     valueBadgeText = "${currentValue} sp",
                     value = currentValue,
@@ -222,7 +222,7 @@ class SegmentedSliderPeekUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                SegmentedSliderItem(
+                AperireSegmentedSliderItem(
                     title = "Font size",
                     valueBadgeText = "${currentValue} sp",
                     value = currentValue,
@@ -247,7 +247,7 @@ class SegmentedSliderPeekUiTest {
 
         val modifiedHeight = composeRule.onNodeWithTag("slider_item").getUnclippedBoundsInRoot().height
         assertEquals(
-            "Reset split pill should not change SegmentedSliderItem height",
+            "Reset split pill should not change AperireSegmentedSliderItem height",
             defaultHeight.value,
             modifiedHeight.value,
             0.01f
@@ -268,14 +268,14 @@ class SegmentedSliderPeekUiTest {
 
     @Test
     fun settingsSectionsBlock_fadesDuringSliderPeekByDefault() {
-        val peekController = SliderPeekController()
+        val peekController = AperireSliderPeekController()
         var defaultBlockReads = 0
 
         composeRule.setContent {
             AperireTheme {
                 CompositionLocalProvider(
-                    LocalSliderPeekController provides peekController,
-                    LocalSliderPeekProgress provides {
+                    LocalAperireSliderPeekController provides peekController,
+                    LocalAperireSliderPeekProgress provides {
                         defaultBlockReads += 1
                         1f
                     }
@@ -301,14 +301,14 @@ class SegmentedSliderPeekUiTest {
 
     @Test
     fun settingsSectionsBlock_optOutSkipsOuterSliderPeekFade() {
-        val peekController = SliderPeekController()
+        val peekController = AperireSliderPeekController()
         var optOutBlockReads = 0
 
         composeRule.setContent {
             AperireTheme {
                 CompositionLocalProvider(
-                    LocalSliderPeekController provides peekController,
-                    LocalSliderPeekProgress provides {
+                    LocalAperireSliderPeekController provides peekController,
+                    LocalAperireSliderPeekProgress provides {
                         optOutBlockReads += 1
                         1f
                     }

@@ -29,13 +29,13 @@ import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SortOptionsSection
-import com.dollchestra.aperire.ui.designsystem.kit.SortOrderOption
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOrderOption
 
 private const val VIEW_OPTIONS_SHEET_MAX_HEIGHT_FRACTION = 0.75f
 
@@ -67,11 +67,11 @@ fun ViewOptionsBottomSheet(
         onDismissRequest = onDismissRequest,
         maxHeightFraction = VIEW_OPTIONS_SHEET_MAX_HEIGHT_FRACTION,
     ) {
-        ButtonGroup(
+        AperireButtonGroup(
             items = BookshelfViewMode.entries,
             selectedItem = viewMode,
-            onItemSelected = onViewModeChange,
-            variant = ButtonGroupVariant.Connected,
+            onSelectItem = onViewModeChange,
+            variant = AperireButtonGroupVariant.Connected,
             itemLabel = { stringResource(it.labelRes) },
             itemIcon = { it.icon },
             modifier = Modifier
@@ -87,7 +87,7 @@ fun ViewOptionsBottomSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
         ) {
-            SegmentedGroup(
+            AperireSegmentedGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 item(key = "group_by") {
@@ -112,7 +112,7 @@ fun ViewOptionsBottomSheet(
                     key = "sub_group_style",
                     visible = effectiveSubGroupBy != BookshelfGroupBy.None,
                 ) {
-                    SegmentedDropdownItem(
+                    AperireSegmentedDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_style_title),
                         selectedValue = subGroupStyle,
                         options = BookshelfSubGroupStyle.entries,
@@ -150,7 +150,7 @@ fun ViewOptionsBottomSheet(
                 modifier = Modifier.padding(bottom = 10.dp),
             )
 
-            SortOptionsSection(
+            AperireSortOptionsSection(
                 selectedOrder = sortOrder.toSortOrderOption(),
                 onSelectOrder = { option -> onSortOrderChange(option.toBookshelfSortOrder()) },
                 onReshuffle = onReshuffleRandom,
@@ -163,16 +163,16 @@ fun ViewOptionsBottomSheet(
     }
 }
 
-private fun BookshelfSortOrder.toSortOrderOption(): SortOrderOption = when (this) {
-    BookshelfSortOrder.Descending -> SortOrderOption.Descending
-    BookshelfSortOrder.Ascending -> SortOrderOption.Ascending
-    BookshelfSortOrder.Random -> SortOrderOption.Random
+private fun BookshelfSortOrder.toSortOrderOption(): AperireSortOrderOption = when (this) {
+    BookshelfSortOrder.Descending -> AperireSortOrderOption.Descending
+    BookshelfSortOrder.Ascending -> AperireSortOrderOption.Ascending
+    BookshelfSortOrder.Random -> AperireSortOrderOption.Random
 }
 
-private fun SortOrderOption.toBookshelfSortOrder(): BookshelfSortOrder = when (this) {
-    SortOrderOption.Descending -> BookshelfSortOrder.Descending
-    SortOrderOption.Ascending -> BookshelfSortOrder.Ascending
-    SortOrderOption.Random -> BookshelfSortOrder.Random
+private fun AperireSortOrderOption.toBookshelfSortOrder(): BookshelfSortOrder = when (this) {
+    AperireSortOrderOption.Descending -> BookshelfSortOrder.Descending
+    AperireSortOrderOption.Ascending -> BookshelfSortOrder.Ascending
+    AperireSortOrderOption.Random -> BookshelfSortOrder.Random
 }
 
 @Composable
@@ -181,7 +181,7 @@ private fun RememberPerCategoryItem(
     currentCategoryLabel: String,
     onRememberCategoryViewChange: (Boolean) -> Unit,
 ) {
-    SegmentedSwitchItem(
+    AperireSegmentedSwitchItem(
         title = stringResource(R.string.bookshelf_view_options_remember_per_category),
         subtitle = if (rememberCategoryView) {
             stringResource(
@@ -204,7 +204,7 @@ private fun GroupByDropdownItem(
     options: List<BookshelfGroupBy>,
     onSelect: (BookshelfGroupBy) -> Unit,
 ) {
-    SegmentedDropdownItem(
+    AperireSegmentedDropdownItem(
         title = title,
         selectedValue = selectedValue,
         options = options,

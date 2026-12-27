@@ -347,7 +347,7 @@ fun <T> AperireSingleChoiceMenuGroup(
     optionTrailingContent: (@Composable (T, Boolean) -> Unit)? = null,
 ) {
     val dismiss = LocalMenuDismiss.current
-    ScrollableMenuGroup(
+    AperireScrollableMenuGroup(
         maxHeight = maxHeight,
         title = title,
         modifier = modifier,
@@ -519,7 +519,7 @@ fun AperireMenuGroupDivider(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ScrollableMenuGroup(
+fun AperireScrollableMenuGroup(
     modifier: Modifier = Modifier,
     maxHeight: Dp = AperireMenuDefaults.MaxHeight,
     shapes: MenuGroupShapes = MenuDefaults.groupShapes(),
@@ -556,7 +556,7 @@ fun ScrollableMenuGroup(
 }
 
 @Composable
-fun ExpressiveScrollableMenuColumn(
+fun AperireScrollableMenuColumn(
     maxHeight: Dp,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,

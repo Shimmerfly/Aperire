@@ -51,7 +51,7 @@ class AperireFastScrollerUiTest {
             itemCount = 7,
             columns = 3,
             itemKindForIndex = { idx ->
-                if (idx in fullSpanSet) FastScrollItemKind.SectionHeader else FastScrollItemKind.Standard
+                if (idx in fullSpanSet) AperireFastScrollItemKind.SectionHeader else AperireFastScrollItemKind.Standard
             },
         )
 
@@ -60,11 +60,11 @@ class AperireFastScrollerUiTest {
         assertEquals(listOf(0, 1, 1, 1, 2, 3, 4), gridRowMap.dataIndexToRow.toList())
         assertEquals(
             listOf(
-                FastScrollItemKind.SectionHeader,
-                FastScrollItemKind.Standard,
-                FastScrollItemKind.Standard,
-                FastScrollItemKind.SectionHeader,
-                FastScrollItemKind.Standard,
+                AperireFastScrollItemKind.SectionHeader,
+                AperireFastScrollItemKind.Standard,
+                AperireFastScrollItemKind.Standard,
+                AperireFastScrollItemKind.SectionHeader,
+                AperireFastScrollItemKind.Standard,
             ),
             gridRowMap.rowKind.toList(),
         )
@@ -74,17 +74,17 @@ class AperireFastScrollerUiTest {
             columns = 1,
             itemKindForIndex = { idx ->
                 when (idx) {
-                    0 -> FastScrollItemKind.SectionHeader
-                    1 -> FastScrollItemKind.ExpandedGroup
-                    else -> FastScrollItemKind.Standard
+                    0 -> AperireFastScrollItemKind.SectionHeader
+                    1 -> AperireFastScrollItemKind.ExpandedGroup
+                    else -> AperireFastScrollItemKind.Standard
                 }
             },
         )
         assertEquals(
             listOf(
-                FastScrollItemKind.SectionHeader,
-                FastScrollItemKind.ExpandedGroup,
-                FastScrollItemKind.Standard,
+                AperireFastScrollItemKind.SectionHeader,
+                AperireFastScrollItemKind.ExpandedGroup,
+                AperireFastScrollItemKind.Standard,
             ),
             listRowMap.rowKind.toList(),
         )
@@ -109,7 +109,7 @@ class AperireFastScrollerUiTest {
         val rowMap = buildFastScrollRowMap(
             itemCount = 40,
             columns = 1,
-            itemKindForIndex = { FastScrollItemKind.Standard },
+            itemKindForIndex = { AperireFastScrollItemKind.Standard },
         )
         val base = buildLockedDragGeometry(
             rowMap = rowMap,
@@ -321,9 +321,9 @@ class AperireFastScrollerUiTest {
         val itemCount = 36
         val kinds = List(itemCount) { idx ->
             when {
-                idx % 9 == 0 -> FastScrollItemKind.SectionHeader
-                idx % 9 == 1 -> FastScrollItemKind.ExpandedGroup
-                else -> FastScrollItemKind.Standard
+                idx % 9 == 0 -> AperireFastScrollItemKind.SectionHeader
+                idx % 9 == 1 -> AperireFastScrollItemKind.ExpandedGroup
+                else -> AperireFastScrollItemKind.Standard
             }
         }
         val labels = List(itemCount) { idx -> "S${idx / 9 + 1}" }
@@ -334,7 +334,7 @@ class AperireFastScrollerUiTest {
                 fastScrollState = rememberLazyListFastScrollState(
                     listState = listState,
                     itemCount = itemCount,
-                    itemKindForIndex = { idx -> kinds.getOrElse(idx) { FastScrollItemKind.Standard } },
+                    itemKindForIndex = { idx -> kinds.getOrElse(idx) { AperireFastScrollItemKind.Standard } },
                     headerItemCount = 1,
                     topAnchorHeightPx = 96f,
                 )
@@ -350,9 +350,9 @@ class AperireFastScrollerUiTest {
                         }
                         items(itemCount) { idx ->
                             val rowHeight = when (kinds[idx]) {
-                                FastScrollItemKind.SectionHeader -> 36.dp
-                                FastScrollItemKind.ExpandedGroup -> 180.dp
-                                FastScrollItemKind.Standard -> 108.dp
+                                AperireFastScrollItemKind.SectionHeader -> 36.dp
+                                AperireFastScrollItemKind.ExpandedGroup -> 180.dp
+                                AperireFastScrollItemKind.Standard -> 108.dp
                             }
                             Box(modifier = Modifier.fillMaxWidth().height(rowHeight)) {
                                 Text("Item $idx")
@@ -417,7 +417,7 @@ class AperireFastScrollerUiTest {
             itemCount = 60,
             columns = 1,
             itemKindForIndex = { idx ->
-                if (idx % 15 == 0) FastScrollItemKind.SectionHeader else FastScrollItemKind.Standard
+                if (idx % 15 == 0) AperireFastScrollItemKind.SectionHeader else AperireFastScrollItemKind.Standard
             },
         )
         val geom = buildLockedDragGeometry(
@@ -501,7 +501,7 @@ class AperireFastScrollerUiTest {
                         labelForIndex = { i -> "Chapter $i" },
                         segmentStartIndices = segmentStarts,
                         hapticBucketForIndex = { i -> i / 16 },
-                        hapticStyle = FastScrollHapticStyle.Tick,
+                        hapticStyle = AperireFastScrollHapticStyle.Tick,
                         onAnchorDataIndexChange = { reportedAnchors.add(it) },
                     )
                 }

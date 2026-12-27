@@ -13,13 +13,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-class AperireSortItemTest {
+class AperireSortOptionsTest {
 
     @Test
     fun sortOrderOptionNextCyclesThroughAllThreeStates() {
-        assertEquals(SortOrderOption.Descending, SortOrderOption.Ascending.next())
-        assertEquals(SortOrderOption.Random, SortOrderOption.Descending.next())
-        assertEquals(SortOrderOption.Ascending, SortOrderOption.Random.next())
+        assertEquals(AperireSortOrderOption.Descending, AperireSortOrderOption.Ascending.next())
+        assertEquals(AperireSortOrderOption.Random, AperireSortOrderOption.Descending.next())
+        assertEquals(AperireSortOrderOption.Ascending, AperireSortOrderOption.Random.next())
     }
 
     @Test

@@ -91,12 +91,12 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBrandFlowerEmblem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedItemSubtitle
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedItemTitle
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -328,7 +328,7 @@ fun AboutSettingsContent(
             }
 
             item(key = "header_updates", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.about_section_version))
+                AperireSectionHeader(title = stringResource(R.string.about_section_version))
             }
             segmentedGroup(
                 keyPrefix = "about_updates",
@@ -336,7 +336,7 @@ fun AboutSettingsContent(
             ) {
                 item(key = "auto_check_updates") {
                     val autoCheckAccent = accents[ExpressiveAccent.Green]
-                    SegmentedSwitchItem(
+                    AperireSegmentedSwitchItem(
                         title = stringResource(R.string.about_auto_check_updates),
                         subtitle = stringResource(R.string.about_auto_check_updates_desc),
                         checked = uiState.autoCheckUpdates,
@@ -378,7 +378,7 @@ fun AboutSettingsContent(
             }
 
             item(key = "header_project", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.about_section_project))
+                AperireSectionHeader(title = stringResource(R.string.about_section_project))
             }
             segmentedGroup(
                 keyPrefix = "about_project",
@@ -412,7 +412,7 @@ fun AboutSettingsContent(
             }
 
             item(key = "header_legal", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.about_section_legal))
+                AperireSectionHeader(title = stringResource(R.string.about_section_legal))
             }
             segmentedGroup(
                 keyPrefix = "about_legal",
@@ -451,7 +451,7 @@ fun AboutSettingsContent(
             }
 
             item(key = "header_developer", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.about_section_developer))
+                AperireSectionHeader(title = stringResource(R.string.about_section_developer))
             }
             segmentedGroup(keyPrefix = "about_developer") {
                 item(key = "developer_options") {
@@ -942,7 +942,7 @@ private fun AboutUpdateChannelListItem(
     }
 
     if (isNightlyBuild) {
-        ExpressiveSegmentedListItem(
+        AperireSegmentedListItem(
             modifier = modifier,
             leadingContent = leadingBadge,
             content = {
@@ -964,7 +964,7 @@ private fun AboutUpdateChannelListItem(
             },
         )
     } else {
-        SegmentedDropdownItem(
+        AperireSegmentedDropdownItem(
             title = stringResource(R.string.about_update_channel),
             subtitle = stringResource(subtitleRes),
             selectedValue = channel,
@@ -996,7 +996,7 @@ private fun AboutGitHubListItem(
     val githubPainter = painterResource(R.drawable.ic_github)
     val watermarkTint = colorScheme.onSurface.copy(alpha = if (isDark) 0.06f else 0.045f)
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = onClick,
         leadingContent = {
             AboutLeadingBadge(
@@ -1063,7 +1063,7 @@ private fun AboutAccentedListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = onClick,
         leadingContent = {
             AboutLeadingBadge(containerColor = accent.container, contentColor = accent.onContainer) {

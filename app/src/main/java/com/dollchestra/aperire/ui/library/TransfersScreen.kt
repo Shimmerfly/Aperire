@@ -73,11 +73,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -313,11 +313,11 @@ fun TransfersContent(
 
             if (availableFilters.size > 2) {
                 item(key = "_direction_filter") {
-                    ButtonGroup(
+                    AperireButtonGroup(
                         items = availableFilters,
                         selectedItem = effectiveFilter,
-                        onItemSelected = { selectedFilter = it },
-                        variant = ButtonGroupVariant.Scrollable,
+                        onSelectItem = { selectedFilter = it },
+                        variant = AperireButtonGroupVariant.Scrollable,
                         customIcon = { filter ->
                             Icon(
                                 imageVector = when (filter) {
@@ -368,7 +368,7 @@ fun TransfersContent(
 
             if (grouped.running.isNotEmpty()) {
                 item(key = "_header_running") {
-                    SectionHeader(
+                    AperireSectionHeader(
                         title = stringResource(R.string.transfers_section_active, grouped.running.size),
                         animateNumbers = true,
                         modifier = Modifier.aperireAnimateItem(this),
@@ -398,7 +398,7 @@ fun TransfersContent(
                             modifier = Modifier.aperireAnimateItem(this),
                         )
                     } else {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.transfers_section_paused, grouped.paused.size),
                             animateNumbers = true,
                             modifier = Modifier.aperireAnimateItem(this),
@@ -422,7 +422,7 @@ fun TransfersContent(
             if (grouped.failed.isNotEmpty()) {
                 item(key = "_header_failed") {
                     if (summaryMode == TransferSummaryMode.Failed) {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.transfers_section_failed, grouped.failed.size),
                             animateNumbers = true,
                             modifier = Modifier.aperireAnimateItem(this),
@@ -435,7 +435,7 @@ fun TransfersContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = stringResource(R.string.transfers_section_failed, grouped.failed.size),
                                 animateNumbers = true,
                                 modifier = Modifier.weight(1f)
@@ -468,7 +468,7 @@ fun TransfersContent(
             if (grouped.finished.isNotEmpty()) {
                 item(key = "_header_finished") {
                     if (summaryMode == TransferSummaryMode.Completed) {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.transfers_section_completed, grouped.finished.size),
                             animateNumbers = true,
                             modifier = Modifier.aperireAnimateItem(this),
@@ -546,7 +546,7 @@ private fun SectionHeaderRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SectionHeader(
+        AperireSectionHeader(
             title = title,
             animateNumbers = true,
             modifier = Modifier.weight(1f)
@@ -1282,7 +1282,7 @@ private fun TransferTaskRow(
         }
     }
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = {
             val bookId = task.bookId
             if (task.status == TransferStatus.Completed && bookId != null) {

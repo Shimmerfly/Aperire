@@ -90,7 +90,7 @@ import com.dollchestra.aperire.domain.reader.BookSearchScope
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSearchGroup
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
@@ -100,8 +100,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSheetDismissAction
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SheetDismissStyle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDismissStyle
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -160,7 +160,7 @@ fun ReaderSearchSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         fixedHeightFraction = 0.85f,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
     ) {
         val sheetDismissAction = LocalSheetDismissAction.current
@@ -178,7 +178,7 @@ fun ReaderSearchSheet(
                 if (!isExpandedSideSheet) {
                     isDissolvingToDock = true
                     onBeforeAnimatedDismissToDock()
-                    sheetDismissAction?.invoke(SheetDismissStyle.Dissolve) ?: onDismiss()
+                    sheetDismissAction?.invoke(AperireSheetDismissStyle.Dissolve) ?: onDismiss()
                 }
             },
             onRemoveHistoryQuery = onRemoveHistoryQuery,
@@ -1151,7 +1151,7 @@ private fun SearchResultsList(
                         )
                     }
                     is SearchResultRow.SectionTitle -> {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = row.title,
                             modifier = if (row.addTopGap) {
                                 Modifier.padding(top = AperireListSpacing.BlockGap)

@@ -5,7 +5,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.toHex
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class ColorPickerTest {
+class AperireColorPickerDialogTest {
 
     @Test
     fun testColorToHex() {

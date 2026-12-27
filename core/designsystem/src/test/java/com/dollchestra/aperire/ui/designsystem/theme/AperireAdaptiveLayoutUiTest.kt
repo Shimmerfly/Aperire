@@ -15,7 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
@@ -92,7 +92,7 @@ class AperireAdaptiveLayoutUiTest {
                     AperireModalBottomSheet(
                         onDismissRequest = {},
                         fixedHeightFraction = 0.72f,
-                        sideSheetEdge = AdaptiveSheetEdge.End,
+                        sideSheetEdge = AperireAdaptiveSheetEdge.End,
                         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
                     ) {
                         Box(

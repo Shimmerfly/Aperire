@@ -88,14 +88,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.currentSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -285,7 +285,7 @@ fun DiscoverSortMenuChip(
             focusable = menuFocusable,
             onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
         ) {
-            ScrollableMenuGroup {
+            AperireScrollableMenuGroup {
                 spec.options.forEachIndexed { index, option ->
                     AperireSelectableMenuItem(
                         text = { Text(option.label) },
@@ -452,7 +452,7 @@ fun RemoteWorkSegmentedRow(
     val selectedContainerColor = remember(colors.primaryContainer, baseContainerColor) {
         colors.primaryContainer.copy(alpha = RemoteWorkSelectedTintAlpha).compositeOver(baseContainerColor)
     }
-    val rowColors = ListItemDefaults.expressiveSegmentedColors(
+    val rowColors = ListItemDefaults.aperireSegmentedColors(
         containerColor = baseContainerColor,
         selectedContainerColor = selectedContainerColor,
         selectedContentColor = colors.onSurface,
@@ -460,7 +460,7 @@ fun RemoteWorkSegmentedRow(
         selectedTrailingContentColor = colors.primary,
     )
 
-    ExpressiveSegmentedListItem(
+    AperireSegmentedListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         shapes = rowShapes,

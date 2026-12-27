@@ -46,7 +46,6 @@
     <ID>ComposableParamOrder:AppearanceSettingsScreen.kt:@Composable private fun MockupMiniBookItem</ID>
     <ID>ComposableParamOrder:BookCover.kt:@Composable private fun BookCoverStage</ID>
     <ID>ComposableParamOrder:BookImportSettingsBottomSheet.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable fun BookImportSettingsBottomSheet</ID>
-    <ID>ComposableParamOrder:ButtonGroup.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable fun &lt;T&gt; ButtonGroupSwitcher</ID>
     <ID>ComposableParamOrder:CategoryEditorSheet.kt:@Composable fun CategoryEditorSheet</ID>
     <ID>ComposableParamOrder:GroupAliasSheets.kt:@Composable fun GroupAliasEditorSheet</ID>
     <ID>ComposableParamOrder:ReaderScreen.kt:@Composable fun ReaderScreen</ID>
@@ -211,7 +210,6 @@
     <ID>LoopWithTooManyJumpStatements:CoverSearchService.kt:CoverSearchService$for</ID>
     <ID>LoopWithTooManyJumpStatements:EpubChapterPipeline.kt:EpubChapterPipeline.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:EpubParser.kt:EpubParser$while</ID>
-    <ID>LoopWithTooManyJumpStatements:FloatingDock.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:GoogleDriveClient.kt:GoogleDriveClient$for</ID>
     <ID>LoopWithTooManyJumpStatements:GroupAliasRule.kt:GroupAliasRule$for</ID>
     <ID>LoopWithTooManyJumpStatements:GroupAliasRule.kt:for</ID>
@@ -419,7 +417,6 @@
     <ID>ParameterNaming:AppearanceSettingsScreen.kt:onColorSelected: (String) -&gt; Unit</ID>
     <ID>ParameterNaming:BookshelfCategoryBar.kt:onBoundsMeasured: (Rect) -&gt; Unit</ID>
     <ID>ParameterNaming:BookshelfSettingsScreen.kt:onColumnsCommitted: (Int) -&gt; Unit</ID>
-    <ID>ParameterNaming:ButtonGroup.kt:onItemSelected: (T) -&gt; Unit</ID>
     <ID>ParameterNaming:CategoryEditorSheet.kt:onSelected: (T) -&gt; Unit</ID>
     <ID>ParameterNaming:CloudDirectoryPickerSheet.kt:onDirectorySelected: (CloudScanDirectory) -&gt; Unit</ID>
     <ID>ParameterNaming:TransfersScreen.kt:onClearCompleted: () -&gt; Unit</ID>

@@ -76,7 +76,7 @@ import kotlin.math.roundToInt
 // region 1. 入口与状态容器
 
 @Composable
-fun ColorPickerDialog(
+fun AperireColorPickerDialog(
     title: String,
     initialColorHex: String,
     onConfirm: (String) -> Unit,

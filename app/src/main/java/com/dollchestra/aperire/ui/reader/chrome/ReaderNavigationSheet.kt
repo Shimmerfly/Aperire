@@ -64,7 +64,7 @@ import com.dollchestra.aperire.ui.components.book.flattenAllNodes
 import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -103,7 +103,7 @@ fun ReaderNavigationSheet(
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
         fixedHeightFraction = 0.85f,
-        sideSheetEdge = AdaptiveSheetEdge.Start,
+        sideSheetEdge = AperireAdaptiveSheetEdge.Start,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
     ) {
         ReaderNavigationSheetContent(

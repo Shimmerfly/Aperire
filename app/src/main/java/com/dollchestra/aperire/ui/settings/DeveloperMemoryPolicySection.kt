@@ -51,10 +51,10 @@ import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.domain.system.ReaderPreloadScope
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -369,9 +369,9 @@ private fun CustomMemoryTuningPanel(
         Formatter.formatShortFileSize(context, config.maxCacheBytes.toLong())
     }
 
-    SegmentedGroup(modifier = modifier.fillMaxWidth()) {
+    AperireSegmentedGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "custom_prewarm") {
-            SegmentedSwitchItem(
+            AperireSegmentedSwitchItem(
                 title = stringResource(R.string.developer_memory_custom_prewarm),
                 subtitle = stringResource(R.string.developer_memory_custom_prewarm_desc),
                 icon = AperireIcons.Memory,
@@ -382,7 +382,7 @@ private fun CustomMemoryTuningPanel(
             )
         }
         item(key = "custom_chapter_limit") {
-            SegmentedSliderItem(
+            AperireSegmentedSliderItem(
                 title = stringResource(R.string.developer_memory_custom_chapter_limit),
                 subtitle = stringResource(R.string.developer_memory_custom_chapter_limit_desc, budgetLabel),
                 valueBadgeText = stringResource(
@@ -405,7 +405,7 @@ private fun CustomMemoryTuningPanel(
             )
         }
         item(key = "custom_preload_scope") {
-            SegmentedDropdownItem(
+            AperireSegmentedDropdownItem(
                 title = stringResource(R.string.developer_memory_custom_preload_scope),
                 icon = AperireIcons.Bolt,
                 selectedValue = config.preloadScope,
@@ -417,7 +417,7 @@ private fun CustomMemoryTuningPanel(
             )
         }
         item(key = "custom_prepared_dom") {
-            SegmentedSwitchItem(
+            AperireSegmentedSwitchItem(
                 title = stringResource(R.string.developer_memory_custom_prepared_dom),
                 subtitle = stringResource(R.string.developer_memory_custom_prepared_dom_desc),
                 icon = AperireIcons.Layers,
@@ -428,7 +428,7 @@ private fun CustomMemoryTuningPanel(
             )
         }
         item(key = "custom_image_prewarm") {
-            SegmentedSwitchItem(
+            AperireSegmentedSwitchItem(
                 title = stringResource(R.string.developer_memory_custom_image_prewarm),
                 subtitle = stringResource(R.string.developer_memory_custom_image_prewarm_desc),
                 icon = AperireIcons.Image,
@@ -439,7 +439,7 @@ private fun CustomMemoryTuningPanel(
             )
         }
         item(key = "custom_aggressive_trim") {
-            SegmentedSwitchItem(
+            AperireSegmentedSwitchItem(
                 title = stringResource(R.string.developer_memory_custom_aggressive_trim),
                 subtitle = stringResource(R.string.developer_memory_custom_aggressive_trim_desc),
                 icon = AperireIcons.Delete,
