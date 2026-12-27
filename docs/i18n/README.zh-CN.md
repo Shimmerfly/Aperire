@@ -32,45 +32,176 @@
 
 ## 界面预览
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/stage-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/stage-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/stage-desktop-dark.svg" />
+  <img src="../../assets/readme/stage-desktop-light.svg" alt="Aperire 阅读舞台 — 平板双栏对开、悬浮控制胶囊与纯黑 OLED 竖排右翻" width="100%" />
+</picture>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/studio-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/studio-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/studio-desktop-dark.svg" />
+  <img src="../../assets/readme/studio-desktop-light.svg" alt="Aperire 外观工作室、自定义 CSS 编辑器与系统朗读" width="100%" />
+</picture>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/ecosystem-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/ecosystem-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/ecosystem-desktop-dark.svg" />
+  <img src="../../assets/readme/ecosystem-desktop-light.svg" alt="Aperire 自适应书架、阅读历史与阅读统计" width="100%" />
+</picture>
+
+<details>
+<summary><b>更多手机端实机截图 — 主题纸面、研读工具、手势与藏书管理（20 张）</b></summary>
+<br />
+
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-shelf.webp" width="100%" alt="书架与悬浮导航栏" />
-      <br />
-      <sub><b>书架</b> · 悬浮导航栏</sub>
+      <img src="../../assets/screenshots/phone-theme-wheat.webp" width="100%" alt="暖麦纸日间阅读主题" />
+      <br /><sub><b>暖麦纸</b> · 日间主题</sub>
     </td>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-reader-controls.webp" width="100%" alt="分页阅读与悬浮控制面板" />
-      <br />
-      <sub><b>阅读器</b> · 分页与控制面板</sub>
+      <img src="../../assets/screenshots/phone-theme-grass.webp" width="100%" alt="护眼豆绿阅读主题" />
+      <br /><sub><b>护眼豆绿</b> · 柔和纸面</sub>
     </td>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-theme-panel.webp" width="100%" alt="阅读主题与 WCAG 对比度检测" />
-      <br />
-      <sub><b>主题</b> · 对比度与配色方案</sub>
+      <img src="../../assets/screenshots/phone-theme-paper.webp" width="100%" alt="晴窗白纸主题" />
+      <br /><sub><b>晴窗白纸</b> · 纯净高对比</sub>
     </td>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-theme-oled.webp" width="100%" alt="纯黑 OLED 深色模式下的竖排右翻与注音排版" />
-      <br />
-      <sub><b>竖排右翻</b> · 纯黑 OLED</sub>
+      <img src="../../assets/screenshots/phone-theme-deepsea.webp" width="100%" alt="深海夜读主题" />
+      <br /><sub><b>深海夜读</b> · 夜间护眼</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-gallery.webp" width="100%" alt="全屏双指缩放插画画廊" />
+      <br /><sub><b>插画画廊</b> · 缩放欣赏</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-search.webp" width="100%" alt="跨章节全文搜索" />
+      <br /><sub><b>全文搜索</b> · 上下文片段</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-jumptrail.webp" width="100%" alt="页缘跳转轨迹一键返回" />
+      <br /><sub><b>跳转轨迹</b> · 一键回原处</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-selection.webp" width="100%" alt="划词高亮与词典工具条" />
+      <br /><sub><b>划词菜单</b> · 高亮与查词</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-gestures.webp" width="100%" alt="3×3 九宫格触控热区设置" />
+      <br /><sub><b>触控手势</b> · 九宫格自定义</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-autoturn.webp" width="100%" alt="定时自动翻页倒计时胶囊" />
+      <br /><sub><b>自动翻页</b> · 定时朗读</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-tts-sheet.webp" width="100%" alt="系统 TTS 朗读控制抽屉" />
+      <br /><sub><b>朗读设置</b> · 语速与定时</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-appearance-icons.webp" width="100%" alt="多款桌面图标与季节限定图标" />
+      <br /><sub><b>桌面图标</b> · 节日自动切换</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-metadata-editor.webp" width="100%" alt="多作者与封面元数据编辑器" />
+      <br /><sub><b>元数据编辑</b> · 封面与标签</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-storage.webp" width="100%" alt="五类透明存储空间明细" />
+      <br /><sub><b>存储明细</b> · 透明盘点</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-history.webp" width="100%" alt="每日阅读时间线" />
+      <br /><sub><b>阅读历史</b> · 每日足迹</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-theme-panel.webp" width="100%" alt="主题调色与对比度预览" />
+      <br /><sub><b>主题面板</b> · 配对调色</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-detail.webp" width="100%" alt="自适应封面光晕书籍详情页" />
+      <br /><sub><b>书籍详情</b> · 封面光晕</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-appearance.webp" width="100%" alt="外观工作室预览舞台" />
+      <br /><sub><b>外观工作室</b> · 实时舞台</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-palette-preview.webp" width="100%" alt="Material 3 Expressive 色调色板预览" />
+      <br /><sub><b>色板预览</b> · 莫奈色调</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-typography.webp" width="100%" alt="字体与间距排版抽屉" />
+      <br /><sub><b>排版面板</b> · 字体与行距</sub>
     </td>
   </tr>
 </table>
 
+</details>
+
+<details>
+<summary><b>更多平板端实机截图 — 横屏布局与双栏详情（1600×1000）</b></summary>
+<br />
+
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="../../assets/screenshots/tablet-reader-spread.webp" width="100%" alt="平板双页对开阅读布局" />
-      <br />
-      <sub><b>平板</b> · 双栏对开布局</sub>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-sidesheet.webp" width="100%" alt="平板竖排右翻与侧边排版栏" />
+      <br /><sub><b>竖排右翻</b> · 侧边排版栏</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="../../assets/screenshots/tablet-reader-sidesheet.webp" width="100%" alt="平板竖排右翻与侧边排版设置栏" />
-      <br />
-      <sub><b>平板</b> · 竖排右翻与侧边排版栏</sub>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-vertical.webp" width="100%" alt="平板全屏竖排右翻" />
+      <br /><sub><b>竖排右翻</b> · 纯净画布</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-controls.webp" width="100%" alt="平板阅读器悬浮胶囊控制栏" />
+      <br /><sub><b>控制栏</b> · 统一悬浮坞</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-gallery.webp" width="100%" alt="平板全屏插画画廊" />
+      <br /><sub><b>插画画廊</b> · 大屏看图</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-tts.webp" width="100%" alt="平板 TTS 朗读实时高亮" />
+      <br /><sub><b>听书朗读</b> · 句段高亮</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-autoturn.webp" width="100%" alt="平板双栏自动翻页" />
+      <br /><sub><b>自动翻页</b> · 双栏模式</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-detail.webp" width="100%" alt="平板双栏书籍详情与目录" />
+      <br /><sub><b>书籍详情</b> · 双栏目录</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-stats.webp" width="100%" alt="平板阅读统计面板" />
+      <br /><sub><b>阅读统计</b> · 趋势分布</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-cloud-sync.webp" width="100%" alt="平板云端同步配置页" />
+      <br /><sub><b>云端同步</b> · WebDAV / S3 / Drive</sub>
     </td>
   </tr>
 </table>
+
+</details>
 
 ## 下载
 
@@ -81,17 +212,34 @@
 
 ## 功能特性
 
-- **统一 Web 阅读舞台（`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / 在线连载）**：由独立 TypeScript 引擎（`web-reader`）驱动的高流畅度章节渲染，客户端零 DOM 重排，同时支持本地归档与按需在线流式加载及保守预读。
-  - **分页、上下滚动与竖排右翻（Vertical-RTL）模式**：自由切换横向多栏分页、连续纵向滚动与竖排从右向左排版，配合阻尼下拉切章交互与双层章节缓存。
-  - **阅读与研读工具**：多级目录树、全书插图画廊（自适应透明/SVG 画板）、全文检索、书签、脚注弹窗、文本划词操作（复制、搜索、分享、朗读及系统文本菜单）、支持锁屏媒体控制与退出自动停止选项的系统文本转语音（TTS）朗读、自动翻页以及简繁中文转换。
-- **可选扩展引擎与「发现」**：零内置在线书源；在用户安装扩展前，**发现**标签页默认隐藏（可在 **设置 → 书籍管理 → 发现标签页** 中自定义显示策略）。
-  - **沙箱化 QuickJS 运行时**：按需添加外部 HTTPS 扩展仓库并安装第三方扩展，具备显式域名权限确认、清单级域名白名单约束、主机级请求限流、无 Cookie 公共图片拉取、可选 Keystore 加密 WebView 登录 Cookie 及强制 SHA-256 完整性校验。
-- **Material 3 Expressive 界面与深度定制**：基于 Jetpack Compose、Material 3 Expressive 设计体系与 Jetpack Navigation 3 构建（依赖版本见 [`gradle/libs.versions.toml`](../../gradle/libs.versions.toml)），支持预测性返回手势与封面展开阅读转场。
-  - **自适应视觉层级与动效**：全面屏 Edge-to-Edge 布局、统一胶囊式阅读悬浮坞与无缝搜索/TTS 过渡、分段式设置列表、动态取色（`material-kolor`）、色阶调色板预览、预测性返回与触感反馈开关，以及支持节日自动切换的自定义桌面图标。
-  - **精选主题与自定义排版**：内置配对的浅色/深色阅读主题、自定义主题编辑、外部字体导入（`TTF`/`OTF`），以及集成 Sora 编辑器的自定义 CSS 样式编辑。
-- **书架、元数据编辑、历史与统计**：支持从文件管理器和聊天软件直接打开或分享导入书籍（`ACTION_VIEW` / `ACTION_SEND`），支持结构化多作者与多角色创作者元数据编辑及在线检索补全（NDL、Bangumi、Google Books），导出 EPUB/FB2 时注入元数据与封面或将 TXT 转为 EPUB；支持按独立作者分组、自定义分类与自动归类规则、智能 TXT 编码识别与分章、阅读历史时间轴及阅读数据统计。
-- **存储管理、本地备份与云端同步**：查看单本书籍存储占用明细、配置定时本地自动备份，并可选通过 **Google Drive**、**OneDrive**、**WebDAV**（支持 `HTTPS` 及局域网/NAS `HTTP` 与用户自定义 CA 证书）或 **S3 兼容存储**同步阅读数据与传输书籍。
-- **多语言界面**：原生支持英文、简体中文（`zh-rCN`）、繁体中文（`zh-rTW`）与日文（`ja`）。
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/features-zh-cn-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/features-zh-cn-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/features-zh-cn-desktop-dark.svg" />
+  <img src="../../assets/readme/features-zh-cn-desktop-light.svg" alt="Aperire 核心特性总览 — 统一阅读舞台、研读工具、Material 3 外观工作室与私有云端同步" width="100%" />
+</picture>
+
+<details>
+<summary><b>交互手势、快捷键与多语言支持</b></summary>
+<br />
+
+| 交互 / 配置 | 说明与自定义选项 |
+| :--- | :--- |
+| **3×3 触控热区** | 九宫格每个区域均可独立绑定翻页、悬浮栏、全文搜索、书签或开始朗读（支持跨章阻尼下拉） |
+| **实体按键映射** | 支持自定义 <kbd>音量 +</kbd> / <kbd>音量 -</kbd> 翻页，并与系统 TTS 音量控制无缝协同 |
+| **非线形跳转记忆** | 查看目录或脚注后，通过页缘 <kbd>回到原处</kbd> 胶囊一键恢复阅读位置 |
+| **内置多语言界面** | English · 简体中文 (`zh-rCN`) · 繁體中文 (`zh-rTW`) · 日本語 (`ja`) |
+
+</details>
+
+<details>
+<summary><b>可选沙箱化扩展引擎（零内置书源）</b></summary>
+<br />
+
+- 零内置商业书城或在线书源；在安装任何外部扩展前，**发现**标签页默认隐藏（可在 **设置 → 书籍管理 → 发现标签页** 调整）。
+- 外部 HTTPS 仓库运行在隔离的 **QuickJS** 沙箱中，强制验证包体 SHA-256、执行清单级域名白名单、显式弹窗授权、主机限流及可选 Android Keystore 加密 Cookie 存储。
+
+</details>
 
 ## 环境要求
 
@@ -150,6 +298,13 @@ cd Aperire
 ## 架构设计
 
 Aperire 通过 5 个 Gradle 模块在编译期强制约束单向边界，并搭配隔离的 TypeScript 阅读舞台引擎：
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/architecture-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-desktop-dark.svg" />
+  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 架构与特性管线全景 — 本地导入、解析管线、虚拟域阅读舞台与原生 Room 状态源" width="100%" />
+</picture>
 
 ```text
 :app — 应用宿主、Compose 页面与阅读器引擎

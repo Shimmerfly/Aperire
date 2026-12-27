@@ -109,7 +109,7 @@ private val ThumbHitWidth = 48.dp
 private val TrackHitWidth = 36.dp
 private val ThumbHitVerticalSlop = 14.dp
 private val TrackHitVerticalEndSlop = 8.dp
-private val TrackDragSlop = 4.dp
+private val TrackDragSlop = 8.dp
 private val GestureExclusionMaxHeight = 192.dp
 private val GestureExclusionQuantizeStep = 48.dp
 private val TrackVerticalInset = 8.dp
@@ -241,14 +241,19 @@ private class FastScrollerController {
     var isVisible by mutableStateOf(false)
     var isDragging by mutableStateOf(false)
     var isTapAnimating by mutableStateOf(false)
+    var isTrackScrubSettling by mutableStateOf(false)
     var dragFraction by mutableFloatStateOf(0f)
-    val tapVisualFraction = Animatable(0f)
+    val visualFraction = Animatable(0f)
     var frozenHitAnchorY by mutableIntStateOf(0)
     var frozenExclusionY by mutableIntStateOf(0)
     var touchActivitySeq by mutableIntStateOf(0)
     var tapJumpSeq by mutableIntStateOf(0)
     var tapJumpFromFraction by mutableFloatStateOf(0f)
     var tapJumpFraction by mutableFloatStateOf(0f)
+    var catchUpSeq by mutableIntStateOf(0)
+    var catchUpAppliedSeq by mutableIntStateOf(0)
+    var catchUpFromFraction by mutableFloatStateOf(0f)
+    var catchUpTargetFraction by mutableFloatStateOf(0f)
     var containerSize by mutableStateOf(IntSize.Zero)
     var cachedBubbleLabel: String = ""
     var cachedBubbleSubtitle: String = ""
@@ -268,7 +273,46 @@ private class FastScrollerController {
         tapJumpSeq++
     }
 
-    fun startDrag(startFraction: Float, hitAnchorY: Int, exclusionY: Int) {
+    fun beginDragAt(
+        state: AperireFastScrollState,
+        anchorFraction: Float,
+        targetFraction: Float,
+        smoothCatchUp: Boolean,
+        trackTopPx: Float,
+        trackBottomInsetPx: Float,
+        activeThumbHeightPx: Float,
+        halfHitPx: Float,
+        maxExclusionHeightPx: Float,
+    ) {
+        val containerH = containerSize.height.toFloat()
+        val trackBottom = (containerH - trackBottomInsetPx).coerceAtLeast(trackTopPx)
+        val scrollableSpan = (trackBottom - trackTopPx - activeThumbHeightPx).coerceAtLeast(0f)
+        val clampedTarget = targetFraction.coerceIn(0f, 1f)
+        val clampedAnchor = anchorFraction.coerceIn(0f, 1f)
+        val targetCenterY = trackTopPx + scrollableSpan * clampedTarget + activeThumbHeightPx * 0.5f
+        val anchorY = (targetCenterY - halfHitPx).roundToInt().coerceAtLeast(0)
+        val railH = (trackBottom - trackTopPx).coerceAtLeast(0f)
+        val exclusionH = minOf(railH, maxExclusionHeightPx)
+        val minExclusionY = trackTopPx.roundToInt().coerceAtLeast(0)
+        val maxExclusionY = (trackBottom - exclusionH).roundToInt().coerceAtLeast(minExclusionY)
+        val exclusionY = (targetCenterY - exclusionH * 0.5f).roundToInt().coerceIn(minExclusionY, maxExclusionY)
+        state.beginDragSession(clampedAnchor)
+        startDrag(
+            startFraction = clampedTarget,
+            fromFraction = clampedAnchor,
+            smoothCatchUp = smoothCatchUp && abs(clampedTarget - clampedAnchor) > BOUNDARY_EPSILON,
+            hitAnchorY = anchorY,
+            exclusionY = exclusionY,
+        )
+    }
+
+    fun startDrag(
+        startFraction: Float,
+        fromFraction: Float,
+        smoothCatchUp: Boolean,
+        hitAnchorY: Int,
+        exclusionY: Int,
+    ) {
         frozenHitAnchorY = hitAnchorY
         frozenExclusionY = exclusionY
         isDragging = true
@@ -276,20 +320,49 @@ private class FastScrollerController {
         isVisible = true
         touchActivitySeq++
         dragFraction = startFraction.coerceIn(0f, 1f)
+        if (smoothCatchUp) {
+            catchUpFromFraction = fromFraction.coerceIn(0f, 1f)
+            catchUpTargetFraction = dragFraction
+            catchUpSeq++
+            isTrackScrubSettling = true
+        } else {
+            isTrackScrubSettling = false
+        }
         lastBucketKey = null
         lastHapticTimeMs = SystemClock.uptimeMillis()
     }
 
-    fun endDrag(): Boolean {
+    fun updateTrackDragFraction(fraction: Float) {
+        isTrackScrubSettling = false
+        dragFraction = fraction.coerceIn(0f, 1f)
+    }
+
+    fun endDrag(resumePendingScrubWithTap: Boolean = true): Boolean {
         if (!isDragging) return false
+        val wasSettling = isTrackScrubSettling
+        val resumeFrom = if (wasSettling && catchUpAppliedSeq == catchUpSeq) {
+            visualFraction.value
+        } else {
+            catchUpFromFraction
+        }
+        val target = dragFraction
         isDragging = false
+        isTrackScrubSettling = false
         lastBucketKey = null
+        if (resumePendingScrubWithTap && wasSettling && abs(target - resumeFrom) > BOUNDARY_EPSILON) {
+            requestTapJump(fromFraction = resumeFrom, targetFraction = target)
+        }
         return true
     }
 
+    fun activeAnchorFraction(stateFractionProvider: () -> Float): Float =
+        if (isTrackScrubSettling) dragFraction else effectiveFraction(stateFractionProvider)
+
     fun effectiveFraction(stateFractionProvider: () -> Float): Float = when {
+        isDragging && isTrackScrubSettling ->
+            if (catchUpAppliedSeq == catchUpSeq) visualFraction.value else catchUpFromFraction
         isDragging -> dragFraction
-        isTapAnimating -> tapVisualFraction.value
+        isTapAnimating -> visualFraction.value
         else -> stateFractionProvider()
     }.coerceIn(0f, 1f)
 
@@ -300,8 +373,12 @@ private class FastScrollerController {
         stateFractionProvider: () -> Float,
     ): Float {
         val trackBottom = (containerSize.height - trackBottomInsetPx).coerceAtLeast(trackTopPx)
-        val scrollableSpan = (trackBottom - trackTopPx - referenceThumbHeightPx).coerceAtLeast(0f)
-        return trackTopPx + scrollableSpan * effectiveFraction(stateFractionProvider) + referenceThumbHeightPx * 0.5f
+        return computeFastScrollerThumbCenterYPx(
+            trackTopPx = trackTopPx,
+            trackBottomPx = trackBottom,
+            thumbHeightPx = referenceThumbHeightPx,
+            fraction = effectiveFraction(stateFractionProvider),
+        )
     }
 
     fun isInteractive(canShow: Boolean, visibilityProgress: Float): Boolean =
@@ -399,7 +476,8 @@ fun AperireFastScrollerOverlay(
     val activeDragDataIndexState = remember(state, controller, canShow) {
         derivedStateOf {
             if (!canShow || !controller.isDragging) return@derivedStateOf null
-            state.resolveAnchorDataIndex(controller.dragFraction).takeIf { it >= 0 }
+            val fraction = controller.activeAnchorFraction { state.scrollFraction }
+            state.resolveAnchorDataIndex(fraction).takeIf { it >= 0 }
         }
     }
 
@@ -461,6 +539,7 @@ fun AperireFastScrollerOverlay(
 
     val trackTopPx = with(density) { (trackPadding.calculateTopPadding() + TrackVerticalInset).toPx() }
     val trackBottomInsetPx = with(density) { (trackPadding.calculateBottomPadding() + TrackVerticalInset).toPx() }
+    val idleThumbHeightPx = with(density) { IdleThumbHeight.toPx() }
     val activeThumbHeightPx = with(density) { ActiveThumbHeight.toPx() }
     val halfHitPx = with(density) { (ActiveThumbHeight * 0.5f + ThumbHitVerticalSlop).toPx() }
     val maxExclusionHeightPx = with(density) { GestureExclusionMaxHeight.toPx() }
@@ -468,34 +547,38 @@ fun AperireFastScrollerOverlay(
     val currentTrackTopPx by rememberUpdatedState(trackTopPx)
     val currentTrackBottomInsetPx by rememberUpdatedState(trackBottomInsetPx)
 
-    val thumbCenterYPxProvider: () -> Float = remember(controller, activeThumbHeightPx) {
+    val thumbCenterYPxProvider: () -> Float = remember(controller, idleThumbHeightPx, activeThumbHeightPx) {
         {
+            val visualThumbHeightPx = lerp(
+                idleThumbHeightPx,
+                activeThumbHeightPx,
+                motion.drag.value.coerceIn(0f, 1f),
+            )
             controller.computeThumbCenterYPx(
                 trackTopPx = currentTrackTopPx,
                 trackBottomInsetPx = currentTrackBottomInsetPx,
-                referenceThumbHeightPx = activeThumbHeightPx,
+                referenceThumbHeightPx = visualThumbHeightPx,
                 stateFractionProvider = { currentState.scrollFraction },
             )
         }
     }
 
-    val beginDragAt: (anchorFraction: Float, targetFraction: Float) -> Unit = { anchorFraction, targetFraction ->
-        val containerH = controller.containerSize.height.toFloat()
-        val trackBottom = (containerH - currentTrackBottomInsetPx).coerceAtLeast(currentTrackTopPx)
-        val scrollableSpan = (trackBottom - currentTrackTopPx - activeThumbHeightPx).coerceAtLeast(0f)
-        val clampedTarget = targetFraction.coerceIn(0f, 1f)
-        val targetCenterY = currentTrackTopPx + scrollableSpan * clampedTarget + activeThumbHeightPx * 0.5f
-        val anchorY = (targetCenterY - halfHitPx).roundToInt().coerceAtLeast(0)
-        val railH = (trackBottom - currentTrackTopPx).coerceAtLeast(0f)
-        val exclusionH = minOf(railH, maxExclusionHeightPx)
-        val minExclusionY = currentTrackTopPx.roundToInt().coerceAtLeast(0)
-        val maxExclusionY = (trackBottom - exclusionH).roundToInt().coerceAtLeast(minExclusionY)
-        val exclusionY = (targetCenterY - exclusionH * 0.5f).roundToInt().coerceIn(minExclusionY, maxExclusionY)
-        currentState.beginDragSession(anchorFraction.coerceIn(0f, 1f))
-        controller.startDrag(startFraction = clampedTarget, hitAnchorY = anchorY, exclusionY = exclusionY)
-        currentOnDraggingChange(true)
-        currentHaptics.click()
-    }
+    val beginDragAt: (anchorFraction: Float, targetFraction: Float, smoothCatchUp: Boolean) -> Unit =
+        { anchorFraction, targetFraction, smoothCatchUp ->
+            controller.beginDragAt(
+                state = currentState,
+                anchorFraction = anchorFraction,
+                targetFraction = targetFraction,
+                smoothCatchUp = smoothCatchUp,
+                trackTopPx = currentTrackTopPx,
+                trackBottomInsetPx = currentTrackBottomInsetPx,
+                activeThumbHeightPx = activeThumbHeightPx,
+                halfHitPx = halfHitPx,
+                maxExclusionHeightPx = maxExclusionHeightPx,
+            )
+            currentOnDraggingChange(true)
+            currentHaptics.click()
+        }
 
     Box(
         modifier = modifier
@@ -515,7 +598,8 @@ fun AperireFastScrollerOverlay(
             dragProvider = { motion.drag.value },
             trackTopPxProvider = { currentTrackTopPx },
             trackBottomInsetPxProvider = { currentTrackBottomInsetPx },
-            thumbHeightPx = activeThumbHeightPx,
+            idleThumbHeightPx = idleThumbHeightPx,
+            activeThumbHeightPx = activeThumbHeightPx,
         )
 
         FastScrollerGestureExclusionZone(
@@ -532,6 +616,7 @@ fun AperireFastScrollerOverlay(
             trackTopPx = currentTrackTopPx,
             trackBottomInsetPx = currentTrackBottomInsetPx,
             thumbHeightPx = activeThumbHeightPx,
+            isSettlingProvider = { controller.isTrackScrubSettling },
             onTouchActivity = { controller.markTouchActivity() },
             onTrackTapJump = { targetFraction ->
                 currentOnTrackTap?.invoke()
@@ -539,11 +624,11 @@ fun AperireFastScrollerOverlay(
                 controller.requestTapJump(fromFraction = fromFraction, targetFraction = targetFraction)
                 currentHaptics.tick()
             },
-            onTrackPressActivate = { targetFraction ->
+            onTrackPressActivate = { targetFraction, fromHoldTimeout ->
                 val anchorFraction = controller.effectiveFraction { currentState.scrollFraction }
-                beginDragAt(anchorFraction, targetFraction)
+                beginDragAt(anchorFraction, targetFraction, fromHoldTimeout)
             },
-            onDragFractionChange = { controller.dragFraction = it },
+            onDragFractionChange = { controller.updateTrackDragFraction(it) },
             onDragEnd = {
                 currentState.endDragSession()
                 if (controller.endDrag()) {
@@ -562,12 +647,12 @@ fun AperireFastScrollerOverlay(
             thumbHeightPx = activeThumbHeightPx,
             thumbCenterYPxProvider = thumbCenterYPxProvider,
             onDragStart = { startFraction ->
-                beginDragAt(startFraction, startFraction)
+                beginDragAt(startFraction, startFraction, false)
             },
             onDragFractionChange = { controller.dragFraction = it },
             onDragEnd = {
                 currentState.endDragSession()
-                if (controller.endDrag()) {
+                if (controller.endDrag(resumePendingScrubWithTap = false)) {
                     currentOnDraggingChange(false)
                 }
             },
@@ -610,6 +695,11 @@ private data class FastScrollerVisibilitySnapshot(
 )
 
 private sealed interface FastScrollerScrollCommand {
+    data class TrackHoldSettle(
+        val seq: Int,
+        val fromFraction: Float,
+        val targetFraction: Float,
+    ) : FastScrollerScrollCommand
     data class Drag(val fraction: Float) : FastScrollerScrollCommand
     data class Tap(val seq: Int, val fromFraction: Float, val targetFraction: Float) : FastScrollerScrollCommand
 }
@@ -628,7 +718,7 @@ private fun FastScrollerLifecycleEffects(
             controller.isVisible = false
             controller.isTapAnimating = false
             state.endDragSession()
-            if (controller.endDrag()) {
+            if (controller.endDrag(resumePendingScrubWithTap = false)) {
                 currentOnDraggingChange(false)
             }
             return@LaunchedEffect
@@ -672,11 +762,16 @@ private fun FastScrollerLifecycleEffects(
             }
     }
 
-    // 单协程 collectLatest 驱动拖拽跟手与点击平滑滑行，新拖拽或新点击即时中断前序动画。
+    // 单协程 collectLatest 驱动拖拽跟手、按住轨道平滑追赶与点击平滑滑行，新拖拽或新点击即时中断前序动画。
     LaunchedEffect(state, controller) {
         var lastHandledTapSeq = controller.tapJumpSeq
         snapshotFlow {
             when {
+                controller.isDragging && controller.isTrackScrubSettling -> FastScrollerScrollCommand.TrackHoldSettle(
+                    seq = controller.catchUpSeq,
+                    fromFraction = controller.catchUpFromFraction,
+                    targetFraction = controller.catchUpTargetFraction,
+                )
                 controller.isDragging -> FastScrollerScrollCommand.Drag(controller.dragFraction)
                 controller.tapJumpSeq != lastHandledTapSeq -> FastScrollerScrollCommand.Tap(
                     seq = controller.tapJumpSeq,
@@ -689,6 +784,10 @@ private fun FastScrollerLifecycleEffects(
             .filterNotNull()
             .collectLatest { command ->
                 when (command) {
+                    is FastScrollerScrollCommand.TrackHoldSettle -> {
+                        lastHandledTapSeq = controller.tapJumpSeq
+                        runTrackHoldSettle(state = state, controller = controller, command = command)
+                    }
                     is FastScrollerScrollCommand.Drag -> {
                         lastHandledTapSeq = controller.tapJumpSeq
                         state.scrollToFraction(command.fraction)
@@ -696,27 +795,59 @@ private fun FastScrollerLifecycleEffects(
                     is FastScrollerScrollCommand.Tap -> {
                         if (command.seq != lastHandledTapSeq) {
                             lastHandledTapSeq = command.seq
-                            controller.isTapAnimating = true
-                            try {
-                                coroutineScope {
-                                    launch {
-                                        controller.tapVisualFraction.snapTo(command.fromFraction)
-                                        controller.tapVisualFraction.animateTo(
-                                            targetValue = command.targetFraction,
-                                            animationSpec = MotionTokens.SmoothPlacementFloat,
-                                        )
-                                    }
-                                    launch {
-                                        state.smoothScrollToFraction(command.targetFraction)
-                                    }
-                                }
-                            } finally {
-                                controller.isTapAnimating = false
-                            }
+                            runTapScrollJump(state = state, controller = controller, command = command)
                         }
                     }
                 }
             }
+    }
+}
+
+private suspend fun runTrackHoldSettle(
+    state: AperireFastScrollState,
+    controller: FastScrollerController,
+    command: FastScrollerScrollCommand.TrackHoldSettle,
+) {
+    controller.visualFraction.snapTo(command.fromFraction)
+    controller.catchUpAppliedSeq = command.seq
+    try {
+        coroutineScope {
+            launch {
+                controller.visualFraction.animateTo(
+                    targetValue = command.targetFraction,
+                    animationSpec = MotionTokens.SmoothPlacementFloat,
+                )
+            }
+            launch {
+                state.smoothScrollToFraction(command.targetFraction)
+            }
+        }
+    } finally {
+        controller.isTrackScrubSettling = false
+    }
+}
+
+private suspend fun runTapScrollJump(
+    state: AperireFastScrollState,
+    controller: FastScrollerController,
+    command: FastScrollerScrollCommand.Tap,
+) {
+    controller.visualFraction.snapTo(command.fromFraction)
+    controller.isTapAnimating = true
+    try {
+        coroutineScope {
+            launch {
+                controller.visualFraction.animateTo(
+                    targetValue = command.targetFraction,
+                    animationSpec = MotionTokens.SmoothPlacementFloat,
+                )
+            }
+            launch {
+                state.smoothScrollToFraction(command.targetFraction)
+            }
+        }
+    } finally {
+        controller.isTapAnimating = false
     }
 }
 
@@ -774,7 +905,8 @@ private fun BoxScope.FastScrollerTrack(
     dragProvider: () -> Float,
     trackTopPxProvider: () -> Float,
     trackBottomInsetPxProvider: () -> Float,
-    thumbHeightPx: Float,
+    idleThumbHeightPx: Float,
+    activeThumbHeightPx: Float,
 ) {
     val colors = MaterialTheme.colorScheme
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -796,7 +928,8 @@ private fun BoxScope.FastScrollerTrack(
                 val trackTopPx = trackTopPxProvider()
                 val trackBottomPx = (size.height - trackBottomInsetPxProvider()).coerceAtLeast(trackTopPx)
                 val railHeightPx = trackBottomPx - trackTopPx
-                if (railHeightPx <= thumbHeightPx) return@drawBehind
+                val visualThumbHeightPx = lerp(idleThumbHeightPx, activeThumbHeightPx, clampedDrag)
+                if (railHeightPx <= visualThumbHeightPx) return@drawBehind
 
                 val trackWidthPx = TrackWidth.toPx()
                 val centerFromEndPx = computeFastScrollerCenterFromEndPx(clampedDrag)
@@ -827,7 +960,7 @@ private fun BoxScope.FastScrollerTrack(
                     segmentStartFractions = startFractions,
                     railTopPx = trackTopPx,
                     railBottomPx = trackBottomPx,
-                    thumbHeightPx = thumbHeightPx,
+                    thumbHeightPx = visualThumbHeightPx,
                     gapPx = SegmentTrackGap.toPx(),
                     minSegmentHeightPx = SegmentTrackMinHeight.toPx(),
                 )
@@ -895,9 +1028,10 @@ private fun BoxScope.FastScrollerTrackHitRail(
     trackTopPx: Float,
     trackBottomInsetPx: Float,
     thumbHeightPx: Float,
+    isSettlingProvider: () -> Boolean,
     onTouchActivity: () -> Unit,
     onTrackTapJump: (targetFraction: Float) -> Unit,
-    onTrackPressActivate: (targetFraction: Float) -> Unit,
+    onTrackPressActivate: (targetFraction: Float, fromHoldTimeout: Boolean) -> Unit,
     onDragFractionChange: (Float) -> Unit,
     onDragEnd: () -> Unit,
 ) {
@@ -921,6 +1055,7 @@ private fun BoxScope.FastScrollerTrackHitRail(
                 trackTopPx = trackTopPx,
                 trackBottomPx = trackBottomPx,
                 thumbHeightPx = thumbHeightPx,
+                isSettlingProvider = isSettlingProvider,
                 onTouchActivity = onTouchActivity,
                 onTrackTapJump = onTrackTapJump,
                 onTrackPressActivate = onTrackPressActivate,
@@ -1223,7 +1358,7 @@ private fun FastScrollerBubbleBody(
 
 private sealed interface TrackGestureIntent {
     data object Tap : TrackGestureIntent
-    data class Activate(val localY: Float) : TrackGestureIntent
+    data class Activate(val localY: Float, val fromHoldTimeout: Boolean) : TrackGestureIntent
     data object Abort : TrackGestureIntent
 }
 
@@ -1254,7 +1389,7 @@ private suspend fun AwaitPointerEventScope.awaitTrackGestureIntent(
                         dx > touchSlop && dx > dy * HORIZONTAL_YIELD_RATIO -> TrackGestureIntent.Abort
                         dy >= dragSlop && dy >= dx -> {
                             change.consume()
-                            TrackGestureIntent.Activate(lastPos.y)
+                            TrackGestureIntent.Activate(lastPos.y, fromHoldTimeout = false)
                         }
                         else -> null
                     }
@@ -1263,11 +1398,14 @@ private suspend fun AwaitPointerEventScope.awaitTrackGestureIntent(
         }
         result
     }
-    return settled ?: TrackGestureIntent.Activate(lastPos.y)
+    return settled ?: TrackGestureIntent.Activate(lastPos.y, fromHoldTimeout = true)
 }
 
 private suspend fun AwaitPointerEventScope.trackContinuousRailDrag(
     pointerId: PointerId,
+    activateY: Float,
+    breakawaySlop: Float,
+    isSettlingProvider: () -> Boolean,
     onPositionY: (Float) -> Unit,
 ) {
     while (true) {
@@ -1278,7 +1416,10 @@ private suspend fun AwaitPointerEventScope.trackContinuousRailDrag(
             return
         }
         change.consume()
-        onPositionY(change.position.y)
+        val y = change.position.y
+        if (!isSettlingProvider() || abs(y - activateY) >= breakawaySlop) {
+            onPositionY(y)
+        }
     }
 }
 
@@ -1288,15 +1429,17 @@ private fun Modifier.fastScrollerTrackGesture(
     trackTopPx: Float,
     trackBottomPx: Float,
     thumbHeightPx: Float,
+    isSettlingProvider: () -> Boolean,
     onTouchActivity: () -> Unit,
     onTrackTapJump: (targetFraction: Float) -> Unit,
-    onTrackPressActivate: (targetFraction: Float) -> Unit,
+    onTrackPressActivate: (targetFraction: Float, fromHoldTimeout: Boolean) -> Unit,
     onDragFractionChange: (Float) -> Unit,
     onDragEnd: () -> Unit,
 ): Modifier {
     val latestHitTopPx by rememberUpdatedState(hitTopPx)
     val latestTrackTopPx by rememberUpdatedState(trackTopPx)
     val latestTrackBottomPx by rememberUpdatedState(trackBottomPx)
+    val latestIsSettlingProvider by rememberUpdatedState(isSettlingProvider)
     val latestOnTouchActivity by rememberUpdatedState(onTouchActivity)
     val latestOnTrackTapJump by rememberUpdatedState(onTrackTapJump)
     val latestOnTrackPressActivate by rememberUpdatedState(onTrackPressActivate)
@@ -1321,11 +1464,15 @@ private fun Modifier.fastScrollerTrackGesture(
                 TrackGestureIntent.Abort -> return@awaitEachGesture
                 TrackGestureIntent.Tap -> latestOnTrackTapJump(fractionForLocalY(down.position.y))
                 is TrackGestureIntent.Activate -> {
-                    latestOnTrackPressActivate(fractionForLocalY(intent.localY))
+                    latestOnTrackPressActivate(fractionForLocalY(intent.localY), intent.fromHoldTimeout)
                     try {
-                        trackContinuousRailDrag(down.id) { localY ->
-                            latestOnDragFractionChange(fractionForLocalY(localY))
-                        }
+                        trackContinuousRailDrag(
+                            pointerId = down.id,
+                            activateY = intent.localY,
+                            breakawaySlop = dragSlop,
+                            isSettlingProvider = { latestIsSettlingProvider() },
+                            onPositionY = { localY -> latestOnDragFractionChange(fractionForLocalY(localY)) },
+                        )
                     } finally {
                         latestOnDragEnd()
                     }
@@ -2221,6 +2368,16 @@ internal fun computeFastScrollerThumbTranslationXPx(
     return (bleedEndPx + activeThumbWidthPx * 0.5f - centerFromEndPx + slideOutPx) * rtlSign
 }
 
+internal fun computeFastScrollerThumbCenterYPx(
+    trackTopPx: Float,
+    trackBottomPx: Float,
+    thumbHeightPx: Float,
+    fraction: Float,
+): Float {
+    val scrollableSpan = (trackBottomPx - trackTopPx - thumbHeightPx).coerceAtLeast(0f)
+    return trackTopPx + scrollableSpan * fraction.coerceIn(0f, 1f) + thumbHeightPx * 0.5f
+}
+
 internal fun computeFastScrollerTrackFractionForY(
     yInContainerPx: Float,
     trackTopPx: Float,
@@ -2252,7 +2409,10 @@ internal fun resolveDataIndexForPixelFraction(
     if (clamped <= BOUNDARY_EPSILON) return 0
     if (clamped >= 1f - BOUNDARY_EPSILON) return rowMap.itemCount - 1
     val targetScrollPx = geometry.targetScrollPxForFraction(clamped)
-    val (targetRow, _) = geometry.locateRowForScrollPx(targetScrollPx)
+    val contentEndPx = geometry.rowTopOffsetsPx.lastOrNull() ?: 0f
+    val focalViewportSpanPx = (contentEndPx - geometry.maxScrollPx).coerceAtLeast(0f)
+    val focalContentPx = targetScrollPx + clamped * focalViewportSpanPx
+    val (targetRow, _) = geometry.locateRowForScrollPx(focalContentPx)
     return rowMap.rowFirstDataIndex[targetRow.coerceIn(0, rowMap.rowCount - 1)]
         .coerceIn(0, rowMap.itemCount - 1)
 }
@@ -2267,7 +2427,29 @@ internal fun resolvePixelFractionForDataIndex(
     if (clamped == 0) return 0f
     val row = rowMap.dataIndexToRow[clamped].coerceIn(0, rowMap.rowCount - 1)
     val rowTopPx = geometry.rowTopOffsetsPx[row]
-    return geometry.fractionForScrollPx(rowTopPx)
+    val contentEndPx = geometry.rowTopOffsetsPx.lastOrNull() ?: 0f
+    val spanPx = (contentEndPx - geometry.maxScrollPx).coerceAtLeast(0f)
+    val anchorFrac = geometry.anchorFraction
+    val anchorPx = geometry.anchorScrollPx
+    return when {
+        anchorFrac <= BOUNDARY_EPSILON -> {
+            val totalFocal = (geometry.maxScrollPx + spanPx).coerceAtLeast(1f)
+            (rowTopPx / totalFocal).coerceIn(0f, 1f)
+        }
+        anchorFrac >= 1f - BOUNDARY_EPSILON -> {
+            val totalFocal = (anchorPx + spanPx).coerceAtLeast(1f)
+            (rowTopPx / totalFocal).coerceIn(0f, 1f)
+        }
+        else -> {
+            val focalAtAnchor = anchorPx + anchorFrac * spanPx
+            if (rowTopPx <= focalAtAnchor) {
+                if (focalAtAnchor <= 0f) 0f else ((rowTopPx / focalAtAnchor) * anchorFrac).coerceIn(0f, 1f)
+            } else {
+                val tailSpan = (geometry.maxScrollPx + spanPx - focalAtAnchor).coerceAtLeast(1f)
+                (anchorFrac + ((rowTopPx - focalAtAnchor) / tailSpan) * (1f - anchorFrac)).coerceIn(0f, 1f)
+            }
+        }
+    }
 }
 
 internal data class FastScrollTrackSegment(

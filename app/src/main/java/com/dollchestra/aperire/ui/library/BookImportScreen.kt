@@ -1051,6 +1051,8 @@ private fun ImportCandidateList(
                             serviceLabel = row.serviceType?.let(serviceLabels::get),
                             isAllImported = row.isAllImported,
                             isExpanded = row.isExpanded,
+                            isGroupTop = row.isGroupTop,
+                            isGroupBottom = row.isGroupBottom,
                             containerColor = containerColor,
                             onToggleExpand = { onToggleExpandGroup(row.sectionKey, row.isExpanded) },
                             onToggleAll = { selectAll -> onToggleGroup(row.selectableUris, selectAll) },
@@ -1315,6 +1317,8 @@ private fun ImportFolderHeaderItem(
     serviceLabel: String?,
     isAllImported: Boolean,
     isExpanded: Boolean,
+    isGroupTop: Boolean,
+    isGroupBottom: Boolean,
     containerColor: Color,
     onToggleExpand: () -> Unit,
     onToggleAll: (Boolean) -> Unit,
@@ -1332,8 +1336,8 @@ private fun ImportFolderHeaderItem(
     val toggleFolder = { onToggleAll(toggleState != ToggleableState.On) }
     val subtitleText = headerDisplay.parentPath ?: serviceLabel
     val headerShape = rememberAnimatedVerticalCornersShape(
-        topCorner = IMPORT_SEGMENT_OUTER_CORNER,
-        bottomCorner = if (isExpanded && totalBookCount > 0) IMPORT_SEGMENT_INNER_CORNER else IMPORT_SEGMENT_OUTER_CORNER,
+        topCorner = if (isGroupTop) IMPORT_SEGMENT_OUTER_CORNER else IMPORT_SEGMENT_INNER_CORNER,
+        bottomCorner = if (isGroupBottom) IMPORT_SEGMENT_OUTER_CORNER else IMPORT_SEGMENT_INNER_CORNER,
         labelPrefix = "import_folder_header",
     )
 

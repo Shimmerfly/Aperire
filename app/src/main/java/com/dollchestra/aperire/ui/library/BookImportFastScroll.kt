@@ -41,7 +41,9 @@ internal sealed interface ImportDisplayRow {
         val serviceType: CloudServiceType?,
         val isAllImported: Boolean,
         val isExpanded: Boolean,
-        val addBottomGap: Boolean,
+        val isGroupTop: Boolean = false,
+        val isGroupBottom: Boolean = false,
+        val addBottomGap: Boolean = false,
     ) : ImportDisplayRow {
         val displayTitle: String get() = headerDisplay.title
         override val key: String get() = "hdr_$sectionKey"
@@ -73,6 +75,20 @@ private data class DirectorySectionSpec(
     val isAllImported: Boolean,
 )
 
+private data class ResolvedFolderSection(
+    val sectionKey: String,
+    val folderName: String,
+    val books: List<ImportCandidateBook>,
+    val selectableUris: Set<String>,
+    val isFilePath: Boolean,
+    val serviceType: CloudServiceType?,
+    val isAllImported: Boolean,
+    val isExpanded: Boolean,
+) {
+    val hasExpandedContent: Boolean
+        get() = isExpanded && books.isNotEmpty()
+}
+
 internal fun buildImportDisplayRows(
     layout: ImportListLayout,
     groupExpandOverrides: Map<String, Boolean> = emptyMap(),
@@ -80,150 +96,186 @@ internal fun buildImportDisplayRows(
     driveRootLabel: String = "",
 ): List<ImportDisplayRow> {
     val rows = ArrayList<ImportDisplayRow>()
+    when (layout) {
+        is ImportListLayout.Grouped -> appendGroupedDisplayRows(
+            rows = rows,
+            layout = layout,
+            groupExpandOverrides = groupExpandOverrides,
+            manualGroupLabel = manualGroupLabel,
+            driveRootLabel = driveRootLabel,
+        )
+        is ImportListLayout.Flat -> appendFlatBookRows(rows = rows, books = layout.books)
+    }
+    return rows
+}
 
-    fun appendFolderSection(
-        sectionKey: String,
-        folderName: String,
-        books: List<ImportCandidateBook>,
-        selectableUris: Set<String>,
-        isFilePath: Boolean,
-        serviceType: CloudServiceType?,
-        isAllImported: Boolean,
-        defaultExpanded: Boolean,
-        addSectionBottomGap: Boolean,
-    ) {
-        val isExpanded = groupExpandOverrides[sectionKey] ?: defaultExpanded
+private fun appendGroupedDisplayRows(
+    rows: MutableList<ImportDisplayRow>,
+    layout: ImportListLayout.Grouped,
+    groupExpandOverrides: Map<String, Boolean>,
+    manualGroupLabel: String,
+    driveRootLabel: String,
+) {
+    val hasStandaloneSection = layout.standaloneBooks.isNotEmpty()
+    val hasFolderGroups = layout.groups.isNotEmpty()
+    val separateUnheadedStandalone = hasStandaloneSection && !hasFolderGroups
+
+    val sections = ArrayList<ResolvedFolderSection>(
+        (if (layout.manualBooks.isNotEmpty()) 1 else 0) +
+            if (hasFolderGroups) layout.groups.size + (if (hasStandaloneSection) 1 else 0) else 0
+    )
+
+    if (layout.manualBooks.isNotEmpty()) {
+        val isExpanded = groupExpandOverrides[MANUAL_SECTION_KEY] ?: true
+        sections.add(
+            ResolvedFolderSection(
+                sectionKey = MANUAL_SECTION_KEY,
+                folderName = manualGroupLabel,
+                books = layout.manualBooks,
+                selectableUris = layout.manualSelectableUris,
+                isFilePath = false,
+                serviceType = null,
+                isAllImported = isImportGroupAllImported(layout.manualBooks),
+                isExpanded = isExpanded,
+            )
+        )
+    }
+
+    if (hasFolderGroups) {
+        collectSortedDirectorySections(layout).forEach { dirSection ->
+            val isExpanded = groupExpandOverrides[dirSection.sectionKey] ?: !dirSection.isAllImported
+            sections.add(
+                ResolvedFolderSection(
+                    sectionKey = dirSection.sectionKey,
+                    folderName = dirSection.folderName,
+                    books = dirSection.books,
+                    selectableUris = dirSection.selectableUris,
+                    isFilePath = true,
+                    serviceType = dirSection.serviceType,
+                    isAllImported = dirSection.isAllImported,
+                    isExpanded = isExpanded,
+                )
+            )
+        }
+    }
+
+    appendResolvedFolderSections(
+        rows = rows,
+        sections = sections,
+        driveRootLabel = driveRootLabel,
+        addTrailingGapAfterSections = separateUnheadedStandalone && sections.isNotEmpty(),
+    )
+
+    if (separateUnheadedStandalone) {
+        appendFlatBookRows(rows = rows, books = layout.standaloneBooks)
+    }
+}
+
+private fun appendResolvedFolderSections(
+    rows: MutableList<ImportDisplayRow>,
+    sections: List<ResolvedFolderSection>,
+    driveRootLabel: String,
+    addTrailingGapAfterSections: Boolean,
+) {
+    sections.forEachIndexed { idx, section ->
+        val isLastSection = idx == sections.lastIndex
+        val isExpandedGroup = section.hasExpandedContent
+        val prevExpanded = idx > 0 && sections[idx - 1].hasExpandedContent
+        val nextExpanded = idx < sections.lastIndex && sections[idx + 1].hasExpandedContent
+        val headerIsTop = isExpandedGroup || idx == 0 || prevExpanded
+        val headerIsBottom = !isExpandedGroup && (isLastSection || nextExpanded)
         val headerDisplay = resolveImportFolderHeaderDisplay(
-            rawPath = folderName,
-            isFilePath = isFilePath,
-            serviceType = serviceType,
+            rawPath = section.folderName,
+            isFilePath = section.isFilePath,
+            serviceType = section.serviceType,
             currentDriveRootLabel = driveRootLabel,
         )
         rows.add(
             ImportDisplayRow.FolderHeader(
-                sectionKey = sectionKey,
+                sectionKey = section.sectionKey,
                 headerDisplay = headerDisplay,
-                totalBookCount = books.size,
-                selectableUris = selectableUris,
-                serviceType = serviceType,
-                isAllImported = isAllImported,
-                isExpanded = isExpanded,
-                addBottomGap = !isExpanded && addSectionBottomGap,
+                totalBookCount = section.books.size,
+                selectableUris = section.selectableUris,
+                serviceType = section.serviceType,
+                isAllImported = section.isAllImported,
+                isExpanded = section.isExpanded,
+                isGroupTop = headerIsTop,
+                isGroupBottom = headerIsBottom,
+                addBottomGap = !isExpandedGroup && isLastSection && addTrailingGapAfterSections,
             )
         )
-        if (isExpanded) {
-            val totalSectionCount = 1 + books.size
-            books.forEachIndexed { subIndex, book ->
-                val isLast = subIndex == books.lastIndex
-                rows.add(
-                    ImportDisplayRow.BookItem(
-                        sectionKey = sectionKey,
-                        sectionTitle = headerDisplay.title,
-                        book = book,
-                        shapeIndex = subIndex + 1,
-                        shapeCount = totalSectionCount,
-                        addBottomGap = isLast && addSectionBottomGap,
-                    )
+        if (!isExpandedGroup) return@forEachIndexed
+        val totalSectionCount = 1 + section.books.size
+        section.books.forEachIndexed { subIndex, book ->
+            val isLastBook = subIndex == section.books.lastIndex
+            rows.add(
+                ImportDisplayRow.BookItem(
+                    sectionKey = section.sectionKey,
+                    sectionTitle = headerDisplay.title,
+                    book = book,
+                    shapeIndex = subIndex + 1,
+                    shapeCount = totalSectionCount,
+                    addBottomGap = isLastBook && isLastSection && addTrailingGapAfterSections,
                 )
-            }
+            )
         }
     }
+}
 
-    when (layout) {
-        is ImportListLayout.Grouped -> {
-            val hasStandaloneSection = layout.standaloneBooks.isNotEmpty()
-            val hasFolderGroups = layout.groups.isNotEmpty()
-
-            if (layout.manualBooks.isNotEmpty()) {
-                appendFolderSection(
-                    sectionKey = MANUAL_SECTION_KEY,
-                    folderName = manualGroupLabel,
-                    books = layout.manualBooks,
-                    selectableUris = layout.manualSelectableUris,
-                    isFilePath = false,
-                    serviceType = null,
-                    isAllImported = isImportGroupAllImported(layout.manualBooks),
-                    defaultExpanded = true,
-                    addSectionBottomGap = hasStandaloneSection || hasFolderGroups,
-                )
-            }
-
-            if (hasStandaloneSection && !hasFolderGroups) {
-                layout.standaloneBooks.forEachIndexed { index, book ->
-                    rows.add(
-                        ImportDisplayRow.BookItem(
-                            sectionKey = null,
-                            sectionTitle = null,
-                            book = book,
-                            shapeIndex = index,
-                            shapeCount = layout.standaloneBooks.size,
-                            addBottomGap = false,
-                        )
-                    )
-                }
-            } else if (hasFolderGroups) {
-                val directorySections = ArrayList<DirectorySectionSpec>(
-                    layout.groups.size + if (hasStandaloneSection) 1 else 0
-                )
-                if (hasStandaloneSection) {
-                    directorySections.add(
-                        DirectorySectionSpec(
-                            sectionKey = ROOT_SECTION_KEY,
-                            folderName = ROOT_SECTION_KEY,
-                            books = layout.standaloneBooks,
-                            selectableUris = layout.standaloneSelectableUris,
-                            serviceType = null,
-                            statusTier = importGroupStatusTier(layout.standaloneBooks),
-                            isAllImported = isImportGroupAllImported(layout.standaloneBooks),
-                        )
-                    )
-                }
-                for (group in layout.groups) {
-                    val sectionKey = group.serviceType?.let { "${it.name}:${group.directoryName}" } ?: group.directoryName
-                    directorySections.add(
-                        DirectorySectionSpec(
-                            sectionKey = sectionKey,
-                            folderName = group.directoryName,
-                            books = group.books,
-                            selectableUris = group.selectableUris,
-                            serviceType = group.serviceType,
-                            statusTier = importGroupStatusTier(group.books),
-                            isAllImported = isImportGroupAllImported(group.books),
-                        )
-                    )
-                }
-                directorySections.sortBy { it.statusTier }
-                directorySections.forEachIndexed { idx, section ->
-                    appendFolderSection(
-                        sectionKey = section.sectionKey,
-                        folderName = section.folderName,
-                        books = section.books,
-                        selectableUris = section.selectableUris,
-                        isFilePath = true,
-                        serviceType = section.serviceType,
-                        isAllImported = section.isAllImported,
-                        defaultExpanded = !section.isAllImported,
-                        addSectionBottomGap = idx != directorySections.lastIndex,
-                    )
-                }
-            }
-        }
-        is ImportListLayout.Flat -> {
-            layout.books.forEachIndexed { index, book ->
-                rows.add(
-                    ImportDisplayRow.BookItem(
-                        sectionKey = null,
-                        sectionTitle = null,
-                        book = book,
-                        shapeIndex = index,
-                        shapeCount = layout.books.size,
-                        addBottomGap = false,
-                    )
-                )
-            }
-        }
+private fun collectSortedDirectorySections(
+    layout: ImportListLayout.Grouped,
+): List<DirectorySectionSpec> {
+    val hasStandaloneSection = layout.standaloneBooks.isNotEmpty()
+    val sections = ArrayList<DirectorySectionSpec>(
+        layout.groups.size + if (hasStandaloneSection) 1 else 0
+    )
+    if (hasStandaloneSection) {
+        sections.add(
+            DirectorySectionSpec(
+                sectionKey = ROOT_SECTION_KEY,
+                folderName = ROOT_SECTION_KEY,
+                books = layout.standaloneBooks,
+                selectableUris = layout.standaloneSelectableUris,
+                serviceType = null,
+                statusTier = importGroupStatusTier(layout.standaloneBooks),
+                isAllImported = isImportGroupAllImported(layout.standaloneBooks),
+            )
+        )
     }
-    return rows
+    for (group in layout.groups) {
+        val sectionKey = group.serviceType?.let { "${it.name}:${group.directoryName}" } ?: group.directoryName
+        sections.add(
+            DirectorySectionSpec(
+                sectionKey = sectionKey,
+                folderName = group.directoryName,
+                books = group.books,
+                selectableUris = group.selectableUris,
+                serviceType = group.serviceType,
+                statusTier = importGroupStatusTier(group.books),
+                isAllImported = isImportGroupAllImported(group.books),
+            )
+        )
+    }
+    sections.sortBy { it.statusTier }
+    return sections
+}
+
+private fun appendFlatBookRows(
+    rows: MutableList<ImportDisplayRow>,
+    books: List<ImportCandidateBook>,
+) {
+    books.forEachIndexed { index, book ->
+        rows.add(
+            ImportDisplayRow.BookItem(
+                sectionKey = null,
+                sectionTitle = null,
+                book = book,
+                shapeIndex = index,
+                shapeCount = books.size,
+                addBottomGap = false,
+            )
+        )
+    }
 }
 
 internal fun formatImportFileSizeBucket(bytes: Long): String = when {

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="680" viewBox="0 0 420 680" fill="none">
+  <text x="8" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.1em" fill="#9E3422">WHAT READERS GET · AT A GLANCE</text>
+  <line x1="8" y1="46" x2="412" y2="46" stroke="#D8DEE4" stroke-width="1" />
+  <line x1="8" y1="46" x2="44" y2="46" stroke="#9E3422" stroke-width="2" />
+  <text x="8" y="70" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#9E3422">01</text>
+  <g transform="translate(31, 56)" stroke="#9E3422" color="#9E3422"><path d="M3 3.5h5a2 2 0 0 1 2 2v8a1.5 1.5 0 0 0-1.5-1.5H3z M17 3.5h-5a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H17z" stroke-width="1.5" stroke-linejoin="round" fill="none" /></g>
+  <text x="55" y="71" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#1F2328">Formats &amp; Paper-Like Reading</text>
+  <text x="55" y="89" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#6E7781">EPUB · MOBI · AZW3 · AZW · FB2 · TXT</text>
+  <circle cx="12" cy="110" r="2" fill="#9E3422" />
+  <text x="23" y="114" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">All Local Formats</tspan> · Smart TXT charset &amp; chapter detection included</text>
+  <circle cx="12" cy="136" r="2" fill="#9E3422" />
+  <text x="23" y="140" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Spreads &amp; Vertical-RL</tspan> · Dual-column tablet pages &amp; ruby annotations</text>
+  <circle cx="12" cy="162" r="2" fill="#9E3422" />
+  <text x="23" y="166" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Seamless Page Turns</tspan> · Curl, Cover, Fade, Slide &amp; pure OLED black</text>
+  <line x1="8" y1="194" x2="412" y2="194" stroke="#D8DEE4" stroke-width="1" />
+  <line x1="8" y1="194" x2="44" y2="194" stroke="#215944" stroke-width="2" />
+  <text x="8" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#215944">02</text>
+  <g transform="translate(31, 204)" stroke="#215944" color="#215944"><path d="M4 5h12 M4 9.5h8 M4 14h6 M14 11.5v5 M11.5 14h5" stroke-width="1.5" stroke-linecap="round" fill="none" /></g>
+  <text x="55" y="219" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#1F2328">Everyday Tools &amp; Audio</text>
+  <text x="55" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#6E7781">SEARCH · GALLERY · TTS · KEYBOARD</text>
+  <circle cx="12" cy="258" r="2" fill="#215944" />
+  <text x="23" y="262" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Fast Navigation</tspan> · Volume TOC scrubber, footnotes &amp; Jump Trail</text>
+  <circle cx="12" cy="284" r="2" fill="#215944" />
+  <text x="23" y="288" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Study &amp; Audio</tspan> · Zoom gallery, highlights, SC/TC &amp; Read Aloud</text>
+  <circle cx="12" cy="310" r="2" fill="#215944" />
+  <text x="23" y="314" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Your Way to Control</tspan> · 3×3 tap grid, volume keys &amp; keyboard shortcuts</text>
+  <line x1="8" y1="342" x2="412" y2="342" stroke="#D8DEE4" stroke-width="1" />
+  <line x1="8" y1="342" x2="44" y2="342" stroke="#8A5A12" stroke-width="2" />
+  <text x="8" y="366" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#8A5A12">03</text>
+  <g transform="translate(31, 352)" stroke="#8A5A12" color="#8A5A12"><circle cx="10" cy="10" r="6.5" stroke-width="1.5" fill="none" /><circle cx="7.8" cy="8.2" r="1" fill="currentColor" /><circle cx="11.8" cy="7.8" r="1" fill="currentColor" /><circle cx="12.2" cy="11.8" r="1" fill="currentColor" /></g>
+  <text x="55" y="367" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#1F2328">Typography &amp; Personal Themes</text>
+  <text x="55" y="385" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#6E7781">LOCAL FONTS · CUSTOM CSS · ICONS</text>
+  <circle cx="12" cy="406" r="2" fill="#8A5A12" />
+  <text x="23" y="410" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">True Typography</tspan> · Import TTF/OTF fonts; split H/V spacing rules</text>
+  <circle cx="12" cy="432" r="2" fill="#8A5A12" />
+  <text x="23" y="436" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Paired Day &amp; Night</tspan> · Warm papers, WCAG contrast check &amp; Custom CSS</text>
+  <circle cx="12" cy="458" r="2" fill="#8A5A12" />
+  <text x="23" y="462" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Expressive Look</tspan> · Material You colors &amp; seasonal app icons</text>
+  <line x1="8" y1="490" x2="412" y2="490" stroke="#D8DEE4" stroke-width="1" />
+  <line x1="8" y1="490" x2="44" y2="490" stroke="#4B5563" stroke-width="2" />
+  <text x="8" y="514" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#4B5563">04</text>
+  <g transform="translate(31, 500)" stroke="#4B5563" color="#4B5563"><path d="M6 14.5h8.2a3 3 0 0 0 .4-5.97A4.2 4.2 0 0 0 6.5 7.4 3.3 3.3 0 0 0 6 14.5z" stroke-width="1.5" stroke-linejoin="round" fill="none" /></g>
+  <text x="55" y="515" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#1F2328">Private Library &amp; Sync</text>
+  <text x="55" y="533" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#6E7781">SAF IN-PLACE · WEBDAV · S3 · DRIVE</text>
+  <circle cx="12" cy="554" r="2" fill="#4B5563" />
+  <text x="23" y="558" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Zero Duplicate Copies</tspan> · Read folders in-place &amp; group by authors</text>
+  <circle cx="12" cy="580" r="2" fill="#4B5563" />
+  <text x="23" y="584" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Curate &amp; Export</tspan> · Cover/tag editor, online lookup &amp; TXT-to-EPUB</text>
+  <circle cx="12" cy="606" r="2" fill="#4B5563" />
+  <text x="23" y="610" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#57606A"><tspan font-weight="700" fill="#1F2328">Private Cloud Sync</tspan> · Direct WebDAV, S3, Drive &amp; OneDrive · no server</text>
+  <line x1="8" y1="642" x2="412" y2="642" stroke="#D8DEE4" stroke-width="1" />
+  <text x="8" y="662" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#215944">ZERO TELEMETRY · OPT-IN EXTENSIONS</text>
+</svg>

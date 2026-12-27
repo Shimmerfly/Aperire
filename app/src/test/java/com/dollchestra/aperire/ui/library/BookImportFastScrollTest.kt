@@ -449,4 +449,97 @@ class BookImportFastScrollTest {
             overriddenRows.filterIsInstance<ImportDisplayRow.BookItem>().map { it.book.uriString },
         )
     }
+
+    @Test
+    fun displayRows_expandedSectionsFormStandaloneGroupsWhileAdjacentCollapsedMerge() {
+        val layout = ImportListLayout.Grouped(
+            groups = listOf(
+                ImportCandidateGroup(
+                    directoryName = "Books/科幻",
+                    books = listOf(book("s1", "三体.epub"), book("s2", "沙丘.epub")),
+                ),
+                ImportCandidateGroup(
+                    directoryName = "Books/文学",
+                    books = listOf(book("l1", "百年孤独.epub"), book("l2", "活着.epub")),
+                ),
+                ImportCandidateGroup(
+                    directoryName = "Books/轻小说",
+                    books = listOf(book("n1", "刀剑神域.epub")),
+                ),
+                ImportCandidateGroup(
+                    directoryName = "Books/已全导",
+                    books = listOf(book("i1", "旧书.epub", imported = true)),
+                ),
+            ),
+        )
+
+        // All collapsed -> merged into a single big group
+        val allCollapsedRows = buildImportDisplayRows(
+            layout = layout,
+            groupExpandOverrides = mapOf(
+                "Books/科幻" to false,
+                "Books/文学" to false,
+                "Books/轻小说" to false,
+            ),
+            manualGroupLabel = "手动选择",
+        )
+        assertEquals(4, allCollapsedRows.size)
+        val c0 = allCollapsedRows[0] as ImportDisplayRow.FolderHeader
+        val c1 = allCollapsedRows[1] as ImportDisplayRow.FolderHeader
+        val c2 = allCollapsedRows[2] as ImportDisplayRow.FolderHeader
+        val c3 = allCollapsedRows[3] as ImportDisplayRow.FolderHeader
+        assertEquals(true to false, c0.isGroupTop to c0.isGroupBottom)
+        assertEquals(false to false, c1.isGroupTop to c1.isGroupBottom)
+        assertEquals(false to false, c2.isGroupTop to c2.isGroupBottom)
+        assertEquals(false to true, c3.isGroupTop to c3.isGroupBottom)
+
+        // Middle item expanded -> acts as standalone group (16dp outer top on header, 16dp outer bottom on last book),
+        // while adjacent collapsed neighbors close/open outer corners and remaining collapsed tail stays merged
+        val middleExpandedRows = buildImportDisplayRows(
+            layout = layout,
+            groupExpandOverrides = mapOf(
+                "Books/科幻" to false,
+                "Books/文学" to true,
+                "Books/轻小说" to false,
+            ),
+            manualGroupLabel = "手动选择",
+        )
+        assertEquals(6, middleExpandedRows.size)
+        val beforeHeader = middleExpandedRows[0] as ImportDisplayRow.FolderHeader
+        val expandedHeader = middleExpandedRows[1] as ImportDisplayRow.FolderHeader
+        val expandedBook1 = middleExpandedRows[2] as ImportDisplayRow.BookItem
+        val expandedBook2 = middleExpandedRows[3] as ImportDisplayRow.BookItem
+        val afterFirstCollapsed = middleExpandedRows[4] as ImportDisplayRow.FolderHeader
+        val afterLastCollapsed = middleExpandedRows[5] as ImportDisplayRow.FolderHeader
+
+        assertEquals(true to true, beforeHeader.isGroupTop to beforeHeader.isGroupBottom)
+        assertEquals(true to false, expandedHeader.isGroupTop to expandedHeader.isGroupBottom)
+        assertEquals(1 to 3, expandedBook1.shapeIndex to expandedBook1.shapeCount)
+        assertEquals(2 to 3, expandedBook2.shapeIndex to expandedBook2.shapeCount)
+        assertEquals(true to false, afterFirstCollapsed.isGroupTop to afterFirstCollapsed.isGroupBottom)
+        assertEquals(false to true, afterLastCollapsed.isGroupTop to afterLastCollapsed.isGroupBottom)
+        assertTrue(middleExpandedRows.all { row ->
+            when (row) {
+                is ImportDisplayRow.FolderHeader -> !row.addBottomGap
+                is ImportDisplayRow.BookItem -> !row.addBottomGap
+            }
+        })
+
+        val manualWithUnheadedStandalone = buildImportDisplayRows(
+            layout = ImportListLayout.Grouped(
+                manualBooks = listOf(book("m1", "手动.epub")),
+                standaloneBooks = listOf(book("r1", "根目录.epub")),
+            ),
+            manualGroupLabel = "手动选择",
+        )
+        assertEquals(3, manualWithUnheadedStandalone.size)
+        val manualHeader = manualWithUnheadedStandalone[0] as ImportDisplayRow.FolderHeader
+        val manualBook = manualWithUnheadedStandalone[1] as ImportDisplayRow.BookItem
+        val standaloneBook = manualWithUnheadedStandalone[2] as ImportDisplayRow.BookItem
+        assertEquals(true to false, manualHeader.isGroupTop to manualHeader.isGroupBottom)
+        assertEquals(1 to 2, manualBook.shapeIndex to manualBook.shapeCount)
+        assertTrue(manualBook.addBottomGap)
+        assertEquals(0 to 1, standaloneBook.shapeIndex to standaloneBook.shapeCount)
+        assertTrue(!standaloneBook.addBottomGap)
+    }
 }
