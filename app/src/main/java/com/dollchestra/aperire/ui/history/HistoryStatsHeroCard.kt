@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,9 +50,11 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.stats.ReadingStatisticsSummary
 import com.dollchestra.aperire.domain.stats.WeeklyActivityBar
 import com.dollchestra.aperire.ui.components.formatReadingDuration
+import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireBrandFlowerEmblem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.AperireWindFlowerEmblem
+import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -59,45 +62,44 @@ import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
-import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import java.time.DayOfWeek
 import java.time.format.TextStyle as JavaTextStyle
-import kotlin.math.PI
-import kotlin.math.sin
 
-private const val HERO_SPIN_DURATION_SEC = 144f
-private const val HERO_BREATH_CYCLE_SEC = 14f
-private const val HERO_INITIAL_SPIN_DEG = -12f
-private const val HERO_BREATH_BASE_SCALE = 1.0075f
-private const val HERO_BREATH_AMPLITUDE = 0.0225f
-private const val TWO_PI = (2.0 * PI).toFloat()
+private const val HERO_PRESS_SCALE = 0.972f
+private const val ECHO_FLOWER_BASE_ANGLE_DEG = 16f
+private const val ECHO_FLOWER_PHASE_LAG_RAD = 2.15f
+private const val ECHO_FLOWER_SWAY_DEG = 3.2f
+private const val ECHO_FLOWER_TILT_DEG = 5.5f
+private const val ECHO_FLOWER_DRIFT_DP = 2.2f
+private const val ECHO_FLOWER_CAMERA_DISTANCE_MULT = 12f
 private const val DAYS_PER_WEEK = 7
 private val HERO_CARD_MIN_HEIGHT = 214.dp
 
 /**
  * 历史页顶部阅读概览卡。
- * 背景花朵采用单调累加相位驱动，非栈顶活跃时原地定格并停止帧回调，避免转场起止瞬间的角度回跳；
- * 装饰层通过 matchParentSize 脱离卡片高度测量，旋转、呼吸与视差仅在 Draw 阶段读取 State。
+ * 主装饰花与远景花影均绑定全局 [BotanicalAtmosphereState] 风场与节流时钟，在 Draw 阶段读取状态，
+ * 以 4 层立体花瓣随风摇曳与滚动视差替代机械旋转，零重组开销。
  */
 @Composable
 fun HistoryStatsHeroCard(
     summary: ReadingStatisticsSummary,
+    atmosphereState: BotanicalAtmosphereState,
     scrollParallaxPx: () -> Float,
     onOpenStats: () -> Unit,
     modifier: Modifier = Modifier,
     onPrewarmStats: (() -> Unit)? = null,
-    ambientSeconds: () -> Float = { 0f },
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = MaterialTheme.accentColors
     val coralPair = accents[ExpressiveAccent.Coral]
     val amberPair = accents[ExpressiveAccent.Amber]
     val isDark = colorScheme.surface.luminance() < 0.5f
+    val isInspectionMode = LocalInspectionMode.current
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.972f else 1f,
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isPressed) HERO_PRESS_SCALE else 1f,
         animationSpec = MotionTokens.BouncyInteractiveFloat,
         label = "bloom_hero_card_scale"
     )
@@ -118,8 +120,9 @@ fun HistoryStatsHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .aperireDropShadow(
                 shape = ExpressiveShapes.extraLarge,
@@ -170,29 +173,33 @@ fun HistoryStatsHeroCard(
                         .offset(x = 34.dp, y = 44.dp)
                         .requiredSize(148.dp)
                         .graphicsLayer {
-                            val spinDeg = (HERO_INITIAL_SPIN_DEG + ambientSeconds() * 360f / HERO_SPIN_DURATION_SEC) % 360f
-                            rotationZ = -spinDeg * 0.4f - scrollParallaxPx() * 0.015f
+                            val scrollY = scrollParallaxPx()
+                            atmosphereState.syncFrame(scrollY = scrollY, isInspectionMode = isInspectionMode)
+                            val waveX = atmosphereState.sampleBreezeWave(ECHO_FLOWER_PHASE_LAG_RAD)
+                            val waveY = atmosphereState.sampleCrossBreezeWave(ECHO_FLOWER_PHASE_LAG_RAD)
+                            cameraDistance = ECHO_FLOWER_CAMERA_DISTANCE_MULT * density
+                            rotationZ = ECHO_FLOWER_BASE_ANGLE_DEG +
+                                waveX * ECHO_FLOWER_SWAY_DEG -
+                                atmosphereState.scrollWindY * 1.6f
+                            rotationX = -waveY * ECHO_FLOWER_TILT_DEG
+                            rotationY = waveX * ECHO_FLOWER_TILT_DEG
+                            translationX = waveX * ECHO_FLOWER_DRIFT_DP * density
+                            translationY = waveY * (ECHO_FLOWER_DRIFT_DP * 0.65f) * density -
+                                scrollY.coerceAtLeast(0f) * 0.045f
                         }
                 )
 
-                AperireBrandFlowerEmblem(
+                AperireWindFlowerEmblem(
+                    atmosphereState = atmosphereState,
+                    scrollOffsetPx = scrollParallaxPx,
+                    pressFraction = {
+                        ((1f - pressScaleState.value) / (1f - HERO_PRESS_SCALE)).coerceIn(0f, 1f)
+                    },
                     isDark = isDark,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = 54.dp, y = (-42).dp)
-                        .requiredSize(214.dp)
-                        .graphicsLayer {
-                            val sec = ambientSeconds()
-                            val spinDeg = (HERO_INITIAL_SPIN_DEG + sec * 360f / HERO_SPIN_DURATION_SEC) % 360f
-                            val breathPhase = (sec * TWO_PI / HERO_BREATH_CYCLE_SEC) % TWO_PI
-                            val dampedScroll = scrollParallaxPx().coerceAtLeast(0f)
-                            rotationZ = spinDeg + dampedScroll * 0.032f
-                            translationY = -dampedScroll * 0.12f
-                            val scale = HERO_BREATH_BASE_SCALE +
-                                HERO_BREATH_AMPLITUDE * sin(breathPhase)
-                            scaleX = scale
-                            scaleY = scale
-                        }
+                        .requiredSize(214.dp),
                 )
             }
 

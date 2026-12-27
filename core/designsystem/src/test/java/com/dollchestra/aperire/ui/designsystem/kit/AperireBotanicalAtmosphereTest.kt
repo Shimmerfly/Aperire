@@ -14,27 +14,129 @@ import org.junit.Test
 class AperireBotanicalAtmosphereTest {
 
     @Test
-    fun verticalScrollWindTracker_respondsToDirectionAndSuppressesLongPauseSpike() {
-        val tracker = VerticalScrollWindTracker()
-        val frameNanos = 16_000_000L
-        tracker.sample(nowNanos = 0L, scrollY = 0f)
+    fun botanicalState_respondsToScrollWindDeduplicatesSameFrameAndSuppressesPauseSpike() {
+        val state = BotanicalAtmosphereState()
+        val frameNanos = 8_333_333L // 120Hz
+        state.step(nowNanos = 0L, ambientSec = 0f, scrollY = 0f)
 
-        tracker.sample(nowNanos = frameNanos, scrollY = 60f)
-        assertTrue("Expected negative windY when scrolling down, got ${tracker.windY}", tracker.windY < -0.1f)
-        assertTrue(tracker.speed > 0.1f)
+        // 24fps 时钟停留在 0f 期间，120Hz 滚动仍需平滑推进 simTimeSec 与纵向风速
+        state.step(nowNanos = frameNanos, ambientSec = 0f, scrollY = 42f)
+        state.step(nowNanos = frameNanos * 2L, ambientSec = 0f, scrollY = 84f)
+        val afterScrollTime = state.simTimeSec
+        val afterScrollWind = state.scrollWindY
+        assertTrue("Expected simTimeSec to advance during 120Hz scroll", afterScrollTime > 0.01f)
+        assertTrue("Expected negative scrollWindY when scrolling down, got $afterScrollWind", afterScrollWind < -0.1f)
+        assertTrue(state.scrollWindSpeed > 0.1f)
+
+        // 同帧内多消费者（Backdrop / HeroCard / Foreground）重复调用必须幂等去重
+        state.step(nowNanos = frameNanos * 2L + 400_000L, ambientSec = 0f, scrollY = 84f)
+        assertEquals(afterScrollTime, state.simTimeSec, 1e-6f)
+        assertEquals(afterScrollWind, state.scrollWindY, 1e-6f)
 
         // 停手静止后指数衰减归零
-        var now = frameNanos
-        repeat(60) {
+        var now = frameNanos * 2L
+        repeat(120) { idx ->
             now += frameNanos
-            tracker.sample(nowNanos = now, scrollY = 60f)
+            state.step(nowNanos = now, ambientSec = idx * 0.008f, scrollY = 84f)
         }
-        assertTrue("Expected windY to decay near zero, got ${tracker.windY}", abs(tracker.windY) < 0.05f)
+        assertTrue("Expected scrollWindY to decay near zero, got ${state.scrollWindY}", abs(state.scrollWindY) < 0.05f)
 
-        // 跨越大时间间隔切回页面不应制造瞬态风爆
-        tracker.sample(nowNanos = now + 1_500_000_000L, scrollY = 900f)
-        assertEquals(0f, tracker.windY, 1e-4f)
-        assertEquals(0f, tracker.speed, 1e-4f)
+        // 切回页面跨越长间隔不应制造瞬态风爆，且 simTimeSec 保持原位连续不跳变
+        val frozenSimTime = state.simTimeSec
+        state.step(nowNanos = now + 1_500_000_000L, ambientSec = 10f, scrollY = 900f)
+        assertEquals(0f, state.scrollWindY, 1e-4f)
+        assertEquals(0f, state.scrollWindSpeed, 1e-4f)
+        assertEquals(frozenSimTime, state.simTimeSec, 1e-6f)
+    }
+
+    @Test
+    fun botanicalState_phaseLaggedBreezePropagatesContinuouslyAcrossLayers() {
+        val state = BotanicalAtmosphereState()
+        val frameNanos = 41_666_667L // 24fps
+        state.step(nowNanos = 0L, ambientSec = 0f, scrollY = 0f)
+        repeat(30) { idx ->
+            state.step(
+                nowNanos = (idx + 1) * frameNanos,
+                ambientSec = (idx + 1) * 0.0416f,
+                scrollY = 0f,
+            )
+        }
+
+        val backWave = state.sampleBreezeWave(WIND_FLOWER_LAYER_SPECS[0].phaseLagRad)
+        val midWave = state.sampleBreezeWave(WIND_FLOWER_LAYER_SPECS[1].phaseLagRad)
+        val innerWave = state.sampleBreezeWave(WIND_FLOWER_LAYER_SPECS[2].phaseLagRad)
+        assertTrue("gustEnvelope should stay in soft organic bounds: ${state.gustEnvelope}", state.gustEnvelope in 0.45f..1.40f)
+        assertTrue("Adjacent flower layers must carry distinct phase-lagged breeze values", abs(backWave - innerWave) > 0.02f)
+        assertTrue("Mid layer should differ from back layer under active breeze", abs(midWave - backWave) > 0.01f)
+    }
+
+    @Test
+    fun windFlowerPose_enforcesDepthParallaxHierarchyAndSafeTiltBounds() {
+        val density = 3f
+        val backPose = computeWindFlowerLayerPose(
+            spec = WIND_FLOWER_LAYER_SPECS[0],
+            waveX = 1.1f,
+            waveY = 0.7f,
+            flutter = 0.6f,
+            scrollWindY = 0.8f,
+            gustLift = 0.3f,
+            pressFraction = 0f,
+            density = density,
+        )
+        val midPose = computeWindFlowerLayerPose(
+            spec = WIND_FLOWER_LAYER_SPECS[1],
+            waveX = 1.1f,
+            waveY = 0.7f,
+            flutter = 0.6f,
+            scrollWindY = 0.8f,
+            gustLift = 0.3f,
+            pressFraction = 0f,
+            density = density,
+        )
+        val innerPose = computeWindFlowerLayerPose(
+            spec = WIND_FLOWER_LAYER_SPECS[2],
+            waveX = 1.1f,
+            waveY = 0.7f,
+            flutter = 0.6f,
+            scrollWindY = 0.8f,
+            gustLift = 0.3f,
+            pressFraction = 0f,
+            density = density,
+        )
+        val stamenPose = computeWindFlowerLayerPose(
+            spec = WIND_FLOWER_LAYER_SPECS[3],
+            waveX = 1.1f,
+            waveY = 0.7f,
+            flutter = 0.6f,
+            scrollWindY = 0.8f,
+            gustLift = 0.3f,
+            pressFraction = 0f,
+            density = density,
+        )
+
+        // 立体深度递进：外层后瓣零视差锚定，前景内冠与花蕊具备同向递增的 3D 视差和俯仰倾角
+        assertEquals(0f, backPose.parallaxX, 1e-4f)
+        assertEquals(0f, backPose.parallaxY, 1e-4f)
+        assertTrue("Positive waveX should push elevated layers right (+X)", midPose.parallaxX > 0f && innerPose.parallaxX > 0f)
+        assertTrue("Positive waveY should push elevated layers down (+Y)", midPose.parallaxY > 0f && innerPose.parallaxY > 0f)
+        assertTrue(innerPose.parallaxX > midPose.parallaxX)
+        assertTrue(stamenPose.parallaxX > midPose.parallaxX)
+        assertTrue(abs(innerPose.rotYDeg) > abs(midPose.rotYDeg) && abs(midPose.rotYDeg) > abs(backPose.rotYDeg))
+
+        // 极端风速下摆角与 3D 倾角必须收口在防撕裂安全边界内
+        val extremePose = computeWindFlowerLayerPose(
+            spec = WIND_FLOWER_LAYER_SPECS[2],
+            waveX = 8f,
+            waveY = 8f,
+            flutter = 8f,
+            scrollWindY = 5f,
+            gustLift = 2f,
+            pressFraction = 0f,
+            density = density,
+        )
+        assertTrue("rotX must stay clamped, got ${extremePose.rotXDeg}", abs(extremePose.rotXDeg) <= 14.01f)
+        assertTrue("rotY must stay clamped, got ${extremePose.rotYDeg}", abs(extremePose.rotYDeg) <= 16.01f)
+        assertTrue("relative sway around rest angle must stay clamped", abs(extremePose.rotZDeg - (-10f)) <= 9.51f)
     }
 
     @Test

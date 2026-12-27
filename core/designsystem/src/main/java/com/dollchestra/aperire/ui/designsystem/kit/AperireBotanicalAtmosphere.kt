@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -22,9 +24,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
+import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -42,23 +46,172 @@ private const val EPSILON_TUMBLE_SCALE_Y = 0.015f
 private const val SAFE_ZONE_CENTER_ALPHA = 0.38f
 private const val SAFE_ZONE_INNER_RADIUS = 0.16f
 private const val SAFE_ZONE_OUTER_RADIUS = 0.80f
+private const val SAME_FRAME_DEDUP_NANOS = 2_000_000L
+private const val MAX_STEP_DT_SEC = 0.08f
 private const val VERTICAL_WIND_DECAY_RATE = 4.2f
 private const val VERTICAL_WIND_VELOCITY_GAIN = 0.00055f
 private const val MAX_VERTICAL_WIND = 2.0f
 private const val WIND_DISCONTINUITY_DT_SEC = 0.35f
+private const val ACTIVE_WIND_EPSILON = 0.008f
+private const val BREEZE_PRIMARY_OMEGA = 0.56f
+private const val BREEZE_HARMONIC_OMEGA = 0.91f
+private const val CROSS_BREEZE_OMEGA = 0.43f
+private const val GUST_ENVELOPE_OMEGA = 0.31f
+private const val GUST_SECOND_OMEGA = 0.51f
+private const val FLUTTER_OMEGA = 2.15f
 
-// region 1. 历史长卷 1D 纵向氛围入口
+// region 1. 历史长卷 1D 共享风场状态与氛围入口
+
+/**
+ * 1D 历史长卷共享的连续氛围时钟与自然风场状态：
+ * - 统一绑定节流氛围时钟（静止 24fps 省电，切后台/非栈顶零 VSync 原地定格）；
+ * - 滚动期间按单调时钟以 60–120Hz 原刷率平滑积分，同帧多图层读取幂等去重；
+ * - 合成多谐波自然微风、慢速阵风包络、轻颤波与纵向滚动风，驱动背景、状态卡花朵与前景协同舞动。
+ */
+@Stable
+class BotanicalAtmosphereState internal constructor(
+    private val ambientClockState: State<Float>? = null,
+) {
+    private var initialized = false
+    private var lastNanos = 0L
+    private var lastAmbientSec = 0f
+    private var lastScrollY = 0f
+
+    var simTimeSec: Float = 0f
+        private set
+    var scrollWindY: Float = 0f
+        private set
+    var scrollWindSpeed: Float = 0f
+        private set
+    var gustEnvelope: Float = 0.88f
+        private set
+    var breezeX: Float = 0f
+        private set
+    var breezeY: Float = 0f
+        private set
+    var flutter: Float = 0f
+        private set
+
+    fun syncFrame(
+        scrollY: Float,
+        isInspectionMode: Boolean = false,
+    ) {
+        val ambientSec = ambientClockState?.value ?: simTimeSec
+        step(
+            nowNanos = System.nanoTime(),
+            ambientSec = ambientSec,
+            scrollY = scrollY,
+            isInspectionMode = isInspectionMode,
+        )
+    }
+
+    /** 按空间或图层相位滞后采样水平主微风波（零分配，用于波浪式风场传递）。 */
+    fun sampleBreezeWave(phaseLagRad: Float = 0f): Float {
+        val p1 = simTimeSec * BREEZE_PRIMARY_OMEGA - phaseLagRad
+        val p2 = simTimeSec * BREEZE_HARMONIC_OMEGA - phaseLagRad * 1.35f + 0.85f
+        return (sin(p1) * 0.72f + sin(p2) * 0.28f) * gustEnvelope
+    }
+
+    /** 与主风波正交耦合的纵深起伏波，使摆动轨迹呈现自然 3D 空间弧线。 */
+    fun sampleCrossBreezeWave(phaseLagRad: Float = 0f): Float {
+        val p1 = simTimeSec * CROSS_BREEZE_OMEGA - phaseLagRad * 0.85f + 1.1f
+        val p2 = simTimeSec * (BREEZE_PRIMARY_OMEGA * 1.48f) - phaseLagRad * 1.2f + 2.4f
+        return (cos(p1) * 0.68f + sin(p2) * 0.32f) * (0.65f + 0.35f * gustEnvelope)
+    }
+
+    /** 高频轻颤波，随阵风包络与滚动风速动态放大。 */
+    fun sampleFlutterWave(phaseLagRad: Float = 0f): Float {
+        val energy = (0.35f + 0.45f * gustEnvelope + 0.45f * scrollWindSpeed).coerceAtMost(1.8f)
+        val p = simTimeSec * FLUTTER_OMEGA - phaseLagRad * 1.6f
+        return sin(p) * cos(p * 0.47f + 0.6f) * energy
+    }
+
+    internal fun step(
+        nowNanos: Long,
+        ambientSec: Float,
+        scrollY: Float,
+        isInspectionMode: Boolean = false,
+    ) {
+        if (isInspectionMode) return
+        if (!initialized) {
+            initialized = true
+            lastNanos = nowNanos
+            lastAmbientSec = ambientSec
+            lastScrollY = scrollY
+            updateWindFields()
+            return
+        }
+
+        val elapsedNanos = nowNanos - lastNanos
+        val scrollChanged = scrollY != lastScrollY
+        val ambientChanged = ambientSec != lastAmbientSec
+        if (elapsedNanos < SAME_FRAME_DEDUP_NANOS && !scrollChanged && !ambientChanged) return
+
+        val rawDt = elapsedNanos / NANOS_PER_SECOND_F
+        if (rawDt <= 0.0005f) return
+
+        if (rawDt > WIND_DISCONTINUITY_DT_SEC) {
+            lastNanos = nowNanos
+            lastAmbientSec = ambientSec
+            lastScrollY = scrollY
+            scrollWindY = 0f
+            scrollWindSpeed = 0f
+            updateWindFields()
+            return
+        }
+
+        val dt = rawDt.coerceIn(0.004f, MAX_STEP_DT_SEC)
+        val velocityY = (scrollY - lastScrollY) / dt
+        val targetWindY = (-velocityY * VERTICAL_WIND_VELOCITY_GAIN)
+            .coerceIn(-MAX_VERTICAL_WIND, MAX_VERTICAL_WIND)
+        val alpha = 1f - exp(-dt * VERTICAL_WIND_DECAY_RATE)
+        scrollWindY = (scrollWindY + (targetWindY - scrollWindY) * alpha)
+            .coerceIn(-MAX_VERTICAL_WIND, MAX_VERTICAL_WIND)
+        if (!scrollChanged && abs(scrollWindY) < 0.001f) {
+            scrollWindY = 0f
+        }
+        scrollWindSpeed = abs(scrollWindY)
+
+        val hasActiveMotion = scrollChanged || scrollWindSpeed > ACTIVE_WIND_EPSILON
+        if (ambientChanged || hasActiveMotion) {
+            simTimeSec += dt
+        }
+        updateWindFields()
+
+        lastNanos = nowNanos
+        lastAmbientSec = ambientSec
+        lastScrollY = scrollY
+    }
+
+    private fun updateWindFields() {
+        val rawGust = 0.5f +
+            0.34f * sin(simTimeSec * GUST_ENVELOPE_OMEGA + 0.4f) +
+            0.16f * sin(simTimeSec * GUST_SECOND_OMEGA + 2.1f)
+        gustEnvelope = 0.46f + rawGust.coerceIn(0f, 1f) * 0.92f
+        breezeX = sampleBreezeWave(0f)
+        breezeY = sampleCrossBreezeWave(0f)
+        flutter = sampleFlutterWave(0f)
+    }
+}
+
+@Composable
+fun rememberBotanicalAtmosphereState(
+    enabled: Boolean = true,
+): BotanicalAtmosphereState {
+    val ambientClock = rememberThrottledAmbientClock(enabled = enabled)
+    return remember(ambientClock) { BotanicalAtmosphereState(ambientClock) }
+}
 
 @Composable
 fun BotanicalAtmosphereBackdrop(
-    ambientSeconds: () -> Float,
+    state: BotanicalAtmosphereState,
     scrollOffsetPx: () -> Float,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
     intensityScale: Float = 1f,
 ) {
     val palette = rememberHerbariumPalette(timeOfDay)
-    val windTracker = remember { VerticalScrollWindTracker() }
+    val isInspectionMode = LocalInspectionMode.current
 
     Spacer(
         modifier = modifier
@@ -76,30 +229,29 @@ fun BotanicalAtmosphereBackdrop(
                 )
 
                 onDrawBehind {
-                    val ambientSec = ambientSeconds()
                     val scrollY = scrollOffsetPx()
-                    windTracker.sample(nowNanos = System.nanoTime(), scrollY = scrollY)
+                    state.syncFrame(scrollY = scrollY, isInspectionMode = isInspectionMode)
 
                     drawWindowLightShafts(
                         shafts = scene.lightShafts,
-                        ambientSec = ambientSec,
+                        ambientSec = state.simTimeSec,
+                        breezeX = state.breezeX,
                         scrollY = scrollY,
                     )
                     drawDappledSpots(
                         spots = scene.dappledSpots,
-                        ambientSec = ambientSec,
+                        ambientSec = state.simTimeSec,
                         scrollY = scrollY,
-                        windY = windTracker.windY,
+                        breezeX = state.breezeX,
+                        windY = state.scrollWindY,
                         wrapHeight = scene.wrapHeight,
                         spotWindShiftPx = scene.spotWindShiftPx,
                     )
                     drawBotanicalEtchingLayer(
                         sprigs = scene.etchingSprigs,
                         scene = scene,
-                        ambientSec = ambientSec,
+                        state = state,
                         scrollY = scrollY,
-                        windY = windTracker.windY,
-                        windSpeed = windTracker.speed,
                     )
                 }
             },
@@ -108,7 +260,7 @@ fun BotanicalAtmosphereBackdrop(
 
 @Composable
 fun BotanicalAtmosphereForeground(
-    ambientSeconds: () -> Float,
+    state: BotanicalAtmosphereState,
     scrollOffsetPx: () -> Float,
     modifier: Modifier = Modifier,
     timeOfDay: ReadingTimeOfDay = ReadingTimeOfDay.Day,
@@ -116,7 +268,7 @@ fun BotanicalAtmosphereForeground(
     petalAlphaScale: Float = 1f,
 ) {
     val palette = rememberHerbariumPalette(timeOfDay)
-    val windTracker = remember { VerticalScrollWindTracker() }
+    val isInspectionMode = LocalInspectionMode.current
 
     Spacer(
         modifier = modifier
@@ -135,22 +287,20 @@ fun BotanicalAtmosphereForeground(
                 )
 
                 onDrawBehind {
-                    val ambientSec = ambientSeconds()
                     val scrollY = scrollOffsetPx()
-                    windTracker.sample(nowNanos = System.nanoTime(), scrollY = scrollY)
+                    state.syncFrame(scrollY = scrollY, isInspectionMode = isInspectionMode)
 
                     drawWindowLightShafts(
                         shafts = scene.atmosphericVeilShafts,
-                        ambientSec = ambientSec,
+                        ambientSec = state.simTimeSec,
+                        breezeX = state.breezeX,
                         scrollY = scrollY,
                     )
                     drawDriftingPetalLayer(
                         petals = scene.petals,
                         scene = scene,
-                        ambientSec = ambientSec,
+                        state = state,
                         scrollY = scrollY,
-                        windY = windTracker.windY,
-                        windSpeed = windTracker.speed,
                     )
                 }
             },
@@ -159,7 +309,7 @@ fun BotanicalAtmosphereForeground(
 
 // endregion
 
-// region 2. 1D 长卷图层规格与惯性风场追踪
+// region 2. 1D 长卷图层规格
 
 @Immutable
 private data class WindowLightShaftSpec(
@@ -199,7 +349,6 @@ private data class EtchingSprigSpec(
     val mirrorHorizontal: Boolean,
     val baseRotationDeg: Float,
     val swayAmplitudeDeg: Float,
-    val swayPeriodSec: Float,
     val parallaxFactor: Float,
     val phase: Float,
 )
@@ -240,9 +389,9 @@ private val DAPPLED_SPOT_SPECS = listOf(
 )
 
 private val ETCHING_SPRIG_SPECS = listOf(
-    EtchingSprigSpec(0, 1.03f, 0.24f, 158f, mirrorHorizontal = true, 14f, 2.1f, 13f, 0.38f, 0.3f),
-    EtchingSprigSpec(1, -0.03f, 0.58f, 152f, mirrorHorizontal = false, -10f, 2.4f, 15f, 0.44f, 2.1f),
-    EtchingSprigSpec(2, 1.02f, 0.88f, 136f, mirrorHorizontal = true, -18f, 1.9f, 12f, 0.41f, 4.0f),
+    EtchingSprigSpec(0, 1.03f, 0.24f, 158f, mirrorHorizontal = true, 14f, 2.1f, 0.38f, 0.3f),
+    EtchingSprigSpec(1, -0.03f, 0.58f, 152f, mirrorHorizontal = false, -10f, 2.4f, 0.44f, 2.1f),
+    EtchingSprigSpec(2, 1.02f, 0.88f, 136f, mirrorHorizontal = true, -18f, 1.9f, 0.41f, 4.0f),
 )
 
 private val DRIFTING_PETAL_SPECS = listOf(
@@ -254,47 +403,6 @@ private val DRIFTING_PETAL_SPECS = listOf(
     DriftingPetalSpec(1, 0.96f, 0.34f, 36f, 11.2f, -1.2f, 1.66f, 16f, 0.42f, 0.54f, -0.62f, 2.4f, 0, isNearMacro = true),
     DriftingPetalSpec(0, 0.03f, 0.76f, 34f, 10.0f, 1.1f, 1.58f, 15f, 0.46f, 0.58f, 0.48f, 5.1f, 2, isNearMacro = true),
 )
-
-/**
- * 纵向滚动风场追踪器：采用真实单调时钟 `nowNanos` 解耦 24fps 氛围节流钟，
- * 高刷滚动时不产生阶梯跳变，切回页面跨越长间隔时自动清零避免瞬态爆冲。
- */
-internal class VerticalScrollWindTracker {
-    private var hasLastSample = false
-    private var lastScrollY = 0f
-    private var lastNanos = 0L
-
-    var windY: Float = 0f
-        private set
-    var speed: Float = 0f
-        private set
-
-    fun sample(nowNanos: Long, scrollY: Float) {
-        if (!hasLastSample) {
-            hasLastSample = true
-            lastScrollY = scrollY
-            lastNanos = nowNanos
-            return
-        }
-        val rawDt = (nowNanos - lastNanos) / NANOS_PER_SECOND_F
-        if (rawDt <= 0.0005f) return
-        if (rawDt > WIND_DISCONTINUITY_DT_SEC) {
-            lastScrollY = scrollY
-            lastNanos = nowNanos
-            windY = 0f
-            speed = 0f
-            return
-        }
-        val dt = rawDt.coerceAtLeast(0.004f)
-        val velocityY = (scrollY - lastScrollY) / dt
-        val targetWindY = (-velocityY * VERTICAL_WIND_VELOCITY_GAIN).coerceIn(-MAX_VERTICAL_WIND, MAX_VERTICAL_WIND)
-        val alpha = 1f - exp(-dt * VERTICAL_WIND_DECAY_RATE)
-        windY = (windY + (targetWindY - windY) * alpha).coerceIn(-MAX_VERTICAL_WIND, MAX_VERTICAL_WIND)
-        speed = abs(windY)
-        lastScrollY = scrollY
-        lastNanos = nowNanos
-    }
-}
 
 // endregion
 
@@ -658,6 +766,7 @@ private fun buildCachedForegroundScene(
 private fun DrawScope.drawWindowLightShafts(
     shafts: List<CachedWindowLightShaft>,
     ambientSec: Float,
+    breezeX: Float,
     scrollY: Float,
 ) {
     val lateralMargin = size.width * 0.28f + size.height * 0.28f
@@ -667,14 +776,15 @@ private fun DrawScope.drawWindowLightShafts(
         val breathWave = sin(ambientSec * shaft.breathFreq + shaft.phase)
         val driftWave = cos(ambientSec * shaft.breathFreq * 0.68f + shaft.phase)
         val x = wrapCoordinate(
-            value = shaft.centerX + driftWave * shaft.driftPx - scrollY * shaft.parallaxFactor + lateralMargin,
+            value = shaft.centerX + (driftWave + breezeX * 0.22f) * shaft.driftPx -
+                scrollY * shaft.parallaxFactor + lateralMargin,
             span = lateralSpan,
         ) - lateralMargin
         val alphaMod = 0.88f + 0.12f * breathWave
 
         withTransform({
             translate(left = x, top = shaft.centerY)
-            rotate(degrees = shaft.angleDeg + driftWave * 0.8f, pivot = Offset.Zero)
+            rotate(degrees = shaft.angleDeg + driftWave * 0.8f + breezeX * 0.35f, pivot = Offset.Zero)
         }) {
             drawRect(
                 brush = shaft.brush,
@@ -690,16 +800,18 @@ private fun DrawScope.drawDappledSpots(
     spots: List<CachedLightPatch>,
     ambientSec: Float,
     scrollY: Float,
+    breezeX: Float,
     windY: Float,
     wrapHeight: Float,
     spotWindShiftPx: Float,
 ) {
     val halfExtraY = (wrapHeight - size.height) * 0.5f
     val windShiftY = windY * spotWindShiftPx * 0.5f
+    val breezeShiftX = breezeX * spotWindShiftPx * 0.55f
     for (patch in spots) {
         val breathWave = sin(ambientSec * patch.breathFreq + patch.phase)
         val driftWave = cos(ambientSec * patch.breathFreq * 0.72f + patch.phase)
-        val x = patch.baseX + driftWave * patch.driftPx
+        val x = patch.baseX + driftWave * patch.driftPx + breezeShiftX
         val y = wrapCoordinate(
             value = patch.baseY - scrollY * patch.parallaxFactor + breathWave * patch.driftPx * 0.65f + windShiftY,
             span = wrapHeight,
@@ -708,7 +820,7 @@ private fun DrawScope.drawDappledSpots(
 
         withTransform({
             translate(left = x, top = y)
-            rotate(degrees = patch.angleDeg + driftWave * 1.6f, pivot = Offset.Zero)
+            rotate(degrees = patch.angleDeg + driftWave * 1.6f + breezeX * 1.1f, pivot = Offset.Zero)
             scale(scaleX = patch.scaleX, scaleY = patch.scaleY, pivot = Offset.Zero)
         }) {
             drawCircle(
@@ -724,10 +836,8 @@ private fun DrawScope.drawDappledSpots(
 private fun DrawScope.drawBotanicalEtchingLayer(
     sprigs: List<CachedEtchingSprig>,
     scene: CachedBackdropScene,
-    ambientSec: Float,
+    state: BotanicalAtmosphereState,
     scrollY: Float,
-    windY: Float,
-    windSpeed: Float,
 ) {
     for (sprig in sprigs) {
         val spec = sprig.spec
@@ -735,11 +845,10 @@ private fun DrawScope.drawBotanicalEtchingLayer(
             value = sprig.anchorY - scrollY * spec.parallaxFactor,
             span = scene.wrapHeight,
         ) - scene.topMarginPx
-        val swayFreq = TWO_PI / spec.swayPeriodSec
         val mirrorScaleX = if (spec.mirrorHorizontal) -1f else 1f
-        val breezeAngle = sin(ambientSec * swayFreq + spec.phase) * spec.swayAmplitudeDeg +
-            cos(ambientSec * swayFreq * 1.7f + spec.phase) * (0.45f + windSpeed * 1.0f) +
-            windY * 1.8f * mirrorScaleX
+        val breezeAngle = state.sampleBreezeWave(spec.phase) * spec.swayAmplitudeDeg +
+            state.sampleFlutterWave(spec.phase) * 0.65f +
+            state.scrollWindY * 1.8f * mirrorScaleX
 
         withTransform({
             translate(left = sprig.anchorX, top = y)
@@ -757,19 +866,24 @@ private fun DrawScope.drawBotanicalEtchingLayer(
 private fun DrawScope.drawDriftingPetalLayer(
     petals: List<CachedDriftingPetal>,
     scene: CachedForegroundScene,
-    ambientSec: Float,
+    state: BotanicalAtmosphereState,
     scrollY: Float,
-    windY: Float,
-    windSpeed: Float,
 ) {
+    val ambientSec = state.simTimeSec
+    val windY = state.scrollWindY
+    val windSpeed = state.scrollWindSpeed
+    val gustScale = 0.72f + 0.28f * state.gustEnvelope
+
     for (petal in petals) {
         val spec = petal.spec
         val pendulumPhase = ambientSec * spec.pendulumFreq + scrollY * 0.0018f + spec.phase
         val pendulumSin = sin(pendulumPhase)
         val pendulumCos = cos(pendulumPhase)
+        val localBreeze = state.sampleBreezeWave(spec.phase * 0.65f)
 
         val liftOffsetY = -abs(pendulumSin) * petal.pendulumAmpPx * 0.16f
-        val swayOffsetX = pendulumSin * petal.pendulumAmpPx * (1f + windSpeed * 0.28f)
+        val swayOffsetX = (pendulumSin * gustScale + localBreeze * 0.24f) *
+            petal.pendulumAmpPx * (1f + windSpeed * 0.28f)
         val windDriftY = windY * petal.windLagPx * 0.45f
 
         val x: Float
@@ -805,6 +919,7 @@ private fun DrawScope.drawDriftingPetalLayer(
 
         val glideTiltDeg = (spec.baseTiltRad +
             pendulumCos * 0.44f +
+            localBreeze * 0.14f +
             sin(pendulumPhase * 0.5f) * 0.18f +
             windSpeed * 0.24f) * RAD_TO_DEG
 

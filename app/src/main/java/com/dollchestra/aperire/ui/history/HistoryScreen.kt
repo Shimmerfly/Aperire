@@ -61,8 +61,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
+import com.dollchestra.aperire.ui.designsystem.kit.rememberBotanicalAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -148,7 +148,7 @@ fun HistoryContent(
     val horizontalSafePadding = AperireScaffoldDefaults.ContentHorizontalPadding
     val itemHeightsPx = remember { mutableMapOf<Int, Int>() }
     val scrollParallaxState = remember { mutableFloatStateOf(0f) }
-    val ambientSecondsState = rememberThrottledAmbientClock(enabled = isAmbientActive)
+    val atmosphereState = rememberBotanicalAtmosphereState(enabled = isAmbientActive)
     val latestTimeOfDay = remember(timeline) {
         timeline.firstOrNull()?.nodes?.firstOrNull()?.timeOfDay ?: ReadingTimeOfDay.Day
     }
@@ -265,7 +265,7 @@ fun HistoryContent(
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             BotanicalAtmosphereBackdrop(
-                ambientSeconds = { ambientSecondsState.value },
+                state = atmosphereState,
                 scrollOffsetPx = { scrollParallaxState.floatValue },
                 timeOfDay = latestTimeOfDay,
             )
@@ -283,10 +283,10 @@ fun HistoryContent(
                 item(key = "history_stats_hero_card", contentType = "history_stats_hero_card") {
                     HistoryStatsHeroCard(
                         summary = statistics,
+                        atmosphereState = atmosphereState,
                         scrollParallaxPx = { scrollParallaxState.floatValue },
                         onOpenStats = onOpenStats,
                         onPrewarmStats = onPrewarmStats,
-                        ambientSeconds = { ambientSecondsState.value },
                         modifier = Modifier
                             .padding(horizontal = horizontalSafePadding)
                             .padding(top = 4.dp, bottom = 10.dp)
@@ -331,7 +331,7 @@ fun HistoryContent(
 
             if (timeline.isNotEmpty()) {
                 BotanicalAtmosphereForeground(
-                    ambientSeconds = { ambientSecondsState.value },
+                    state = atmosphereState,
                     scrollOffsetPx = { scrollParallaxState.floatValue },
                     timeOfDay = latestTimeOfDay,
                 )
