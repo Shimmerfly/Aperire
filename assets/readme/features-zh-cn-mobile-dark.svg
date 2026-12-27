@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="680" viewBox="0 0 420 680" fill="none">
+  <text x="8" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.1em" fill="#E88B7A">CORE FEATURES · 专为阅读者打磨</text>
+  <line x1="8" y1="46" x2="412" y2="46" stroke="#30363D" stroke-width="1" />
+  <line x1="8" y1="46" x2="44" y2="46" stroke="#E88B7A" stroke-width="2" />
+  <text x="8" y="70" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#E88B7A">01</text>
+  <g transform="translate(31, 56)" stroke="#E88B7A" color="#E88B7A"><path d="M3 3.5h5a2 2 0 0 1 2 2v8a1.5 1.5 0 0 0-1.5-1.5H3z M17 3.5h-5a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H17z" stroke-width="1.5" stroke-linejoin="round" fill="none" /></g>
+  <text x="55" y="71" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#F0F6FC">全格式支持与纸感排版</text>
+  <text x="55" y="89" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#8B949E">EPUB · MOBI · AZW3 · AZW · FB2 · TXT</text>
+  <circle cx="12" cy="110" r="2" fill="#E88B7A" />
+  <text x="23" y="114" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">本地格式全覆盖</tspan> · 支持常见格式与 TXT 自动判码分章</text>
+  <circle cx="12" cy="136" r="2" fill="#E88B7A" />
+  <text x="23" y="140" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">双栏与竖排注音</tspan> · 平板双栏对开、连续滚动与竖排振假名</text>
+  <circle cx="12" cy="162" r="2" fill="#E88B7A" />
+  <text x="23" y="166" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">顺滑无卡顿翻页</tspan> · 卷页/覆盖/淡入/平移、跨章无感衔接</text>
+  <line x1="8" y1="194" x2="412" y2="194" stroke="#30363D" stroke-width="1" />
+  <line x1="8" y1="194" x2="44" y2="194" stroke="#6EC2A0" stroke-width="2" />
+  <text x="8" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#6EC2A0">02</text>
+  <g transform="translate(31, 204)" stroke="#6EC2A0" color="#6EC2A0"><path d="M4 5h12 M4 9.5h8 M4 14h6 M14 11.5v5 M11.5 14h5" stroke-width="1.5" stroke-linecap="round" fill="none" /></g>
+  <text x="55" y="219" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#F0F6FC">专注阅读工具与听书朗读</text>
+  <text x="55" y="237" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#8B949E">搜索 · 画廊 · 朗读 · 快捷键</text>
+  <circle cx="12" cy="258" r="2" fill="#6EC2A0" />
+  <text x="23" y="262" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">查找跳转不迷路</tspan> · 分卷快滑目录、文内脚注弹窗与跳转回原处</text>
+  <circle cx="12" cy="284" r="2" fill="#6EC2A0" />
+  <text x="23" y="288" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">研读与解放双手</tspan> · 缩放插画画廊、划词简繁转换与系统 TTS</text>
+  <circle cx="12" cy="310" r="2" fill="#6EC2A0" />
+  <text x="23" y="314" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">操作全按你习惯</tspan> · 3×3 九宫格热区、音量键与外接键盘快捷键</text>
+  <line x1="8" y1="342" x2="412" y2="342" stroke="#30363D" stroke-width="1" />
+  <line x1="8" y1="342" x2="44" y2="342" stroke="#E0B36E" stroke-width="2" />
+  <text x="8" y="366" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#E0B36E">03</text>
+  <g transform="translate(31, 352)" stroke="#E0B36E" color="#E0B36E"><circle cx="10" cy="10" r="6.5" stroke-width="1.5" fill="none" /><circle cx="7.8" cy="8.2" r="1" fill="currentColor" /><circle cx="11.8" cy="7.8" r="1" fill="currentColor" /><circle cx="12.2" cy="11.8" r="1" fill="currentColor" /></g>
+  <text x="55" y="367" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#F0F6FC">字体排版与主题深度定制</text>
+  <text x="55" y="385" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#8B949E">本地字体 · 自定义 CSS · 纯黑 OLED</text>
+  <circle cx="12" cy="406" r="2" fill="#E0B36E" />
+  <text x="23" y="410" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">精细排版参数</tspan> · 导入 TTF/OTF 字体，横竖排独立记忆边距</text>
+  <circle cx="12" cy="432" r="2" fill="#E0B36E" />
+  <text x="23" y="436" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">日夜成对纸面</tspan> · 五套内置配色、对比度检测与自定义 CSS</text>
+  <circle cx="12" cy="458" r="2" fill="#E0B36E" />
+  <text x="23" y="462" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">个性视觉外观</tspan> · 跟随壁纸动态取色、多款节日限定桌面图标</text>
+  <line x1="8" y1="490" x2="412" y2="490" stroke="#30363D" stroke-width="1" />
+  <line x1="8" y1="490" x2="44" y2="490" stroke="#9AA4B2" stroke-width="2" />
+  <text x="8" y="514" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#9AA4B2">04</text>
+  <g transform="translate(31, 500)" stroke="#9AA4B2" color="#9AA4B2"><path d="M6 14.5h8.2a3 3 0 0 0 .4-5.97A4.2 4.2 0 0 0 6.5 7.4 3.3 3.3 0 0 0 6 14.5z" stroke-width="1.5" stroke-linejoin="round" fill="none" /></g>
+  <text x="55" y="515" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#F0F6FC">纯本地书库与私有云同步</text>
+  <text x="55" y="533" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#8B949E">原位读取 · WEBDAV · S3 · DRIVE</text>
+  <circle cx="12" cy="554" r="2" fill="#9AA4B2" />
+  <text x="23" y="558" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">零拷贝直接阅读</tspan> · 文件夹原位读取省空间，支持按作者分组</text>
+  <circle cx="12" cy="580" r="2" fill="#9AA4B2" />
+  <text x="23" y="584" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">藏书修补与导出</tspan> · 封面/标签编辑、联网补全书目与 TXT 转 EPUB</text>
+  <circle cx="12" cy="606" r="2" fill="#9AA4B2" />
+  <text x="23" y="610" font-family="'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" fill="#9CA3AF"><tspan font-weight="700" fill="#F0F6FC">端侧直连同步</tspan> · WebDAV / S3 / Google Drive / OneDrive 直连</text>
+  <line x1="8" y1="642" x2="412" y2="642" stroke="#30363D" stroke-width="1" />
+  <text x="8" y="662" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em" fill="#6EC2A0">零埋点零遥测 · 可选扩展源默认隐藏</text>
+</svg>

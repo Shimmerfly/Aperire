@@ -32,45 +32,176 @@
 
 ## スクリーンショット
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/stage-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/stage-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/stage-desktop-dark.svg" />
+  <img src="../../assets/readme/stage-desktop-light.svg" alt="Aperire 読書ステージ — タブレット見開き2段組、フローティング操作バー、純黒 OLED 縦書き" width="100%" />
+</picture>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/studio-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/studio-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/studio-desktop-dark.svg" />
+  <img src="../../assets/readme/studio-desktop-light.svg" alt="Aperire 外観スタジオ、カスタム CSS エディター、音声読み上げ" width="100%" />
+</picture>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/ecosystem-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/ecosystem-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/ecosystem-desktop-dark.svg" />
+  <img src="../../assets/readme/ecosystem-desktop-light.svg" alt="Aperire 適応本棚、読書履歴、読書統計" width="100%" />
+</picture>
+
+<details>
+<summary><b>スマホ実機プレビュー一覧 — テーマ紙面・学習ツール・ジェスチャー・蔵書管理（20 枚）</b></summary>
+<br />
+
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-shelf.webp" width="100%" alt="本棚とフローティングナビゲーションドック" />
-      <br />
-      <sub><b>本棚</b> · フローティングドック</sub>
+      <img src="../../assets/screenshots/phone-theme-wheat.webp" width="100%" alt="麦紙・デイタイム読書テーマ" />
+      <br /><sub><b>麦紙</b> · デイテーマ</sub>
     </td>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-reader-controls.webp" width="100%" alt="ページ送りリーダーとフローティングコントロール" />
-      <br />
-      <sub><b>リーダー</b> · ページ送り＆操作パネル</sub>
+      <img src="../../assets/screenshots/phone-theme-grass.webp" width="100%" alt="若草・目に優しい緑紙面" />
+      <br /><sub><b>若草</b> · ソフトグリーン</sub>
     </td>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-theme-panel.webp" width="100%" alt="読書テーマと WCAG コントラストチェッカー" />
-      <br />
-      <sub><b>テーマ</b> · コントラスト＆パレット</sub>
+      <img src="../../assets/screenshots/phone-theme-paper.webp" width="100%" alt="白紙・高コントラスト昼間テーマ" />
+      <br /><sub><b>白紙</b> · クリアホワイト</sub>
     </td>
     <td align="center" width="25%">
-      <img src="../../assets/screenshots/phone-theme-oled.webp" width="100%" alt="ピュア OLED ダークモードでのルビ付き縦書き組版" />
-      <br />
-      <sub><b>縦書き（右から左）</b> · ピュア OLED</sub>
+      <img src="../../assets/screenshots/phone-theme-deepsea.webp" width="100%" alt="深海ダーク読書テーマ" />
+      <br /><sub><b>深海ダーク</b> · 夜間テーマ</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-gallery.webp" width="100%" alt="全画面ピンチズーム挿絵ギャラリー" />
+      <br /><sub><b>挿絵ギャラリー</b> · 拡大鑑賞</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-search.webp" width="100%" alt="全章横断の全文検索" />
+      <br /><sub><b>全文検索</b> · 前後文脈プレビュー</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-jumptrail.webp" width="100%" alt="画面端のジャンプ軌跡からワンタップ復帰" />
+      <br /><sub><b>ジャンプ軌跡</b> · 元の頁へ</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-selection.webp" width="100%" alt="範囲選択ツールバーと辞書検索" />
+      <br /><sub><b>範囲選択</b> · ハイライト＆検索</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-gestures.webp" width="100%" alt="3×3 タップ領域カスタマイズ" />
+      <br /><sub><b>ジェスチャー</b> · 3×3 タップ領域</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-autoturn.webp" width="100%" alt="タイマー式自動頁送りインジケーター" />
+      <br /><sub><b>自動頁送り</b> · タイマー連動</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-reader-tts-sheet.webp" width="100%" alt="システム TTS 読み上げ設定シート" />
+      <br /><sub><b>読み上げ設定</b> · 話速＆タイマー</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-appearance-icons.webp" width="100%" alt="季節限定を含むカスタムアイコン選択" />
+      <br /><sub><b>アイコン</b> · 四季限定切替</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-metadata-editor.webp" width="100%" alt="複数著者と表紙のメタデータエディター" />
+      <br /><sub><b>書誌編集</b> · 表紙＆タグ</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-storage.webp" width="100%" alt="5 区分ストレージ内訳表示" />
+      <br /><sub><b>ストレージ</b> · 透明な容量内訳</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-history.webp" width="100%" alt="読書履歴タイムライン" />
+      <br /><sub><b>読書履歴</b> · 日々の足跡</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-theme-panel.webp" width="100%" alt="テーマカラーとコントラスト確認" />
+      <br /><sub><b>テーマ</b> · 配色＆コントラスト</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-detail.webp" width="100%" alt="装丁の色が滲む書籍詳細画面" />
+      <br /><sub><b>書籍詳細</b> · 表紙の余韻</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-appearance.webp" width="100%" alt="外観スタジオのライブステージ" />
+      <br /><sub><b>外観スタジオ</b> · テーマ舞台</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-palette-preview.webp" width="100%" alt="Material 3 Expressive トーナルパレット確認" />
+      <br /><sub><b>カラー確認</b> · トーナル配色</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="../../assets/screenshots/phone-typography.webp" width="100%" alt="組版・余白調整シート" />
+      <br /><sub><b>組版シート</b> · 書体＆行間</sub>
     </td>
   </tr>
 </table>
 
+</details>
+
+<details>
+<summary><b>タブレット横画面プレビュー一覧 — 見開き＆ 2 ペイン（1600×1000）</b></summary>
+<br />
+
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="../../assets/screenshots/tablet-reader-spread.webp" width="100%" alt="タブレットの 2 段見開き読書レイアウト" />
-      <br />
-      <sub><b>タブレット</b> · 2 段見開きレイアウト</sub>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-sidesheet.webp" width="100%" alt="タブレット縦書き表示とサイド組版シート" />
+      <br /><sub><b>縦書き</b> · サイド組版シート</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="../../assets/screenshots/tablet-reader-sidesheet.webp" width="100%" alt="タブレットの縦書き表示と組版サイドシート" />
-      <br />
-      <sub><b>タブレット</b> · 縦書き＆組版サイドシート</sub>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-vertical.webp" width="100%" alt="タブレット全画面の縦書き表示" />
+      <br /><sub><b>縦書き</b> · フルキャンバス</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-controls.webp" width="100%" alt="タブレット統合フローティング操作バー" />
+      <br /><sub><b>操作バー</b> · 統一ドック</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-gallery.webp" width="100%" alt="タブレット全画面挿絵ギャラリー" />
+      <br /><sub><b>挿絵ギャラリー</b> · 大画面鑑賞</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-tts.webp" width="100%" alt="タブレット TTS 読み上げと現在文ハイライト" />
+      <br /><sub><b>音声読み上げ</b> · リアルタイム強調</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-reader-autoturn.webp" width="100%" alt="タブレット見開き 2 段の自動頁送り" />
+      <br /><sub><b>自動頁送り</b> · 見開きモード</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-detail.webp" width="100%" alt="タブレット 2 ペイン書籍詳細と階層目次" />
+      <br /><sub><b>書籍詳細</b> · 2 ペイン目次</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-stats.webp" width="100%" alt="タブレット読書統計ダッシュボード" />
+      <br /><sub><b>読書統計</b> · トレンド分析</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="../../assets/screenshots/tablet-cloud-sync.webp" width="100%" alt="タブレットクラウド同期設定" />
+      <br /><sub><b>クラウド同期</b> · WebDAV / S3 / Drive</sub>
     </td>
   </tr>
 </table>
+
+</details>
 
 ## ダウンロード
 
@@ -81,17 +212,34 @@
 
 ## 主な機能
 
-- **統一 Web リーディングステージ（`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / オンライン連載）**：専用の TypeScript エンジン（`web-reader`）により、クライアント側での DOM 再構築を排した滑らかな章レンダリングを実現。ローカルアーカイブだけでなく、控えめなプリロードを備えたオンデマンドのオンラインストリーミングにも対応します。
-  - **ページ送り・縦スクロール・縦書き（Vertical-RTL）モード**：横書き多段ページ送り、連続縦スクロール、日本語などの右から左への縦書き組版を自在に切り替え可能。ダンピング付きプル操作による章切り替えと 2 層チャプターキャッシュを備えます。
-  - **読書・学習ツール**：階層型目次ツリー、挿絵ギャラリー（透明・SVG 対応アダプティブ画板）、全文検索、しおり、脚注ポップオーバー、テキスト選択アクション（コピー・検索・共有・読み上げ・システムテキストアクション）、ロック画面メディア操作と退出時停止オプションに対応したシステム Text-to-Speech（TTS）読み上げ、自動ページめくり、簡体字・繁体字中国語変換に対応。
-- **オプションの拡張機能エンジンと「探す」**：オンラインソースは一切内蔵していません。拡張機能をインストールするまで **探す** タブはデフォルトで非表示になります（**設定 → 書籍管理 → 「探す」タブ** で表示設定を変更可能）。
-  - **サンドボックス化 QuickJS ランタイム**：外部 HTTPS 拡張機能リポジトリを追加し、必要なサードパーティ拡張機能をオンデマンドでインストール可能。明示的なドメイン権限確認、マニフェスト強制のドメインホワイトリスト、ホスト単位のレート制限、Cookie なしの公開アセット取得、Keystore 暗号化による任意の WebView ログイン Cookie 保存、および必須の SHA-256 検証を備えています。
-- **Material 3 Expressive UI と柔軟なスタイル設定**：Jetpack Compose、Material 3 Expressive トークン、Jetpack Navigation 3（依存バージョンは [`gradle/libs.versions.toml`](../../gradle/libs.versions.toml) を参照）で構築され、予測型戻るジェスチャーや表紙からリーダーへのシームレスなトランジションを提供します。
-  - **アダプティブなサーフェスとモーション**：Edge-to-Edge レイアウト、検索/TTS をシームレスに切り替える統一カプセル型フローティングドック、セグメント分割された設定リスト、動的カラー抽出（`material-kolor`）、トーナルパレットプレビュー、予測型戻る・触覚フィードバック切り替え、季節の祝日に合わせて自動切替するカスタムランチャーアイコン。
-  - **厳選されたパレットとタイポグラフィ**：ライト／ダークペアのプリセット読書テーマ、カスタムテーマ作成、カスタムフォント読み込み（`TTF`/`OTF`）、Sora ベースのカスタム CSS エディターを統合。
-- **本棚・メタデータ編集・履歴・統計**：ファイルマネージャーやメッセージアプリから直接書籍を開いたり共有したりでき（`ACTION_VIEW` / `ACTION_SEND`）、著者複数人・役割別クリエイターの構造化メタデータ編集とオンライン検索補完（NDL・Bangumi・Google Books）、EPUB/FB2 書き出し時のメタデータ・表紙埋め込みや TXT の EPUB 変換に対応。個別著者ごとのグループ化、カスタムカテゴリや自動分類ルール、スマートな TXT 文字コード判定・章分割、読書履歴タイムライン、読書統計も備えています。
-- **ストレージ管理・ローカルバックアップ・クラウド同期**：書籍ごとのストレージ内訳表示、定期ローカル自動バックアップに加え、**Google Drive**、**OneDrive**、**WebDAV**（`HTTPS` およびローカルネットワーク／NAS 向け `HTTP`・ユーザー導入 CA 証明書対応）、**S3 互換ストレージ**による読書データ同期と書籍転送を選択利用できます。
-- **多言語インターフェース**：英語、簡体字中国語（`zh-rCN`）、繁体字中国語（`zh-rTW`）、日本語（`ja`）に対応しています。
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/features-ja-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/features-ja-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/features-ja-desktop-dark.svg" />
+  <img src="../../assets/readme/features-ja-desktop-light.svg" alt="Aperire 主な機能一覧 — 統一リーディングステージ、学習補助、Material 3 スタジオ、蔵書管理・同期" width="100%" />
+</picture>
+
+<details>
+<summary><b>操作ジェスチャー・キー割り当て・多言語対応</b></summary>
+<br />
+
+| 操作 / 設定 | 内容とカスタマイズ |
+| :--- | :--- |
+| **3×3 タップ領域** | 9 分割エリアごとに頁送り・操作バー表示・全文検索・しおり・読み上げを自由に割り当て（章端プル切替対応） |
+| **ハードウェアキー** | <kbd>音量 +</kbd> / <kbd>音量 -</kbd> での頁送り割り当てや TTS 再生中のシームレスな音量制御連携に対応 |
+| **ジャンプ軌跡** | 目次や脚注へ移動した後も、画面端の <kbd>戻る</kbd> カプセルから元の位置へ即座に帰還 |
+| **UI 対応言語** | English · 简体中文 (`zh-rCN`) · 繁體中文 (`zh-rTW`) · 日本語 (`ja`) |
+
+</details>
+
+<details>
+<summary><b>任意のサンドボックス化拡張エンジン（内蔵ソースゼロ）</b></summary>
+<br />
+
+- オンライン書店や初期ソースは一切内蔵せず、外部拡張を導入するまで **探す** タブは非表示です（**設定 → 書籍管理 → 「探す」タブ** で変更可能）。
+- 外部 HTTPS リポジトリは隔離された **QuickJS** サンドボックス上で動作し、SHA-256 整合性検証、マニフェストドメインホワイトリスト、明示的権限確認、レート制限、Keystore 暗号化 Cookie 保存を強制します。
+
+</details>
 
 ## 必要環境
 
@@ -150,6 +298,13 @@ cd Aperire
 ## アーキテクチャ
 
 Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージを組み合わせています：
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="../../assets/readme/architecture-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-desktop-dark.svg" />
+  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 機能・パイプライン構成図 — 取り込み、HTML 解析、仮想ドメイン TypeScript ステージ、ネイティブ Room SSOT" width="100%" />
+</picture>
 
 ```text
 :app — アプリシェル、Compose 画面＆リーダーエンジン

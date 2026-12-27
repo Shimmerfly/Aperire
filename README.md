@@ -32,45 +32,176 @@
 
 ## Screenshots
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/readme/stage-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="assets/readme/stage-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/stage-desktop-dark.svg" />
+  <img src="assets/readme/stage-desktop-light.svg" alt="Aperire Reading Stage — Tablet two-column spread, floating dock, and Pure OLED Vertical-RL" width="100%" />
+</picture>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/readme/studio-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="assets/readme/studio-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/studio-desktop-dark.svg" />
+  <img src="assets/readme/studio-desktop-light.svg" alt="Aperire Appearance Studio, Custom CSS editor, and Read Aloud" width="100%" />
+</picture>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/readme/ecosystem-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="assets/readme/ecosystem-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/ecosystem-desktop-dark.svg" />
+  <img src="assets/readme/ecosystem-desktop-light.svg" alt="Aperire Bookshelf, Reading History, and Reading Statistics" width="100%" />
+</picture>
+
+<details>
+<summary><b>More Phone Previews — Themes, Study Tools, Gestures &amp; Curation (20 screens)</b></summary>
+<br />
+
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="assets/screenshots/phone-shelf.webp" width="100%" alt="Bookshelf and floating navigation dock" />
-      <br />
-      <sub><b>Bookshelf</b> · Floating Dock</sub>
+      <img src="assets/screenshots/phone-theme-wheat.webp" width="100%" alt="Wheat day reading palette" />
+      <br /><sub><b>Wheat</b> · Day Paper</sub>
     </td>
     <td align="center" width="25%">
-      <img src="assets/screenshots/phone-reader-controls.webp" width="100%" alt="Paged reader with floating controls" />
-      <br />
-      <sub><b>Reader</b> · Paged &amp; Controls</sub>
+      <img src="assets/screenshots/phone-theme-grass.webp" width="100%" alt="Grass soft green reading palette" />
+      <br /><sub><b>Grass</b> · Soft Green</sub>
     </td>
     <td align="center" width="25%">
-      <img src="assets/screenshots/phone-theme-panel.webp" width="100%" alt="Reading themes and WCAG contrast checker" />
-      <br />
-      <sub><b>Themes</b> · Contrast &amp; Palettes</sub>
+      <img src="assets/screenshots/phone-theme-paper.webp" width="100%" alt="Paper crisp daylight palette" />
+      <br /><sub><b>Paper</b> · Crisp White</sub>
     </td>
     <td align="center" width="25%">
-      <img src="assets/screenshots/phone-theme-oled.webp" width="100%" alt="Vertical RTL typography with ruby annotations in Pure OLED dark mode" />
-      <br />
-      <sub><b>Vertical-RTL</b> · Pure OLED</sub>
+      <img src="assets/screenshots/phone-theme-deepsea.webp" width="100%" alt="Deep Sea night reading palette" />
+      <br /><sub><b>Deep Sea</b> · Night Palette</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-gallery.webp" width="100%" alt="Full-screen EPUB illustration gallery" />
+      <br /><sub><b>Gallery</b> · Zoomable Plates</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-search.webp" width="100%" alt="Full-text search across chapters" />
+      <br /><sub><b>Search</b> · Full-Text Snippets</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-jumptrail.webp" width="100%" alt="Edge Jump Trail breadcrumb" />
+      <br /><sub><b>Jump Trail</b> · One-Tap Return</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-selection.webp" width="100%" alt="Contextual text selection toolbar" />
+      <br /><sub><b>Selection</b> · Highlight &amp; Lookup</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-gestures.webp" width="100%" alt="3x3 tap zones and keybinds" />
+      <br /><sub><b>Gestures</b> · 3×3 Tap Zones</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-autoturn.webp" width="100%" alt="Hands-free auto page turn" />
+      <br /><sub><b>Auto-Turn</b> · Timed Paging</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-reader-tts-sheet.webp" width="100%" alt="System Read Aloud TTS sheet" />
+      <br /><sub><b>TTS Sheet</b> · Rate &amp; Timer</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-appearance-icons.webp" width="100%" alt="Adaptive and seasonal launcher icons" />
+      <br /><sub><b>Icons</b> · Seasonal Editions</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-metadata-editor.webp" width="100%" alt="Structured metadata and cover editor" />
+      <br /><sub><b>Metadata</b> · Cover &amp; Tags</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-storage.webp" width="100%" alt="Five-category storage breakdown" />
+      <br /><sub><b>Storage</b> · Clear Accounting</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-history.webp" width="100%" alt="Reading chronicle timeline" />
+      <br /><sub><b>Chronicle</b> · Daily Timeline</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-theme-panel.webp" width="100%" alt="Theme contrast and palette panel" />
+      <br /><sub><b>Themes</b> · Contrast &amp; Editor</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-detail.webp" width="100%" alt="Book detail with adaptive cover aura and TOC" />
+      <br /><sub><b>Book Detail</b> · Cover Aura</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-appearance.webp" width="100%" alt="Appearance studio stage" />
+      <br /><sub><b>Appearance</b> · Live Stage</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-palette-preview.webp" width="100%" alt="Material 3 Expressive tonal palette preview" />
+      <br /><sub><b>MD3E Palette</b> · Color Tokens</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/phone-typography.webp" width="100%" alt="Typography bottom sheet controls" />
+      <br /><sub><b>Typography</b> · Font &amp; Spacing</sub>
     </td>
   </tr>
 </table>
 
+</details>
+
+<details>
+<summary><b>More Tablet Previews — Landscape Layouts &amp; Two-Pane Screens (1600×1000)</b></summary>
+<br />
+
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="assets/screenshots/tablet-reader-spread.webp" width="100%" alt="Tablet two-column spread reading layout" />
-      <br />
-      <sub><b>Tablet</b> · Two-Column Spread</sub>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-reader-sidesheet.webp" width="100%" alt="Tablet Vertical-RL with docked typography side sheet" />
+      <br /><sub><b>Vertical-RL</b> · Docked Side Sheet</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="assets/screenshots/tablet-reader-sidesheet.webp" width="100%" alt="Tablet vertical RTL with typography side sheet" />
-      <br />
-      <sub><b>Tablet</b> · Vertical-RTL &amp; Typography Side Sheet</sub>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-reader-vertical.webp" width="100%" alt="Tablet clean Vertical-RL full screen" />
+      <br /><sub><b>Vertical-RL</b> · Full Canvas</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-reader-controls.webp" width="100%" alt="Tablet reader floating capsule controls" />
+      <br /><sub><b>Controls</b> · Floating Dock</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-reader-gallery.webp" width="100%" alt="Tablet full-screen illustration gallery" />
+      <br /><sub><b>Gallery</b> · Tablet Lightbox</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-reader-tts.webp" width="100%" alt="Tablet Read Aloud with floating TTS capsule" />
+      <br /><sub><b>Read Aloud</b> · Live Highlight</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-reader-autoturn.webp" width="100%" alt="Tablet hands-free auto-turn" />
+      <br /><sub><b>Auto-Turn</b> · Spread Mode</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-detail.webp" width="100%" alt="Tablet two-pane book detail and TOC" />
+      <br /><sub><b>Book Detail</b> · Two-Pane TOC</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-stats.webp" width="100%" alt="Tablet reading statistics bento dashboard" />
+      <br /><sub><b>Statistics</b> · Vine Trends</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="assets/screenshots/tablet-cloud-sync.webp" width="100%" alt="Tablet cloud sync configuration" />
+      <br /><sub><b>Cloud Sync</b> · WebDAV / S3 / Drive</sub>
     </td>
   </tr>
 </table>
+
+</details>
 
 ## Download
 
@@ -81,17 +212,34 @@
 
 ## Features
 
-- **Unified Web Reading Stage (`EPUB` / `MOBI` / `AZW3` / `AZW` / `FB2` / `TXT` / Online Serials)**: Smooth chapter rendering backed by a dedicated TypeScript engine (`web-reader`) with zero client-side DOM reshuffling, supporting both local archives and on-demand online streaming with conservative preloading.
-  - **Paged, Vertical Scroll & Vertical-RTL Modes**: Switch between horizontal multi-column pagination, continuous vertical scrolling, and vertical right-to-left typography with damped pull-to-switch chapter transitions and two-tier chapter caching.
-  - **Reading & Study Tools**: Hierarchical TOC tree, illustration gallery (adaptive transparent/SVG artboards), full-text search, bookmarks, footnote popovers, text selection actions (copy, search, share, read aloud, and system text actions), system Text-to-Speech (TTS) with lock-screen media controls and optional stop-on-exit, auto page-turn, and Simplified/Traditional Chinese script conversion.
-- **Optional Extension Engine & Discover**: Ships with zero built-in online sources; the **Discover** tab stays hidden by default until you install an extension (configurable under **Settings → Book Management → Discover tab**).
-  - **Sandboxed QuickJS Runtime**: Add external HTTPS extension repositories and install third-party extensions on demand with explicit domain permission confirmation, manifest-enforced domain whitelists, host rate limiting, cookieless public asset fetching, optional Keystore-encrypted WebView login cookies, and mandatory SHA-256 verification.
-- **Material 3 Expressive UI & Custom Styling**: Built with Jetpack Compose, Material 3 Expressive tokens, and Jetpack Navigation 3 (see [`gradle/libs.versions.toml`](gradle/libs.versions.toml)) with predictive back and cover-to-reader transitions.
-  - **Adaptive Surfaces & Motion**: Edge-to-edge layout, unified floating reader dock capsule with seamless search/TTS transitions, segmented settings lists, dynamic color extraction (`material-kolor`), tonal palette preview, predictive back & haptic feedback toggles, and custom launcher icons with seasonal holiday auto-switching.
-  - **Curated Palettes & Typography**: Built-in paired light/dark reading themes, custom theme creation, custom font import (`TTF`/`OTF`), and an integrated Sora-powered custom CSS editor.
-- **Library, Metadata Editing, History & Statistics**: Open or share books directly from file managers and messaging apps (`ACTION_VIEW` / `ACTION_SEND`), edit structured multi-author and multi-role creator metadata with optional online lookup (NDL, Bangumi, Google Books), inject metadata/covers on EPUB/FB2 export or convert TXT to EPUB, group by individual authors with custom categories & auto-rules, smart TXT charset detection and chapter splitting, reading history timeline, and reading statistics.
-- **Storage Management, Local Backup & Cloud Sync**: Inspect per-book storage breakdown, schedule automatic local backups, and optionally sync reading data or transfer books via **Google Drive**, **OneDrive**, **WebDAV** (supporting both `HTTPS` and local-network/NAS `HTTP` + user-installed CA certificates), or **S3-compatible storage**.
-- **Multilingual Interface**: Available in English, Simplified Chinese (`zh-rCN`), Traditional Chinese (`zh-rTW`), and Japanese (`ja`).
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/readme/features-en-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="assets/readme/features-en-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-en-desktop-dark.svg" />
+  <img src="assets/readme/features-en-desktop-light.svg" alt="Aperire Features Overview — Unified TypeScript Reading Stage, Study Tools, Material 3 Expressive Studio, and Library with Private Cloud Sync" width="100%" />
+</picture>
+
+<details>
+<summary><b>Interactive Controls, Shortcuts &amp; Quick Paths</b></summary>
+<br />
+
+| Control / Setting | Action &amp; Customization |
+| :--- | :--- |
+| **3×3 Touch Grid** | Assign any zone to Next / Previous page, Floating Dock, Search, Bookmarks, or TTS (`Damped Pull` cross-chapter supported) |
+| **Hardware Keys** | <kbd>Vol +</kbd> / <kbd>Vol -</kbd> customizable page turn and TTS audio handoff |
+| **Edge Breadcrumb** | Floating **Jump Trail** <kbd>Return</kbd> pill restores your exact reading offset after inspecting TOC or footnotes |
+| **Interface Languages** | English · 简体中文 (`zh-rCN`) · 繁體中文 (`zh-rTW`) · 日本語 (`ja`) |
+
+</details>
+
+<details>
+<summary><b>Optional Sandboxed Extension Engine (Zero Built-in Sources)</b></summary>
+<br />
+
+- Ships with zero bundled online stores or sources; the **Discover** tab stays hidden until an extension is installed (**Settings → Book Management → Discover tab**).
+- External HTTPS repositories run inside a sandboxed **QuickJS** runtime enforcing SHA-256 bundle integrity, manifest domain whitelists, explicit permission prompts, host rate limits, cookieless public image fetches, and optional Android Keystore-encrypted login cookies.
+
+</details>
 
 ## Requirements
 
@@ -150,6 +298,13 @@ Want full Google Drive folder browsing (`drive.readonly`) with your own Google C
 ## Architecture
 
 Aperire enforces strict unidirectional boundaries across five Gradle modules paired with an isolated TypeScript reading stage:
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/readme/architecture-mobile-dark.svg" />
+  <source media="(max-width: 640px)" srcset="assets/readme/architecture-mobile-light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-desktop-dark.svg" />
+  <img src="assets/readme/architecture-desktop-light.svg" alt="Aperire Architecture Pipeline — Ingest, Parse Pipeline, Virtual TypeScript Stage, and Compose/Room SSOT" width="100%" />
+</picture>
 
 ```text
 :app — Application Shell, Compose Screens & Reader Engine
