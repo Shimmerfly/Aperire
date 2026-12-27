@@ -1,0 +1,12 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/font_variable_serif.ttf",
+    "fixtureSha256": "03572f5da0fe9da33c54c8ec44d7abdb1ec02053afb2cab211f13835b1e902cb",
+    "familyName": "AperireSerif",
+    "fullName": "AperireSerif Variable",
+    "classification": "Serif",
+    "isVariable": true,
+    "minWeight": 100,
+    "maxWeight": 900,
+    "nativeWeight": 500
+}

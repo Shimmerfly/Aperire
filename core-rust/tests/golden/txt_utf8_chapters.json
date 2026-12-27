@@ -1,0 +1,126 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/txt_utf8_chapters.txt",
+    "fixtureSha256": "c6033a4b4baa77f0c9d29d65156774aab70ecfdcfbba322a7f7237a16491cc3f",
+    "metadata": {
+        "title": "TXT UTF-8",
+        "format": "txt",
+        "charset": "UTF-8",
+        "author": null,
+        "authors": [],
+        "description": null,
+        "series": null,
+        "seriesPosition": null,
+        "wordCount": 50,
+        "coverPath": null,
+        "publisher": null,
+        "publishDate": null,
+        "isbn": null,
+        "language": null,
+        "subjects": null,
+        "pageProgressionDirection": null,
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "序言",
+            "startByteOffset": 0,
+            "byteLength": 41,
+            "resourcePath": "chapter_0.html",
+            "charCount": 11,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 1,
+            "title": "第一章 <风起 & 云涌>",
+            "startByteOffset": 41,
+            "byteLength": 105,
+            "resourcePath": "chapter_1.html",
+            "charCount": 26,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 2,
+            "title": "第二章 刀光剑影",
+            "startByteOffset": 146,
+            "byteLength": 45,
+            "resourcePath": "chapter_2.html",
+            "charCount": 13,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "ch_0",
+            "title": "序言",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_1",
+            "title": "第一章 <风起 & 云涌>",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_2",
+            "title": "第二章 刀光剑影",
+            "level": 0,
+            "targetChapterIndex": 2,
+            "targetAnchor": null,
+            "children": []
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-0\" data-chapter-index=\"0\"><p>序言内容，这里是前言部分。</p></section>",
+            "sectionHtmlSha256": "df60710de704222f0768df4ca662d7470c2294b291c7e7f2a1d5704a45d80d77",
+            "normalizedHtmlSha256": "df60710de704222f0768df4ca662d7470c2294b291c7e7f2a1d5704a45d80d77",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\"><h2>第一章 &lt;风起 &amp; 云涌&gt;</h2><p>江畔&quot;春草&quot;青青，剑客独行。</p><p>&#39;远望&#39;长河落日 &amp; 孤烟直。</p></section>",
+            "sectionHtmlSha256": "c528708bf9a4d303e5b59ce81978ca52a3e5414b61626094e69e0c8f3a4e13a4",
+            "normalizedHtmlSha256": "c528708bf9a4d303e5b59ce81978ca52a3e5414b61626094e69e0c8f3a4e13a4",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 2,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-2\" data-chapter-index=\"2\"><h2>第二章 刀光剑影</h2><p>决战紫禁之巅。</p></section>",
+            "sectionHtmlSha256": "b8690e0299073b012be9b337c95f45bcbaaef3d7227cf6838d51b43c2693eca8",
+            "normalizedHtmlSha256": "b8690e0299073b012be9b337c95f45bcbaaef3d7227cf6838d51b43c2693eca8",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": null,
+    "snippets": [
+        "序言内容，这里是前言部分。",
+        "江畔\"春草\"青青，剑客独行。",
+        "决战紫禁之巅。"
+    ]
+}

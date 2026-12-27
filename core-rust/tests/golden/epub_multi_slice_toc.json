@@ -1,0 +1,115 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/epub_multi_slice_toc.epub",
+    "fixtureSha256": "6b8f85652faa407ca32d5d4acb4989602b97df7073975d914e93d775e8399977",
+    "metadata": {
+        "title": "星海航路",
+        "format": "epub",
+        "charset": "UTF-8",
+        "author": "林深",
+        "authors": [
+            "林深"
+        ],
+        "description": "跨越星海的黄金语料测试书。",
+        "series": "星海三部曲",
+        "seriesPosition": 1.0,
+        "wordCount": 76,
+        "coverPath": "OEBPS/images/cover.png",
+        "publisher": "群星出版社",
+        "publishDate": "2025-05-01",
+        "isbn": "9787000000002",
+        "language": "zh-CN",
+        "subjects": "科幻",
+        "pageProgressionDirection": "ltr",
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "第一章 启航",
+            "startByteOffset": 0,
+            "byteLength": 614,
+            "resourcePath": "OEBPS/text/ch01_a.xhtml|OEBPS/text/ch01_b.xhtml",
+            "charCount": 33,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 1,
+            "title": "第二章 双锚点",
+            "startByteOffset": 0,
+            "byteLength": 353,
+            "resourcePath": "OEBPS/text/ch02_anchors.xhtml",
+            "charCount": 43,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "toc_0_0",
+            "title": "第一章 启航",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "toc_0_1",
+            "title": "第二章 双锚点",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": "sec1",
+            "children": [
+                {
+                    "id": "toc_0_1_1_0",
+                    "title": "第一节 航标",
+                    "level": 1,
+                    "targetChapterIndex": 1,
+                    "targetAnchor": "sec1",
+                    "children": []
+                },
+                {
+                    "id": "toc_0_1_1_1",
+                    "title": "第二节 跃迁",
+                    "level": 1,
+                    "targetChapterIndex": 1,
+                    "targetAnchor": "sec2",
+                    "children": []
+                }
+            ]
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [
+                "/books/golden-book/OEBPS/styles/main.css"
+            ],
+            "inlineCss": ".accent { color: #336699; }",
+            "bodyClasses": [
+                "chapter-body"
+            ],
+            "sectionHtml": "<section class=\"mr-chapter chapter-body\" id=\"chapter-0\" data-chapter-index=\"0\">\n <h1>第一章 启航</h1>\n <p class=\"lead\">舰船驶离泊位，前半切片正文。</p>\n <img src=\"/books/golden-book/OEBPS/images/fig1.png\" alt=\"航图\" decoding=\"async\" width=\"1\" height=\"1\"> \n <p>引擎点火，后半切片正文合并于同一章。</p>\n</section>",
+            "sectionHtmlSha256": "eda7aec4ef202dbc56012cb8a30b96c716d0730b80f0d5465140df8ca628c515",
+            "normalizedHtmlSha256": "56a02c816a87080687347d8a67d4d1b8255563e5934749c09b185b0ceaff84a0",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\">\n <h2 id=\"sec1\">第一节 航标</h2>\n <p>同一物理 Spine 文件中的第一个子节。</p>\n <h2 id=\"sec2\">第二节 跃迁</h2>\n <p>同一物理 Spine 文件中的第二个子节，<a href=\"/books/golden-book/OEBPS/text/ch01_a.xhtml\">回到第一章</a>。</p>\n</section>",
+            "sectionHtmlSha256": "2fa658905e4b77e66e4cd48a1b2ce68ed7bd38af7bc14984ea4175fe7056b791",
+            "normalizedHtmlSha256": "ced9ad5ad8708efffeb10f3a662ac3c22778e4ce6b177f4338d0a2db6eedbe0c",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": "28e44d2d3faa37a3d428dccb0cde0c810ab9f34cf6db32c71679309b7b3c155a",
+    "snippets": []
+}

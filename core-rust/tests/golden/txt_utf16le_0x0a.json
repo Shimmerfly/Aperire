@@ -1,0 +1,126 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/txt_utf16le_0x0a.txt",
+    "fixtureSha256": "708a6feab379c05c9a55773bee620a20408c2577542118f5464725a22d9b7c54",
+    "metadata": {
+        "title": "TXT UTF-16LE",
+        "format": "txt",
+        "charset": "UTF-16LE",
+        "author": null,
+        "authors": [],
+        "description": null,
+        "series": null,
+        "seriesPosition": null,
+        "wordCount": 37,
+        "coverPath": null,
+        "publisher": null,
+        "publishDate": null,
+        "isbn": null,
+        "language": null,
+        "subjects": null,
+        "pageProgressionDirection": null,
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "序言",
+            "startByteOffset": 0,
+            "byteLength": 20,
+            "resourcePath": "chapter_0.html",
+            "charCount": 6,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 1,
+            "title": "第一章 迎难而上",
+            "startByteOffset": 20,
+            "byteLength": 54,
+            "resourcePath": "chapter_1.html",
+            "charCount": 20,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 2,
+            "title": "第二章 至高无上",
+            "startByteOffset": 74,
+            "byteLength": 34,
+            "resourcePath": "chapter_2.html",
+            "charCount": 11,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "ch_0",
+            "title": "序言",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_1",
+            "title": "第一章 迎难而上",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_2",
+            "title": "第二章 至高无上",
+            "level": 0,
+            "targetChapterIndex": 2,
+            "targetAnchor": null,
+            "children": []
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-0\" data-chapter-index=\"0\"><p>序言 强者至上</p></section>",
+            "sectionHtmlSha256": "10c21f3e4b360c63f7a0dcd033cfad1c8aabd886c69b88379a1a06d9eb58c51f",
+            "normalizedHtmlSha256": "10c21f3e4b360c63f7a0dcd033cfad1c8aabd886c69b88379a1a06d9eb58c51f",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\"><h2>第一章 迎难而上</h2><p>她是最强剑客，凌驾于九天之上。</p></section>",
+            "sectionHtmlSha256": "fc4faed4b941bf5d9dd0f26edc0187c398e0864cf003af8cd73560719013b83f",
+            "normalizedHtmlSha256": "fc4faed4b941bf5d9dd0f26edc0187c398e0864cf003af8cd73560719013b83f",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 2,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-2\" data-chapter-index=\"2\"><h2>第二章 至高无上</h2><p>终局之战。</p></section>",
+            "sectionHtmlSha256": "058e324c7b4fda15feb26188d645158195ee3aa76cbe406065316d10fd403da2",
+            "normalizedHtmlSha256": "058e324c7b4fda15feb26188d645158195ee3aa76cbe406065316d10fd403da2",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": null,
+    "snippets": [
+        "序言 强者至上",
+        "她是最强剑客，凌驾于九天之上。",
+        "终局之战。"
+    ]
+}

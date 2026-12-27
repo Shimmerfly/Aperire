@@ -1,0 +1,94 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/mobi6_standard.mobi",
+    "fixtureSha256": "f1d05293e454df94d79cb76f5b7a4185af91b347c77fc2b24f0eb4508f01c5b0",
+    "metadata": {
+        "title": "银河铁道测试",
+        "format": "mobi",
+        "charset": "UTF-8",
+        "author": "张三",
+        "authors": [
+            "张三"
+        ],
+        "description": "一部测试小说",
+        "series": null,
+        "seriesPosition": null,
+        "wordCount": 33,
+        "coverPath": "images/res00001.png",
+        "publisher": "测试出版社",
+        "publishDate": null,
+        "isbn": "978-7-0000-0000-1",
+        "language": "zh-CN",
+        "subjects": null,
+        "pageProgressionDirection": null,
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "封面",
+            "startByteOffset": 0,
+            "byteLength": 131,
+            "resourcePath": "text/part0000.xhtml",
+            "charCount": 12,
+            "anchorId": null,
+            "isCover": true
+        },
+        {
+            "index": 1,
+            "title": "第二章",
+            "startByteOffset": 0,
+            "byteLength": 101,
+            "resourcePath": "text/part0001.xhtml",
+            "charCount": 21,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "ch_0",
+            "title": "封面",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_1",
+            "title": "第二章",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": null,
+            "children": []
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-0\" data-chapter-index=\"0\">\n <h1>第一章</h1>\n <p>你好，世界。</p>\n <img src=\"/books/golden-book/images/res00002.jpg\" decoding=\"async\"><a href=\"/books/golden-book/text/part0001.xhtml\">跳到第二章</a>\n</section>",
+            "sectionHtmlSha256": "85a81e984d59a68aac61e09d12e3e6bb0a88c4f52ce3b61e97fd2ea0932543a1",
+            "normalizedHtmlSha256": "723f53e4b2e13855554b7b04a9bebf7131e95af19e36bde4626892db85bbed32",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\">\n <h1>第二章</h1>\n <p>这是第二章正文内容，包含关键词星辰大海。</p>\n</section>",
+            "sectionHtmlSha256": "f77108499f49262a5b3d6c9737396d48625536ebdd064780234034ef313c95f4",
+            "normalizedHtmlSha256": "84d315ab82cf30d04f28e127e879105bfaecceb7529ef1b33a2453bae35d9447",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": "28e44d2d3faa37a3d428dccb0cde0c810ab9f34cf6db32c71679309b7b3c155a",
+    "snippets": []
+}

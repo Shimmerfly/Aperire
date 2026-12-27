@@ -1,0 +1,15 @@
+[package]
+name = "aperire-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "aperire_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+aperire-domain = { path = "../domain" }
+aperire-parser = { path = "../parser" }
+thiserror.workspace = true
+uniffi.workspace = true
