@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
@@ -79,6 +80,12 @@ enum class PopoverAlignment {
 
 object ExpressiveMenuDefaults {
     val MaxHeight: Dp = 320.dp
+
+    /**
+     * 多选菜单项之间的垂直间距。M3 菜单组内各项默认紧贴，`MenuDefaults.itemShape` 只给选中项更大的圆角，
+     * 因此相邻两项同时选中时强调色背景会连成一块，这里补一个间距把它们分开。
+     */
+    val CheckableItemSpacing: Dp = 2.dp
 }
 
 private const val MENU_OPENED_SCALE = 1f
@@ -379,7 +386,7 @@ fun ExpressiveCheckableMenuItem(
         },
         text = text,
         shapes = shapes,
-        modifier = modifier,
+        modifier = modifier.padding(vertical = ExpressiveMenuDefaults.CheckableItemSpacing / 2),
         leadingIcon = leadingIcon,
         checkedLeadingIcon = checkedLeadingIcon,
         trailingContent = trailingContent,
