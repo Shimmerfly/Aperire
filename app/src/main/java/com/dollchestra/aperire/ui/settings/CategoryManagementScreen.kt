@@ -33,6 +33,7 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -90,12 +91,15 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -691,54 +695,54 @@ private fun CategoryItemRow(
                         modifier = Modifier.size(CategoryManagementDefaults.RowActionIconSize)
                     )
                 }
-                AperirePopoverMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    alignment = PopoverAlignment.End,
-                    width = 188.dp
-                ) {
-                    AperireMenuItem(
-                        text = stringResource(R.string.bookshelf_category_edit_action),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Edit,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onEditClick()
-                        }
-                    )
-                    if (canMerge) {
-                        AperireMenuItem(
-                            text = stringResource(R.string.bookshelf_category_merge_action),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AperireIcons.Merge,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onMergeClick()
+                ExpressiveMenuTheme {
+                    ExpressiveMenuPopup(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        alignment = PopoverAlignment.End,
+                    ) {
+                        val menuItems = buildList {
+                            add(Triple(stringResource(R.string.bookshelf_category_edit_action), AperireIcons.Edit, onEditClick))
+                            if (canMerge) {
+                                add(Triple(stringResource(R.string.bookshelf_category_merge_action), AperireIcons.Merge, onMergeClick))
                             }
-                        )
-                    }
-                    AperireMenuItem(
-                        text = stringResource(R.string.action_delete),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = null
+                            add(
+                                Triple(
+                                    stringResource(R.string.action_delete),
+                                    AperireIcons.Delete,
+                                    onDeleteClick,
+                                )
                             )
-                        },
-                        variant = AperireMenuItemVariant.Destructive,
-                        onClick = {
-                            menuExpanded = false
-                            onDeleteClick()
                         }
-                    )
+                        ScrollableMenuGroup(
+                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                            shapes = MenuDefaults.groupShapes(),
+                        ) {
+                            menuItems.forEachIndexed { index, (label, icon, action) ->
+                                val destructive = index == menuItems.lastIndex
+                                ExpressiveSelectableMenuItem(
+                                    text = { Text(label) },
+                                    selected = false,
+                                    onClick = {
+                                        menuExpanded = false
+                                        action()
+                                    },
+                                    shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    colors = if (destructive) {
+                                        expressiveDestructiveMenuItemColors()
+                                    } else {
+                                        MenuDefaults.selectableItemColors()
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         },

@@ -57,12 +57,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -145,8 +147,9 @@ import com.dollchestra.aperire.domain.book.CoverSearchSource
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
@@ -191,7 +194,6 @@ private val ViewerAltTagBackground = Color.Black.copy(alpha = 0.62f)
 private val ViewerThumbnailBorderColor = Color.White.copy(alpha = 0.28f)
 private val ViewerPageCounterTextColor = Color.White.copy(alpha = 0.90f)
 private val ViewerContentColor = Color.White
-private val ViewerMenuWidth = 224.dp
 private val ViewerMenuSurfaceColor = Color(0xFF1E1F22)
 private val ViewerMenuOutlineColor = Color.White.copy(alpha = 0.45f)
 private val ViewerMenuMutedContentColor = Color.White.copy(alpha = 0.68f)
@@ -1300,54 +1302,69 @@ private fun ViewerOverflowMenu(
 ) {
     val hasCoverAction = canCustomizeCover || canSetAsCover
     MaterialTheme(colorScheme = ViewerHudDarkColorScheme) {
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            direction = PopoverDirection.Below,
-            alignment = PopoverAlignment.End,
-            width = ViewerMenuWidth,
-            footer = if (hasCoverAction && showCanvasModeControls) {
-                {
-                    ViewerCanvasBackdropStrip(
-                        activeMode = activeCanvasMode,
-                        onSelectMode = onSelectCanvasMode
-                    )
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
+                expanded = expanded,
+                onDismissRequest = onDismissRequest,
+                direction = PopoverDirection.Below,
+                alignment = PopoverAlignment.End,
+            ) {
+                if (hasCoverAction) {
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(
+                            index = 0,
+                            count = if (showCanvasModeControls) 2 else 1,
+                        )
+                    ) {
+                        if (canCustomizeCover) {
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.reader_cover_customize)) },
+                                selected = false,
+                                onClick = onCustomizeCover,
+                                shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AperireIcons.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                enabled = !isApplyingCover,
+                            )
+                        } else if (canSetAsCover) {
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.reader_cover_set_as_cover)) },
+                                selected = false,
+                                onClick = onSetAsCover,
+                                shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AperireIcons.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                enabled = !isApplyingCover,
+                            )
+                        }
+                    }
                 }
-            } else {
-                null
-            }
-        ) {
-            if (canCustomizeCover) {
-                AperireMenuItem(
-                    text = stringResource(R.string.reader_cover_customize),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.AddPhotoAlternate,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                if (showCanvasModeControls) {
+                    if (hasCoverAction) {
+                        Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                    }
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(
+                            index = if (hasCoverAction) 1 else 0,
+                            count = if (hasCoverAction) 2 else 1,
                         )
-                    },
-                    enabled = !isApplyingCover,
-                    onClick = onCustomizeCover
-                )
-            } else if (canSetAsCover) {
-                AperireMenuItem(
-                    text = stringResource(R.string.reader_cover_set_as_cover),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.AddPhotoAlternate,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                    ) {
+                        ViewerCanvasBackdropStrip(
+                            activeMode = activeCanvasMode,
+                            onSelectMode = onSelectCanvasMode
                         )
-                    },
-                    enabled = !isApplyingCover,
-                    onClick = onSetAsCover
-                )
-            } else if (showCanvasModeControls) {
-                ViewerCanvasBackdropStrip(
-                    activeMode = activeCanvasMode,
-                    onSelectMode = onSelectCanvasMode
-                )
+                    }
+                }
             }
         }
     }

@@ -45,11 +45,13 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -106,11 +108,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
@@ -140,8 +143,6 @@ private val ROW_ACTION_ICON_SIZE = 18.dp
 private val INPUT_MIN_HEIGHT = 24.dp
 private val TAG_INPUT_ROW_MIN_HEIGHT = 32.dp
 private val LIST_ENTRY_MIN_HEIGHT = 52.dp
-private val ROLE_POPOVER_WIDTH = 176.dp
-
 private val COMMON_LANGUAGE_PRESETS = listOf(
     "zh-CN" to "中文(简)",
     "zh-TW" to "中文(繁)",
@@ -1503,21 +1504,35 @@ private fun SegmentedCreatorRow(
                         highlighted = isFocused || roleMenuExpanded,
                         onClick = { roleMenuExpanded = true },
                     )
-                    AperirePopoverMenu(
-                        expanded = roleMenuExpanded,
-                        onDismissRequest = { roleMenuExpanded = false },
-                        alignment = PopoverAlignment.Start,
-                        width = ROLE_POPOVER_WIDTH,
-                    ) {
-                        BookCreatorRole.entries.forEach { roleOption ->
-                            AperireMenuItem(
-                                text = stringResource(roleOption.labelRes()),
-                                selected = roleOption == entry.role,
-                                onClick = {
-                                    onRoleChange(roleOption)
-                                    roleMenuExpanded = false
-                                },
-                            )
+                    ExpressiveMenuTheme {
+                        ExpressiveMenuPopup(
+                            expanded = roleMenuExpanded,
+                            onDismissRequest = { roleMenuExpanded = false },
+                            alignment = PopoverAlignment.Start,
+                        ) {
+                            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                                BookCreatorRole.entries.forEachIndexed { index, roleOption ->
+                                    ExpressiveSelectableMenuItem(
+                                        text = { Text(stringResource(roleOption.labelRes())) },
+                                        selected = roleOption == entry.role,
+                                        onClick = {
+                                            onRoleChange(roleOption)
+                                            roleMenuExpanded = false
+                                        },
+                                        shapes = MenuDefaults.itemShape(
+                                            index = index,
+                                            count = BookCreatorRole.entries.size,
+                                        ),
+                                        selectedLeadingIcon = {
+                                            Icon(
+                                                AperireIcons.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

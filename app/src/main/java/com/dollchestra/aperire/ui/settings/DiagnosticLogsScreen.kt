@@ -25,13 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -67,6 +66,12 @@ import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -236,53 +241,69 @@ fun DiagnosticLogsContent(
                         contentDescription = stringResource(R.string.developer_logs_action_more),
                     )
                 }
-                DropdownMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = { showOverflowMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_logs_action_email)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Mail, contentDescription = null)
-                        },
-                        enabled = !uiState.isBusy,
-                        onClick = {
-                            showOverflowMenu = false
-                            onAction(DiagnosticLogsAction.SendEmailReport)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_action_copy)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.ContentCopy, contentDescription = null)
-                        },
-                        enabled = rawTabText.isNotBlank(),
-                        onClick = {
-                            showOverflowMenu = false
-                            onAction(DiagnosticLogsAction.CopyText(rawTabText))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
-                        },
-                        onClick = {
-                            showOverflowMenu = false
-                            onAction(DiagnosticLogsAction.Refresh)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.developer_clear_logs)) },
-                        leadingIcon = {
-                            Icon(imageVector = AperireIcons.Delete, contentDescription = null)
-                        },
-                        enabled = uiState.hasLogsToClear,
-                        onClick = {
-                            showOverflowMenu = false
-                            showClearConfirmDialog = true
-                        },
-                    )
+                ExpressiveMenuTheme {
+                    ExpressiveMenuPopup(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                        alignment = PopoverAlignment.End,
+                    ) {
+                        ScrollableMenuGroup(
+                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                            shapes = MenuDefaults.groupShapes(),
+                        ) {
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.developer_logs_action_email)) },
+                                selected = false,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onAction(DiagnosticLogsAction.SendEmailReport)
+                                },
+                                shapes = MenuDefaults.itemShape(index = 0, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Mail, contentDescription = null)
+                                },
+                                enabled = !uiState.isBusy,
+                            )
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.developer_action_copy)) },
+                                selected = false,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onAction(DiagnosticLogsAction.CopyText(rawTabText))
+                                },
+                                shapes = MenuDefaults.itemShape(index = 1, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.ContentCopy, contentDescription = null)
+                                },
+                                enabled = rawTabText.isNotBlank(),
+                            )
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
+                                selected = false,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onAction(DiagnosticLogsAction.Refresh)
+                                },
+                                shapes = MenuDefaults.itemShape(index = 2, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
+                                },
+                            )
+                            ExpressiveSelectableMenuItem(
+                                text = { Text(stringResource(R.string.developer_clear_logs)) },
+                                selected = false,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showClearConfirmDialog = true
+                                },
+                                shapes = MenuDefaults.itemShape(index = 3, count = 4),
+                                leadingIcon = {
+                                    Icon(imageVector = AperireIcons.Delete, contentDescription = null)
+                                },
+                                enabled = uiState.hasLogsToClear,
+                            )
+                        }
+                    }
                 }
             }
         },

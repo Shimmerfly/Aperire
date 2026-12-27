@@ -402,6 +402,7 @@ internal fun RowScope.DiscoverSearchAccessoryContent(
             onSelect = { chosen -> onSelectSort(sortSpec.key, chosen) },
             surfaceStyle = AperireChipSurfaceStyle.Floating,
             menuDirection = PopoverDirection.Above,
+            menuAlignment = PopoverAlignment.Start,
             menuFocusable = false,
         )
     }
@@ -621,10 +622,10 @@ private fun <T> DockSearchMenuFilterChip(
         options = options,
         optionLabel = optionLabel,
         onSelect = onSelect,
-        surfaceStyle = AperireChipSurfaceStyle.Floating,
         menuDirection = PopoverDirection.Above,
         menuAlignment = PopoverAlignment.Start,
         menuFocusable = false,
+        surfaceStyle = AperireChipSurfaceStyle.Floating,
     )
 }
 

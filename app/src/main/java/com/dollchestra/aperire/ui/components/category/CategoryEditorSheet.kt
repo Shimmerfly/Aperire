@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,7 +50,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
@@ -74,14 +74,16 @@ import com.dollchestra.aperire.domain.library.parseReadingStatusRuleValues
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
@@ -91,7 +93,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
 private const val MAX_FILTERED_SUGGESTIONS = 12
 private val FieldTextShape = RoundedCornerShape(14.dp)
-private val RuleOptionMenuMaxHeight = 280.dp
+private val CategoryEditorMenuMaxHeight = 280.dp
 
 data class CategoryEditorResult(
     val name: String,
@@ -729,22 +731,35 @@ private fun <T> RuleOptionPillDropdown(
             }
         }
 
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            alignment = PopoverAlignment.Start,
-            width = 180.dp,
-            maxHeight = RuleOptionMenuMaxHeight
-        ) {
-            options.forEach { option ->
-                AperireMenuItem(
-                    text = labelProvider(option),
-                    selected = option == selectedValue,
-                    onClick = {
-                        onSelected(option)
-                        expanded = false
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                alignment = PopoverAlignment.Start,
+            ) {
+                ScrollableMenuGroup(
+                    maxHeight = CategoryEditorMenuMaxHeight,
+                    shapes = MenuDefaults.groupShapes(),
+                ) {
+                    options.forEachIndexed { index, option ->
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(labelProvider(option)) },
+                            selected = option == selectedValue,
+                            onClick = {
+                                onSelected(option)
+                                expanded = false
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
                     }
-                )
+                }
             }
         }
     }

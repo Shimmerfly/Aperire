@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,16 +67,19 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendGinkgoLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBud
 import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.rememberHapticLongClick
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
@@ -953,42 +957,52 @@ private fun ZineDetailContextMenu(
     onOpenDetail: () -> Unit,
     onRequestPurge: (() -> Unit)? = null,
 ) {
-    AperirePopoverMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        alignment = PopoverAlignment.End,
-        width = 180.dp,
-    ) {
-        AperireMenuItem(
-            text = stringResource(R.string.bookshelf_action_detail),
-            leadingIcon = {
-                Icon(
-                    imageVector = AperireIcons.Info,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            onClick = {
-                onDismiss()
-                onOpenDetail()
-            },
-        )
-        if (onRequestPurge != null) {
-            AperireMenuItem(
-                text = stringResource(R.string.book_purge_record_action),
-                variant = AperireMenuItemVariant.Destructive,
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            alignment = PopoverAlignment.End,
+        ) {
+            val menuItems = buildList {
+                add(Triple(stringResource(R.string.bookshelf_action_detail), AperireIcons.Info, onOpenDetail))
+                if (onRequestPurge != null) {
+                    add(
+                        Triple(
+                            stringResource(R.string.book_purge_record_action),
+                            AperireIcons.Delete,
+                            onRequestPurge,
+                        )
                     )
-                },
-                onClick = {
-                    onDismiss()
-                    onRequestPurge()
-                },
-            )
+                }
+            }
+            ScrollableMenuGroup(
+                maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                shapes = MenuDefaults.groupShapes(),
+            ) {
+                menuItems.forEachIndexed { index, (label, icon, action) ->
+                    val destructive = index == menuItems.lastIndex && onRequestPurge != null
+                    ExpressiveSelectableMenuItem(
+                        text = { Text(label) },
+                        selected = false,
+                        onClick = {
+                            onDismiss()
+                            action()
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                            )
+                        },
+                        colors = if (destructive) {
+                            expressiveDestructiveMenuItemColors()
+                        } else {
+                            MenuDefaults.selectableItemColors()
+                        },
+                    )
+                }
+            }
         }
     }
 }

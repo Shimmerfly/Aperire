@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.discover
 
+import androidx.compose.material3.MenuDefaults
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,14 +98,17 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -385,27 +389,39 @@ private fun WorkDetailOverflowMenu(
             contentDescription = null,
             onClick = onExpand,
         )
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = onDismiss,
-            alignment = PopoverAlignment.End,
-            width = 210.dp,
-        ) {
-            AperireMenuItem(
-                text = stringResource(R.string.discover_work_open_in_browser),
-                leadingIcon = { Icon(AperireIcons.OpenInNew, null, Modifier.size(18.dp)) },
-                onClick = onOpenInBrowser,
-            )
-            AperireMenuItem(
-                text = stringResource(R.string.discover_work_copy_link),
-                leadingIcon = { Icon(AperireIcons.ContentCopy, null, Modifier.size(18.dp)) },
-                onClick = onCopyLink,
-            )
-            AperireMenuItem(
-                text = stringResource(R.string.discover_refresh),
-                leadingIcon = { Icon(AperireIcons.Refresh, null, Modifier.size(18.dp)) },
-                onClick = onRefresh,
-            )
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+                alignment = PopoverAlignment.End,
+            ) {
+                val menuItems = listOf(
+                    Triple(stringResource(R.string.discover_work_open_in_browser), AperireIcons.OpenInNew, onOpenInBrowser),
+                    Triple(stringResource(R.string.discover_work_copy_link), AperireIcons.ContentCopy, onCopyLink),
+                    Triple(stringResource(R.string.discover_refresh), AperireIcons.Refresh, onRefresh),
+                )
+                ScrollableMenuGroup(
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    shapes = MenuDefaults.groupShapes(),
+                ) {
+                    menuItems.forEachIndexed { index, (label, icon, action) ->
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(label) },
+                            selected = false,
+                            onClick = {
+                                action()
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
+                            leadingIcon = {
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

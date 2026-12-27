@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.ui.onboarding
 
+import androidx.compose.material3.MenuDefaults
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -100,10 +101,13 @@ import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryPickerSheet
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -227,7 +231,6 @@ private object OnboardingDefaults {
     val BottomBarTopFadePadding = 20.dp
     val BottomBarBottomPadding = 16.dp
     val ActionButtonHeight = 50.dp
-    val LanguageMenuWidth = 176.dp
     const val STAGE_SPRING_DAMPING = Spring.DampingRatioNoBouncy
     const val STAGE_SPRING_STIFFNESS = 280f
     // Keeps spring termination sub-pixel across the 150dp vertical travel between steps.
@@ -744,21 +747,38 @@ private fun OnboardingRunningHeader(
                         }
                     }
 
-                    AperirePopoverMenu(
-                        expanded = languageMenuExpanded,
-                        onDismissRequest = { languageMenuExpanded = false },
-                        alignment = PopoverAlignment.End,
-                        width = OnboardingDefaults.LanguageMenuWidth,
-                    ) {
-                        AppLanguage.entries.forEach { language ->
-                            AperireMenuItem(
-                                text = stringResource(language.labelRes),
-                                selected = language == currentLanguage,
-                                onClick = {
-                                    languageMenuExpanded = false
-                                    onSelectLanguage(language)
-                                },
-                            )
+                    ExpressiveMenuTheme {
+                        ExpressiveMenuPopup(
+                            expanded = languageMenuExpanded,
+                            onDismissRequest = { languageMenuExpanded = false },
+                            alignment = PopoverAlignment.End,
+                        ) {
+                            ScrollableMenuGroup(
+                                maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                                shapes = MenuDefaults.groupShapes(),
+                            ) {
+                                AppLanguage.entries.forEachIndexed { index, language ->
+                                    ExpressiveSelectableMenuItem(
+                                        text = { Text(stringResource(language.labelRes)) },
+                                        selected = language == currentLanguage,
+                                        onClick = {
+                                            languageMenuExpanded = false
+                                            onSelectLanguage(language)
+                                        },
+                                        shapes = MenuDefaults.itemShape(
+                                            index = index,
+                                            count = AppLanguage.entries.size
+                                        ),
+                                        selectedLeadingIcon = {
+                                            Icon(
+                                                AperireIcons.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {

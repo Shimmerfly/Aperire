@@ -9,7 +9,6 @@ import android.util.Base64
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,11 +86,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.currentSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
@@ -231,9 +236,16 @@ fun DiscoverSortMenuChip(
     modifier: Modifier = Modifier,
     surfaceStyle: AperireChipSurfaceStyle = AperireChipSurfaceStyle.Standard,
     menuDirection: PopoverDirection = PopoverDirection.Auto,
+    menuAlignment: PopoverAlignment = PopoverAlignment.Start,
     menuFocusable: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val toggleGuard = rememberAperireMenuToggleGuard()
+    val chipModifier = if (menuFocusable) {
+        Modifier
+    } else {
+        Modifier.aperireMenuToggleAnchor(toggleGuard) { expanded }
+    }
     val currentOption = spec.options.firstOrNull { it.value == currentValue }
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -245,7 +257,11 @@ fun DiscoverSortMenuChip(
         AperireFilterChip(
             label = currentOption?.label ?: spec.label,
             selected = false,
-            onClick = { expanded = !expanded },
+            onClick = {
+                val shouldSuppress = toggleGuard.consumeShouldSuppress()
+                expanded = if (shouldSuppress) false else !expanded
+            },
+            modifier = chipModifier,
             leadingIcon = AperireIcons.Sort,
             showSelectedCheck = false,
             surfaceStyle = surfaceStyle,
@@ -261,35 +277,41 @@ fun DiscoverSortMenuChip(
             },
         )
 
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            direction = menuDirection,
-            alignment = PopoverAlignment.Start,
-            width = 196.dp,
-            focusable = menuFocusable,
-        ) {
-            spec.options.forEach { option ->
-                val isCurrent = option.value == currentValue
-                AperireMenuItem(
-                    text = option.label,
-                    selected = isCurrent,
-                    trailingContent = if (isCurrent) {
-                        {
-                            Icon(
-                                imageVector = AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        onSelect(option.value)
-                        expanded = false
-                    },
-                )
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                direction = menuDirection,
+                alignment = menuAlignment,
+                focusable = menuFocusable,
+                onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
+            ) {
+                ScrollableMenuGroup(
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    shapes = MenuDefaults.groupShapes(),
+                ) {
+                    spec.options.forEachIndexed { index, option ->
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(option.label) },
+                            selected = option.value == currentValue,
+                            onClick = {
+                                onSelect(option.value)
+                                expanded = false
+                            },
+                            shapes = MenuDefaults.itemShape(
+                                index = index,
+                                count = spec.options.size
+                            ),
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }

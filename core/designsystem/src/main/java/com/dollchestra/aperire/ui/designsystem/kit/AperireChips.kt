@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -93,7 +94,6 @@ private object AperireChipDefaults {
     val IconSize: Dp = FilterChipDefaults.IconSize
     val CompactIconSize: Dp = 15.dp
     val TrailingActionHitSize: Dp = 28.dp
-    val MenuDefaultWidth: Dp = 180.dp
     val MenuMaxLabelWidth: Dp = 160.dp
 
     val FloatingBorderWidth: Dp = 0.5.dp
@@ -110,9 +110,6 @@ private object AperireChipDefaults {
     val UnselectedShape: Shape = RoundedCornerShape(MorphCornerUnselected)
     val PressedShape: Shape = RoundedCornerShape(MorphCornerPressed)
 
-    /** 非聚焦 Popup 接收 ACTION_OUTSIDE 与锚点 Chip 接收同一笔 ACTION_DOWN 的窗口期阈值（ms）。 */
-    const val SameTapDismissWindowMs: Long = 64L
-    const val SuppressToggleMaxAgeMs: Long = 600L
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -264,28 +261,14 @@ fun <T> AperireMenuFilterChip(
     val haptics = AperireHaptics.current
     val selected = selectedValue != null
     var expanded by remember { mutableStateOf(false) }
-    val dismissGuard = remember { MenuDismissGuard() }
+    val dismissGuard = rememberAperireMenuToggleGuard()
     val activeLabel = selectedValue?.let { optionLabel(it) } ?: placeholderLabel
     val clearContentDescription = stringResource(R.string.search_filter_clear, placeholderLabel)
 
-    // 在 Initial 通道同步捕获 ACTION_DOWN，绕开外层 horizontalScroll 对 PressInteraction 的 100ms 延迟与协程时序差。
     val chipModifier = if (menuFocusable) {
         Modifier
     } else {
-        Modifier.pointerInput(menuFocusable) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
-                        val now = SystemClock.uptimeMillis()
-                        val justDismissedByOutside =
-                            now - dismissGuard.lastOutsideDismissUptimeMs <= AperireChipDefaults.SameTapDismissWindowMs
-                        dismissGuard.suppressNextToggle = expanded || justDismissedByOutside
-                        dismissGuard.lastDownUptimeMs = now
-                    }
-                }
-            }
-        }
+        Modifier.aperireMenuToggleAnchor(dismissGuard) { expanded }
     }
 
     Box(modifier = modifier) {
@@ -293,16 +276,9 @@ fun <T> AperireMenuFilterChip(
             label = activeLabel,
             selected = selected,
             onClick = {
+                val shouldSuppress = dismissGuard.consumeShouldSuppress()
                 haptics.click()
-                val now = SystemClock.uptimeMillis()
-                val shouldSuppress = dismissGuard.suppressNextToggle &&
-                    now - dismissGuard.lastDownUptimeMs <= AperireChipDefaults.SuppressToggleMaxAgeMs
-                dismissGuard.reset()
-                if (shouldSuppress) {
-                    expanded = false
-                } else {
-                    expanded = !expanded
-                }
+                expanded = if (shouldSuppress) false else !expanded
             },
             modifier = chipModifier,
             enabled = true,
@@ -317,8 +293,8 @@ fun <T> AperireMenuFilterChip(
                     ChipRemoveActionIcon(
                         contentDescription = clearContentDescription,
                         onClick = {
-                            haptics.click()
                             dismissGuard.reset()
+                            haptics.click()
                             expanded = false
                             onSelect(null)
                         },
@@ -340,37 +316,39 @@ fun <T> AperireMenuFilterChip(
             },
         )
 
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = {
-                dismissGuard.lastOutsideDismissUptimeMs = SystemClock.uptimeMillis()
-                expanded = false
-            },
-            direction = menuDirection,
-            alignment = menuAlignment,
-            width = AperireChipDefaults.MenuDefaultWidth,
-            focusable = menuFocusable,
-        ) {
-            AperireMenuItem(
-                text = allOptionLabel,
-                selected = selectedValue == null,
-                trailingContent = if (selectedValue == null) MenuSelectedCheckIcon else null,
-                onClick = {
-                    onSelect(null)
-                    expanded = false
-                },
-            )
-            options.forEach { option ->
-                val isCurrent = option == selectedValue
-                AperireMenuItem(
-                    text = optionLabel(option),
-                    selected = isCurrent,
-                    trailingContent = if (isCurrent) MenuSelectedCheckIcon else null,
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
+        ExpressiveMenuTheme {
+            ExpressiveMenuPopup(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                direction = menuDirection,
+                alignment = menuAlignment,
+                focusable = menuFocusable,
+                onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
+            ) {
+                ScrollableMenuGroup(
+                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                    shapes = MenuDefaults.groupShapes(),
+                ) {
+                    val entries: List<T?> = listOf(null) + options
+                    entries.forEachIndexed { index, option ->
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(if (option == null) allOptionLabel else optionLabel(option)) },
+                            selected = if (option == null) selectedValue == null else option == selectedValue,
+                            onClick = {
+                                onSelect(option)
+                                expanded = false
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = entries.size),
+                            selectedLeadingIcon = {
+                                Icon(
+                                    AperireIcons.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -595,24 +573,62 @@ fun AperireCompactFilterChip(
 
 // region 2. 内部绘制、动态圆角与样式解析
 
-private class MenuDismissGuard {
-    var lastOutsideDismissUptimeMs: Long = 0L
-    var lastDownUptimeMs: Long = 0L
-    var suppressNextToggle: Boolean = false
+/**
+ * 非聚焦菜单（`focusable = false`）锚点控件的开关守卫。
+ *
+ * 非聚焦 Popup 不拦截外部触摸：点在锚点控件上时，系统会同时把 `ACTION_OUTSIDE` 发给弹窗（关闭菜单）、
+ * 把 `DOWN`/`UP` 发给锚点控件（触发 `onClick`）。若不归并，这一次点击会先关掉菜单又被 `onClick`
+ * 重新打开，表现为快速连点时的闪烁。这里在 `Initial` 通道用**事件时间**判断「这次按下是否就是关掉
+ * 菜单的同一次点击」，不依赖处理时间差，主线程掉帧时也不会失效。
+ */
+@Stable
+class AperireMenuToggleGuard {
+    private var lastOutsideDismissUptimeMs: Long = 0L
+    private var suppressNextToggle: Boolean = false
+
+    internal fun onPointerDown(expanded: Boolean, downEventTimeMillis: Long) {
+        val dismissedBySameTap = lastOutsideDismissUptimeMs > 0L &&
+            downEventTimeMillis <= lastOutsideDismissUptimeMs
+        suppressNextToggle = expanded || dismissedBySameTap
+    }
+
+    fun onOutsideDismiss() {
+        lastOutsideDismissUptimeMs = SystemClock.uptimeMillis()
+    }
+
+    /** 在锚点 `onClick` 中调用；返回 true 表示这次点击只应关闭菜单，不能重新打开。 */
+    fun consumeShouldSuppress(): Boolean {
+        val suppress = suppressNextToggle
+        reset()
+        return suppress
+    }
 
     fun reset() {
         suppressNextToggle = false
         lastOutsideDismissUptimeMs = 0L
-        lastDownUptimeMs = 0L
     }
 }
 
-private val MenuSelectedCheckIcon: @Composable () -> Unit = {
-    Icon(
-        imageVector = AperireIcons.Check,
-        contentDescription = null,
-        modifier = Modifier.size(AperireChipDefaults.IconSize),
-    )
+@Composable
+fun rememberAperireMenuToggleGuard(): AperireMenuToggleGuard = remember { AperireMenuToggleGuard() }
+
+/**
+ * 在 `Initial` 通道同步捕获 `ACTION_DOWN`，绕开外层 `horizontalScroll` 对 `PressInteraction` 的
+ * 100ms 延迟与协程时序差，把按下时的展开态交给 [AperireMenuToggleGuard]。
+ */
+fun Modifier.aperireMenuToggleAnchor(
+    guard: AperireMenuToggleGuard,
+    expanded: () -> Boolean,
+): Modifier = pointerInput(guard) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val down = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+            if (down != null) {
+                guard.onPointerDown(expanded = expanded(), downEventTimeMillis = down.uptimeMillis)
+            }
+        }
+    }
 }
 
 @Composable

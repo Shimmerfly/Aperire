@@ -22,7 +22,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +66,7 @@ import com.dollchestra.aperire.domain.system.OneDriveAccountProfile
 import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
@@ -75,6 +75,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
 import kotlinx.coroutines.launch
@@ -130,6 +131,7 @@ fun CloudUploadDestinationSheet(
     }
     val hasAnyRelativeDirectory = sampleRelativeDirs.isNotEmpty()
     var preserveLocalStructure by remember { mutableStateOf(true) }
+    val haptics = AperireHaptics.current
 
     val availableServices = remember(
         webDavConfig.isValid,
@@ -587,7 +589,10 @@ fun CloudUploadDestinationSheet(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     ExpressiveSegmentedListItem(
-                        onClick = { preserveLocalStructure = !preserveLocalStructure },
+                        onClick = {
+                            haptics.toggle(!preserveLocalStructure)
+                            preserveLocalStructure = !preserveLocalStructure
+                        },
                         shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1),
                         leadingContent = {
                             Surface(
@@ -630,7 +635,7 @@ fun CloudUploadDestinationSheet(
                             )
                         },
                         trailingContent = {
-                            Switch(
+                            ExpressiveSwitch(
                                 checked = preserveLocalStructure,
                                 onCheckedChange = { preserveLocalStructure = it }
                             )

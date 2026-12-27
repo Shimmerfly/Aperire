@@ -1,6 +1,10 @@
 package com.dollchestra.aperire.ui.reader.settings
 
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.reader.chrome.StatusBarSlotPreview
@@ -45,17 +49,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCompactFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveCheckableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +128,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 // region 1. 入口与配置契约
+
+private val StatusBarSlotMenuMaxHeight = 260.dp
 
 private object PageThemeSliderDefaults {
     val EyeCareWarmthRange = ReadingSettings.MIN_EYE_CARE_WARMTH..ReadingSettings.MAX_EYE_CARE_WARMTH
@@ -1748,71 +1755,84 @@ private fun SideEdgeSlotPickerMenu(
         SideEdgeSlot.Right -> stringResource(R.string.status_bar_side_badge_right)
     }
 
-    AperirePopoverMenu(
-        expanded = true,
-        onDismissRequest = onDismiss,
-        title = slot.displayName(),
-        alignment = menuAlignment,
-        width = 248.dp,
-        footer = if (currentComponents.isNotEmpty()) {
-            {
-                AperireMenuItem(
-                    text = stringResource(R.string.status_bar_editor_clear_slot),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Delete,
-                            contentDescription = null
-                        )
-                    },
-                    variant = AperireMenuItemVariant.Destructive,
-                    onClick = onClearSlot
-                )
-            }
-        } else {
-            null
-        }
-    ) {
-        AllSideEdgeComponents.forEach { component ->
-            val isSelected = component in currentComponents
-            val isOnOpposite = component in oppositeComponents
-            AperireMenuItem(
-                text = component.displayName(),
-                selected = isSelected,
-                leadingIcon = {
-                    Icon(
-                        imageVector = component.icon(),
-                        contentDescription = null
-                    )
-                },
-                trailingContent = when {
-                    isSelected -> {
-                        {
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
+            expanded = true,
+            onDismissRequest = onDismiss,
+            alignment = menuAlignment,
+        ) {
+            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
+            ScrollableMenuGroup(
+                maxHeight = StatusBarSlotMenuMaxHeight,
+                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                title = slot.displayName(),
+            ) {
+                AllSideEdgeComponents.forEachIndexed { index, component ->
+                    val isSelected = component in currentComponents
+                    val isOnOpposite = component in oppositeComponents
+                    ExpressiveCheckableMenuItem(
+                        text = { Text(component.displayName()) },
+                        checked = isSelected,
+                        onCheckedChange = {
+                            onToggleComponent(component)
+                        },
+                        shapes = MenuDefaults.itemShape(
+                            index = index,
+                            count = AllSideEdgeComponents.size
+                        ),
+                        leadingIcon = {
                             Icon(
-                                imageVector = AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = component.icon(),
+                                contentDescription = null
                             )
-                        }
-                    }
-                    isOnOpposite -> {
-                        {
-                            Surface(
-                                shape = PillShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest
-                            ) {
-                                Text(
-                                    text = oppositeBadgeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
+                        },
+                        checkedLeadingIcon = {
+                            Icon(
+                                AperireIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
+                        trailingContent = if (isOnOpposite) {
+                            {
+                                Surface(
+                                    shape = PillShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                                ) {
+                                    Text(
+                                        text = oppositeBadgeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
-                        }
-                    }
-                    else -> null
-                },
-                onClick = { onToggleComponent(component) }
-            )
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+            if (currentComponents.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    ExpressiveSelectableMenuItem(
+                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
+                        selected = false,
+                        onClick = {
+                            onClearSlot()
+                        },
+                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = AperireIcons.Delete,
+                                contentDescription = null
+                            )
+                        },
+                        colors = expressiveDestructiveMenuItemColors(),
+                    )
+                }
+            }
         }
     }
 }
@@ -1947,61 +1967,73 @@ private fun SlotPickerMenu(
         StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
     }
 
-    AperirePopoverMenu(
-        expanded = true,
-        onDismissRequest = onDismiss,
-        title = stringResource(
-            R.string.status_bar_slot_picker_title,
-            slot.displayName(),
-            currentComponents.size,
-            ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
-        ),
-        alignment = menuAlignment,
-        width = 236.dp,
-        footer = if (currentComponents.isNotEmpty()) {
-            {
-                AperireMenuItem(
-                    text = stringResource(R.string.status_bar_editor_clear_slot),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Delete,
-                            contentDescription = null
-                        )
-                    },
-                    variant = AperireMenuItemVariant.Destructive,
-                    onClick = onClearSlot
-                )
-            }
-        } else {
-            null
-        }
-    ) {
-        AllStatusBarComponents.forEach { component ->
-            val isSelected = component in currentComponents
-            val canToggle = isSelected || !isFull
-            AperireMenuItem(
-                text = component.displayName(),
-                selected = isSelected,
-                enabled = canToggle,
-                leadingIcon = {
-                    Icon(
-                        imageVector = component.icon(),
-                        contentDescription = null
+    ExpressiveMenuTheme {
+        ExpressiveMenuPopup(
+            expanded = true,
+            onDismissRequest = onDismiss,
+            alignment = menuAlignment,
+        ) {
+            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
+            ScrollableMenuGroup(
+                maxHeight = StatusBarSlotMenuMaxHeight,
+                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+                title = stringResource(
+                    R.string.status_bar_slot_picker_title,
+                    slot.displayName(),
+                    currentComponents.size,
+                    ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
+                ),
+            ) {
+                AllStatusBarComponents.forEachIndexed { index, component ->
+                    val isSelected = component in currentComponents
+                    val canToggle = isSelected || !isFull
+                    ExpressiveCheckableMenuItem(
+                        text = { Text(component.displayName()) },
+                        checked = isSelected,
+                        onCheckedChange = {
+                            onToggleComponent(component)
+                        },
+                        enabled = canToggle,
+                        shapes = MenuDefaults.itemShape(
+                            index = index,
+                            count = AllStatusBarComponents.size
+                        ),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = component.icon(),
+                                contentDescription = null
+                            )
+                        },
+                        checkedLeadingIcon = {
+                            Icon(
+                                AperireIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
                     )
-                },
-                trailingContent = if (isSelected) {
-                    {
-                        Icon(
-                            imageVector = AperireIcons.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else {
-                    null
-                },
-                onClick = { onToggleComponent(component) }
-            )
+                }
+            }
+            if (currentComponents.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                    ExpressiveSelectableMenuItem(
+                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
+                        selected = false,
+                        onClick = {
+                            onClearSlot()
+                        },
+                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = AperireIcons.Delete,
+                                contentDescription = null
+                            )
+                        },
+                        colors = expressiveDestructiveMenuItemColors(),
+                    )
+                }
+            }
         }
     }
 }

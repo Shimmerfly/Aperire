@@ -41,11 +41,11 @@ import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -75,8 +75,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -100,7 +102,6 @@ private val PressedCornerMax = 22.dp
 private val LeadingIconContainerSize = 38.dp
 private val LeadingIconSize = 20.dp
 private val StaticItemMinHeight = 56.dp
-private val DefaultDropdownMenuWidth = 200.dp
 private val DefaultSingleSegmentShape: CornerBasedShape = RoundedCornerShape(16.dp)
 private val DefaultTopSegmentShape: CornerBasedShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
 private val DefaultBottomSegmentShape: CornerBasedShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
@@ -307,6 +308,7 @@ fun SegmentedSwitchItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shapes = currentSegmentedShapes()
+    val haptics = AperireHaptics.current
     val pressFeedback = rememberSegmentedPressFeedback(
         interactionSource = interactionSource,
         shapes = shapes,
@@ -328,7 +330,10 @@ fun SegmentedSwitchItem(
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
         SegmentedListItem(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                haptics.toggle(next)
+                onCheckedChange(next)
+            },
             interactionSource = interactionSource,
             shapes = remember(shapes) { shapes.copy(selectedShape = shapes.shape) },
             verticalAlignment = Alignment.CenterVertically,
@@ -345,9 +350,9 @@ fun SegmentedSwitchItem(
             content = { SegmentedItemTitle(title, enabled) },
             supportingContent = subtitle?.let { { SegmentedItemSubtitle(it, enabled) } },
             trailingContent = {
-                // 恢复原生 ripple 与独立交互源以保留滑块拖拽和状态层光晕，同时清除重复语义避免 TalkBack 二次聚焦
+                // 保留 ExpressiveSwitch 的视觉，同时恢复原生 ripple 与独立交互源；清除子语义避免 TalkBack 二次聚焦
                 CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
-                    Switch(
+                    ExpressiveSwitch(
                         checked = checked,
                         onCheckedChange = onCheckedChange,
                         enabled = enabled,
@@ -379,8 +384,10 @@ fun <T> SegmentedDropdownItem(
     pillLeadingContent: (@Composable () -> Unit)? = null,
     itemLeadingContent: (@Composable (T) -> Unit)? = null
 ) {
+    val haptics = AperireHaptics.current
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
+    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     val arrowRotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -398,33 +405,38 @@ fun <T> SegmentedDropdownItem(
     val parentRippleConfig = LocalRippleConfiguration.current
     val pillAlpha = if (effectiveEnabled) 1f else SegmentedDisabledAlpha
 
-    CompositionLocalProvider(LocalRippleConfiguration provides null) {
-        SegmentedListItem(
-            onClick = { if (effectiveEnabled) expanded = true },
-            interactionSource = interactionSource,
-            shapes = shapes,
-            verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.expressiveSegmentedColors(),
-            leadingContent = leadingContent ?: icon?.let {
-                {
-                    SegmentedPressLeadingIcon(
-                        icon = it,
-                        pressProgressProvider = { pressFeedback.pressProgress.value },
-                        enabled = effectiveEnabled,
-                    )
-                }
-            },
-            content = { SegmentedItemTitle(title, effectiveEnabled) },
-            supportingContent = subtitle?.let { { SegmentedItemSubtitle(it, effectiveEnabled) } },
-            trailingContent = {
-                CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pillLeadingContent?.invoke()
+    Box(modifier = modifier.trackPressPosition { anchorOffset = it.round() }) {
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            SegmentedListItem(
+                onClick = {
+                    if (effectiveEnabled) {
+                        haptics.click()
+                        expanded = true
+                    }
+                },
+                interactionSource = interactionSource,
+                shapes = shapes,
+                verticalAlignment = Alignment.CenterVertically,
+                colors = ListItemDefaults.expressiveSegmentedColors(),
+                leadingContent = leadingContent ?: icon?.let {
+                    {
+                        SegmentedPressLeadingIcon(
+                            icon = it,
+                            pressProgressProvider = { pressFeedback.pressProgress.value },
+                            enabled = effectiveEnabled,
+                        )
+                    }
+                },
+                content = { SegmentedItemTitle(title, effectiveEnabled) },
+                supportingContent = subtitle?.let { { SegmentedItemSubtitle(it, effectiveEnabled) } },
+                trailingContent = {
+                    CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pillLeadingContent?.invoke()
 
-                        Box {
                             Surface(
                                 shape = PillShape,
                                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = pillAlpha),
@@ -454,35 +466,46 @@ fun <T> SegmentedDropdownItem(
                                     )
                                 }
                             }
-
-                            AperirePopoverMenu(
-                                expanded = expanded,
-                                onDismissRequest = { expanded = false },
-                                alignment = PopoverAlignment.End,
-                                width = DefaultDropdownMenuWidth
-                            ) {
-                                options.forEach { option ->
-                                    AperireMenuItem(
-                                        text = labelProvider(option),
-                                        selected = option == selectedValue,
-                                        leadingIcon = itemLeadingContent?.let { { it(option) } },
-                                        onClick = {
-                                            onOptionSelected(option)
-                                            expanded = false
-                                        }
-                                    )
-                                }
-                            }
                         }
                     }
+                },
+                modifier = Modifier
+                    .fadeDuringSliderPeek()
+                    .fillMaxWidth()
+                    .indication(interactionSource, pressFeedback.ripple),
+                enabled = effectiveEnabled
+            )
+        }
+
+        ExpressiveMenuTheme {
+            OffsetAnchoredExpressiveMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                anchorOffset = anchorOffset,
+            ) {
+                options.forEachIndexed { index, option ->
+                    ExpressiveSelectableMenuItem(
+                        text = { Text(labelProvider(option)) },
+                        selected = option == selectedValue,
+                        onClick = {
+                            if (index in options.indices) {
+                                onOptionSelected(option)
+                            }
+                            expanded = false
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                        leadingIcon = itemLeadingContent?.let { { it(option) } },
+                        selectedLeadingIcon = {
+                            Icon(
+                                AperireIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
+                    )
                 }
-            },
-            modifier = modifier
-                .fadeDuringSliderPeek()
-                .fillMaxWidth()
-                .indication(interactionSource, pressFeedback.ripple),
-            enabled = effectiveEnabled
-        )
+            }
+        }
     }
 }
 

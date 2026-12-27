@@ -29,6 +29,7 @@ import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,12 +60,15 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuItemVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -409,43 +413,55 @@ private fun BookmarkItemCard(
                 )
             }
 
-            AperirePopoverMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                alignment = PopoverAlignment.End,
-                width = 180.dp
-            ) {
-                AperireMenuItem(
-                    text = stringResource(R.string.reader_bookmark_jump),
-                    leadingIcon = { Icon(AperireIcons.MyLocation, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onClick()
+            ExpressiveMenuTheme {
+                ExpressiveMenuPopup(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    alignment = PopoverAlignment.End,
+                ) {
+                    ScrollableMenuGroup(
+                        maxHeight = ExpressiveMenuDefaults.MaxHeight,
+                        shapes = MenuDefaults.groupShapes(),
+                    ) {
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(stringResource(R.string.reader_bookmark_jump)) },
+                            selected = false,
+                            onClick = {
+                                menuExpanded = false
+                                onClick()
+                            },
+                            shapes = MenuDefaults.itemShape(index = 0, count = 3),
+                            leadingIcon = { Icon(AperireIcons.MyLocation, contentDescription = null) },
+                        )
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(stringResource(R.string.reader_bookmark_copy_snippet)) },
+                            selected = false,
+                            onClick = {
+                                menuExpanded = false
+                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(ClipData.newPlainText(bookmark.title, snippetText))
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.reader_bookmark_copied_toast),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            shapes = MenuDefaults.itemShape(index = 1, count = 3),
+                            leadingIcon = { Icon(AperireIcons.ContentCopy, contentDescription = null) },
+                        )
+                        ExpressiveSelectableMenuItem(
+                            text = { Text(stringResource(R.string.reader_bookmark_delete)) },
+                            selected = false,
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                            shapes = MenuDefaults.itemShape(index = 2, count = 3),
+                            leadingIcon = { Icon(AperireIcons.Delete, contentDescription = null) },
+                            colors = expressiveDestructiveMenuItemColors(),
+                        )
                     }
-                )
-                AperireMenuItem(
-                    text = stringResource(R.string.reader_bookmark_copy_snippet),
-                    leadingIcon = { Icon(AperireIcons.ContentCopy, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(ClipData.newPlainText(bookmark.title, snippetText))
-                        Toast.makeText(
-                            context,
-                            resources.getString(R.string.reader_bookmark_copied_toast),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-                AperireMenuItem(
-                    text = stringResource(R.string.reader_bookmark_delete),
-                    leadingIcon = { Icon(AperireIcons.Delete, contentDescription = null) },
-                    variant = AperireMenuItemVariant.Destructive,
-                    onClick = {
-                        menuExpanded = false
-                        onDelete()
-                    }
-                )
+                }
             }
         }
     }
