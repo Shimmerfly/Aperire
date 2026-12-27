@@ -2,11 +2,11 @@ package com.dollchestra.aperire.ui.library
 
 import android.app.Application
 import android.content.Context
-import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dollchestra.aperire.AppWarmupCoordinator
 import com.dollchestra.aperire.data.AppDataRegistry
+import com.dollchestra.aperire.data.extension.repo.ExtensionDownloadExecutor
 import com.dollchestra.aperire.data.preferences.GroupAliasMergeSnapshot
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
@@ -19,7 +19,6 @@ import com.dollchestra.aperire.domain.library.BookshelfCategoryViewConfig
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfIndexLocale
-import com.dollchestra.aperire.domain.library.BookshelfInspectionResult
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.BookshelfRefreshSummary
@@ -40,6 +39,7 @@ import com.dollchestra.aperire.domain.library.CategoryAutoRule
 import com.dollchestra.aperire.domain.library.CloudSyncOutcome
 import com.dollchestra.aperire.domain.library.GroupAliasIndex
 import com.dollchestra.aperire.domain.library.GroupAliasScope
+import com.dollchestra.aperire.domain.library.RemoteUpdateBatchOutcome
 import com.dollchestra.aperire.domain.library.RoamBookBand
 import com.dollchestra.aperire.domain.library.bookshelfSearchScore
 import com.dollchestra.aperire.domain.library.buildBookshelfDisplayItems
@@ -64,7 +64,8 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverFileHandle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -155,6 +156,7 @@ data class BookshelfUiState(
     val settings: BookshelfSettings = BookshelfSettings(),
     val isInitialDataLoaded: Boolean = false,
     val isRefreshing: Boolean = false,
+    val canPullToRefresh: Boolean = false,
     val activeGroupPath: List<ActiveGroupKey> = emptyList(),
     val drillDown: BookshelfDrillDownState? = null,
     val searchQuery: String = "",
@@ -178,19 +180,19 @@ data class BookshelfUiState(
 }
 
 /**
- * 书架 ViewModel，负责聚合图书、分类、阅读进度及三级刷新巡检。
+ * 书架 ViewModel，负责聚合图书、分类、阅读进度及云同步/在线连载追更刷新。
  */
 class BookshelfViewModel(application: Application) : AndroidViewModel(application) {
 
     private val bookRepository = AppDataRegistry.bookRepository(application)
     private val categoryRepository = AppDataRegistry.categoryRepository(application)
-    private val bookLibraryService by lazy(LazyThreadSafetyMode.NONE) {
-        AppDataRegistry.bookLibraryService(application)
-    }
     private val settingsStore = AppDataRegistry.bookshelfSettingsStore(application)
     private val bookManagementStore = AppDataRegistry.bookManagementSettingsStore(application)
     private val cloudSyncRepository by lazy(LazyThreadSafetyMode.NONE) {
         AppDataRegistry.cloudSyncRepository(application)
+    }
+    private val extensionDownloadExecutor by lazy(LazyThreadSafetyMode.NONE) {
+        AppDataRegistry.extensionDownloadExecutor(application)
     }
     private val transferManager = AppDataRegistry.transferManager(application)
 
@@ -831,6 +833,17 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             initialValue = emptySet()
         )
 
+    private val canPullToRefresh: StateFlow<Boolean> = combine(
+        cloudSyncRepository.observeHasActiveService(),
+        extensionDownloadExecutor.observeHasCheckableOnlineBooks(),
+    ) { hasCloudSync, hasCheckableOnlineBooks ->
+        hasCloudSync || hasCheckableOnlineBooks
+    }.distinctUntilChanged().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false,
+    )
+
     private val resolvedDrillDownFlow: Flow<Pair<List<ActiveGroupKey>, BookshelfDrillDownState>> = combine(
         _snapshot,
         _activeGroupPath,
@@ -843,9 +856,9 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         combine(readingProgressMap, uploadingBookProgressMap, unreadUpdateBookUuids) { progress, uploads, unreadUpdates ->
             Triple(progress, uploads, unreadUpdates)
         },
-        _isRefreshing,
+        combine(_isRefreshing, canPullToRefresh) { refreshing, canRefresh -> refreshing to canRefresh },
         resolvedDrillDownFlow,
-    ) { snap, (progressMap, uploadProgressMap, unreadUpdates), refreshing, (reconciledPath, drillDown) ->
+    ) { snap, (progressMap, uploadProgressMap, unreadUpdates), (refreshing, canRefresh), (reconciledPath, drillDown) ->
         BookshelfUiState(
             books = snap.books,
             displayItems = snap.displayItems,
@@ -863,6 +876,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             settings = snap.settings,
             isInitialDataLoaded = snap.isInitialDataLoaded,
             isRefreshing = refreshing,
+            canPullToRefresh = canRefresh,
             activeGroupPath = reconciledPath,
             drillDown = drillDown,
             searchQuery = snap.searchQuery,
@@ -882,13 +896,12 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     private var launchSyncTriggered = false
     private var syncJob: Job? = null
     private var activeSyncElevatedByUser = false
-    private var activeUserRefreshStartedAt = 0L
 
     fun refreshBookshelf() {
+        if (!canPullToRefresh.value) return
         if (syncJob?.isActive == true) {
             if (!activeSyncElevatedByUser) {
                 activeSyncElevatedByUser = true
-                activeUserRefreshStartedAt = SystemClock.elapsedRealtime()
                 _isRefreshing.value = true
             }
             return
@@ -927,71 +940,79 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * 书架状态同步总调度（手动下拉与启动后台同步共用），严格执行两阶段串行屏障：
-     * 阶段一仅对存量书籍做本地物理探针巡检与原位自愈（不自动导入目录新书）；
-     * 阶段二按配置决定是否拉取并合并云端快照。
+     * 书架外部状态并行刷新（手动下拉与启动后台同步共用）：
+     * 并发执行云同步快照拉取与扩展在线连载批量追更；本地文件自愈与解析器缓存失效交由开书按需处理。
      */
     private fun startBookshelfSync(silent: Boolean) {
         activeSyncElevatedByUser = !silent
-        activeUserRefreshStartedAt = if (silent) 0L else SystemClock.elapsedRealtime()
         if (!silent) {
             _isRefreshing.value = true
         }
 
         syncJob = viewModelScope.launch {
             try {
-                val currentMgmtSettings = bookManagementStore.settingsFlow.first()
-
-                val inspection = try {
-                    bookLibraryService.inspectAndHealAllBooks()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    BookshelfInspectionResult()
-                }
-
-                val cloudSyncOutcome = try {
-                    if (currentMgmtSettings.syncCloudOnRefresh) {
-                        val syncResult = cloudSyncRepository.pullActive()
-                        syncResult.fold(
-                            onSuccess = { content ->
-                                if (content.isNullOrBlank()) CloudSyncOutcome.Skipped else CloudSyncOutcome.Success
-                            },
-                            onFailure = { error -> CloudSyncOutcome.Failed(error.message) }
-                        )
-                    } else {
-                        CloudSyncOutcome.Skipped
+                val (cloudSyncOutcome, remoteUpdateOutcome) = coroutineScope {
+                    val cloudDeferred = async {
+                        try {
+                            cloudSyncRepository.pullActive(useAutoSyncScope = silent).fold(
+                                onSuccess = { content ->
+                                    if (content.isNullOrBlank()) CloudSyncOutcome.Skipped else CloudSyncOutcome.Success
+                                },
+                                onFailure = { error -> CloudSyncOutcome.Failed(error.message) },
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            CloudSyncOutcome.Failed(e.message)
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    CloudSyncOutcome.Failed(e.message)
+
+                    val remoteDeferred = async {
+                        try {
+                            val cooldownMs = if (silent) {
+                                ExtensionDownloadExecutor.SILENT_BATCH_UPDATE_COOLDOWN_MS
+                            } else {
+                                ExtensionDownloadExecutor.MANUAL_BATCH_UPDATE_COOLDOWN_MS
+                            }
+                            val result = extensionDownloadExecutor.checkAllOnShelfForUpdates(cooldownMs = cooldownMs)
+                            if (result.checkedCount == 0 && result.failedCount == 0 && result.rateLimitedCount == 0) {
+                                RemoteUpdateBatchOutcome.Skipped
+                            } else {
+                                RemoteUpdateBatchOutcome.Completed(
+                                    checkedCount = result.checkedCount,
+                                    updatedBookCount = result.updatedBookCount,
+                                    failedCount = result.failedCount,
+                                    rateLimitedCount = result.rateLimitedCount,
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            RemoteUpdateBatchOutcome.Failed(e.message)
+                        }
+                    }
+
+                    cloudDeferred.await() to remoteDeferred.await()
                 }
 
                 val isSilent = !activeSyncElevatedByUser
                 val summary = BookshelfRefreshSummary(
-                    inspection = inspection,
                     cloudSyncOutcome = cloudSyncOutcome,
-                    silent = isSilent
+                    remoteUpdateOutcome = remoteUpdateOutcome,
+                    silent = isSilent,
                 )
 
-                if (!isSilent) {
-                    awaitMinimumRefreshVisible(activeUserRefreshStartedAt)
-                    _refreshSummary.emit(summary)
-                } else if (summary.inspection.missingCount > 0 || summary.cloudSyncOutcome is CloudSyncOutcome.Failed) {
+                if (!isSilent || summary.cloudSyncOutcome is CloudSyncOutcome.Failed) {
                     _refreshSummary.emit(summary)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val isSilent = !activeSyncElevatedByUser
-                if (!isSilent) {
-                    awaitMinimumRefreshVisible(activeUserRefreshStartedAt)
-                }
                 _refreshSummary.emit(
                     BookshelfRefreshSummary(
                         cloudSyncOutcome = CloudSyncOutcome.Failed(e.message),
-                        silent = isSilent
+                        silent = isSilent,
                     )
                 )
             } finally {
@@ -999,15 +1020,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 _isRefreshing.value = false
             }
         }
-    }
-
-    /**
-     * 无变化时刷新会瞬间完成，指示器来不及展开便回弹。此处保证刷新指示器的最短可见窗口，
-     * 使“已完成检查”的状态可被用户感知；实际耗时超过窗口时不做任何额外等待。
-     */
-    private suspend fun awaitMinimumRefreshVisible(startedAt: Long) {
-        val remaining = REFRESH_MIN_VISIBLE_MS - (SystemClock.elapsedRealtime() - startedAt)
-        if (remaining > 0) delay(remaining)
     }
 
     fun selectCategory(category: BookshelfCategory) {
@@ -1272,7 +1284,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         const val DEFAULT_RANDOM_SORT_SEED = 17L
-        private const val REFRESH_MIN_VISIBLE_MS = 600L
         private const val INITIAL_COVER_PREWARM_ITEM_COUNT = 12
         val INITIAL_COLLAGE_TILE_HINT_PX = IntSize(120, 170)
     }

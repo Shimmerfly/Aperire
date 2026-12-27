@@ -44,11 +44,11 @@ import com.dollchestra.aperire.domain.book.BookStorageException
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.FileDescriptorOpenFailedException
+import com.dollchestra.aperire.domain.book.ParserVersions
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
 import com.dollchestra.aperire.domain.book.StoragePermissionRevokedException
 import com.dollchestra.aperire.domain.library.BookManagementSettings
-import com.dollchestra.aperire.domain.library.BookshelfInspectionResult
 import com.dollchestra.aperire.domain.library.CloudImportSource
 import java.io.File
 import java.io.FileInputStream
@@ -206,6 +206,7 @@ class BookLibraryService(
     private val importCommitGeneration = AtomicLong(0L)
     private val bookLocks = Array(BOOK_LOCK_STRIPE_COUNT) { Mutex() }
     private val failedProbeSignatures = ConcurrentHashMap<Long, Pair<Long, Long>>()
+    private val failedParserVersions = ConcurrentHashMap<Long, Int>()
     @Volatile
     private var localScanCache: LocalScanCacheEntry? = null
 
@@ -512,10 +513,25 @@ class BookLibraryService(
         return BookFormat.isArchiveFormat(format)
     }
 
+    private fun isParserVersionStale(source: com.dollchestra.aperire.domain.book.BookSource?): Boolean {
+        if (source == null || !source.hasLocalFile) return false
+        val currentVersion = ParserVersions.currentForFormat(source.format)
+        return currentVersion > 0 && source.parserVersion < currentVersion
+    }
+
+    private fun needsMetadataRefresh(
+        hasManifest: Boolean,
+        isArchive: Boolean,
+        isVersionStale: Boolean,
+    ): Boolean = isVersionStale || (isArchive && !hasManifest)
+
     private suspend fun ensureBookMetadataUnlocked(bookId: Long): Book? {
         currentCoroutineContext().ensureActive()
         if (bookRepository.cache.isFullyLoaded(bookId)) {
-            bookRepository.cache.getBook(bookId)?.let { return it }
+            val cached = bookRepository.cache.getBook(bookId)
+            if (cached != null && !isParserVersionStale(cached.source)) {
+                return cached
+            }
         }
 
         val row = bookDao.getBookById(bookId) ?: return null
@@ -523,13 +539,60 @@ class BookLibraryService(
         val source = row.source
         val localFileUri = source?.localFileUri?.takeIf(String::isNotBlank)
         val format = source?.format.orEmpty()
+        val currentParserVersion = ParserVersions.currentForFormat(format)
+        val isVersionStale = currentParserVersion > 0 && (source?.parserVersion ?: 0) < currentParserVersion
+        val isArchive = BookFormat.isArchiveFormat(format)
 
-        if (localFileUri == null || !BookFormat.isArchiveFormat(format) || manifest != null) {
+        if (source == null || localFileUri == null || !needsMetadataRefresh(manifest != null, isArchive, isVersionStale)) {
             val domain = row.toDomain(manifest)
             bookRepository.cache.putBook(domain, includesManifest = manifest != null || localFileUri == null)
             return domain
         }
 
+        if (!isArchive) {
+            return advanceNonArchiveParserVersion(row, source, manifest, currentParserVersion)
+        }
+
+        if (isVersionStale && failedParserVersions[bookId] == currentParserVersion) {
+            val domain = row.toDomain(manifest)
+            bookRepository.cache.putBook(domain, includesManifest = manifest != null)
+            return domain
+        }
+
+        return refreshArchiveMetadataUnlocked(
+            row = row,
+            source = source,
+            manifest = manifest,
+            localFileUri = localFileUri,
+            format = format,
+            currentParserVersion = currentParserVersion,
+            isVersionStale = isVersionStale,
+        )
+    }
+
+    private suspend fun advanceNonArchiveParserVersion(
+        row: BookWithSource,
+        source: BookSourceEntity,
+        manifest: BookManifestEntity?,
+        currentParserVersion: Int,
+    ): Book {
+        bookDao.updateSourceParserVersion(row.book.id, currentParserVersion)
+        val updatedSource = source.copy(parserVersion = currentParserVersion)
+        val domain = row.book.toDomain(source = updatedSource, manifest = manifest)
+        bookRepository.cache.putBook(domain, includesManifest = true)
+        return domain
+    }
+
+    private suspend fun refreshArchiveMetadataUnlocked(
+        row: BookWithSource,
+        source: BookSourceEntity,
+        manifest: BookManifestEntity?,
+        localFileUri: String,
+        format: String,
+        currentParserVersion: Int,
+        isVersionStale: Boolean,
+    ): Book {
+        val bookId = row.book.id
         return try {
             BookArchiveOpener.open(context, localFileUri, format).use { archive ->
                 val parsedInfo = when (archive) {
@@ -542,22 +605,30 @@ class BookLibraryService(
                 val updatedManifest = BookManifestEntity(
                     bookId = bookId,
                     tocJson = if (parsedInfo.tocTree.isNotEmpty()) Json.encodeToString(parsedInfo.tocTree) else null,
-                    illustrationsJson = null
+                    illustrationsJson = if (isVersionStale) null else manifest?.illustrationsJson,
                 )
+                val updatedSource = source.copy(parserVersion = currentParserVersion)
 
                 db.withTransaction {
                     bookDao.updateBook(updated)
                     bookDao.upsertManifest(updatedManifest)
+                    if (isVersionStale) {
+                        bookDao.updateSourceParserVersion(bookId, currentParserVersion)
+                    }
                 }
 
-                val domain = updated.toDomain(source = source, manifest = updatedManifest)
+                failedParserVersions.remove(bookId)
+                val domain = updated.toDomain(source = updatedSource, manifest = updatedManifest)
                 bookRepository.cache.putBook(domain, includesManifest = true)
                 domain
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            Log.w(TAG, "EPUB metadata backfill failed for book $bookId ($localFileUri); will retry on next open", e)
+            if (isVersionStale && shouldBlacklistProbeFailure(e)) {
+                failedParserVersions[bookId] = currentParserVersion
+            }
+            Log.w(TAG, "Archive metadata refresh failed for book $bookId ($localFileUri); will retry on next open", e)
             val domain = row.toDomain(manifest)
             bookRepository.cache.putBook(domain, includesManifest = false)
             domain
@@ -729,7 +800,8 @@ class BookLibraryService(
                     fileHash = newHash,
                     fileSize = probe.size,
                     fileLastModified = probe.lastModified,
-                    charset = parsed.charset.ifBlank { source.charset }
+                    charset = parsed.charset.ifBlank { source.charset },
+                    parserVersion = ParserVersions.currentForFormat(parsed.format.ifBlank { source.format })
                 )
                 bookDao.upsertSource(updatedSource)
                 if (!newHash.isNullOrBlank()) {
@@ -766,6 +838,7 @@ class BookLibraryService(
         }
 
         failedProbeSignatures.remove(bookId)
+        failedParserVersions.remove(bookId)
 
         bookRepository.cache.evictChaptersAndProgress(bookId)
         if (!preserveExistingCover) {
@@ -775,54 +848,6 @@ class BookLibraryService(
         val domain = finalBook.toDomain(source = finalSource, manifest = finalManifest)
         bookRepository.cache.putBook(domain, includesManifest = true)
         return domain
-    }
-
-    /**
-     * 存量图书批量物理探针巡检与原位自愈 (T1 刷新管线)。
-     * 仅巡检持有本地文件的书籍；远端未下载或纯档案书目不误报缺失。
-     */
-    suspend fun inspectAndHealAllBooks(): BookshelfInspectionResult = withContext(Dispatchers.IO) {
-        val books = bookRepository.getAllBooks().first().filter { it.hasLocalSource }
-        val existingManifestBookIds = bookDao.getManifestBookIds().toSet()
-        var healedCount = 0
-        val missingBookIds = mutableListOf<Long>()
-
-        for (book in books) {
-            currentCoroutineContext().ensureActive()
-            val probe = BookStorageHelper.probeFile(context, book.fileUri)
-            if (probe == null) {
-                missingBookIds.add(book.id)
-                continue
-            }
-
-            val isSizeChanged = probe.size != book.fileSize
-            val isMtimeChanged = probe.lastModified > 0L &&
-                book.fileLastModified > 0L &&
-                probe.lastModified != book.fileLastModified
-
-            if (isSizeChanged || isMtimeChanged) {
-                val healedBook = try {
-                    ensureFreshBook(book.id, knownProbe = probe)
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (e: Exception) {
-                    Log.w(TAG, "Healing skipped for unparseable book ${book.id}", e)
-                    null
-                }
-                if (healedBook != null && healedBook.fileSize == probe.size) {
-                    healedCount++
-                }
-            } else if (BookFormat.isArchiveFormat(book.format) && book.id !in existingManifestBookIds) {
-                ensureBookMetadata(book.id)
-            }
-        }
-
-        BookshelfInspectionResult(
-            totalChecked = books.size,
-            healedCount = healedCount,
-            missingCount = missingBookIds.size,
-            missingBookIds = missingBookIds
-        )
     }
 
     private fun openReadOnlyPfd(uri: Uri, uriLabel: String): ParcelFileDescriptor {
@@ -2327,7 +2352,8 @@ class BookLibraryService(
             format = parsed.format,
             charset = parsed.charset.ifBlank { com.dollchestra.aperire.domain.book.BookSource.DEFAULT_CHARSET },
             fileLastModified = fileLastModified,
-            attachedAt = now
+            attachedAt = now,
+            parserVersion = ParserVersions.currentForFormat(parsed.format)
         )
         bookDao.upsertSource(sourceEntity)
 

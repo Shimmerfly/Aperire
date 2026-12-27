@@ -114,7 +114,7 @@ cd Aperire
 1. Ensure `local.properties` points to your Android SDK (`sdk.dir=...`) and `bun` is available in `PATH`.
 2. Build and install the debug APK onto a connected device or emulator (`buildWebReader` runs automatically during Gradle builds):
    ```bash
-   ./gradlew installDebug
+   ./scripts/gradlew-serial.sh runDebug  # delta-installs & launches (or ./gradlew installDebug)
    ```
 3. *(Optional)* If you want to run TypeScript typechecking or unit tests on `web-reader/` or `extensions/` SDK contracts, install their dev dependencies once:
    ```bash
@@ -124,28 +124,28 @@ cd Aperire
 
 ### Development Commands
 
-All build, check, and test tasks run directly via `./gradlew` and `bun`:
+Locally, run Gradle tasks through `./scripts/gradlew-serial.sh` (cross-process lock sharing one warm daemon; plain `./gradlew` also works for one-off runs and in CI) and TypeScript checks via `bun`:
 
 | Purpose | Command |
 | :--- | :--- |
-| **Fast Kotlin typecheck** | `./gradlew compileAllDebugKotlin` |
-| **Detekt + Compose rules** | `./gradlew detekt` / `./gradlew detektDiff` |
-| **Android Lint** | `./gradlew lintDebug` |
-| **Full static diagnostics** | `./gradlew staticCheck --continue` |
-| **Web Reader typecheck** | `bun run --cwd web-reader typecheck` *(or `./gradlew checkWebReader`)* |
-| **Bundle Web Reader JS** | `./gradlew buildWebReader` *(runs automatically during APK builds)* |
-| **Run Web Reader tests** | `bun test --cwd web-reader` *(or `./gradlew testWebReader`)* |
-| **Extension SDK typecheck** | `bun run --cwd extensions typecheck` *(or `./gradlew checkExtensions`)* |
-| **Run all Kotlin unit tests** | `./gradlew testAllUnit` |
-| **Run targeted test** | `./gradlew :<module>:<testTask> --tests "*<Name>*"` *(e.g. `:core:domain:test` or `:core:data:testDebugUnitTest`)* |
-| **Build Debug APK** | `./gradlew assembleDebug` |
-| **Install & run on device** | `./gradlew runDebug` |
+| **Fast Kotlin typecheck** | `./scripts/gradlew-serial.sh compileAllDebugKotlin` |
+| **Detekt + Compose rules** | `./scripts/gradlew-serial.sh detekt` / `./scripts/gradlew-serial.sh detektDiff` |
+| **Android Lint (`:app`)** | `./scripts/gradlew-serial.sh :app:lintDebug` *(heavy; normally run in CI)* |
+| **App static check (`:app` scope)** | `./scripts/gradlew-serial.sh :app:staticCheck --continue` *(runs `:app` compile + icon check + `:app` detekt & lint; run `detekt` for all modules)* |
+| **Web Reader typecheck** | `bun run --cwd web-reader typecheck` *(or `./scripts/gradlew-serial.sh checkWebReader`)* |
+| **Bundle Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` *(runs automatically during APK builds)* |
+| **Run Web Reader tests** | `bun test --cwd web-reader` *(or `./scripts/gradlew-serial.sh testWebReader`)* |
+| **Extension SDK typecheck & tests** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` *(or `./scripts/gradlew-serial.sh checkExtensions` for typecheck)* |
+| **Run all Kotlin unit tests** | `./scripts/gradlew-serial.sh testAllUnit` *(heavy; runs in CI)* |
+| **Run targeted test** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` *(e.g. `:core:domain:test` or `:core:data:testDebugUnitTest`)* |
+| **Build Debug APK** | `./scripts/gradlew-serial.sh assembleDebug` |
+| **Install & run on device** | `./scripts/gradlew-serial.sh runDebug` *(delta-install, package `com.dollchestra.aperire.debug`)* |
 
 ### Releases & Versioning
 
 Releases follow Semantic Versioning (`vMAJOR.MINOR.PATCH`) and are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml): update `app/build.gradle.kts` `versionName` and [`CHANGELOG.md`](CHANGELOG.md), commit with `chore(release): vX.Y.Z`, and push to `main`. Once main CI passes, the release workflow runs Android Lint and builds the signed `Aperire-<version>.apk`, creates the `vX.Y.Z` tag, generates `SHA256SUMS.txt` with SLSA build provenance attestation, publishes to GitHub Releases, and syncs the release to [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest).
 
-Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (supported via [`.github/workflows/release.yml`](.github/workflows/release.yml) with zero code changes).
+Want full Google Drive folder browsing (`drive.readonly`) with your own Google Cloud project? See the [Personal Build Guide](docs/personal-drive-build.md) (via [`.github/workflows/release.yml`](.github/workflows/release.yml) on adapted forks or via local build—note the stock release workflow is gated to `sayakaho/Aperire`).
 
 ## Architecture
 
@@ -174,9 +174,12 @@ Aperire enforces strict unidirectional boundaries across five Gradle modules pai
    ├──► QuickJS extension runtime, domain-whitelisted HTTP bridge, encrypted cookies & EPUB3 builder
    └──► Google Drive, OneDrive, WebDAV & S3-compatible remote sync / transfer gateways
 
+:core:ai — Isolated Neural TTS Runtime (`:ai` process, AIDL + Sherpa-ONNX; Debug builds only)
+   └──► Wired via debugImplementation only; release & nightly use the no-op AiRuntimeBridge (system TTS)
+
 web-reader/ — TypeScript Reading Stage (Bundled automatically via Gradle + Bun)
    └──► app/build/generated/webReaderAssets/reader/reader-bridge.js
-           ├── Persistent App Shell, two-tier ChapterCache & stage lifecycle
+           ├── Persistent App Shell, byte-budgeted ChapterCache & stage lifecycle
            ├── Paged multi-column, continuous vertical scroll & vertical-RTL layouts
            └── Touch gestures, damped overscroll, search/TTS highlights & selection bridge
 

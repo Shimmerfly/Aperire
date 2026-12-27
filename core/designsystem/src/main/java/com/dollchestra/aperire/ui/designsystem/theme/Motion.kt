@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.designsystem.theme
 
-import android.animation.ValueAnimator
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -319,8 +318,8 @@ private const val NANOS_PER_SECOND = 1_000_000_000f
 
 /**
  * 面向慢速氛围装饰的节流秒表（默认 24fps）：
- * 切后台（ON_STOP）、系统省电模式或关闭系统动画时自动零 VSync 原地定格，
- * 避免慢速背景动效把 LTPO / 高刷屏长期锁在 120Hz。
+ * 切后台（ON_STOP）或宿主不可见（enabled = false）时自动零 VSync 原地定格，
+ * 避免不可见的慢速背景动效把 LTPO / 高刷屏长期锁在 120Hz。
  */
 @Composable
 fun rememberThrottledAmbientClock(
@@ -329,8 +328,6 @@ fun rememberThrottledAmbientClock(
     maxFrameDeltaSec: Float = DEFAULT_MAX_AMBIENT_DELTA_SEC,
 ): State<Float> {
     val isInspection = LocalInspectionMode.current
-    val isPowerSaveMode = LocalPowerSaveMode.current
-    val animatorsEnabled = remember(isInspection) { !isInspection && ValueAnimator.areAnimatorsEnabled() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var isStarted by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -345,7 +342,7 @@ fun rememberThrottledAmbientClock(
     }
 
     val secondsState = remember { mutableFloatStateOf(0f) }
-    val shouldTick = enabled && isStarted && !isInspection && !isPowerSaveMode && animatorsEnabled
+    val shouldTick = enabled && isStarted && !isInspection
 
     LaunchedEffect(shouldTick, targetFps, maxFrameDeltaSec) {
         if (!shouldTick) return@LaunchedEffect

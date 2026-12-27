@@ -60,7 +60,6 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.domain.system.UserAvatar
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import java.io.File
 
 private const val AVATAR_ICON_RATIO = 0.62f
@@ -129,9 +128,7 @@ fun ExpressiveUserAvatar(
         Modifier
     }
 
-    val shouldAnimateHeartbeat = isHeartbeating &&
-        !LocalPowerSaveMode.current &&
-        ValueAnimator.areAnimatorsEnabled()
+    val shouldAnimateHeartbeat = isHeartbeating && ValueAnimator.areAnimatorsEnabled()
 
     val clipModifier = if (shouldAnimateHeartbeat) {
         val infiniteTransition = rememberInfiniteTransition(label = "avatar_heartbeat")

@@ -89,6 +89,7 @@ import com.dollchestra.aperire.ui.components.category.computeCategoryAssignmentS
 import com.dollchestra.aperire.ui.components.category.MergeGroupsSheet
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.domain.library.CloudSyncOutcome
+import com.dollchestra.aperire.domain.library.RemoteUpdateBatchOutcome
 import com.dollchestra.aperire.domain.library.GroupAliasScope
 import com.dollchestra.aperire.domain.library.buildGroupBookDisplayItems
 import com.dollchestra.aperire.domain.library.buildSubGroupDisplayItems
@@ -595,6 +596,7 @@ fun BookshelfScreen(
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
+    isAmbientActive: Boolean = true,
     scrollToTopController: DockScrollToTopController? = null,
 ) {
     val resources = LocalResources.current
@@ -610,23 +612,37 @@ fun BookshelfScreen(
 
     val refreshCloudSyncedMsg = stringResource(R.string.bookshelf_refresh_cloud_synced)
     val refreshCloudFailedMsg = stringResource(R.string.bookshelf_refresh_cloud_failed)
+    val refreshRemoteFailedMsg = stringResource(R.string.bookshelf_refresh_remote_failed)
+    val refreshRemoteRateLimitedMsg = stringResource(R.string.bookshelf_refresh_remote_rate_limited)
     val refreshUpToDateMsg = stringResource(R.string.bookshelf_refresh_up_to_date)
 
     LaunchedEffect(Unit) {
         viewModel.refreshSummary.collect { summary ->
             val parts = mutableListOf<String>()
-            if (!summary.silent && summary.inspection.healedCount > 0) {
-                val count = summary.inspection.healedCount
-                parts.add(currentResources.getQuantityString(R.plurals.bookshelf_refresh_healed_count, count, count))
-            }
-            if (summary.inspection.missingCount > 0) {
-                val count = summary.inspection.missingCount
-                parts.add(currentResources.getQuantityString(R.plurals.bookshelf_refresh_missing_count, count, count))
-            }
             when (summary.cloudSyncOutcome) {
                 is CloudSyncOutcome.Success -> if (!summary.silent) parts.add(refreshCloudSyncedMsg)
                 is CloudSyncOutcome.Failed -> parts.add(refreshCloudFailedMsg)
                 is CloudSyncOutcome.Skipped -> Unit
+            }
+            when (val remote = summary.remoteUpdateOutcome) {
+                is RemoteUpdateBatchOutcome.Completed -> if (!summary.silent) {
+                    if (remote.updatedBookCount > 0) {
+                        parts.add(
+                            currentResources.getQuantityString(
+                                R.plurals.bookshelf_refresh_remote_updates_count,
+                                remote.updatedBookCount,
+                                remote.updatedBookCount,
+                            )
+                        )
+                    }
+                    if (remote.rateLimitedCount > 0) {
+                        parts.add(refreshRemoteRateLimitedMsg)
+                    } else if (remote.failedCount > 0 && remote.updatedBookCount == 0) {
+                        parts.add(refreshRemoteFailedMsg)
+                    }
+                }
+                is RemoteUpdateBatchOutcome.Failed -> if (!summary.silent) parts.add(refreshRemoteFailedMsg)
+                is RemoteUpdateBatchOutcome.Skipped -> Unit
             }
             if (parts.isNotEmpty()) {
                 snackbarHostState.showSnackbar(parts.joinToString(" · "), withDismissAction = true)
@@ -736,6 +752,7 @@ fun BookshelfScreen(
         onInitialRevealComplete = onInitialRevealComplete,
         onSelectionModeChange = onSelectionModeChange,
         onImmersiveChromeChange = onImmersiveChromeChange,
+        isAmbientActive = isAmbientActive,
         scrollToTopController = scrollToTopController,
     )
 }
@@ -768,6 +785,7 @@ fun BookshelfContent(
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
+    isAmbientActive: Boolean = true,
     scrollToTopController: DockScrollToTopController? = null,
 ) {
     val books = uiState.books
@@ -779,6 +797,7 @@ fun BookshelfContent(
     val settings = uiState.settings
     val isInitialDataLoaded = uiState.isInitialDataLoaded
     val isRefreshing = uiState.isRefreshing
+    val canPullToRefresh = uiState.canPullToRefresh
 
     val masterPullRefreshState = rememberPullToRefreshState()
 
@@ -1400,7 +1419,8 @@ fun BookshelfContent(
                                     isRefreshing = isRefreshing,
                                     onRefresh = { onAction(BookshelfAction.Refresh) },
                                     state = masterPullRefreshState,
-                                    enabled = currentActiveGroup == null &&
+                                    enabled = canPullToRefresh &&
+                                        currentActiveGroup == null &&
                                         !isRoamViewMode &&
                                         !isInSelectionMode &&
                                         !isDragSelecting &&
@@ -1493,7 +1513,7 @@ fun BookshelfContent(
                                                 adaptiveColumns = adaptiveColumns,
                                                 listColumns = listColumns,
                                                 isCurrentPage = isCurrentPagerPage,
-                                                isMasterActive = currentPrimaryGroup == null,
+                                                isMasterActive = currentPrimaryGroup == null && isAmbientActive,
                                                 isMasterRevealActive = isMasterRevealActive,
                                                 isInitialDataLoaded = isInitialDataLoaded,
                                                 isSearchFiltering = isSearchFiltering,
@@ -1674,7 +1694,8 @@ fun BookshelfContent(
                                             isLayerActive = currentPrimaryGroup != null && currentSecondaryGroup == null,
                                             isInitialDataLoaded = isInitialDataLoaded,
                                             isRefreshing = isRefreshing,
-                                            isRefreshEnabled = !isInSelectionMode &&
+                                            isRefreshEnabled = canPullToRefresh &&
+                                                !isInSelectionMode &&
                                                 !isDragSelecting &&
                                                 activeModal == BookshelfModal.None &&
                                                 !isSearchFiltering,
@@ -1726,7 +1747,8 @@ fun BookshelfContent(
                                                     isLayerActive = currentSecondaryGroup != null,
                                                     isInitialDataLoaded = isInitialDataLoaded,
                                                     isRefreshing = isRefreshing,
-                                                    isRefreshEnabled = !isInSelectionMode &&
+                                                    isRefreshEnabled = canPullToRefresh &&
+                                                        !isInSelectionMode &&
                                                         !isDragSelecting &&
                                                         activeModal == BookshelfModal.None &&
                                                         !isSearchFiltering,

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import coil3.BitmapImage
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -369,7 +371,11 @@ fun CoverBlurBackdrop(
     val context = LocalContext.current
     var decodeFailed by remember(coverFile) { mutableStateOf(false) }
     val activeCoverFile = coverFile?.takeUnless { decodeFailed }
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.surface)) {
+    val baseBackground = when (scrim) {
+        is CoverBlurScrim.ReaderDark -> scrim.dimColor
+        is CoverBlurScrim.HeroGradient -> MaterialTheme.colorScheme.surface
+    }
+    Box(modifier = modifier.background(baseBackground)) {
         if (activeCoverFile != null || coverBitmap != null) {
             val blurModifier = Modifier
                 .fillMaxSize()
@@ -433,7 +439,7 @@ fun CoverBlurBackdrop(
                     )
                 }
             }
-        } else {
+        } else if (scrim !is CoverBlurScrim.ReaderDark) {
             val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
             val surface = MaterialTheme.colorScheme.surface
             val fallbackBrush = remember(surfaceContainerHigh, surface) {
@@ -463,6 +469,30 @@ fun resolveCoverFileHandle(
 ): File? {
     val normalized = coverPath?.takeIf { it.isNotBlank() } ?: return null
     return File(context.filesDir, normalized)
+}
+
+/**
+ * 从 Coil 内存缓存同步检索已解码的封面位图，供飞书与阅读器封面首帧零延迟兜底。
+ */
+fun peekCachedCoverImageBitmap(
+    context: Context,
+    coverPath: String?,
+): ImageBitmap? {
+    val filePath = resolveCoverFileHandle(context, coverPath)?.path ?: return null
+    val memoryCache = context.applicationContext.imageLoader.memoryCache ?: return null
+    var bestBitmap: android.graphics.Bitmap? = null
+    var bestArea = 0L
+    for (key in memoryCache.keys) {
+        if (!key.key.contains(filePath)) continue
+        val bitmap = (memoryCache[key]?.image as? BitmapImage)?.bitmap ?: continue
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) continue
+        val area = bitmap.width.toLong() * bitmap.height.toLong()
+        if (area > bestArea) {
+            bestArea = area
+            bestBitmap = bitmap
+        }
+    }
+    return bestBitmap?.asImageBitmap()
 }
 
 private const val COVER_MAX_DECODE_WIDTH_PX = 1080

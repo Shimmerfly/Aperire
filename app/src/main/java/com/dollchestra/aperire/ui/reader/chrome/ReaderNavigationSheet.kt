@@ -181,7 +181,7 @@ fun ReaderNavigationSheetContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(vertical = 6.dp)
     ) {
         TypographicLiftOrbitHeader(
             currentTab = effectiveTab,
@@ -189,7 +189,8 @@ fun ReaderNavigationSheetContent(
             bookmarksCount = bookmarks.size,
             relatedBooksCount = relatedBooks.size,
             showRelatedBooksTab = hasRelatedBooks,
-            onTabChange = { currentTab = it }
+            onTabChange = { currentTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp)
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -227,7 +228,7 @@ fun ReaderNavigationSheetContent(
                         if (tocNavigationState.showTopRail) {
                             TopNodeRail(
                                 navigationState = tocNavigationState,
-                                modifier = Modifier.padding(bottom = 6.dp)
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
                             )
                         }
 
@@ -237,6 +238,7 @@ fun ReaderNavigationSheetContent(
                             activeAnchorId = activeAnchorId,
                             onSelectChapter = onSelectChapter,
                             navigationState = tocNavigationState,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
                             showLocateFab = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -251,7 +253,9 @@ fun ReaderNavigationSheetContent(
                         totalBytes = totalBytes,
                         onSelectBookmark = onSelectBookmark,
                         onDeleteBookmark = onDeleteBookmark,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp)
                     )
                 }
                 ReaderNavigationTab.Books -> {
@@ -260,7 +264,9 @@ fun ReaderNavigationSheetContent(
                         currentBookId = currentBookId,
                         progressByBookId = progressByBookId,
                         onSelectBook = onSelectBook,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp)
                     )
                 }
             }

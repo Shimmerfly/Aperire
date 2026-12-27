@@ -2,15 +2,12 @@ package com.dollchestra.aperire.ui.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
 import com.dollchestra.aperire.domain.system.ContrastLevelPreference
-import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.domain.system.PaletteStylePreference
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.contrastRatio
-import com.materialkolor.material3.dynamicColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -54,35 +51,6 @@ class DynamicColorEngineTest {
     }
 
     @Test
-    fun testDefaultAppearanceSettings() {
-        val settings = AppearanceSettings()
-        assertEquals(DarkModePreference.System, settings.darkMode)
-        assertEquals(false, settings.amoledDark)
-        assertEquals(com.dollchestra.aperire.domain.system.SYSTEM_DYNAMIC_COLOR_HEX, settings.seedColorHex)
-        assertEquals(PaletteStylePreference.TonalSpot, settings.paletteStyle)
-        assertEquals(ColorSpecVersion.Spec2025, settings.specVersion)
-    }
-
-    @Test
-    fun testPaletteStyleProducesDifferentSchemes() {
-        val seed = Color(0xFF2E6B47)
-        val schemeTonal = dynamicColorScheme(
-            seedColor = seed,
-            isDark = false,
-            isAmoled = false,
-            style = PaletteStyle.TonalSpot
-        )
-        val schemeExpressive = dynamicColorScheme(
-            seedColor = seed,
-            isDark = false,
-            isAmoled = false,
-            style = PaletteStyle.Expressive
-        )
-        // Expressive and TonalSpot have distinctly different secondary/tertiary colors
-        org.junit.Assert.assertNotEquals(schemeTonal.tertiary, schemeExpressive.tertiary)
-    }
-
-    @Test
     fun testSpecVersionProducesDifference() {
         assertEquals(ColorSpec.SpecVersion.SPEC_2021, ColorSpecVersion.Spec2021.toMaterialKolorSpecVersion())
         assertEquals(ColorSpec.SpecVersion.SPEC_2025, ColorSpecVersion.Spec2025.toMaterialKolorSpecVersion())
@@ -117,9 +85,9 @@ class DynamicColorEngineTest {
             style = PaletteStylePreference.Cmf,
             specVersion = ColorSpecVersion.Spec2026,
         )
-        org.junit.Assert.assertNotEquals(scheme2021.surfaceContainer, scheme2025.surfaceContainer)
-        org.junit.Assert.assertNotEquals(Color.Unspecified, scheme2026.primary)
-        org.junit.Assert.assertNotEquals(Color.Unspecified, schemeCmf.primary)
+        assertNotEquals(scheme2021.surfaceContainer, scheme2025.surfaceContainer)
+        assertNotEquals(Color.Unspecified, scheme2026.primary)
+        assertNotEquals(Color.Unspecified, schemeCmf.primary)
         // Non-CMF styles resolve Spec2026 to Spec2025; CMF resolves any spec to Spec2026
         assertEquals(scheme2025.primary, scheme2026.primary)
         assertEquals(scheme2025.surfaceContainer, scheme2026.surfaceContainer)

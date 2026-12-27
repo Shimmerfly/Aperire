@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
 import com.dollchestra.aperire.ui.designsystem.theme.SkeuomorphicBookShape
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -155,5 +156,42 @@ class BookCoverTransitionTest {
         assertNotNull(shape)
         val outline = shape!!.createOutline(layerSize, LayoutDirection.Ltr, density) as Outline.Rounded
         assertEquals(outline.roundRect.topLeftCornerRadius.x, outline.roundRect.topLeftCornerRadius.y, 0f)
+    }
+
+    @Test
+    fun `content compensation matches Crop at source and converges to Fit at target`() {
+        // 1:1 正方形封面在 300x424 书架卡片中应以等比覆盖高度裁切左右，落位 1080x1080 后完全归 1。
+        val atSource = computeCoverContentCompensation(
+            frameWidth = 300f,
+            frameHeight = 424f,
+            targetWidth = 1080f,
+            targetHeight = 1080f,
+        )
+        val totalScaleX = (300f / 1080f) * atSource.scaleX
+        val totalScaleY = (424f / 1080f) * atSource.scaleY
+        assertEquals(totalScaleX, totalScaleY, 0.0001f)
+        assertEquals(424f / 1080f, totalScaleX, 0.0001f)
+        assertTrue(atSource.needsViewportClip)
+
+        val atTarget = computeCoverContentCompensation(
+            frameWidth = 1080f,
+            frameHeight = 1080f,
+            targetWidth = 1080f,
+            targetHeight = 1080f,
+        )
+        assertEquals(1f, atTarget.scaleX, 0.0001f)
+        assertEquals(1f, atTarget.scaleY, 0.0001f)
+        assertFalse(atTarget.needsViewportClip)
+    }
+
+    @Test
+    fun `no overshoot velocity clamp caps high fling speed near boundary without altering safe velocity`() {
+        // stiffness = 1600 -> omega = 40; distance = -0.05 -> safe max toward 0 is -2.0.
+        assertEquals(-2f, clampNoOvershootVelocity(start = 0.05f, target = 0f, velocity = -6f, stiffness = 1600f), 0.001f)
+        assertEquals(-1.2f, clampNoOvershootVelocity(start = 0.05f, target = 0f, velocity = -1.2f, stiffness = 1600f), 0.001f)
+        // 向目标外侧运动的速度无需截断，允许弹簧自然回拉。
+        assertEquals(3f, clampNoOvershootVelocity(start = 0.05f, target = 0f, velocity = 3f, stiffness = 1600f), 0.001f)
+        // 开书方向同理。
+        assertEquals(4f, clampNoOvershootVelocity(start = 0.90f, target = 1f, velocity = 10f, stiffness = 1600f), 0.001f)
     }
 }

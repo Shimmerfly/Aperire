@@ -65,6 +65,7 @@ import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.ui.MainScreen
 import com.dollchestra.aperire.ui.components.TransferTopBarAction
+import com.dollchestra.aperire.ui.components.book.peekCachedCoverImageBitmap
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackScope
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -195,7 +196,14 @@ fun AperireNavigation(
     )
     val coverFlightCoordinator = remember { CoverFlightCoordinator() }
 
-    val navigator = remember(stageController, coverController, regularBackStack, readerBackStack, readerTrackMetaState) {
+    val navigator = remember(
+        stageController,
+        coverController,
+        coverFlightCoordinator,
+        regularBackStack,
+        readerBackStack,
+        readerTrackMetaState,
+    ) {
         NavigationState(
             stageController = stageController,
             coverController = coverController,
@@ -205,6 +213,7 @@ fun AperireNavigation(
             onActiveReaderBookIdChanged = { bookId ->
                 BookshelfSettingsStore.recordActiveReaderBookId(application, bookId)
             },
+            isTargetCoverReady = coverFlightCoordinator::hasTargetAnchor,
         )
     }
 
@@ -766,6 +775,7 @@ private fun CoverFlightHost(
     val asyncBook by produceState<Book?>(initialValue = cachedBook, flightBookId, repository) {
         if (cachedBook == null) value = repository.getBook(flightBookId)
     }
+    val resolvedBook = cachedBook ?: asyncBook
     val cachedBitmaps = remember(flightBookId) { repository.peekCoverBitmaps(flightBookId) }
     val asyncBitmaps by produceState(initialValue = cachedBitmaps, flightBookId, repository) {
         if (cachedBitmaps == null) {
@@ -776,17 +786,22 @@ private fun CoverFlightHost(
             )
         }
     }
-    val flightCoverBitmap = remember(cachedBitmaps, asyncBitmaps) {
-        (cachedBitmaps ?: asyncBitmaps)?.cover?.asImageBitmap()
+    val resolvedBundle = cachedBitmaps ?: asyncBitmaps
+    val fallbackMemoryCoverBitmap = remember(application, resolvedBook?.coverPath, resolvedBundle) {
+        if (resolvedBundle != null) null else peekCachedCoverImageBitmap(application, resolvedBook?.coverPath)
+    }
+    val flightCoverBitmap = remember(resolvedBundle, fallbackMemoryCoverBitmap) {
+        resolvedBundle?.cover?.asImageBitmap() ?: fallbackMemoryCoverBitmap
     }
 
     CoverFlightOverlay(
         bookId = flightBookId,
-        book = cachedBook ?: asyncBook,
+        book = resolvedBook,
         coverBitmap = flightCoverBitmap,
         skeuomorphicCover = snapshotState.settings.skeuomorphicCover,
         coordinator = coordinator,
         fallbackSourceRect = navigator.activeCoverSourceRectSnapshot,
+        freezeSourceRect = navigator.isCoverOpening,
         stageSize = stageSize,
         expandProgressProvider = { coverController.expandProgress },
         modifier = modifier,
@@ -905,6 +920,7 @@ internal class NavigationState(
     val readerBackStack: NavBackStack<NavKey>,
     private val readerTrackMetaState: MutableState<ReaderTrackMeta> = mutableStateOf(ReaderTrackMeta()),
     private val onActiveReaderBookIdChanged: (Long?) -> Unit = {},
+    private val isTargetCoverReady: (Long) -> Boolean = { true },
 ) {
     private var trackMeta: ReaderTrackMeta
         get() = readerTrackMetaState.value
@@ -923,6 +939,8 @@ internal class NavigationState(
     private var activeReaderBookIdOverride: Long? = null
 
     val isCoverFlightActive: Boolean get() = readerStageState.isCoverFlightActive
+    val isCoverOpening: Boolean
+        get() = (readerStageState as? ReaderStageState.Cover)?.phase == CoverFlightPhase.Opening
     val activeRoute: ReaderRoute? get() = readerStageState.activeRoute
     val visibleRoute: ReaderRoute? get() = readerStageState.visibleRoute
     val isReaderOpen: Boolean get() = readerStageState !is ReaderStageState.Closed
@@ -1136,7 +1154,10 @@ internal class NavigationState(
         if (useCoverHost) {
             val opening = ReaderStageState.Cover(sessionRoute, CoverFlightPhase.Opening)
             transitionReaderStage(opening, isCoverHost = true, nextSessionId = nextId + 1)
-            coverController.startOpening(needsComposeSettle = true) {
+            coverController.startOpening(
+                needsComposeSettle = true,
+                isReadyToSettle = { isTargetCoverReady(sessionRoute.bookId) },
+            ) {
                 if (readerStageState == opening) {
                     transitionReaderStage(ReaderStageState.Cover(sessionRoute, CoverFlightPhase.Active))
                 }
@@ -1386,7 +1407,9 @@ internal class NavigationState(
                         if (readerStageState != predictive) return
                         val opening = ReaderStageState.Cover(readerRoute, CoverFlightPhase.Opening)
                         transitionReaderStage(opening)
-                        coverController.cancelPredictiveBack {
+                        coverController.cancelPredictiveBack(
+                            isReadyToSettle = { isTargetCoverReady(readerRoute.bookId) },
+                        ) {
                             if (readerStageState == opening) {
                                 transitionReaderStage(ReaderStageState.Cover(readerRoute, CoverFlightPhase.Active))
                             }

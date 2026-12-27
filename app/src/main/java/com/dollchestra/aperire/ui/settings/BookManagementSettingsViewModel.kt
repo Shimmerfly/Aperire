@@ -88,9 +88,6 @@ class BookManagementSettingsViewModel(application: Application) : AndroidViewMod
     fun setAutoSyncOnLaunch(enabled: Boolean) =
         launchStoreWrite("setAutoSyncOnLaunch") { settingsStore.updateAutoSyncOnLaunch(enabled) }
 
-    fun setSyncCloudOnRefresh(enabled: Boolean) =
-        launchStoreWrite("setSyncCloudOnRefresh") { settingsStore.updateSyncCloudOnRefresh(enabled) }
-
     fun setDiscoverTabVisibility(visibility: DiscoverTabVisibility) =
         launchStoreWrite("setDiscoverTabVisibility") { settingsStore.updateDiscoverTabVisibility(visibility) }
 

@@ -86,8 +86,8 @@ Aperire automatically checks for updates on startup when the app is settled on t
 
 ## 4. Permissions
 
-- **Storage / SAF (`ACTION_OPEN_DOCUMENT`, `ACTION_VIEW`, `ACTION_SEND`)**: Used only to read book files, custom fonts, or backup folders you explicitly select or share into Aperire.
-- **Network (`INTERNET`, `ACCESS_NETWORK_STATE`)**: Used only for user-initiated third-party extension repository fetches, Discover browsing and offline caching (if you install extensions), cloud sync, cloud folder transfers, online cover search & metadata lookup, and manual app update/changelog checks.
+- **Storage / SAF (`ACTION_OPEN_DOCUMENT`, `ACTION_OPEN_DOCUMENT_TREE`, `ACTION_CREATE_DOCUMENT`, `ACTION_VIEW`, `ACTION_SEND`)**: Used only to read book files or custom fonts, select folders for library scanning or automatic `.aperire` local backups, write backup files to a folder you explicitly choose, or open book files you share into Aperire. Local SAF book imports default to in-place persisted URI references (`LOCAL_SAF`) rather than copying your original files.
+- **Network (`INTERNET`, `ACCESS_NETWORK_STATE`)**: Used for third-party extension repository fetches, Discover browsing and offline caching (if you install extensions), cloud sync and background cloud auto-sync (when you enable it), local auto-backup scheduling to a chosen SAF folder, cloud folder transfers, online cover search & metadata lookup, and update/changelog checks on startup (when auto-check is enabled, which you can turn off) or when triggered manually.
 - **Notifications & Foreground Services (`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`)**: Used only to display active Text-to-Speech (TTS) playback controls and book transfer/download progress.
 - **App Updates (`REQUEST_INSTALL_PACKAGES`)**: Used only when you explicitly download a new Aperire release in **Settings → About** and tap to launch Android's package installer for that APK.
 

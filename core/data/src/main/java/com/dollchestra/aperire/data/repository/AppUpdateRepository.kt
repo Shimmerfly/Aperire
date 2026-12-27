@@ -28,6 +28,17 @@ data class ReleaseApkAsset(
     val apiUrl: String? = null,
 )
 
+class UpdateRateLimitException(
+    val retryAfterMs: Long?,
+    val resetAtMs: Long?,
+) : Exception("GitHub API rate limit exceeded")
+
+data class ReleaseCheckResult(
+    val release: RemoteRelease?,
+    val etag: String?,
+    val rawBody: String?,
+)
+
 data class RemoteRelease(
     val tagName: String,
     val name: String = tagName,
@@ -107,42 +118,107 @@ class AppUpdateRepository(
     suspend fun fetchLatestRelease(
         channel: UpdateChannel = UpdateChannel.STABLE,
         supportedAbis: List<String> = emptyList(),
-    ): Result<RemoteRelease?> = when (channel) {
-        UpdateChannel.STABLE -> fetchSingleRelease(latestReleaseApiUrl, supportedAbis)
-        UpdateChannel.NIGHTLY -> fetchSingleRelease(nightlyReleaseApiUrl, supportedAbis)
-        UpdateChannel.PREVIEW -> fetchReleases(
-            perPage = DEFAULT_RELEASES_PER_PAGE,
-            supportedAbis = supportedAbis,
-        ).map { releases ->
-            selectLatestPreviewRelease(releases)
+    ): Result<RemoteRelease?> = checkLatestRelease(channel = channel, supportedAbis = supportedAbis).map { it.release }
+
+    suspend fun checkLatestRelease(
+        channel: UpdateChannel = UpdateChannel.STABLE,
+        supportedAbis: List<String> = emptyList(),
+        etag: String? = null,
+        cachedBody: String? = null,
+    ): Result<ReleaseCheckResult> {
+        val url = when (channel) {
+            UpdateChannel.STABLE -> latestReleaseApiUrl
+            UpdateChannel.NIGHTLY -> nightlyReleaseApiUrl
+            UpdateChannel.PREVIEW -> "$releasesApiUrl?per_page=$DEFAULT_RELEASES_PER_PAGE"
         }
-    }
-
-    private suspend fun fetchSingleRelease(
-        url: String,
-        supportedAbis: List<String>,
-    ): Result<RemoteRelease?> = withContext(Dispatchers.IO) {
-        try {
-            val request = buildGitHubApiRequest(url)
-
-            apiClient.newCall(request).execute().use { response ->
-                // GitHub returns 404 when no matching published release exists yet.
-                if (response.code == HTTP_NOT_FOUND) {
-                    return@withContext Result.success(null)
+        return withContext(Dispatchers.IO) {
+            try {
+                apiClient.newCall(buildGitHubApiRequest(url, etag)).execute().use { response ->
+                    Result.success(parseReleaseCheckResponse(channel, response, etag, cachedBody, supportedAbis))
                 }
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(IllegalStateException("HTTP ${response.code}"))
-                }
-                val body = response.body?.string() ?: return@withContext Result.success(null)
-                val release = parseRelease(JSONObject(body), supportedAbis, fallbackReleasesHtmlUrl)
-                Result.success(release)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
+
+    private fun parseReleaseCheckResponse(
+        channel: UpdateChannel,
+        response: okhttp3.Response,
+        etag: String?,
+        cachedBody: String?,
+        supportedAbis: List<String>,
+    ): ReleaseCheckResult {
+        if (response.code == HTTP_NOT_MODIFIED) {
+            if (cachedBody.isNullOrBlank()) throw IOException("ETag matched without cached release body")
+            return ReleaseCheckResult(
+                release = parseCachedBody(channel, cachedBody, supportedAbis),
+                etag = response.header("ETag") ?: etag,
+                rawBody = cachedBody,
+            )
+        }
+        // GitHub returns 404 when no matching published release exists yet.
+        if (response.code == HTTP_NOT_FOUND) {
+            return ReleaseCheckResult(
+                release = null,
+                etag = response.header("ETag"),
+                rawBody = if (channel == UpdateChannel.PREVIEW) "[]" else null,
+            )
+        }
+        if (!response.isSuccessful) {
+            throw response.toReleaseHttpException()
+        }
+
+        val body = response.body.string()
+        return ReleaseCheckResult(
+            release = parseRawBody(channel, body, supportedAbis),
+            etag = response.header("ETag"),
+            rawBody = body.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun okhttp3.Response.toReleaseHttpException(): Exception {
+        if (code == HTTP_FORBIDDEN || code == HTTP_TOO_MANY_REQUESTS) {
+            val remaining = header("X-RateLimit-Remaining")?.toLongOrNull()
+            val resetMs = header("X-RateLimit-Reset")?.toLongOrNull()?.let { it * 1_000L }
+            val retryAfterMs = header("Retry-After")?.trim()?.toLongOrNull()?.let { it * 1_000L }
+            if (code == HTTP_TOO_MANY_REQUESTS || remaining == 0L || retryAfterMs != null) {
+                return UpdateRateLimitException(retryAfterMs = retryAfterMs, resetAtMs = resetMs)
+            }
+        }
+        return IllegalStateException("HTTP $code")
+    }
+
+    private fun parseCachedBody(
+        channel: UpdateChannel,
+        body: String,
+        supportedAbis: List<String>,
+    ): RemoteRelease? = runCatching { parseRawBody(channel, body, supportedAbis) }.getOrNull()
+
+    private fun parseRawBody(
+        channel: UpdateChannel,
+        body: String,
+        supportedAbis: List<String>,
+    ): RemoteRelease? {
+        if (body.isBlank()) return null
+        return if (channel == UpdateChannel.PREVIEW) {
+            selectLatestPreviewRelease(parseReleaseArray(JSONArray(body), supportedAbis))
+        } else {
+            parseRelease(JSONObject(body), supportedAbis, fallbackReleasesHtmlUrl)
+        }
+    }
+
+    private fun parseReleaseArray(array: JSONArray, supportedAbis: List<String>): List<RemoteRelease> =
+        buildList(array.length()) {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index)
+                if (item != null && !item.optBoolean("draft", false)) {
+                    parseRelease(item, supportedAbis, fallbackReleasesHtmlUrl)?.let(::add)
+                }
+            }
+        }
 
     suspend fun fetchReleases(
         perPage: Int = DEFAULT_RELEASES_PER_PAGE,
@@ -160,16 +236,7 @@ class AppUpdateRepository(
                     return@withContext Result.failure(IllegalStateException("HTTP ${response.code}"))
                 }
                 val body = response.body?.string() ?: return@withContext Result.success(emptyList())
-                val array = JSONArray(body)
-                val releases = buildList(array.length()) {
-                    for (index in 0 until array.length()) {
-                        val item = array.optJSONObject(index)
-                        if (item != null && !item.optBoolean("draft", false)) {
-                            parseRelease(item, supportedAbis, fallbackReleasesHtmlUrl)?.let(::add)
-                        }
-                    }
-                }
-                Result.success(releases)
+                Result.success(parseReleaseArray(JSONArray(body), supportedAbis))
             }
         } catch (e: CancellationException) {
             throw e
@@ -178,11 +245,14 @@ class AppUpdateRepository(
         }
     }
 
-    private fun buildGitHubApiRequest(url: String): Request = Request.Builder()
+    private fun buildGitHubApiRequest(url: String, etag: String? = null): Request = Request.Builder()
         .url(url)
         .header("Accept", GITHUB_ACCEPT_HEADER)
         .header("User-Agent", GITHUB_USER_AGENT)
         .apply {
+            if (!etag.isNullOrBlank()) {
+                header("If-None-Match", etag)
+            }
             if (normalizedToken.isNotEmpty()) {
                 header("Authorization", "Bearer $normalizedToken")
             }
@@ -346,6 +416,9 @@ class AppUpdateRepository(
         private const val GITHUB_ASSET_BINARY_ACCEPT_HEADER = "application/octet-stream"
         private const val GITHUB_USER_AGENT = "Aperire-Android-App"
         private const val HTTP_NOT_FOUND = 404
+        private const val HTTP_NOT_MODIFIED = 304
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val API_TIMEOUT_SECONDS = 8L
         private const val DOWNLOAD_CONNECT_TIMEOUT_SECONDS = 12L
         private const val DOWNLOAD_READ_TIMEOUT_SECONDS = 30L

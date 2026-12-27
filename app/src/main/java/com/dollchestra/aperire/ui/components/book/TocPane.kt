@@ -4,11 +4,13 @@ import android.content.res.Configuration
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -39,6 +41,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -55,9 +58,14 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.FastScrollBubbleTone
+import com.dollchestra.aperire.ui.designsystem.kit.FastScrollHapticStyle
+import com.dollchestra.aperire.ui.designsystem.kit.FastScrollItemKind
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
+import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -68,12 +76,17 @@ import kotlin.math.abs
 
 // region 1. 契约模型、导航状态与目录面板入口 (Layer 1 - Public Entry Points)
 
-private object TocPaneDefaults {
+internal const val TOC_LIST_TEST_TAG = "aperire_toc_lazy_list"
+
+private object TocPaneConfig {
     const val PRE_JUMP_WINDOW_ITEMS = 8
     const val READING_CONTEXT_LEADING_ITEMS = 2
     const val INDENT_STEP_DP = 18
     const val GUIDE_LINE_OFFSET_DP = 14
+    const val FLAT_TOC_HAPTIC_MIN_STEP = 10
+    const val FLAT_TOC_HAPTIC_TARGET_BUCKETS = 20
     val RAIL_ITEM_MAX_WIDTH: Dp = 200.dp
+    val FAST_SCROLL_BUBBLE_MAX_WIDTH: Dp = 220.dp
 }
 
 data class FlatTocItem(
@@ -84,7 +97,7 @@ data class FlatTocItem(
 
 /**
  * 目录列表与顶层分卷导轨的统一导航控制器。
- * 收口初始锚点定位、分卷跳转与快速回位协程，确保任意时刻仅有一个滚动任务运行。
+ * 收口初始锚点定位、分卷跳转、快速滚动联动与回位协程，确保任意时刻仅有一个滚动任务运行。
  */
 @Stable
 class TocNavigationState internal constructor(
@@ -96,18 +109,39 @@ class TocNavigationState internal constructor(
         internal set
     var showTopRail: Boolean by mutableStateOf(false)
         internal set
-    var activeTopNodeId: String? by mutableStateOf(null)
-        internal set
     internal var railRecenterSignal: Int by mutableIntStateOf(0)
         private set
-    internal var flatItems: List<FlatTocItem> = emptyList()
+    internal var flatItems: List<FlatTocItem> by mutableStateOf(emptyList())
     internal var currentReadingPos: Int by mutableIntStateOf(-1)
+    internal var fastScrollAnchorIndex: Int? by mutableStateOf(null)
+    private var pinnedTopNodeId: String? by mutableStateOf(null)
+
+    val activeTopNodeId: String? by derivedStateOf {
+        val items = flatItems
+        if (items.isEmpty()) return@derivedStateOf null
+        val dragAnchor = fastScrollAnchorIndex
+        if (dragAnchor != null) {
+            return@derivedStateOf items.getOrNull(dragAnchor)?.topLevelId
+        }
+        val pinned = pinnedTopNodeId
+        if (pinned != null) {
+            return@derivedStateOf pinned
+        }
+        val visible = listState.layoutInfo.visibleItemsInfo
+        if (visible.isNotEmpty()) {
+            val firstVisibleIndex = listState.firstVisibleItemIndex.coerceIn(0, items.lastIndex)
+            items[firstVisibleIndex].topLevelId
+        } else {
+            items.getOrNull(currentReadingPos)?.topLevelId ?: topNodes.firstOrNull()?.id
+        }
+    }
 
     private var activeListScrollJob: Job? = null
 
     fun scrollToTopNode(targetNode: TocNode) {
         val targetIndex = flatItems.indexOfFirst { it.node.id == targetNode.id }
         if (targetIndex < 0) return
+        pinnedTopNodeId = targetNode.id
         launchExclusiveListScroll {
             listState.smoothJumpToItem(targetIndex)
         }
@@ -116,17 +150,31 @@ class TocNavigationState internal constructor(
     fun locateCurrentChapter() {
         val targetPos = currentReadingPos
         if (targetPos < 0) return
-        val targetScrollIndex = (targetPos - TocPaneDefaults.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
+        val targetScrollIndex = (targetPos - TocPaneConfig.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
+        pinnedTopNodeId = flatItems.getOrNull(targetPos)?.topLevelId
         railRecenterSignal++
         launchExclusiveListScroll {
             listState.smoothJumpToItem(targetScrollIndex)
         }
     }
 
+    fun cancelActiveScroll() {
+        activeListScrollJob?.cancel()
+        activeListScrollJob = null
+        pinnedTopNodeId = null
+    }
+
+    internal fun onUserManualScrollStart() {
+        pinnedTopNodeId = null
+        activeListScrollJob?.cancel()
+        activeListScrollJob = null
+    }
+
     internal suspend fun syncToCurrentReading() {
         val targetPos = currentReadingPos
         if (targetPos < 0) return
-        val targetScrollIndex = (targetPos - TocPaneDefaults.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
+        val targetScrollIndex = (targetPos - TocPaneConfig.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
+        pinnedTopNodeId = flatItems.getOrNull(targetPos)?.topLevelId
         if (listState.firstVisibleItemIndex != targetScrollIndex) {
             listState.scrollToItem(targetScrollIndex)
         }
@@ -153,7 +201,7 @@ fun rememberTocNavigationState(
         if (activeTocNodeId == null) -1 else flatItems.indexOfFirst { it.node.id == activeTocNodeId }
     }
     val initialScrollIndex = if (currentReadingPos >= 0) {
-        (currentReadingPos - TocPaneDefaults.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
+        (currentReadingPos - TocPaneConfig.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
     } else {
         0
     }
@@ -176,10 +224,17 @@ fun rememberTocNavigationState(
     state.topNodes = topNodes
     state.showTopRail = hasMacroStructure && topNodes.size > 1
     state.currentReadingPos = currentReadingPos
-    state.activeTopNodeId = if (currentReadingPos >= 0) flatItems[currentReadingPos].topLevelId else null
 
     LaunchedEffect(state, currentChapterIndex, activeAnchorId, flatItems) {
         state.syncToCurrentReading()
+    }
+
+    LaunchedEffect(listState, state) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                state.onUserManualScrollStart()
+            }
+        }
     }
 
     return state
@@ -187,7 +242,7 @@ fun rememberTocNavigationState(
 
 /**
  * 树状目录面板。
- * 展示层级缩进引线、大卷分割线、当前阅读章节高亮聚焦胶囊与悬浮快速定位按钮。
+ * 展示层级缩进引线、大卷分割线、当前阅读章节高亮聚焦胶囊、分卷分段快速滚动手柄与悬浮定位按钮。
  */
 @Composable
 fun TocPane(
@@ -204,11 +259,13 @@ fun TocPane(
     ),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showLocateFab: Boolean = false,
+    enableFastScroller: Boolean = true,
     isolateNestedScroll: Boolean = true
 ) {
     val activeTocNodeId = remember(flatItems, currentChapterIndex, activeAnchorId) {
         resolveActiveTocNodeId(flatItems, currentChapterIndex, activeAnchorId)
     }
+    var isFastScrolling by remember { mutableStateOf(false) }
     val showLocatePill by remember(navigationState, showLocateFab) {
         derivedStateOf {
             val targetPos = navigationState.currentReadingPos
@@ -218,6 +275,50 @@ fun TocPane(
                 val visibleItems = navigationState.listState.layoutInfo.visibleItemsInfo
                 visibleItems.isNotEmpty() && visibleItems.none { it.index == targetPos }
             }
+        }
+    }
+
+    val itemKindForIndex = remember(flatItems) {
+        { index: Int ->
+            if (flatItems.getOrNull(index)?.node?.targetChapterIndex == null) {
+                FastScrollItemKind.SectionHeader
+            } else {
+                FastScrollItemKind.Standard
+            }
+        }
+    }
+    val fastScrollState = rememberLazyListFastScrollState(
+        listState = navigationState.listState,
+        itemCount = flatItems.size,
+        itemKindForIndex = itemKindForIndex,
+    )
+    val segmentStartIndices = remember(flatItems, navigationState.showTopRail, navigationState.topNodes) {
+        buildTocSegmentStartIndices(
+            flatItems = flatItems,
+            showTopRail = navigationState.showTopRail,
+            topNodes = navigationState.topNodes,
+        )
+    }
+    val hasVolumeSegments = segmentStartIndices.size >= 2
+    val labelForIndex = remember(flatItems) {
+        { index: Int -> flatItems.getOrNull(index)?.node?.title }
+    }
+    val topTitleById = remember(navigationState.topNodes) {
+        navigationState.topNodes.associate { it.id to it.title }
+    }
+    val subtitleForIndex = remember(flatItems, topTitleById, hasVolumeSegments) {
+        if (hasVolumeSegments) {
+            { index: Int -> flatItems.getOrNull(index)?.topLevelId?.let(topTitleById::get) }
+        } else {
+            null
+        }
+    }
+    val hapticBucketForIndex = remember(flatItems, hasVolumeSegments) {
+        if (hasVolumeSegments) {
+            { index: Int -> flatItems.getOrNull(index)?.topLevelId }
+        } else {
+            val total = flatItems.size
+            { index: Int -> resolveFlatTocHapticBucket(index = index, totalCount = total) }
         }
     }
 
@@ -231,7 +332,7 @@ fun TocPane(
             overscrollEffect = if (isolateNestedScroll) null else listOverscrollEffect,
             contentPadding = contentPadding,
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .then(
                     if (isolateNestedScroll && listOverscrollEffect != null) {
                         Modifier.overscroll(listOverscrollEffect)
@@ -240,6 +341,7 @@ fun TocPane(
                     }
                 )
                 .nestedScroll(listNestedScrollConnection)
+                .testTag(TOC_LIST_TEST_TAG)
         ) {
             items(flatItems, key = { it.node.id }) { item ->
                 TocFlatRow(
@@ -253,13 +355,36 @@ fun TocPane(
 
         if (showLocateFab) {
             AnimatedAperireFab(
-                visible = showLocatePill,
+                visible = showLocatePill && !isFastScrolling,
                 icon = AperireIcons.MyLocation,
                 contentDescription = stringResource(R.string.reader_toc_current_reading),
                 onClick = navigationState::locateCurrentChapter,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(bottom = AperireFabDefaults.EdgeSpacing, end = AperireFabDefaults.EdgeSpacing),
+            )
+        }
+
+        if (enableFastScroller) {
+            AperireFastScrollerOverlay(
+                state = fastScrollState,
+                labelForIndex = labelForIndex,
+                subtitleForIndex = subtitleForIndex,
+                segmentStartIndices = segmentStartIndices,
+                hapticBucketForIndex = hapticBucketForIndex,
+                hapticStyle = if (hasVolumeSegments) FastScrollHapticStyle.Tick else FastScrollHapticStyle.Subtle,
+                bubbleTone = FastScrollBubbleTone.Surface,
+                bubbleMaxWidth = TocPaneConfig.FAST_SCROLL_BUBBLE_MAX_WIDTH,
+                onAnchorDataIndexChange = { anchorIndex ->
+                    navigationState.fastScrollAnchorIndex = anchorIndex
+                },
+                onTrackTap = navigationState::cancelActiveScroll,
+                onDraggingChange = { dragging ->
+                    isFastScrolling = dragging
+                    if (dragging) {
+                        navigationState.cancelActiveScroll()
+                    }
+                },
             )
         }
     }
@@ -318,7 +443,7 @@ fun TopNodeRail(
         selectedItem = activeTopNode,
         onItemSelected = navigationState::scrollToTopNode,
         variant = ButtonGroupVariant.Scrollable,
-        maxItemWidth = TocPaneDefaults.RAIL_ITEM_MAX_WIDTH,
+        maxItemWidth = TocPaneConfig.RAIL_ITEM_MAX_WIDTH,
         scrollState = navigationState.topRailScrollState,
         recenterSignal = navigationState.railRecenterSignal,
         itemLabel = { it.title },
@@ -430,12 +555,12 @@ private fun TocChapterRow(
     guideLineColor: Color,
     onClick: () -> Unit
 ) {
-    val baseIndentDp = (visualDepth * TocPaneDefaults.INDENT_STEP_DP).dp
+    val baseIndentDp = (visualDepth * TocPaneConfig.INDENT_STEP_DP).dp
     val guideLineModifier = if (visualDepth > 0) {
         Modifier.drawWithCache {
             val strokeWidthPx = 1.dp.toPx()
             val lineXs = FloatArray(visualDepth) { depthIndex ->
-                (depthIndex * TocPaneDefaults.INDENT_STEP_DP + TocPaneDefaults.GUIDE_LINE_OFFSET_DP).dp.toPx()
+                (depthIndex * TocPaneConfig.INDENT_STEP_DP + TocPaneConfig.GUIDE_LINE_OFFSET_DP).dp.toPx()
             }
             onDrawBehind {
                 val height = size.height
@@ -512,11 +637,11 @@ private suspend fun LazyListState.smoothJumpToItem(targetIndex: Int) {
     }
 
     val delta = targetIndex - firstVisibleItemIndex
-    if (abs(delta) > TocPaneDefaults.PRE_JUMP_WINDOW_ITEMS) {
+    if (abs(delta) > TocPaneConfig.PRE_JUMP_WINDOW_ITEMS) {
         val preJumpIndex = if (delta > 0) {
-            (targetIndex - TocPaneDefaults.PRE_JUMP_WINDOW_ITEMS).coerceAtLeast(0)
+            (targetIndex - TocPaneConfig.PRE_JUMP_WINDOW_ITEMS).coerceAtLeast(0)
         } else {
-            targetIndex + TocPaneDefaults.PRE_JUMP_WINDOW_ITEMS
+            targetIndex + TocPaneConfig.PRE_JUMP_WINDOW_ITEMS
         }
         scrollToItem(preJumpIndex)
     }
@@ -536,7 +661,38 @@ private suspend fun LazyListState.smoothJumpToItem(targetIndex: Int) {
 
 // endregion
 
-// region 3. 树状目录展平算法 (Layer 4 - Tree Flatten Algorithms)
+// region 3. 树状目录展平与分段索引算法 (Layer 4 - Tree Flatten & Segment Algorithms)
+
+internal fun buildTocSegmentStartIndices(
+    flatItems: List<FlatTocItem>,
+    showTopRail: Boolean,
+    topNodes: List<TocNode>,
+): IntArray {
+    if (!showTopRail || topNodes.size < 2 || flatItems.isEmpty()) return IntArray(0)
+    val startIndices = ArrayList<Int>(topNodes.size)
+    var lastTopId: String? = null
+    for (index in flatItems.indices) {
+        val topId = flatItems[index].topLevelId
+        if (topId != lastTopId) {
+            startIndices.add(index)
+            lastTopId = topId
+        }
+    }
+    return if (startIndices.size >= 2) {
+        IntArray(startIndices.size) { startIndices[it] }
+    } else {
+        IntArray(0)
+    }
+}
+
+internal fun resolveFlatTocHapticBucket(index: Int, totalCount: Int): Int {
+    if (totalCount <= 0) return 0
+    val step = maxOf(
+        TocPaneConfig.FLAT_TOC_HAPTIC_MIN_STEP,
+        totalCount / TocPaneConfig.FLAT_TOC_HAPTIC_TARGET_BUCKETS,
+    )
+    return index.coerceAtLeast(0) / step
+}
 
 internal fun resolveActiveTocNodeId(
     flatItems: List<FlatTocItem>,

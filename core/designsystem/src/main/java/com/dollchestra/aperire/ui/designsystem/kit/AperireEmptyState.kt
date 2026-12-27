@@ -65,7 +65,6 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
-import com.dollchestra.aperire.ui.designsystem.theme.LocalPowerSaveMode
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -245,9 +244,8 @@ private fun EmptyStateHero(
     compact: Boolean,
 ) {
     val isInspection = LocalInspectionMode.current
-    val powerSaveMode = LocalPowerSaveMode.current
-    val animatorsEnabled = remember(isInspection, powerSaveMode) {
-        !isInspection && !powerSaveMode && ValueAnimator.areAnimatorsEnabled()
+    val animatorsEnabled = remember(isInspection) {
+        !isInspection && ValueAnimator.areAnimatorsEnabled()
     }
     val coroutineScope = rememberCoroutineScope()
 

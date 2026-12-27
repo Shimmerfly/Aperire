@@ -39,6 +39,7 @@ import com.dollchestra.aperire.domain.extension.OnlineTocMapper.RemappedOnlineTo
 import com.dollchestra.aperire.domain.extension.RemoteBookBinding
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
 import com.dollchestra.aperire.domain.extension.RemoteTocNode
+import com.dollchestra.aperire.domain.extension.RemoteUpdateBatchResult
 import com.dollchestra.aperire.domain.extension.RemoteUpdateCheckResult
 import com.dollchestra.aperire.domain.extension.RemoteWorkDetail
 import com.dollchestra.aperire.domain.extension.WorkSerialStatus
@@ -72,6 +73,8 @@ class ExtensionDownloadExecutor(
 ) {
     companion object {
         private const val TAG = "ExtensionDownloadExec"
+        const val MANUAL_BATCH_UPDATE_COOLDOWN_MS = 2L * 60L * 1000L
+        const val SILENT_BATCH_UPDATE_COOLDOWN_MS = 15L * 60L * 1000L
     }
 
     private val appContext = context.applicationContext
@@ -82,6 +85,14 @@ class ExtensionDownloadExecutor(
     private val remoteBookDao = db.remoteBookDao()
     private val shelfWriteMutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val updateChecker by lazy {
+        ExtensionUpdateChecker(
+            extensionRepository = extensionRepository,
+            bookRepository = bookRepository,
+            bookDao = bookDao,
+            remoteBookDao = remoteBookDao,
+        )
+    }
 
     fun observeAllBindings(): Flow<List<RemoteBookBinding>> =
         remoteBookDao.observeAllBindings().map { rows -> rows.map { it.toDomain() } }
@@ -101,41 +112,17 @@ class ExtensionDownloadExecutor(
     suspend fun getBindingByBookUuid(bookUuid: String): RemoteBookBinding? =
         remoteBookDao.getBindingByBookUuid(bookUuid)?.toDomain()
 
-    suspend fun checkForUpdates(bookUuid: String): RemoteUpdateCheckResult? = withContext(Dispatchers.IO) {
-        val binding = remoteBookDao.getBindingByBookUuid(bookUuid)?.toDomain() ?: return@withContext null
-        val toc = extensionRepository.getToc(binding.extensionId, binding.remoteWorkId)
-        val episodes = toc.filter { !it.isGroup }
-        val book = bookRepository.getBookByUuid(bookUuid)
-        val knownChapterIds = if (book != null) {
-            bookRepository.getChapters(book.id).mapNotNullTo(HashSet()) { OnlineTocMapper.extractRemoteChapterId(it) }
-        } else {
-            emptySet()
-        }
-        val cachedById = remoteBookDao.getChaptersForBook(bookUuid).associateBy { it.chapterId }
+    fun observeHasCheckableOnlineBooks(): Flow<Boolean> =
+        updateChecker.observeHasCheckableOnlineBooks()
 
-        val newCount = if (knownChapterIds.isNotEmpty()) {
-            episodes.count { it.id !in knownChapterIds }
-        } else {
-            (episodes.size - binding.latestKnownChapterCount).coerceAtLeast(0)
-        }
-        val updatedCount = episodes.count { ep ->
-            val cached = cachedById[ep.id] ?: return@count false
-            val remoteUpdated = ep.updatedAt
-            !remoteUpdated.isNullOrBlank() && remoteUpdated != cached.remoteUpdatedAt
-        }
-        val result = RemoteUpdateCheckResult(
-            bookUuid = bookUuid,
-            newChapterCount = newCount,
-            updatedChapterCount = updatedCount,
-            latestTotalChapters = episodes.size,
-        )
-        remoteBookDao.updateRemoteUpdateFlag(
-            bookUuid = bookUuid,
-            hasUpdate = result.hasChanges,
-            chapterCount = episodes.size,
-        )
-        result
-    }
+    suspend fun checkForUpdates(bookUuid: String): RemoteUpdateCheckResult? =
+        updateChecker.checkForUpdates(bookUuid)
+
+    suspend fun checkAllOnShelfForUpdates(
+        cooldownMs: Long = MANUAL_BATCH_UPDATE_COOLDOWN_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): RemoteUpdateBatchResult =
+        updateChecker.checkAllOnShelfForUpdates(cooldownMs = cooldownMs, nowMs = nowMs)
 
     /**
      * 零下载将在线作品加入书架：仅落盘书目元数据、封面、全量目录树与远端绑定，不预下载章节正文。
@@ -522,6 +509,7 @@ class ExtensionDownloadExecutor(
             bookUuid = bookUuid,
             hasUpdate = false,
             chapterCount = allEpisodes.size,
+            syncedAt = System.currentTimeMillis(),
         )
 
         bookId

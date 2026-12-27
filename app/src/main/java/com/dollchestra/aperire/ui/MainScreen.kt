@@ -16,6 +16,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,7 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.mandatorySystemGestures
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -835,6 +836,11 @@ fun MainScreen(
                         peerTabController.isAnimating -> if (tab == peerTabController.animatingToTab) 1f else 0f
                         else -> 0f
                     }
+                    val isTabAmbientActive by remember(tab, selectedTab, currentIsTopActiveProvider) {
+                        derivedStateOf {
+                            selectedTab == tab && currentIsTopActiveProvider()
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -864,6 +870,7 @@ fun MainScreen(
                                             onInitialRevealComplete = onBookshelfInitialRevealComplete,
                                             onSelectionModeChange = onBookshelfSelectionModeChange,
                                             onImmersiveChromeChange = onBookshelfImmersiveChromeChange,
+                                            isAmbientActive = isTabAmbientActive,
                                             scrollToTopController = scrollToTopControllers.getValue(MainNavTab.Bookshelf),
                                         )
                                         MainNavTab.History -> HistoryScreen(
@@ -872,7 +879,7 @@ fun MainScreen(
                                             onOpenBookDetail = onOpenBookDetail,
                                             onOpenStats = onOpenStats,
                                             actions = themeToggleAction,
-                                            isAmbientActive = selectedTab == MainNavTab.History && currentIsTopActiveProvider(),
+                                            isAmbientActive = isTabAmbientActive,
                                             scrollToTopController = scrollToTopControllers.getValue(MainNavTab.History),
                                         )
                                         MainNavTab.Discover -> DiscoverScreen(
@@ -1255,6 +1262,7 @@ internal class PeerTabTransitionController(
  * 展开时 Tab 药丸向左缩放淡出让位，搜索药丸铺满整行并由左端返回按钮一击退出，上方辅助胶囊条向上生长不牵动底座纵向位置；
  * 底部避让取导航栏、系统手势区与输入法三者最大值，在 Layout 阶段读取以消除键盘升降期间的重组开销。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainFloatingNavBar(
     selectedTab: MainNavTab,
@@ -1288,7 +1296,7 @@ fun MainFloatingNavBar(
         }
     }
     val expandedSearchWidthHolder = remember { IntArray(1) }
-    val navInsets = WindowInsets.navigationBars
+    val navInsets = WindowInsets.navigationBarsIgnoringVisibility
     val cutoutInsets = WindowInsets.displayCutout
     val gestureInsets = WindowInsets.mandatorySystemGestures
     val imeInsets = WindowInsets.ime

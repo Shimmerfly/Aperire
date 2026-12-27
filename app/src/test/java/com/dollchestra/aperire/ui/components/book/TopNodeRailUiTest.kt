@@ -97,7 +97,7 @@ class TopNodeRailUiTest {
     }
 
     @Test
-    fun clickingOtherVolume_jumpsListWithoutChangingSelection_andLocateRecentersReadingVolume() {
+    fun clickingOtherVolume_updatesSelectionAndJumpsList_andLocateRecentersReadingVolume() {
         val tocTree = buildVariedLengthTocTree()
         val navState = setTocContent(tocTree = tocTree, currentChapterIndex = 0)
 
@@ -109,8 +109,8 @@ class TopNodeRailUiTest {
         val railBounds = composeRule.onNodeWithTag(RAIL_TAG).getBoundsInRoot()
         val clickedNode = railButton(targetTitle)
         val introNode = railButton("Prologue")
-        introNode.assertIsOn()
-        clickedNode.assertIsOff()
+        clickedNode.assertIsOn()
+        introNode.assertIsOff()
         val clickedBounds = clickedNode.getBoundsInRoot()
         assertTrue(clickedBounds.left >= railBounds.left)
         assertTrue(clickedBounds.right <= railBounds.right)

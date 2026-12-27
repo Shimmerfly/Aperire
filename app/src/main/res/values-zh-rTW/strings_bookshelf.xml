@@ -121,12 +121,11 @@
     <string name="bookshelf_no_custom_categories">尚無自訂分類</string>
 
     <!-- 書架下拉重新整理與狀態同步 (Refresh & Sync Status) -->
-    <plurals name="bookshelf_refresh_healed_count">
-        <item quantity="other">已更新 %1$d 本書</item>
+    <plurals name="bookshelf_refresh_remote_updates_count">
+        <item quantity="other">%1$d 部連載有更新</item>
     </plurals>
-    <plurals name="bookshelf_refresh_missing_count">
-        <item quantity="other">%1$d 本書的原始檔案遺失</item>
-    </plurals>
+    <string name="bookshelf_refresh_remote_failed">線上追更檢查失敗</string>
+    <string name="bookshelf_refresh_remote_rate_limited">部分書源觸發限流</string>
     <string name="bookshelf_refresh_cloud_synced">雲端進度已同步</string>
     <string name="bookshelf_refresh_cloud_failed">雲端同步失敗</string>
     <string name="bookshelf_refresh_up_to_date">書架已是最新狀態</string>
@@ -488,9 +487,7 @@
     <string name="book_management_size_mb">%1$d MB</string>
     <string name="book_management_section_sync_controls">同步與匯入</string>
     <string name="book_management_auto_sync_title">啟動時自動同步</string>
-    <string name="book_management_auto_sync_desc">啟動時檢查本機檔案變動並同步雲端狀態</string>
-    <string name="book_management_sync_cloud_title">同步雲端資料</string>
-    <string name="book_management_sync_cloud_desc">重新整理或啟動時同步雲端進度與書架</string>
+    <string name="book_management_auto_sync_desc">啟動時同步雲端狀態並檢查線上連載更新</string>
     <string name="book_management_open_import_button">匯入書籍</string>
     <string name="book_import_select_all">全選</string>
     <string name="book_import_select_none">取消全選</string>

@@ -90,14 +90,43 @@ class AppUpdateManagerTest {
         assertNull(manager.state.value.activeSheetTrigger)
 
         nowMs += 60_000L
-        val freshManager = createManager(
+        manager.checkForUpdatesIfDue()?.join()
+        assertEquals(1, requestCount.get())
+
+        nowMs += UpdateSettings.STABLE_CHECK_COOLDOWN_MS
+        manager.checkForUpdatesIfDue()?.join()
+        assertEquals(2, requestCount.get())
+        assertNull(manager.state.value.pendingAutoPromptReleaseKey)
+    }
+
+    @Test
+    fun availableState_doesNotBlockFutureReleasesInSameProcess() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = createIsolatedStore()
+        val requestCount = AtomicInteger(0)
+        var remoteTag = "v0.2.0"
+        var nowMs = 1_000_000L
+        val repository = AppUpdateRepository(
+            baseOkHttpClient = mockClient(requestCount) { releaseJson(tag = remoteTag) }
+        )
+
+        val manager = createManager(
             context = context,
             repository = repository,
             store = store,
             clockMs = { nowMs },
         )
-        freshManager.checkForUpdatesIfDue()?.join()
-        assertEquals(1, requestCount.get())
+        manager.checkForUpdatesIfDue()?.join()
+        manager.presentPendingAutoPromptIfEligible()
+        manager.dismissUpdateSheet()
+        assertTrue(manager.state.value.checkState is UpdateCheckState.Available)
+
+        remoteTag = "v0.3.0"
+        nowMs += UpdateSettings.STABLE_CHECK_COOLDOWN_MS + 1L
+        manager.checkForUpdatesIfDue()?.join()
+
+        assertEquals("v0.3.0", (manager.state.value.checkState as UpdateCheckState.Available).release.tagName)
+        assertEquals("v0.3.0", manager.state.value.pendingAutoPromptReleaseKey)
     }
 
     @Test
@@ -124,32 +153,20 @@ class AppUpdateManagerTest {
         assertEquals("v0.2.0", store.settingsFlow.first().skippedReleaseKey)
         assertNull(manager.state.value.activeSheetTrigger)
 
-        nowMs += UpdateSettings.STANDARD_CHECK_COOLDOWN_MS + 1L
-        val secondManager = createManager(
-            context = context,
-            repository = repository,
-            store = store,
-            clockMs = { nowMs },
-        )
-        secondManager.checkForUpdatesIfDue()?.join()
+        nowMs += UpdateSettings.STABLE_CHECK_COOLDOWN_MS + 1L
+        manager.checkForUpdatesIfDue()?.join()
         assertEquals(2, requestCount.get())
-        assertTrue(secondManager.state.value.checkState is UpdateCheckState.Available)
-        assertNull(secondManager.state.value.pendingAutoPromptReleaseKey)
+        assertTrue(manager.state.value.checkState is UpdateCheckState.Available)
+        assertNull(manager.state.value.pendingAutoPromptReleaseKey)
 
-        secondManager.checkForUpdatesManually()?.join()
-        assertEquals(UpdateSheetTrigger.Manual, secondManager.state.value.activeSheetTrigger)
-        secondManager.dismissUpdateSheet()
+        manager.checkForUpdatesManually()?.join()
+        assertEquals(UpdateSheetTrigger.Manual, manager.state.value.activeSheetTrigger)
+        manager.dismissUpdateSheet()
 
         remoteTag = "v0.3.0"
-        nowMs += UpdateSettings.STANDARD_CHECK_COOLDOWN_MS + 1L
-        val thirdManager = createManager(
-            context = context,
-            repository = repository,
-            store = store,
-            clockMs = { nowMs },
-        )
-        thirdManager.checkForUpdatesIfDue()?.join()
-        assertEquals("v0.3.0", thirdManager.state.value.pendingAutoPromptReleaseKey)
+        nowMs += UpdateSettings.STABLE_CHECK_COOLDOWN_MS + 1L
+        manager.checkForUpdatesIfDue()?.join()
+        assertEquals("v0.3.0", manager.state.value.pendingAutoPromptReleaseKey)
     }
 
     @Test
@@ -174,7 +191,7 @@ class AppUpdateManagerTest {
     }
 
     @Test
-    fun autoCheck_failsSilentlyWithoutToastOrCooldownLockout() = runBlocking {
+    fun autoCheck_failureBacksOffPersistentlyWithoutToastOrCooldownLockout() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = createIsolatedStore()
         val requestCount = AtomicInteger(0)
@@ -203,6 +220,15 @@ class AppUpdateManagerTest {
 
         nowMs += 60_000L
         manager.checkForUpdatesIfDue()?.join()
+        assertEquals(1, requestCount.get())
+
+        val freshManager = createManager(
+            context = context,
+            repository = repository,
+            store = store,
+            clockMs = { nowMs },
+        )
+        freshManager.checkForUpdatesIfDue()?.join()
         assertEquals(1, requestCount.get())
 
         nowMs += 15L * 60L * 1_000L
@@ -238,7 +264,7 @@ class AppUpdateManagerTest {
         manager.skipCurrentRelease()?.join()
 
         remoteCode = 201L
-        nowMs += UpdateSettings.NIGHTLY_CHECK_COOLDOWN_MS + 1L
+        nowMs = java.time.Instant.parse("2026-12-26T20:00:00Z").toEpochMilli()
         val nextDayManager = createManager(
             context = context,
             repository = repository,
@@ -270,7 +296,7 @@ class AppUpdateManagerTest {
             installedVersionName = installedVersionName,
             installedVersionCode = installedVersionCode,
             supportedAbisProvider = { listOf("arm64-v8a") },
-            clockMs = clockMs,
+            clockMs = { clockMs() },
             updatesDirProvider = { File(context.cacheDir, "test_updates") },
             apkVerifier = { Result.success(Unit) },
             scope = managerScope,

@@ -2476,16 +2476,6 @@ fun compareEpochMillis(a: Long, b: Long, descending: Boolean): Int {
 }
 
 /**
- * 存量书籍物理探针巡检与原位自愈结果。
- */
-data class BookshelfInspectionResult(
-    val totalChecked: Int = 0,
-    val healedCount: Int = 0,
-    val missingCount: Int = 0,
-    val missingBookIds: List<Long> = emptyList()
-)
-
-/**
  * 云端同步操作结果状态。
  */
 sealed interface CloudSyncOutcome {
@@ -2495,10 +2485,24 @@ sealed interface CloudSyncOutcome {
 }
 
 /**
- * 书架同步任务聚合概要。
+ * 扩展在线连载批量追更结果状态。
+ */
+sealed interface RemoteUpdateBatchOutcome {
+    data object Skipped : RemoteUpdateBatchOutcome
+    data class Completed(
+        val checkedCount: Int,
+        val updatedBookCount: Int,
+        val failedCount: Int = 0,
+        val rateLimitedCount: Int = 0,
+    ) : RemoteUpdateBatchOutcome
+    data class Failed(val message: String?) : RemoteUpdateBatchOutcome
+}
+
+/**
+ * 书架刷新任务聚合概要。
  */
 data class BookshelfRefreshSummary(
-    val inspection: BookshelfInspectionResult = BookshelfInspectionResult(),
     val cloudSyncOutcome: CloudSyncOutcome = CloudSyncOutcome.Skipped,
-    val silent: Boolean = false
+    val remoteUpdateOutcome: RemoteUpdateBatchOutcome = RemoteUpdateBatchOutcome.Skipped,
+    val silent: Boolean = false,
 )

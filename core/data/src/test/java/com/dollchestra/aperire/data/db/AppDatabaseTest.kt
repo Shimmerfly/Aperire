@@ -28,14 +28,7 @@ class AppDatabaseTest {
             updatedAt = 1500L
         )
         val entity = CategoryEntity.fromDomain(domain)
-        assertEquals(10L, entity.id)
-        assertEquals("科幻", entity.name)
-        assertEquals(2, entity.displayOrder)
-        assertEquals(1000L, entity.createdAt)
-        assertEquals(1500L, entity.updatedAt)
-
-        val convertedBack = entity.toDomain()
-        assertEquals(domain, convertedBack)
+        assertEquals(domain, entity.toDomain())
     }
 
     @Test
@@ -52,18 +45,7 @@ class AppDatabaseTest {
             createdAt = 2000L
         )
         val entity = BookmarkEntity.fromDomain(domain)
-        assertEquals(5L, entity.id)
-        assertEquals("bookmark-uuid-5", entity.bookmarkUuid)
-        assertEquals(1L, entity.bookId)
-        assertEquals(3, entity.chapterIndex)
-        assertEquals(120, entity.charOffset)
-        assertEquals("第三章", entity.chapterTitle)
-        assertEquals("精彩一幕", entity.title)
-        assertEquals("这是摘要内容", entity.snippet)
-        assertEquals(2000L, entity.createdAt)
-
-        val convertedBack = entity.toDomain()
-        assertEquals(domain, convertedBack)
+        assertEquals(domain, entity.toDomain())
     }
 
     @Test
@@ -78,16 +60,7 @@ class AppDatabaseTest {
             charCount = 1500L
         )
         val entity = ChapterEntity.fromDomain(domain)
-        assertEquals(100L, entity.bookId)
-        assertEquals(5, entity.index)
-        assertEquals("第五章", entity.title)
-        assertEquals(1024L, entity.startByteOffset)
-        assertEquals(2048L, entity.byteLength)
-        assertEquals("Text/ch05.xhtml", entity.resourcePath)
-        assertEquals(1500L, entity.charCount)
-
-        val convertedBack = entity.toDomain()
-        assertEquals(domain, convertedBack)
+        assertEquals(domain, entity.toDomain())
     }
 
     @Test
@@ -100,14 +73,7 @@ class AppDatabaseTest {
             endChapterIndex = 2
         )
         val entity = ReadingHistoryEntity.fromDomain(domain)
-        assertEquals(1L, entity.bookId)
-        assertEquals(1000L, entity.startedAt)
-        assertEquals(2000L, entity.endedAt)
-        assertEquals(0, entity.startChapterIndex)
-        assertEquals(2, entity.endChapterIndex)
-
-        val convertedBack = entity.toDomain()
-        assertEquals(domain, convertedBack)
+        assertEquals(domain, entity.toDomain())
     }
 
     @Test

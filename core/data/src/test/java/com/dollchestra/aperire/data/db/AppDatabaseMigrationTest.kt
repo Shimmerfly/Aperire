@@ -6,6 +6,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.TocNode
+import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -553,6 +554,79 @@ class AppDatabaseMigrationTest {
                 val afterRelease = roomDb.readingHistoryDao().observeAllSessions().first()
                 assertEquals("快照第一章", afterRelease.single().startChapterTitle)
                 assertEquals("快照第二章", afterRelease.single().endChapterTitle)
+            }
+        } finally {
+            roomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate6To7_addsParserAndSanitizerVersionsWithZeroDefaultAndSupportsPruningQueries() {
+        val dbName = "migration_v6_v7_${UUID.randomUUID()}.db"
+        helper.createDatabase(dbName, 6).apply {
+            execSQL(
+                """
+                INSERT INTO books (
+                    id, bookUuid, shelfState, shelfStateUpdatedAt, title,
+                    coverUpdatedAt, coverProbeState, wordCount, totalChapters,
+                    metadataUpdatedAt, createdAt, lastReadAt
+                ) VALUES
+                    (1, 'uuid-ongoing', 'ON_SHELF', 1000, '连载作品', 0, 'UNPROBED', 1000, 1, 1000, 1000, 5000),
+                    (2, 'uuid-completed', 'ON_SHELF', 1000, '完结作品', 0, 'UNPROBED', 1000, 1, 1000, 1000, 4000),
+                    (3, 'uuid-archived', 'ARCHIVED', 1000, '归档作品', 0, 'UNPROBED', 1000, 1, 1000, 1000, 3000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO book_sources (
+                    bookId, originType, originUri, originalFileName, fileHash, fileSize, format, charset, fileLastModified, attachedAt
+                ) VALUES (1, 'LOCAL_SANDBOX', '/books/1.epub', '1.epub', 'h1', 1024, 'epub', 'UTF-8', 1000, 1000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO remote_book_bindings (
+                    bookUuid, extensionId, remoteWorkId, remoteUrl, workStatus,
+                    lastSyncedAt, latestKnownChapterCount, hasUnreadRemoteUpdate
+                ) VALUES
+                    ('uuid-ongoing', 'ext.a', 'w-1', 'https://a.test/1', 'Ongoing', 1000, 10, 0),
+                    ('uuid-completed', 'ext.b', 'w-2', 'https://b.test/2', 'Completed', 1000, 20, 0),
+                    ('uuid-archived', 'ext.c', 'w-3', 'https://c.test/3', 'Ongoing', 1000, 5, 0)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO remote_chapter_cache (
+                    bookUuid, chapterId, orderIndex, title, localFileName, contentHash, fetchedAt
+                ) VALUES ('uuid-ongoing', 'ch-1', 0, '第一章', 'ch-1.json', 'hash1', 1000)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(dbName, 7, true)
+        migrated.query("PRAGMA foreign_key_check").use { cursor ->
+            assertFalse("Foreign key violation detected after v6->v7 migration", cursor.moveToFirst())
+        }
+        migrated.close()
+
+        val roomDb = openMigratedRoomDb(dbName)
+        try {
+            runBlocking {
+                val source = roomDb.bookDao().getBookByUuid("uuid-ongoing")!!.source!!
+                assertEquals(0, source.parserVersion)
+
+                val cached = roomDb.remoteBookDao().getChapterCache("uuid-ongoing", "ch-1")!!
+                assertEquals(0, cached.sanitizerVersion)
+
+                val checkableExtIds = roomDb.remoteBookDao().observeCheckableOnlineExtensionIds().first()
+                assertEquals(listOf("ext.a"), checkableExtIds)
+
+                val due = roomDb.remoteBookDao().getCheckableOnShelfBindings(cooldownCutoffMs = 2000L)
+                assertEquals(listOf("uuid-ongoing"), due.map { it.bookUuid })
+
+                val cooledDown = roomDb.remoteBookDao().getCheckableOnShelfBindings(cooldownCutoffMs = 500L)
+                assertTrue(cooledDown.isEmpty())
             }
         } finally {
             roomDb.close()

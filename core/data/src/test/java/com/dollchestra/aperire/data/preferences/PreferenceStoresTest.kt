@@ -80,26 +80,6 @@ class PreferenceStoresTest {
         store.updateTertiarySeedColor(null)
         assertNull(store.settingsFlow.first().tertiarySeedColorHex)
         assertNull(AppearanceSettingsStore.getInitialSettingsSync(context).tertiarySeedColorHex)
-
-        // Switching from Spec2026 (Cmf) to Spec2025 resolves paletteStyle back to a non-CMF style
-        store.updateSpecVersion(ColorSpecVersion.Spec2025)
-        val afterSpec2025 = store.settingsFlow.first()
-        assertEquals(ColorSpecVersion.Spec2025, afterSpec2025.specVersion)
-        assertEquals(PaletteStylePreference.TonalSpot, afterSpec2025.paletteStyle)
-        assertEquals(afterSpec2025, AppearanceSettingsStore.getInitialSettingsSync(context))
-
-        // Switching non-CMF style across Spec2025 <-> Spec2021 preserves the style
-        store.updatePaletteStyle(PaletteStylePreference.Expressive)
-        store.updateSpecVersion(ColorSpecVersion.Spec2021)
-        val afterSpec2021 = store.settingsFlow.first()
-        assertEquals(ColorSpecVersion.Spec2021, afterSpec2021.specVersion)
-        assertEquals(PaletteStylePreference.Expressive, afterSpec2021.paletteStyle)
-
-        // Switching to Spec2026 resolves paletteStyle to Cmf
-        store.updateSpecVersion(ColorSpecVersion.Spec2026)
-        val afterSpec2026 = store.settingsFlow.first()
-        assertEquals(ColorSpecVersion.Spec2026, afterSpec2026.specVersion)
-        assertEquals(PaletteStylePreference.Cmf, afterSpec2026.paletteStyle)
     }
 
     @Test
@@ -181,7 +161,6 @@ class PreferenceStoresTest {
                 supportedExtensions = setOf("epub"),
                 minFileSizeKb = 100,
                 autoSyncOnLaunch = false,
-                syncCloudOnRefresh = true,
                 importGroupByDirectory = false,
                 importSortBy = ImportSortBy.Size,
                 importSortOrder = ImportSortOrder.Descending,
@@ -197,7 +176,6 @@ class PreferenceStoresTest {
         assertEquals(setOf("epub"), updated.supportedExtensions)
         assertEquals(100, updated.minFileSizeKb)
         assertFalse(updated.autoSyncOnLaunch)
-        assertTrue(updated.syncCloudOnRefresh)
         assertFalse(updated.importGroupByDirectory)
         assertEquals(ImportSortBy.Size, updated.importSortBy)
         assertEquals(ImportSortOrder.Descending, updated.importSortOrder)

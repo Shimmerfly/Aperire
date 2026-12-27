@@ -13,7 +13,7 @@ Ensure the following tools are installed on your workstation:
 | **JDK** | JDK 21+ (Gradle Daemon; targets Java 17 bytecode) | Kotlin / Android compilation |
 | **Android SDK** | `compileSdk 37`, `targetSdk 36`, `minSdk 28` | Android framework runtime |
 | **Bun** | `>= 1.0` | TypeScript compilation & testing for `web-reader` and `extensions` |
-| **Android Studio** | Narwhal / Otter or newer recommended | Recommended IDE |
+| **Android Studio** *(optional)* | Narwhal / Otter or newer (or `android` CLI / command line without IDE) | Optional IDE |
 
 Configure your local Android SDK location in `local.properties`:
 
@@ -38,22 +38,22 @@ sdk.dir=/path/to/your/Android/sdk
 
 ## 3. Developer Commands
 
-All build, test, and static analysis tasks run directly via `./gradlew` and `bun`:
+For local Gradle invocations, use `./scripts/gradlew-serial.sh` (cross-process lock so parallel local agents share one warm Gradle/Kotlin daemon). TypeScript tasks use `bun` directly:
 
 | Task | Command | Description |
 | :--- | :--- | :--- |
-| **Fast Kotlin Check** | `./gradlew compileAllDebugKotlin` | Incremental Kotlin compilation across all modules (~1–3s) |
-| **Detekt (All / Diff)** | `./gradlew detekt` / `./gradlew detektDiff` | Multi-module or git-changed Kotlin static analysis |
-| **Android Lint** | `./gradlew lintDebug` | Full Android Lint with stdout text report |
-| **Full Static Check** | `./gradlew staticCheck --continue` | Runs Kotlin compilation, icon check, Detekt, and Android Lint |
+| **Fast Kotlin Check (L1)** | `./scripts/gradlew-serial.sh compileAllDebugKotlin` | Incremental Kotlin compilation across all modules (~1–3s; append `compileAllDebugUnitTestKotlin` when editing tests) |
+| **Detekt (All / Diff)** | `./scripts/gradlew-serial.sh detekt` / `./scripts/gradlew-serial.sh detektDiff` | Multi-module static analysis (`:app` and `:core:*`), or git-changed Kotlin files |
+| **Android Lint** | `./scripts/gradlew-serial.sh :app:lintDebug` | Runs `:app` Android Lint (`lintDebug` is owned by CI `nightly.yml`; avoid running full lint locally by default) |
+| **App Static Check** | `./scripts/gradlew-serial.sh :app:staticCheck --continue` | `:app`-only task: `:app` compile, icon check, `:app` detekt & lint (does **not** run `:core:*` detekt; use `detekt` for all modules) |
 | **Web Reader Typecheck** | `bun run --cwd web-reader typecheck` | Typechecks Web Reader TypeScript code (~0.3s) |
-| **Bundle Web Reader JS** | `./gradlew buildWebReader` | Automatically invoked by APK builds into `app/build/generated/webReaderAssets/reader/reader-bridge.js` |
+| **Bundle Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` | Automatically invoked by APK `merge*Assets` tasks into `app/build/generated/webReaderAssets/reader/reader-bridge.js` |
 | **Web Reader Unit Tests** | `bun test --cwd web-reader` | Runs TypeScript test suite with `bun test` (~50ms) |
-| **Extension SDK Typecheck** | `bun run --cwd extensions typecheck` | Typechecks the neutral extension SDK contract (~0.3s) |
-| **All Kotlin Tests** | `./gradlew testAllUnit` | Runs all JVM (`:core:domain`) and Android/Robolectric unit tests across all modules |
-| **Targeted Kotlin Test** | `./gradlew :<module>:<testTask> --tests "*<Name>*"` | Runs specific test class (e.g., `:core:data:testDebugUnitTest --tests "*TxtParserTest*"` or `:core:domain:test --tests "*SeekMathTest*"`) |
-| **Build Debug APK** | `./gradlew assembleDebug` | Automatically bundles Web Reader assets and packages Debug APK |
-| **Install & Relaunch** | `./gradlew runDebug` | Builds assets, installs debug APK to connected device, and launches `MainActivity` |
+| **Extension SDK Typecheck & Tests** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` | Typechecks and runs unit tests for the neutral extension SDK |
+| **All Kotlin Tests** | `./scripts/gradlew-serial.sh testAllUnit` | Runs all JVM (`:core:domain`) and Android/Robolectric unit tests across all modules (offload to CI for full suites) |
+| **Targeted Kotlin Test** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` | Runs specific test class (e.g., `:core:data:testDebugUnitTest --tests "*TxtParserTest*"` or `:core:domain:test --tests "*SeekMathTest*"`; pure JVM `:core:domain:test` runs locally in <2s) |
+| **Build Debug APK** | `./scripts/gradlew-serial.sh assembleDebug` | Automatically bundles Web Reader assets and packages Debug APK |
+| **Install & Relaunch** | `./scripts/gradlew-serial.sh runDebug` | Builds assets, delta-installs debug APK to connected device, and launches `MainActivity` (package ID `com.dollchestra.aperire.debug`) |
 
 ---
 
@@ -62,11 +62,12 @@ All build, test, and static analysis tasks run directly via `./gradlew` and `bun
 Every contribution must respect the core invariants defined in [`AGENTS.md`](../AGENTS.md) and [`docs/architecture/overview.md`](../docs/architecture/overview.md):
 
 1. **Unidirectional Dependency Flow (Compile-Time Enforced)**:
-   - `:app` -> `:core:designsystem`, `:core:data`, `:core:domain`; `:core:designsystem` -> `:core:domain`; `:core:data` -> `:core:domain`.
+   - `:app` -> `:core:designsystem`, `:core:data`, `:core:domain` (plus `debugImplementation(project(":core:ai"))` for debug-only neural TTS via variant `AiRuntimeBridge` in `app/src/{debug,release,nightly}`); `:core:designsystem` -> `:core:domain`; `:core:data` -> `:core:domain`; `:core:ai` -> `:core:domain` (and data TTS interfaces).
    - `:core:domain` is **100% pure JVM Kotlin** with zero Android Framework imports (`Context`, `Bitmap`, `View`).
    - UI and ViewModels must **never** touch Room DAOs or execute raw file I/O directly; route all operations through repositories.
-2. **SAF Sandboxing Invariant**:
-   - External SAF streams must be copied to app-private storage (`context.filesDir/books/{uuid}.*`) during import before parsing.
+2. **Dual Local Source (SAF Reference vs Sandbox Copy)**:
+   - Local SAF files default to **`LOCAL_SAF` in-place reference** (`isReference = true`): acquire persistable URI read permission (`takePersistableUriPermission`) and parse/stream via `BookStorageHelper` (PFD / `BookReadChannel`) without copying.
+   - **`LOCAL_SANDBOX` copy** into `context.filesDir/books/{uuid}.{ext}` (`isReference = false`) is used for external `ACTION_VIEW`/`ACTION_SEND` imports, downloaded transfers, or explicit copy-to-sandbox operations.
 3. **Terminal Structured HTML Invariant**:
    - Ingestion parsers (`TxtParser`, `EpubChapterPipeline`) must deliver pre-structured, render-ready `<section class="mr-chapter">` HTML directly. No intermediate AST reconstruction on the client stage.
 4. **State Single Source of Truth**:
@@ -117,10 +118,10 @@ Aperire follows the [Conventional Commits](https://www.conventionalcommits.org/)
 
 1. **Create a Topic Branch**: Branch off `main` with an appropriate prefix (`feature/`, `bugfix/`).
 2. **Implement & Validate**:
-   - Run `./gradlew compileAllDebugKotlin` to verify static compilation across all modules.
+   - Run `./scripts/gradlew-serial.sh compileAllDebugKotlin` (plus `compileAllDebugUnitTestKotlin` when tests changed) to verify static compilation across all modules.
    - Run `bun run --cwd web-reader typecheck` and `bun test --cwd web-reader` if modifying `web-reader/`.
-   - Run `bun run --cwd extensions typecheck` if modifying `extensions/`.
-   - Run relevant unit tests (`./gradlew :<module>:<testTask> --tests "*<Name>*"` or `./gradlew testAllUnit`).
+   - Run `bun run --cwd extensions typecheck` and `bun test --cwd extensions` if modifying `extensions/`.
+   - Run `:core:domain:test` locally and targeted JVM tests via `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"`; full multi-module test suites and `lintDebug` run automatically in PR/main CI (`ci.yml`)—no need to run them locally.
 3. **Ensure Clean History**: Rebase against the latest `main`. Squash noisy checkpoint commits into logical, well-described commits.
 4. **Submit PR**: Provide a clear summary of changes, rationale, and manual test steps completed.
 
@@ -131,8 +132,9 @@ Aperire follows the [Conventional Commits](https://www.conventionalcommits.org/)
 For maintainers producing local release artifacts:
 
 ```bash
-# Build signed Release APK (automatically runs buildWebReader; requires keystore.properties or SIGNING_* env vars)
-./gradlew assembleRelease
+# Build signed Release APK (automatically runs buildWebReader; requires keystore.properties or SIGNING_* env vars,
+# otherwise the release APK is produced unsigned)
+./scripts/gradlew-serial.sh assembleRelease
 # Output: app/build/outputs/apk/release/app-release.apk
 ```
 

@@ -66,7 +66,6 @@ sealed interface BookManagementAction {
     data class ToggleExtension(val extension: String) : BookManagementAction
     data class SetMinFileSizeKb(val sizeKb: Int) : BookManagementAction
     data class ToggleAutoSyncOnLaunch(val enabled: Boolean) : BookManagementAction
-    data class ToggleSyncCloudOnRefresh(val enabled: Boolean) : BookManagementAction
     data class SetDiscoverTabVisibility(val visibility: DiscoverTabVisibility) : BookManagementAction
     data object NavigateToImport : BookManagementAction
     data object NavigateToAccounts : BookManagementAction
@@ -136,7 +135,6 @@ fun BookManagementSettingsScreen(
                 is BookManagementAction.ToggleExtension -> viewModel.toggleExtension(action.extension)
                 is BookManagementAction.SetMinFileSizeKb -> viewModel.setMinFileSizeKb(action.sizeKb)
                 is BookManagementAction.ToggleAutoSyncOnLaunch -> viewModel.setAutoSyncOnLaunch(action.enabled)
-                is BookManagementAction.ToggleSyncCloudOnRefresh -> viewModel.setSyncCloudOnRefresh(action.enabled)
                 is BookManagementAction.SetDiscoverTabVisibility -> viewModel.setDiscoverTabVisibility(action.visibility)
                 BookManagementAction.NavigateToImport -> onNavigateToImport()
                 BookManagementAction.NavigateToAccounts -> onNavigateToAccounts()
@@ -311,15 +309,6 @@ fun BookManagementSettingsContent(
                                 icon = AperireIcons.Sync,
                                 checked = settings.autoSyncOnLaunch,
                                 onCheckedChange = { onAction(BookManagementAction.ToggleAutoSyncOnLaunch(it)) },
-                            )
-                        }
-                        item(key = "sync_cloud_on_refresh") {
-                            SegmentedSwitchItem(
-                                title = stringResource(R.string.book_management_sync_cloud_title),
-                                subtitle = stringResource(R.string.book_management_sync_cloud_desc),
-                                icon = AperireIcons.CloudSync,
-                                checked = settings.syncCloudOnRefresh,
-                                onCheckedChange = { onAction(BookManagementAction.ToggleSyncCloudOnRefresh(it)) },
                             )
                         }
                     }

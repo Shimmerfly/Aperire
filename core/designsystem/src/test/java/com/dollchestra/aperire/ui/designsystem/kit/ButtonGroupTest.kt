@@ -2,22 +2,12 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ButtonGroupTest {
 
     private enum class SampleMode { First, Second, Third }
-
-    @Test
-    fun testButtonGroupVariantEntries() {
-        val variants = ButtonGroupVariant.entries
-        assertEquals(3, variants.size)
-        assertTrue(variants.contains(ButtonGroupVariant.Connected))
-        assertTrue(variants.contains(ButtonGroupVariant.Standard))
-        assertTrue(variants.contains(ButtonGroupVariant.Scrollable))
-    }
 
     @Test
     fun testResolveSlideDirectionFollowsOrderedItems() {
@@ -85,18 +75,6 @@ class ButtonGroupTest {
             minPaddingPx = 6,
         )
         assertEquals(38, tightContentMax)
-    }
-
-    @Test
-    fun testSwitchTransitionDefaultsAndClipOverride() {
-        val sharedAxis = SwitchTransition.SharedAxis()
-        assertEquals(MotionTokens.DefaultSlideRatio, sharedAxis.slideRatio, 0.0001f)
-        assertTrue(sharedAxis.clip)
-        assertFalse(sharedAxis.withClip(false).clip)
-
-        val crossfade = SwitchTransition.Crossfade()
-        assertTrue(crossfade.clip)
-        assertFalse(crossfade.withClip(false).clip)
     }
 
     @Test

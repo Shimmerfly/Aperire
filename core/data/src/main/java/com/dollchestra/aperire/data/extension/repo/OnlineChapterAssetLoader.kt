@@ -8,6 +8,7 @@ import com.dollchestra.aperire.data.db.RemoteChapterCacheEntity
 import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatter
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.book.ParserVersions
 import com.dollchestra.aperire.domain.extension.ExtensionAuthRequiredException
 import com.dollchestra.aperire.domain.extension.ExtensionRateLimitException
 import com.dollchestra.aperire.domain.extension.OnlineTocMapper
@@ -214,9 +215,9 @@ class OnlineChapterAssetLoader(
         val file = if (isEphemeral) {
             File(ephemeralChapterDir(bookUuid), chapterFileName(chapterId))
         } else {
-            val row = remoteBookDao.getChapterCache(bookUuid, chapterId)
-            val fileName = row?.localFileName ?: chapterFileName(chapterId)
-            File(persistentChapterDir(appContext, bookUuid), fileName)
+            val row = remoteBookDao.getChapterCache(bookUuid, chapterId) ?: return@withContext null
+            if (row.sanitizerVersion < ParserVersions.REMOTE_CHAPTER_SANITIZER) return@withContext null
+            File(persistentChapterDir(appContext, bookUuid), row.localFileName)
         }
         if (!file.isFile || file.length() <= 0L) return@withContext null
         runCatching { json.decodeFromString<RemoteChapterContent>(file.readText()) }
@@ -340,6 +341,7 @@ class OnlineChapterAssetLoader(
                     localFileName = file.name,
                     contentHash = sha256Hex(rawText.toByteArray(Charsets.UTF_8)),
                     fetchedAt = System.currentTimeMillis(),
+                    sanitizerVersion = ParserVersions.REMOTE_CHAPTER_SANITIZER,
                 )
             )
             if (matchedChapter != null) {
@@ -434,6 +436,7 @@ class OnlineChapterAssetLoader(
                 localFileName = fileName,
                 contentHash = sha256Hex(encoded.toByteArray(Charsets.UTF_8)),
                 fetchedAt = System.currentTimeMillis(),
+                sanitizerVersion = ParserVersions.REMOTE_CHAPTER_SANITIZER,
             )
         )
 

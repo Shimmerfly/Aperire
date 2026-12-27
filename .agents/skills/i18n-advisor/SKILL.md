@@ -102,22 +102,26 @@ When formatting counts, always use Android `<plurals>` to respect linguistic div
 
 ### 3.3 Default Fallback Guarantee & Modular Architecture
 1. **`app/src/main/res/values/`** (app-level copy) and **`core/designsystem/src/main/res/values/`** (shared design-system copy such as common dialog actions, sort order, filter chips, and color picker labels) serve as the **100% complete sources of truth** in English.
-2. App-level string resources are partitioned across 4 modular files per locale (`strings.xml`, `strings_bookshelf.xml`, `strings_reader.xml`, `strings_settings.xml`) to prevent merge conflicts and isolate domain scopes; shared design-system strings live in `core/designsystem/src/main/res/values*/strings.xml` (`com.dollchestra.aperire.core.designsystem.R`).
+2. App-level string resources are partitioned across 6 modular files per locale (`strings.xml`, `strings_bookshelf.xml`, `strings_discover.xml`, `strings_history.xml`, `strings_reader.xml`, `strings_settings.xml`) to prevent merge conflicts and isolate domain scopes; shared design-system strings live in `core/designsystem/src/main/res/values*/strings.xml` (`com.dollchestra.aperire.core.designsystem.R`). When editing keys inside one of these domain files, mirror changes to the exact same filename in all target locale directories.
 3. If a user runs the app in an unsupported language (e.g. French, German), Android safely falls back to `values/`. Never allow any key to exist in `values-zh-rCN/`, `values-zh-rTW/`, or `values-ja/` without an exact match in `values/`.
 4. All target locales (`values-zh-rCN/`, `values-zh-rTW/`, `values-ja/`) must maintain **absolute 1:1 file parity, identical section comments, and exact line-by-line key order** with `values/`.
 
-### 3.4 Strong Typing in Compose & Domain Models
-Never pass raw `String` literals or naked string parameters in domain models, ViewModels, or Enums when referencing UI text. Always hold `@StringRes Int`:
+### 3.4 Strong Typing in Compose & UI ViewModels
+Never pass raw `String` literals or naked localized strings into composables or ViewModels when referencing UI text; pass `@StringRes Int` (or resolve via `stringResource` at the UI layer). Keep `@StringRes` out of pure `:core:domain` (which forbids Android annotations/classes)—map pure domain enums to `R.string` in a UI-layer extension/mapper:
 ```kotlin
-enum class StatusBarComponent(
-    @get:StringRes val titleRes: Int,
-    val icon: ImageVector
-) {
-    ChapterTitle(R.string.status_bar_component_chapter_title, Icons.AutoMirrored.Filled.MenuBook),
-    ReadingProgress(R.string.status_bar_component_reading_progress, Icons.Default.QueryStats),
-    TimeAndBattery(R.string.status_bar_component_time_battery, Icons.Default.BatteryFull)
+@get:StringRes
+fun StatusBarComponent.titleRes(): Int = when (this) {
+    StatusBarComponent.BookTitle -> R.string.status_bar_component_book_title
+    StatusBarComponent.ChapterTitle -> R.string.status_bar_component_chapter_title
+    StatusBarComponent.ChapterPages -> R.string.status_bar_component_chapter_pages
+    StatusBarComponent.ReadingProgress -> R.string.status_bar_component_reading_progress
+    StatusBarComponent.TimeRemaining -> R.string.status_bar_component_time_remaining
+    StatusBarComponent.ReadingTimer -> R.string.status_bar_component_reading_timer
+    StatusBarComponent.Time -> R.string.status_bar_component_time
+    StatusBarComponent.Battery -> R.string.status_bar_component_battery
 }
 ```
+*Note: domain `StatusBarComponent` lives in `core/domain/.../domain/reader/ReadingSettings.kt` as a pure `@Serializable` enum; `@StringRes` extension mappers belong in `:app` (`ui/reader/...`). Use `AperireIcons.*` (`com.dollchestra.aperire.ui.designsystem.icons.AperireIcons`) for icons, never `Icons.Default.*`.*
 
 ---
 
@@ -129,4 +133,4 @@ Before finalizing any changes involving UI text or string resources, verify:
 - [ ] **Clean punctuation**: Do all button labels and single-line headers omit trailing periods?
 - [ ] **Positional arguments**: Do all format strings use `%1$s` / `%1$d` syntax?
 - [ ] **Complete parity**: Are all new keys present across all target files in `values/`, `values-zh-rCN/`, `values-zh-rTW/`, and `values-ja/` (under `app/` or `core/designsystem/`) in identical relative order?
-- [ ] **Compile check**: Did `./gradlew compileAllDebugKotlin` pass without resource-missing errors?
+- [ ] **Compile check**: Did `./scripts/gradlew-serial.sh compileAllDebugKotlin` pass without resource-missing errors?

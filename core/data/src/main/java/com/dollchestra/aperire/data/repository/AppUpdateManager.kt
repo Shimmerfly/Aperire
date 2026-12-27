@@ -6,13 +6,16 @@ import android.util.Log
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.preferences.UpdateSettingsStore
 import com.dollchestra.aperire.domain.system.UpdateChannel
+import com.dollchestra.aperire.domain.system.UpdateSettings
 import com.dollchestra.aperire.domain.system.VersionMath
 import java.io.File
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,8 +23,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 sealed interface UpdateCheckState {
     data object Idle : UpdateCheckState
@@ -99,16 +106,19 @@ class AppUpdateManager(
     private val _events = Channel<AppUpdateEvent>(Channel.BUFFERED)
     val events: Flow<AppUpdateEvent> = _events.receiveAsFlow()
 
+    private val checkMutex = Mutex()
     private var checkUpdateJob: Job? = null
-    private var isManualCheckInFlight: Boolean = false
     private var downloadJob: Job? = null
     private var sessionDismissedReleaseKey: String? = null
-    private var lastFailedAutoCheckAtMs: Long = 0L
+    private var skippedReleaseKey: String? = null
+    private var isForeground: Boolean = false
+    private var foregroundLoopJob: Job? = null
     private var channelEpoch: Long = 0L
 
     init {
         scope.launch {
             updateSettingsStore.settingsFlow.collect { settings ->
+                skippedReleaseKey = settings.skippedReleaseKey
                 _state.update { current ->
                     val resolvedChannel = settings.effectiveChannel(isNightlyBuild)
                     val nextPending = if (settings.autoCheckEnabled) {
@@ -134,15 +144,57 @@ class AppUpdateManager(
         }
     }
 
+    fun onAppForeground() {
+        if (isForeground) return
+        isForeground = true
+        restartForegroundLoop()
+    }
+
+    fun onAppBackground() {
+        isForeground = false
+        foregroundLoopJob?.cancel()
+        foregroundLoopJob = null
+    }
+
+    private fun restartForegroundLoop() {
+        foregroundLoopJob?.cancel()
+        foregroundLoopJob = null
+        if (!isForeground) return
+        foregroundLoopJob = scope.launch {
+            while (isActive && isForeground) {
+                val settings = updateSettingsStore.settingsFlow.first()
+                if (!settings.autoCheckEnabled) return@launch
+                val nowMs = clockMs()
+                if (settings.isAutoCheckDue(nowMs, isNightlyBuild)) {
+                    checkForUpdatesIfDue()?.join()
+                }
+                val afterMs = clockMs()
+                val latestSettings = updateSettingsStore.settingsFlow.first()
+                val nextAtMs = latestSettings.nextAutoCheckAtMs(afterMs, isNightlyBuild)
+                val delayMs = (nextAtMs - afterMs).coerceIn(
+                    MIN_FOREGROUND_DELAY_MS,
+                    MAX_FOREGROUND_DELAY_MS,
+                )
+                delay(delayMs)
+            }
+        }
+    }
+
     fun selectUpdateChannel(channel: UpdateChannel) {
         if (isNightlyBuild || channel == UpdateChannel.NIGHTLY) return
         if (_state.value.updateChannel == channel) return
+        resetForChannelSwitch(channel)
+        scope.launch {
+            updateSettingsStore.updateChannel(channel)
+        }
+    }
+
+    private fun resetForChannelSwitch(channel: UpdateChannel) {
         channelEpoch += 1L
         checkUpdateJob?.cancel()
         checkUpdateJob = null
-        isManualCheckInFlight = false
         sessionDismissedReleaseKey = null
-        lastFailedAutoCheckAtMs = 0L
+        skippedReleaseKey = null
         _state.update { current ->
             val isDownloading = current.checkState is UpdateCheckState.Downloading
             current.copy(
@@ -151,9 +203,6 @@ class AppUpdateManager(
                 activeSheetTrigger = if (isDownloading) current.activeSheetTrigger else null,
                 pendingAutoPromptReleaseKey = null,
             )
-        }
-        scope.launch {
-            updateSettingsStore.updateChannel(channel)
         }
     }
 
@@ -167,66 +216,74 @@ class AppUpdateManager(
         }
         scope.launch {
             updateSettingsStore.setAutoCheckEnabled(enabled)
+            if (enabled) {
+                checkForUpdatesIfDue()
+                restartForegroundLoop()
+            } else {
+                onDisableAutoCheck()
+            }
         }
     }
 
+    private fun onDisableAutoCheck() {
+        foregroundLoopJob?.cancel()
+        foregroundLoopJob = null
+    }
+
     fun checkForUpdatesIfDue(): Job? {
-        val currentCheckState = _state.value.checkState
-        if (
-            currentCheckState is UpdateCheckState.Available ||
-            currentCheckState is UpdateCheckState.Downloading ||
-            currentCheckState is UpdateCheckState.ReadyToInstall
-        ) {
-            return null
+        if (!_state.value.autoCheckEnabled) return null
+        when (_state.value.checkState) {
+            is UpdateCheckState.Downloading,
+            is UpdateCheckState.ReadyToInstall -> return null
+            else -> Unit
         }
-        if (checkUpdateJob?.isActive == true) return checkUpdateJob
-        val nowMs = clockMs()
-        if (lastFailedAutoCheckAtMs > 0L && nowMs >= lastFailedAutoCheckAtMs &&
-            nowMs - lastFailedAutoCheckAtMs < FAILED_AUTO_CHECK_BACKOFF_MS
-        ) {
-            return null
-        }
+        checkUpdateJob?.let { if (it.isActive) return it }
 
         val startEpoch = channelEpoch
-        isManualCheckInFlight = false
         val job = scope.launch {
-            try {
-                val settings = updateSettingsStore.settingsFlow.first()
-                if (channelEpoch != startEpoch) return@launch
-                val checkStartMs = clockMs()
-                if (!settings.isAutoCheckDue(checkStartMs, isNightlyBuild)) return@launch
-                val channel = settings.effectiveChannel(isNightlyBuild)
-                val result = updateRepository.fetchLatestRelease(
-                    channel = channel,
-                    supportedAbis = supportedAbisProvider(),
-                )
-                if (channelEpoch != startEpoch) return@launch
-                result.onSuccess { release ->
-                    lastFailedAutoCheckAtMs = 0L
-                    updateSettingsStore.recordAutoCheckTimestamp(clockMs())
-                    if (release != null && isReleaseNewer(release)) {
-                        val releaseKey = release.updateIdentityKey
-                        val shouldQueuePrompt = !settings.isReleaseSkipped(releaseKey) &&
-                            sessionDismissedReleaseKey != releaseKey &&
-                            _state.value.activeSheetTrigger == null
-                        _state.update { current ->
-                            current.copy(
-                                checkState = UpdateCheckState.Available(release),
-                                pendingAutoPromptReleaseKey = if (shouldQueuePrompt) releaseKey else current.pendingAutoPromptReleaseKey,
-                            )
-                        }
-                    } else {
-                        _state.update { it.copy(checkState = UpdateCheckState.UpToDate) }
-                    }
-                }.onFailure {
-                    lastFailedAutoCheckAtMs = clockMs()
-                }
-            } finally {
-                checkUpdateJob = null
+            checkMutex.withLock {
+                runAutoCheck(startEpoch)
             }
         }
         checkUpdateJob = job
+        job.invokeOnCompletion {
+            if (checkUpdateJob === job) checkUpdateJob = null
+        }
         return job
+    }
+
+    private suspend fun runAutoCheck(startEpoch: Long) {
+        val settings = updateSettingsStore.settingsFlow.first()
+        val nowMs = clockMs()
+        if (channelEpoch != startEpoch || !settings.isAutoCheckDue(nowMs, isNightlyBuild)) return
+        val channel = settings.effectiveChannel(isNightlyBuild)
+        fetchWithCache(channel)
+            .onSuccess { release -> applyRemoteRelease(release) }
+            .onFailure { error ->
+                val nextBackoffMs = computeFailureBackoffMs(error, settings.autoCheckFailureCount, clockMs())
+                updateSettingsStore.recordAutoCheckFailure(
+                    backoffUntilMs = nextBackoffMs,
+                    failureCount = settings.autoCheckFailureCount + 1,
+                )
+            }
+    }
+
+    private suspend fun fetchWithCache(channel: UpdateChannel): Result<RemoteRelease?> {
+        val cached = updateSettingsStore.getCachedReleaseEtag()
+        val result = updateRepository.checkLatestRelease(
+            channel = channel,
+            supportedAbis = supportedAbisProvider(),
+            etag = cached.etag,
+            cachedBody = cached.releaseJson,
+        )
+        result.onSuccess { checkResult ->
+            updateSettingsStore.recordAutoCheckSuccess(
+                timestampMs = clockMs(),
+                etag = checkResult.etag,
+                cachedReleaseJson = checkResult.rawBody ?: checkResult.release?.let(::serializeReleaseCache),
+            )
+        }
+        return result.map { it.release }
     }
 
     fun checkForUpdatesManually(): Job? {
@@ -247,14 +304,10 @@ class AppUpdateManager(
             UpdateCheckState.UpToDate,
             UpdateCheckState.Failed -> Unit
         }
-        if (checkUpdateJob?.isActive == true) {
-            if (isManualCheckInFlight) return checkUpdateJob
-            checkUpdateJob?.cancel()
-            checkUpdateJob = null
-        }
+        checkUpdateJob?.cancel()
+        checkUpdateJob = null
 
         val startEpoch = channelEpoch
-        isManualCheckInFlight = true
         _state.update {
             it.copy(
                 checkState = UpdateCheckState.Checking,
@@ -264,39 +317,84 @@ class AppUpdateManager(
 
         val job = scope.launch {
             try {
-                val channel = updateSettingsStore.settingsFlow.first().effectiveChannel(isNightlyBuild)
-                if (channelEpoch != startEpoch) return@launch
-                val result = updateRepository.fetchLatestRelease(
-                    channel = channel,
-                    supportedAbis = supportedAbisProvider(),
-                )
-                if (channelEpoch != startEpoch) return@launch
-                result.onSuccess { release ->
-                    lastFailedAutoCheckAtMs = 0L
-                    updateSettingsStore.recordAutoCheckTimestamp(clockMs())
-                    if (release != null && isReleaseNewer(release)) {
-                        _state.update {
-                            it.copy(
-                                checkState = UpdateCheckState.Available(release),
-                                activeSheetTrigger = UpdateSheetTrigger.Manual,
-                                pendingAutoPromptReleaseKey = null,
-                            )
+                checkMutex.withLock {
+                    if (channelEpoch != startEpoch) return@withLock
+                    val channel = updateSettingsStore.settingsFlow.first().effectiveChannel(isNightlyBuild)
+                    fetchWithCache(channel)
+                        .onSuccess { release ->
+                            if (release != null && isReleaseNewer(release)) {
+                                _state.update {
+                                    it.copy(
+                                        checkState = UpdateCheckState.Available(release),
+                                        activeSheetTrigger = UpdateSheetTrigger.Manual,
+                                        pendingAutoPromptReleaseKey = null,
+                                    )
+                                }
+                            } else {
+                                _state.update {
+                                    val keep = it.checkState is UpdateCheckState.Downloading ||
+                                        it.checkState is UpdateCheckState.ReadyToInstall
+                                    it.copy(checkState = if (keep) it.checkState else UpdateCheckState.UpToDate)
+                                }
+                                _events.send(AppUpdateEvent.ShowToast(AppUpdateMessage.UpToDate))
+                            }
                         }
-                    } else {
-                        _state.update { it.copy(checkState = UpdateCheckState.UpToDate) }
-                        _events.send(AppUpdateEvent.ShowToast(AppUpdateMessage.UpToDate))
-                    }
-                }.onFailure {
-                    _state.update { it.copy(checkState = UpdateCheckState.Failed) }
-                    _events.send(AppUpdateEvent.ShowToast(AppUpdateMessage.CheckFailed))
+                        .onFailure {
+                            _state.update { state ->
+                                val keep = state.checkState is UpdateCheckState.Downloading ||
+                                    state.checkState is UpdateCheckState.ReadyToInstall ||
+                                    state.checkState is UpdateCheckState.Available
+                                state.copy(checkState = if (keep) state.checkState else UpdateCheckState.Failed)
+                            }
+                            _events.send(AppUpdateEvent.ShowToast(AppUpdateMessage.CheckFailed))
+                        }
                 }
             } finally {
-                isManualCheckInFlight = false
-                checkUpdateJob = null
+                if (checkUpdateJob?.isActive != true) checkUpdateJob = null
             }
         }
         checkUpdateJob = job
+        job.invokeOnCompletion {
+            if (checkUpdateJob === job) checkUpdateJob = null
+        }
         return job
+    }
+
+    private fun applyRemoteRelease(release: RemoteRelease?) {
+        val current = _state.value
+        val currentRelease = current.checkState.releaseOrNull()
+        val candidate = release?.takeIf(::isReleaseNewer)
+
+        if (candidate == null) {
+            if (currentRelease != null && current.checkState !is UpdateCheckState.Available) {
+                // A download is in flight or finished; keep it untouched.
+                return
+            }
+            _state.update { it.copy(checkState = UpdateCheckState.UpToDate) }
+            return
+        }
+
+        val candidateKey = candidate.updateIdentityKey
+        val isNewerThanDisplayed = currentRelease != null && isReleaseStrictlyNewer(candidate, currentRelease)
+        val isSkipped = skippedReleaseKey == candidateKey
+        val isDismissedThisSession = sessionDismissedReleaseKey == candidateKey && !isNewerThanDisplayed
+        val alreadyKnownSameRelease = currentRelease?.updateIdentityKey == candidateKey
+
+        _state.update { state ->
+            val keepDownloadState = state.checkState is UpdateCheckState.Downloading ||
+                state.checkState is UpdateCheckState.ReadyToInstall
+            val nextPending = when {
+                isSkipped || isDismissedThisSession -> null
+                state.activeSheetTrigger != null -> state.pendingAutoPromptReleaseKey ?: candidateKey
+                isNewerThanDisplayed -> candidateKey
+                alreadyKnownSameRelease -> state.pendingAutoPromptReleaseKey
+                else -> candidateKey
+            }
+            state.copy(
+                checkState = if (keepDownloadState) state.checkState else UpdateCheckState.Available(candidate),
+                pendingAutoPromptReleaseKey = nextPending,
+            )
+        }
     }
 
     fun presentPendingAutoPromptIfEligible() {
@@ -333,6 +431,7 @@ class AppUpdateManager(
         if (current.checkState is UpdateCheckState.Downloading) return null
         val releaseKey = current.checkState.releaseOrNull()?.updateIdentityKey ?: return null
         sessionDismissedReleaseKey = releaseKey
+        skippedReleaseKey = releaseKey
         _state.update {
             it.copy(
                 activeSheetTrigger = null,
@@ -374,12 +473,43 @@ class AppUpdateManager(
         }
     }
 
+    private fun computeFailureBackoffMs(error: Throwable, failureCount: Int, nowMs: Long): Long {
+        if (error is UpdateRateLimitException) {
+            val suggested = listOfNotNull(
+                error.retryAfterMs?.let { nowMs + it },
+                error.resetAtMs,
+            ).maxOrNull()
+            return suggested ?: (nowMs + MIN_RATE_LIMIT_BACKOFF_MS)
+        }
+        val multiplier = 1L shl failureCount.coerceIn(0, MAX_FAILURE_SHIFT)
+        val backoff = min(FAILED_AUTO_CHECK_MAX_BACKOFF_MS, FAILED_AUTO_CHECK_INITIAL_BACKOFF_MS * multiplier)
+        return nowMs + backoff
+    }
+
     private fun isReleaseNewer(release: RemoteRelease): Boolean = VersionMath.isUpdateAvailable(
         remoteTag = release.tagName,
         currentVersion = installedVersionName,
         remoteVersionCode = release.versionCode,
         currentVersionCode = installedVersionCode,
     )
+
+    private fun isReleaseStrictlyNewer(candidate: RemoteRelease, current: RemoteRelease): Boolean {
+        if (VersionMath.isNightlyTag(candidate.tagName)) {
+            val candidateCode = candidate.versionCode ?: return false
+            val currentCode = current.versionCode ?: return true
+            return candidateCode > currentCode
+        }
+        return VersionMath.compareVersions(candidate.tagName, current.tagName) > 0
+    }
+
+    private fun serializeReleaseCache(release: RemoteRelease): String = JSONObject()
+        .put("tag_name", release.tagName)
+        .put("name", release.name)
+        .put("body", release.body)
+        .put("published_at", release.publishedAt)
+        .put("html_url", release.htmlUrl)
+        .put("prerelease", release.isPrerelease)
+        .toString()
 
     private fun beginApkDownload(release: RemoteRelease) {
         val asset = release.apkAsset
@@ -452,6 +582,11 @@ class AppUpdateManager(
     private companion object {
         const val TAG = "AppUpdateManager"
         const val APP_UPDATES_DIR_NAME = "app_updates"
-        const val FAILED_AUTO_CHECK_BACKOFF_MS = 15L * 60L * 1_000L
+        const val FAILED_AUTO_CHECK_INITIAL_BACKOFF_MS = 15L * 60L * 1_000L
+        const val FAILED_AUTO_CHECK_MAX_BACKOFF_MS = 2L * 60L * 60L * 1_000L
+        const val MIN_RATE_LIMIT_BACKOFF_MS = 60L * 60L * 1_000L
+        const val MIN_FOREGROUND_DELAY_MS = 30L * 1_000L
+        const val MAX_FOREGROUND_DELAY_MS = 12L * 60L * 60L * 1_000L
+        const val MAX_FAILURE_SHIFT = 4
     }
 }

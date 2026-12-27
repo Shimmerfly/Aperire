@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Entity
@@ -190,7 +191,9 @@ data class BookSourceEntity(
     val format: String? = null,
     val charset: String = BookSource.DEFAULT_CHARSET,
     val fileLastModified: Long = 0L,
-    val attachedAt: Long = 0L
+    val attachedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val parserVersion: Int = 0
 ) {
     fun toDomain(): BookSource = BookSource(
         bookId = bookId,
@@ -205,7 +208,8 @@ data class BookSourceEntity(
         format = format,
         charset = charset,
         fileLastModified = fileLastModified,
-        attachedAt = attachedAt
+        attachedAt = attachedAt,
+        parserVersion = parserVersion
     )
 
     companion object {
@@ -222,7 +226,8 @@ data class BookSourceEntity(
             format = source.format,
             charset = source.charset,
             fileLastModified = source.fileLastModified,
-            attachedAt = source.attachedAt
+            attachedAt = source.attachedAt,
+            parserVersion = source.parserVersion
         )
     }
 }
@@ -458,6 +463,11 @@ data class BookCoverRef(
     val coverPath: String?
 )
 
+data class BookRemoteChapterRef(
+    val bookUuid: String,
+    val remoteChapterId: String
+)
+
 @Dao
 interface BookDao {
 
@@ -624,6 +634,21 @@ interface BookDao {
     @Upsert
     suspend fun upsertSources(sources: List<BookSourceEntity>): List<Long>
 
+    @Query("UPDATE book_sources SET parserVersion = :parserVersion WHERE bookId = :bookId")
+    suspend fun updateSourceParserVersion(bookId: Long, parserVersion: Int): Int
+
+    @Query(
+        """
+        SELECT b.bookUuid AS bookUuid, c.remoteChapterId AS remoteChapterId
+        FROM books b
+        INNER JOIN chapters c ON c.bookId = b.id
+        WHERE b.bookUuid IN (:bookUuids)
+          AND c.remoteChapterId IS NOT NULL
+          AND c.remoteChapterId != ''
+        """
+    )
+    suspend fun getRemoteChapterIdsByBookUuids(bookUuids: List<String>): List<BookRemoteChapterRef>
+
     @Query("DELETE FROM book_sources WHERE bookId IN (:bookIds)")
     suspend fun deleteSourcesByBookIds(bookIds: Collection<Long>): Int
 
@@ -708,9 +733,6 @@ interface BookDao {
 
     @Query("DELETE FROM book_manifests WHERE bookId IN (:bookIds)")
     suspend fun deleteManifestsByBookIds(bookIds: Collection<Long>): Int
-
-    @Query("SELECT bookId FROM book_manifests")
-    suspend fun getManifestBookIds(): List<Long>
 
     @Query("UPDATE book_manifests SET illustrationsJson = :illustrationsJson WHERE bookId = :bookId")
     suspend fun updateIllustrations(bookId: Long, illustrationsJson: String?): Int

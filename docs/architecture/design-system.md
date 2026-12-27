@@ -30,7 +30,7 @@ flowchart LR
 ### 2.1 动态取色与 Pure Dark OLED 色阶 ([`Color.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Color.kt) & [`Theme.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/Theme.kt))
 - **根容器 (`AperireTheme`)**：封装 `MaterialExpressiveTheme`、`MotionScheme.expressive()`、`ExpressiveTypography` 与 `ExpressiveShapes`，同时下发 `LocalAppearanceSettings`、`LocalExpressiveAccentColors` 与 `LocalAperireAdaptiveLayout`。
 - **种子色与调色风格**：支持系统动态取色（`SYSTEM_DYNAMIC_COLOR_HEX`）及 8 组预设种子色（`DefaultSeedColorPresets`），结合 `MaterialKolor` 支持多套 `PaletteStyle`、对比度级别与色阶规范版本，并内置 `ConcurrentHashMap` 缓存避免重复派生。
-- **协调强调色对 (`ExpressiveAccent`)**：提供 9 组跨色相环分布的容器/前景双色对（`Blue` / `Green` / `Amber` / `Coral` / `Purple` / `Teal` / `Cyan` / `Slate` / `Neutral`），按当前种子色执行 `Color.harmonize`，浅色锚定 Tone `90/20`、深色锚定 Tone `30/90`。
+- **协调强调色对 (`ExpressiveAccent`)**：提供 9 组跨色相环分布的容器/前景双色对（`Blue` / `Green` / `Amber` / `Coral` / `Purple` / `Teal` / `Cyan` / `Slate` / `Neutral`），按当前种子色执行 `Color.harmonize`，浅色锚定 Tone `90/20`、深色锚定 Tone `30/90`；无种子色（`seedColor == null`）时回退预设固定色对 `lightPair` / `darkPair`。
 - **表面层级契约 (`canvasContainer`)**：
   - 浅色模式主画布使用 `surfaceContainer`，以反衬高阶白色卡片容器（`surfaceContainerLowest`）；
   - 深色与 OLED Pure Dark 模式主画布回归纯暗/纯黑 `surface`，避免灰蒙蒙的底色抬升。
@@ -43,12 +43,12 @@ flowchart LR
 
 ### 2.3 触感反馈与预测性返回开关 (`Haptics.kt` & `NavigationBackScope.kt`)
 - `InteractionSettingsStore` 持久化 `hapticFeedbackEnabled` 与 `predictiveBackEnabled`（默认开启），由 `MainActivity` 下发至 `LocalHapticFeedbackEnabled` 与 `LocalPredictiveBackEnabled`；
-- 应用内触感反馈统一经 `Haptics.kt` 与 `isHapticFeedbackEnabledSync()` 门禁检查；预测性返回在 `NavigationBackScope` 中根据开关门控手势拦截与预览回调。
+- Compose 界面内的触感反馈统一经 `AperireHaptics` / `AperireHaptics.current`（`Haptics.kt`，内部读取 `LocalHapticFeedbackEnabled` 门禁），非 Composable 场景由调用方持有 `AperireHaptics` 实例；`InteractionSettingsStore` 上的 `isHapticFeedbackEnabledSync()` 只是非 Compose 同步镜像读取辅助（当前生产代码未直接调用）。预测性返回由 `NavigationBackScope.kt` 中的 `LocalPredictiveBackEnabled` 与 `AperireModalBottomSheet` 内的 `ScopedNavigationBackHandler` 按开关门控。
 
 ### 2.4 桌面启动图标与节日窗口 (`domain/system/AppIcon.kt` & `AppIconManager`)
-- **Launcher Activity Alias**：`AndroidManifest.xml` 通过多组 `activity-alias` 声明常规图标（Light/Dark/Monet/Sepia/Wisteria/Porcelain/Paper/Botanical）与节日图标（Christmas），纯矢量 `mipmap-anydpi` 资源（无密度位图冗余）；
+- **Launcher Activity Alias**：`AndroidManifest.xml` 通过多组 `activity-alias` 声明常规图标（Light/Dark/Monet/Sepia/Wisteria/Porcelain/Paper/Botanical 等，对应 `AppIcon` 枚举）与节日图标（Christmas、ChineseNewYear），纯矢量 `mipmap-anydpi` 资源（无密度位图冗余）；
 - **先启用后禁用切换**：`AppIconManager.apply` 在全局锁下先将目标别名设为 `ENABLED` 再逐一禁用其余别名，避免切换瞬间桌面图标消失；
-- **节日窗口策略**：`AppIconPreference(baseIcon, autoHolidayIcon, dismissedHolidayKey)` 按 `HolidayWindow`（固定公历区间或基于农历正月初一锚点的 `AnchoredDays` 偏移区间，支持跨年归属同一 `occurrenceKey`）解析有效图标；节日期间用户手动切换其他图标会记入 `dismissedHolidayKey` 以抑制当期自动覆盖；偏好持久化于 `AppIconSettingsStore`（`SharedPreferences`）。
+- **节日窗口策略**：`AppIconPreference(baseIcon, autoHolidayIcon, dismissedHolidayKey)` 按 `HolidayWindow`（固定公历区间或基于农历正月初一锚点的 `LunarNewYear(daysBefore = 7, daysAfter = 3)` 基于农历正月初一（`ICU ChineseCalendar` 在 `:app` 侧解析后传入纯函数）前后的偏移区间；跨公历年末归属同一 `occurrenceKey` 由 `FixedGregorian` 跨年区间逻辑实现（春节 `LunarNewYear` 按当年 `date.year` 锚定 `occurrenceKey`）。
 
 ---
 
@@ -61,10 +61,10 @@ flowchart LR
 | `BouncyInteractiveFloat` / `bouncyInteractive()` | `DampingRatioMediumBouncy` + `StiffnessMediumLow` | 卡片按压缩放、浮动 Dock 显隐等主动交互 |
 | `SmoothPlacementFloat` / `IntOffset` / `IntSize` | `DampingRatioNoBouncy` + `StiffnessMediumLow` | 容器展开、布局贴合与平稳位移 |
 | `SnappyToggleFloat` / `snappyToggle()` | `DampingRatioMediumBouncy` + `StiffnessMedium` | 开关切换、图标翻转、选中胶囊滑动 |
-| `SnappyNoBounceFloat` / `IntSize` | `DampingRatioNoBouncy` (`stiffness = 900f` / `Medium`) | 快速无回弹收敛与尺寸变化 |
+| `SnappyNoBounceFloat` / `SnappyNoBounceIntSize` | `DampingRatioNoBouncy`（Float 变体 `stiffness = 900f`，IntSize 变体 `stiffness = Medium`） | 快速无回弹收敛与尺寸变化 |
 | `ItemReorderPlacement` / `ItemReorderFadeOut` | 无回弹、`stiffness = 320f` 位移 + 快速淡出 | 书架网格/列表重排与筛选进出场 |
 | `IconPlayfulFloat` / `IconWiggleFloat` | 低阻尼（`0.48f` / `0.42f`）弹性过冲 | 底部导航图标点亮与轻摇回正 |
-| `horizontalSlideTransition` / `crossfadeTransition` | 快退慢进（退出 `90ms`、进入延迟 `60ms` + `210ms`） | Tab/步骤切换（Shared Axis X）与异构表单面板切换 |
+| `horizontalSlideTransition` / `crossfadeTransition` | 快退慢进（退出 `100ms`，进入延迟 `35ms` + 淡入 `180ms`；`horizontalSlideTransition` 横向位移另为 `220ms`） | Tab/步骤切换（Shared Axis X）与异构表单面板切换 |
 
 ---
 
@@ -90,9 +90,10 @@ Aperire **严禁引入 `material-icons-extended` 或 `material-icons-core`**，�
 | 组件 | 源码文件 | 设计契约与约束 |
 | :--- | :--- | :--- |
 | **顶部溶解脚手架** | [`AperireScaffold.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireScaffold.kt) | 顶栏滚动过渡由内容顶缘 Alpha 溶解（`aperireTopEdgeFade`）驱动，而非硬切纯色叠层；统一处理 Edge-to-Edge Insets 与宽屏自适应布局 |
-| **扁平分段列表** | [`AperireSegmentedList.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt) | 统一设置项、单选、开关、下拉与就地展开容器，提供按压圆角微变与导航箭头微推反馈；`SegmentedSwitchItem` 将整行点击与开关本体交互解耦并保留原生涟漪；**严禁卡片套卡片嵌套** |
+| **扁平分段列表** | [`AperireSegmentedList.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedList.kt) | 统一设置项、单选、开关、下拉与就地展开容器；`LazyColumn` 内推荐 `settingsSections { section { block / expandableBlock / segmentedGroup } }` DSL 统一间距；`SegmentedSwitchItem` 将整行点击与开关本体交互解耦并保留原生涟漪；**严禁卡片套卡片嵌套** |
 | **浮动胶囊导航坞** | [`FloatingDock.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/FloatingDock.kt) | 主界面底部悬浮导航栏，协同 `mandatorySystemGestures` / `navigationBars` 安全避让与动效图标 |
-| **窗内模态抽屉 & 弹窗** | [`AperireModalBottomSheet.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireModalBottomSheet.kt) · [`AperireDialog.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireDialog.kt) · [`ExpressiveMenu.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ExpressiveMenu.kt) | 统一手势、蒙层、预测性返回（`NavigationBackScope`）与退场生命周期 |
+| **窗内模态抽屉 & 弹窗** | [`AperireModalBottomSheet.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireModalBottomSheet.kt) · [`AperireDialog.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireDialog.kt) · [`ExpressiveMenu.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ExpressiveMenu.kt) | `AperireModalBottomSheet` 统一手势、蒙层、预测性返回（`ScopedNavigationBackHandler`）与系统栏 Insets 处理（`AperireDialog` 为标准 `Dialog` 包装，不走 `NavigationBackScope`） |
+| **抽屉内多层级下钻宿主** | [`AperireSheetDrillDownHost.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSheetDrillDownHost.kt) | `AperireSheetDrillDownHost(backStack, onPop)` 在单个 `AperireModalBottomSheet` 内驱动 `backStack` 推入/弹出与预测式返回跟手动画（LIFO 嵌套优先级、左/右边缘方向自适应、Draw 阶段零重组），替代叠放多个子抽屉的做法；被发现筛选、阅读器设置/TTS、元数据检索、导入设置、云盘上传/目录选择等抽屉共用 |
 | **表达性交互控件** | [`ButtonGroup.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ButtonGroup.kt) · [`AperireSegmentedSlider.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireSegmentedSlider.kt) · [`AperireChips.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireChips.kt) · [`ExpressiveToggleIconButton.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/ExpressiveToggleIconButton.kt) | 分组挤压弹性按钮、分段滑块、筛选胶囊与带发光水波纹（`LuminousRipple`）的切换控件 |
 | **数据可视化与微反馈** | [`AperireArcGauge.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireArcGauge.kt) · [`AperireNumberTicker.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireNumberTicker.kt) · [`AperireFastScroller.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireFastScroller.kt) · [`AperireEmptyState.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/AperireEmptyState.kt) | 方向感知仪表盘、逐位数字滚动器、快速滚动条与统一空状态卡片 |
 | **自适应与手势基元** | [`AperireAdaptiveLayout.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/theme/AperireAdaptiveLayout.kt) · [`GestureModifiers.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/GestureModifiers.kt) · [`IsolatedNestedScroll.kt`](../../core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/kit/IsolatedNestedScroll.kt) | 窗口断点、统一触摸交互修饰符与嵌套滚动隔离 |

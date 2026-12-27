@@ -20,9 +20,9 @@
 
 ---
 
-## 2. 数据库 ER 拓扑图（14 张实体表 · Room v6）
+## 2. 数据库 ER 拓扑图（14 张实体表 · Room v7）
 
-> Schema 导出位于 [`core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/`](../../core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/)，已配置 `AutoMigration(1 → 2)`（新增远程书目/章节缓存表）、`AutoMigration(2 → 3)`（`chapters` 新增 `remoteChapterId`）、显式无损 `MIGRATION_3_4`（为远程表挂接 `books(bookUuid)` `ON DELETE CASCADE` 外键并升级书架与全局历史复合索引）、`MIGRATION_4_5`（合并旧版按多锚点拆分的同文件 EPUB 章节并重映射关联表）与 `MIGRATION_5_6`（将 `books` 17 个非索引出版/排版扩展列收口为紧凑 `metadataJson`、`books` 表宽 35→19 列，移除零查询死索引 `book_sources(originType)`，并将 `reading_history(bookId, endedAt)` 升级为 `(bookId, endedAt, startedAt)` 覆盖排序索引）。连接打开时自动启用 WAL + `synchronous=NORMAL` / `temp_store=MEMORY` / 8 MiB `cache_size` / `busy_timeout=5000` / `PRAGMA optimize`。
+> Schema 导出位于 [`core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/`](../../core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/)，已配置 `AutoMigration(1 → 2)`（新增远程书目/章节缓存表）、`AutoMigration(2 → 3)`（`chapters` 新增 `remoteChapterId`）、显式无损 `MIGRATION_3_4`（为远程表挂接 `books(bookUuid)` `ON DELETE CASCADE` 外键并升级书架与全局历史复合索引）、`MIGRATION_4_5`（合并旧版按多锚点拆分的同文件 EPUB 章节并重映射关联表）与 `MIGRATION_5_6`（将 `books` 17 个非索引出版/排版扩展列收口为紧凑 `metadataJson`、`books` 表宽 35→19 列，移除零查询死索引 `book_sources(originType)`，并将 `reading_history(bookId, endedAt)` 升级为 `(bookId, endedAt, startedAt)` 覆盖排序索引）与 `AutoMigration(6 → 7)`（`book_sources` 新增 `parserVersion INTEGER NOT NULL DEFAULT 0` 列（表宽 13→14 列），同时 `remote_chapter_cache` 新增 `sanitizerVersion INTEGER NOT NULL DEFAULT 0` 列（表宽 10→11 列），配合 `ParserVersions` 按格式懒重解析与在线章节清洗缓存版本失效；`books` 保持 19 列不变）。连接打开时自动启用 WAL + `synchronous=NORMAL` / `temp_store=MEMORY` / 8 MiB `cache_size` / `busy_timeout=5000` / `PRAGMA optimize`。
 
 ```mermaid
 erDiagram
@@ -41,47 +41,48 @@ erDiagram
 
     books {
         INTEGER id PK
-        TEXT bookUuid UK
-        TEXT shelfState
-        INTEGER shelfStateUpdatedAt
-        TEXT title
-        TEXT author
-        TEXT description
-        TEXT series
-        REAL seriesPosition
-        TEXT coverPath
-        TEXT coverHash
-        INTEGER coverUpdatedAt
-        TEXT coverProbeState
-        INTEGER wordCount
-        INTEGER totalChapters
-        TEXT metadataJson
-        INTEGER metadataUpdatedAt
-        INTEGER createdAt
+        TEXT bookUuid TEXT shelfState
+        TEXT shelfState INTEGER shelfStateUpdatedAt
+        INTEGER shelfStateUpdatedAt TEXT title
+        TEXT title TEXT author
+        TEXT author TEXT description
+        TEXT description TEXT series
+        TEXT series REAL seriesPosition
+        REAL seriesPosition TEXT coverPath
+        TEXT coverPath TEXT coverHash
+        TEXT coverHash INTEGER coverUpdatedAt
+        INTEGER coverUpdatedAt TEXT coverProbeState
+        TEXT coverProbeState INTEGER wordCount
+        INTEGER wordCount INTEGER totalChapters
+        INTEGER totalChapters TEXT metadataJson
+        TEXT metadataJson INTEGER metadataUpdatedAt
+        INTEGER metadataUpdatedAt INTEGER createdAt
+        INTEGER createdAt INTEGER lastReadAt
         INTEGER lastReadAt
     }
 
     book_sources {
         INTEGER bookId PK, FK
-        TEXT originType
-        TEXT originUri
-        TEXT originDisplayPath
-        TEXT originMetaJson
-        TEXT localFileUri
-        TEXT originalFileName
-        TEXT fileHash
-        INTEGER fileSize
-        TEXT format
-        TEXT charset
-        INTEGER fileLastModified
-        INTEGER attachedAt
+        TEXT originType TEXT originUri
+        TEXT originUri TEXT originDisplayPath
+        TEXT originDisplayPath TEXT originMetaJson
+        TEXT originMetaJson TEXT localFileUri
+        TEXT localFileUri TEXT originalFileName
+        TEXT originalFileName TEXT fileHash
+        TEXT fileHash INTEGER fileSize
+        INTEGER fileSize TEXT format
+        TEXT format TEXT charset
+        TEXT charset INTEGER fileLastModified
+        INTEGER fileLastModified INTEGER attachedAt
+        INTEGER attachedAt INTEGER parserVersion
+        INTEGER parserVersion
     }
 
     book_fingerprints {
         INTEGER bookId PK, FK
         TEXT fileHash PK
-        INTEGER fileSize
-        TEXT format
+        INTEGER fileSize TEXT format
+        TEXT format INTEGER recordedAt
         INTEGER recordedAt
     }
 
@@ -92,63 +93,63 @@ erDiagram
 
     book_manifests {
         INTEGER bookId PK, FK
-        TEXT tocJson
+        TEXT tocJson TEXT illustrationsJson
         TEXT illustrationsJson
     }
 
     chapters {
         INTEGER bookId PK, FK
         INTEGER index PK
-        TEXT title
-        INTEGER startByteOffset
-        INTEGER byteLength
-        INTEGER charCount
-        TEXT resourcePath
-        TEXT anchorId
+        TEXT title INTEGER startByteOffset
+        INTEGER startByteOffset INTEGER byteLength
+        INTEGER byteLength TEXT resourcePath
+        TEXT resourcePath INTEGER charCount
+        INTEGER charCount TEXT anchorId
+        TEXT anchorId TEXT remoteChapterId
         TEXT remoteChapterId
     }
 
     reading_progress {
         INTEGER bookId PK, FK
-        INTEGER resumeChapterIndex
-        INTEGER resumeCharOffset
-        REAL resumeChapterProgress
-        REAL resumeProgressPercent
-        INTEGER readChapterIndex
-        INTEGER readCharOffset
-        REAL readChapterProgress
-        REAL readProgressPercent
+        INTEGER resumeChapterIndex INTEGER resumeCharOffset
+        INTEGER resumeCharOffset REAL resumeChapterProgress
+        REAL resumeChapterProgress REAL resumeProgressPercent
+        REAL resumeProgressPercent INTEGER readChapterIndex
+        INTEGER readChapterIndex INTEGER readCharOffset
+        INTEGER readCharOffset REAL readChapterProgress
+        REAL readChapterProgress REAL readProgressPercent
+        REAL readProgressPercent INTEGER updatedAt
         INTEGER updatedAt
     }
 
     reading_history {
         INTEGER bookId PK, FK
         INTEGER startedAt PK
-        INTEGER endedAt
-        INTEGER startChapterIndex
-        INTEGER endChapterIndex
-        TEXT startChapterTitle
+        INTEGER endedAt INTEGER startChapterIndex
+        INTEGER startChapterIndex INTEGER endChapterIndex
+        INTEGER endChapterIndex TEXT startChapterTitle
+        TEXT startChapterTitle TEXT endChapterTitle
         TEXT endChapterTitle
     }
 
     bookmarks {
         INTEGER id PK
-        TEXT bookmarkUuid UK
-        INTEGER bookId FK
-        INTEGER chapterIndex
-        INTEGER charOffset
-        TEXT chapterTitle
-        TEXT title
-        TEXT snippet
+        TEXT bookmarkUuid INTEGER bookId
+        INTEGER bookId INTEGER chapterIndex
+        INTEGER chapterIndex INTEGER charOffset
+        INTEGER charOffset TEXT chapterTitle
+        TEXT chapterTitle TEXT title
+        TEXT title TEXT snippet
+        TEXT snippet INTEGER createdAt
         INTEGER createdAt
     }
 
     categories {
         INTEGER id PK
-        TEXT name UK
-        INTEGER displayOrder
-        INTEGER createdAt
-        TEXT autoRuleJson
+        TEXT name INTEGER displayOrder
+        INTEGER displayOrder INTEGER createdAt
+        INTEGER createdAt TEXT autoRuleJson
+        TEXT autoRuleJson INTEGER updatedAt
         INTEGER updatedAt
     }
 
@@ -159,50 +160,54 @@ erDiagram
 
     bookshelf_state {
         INTEGER id PK
-        INTEGER selectedCategoryId FK
+        INTEGER selectedCategoryId
     }
 
     remote_book_bindings {
         TEXT bookUuid PK
-        TEXT extensionId UK
-        TEXT remoteWorkId UK
-        TEXT remoteUrl
-        TEXT authorId
-        TEXT workStatus
-        TEXT remoteUpdatedAt
-        INTEGER lastSyncedAt
-        INTEGER latestKnownChapterCount
+        TEXT extensionId TEXT remoteWorkId
+        TEXT remoteWorkId TEXT remoteUrl
+        TEXT remoteUrl TEXT authorId
+        TEXT authorId TEXT workStatus
+        TEXT workStatus TEXT remoteUpdatedAt
+        TEXT remoteUpdatedAt INTEGER lastSyncedAt
+        INTEGER lastSyncedAt INTEGER latestKnownChapterCount
+        INTEGER latestKnownChapterCount INTEGER hasUnreadRemoteUpdate
         INTEGER hasUnreadRemoteUpdate
     }
 
     remote_chapter_cache {
         TEXT bookUuid PK
         TEXT chapterId PK
-        INTEGER orderIndex
-        TEXT groupId
-        TEXT groupTitle
-        TEXT title
-        TEXT remoteUpdatedAt
-        TEXT localFileName
-        TEXT contentHash
-        INTEGER fetchedAt
+        INTEGER orderIndex TEXT groupId
+        TEXT groupId TEXT groupTitle
+        TEXT groupTitle TEXT title
+        TEXT title TEXT remoteUpdatedAt
+        TEXT remoteUpdatedAt TEXT localFileName
+        TEXT localFileName TEXT contentHash
+        TEXT contentHash INTEGER fetchedAt
+        INTEGER fetchedAt INTEGER sanitizerVersion
+        INTEGER sanitizerVersion
     }
 ```
 
 ```text
-metadataJson (BookMetadataPayload，v6 紧凑扩展载荷) 主要字段：
-  authors / illustrators / translators / extraCreators(List<BookCreator> 含角色) · subtitle / originalTitle
+metadataJson (BookMetadataPayload，v6 引入的紧凑扩展载荷，v7 沿用) 主要字段：
+  authors / illustrators / translators(List<String>，多作者/插画师/译者字符串列表，另兼容单数 illustrator / translator 字符串)
+  extraCreators(List<BookCreator> 含角色) · subtitle / originalTitle
   titleSort / authorSort · publisher / publishDate / extent / publicationType · isbn / language / rights
   subjects / subjectList · sourceUrl(支持多 URL) · pageProgressionDirection / primaryWritingMode · editedFields
 ```
 
 ---
 
+> 注：`books.author` 仍为扁平聚合字符串；多作者结构化数组存于 `metadataJson.authors`（`List<String>`），`BookEntity.toDomain()` 优先取 `metadataJson.authors`、缺失时回退按分隔符拆分 `author`。`remote_book_bindings` 的唯一约束是复合索引 `(extensionId, remoteWorkId)`（`index_remote_book_bindings_extensionId_remoteWorkId`），而非两列各自单列唯一。
+
 ## 3. 四大正交生命周期事务
 
 | 动作 | 入口方法 | 数据库与磁盘效果 |
 | :--- | :--- | :--- |
-| **释放本地缓存** | `BookRepository.releaseLocalFiles` | 删 `chapters`/`book_manifests` 与沙箱文件；云端源保留 `origin*` 并置 `localFileUri = NULL`，纯本地源删 `book_sources` 行；**书目在架状态、封面、历史、进度、书签与指纹全保留**。 |
+| **释放本地缓存** | `BookRepository.releaseLocalFiles` | 删 `chapters`/`book_manifests` 与沙箱文件（不删除外部 SAF 原位源文件）；`isRemoteOrigin == true`（`originType.isRemote` 含 WebDAV/S3/Google Drive/OneDrive/`ONLINE_PLUGIN` 且 `originUri` 非空）的源保留 `origin*` 并置 `localFileUri = NULL`、`fileLastModified = 0`（`clearLocalFileForBooks`），纯本地源删 `book_sources` 行；**书目在架状态（`books.shelfState`）、封面、历史、进度、书签与指纹全保留**。 |
 | **移出书架（归档）** | `BookRepository.archiveBooks` | `shelfState = ARCHIVED` + 更新 `shelfStateUpdatedAt`，默认同步释放本地文件与解析缓存；历史、统计、详情、封面与指纹全保留。 |
 | **挂载 / 复活源文件** | `BookLibraryService.importBook` / `attachLocalSourceToBook` | 自动命中 `book_fingerprints` 或手动绑定指定 `bookId`；Upsert `book_sources` 与新指纹，按 **“档案元数据与封面优先，仅回填缺失项”** 合并，重置为 `ON_SHELF` 并清除同 UUID 墓碑。 |
 | **彻底清除（Purge）** | `BookRepository.purgeBooks` | 写入 `book_tombstones(bookUuid, now)`，物理删除 `books`（CASCADE 清空全部附属表），回收沙箱文件及引用计数归零的封面。 |
@@ -213,12 +218,12 @@ metadataJson (BookMetadataPayload，v6 紧凑扩展载荷) 主要字段：
 
 | 组件 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
-| **Database** | [`AppDatabase.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AppDatabase.kt) · [`DatabaseMigrations.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/DatabaseMigrations.kt) · [`BookMetadataPayload.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookMetadataPayload.kt) | Room v6 数据库（WAL + SQLite PRAGMA 调优、`AutoMigration` 1→2→3 + 模块化无损 `MIGRATION_3_4` / `4_5` / `5_6` 与免迁移 `BookMetadataPayload` 扩展载荷），托管 14 个实体表与 5 个 DAO（Schema 位于 `core/data/schemas/`）。 |
+| **Database** | [`AppDatabase.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AppDatabase.kt) · [`DatabaseMigrations.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/DatabaseMigrations.kt) · [`BookMetadataPayload.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookMetadataPayload.kt) | Room v7 数据库（WAL + SQLite PRAGMA 调优、`AutoMigration` 1→2→3 与 6→7 + 模块化无损 `MIGRATION_3_4` / `4_5` / `5_6` 与免迁移 `BookMetadataPayload` 扩展载荷），托管 14 个实体表与 5 个 DAO（Schema 位于 `core/data/schemas/`）。 |
 | **Book DB** | [`BookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookDb.kt) | `books`、`book_sources`、`book_fingerprints`、`book_tombstones`、`book_manifests`、`chapters`、`reading_progress` 与 `BookWithSource` 投影。 |
 | **Category / History / Annotation DB** | [`CategoryDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/CategoryDb.kt) · [`ReadingHistoryDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/ReadingHistoryDb.kt) · [`AnnotationDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AnnotationDb.kt) | 书架分类及自动规则、当前选中分类状态、阅读会话时间轴与书签持久化。 |
 | **Remote Book DB** | [`RemoteBookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/RemoteBookDb.kt) | `remote_book_bindings`（远程作品映射与追更角标）与 `remote_chapter_cache`（章节本地文件缓存与内容哈希）。 |
 | **Book Repository** | [`BookRepository.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookRepository.kt) | 书目生命周期事务、一级热缓存、内容寻址封面读写、双轨进度节流与阅读会话持久化。 |
-| **Library Service** | [`BookLibraryService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookLibraryService.kt) | 并发导入管线、指纹自动复活、`attachLocalSourceToBook` 手动关联、`addCloudBookToShelf` 免下载入架与原位自愈。 |
+| **Library Service** | [`BookLibraryService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/repository/BookLibraryService.kt) | 并发导入管线、指纹自动复活、`attachLocalSourceToBook` 手动关联、`addCloudBookToShelf` 免下载入架与原位自愈；`ensureBookMetadataUnlocked` 按 `book_sources.parserVersion < ParserVersions.currentForFormat(format)` 对本地书籍做开书时懒重解析（非归档格式通过 `updateSourceParserVersion` 直接推进版本号，归档格式按需重建 manifest/元数据，不触发全库扫盘）；在线章节缓存由 `OnlineChapterAssetLoader` 按 `remote_chapter_cache.sanitizerVersion < ParserVersions.REMOTE_CHAPTER_SANITIZER` 判定失效并重新拉取清洗。 |
 | **Metadata Search & Export Injection** | [`BookMetadataSearchService.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/BookMetadataSearchService.kt) · [`EpubMetadataInjector.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/epub/EpubMetadataInjector.kt) · [`Fb2MetadataInjector.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/fb2/Fb2MetadataInjector.kt) · [`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt) | 在线检索补全（NDL + OpenBD / Bangumi / Google Books，`SafePublicDns` 防内网重绑定）、按用户勾选字段差异导出注入 EPUB/FB2 元数据与封面、TXT 转 EPUB3 导出（`export_staging` 临时重打包，不改写原书沙盒文件）。 |
 | **Storage Helper** | [`BookStorageHelper.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/storage/BookStorageHelper.kt) | 内容寻址 WebP 封面提交、`640px` 备份缩略图编码、SAF/沙箱流读写与物理文件探针。 |
 | **Auto Backup** | [`LocalAutoBackupManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/storage/LocalAutoBackupManager.kt) | SAF 定时自动写入 `.aperire` 归档与旧快照轮转。 |

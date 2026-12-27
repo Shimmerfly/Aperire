@@ -149,6 +149,45 @@ class AperireFastScrollerUiTest {
     }
 
     @Test
+    fun thumbHorizontalCenter_staysCoaxialWithTrackAcrossIdleAndDragInLtrAndRtl() {
+        val containerWidth = 400f
+        val bleedEnd = 8f
+        val idleMargin = 4f
+        val idleWidth = 6f
+        val activeMargin = 8f
+        val activeWidth = 28f
+
+        for (drag in listOf(0f, 0.5f, 1f)) {
+            val centerFromEnd = computeFastScrollerCenterFromEndPx(
+                idleEndMarginPx = idleMargin,
+                idleThumbWidthPx = idleWidth,
+                activeEndMarginPx = activeMargin,
+                activeThumbWidthPx = activeWidth,
+                dragProgress = drag,
+            )
+            val ltrTx = computeFastScrollerThumbTranslationXPx(
+                bleedEndPx = bleedEnd,
+                activeThumbWidthPx = activeWidth,
+                centerFromEndPx = centerFromEnd,
+                slideOutPx = 0f,
+                isRtl = false,
+            )
+            val ltrInnerBoxCenter = containerWidth - bleedEnd - activeWidth * 0.5f + ltrTx
+            assertEquals(containerWidth - centerFromEnd, ltrInnerBoxCenter, 0.001f)
+
+            val rtlTx = computeFastScrollerThumbTranslationXPx(
+                bleedEndPx = bleedEnd,
+                activeThumbWidthPx = activeWidth,
+                centerFromEndPx = centerFromEnd,
+                slideOutPx = 0f,
+                isRtl = true,
+            )
+            val rtlInnerBoxCenter = bleedEnd + activeWidth * 0.5f + rtlTx
+            assertEquals(centerFromEnd, rtlInnerBoxCenter, 0.001f)
+        }
+    }
+
+    @Test
     fun computePixelScrollFraction_pinsToEndsAndInterpolatesMiddle() {
         assertEquals(0f, computePixelScrollFraction(false, true, 0f, 1000f), 0.0001f)
         assertEquals(1f, computePixelScrollFraction(true, false, 950f, 1000f), 0.0001f)
@@ -351,5 +390,207 @@ class AperireFastScrollerUiTest {
         composeRule.mainClock.advanceTimeBy(150)
         composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG).assertTextEquals("S1")
         assertEquals(0, listState.firstVisibleItemIndex)
+    }
+
+    @Test
+    fun segmentedTrackGeometry_roundTripsFractionsAndMergesDenseBreakpoints() {
+        val rowMap = buildFastScrollRowMap(
+            itemCount = 60,
+            columns = 1,
+            itemKindForIndex = { idx ->
+                if (idx % 15 == 0) FastScrollItemKind.SectionHeader else FastScrollItemKind.Standard
+            },
+        )
+        val geom = buildLockedDragGeometry(
+            rowMap = rowMap,
+            topAnchorStepPx = 0f,
+            standardRowStepPx = 100f,
+            sectionRowStepPx = 50f,
+            beforePaddingPx = 0f,
+            afterPaddingPx = 0f,
+            viewportHeightPx = 600f,
+        ).withDragAnchor(
+            startFraction = 0.35f,
+            rawCurrentScrollPx = 1800f,
+            canScrollBackward = true,
+            canScrollForward = true,
+        )
+
+        for (step in 0..10) {
+            val f = step / 10f
+            val scrollPx = geom.targetScrollPxForFraction(f)
+            assertEquals(f, geom.fractionForScrollPx(scrollPx), 0.002f)
+        }
+
+        // 4 个分卷中第 2/3 个起点极其接近，验证过密断点被合并但逻辑段归属连续覆盖 0..3
+        val fractions = floatArrayOf(0f, 0.30f, 0.305f, 0.70f)
+        val segments = computeFastScrollTrackSegments(
+            segmentStartFractions = fractions,
+            railTopPx = 20f,
+            railBottomPx = 620f,
+            thumbHeightPx = 48f,
+            gapPx = 6f,
+            minSegmentHeightPx = 16f,
+        )
+        assertEquals(3, segments.size)
+        assertEquals(0..0, segments[0].firstSegmentIndex..segments[0].lastSegmentIndex)
+        assertEquals(1..2, segments[1].firstSegmentIndex..segments[1].lastSegmentIndex)
+        assertEquals(3..3, segments[2].firstSegmentIndex..segments[2].lastSegmentIndex)
+        assertTrue(segments[1].topPx - segments[0].bottomPx >= 5.9f)
+        assertTrue(segments[2].topPx - segments[1].bottomPx >= 5.9f)
+
+        assertEquals(0, resolveActiveTrackSegmentIndex(fractions, 0.1f))
+        assertEquals(2, resolveActiveTrackSegmentIndex(fractions, 0.5f))
+        assertEquals(3, resolveActiveTrackSegmentIndex(fractions, 1f))
+    }
+
+    @Test
+    fun segmentedFastScroller_showsTrackOnScrollAndReportsDragAnchorIndex() {
+        lateinit var listState: LazyListState
+        val reportedAnchors = mutableListOf<Int?>()
+        val itemCount = 48
+        val segmentStarts = intArrayOf(0, 16, 32)
+
+        composeRule.setContent {
+            AperireTheme {
+                listState = rememberLazyListState()
+                val fastScrollState = rememberLazyListFastScrollState(
+                    listState = listState,
+                    itemCount = itemCount,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("test_segmented_list"),
+                    ) {
+                        items(itemCount) { idx ->
+                            Box(modifier = Modifier.fillMaxWidth().height(90.dp)) {
+                                Text("Chapter $idx")
+                            }
+                        }
+                    }
+                    AperireFastScrollerOverlay(
+                        state = fastScrollState,
+                        labelForIndex = { i -> "Chapter $i" },
+                        segmentStartIndices = segmentStarts,
+                        hapticBucketForIndex = { i -> i / 16 },
+                        hapticStyle = FastScrollHapticStyle.Tick,
+                        onAnchorDataIndexChange = { reportedAnchors.add(it) },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FAST_SCROLLER_TRACK_TEST_TAG).assertDoesNotExist()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("test_segmented_list").performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(200)
+        // 普通滑动露出滚动条时，淡色分段轨道同步显现
+        composeRule.onNodeWithTag(FAST_SCROLLER_TRACK_TEST_TAG).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(FAST_SCROLLER_THUMB_TEST_TAG).performTouchInput {
+            down(Offset(width * 0.7f, height * 0.5f))
+            advanceEventTime(30)
+            moveTo(Offset(width * 0.7f, height * 0.5f + 2200f))
+            advanceEventTime(32)
+        }
+        composeRule.mainClock.advanceTimeBy(150)
+        assertEquals(itemCount - 1, reportedAnchors.lastOrNull())
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals("Chapter ${itemCount - 1}")
+
+        composeRule.onNodeWithTag(FAST_SCROLLER_THUMB_TEST_TAG).performTouchInput {
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(100)
+        assertEquals(null, reportedAnchors.lastOrNull())
+    }
+
+    @Test
+    fun trackRail_quickTapJumpsDirectlyWithoutBubble_andHoldActivatesDragAndBubble() {
+        lateinit var listState: LazyListState
+        val itemCount = 60
+
+        composeRule.setContent {
+            AperireTheme {
+                listState = rememberLazyListState()
+                val fastScrollState = rememberLazyListFastScrollState(
+                    listState = listState,
+                    itemCount = itemCount,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("test_rail_list"),
+                    ) {
+                        items(itemCount) { idx ->
+                            Box(modifier = Modifier.fillMaxWidth().height(90.dp)) {
+                                Text("Item $idx")
+                            }
+                        }
+                    }
+                    AperireFastScrollerOverlay(
+                        state = fastScrollState,
+                        labelForIndex = { i -> "L$i" },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+
+        // 轻滑呼出滚动条（停在顶部附近）
+        composeRule.onNodeWithTag("test_rail_list").performTouchInput {
+            swipeUp(startY = height * 0.6f, endY = height * 0.45f, durationMillis = 100)
+        }
+        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).assertIsDisplayed()
+
+        // 1. 快速点击轨道底部：平滑滚动到底部，不弹出激活气泡
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            down(Offset(width * 0.9f, height * 0.95f))
+            advanceEventTime(40)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        assertTrue(
+            "Expected quick tap near bottom of rail to jump near end (firstVisible=${listState.firstVisibleItemIndex})",
+            listState.firstVisibleItemIndex >= itemCount - 15,
+        )
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG).assertDoesNotExist()
+
+        // 2. 按住轨道顶部超过激活阈值：直接跳回顶部并展开激活气泡，随后可继续拖拽到底部
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            down(Offset(width * 0.9f, height * 0.05f))
+            advanceEventTime(160)
+        }
+        composeRule.mainClock.advanceTimeBy(180)
+        assertEquals(0, listState.firstVisibleItemIndex)
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals("L0")
+
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            moveTo(Offset(width * 0.9f, height * 0.98f))
+            advanceEventTime(40)
+        }
+        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals("L${itemCount - 1}")
+
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            up()
+        }
     }
 }
