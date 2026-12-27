@@ -199,4 +199,43 @@ class ExpressiveMenuUiTest {
 
         assertEquals(margin, position.x)
     }
+
+    @Test
+    fun menuPositionKeepsAnchorSpacingOnBothSides() {
+        lateinit var provider: DropdownMenuPopupPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                provider = rememberExpressiveMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.End,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val spacing = with(composeRule.density) { ExpressiveMenuDefaults.AnchorSpacing.roundToPx() }
+        val windowSize = IntSize(1000, 2000)
+        val menuSize = IntSize(400, 600)
+
+        val anchorWithSpaceBelow = IntRect(200, 300, 600, 400)
+        val below = provider.calculatePosition(
+            anchorBounds = anchorWithSpaceBelow,
+            windowSize = windowSize,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        assertEquals(anchorWithSpaceBelow.bottom + spacing, below.y)
+        assertEquals(anchorWithSpaceBelow.right, below.x + menuSize.width)
+
+        val anchorWithSpaceAbove = IntRect(200, 1500, 600, 1600)
+        val above = provider.calculatePosition(
+            anchorBounds = anchorWithSpaceAbove,
+            windowSize = windowSize,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        assertEquals(anchorWithSpaceAbove.top - menuSize.height - spacing, above.y)
+        assertEquals(anchorWithSpaceAbove.right, above.x + menuSize.width)
+    }
 }

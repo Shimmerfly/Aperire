@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -80,6 +81,12 @@ enum class PopoverAlignment {
 
 object ExpressiveMenuDefaults {
     val MaxHeight: Dp = 320.dp
+
+    /**
+     * 菜单与触发控件之间的垂直间距。旧 AperirePopoverMenu 默认留 8dp，而 M3 的锚点候选位置
+     * 默认与锚点边缘贴齐；这里在候选位置里补回间距，避免菜单压在触发控件上。
+     */
+    val AnchorSpacing: Dp = 8.dp
 
     /**
      * 多选菜单项之间的垂直间距。M3 菜单组内各项默认紧贴，`MenuDefaults.itemShape` 只给选中项更大的圆角，
@@ -280,8 +287,11 @@ fun ExpressiveMenuPopup(
 fun rememberExpressiveMenuPositionProvider(
     direction: PopoverDirection = PopoverDirection.Auto,
     alignment: PopoverAlignment = PopoverAlignment.Start,
+    anchorSpacing: Dp = ExpressiveMenuDefaults.AnchorSpacing,
 ): DropdownMenuPopupPositionProvider {
-    val anchorPosition = remember(direction, alignment) {
+    val density = LocalDensity.current
+    val anchorSpacingPx = with(density) { anchorSpacing.roundToPx() }
+    val anchorPosition = remember(direction, alignment, anchorSpacingPx) {
         MenuAnchorPosition.Custom(
             xCandidates = {
                 val width = menuSize.width
@@ -298,8 +308,8 @@ fun rememberExpressiveMenuPositionProvider(
             },
             yCandidates = {
                 val height = menuSize.height
-                val below = anchorBounds.bottom
-                val above = anchorBounds.top - height
+                val below = anchorBounds.bottom + anchorSpacingPx
+                val above = anchorBounds.top - height - anchorSpacingPx
                 val maxY = (windowSize.height - height).coerceAtLeast(0)
                 when (direction) {
                     PopoverDirection.Above -> intListOf(above, below, 0, maxY)
