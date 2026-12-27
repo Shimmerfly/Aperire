@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -185,6 +186,24 @@ class AperireFastScrollerUiTest {
             val rtlInnerBoxCenter = bleedEnd + activeWidth * 0.5f + rtlTx
             assertEquals(centerFromEnd, rtlInnerBoxCenter, 0.001f)
         }
+    }
+
+    @Test
+    fun thumbCenterY_flushAlignsIdleAndActiveHandleEdgesWithTrackEnds() {
+        val trackTop = 24f
+        val trackBottom = 624f
+        val idleH = 32f
+        val activeH = 48f
+
+        val idleTopCenter = computeFastScrollerThumbCenterYPx(trackTop, trackBottom, idleH, 0f)
+        val idleBottomCenter = computeFastScrollerThumbCenterYPx(trackTop, trackBottom, idleH, 1f)
+        assertEquals(trackTop, idleTopCenter - idleH * 0.5f, 0.001f)
+        assertEquals(trackBottom, idleBottomCenter + idleH * 0.5f, 0.001f)
+
+        val activeTopCenter = computeFastScrollerThumbCenterYPx(trackTop, trackBottom, activeH, 0f)
+        val activeBottomCenter = computeFastScrollerThumbCenterYPx(trackTop, trackBottom, activeH, 1f)
+        assertEquals(trackTop, activeTopCenter - activeH * 0.5f, 0.001f)
+        assertEquals(trackBottom, activeBottomCenter + activeH * 0.5f, 0.001f)
     }
 
     @Test
@@ -421,6 +440,12 @@ class AperireFastScrollerUiTest {
             val scrollPx = geom.targetScrollPxForFraction(f)
             assertEquals(f, geom.fractionForScrollPx(scrollPx), 0.002f)
         }
+        val tailSectionFraction = resolvePixelFractionForDataIndex(rowMap, geom, 56)
+        assertTrue(
+            "Expected trailing viewport item fraction strictly below 1f (was $tailSectionFraction)",
+            tailSectionFraction in 0.9f..0.98f,
+        )
+        assertEquals(56, resolveDataIndexForPixelFraction(rowMap, geom, tailSectionFraction))
 
         // 4 个分卷中第 2/3 个起点极其接近，验证过密断点被合并但逻辑段归属连续覆盖 0..3
         val fractions = floatArrayOf(0f, 0.30f, 0.305f, 0.70f)
@@ -569,12 +594,22 @@ class AperireFastScrollerUiTest {
         )
         composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG).assertDoesNotExist()
 
-        // 2. 按住轨道顶部超过激活阈值：直接跳回顶部并展开激活气泡，随后可继续拖拽到底部
+        // 2. 按住轨道顶部超过激活阈值：平滑滑回顶部并立即在气泡展示目标位置（不瞬移、不闪烁），随后可继续拖拽到底部
+        val preHoldFirstVisible = listState.firstVisibleItemIndex
         composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
             down(Offset(width * 0.9f, height * 0.05f))
             advanceEventTime(160)
         }
-        composeRule.mainClock.advanceTimeBy(180)
+        composeRule.mainClock.advanceTimeBy(140)
+        assertTrue(
+            "Expected hold-on-track to glide smoothly rather than teleporting in one frame " +
+                "(pre=$preHoldFirstVisible, current=${listState.firstVisibleItemIndex})",
+            listState.firstVisibleItemIndex in 1 until preHoldFirstVisible,
+        )
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals("L0")
+        composeRule.mainClock.advanceTimeBy(500)
         assertEquals(0, listState.firstVisibleItemIndex)
         composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
             .assertIsDisplayed()
@@ -589,6 +624,33 @@ class AperireFastScrollerUiTest {
             .assertIsDisplayed()
             .assertTextEquals("L${itemCount - 1}")
 
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            up()
+        }
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG).assertDoesNotExist()
+
+        // 3. 按住轨道顶部滑行尚未落定时立即拖动：立刻打断滑行并 1:1 跟手滑向目标位置（不卡顿）
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            down(Offset(width * 0.9f, height * 0.05f))
+            advanceEventTime(160)
+        }
+        composeRule.mainClock.advanceTimeBy(160)
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals("L0")
+        composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
+            moveTo(Offset(width * 0.9f, height * 0.55f))
+            advanceEventTime(32)
+        }
+        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.onNodeWithTag(FAST_SCROLLER_BUBBLE_TEST_TAG)
+            .assertIsDisplayed()
+        assertTrue(
+            "Expected mid-glide drag breakaway to track finger immediately (firstVisible=${listState.firstVisibleItemIndex})",
+            listState.firstVisibleItemIndex in 15..35,
+        )
         composeRule.onNodeWithTag(FAST_SCROLLER_RAIL_TEST_TAG).performTouchInput {
             up()
         }

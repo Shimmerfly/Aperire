@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -58,6 +59,7 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
@@ -114,7 +116,10 @@ class TocNavigationState internal constructor(
     internal var flatItems: List<FlatTocItem> by mutableStateOf(emptyList())
     internal var currentReadingPos: Int by mutableIntStateOf(-1)
     internal var fastScrollAnchorIndex: Int? by mutableStateOf(null)
+    internal var fastScrollState: AperireFastScrollState? by mutableStateOf(null)
     private var pinnedTopNodeId: String? by mutableStateOf(null)
+    internal var isProgrammaticScrollRunning: Boolean = false
+        private set
 
     val activeTopNodeId: String? by derivedStateOf {
         val items = flatItems
@@ -129,8 +134,24 @@ class TocNavigationState internal constructor(
         }
         val visible = listState.layoutInfo.visibleItemsInfo
         if (visible.isNotEmpty()) {
-            val firstVisibleIndex = listState.firstVisibleItemIndex.coerceIn(0, items.lastIndex)
-            items[firstVisibleIndex].topLevelId
+            when {
+                !listState.canScrollBackward && listState.canScrollForward -> items.first().topLevelId
+                !listState.canScrollForward && listState.canScrollBackward -> items.last().topLevelId
+                !listState.canScrollBackward && !listState.canScrollForward ->
+                    items.getOrNull(currentReadingPos)?.topLevelId ?: items.first().topLevelId
+                else -> {
+                    val fraction = (fastScrollState?.scrollFraction ?: 0f).coerceIn(0f, 1f)
+                    val layoutInfo = listState.layoutInfo
+                    val contentEndPx = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+                        .coerceAtLeast(1)
+                        .toFloat()
+                    val focalOffsetPx = fraction * contentEndPx
+                    val focalItem = visible.firstOrNull { item ->
+                        focalOffsetPx <= (item.offset + item.size).toFloat()
+                    } ?: visible.last()
+                    items[focalItem.index.coerceIn(0, items.lastIndex)].topLevelId
+                }
+            }
         } else {
             items.getOrNull(currentReadingPos)?.topLevelId ?: topNodes.firstOrNull()?.id
         }
@@ -182,7 +203,14 @@ class TocNavigationState internal constructor(
 
     private fun launchExclusiveListScroll(block: suspend CoroutineScope.() -> Unit) {
         activeListScrollJob?.cancel()
-        activeListScrollJob = scope.launch(block = block)
+        activeListScrollJob = scope.launch {
+            isProgrammaticScrollRunning = true
+            try {
+                block()
+            } finally {
+                isProgrammaticScrollRunning = false
+            }
+        }
     }
 }
 
@@ -208,6 +236,20 @@ fun rememberTocNavigationState(
     val listState = remember(flatItems.isNotEmpty()) {
         LazyListState(firstVisibleItemIndex = initialScrollIndex)
     }
+    val itemKindForIndex = remember(flatItems) {
+        { index: Int ->
+            if (flatItems.getOrNull(index)?.node?.targetChapterIndex == null) {
+                FastScrollItemKind.SectionHeader
+            } else {
+                FastScrollItemKind.Standard
+            }
+        }
+    }
+    val fastScrollState = rememberLazyListFastScrollState(
+        listState = listState,
+        itemCount = flatItems.size,
+        itemKindForIndex = itemKindForIndex,
+    )
     val topRailScrollState = rememberScrollState()
     val state = remember(listState, topRailScrollState, coroutineScope) {
         TocNavigationState(
@@ -224,14 +266,22 @@ fun rememberTocNavigationState(
     state.topNodes = topNodes
     state.showTopRail = hasMacroStructure && topNodes.size > 1
     state.currentReadingPos = currentReadingPos
+    state.fastScrollState = fastScrollState
 
     LaunchedEffect(state, currentChapterIndex, activeAnchorId, flatItems) {
         state.syncToCurrentReading()
     }
 
     LaunchedEffect(listState, state) {
-        listState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
+        launch {
+            listState.interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start) {
+                    state.onUserManualScrollStart()
+                }
+            }
+        }
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling && !state.isProgrammaticScrollRunning) {
                 state.onUserManualScrollStart()
             }
         }
@@ -287,7 +337,7 @@ fun TocPane(
             }
         }
     }
-    val fastScrollState = rememberLazyListFastScrollState(
+    val fastScrollState = navigationState.fastScrollState ?: rememberLazyListFastScrollState(
         listState = navigationState.listState,
         itemCount = flatItems.size,
         itemKindForIndex = itemKindForIndex,

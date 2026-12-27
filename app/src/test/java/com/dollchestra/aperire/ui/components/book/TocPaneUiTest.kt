@@ -127,6 +127,100 @@ class TocPaneUiTest {
         composeRule.onNodeWithContentDescription(locateFabLabel).assertIsDisplayed()
     }
 
+    @Test
+    fun tocPane_scrollingToTopAndBottomEdges_activatesEveryTrailingShortVolumeWithoutSkipping() {
+        val tree = listOf(
+            buildVolumeNode(volIdx = 0, chapterStart = 0, chapterCount = 2),
+            buildVolumeNode(volIdx = 1, chapterStart = 2, chapterCount = 25),
+            buildVolumeNode(volIdx = 2, chapterStart = 27, chapterCount = 25),
+            buildVolumeNode(volIdx = 3, chapterStart = 52, chapterCount = 3),
+            buildVolumeNode(volIdx = 4, chapterStart = 55, chapterCount = 3),
+            buildVolumeNode(volIdx = 5, chapterStart = 58, chapterCount = 3),
+        )
+        val flat = flattenAllNodes(tree)
+        lateinit var navState: TocNavigationState
+
+        composeRule.setContent {
+            AperireTheme {
+                navState = rememberTocNavigationState(
+                    flatItems = flat,
+                    topNodes = tree,
+                    currentChapterIndex = 10,
+                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    TopNodeRail(navigationState = navState)
+                    TocPane(
+                        flatItems = flat,
+                        currentChapterIndex = 10,
+                        onSelectChapter = { _, _ -> },
+                        navigationState = navState,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("vol_1", navState.activeTopNodeId)
+
+        // 逐步下拉到末尾（无甩尾惯性）：尾部多个不足一屏的短分卷应逐个按顺序被激活，绝不跳过中间卷
+        composeRule.mainClock.autoAdvance = false
+        val visitedVolumes = linkedSetOf<String>()
+        composeRule.onNodeWithTag(TOC_LIST_TEST_TAG).performTouchInput {
+            down(Offset(width * 0.5f, height * 0.85f))
+            advanceEventTime(30)
+        }
+        for (step in 1..38) {
+            composeRule.onNodeWithTag(TOC_LIST_TEST_TAG).performTouchInput {
+                val targetY = height * 0.85f - step * 180f
+                moveTo(Offset(width * 0.5f, targetY))
+                advanceEventTime(32)
+            }
+            composeRule.mainClock.advanceTimeBy(32)
+            navState.activeTopNodeId?.let(visitedVolumes::add)
+        }
+        composeRule.onNodeWithTag(TOC_LIST_TEST_TAG).performTouchInput {
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(200)
+        navState.activeTopNodeId?.let(visitedVolumes::add)
+        assertTrue(
+            "Expected trailing short volumes vol_3, vol_4, vol_5 all visited without skipping (visited=$visitedVolumes)",
+            visitedVolumes.containsAll(listOf("vol_3", "vol_4", "vol_5")),
+        )
+        assertEquals("vol_5", navState.activeTopNodeId)
+
+        // 拖拽快速滚动条到顶部并松手：首卷仅 2 章也应稳定激活首卷节点
+        composeRule.onNodeWithTag("aperire_fast_scroller_rail").performTouchInput {
+            down(Offset(width * 0.9f, height * 0.05f))
+            advanceEventTime(160)
+        }
+        composeRule.mainClock.advanceTimeBy(650)
+        assertEquals("vol_0", navState.activeTopNodeId)
+        composeRule.onNodeWithTag("aperire_fast_scroller_rail").performTouchInput {
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(150)
+        assertEquals("vol_0", navState.activeTopNodeId)
+    }
+
+    private fun buildVolumeNode(volIdx: Int, chapterStart: Int, chapterCount: Int): TocNode =
+        TocNode(
+            id = "vol_$volIdx",
+            title = "Volume ${volIdx + 1}",
+            targetChapterIndex = null,
+            children = List(chapterCount) { chIdx ->
+                TocNode(
+                    id = "vol_${volIdx}_ch_$chIdx",
+                    title = "Volume ${volIdx + 1} Chapter ${chIdx + 1}",
+                    targetChapterIndex = chapterStart + chIdx,
+                )
+            },
+        )
+
     private fun buildMultiVolumeTree(volumes: Int, chaptersPerVolume: Int): List<TocNode> {
         var chapterCounter = 0
         return List(volumes) { volIdx ->
