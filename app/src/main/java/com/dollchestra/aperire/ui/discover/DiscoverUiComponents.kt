@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.discover
 
 import android.content.ActivityNotFoundException
@@ -8,7 +9,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.Log
 import androidx.annotation.StringRes
-import androidx.core.net.toUri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -63,8 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.animateFloatAsState
-import coil3.compose.AsyncImage
+import androidx.core.net.toUri
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.extension.BadgeTone
@@ -86,24 +86,23 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
-import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.currentSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import coil3.compose.AsyncImage
 import java.io.IOException
 
 private val semanticIconLookup: Map<SemanticIcon, () -> ImageVector> = mapOf(
@@ -277,34 +276,23 @@ fun DiscoverSortMenuChip(
             },
         )
 
-        AperireMenuTheme {
-            AperirePopoverMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                direction = menuDirection,
-                alignment = menuAlignment,
-                width = 196.dp,
-                focusable = menuFocusable,
-                onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = AperireMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    spec.options.forEachIndexed { index, option ->
-                        AperireSelectableMenuItem(
-                            text = { Text(option.label) },
-                            selected = option.value == currentValue,
-                            onClick = {
-                                onSelect(option.value)
-                                expanded = false
-                            },
-                            shapes = MenuDefaults.itemShape(
-                                index = index,
-                                count = spec.options.size
-                            ),
-                        )
-                    }
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            direction = menuDirection,
+            alignment = menuAlignment,
+            width = 196.dp,
+            focusable = menuFocusable,
+            onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
+        ) {
+            ScrollableMenuGroup {
+                spec.options.forEachIndexed { index, option ->
+                    AperireSelectableMenuItem(
+                        text = { Text(option.label) },
+                        selected = option.value == currentValue,
+                        onClick = { onSelect(option.value) },
+                        shapes = MenuDefaults.itemShape(index = index, count = spec.options.size),
+                    )
                 }
             }
         }

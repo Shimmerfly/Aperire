@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.foundation.layout.Box
@@ -329,5 +330,36 @@ class AperireMenuUiTest {
         composeRule.onNodeWithText("Action").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(1, clickCount)
+    }
+
+    @Test
+    fun singleChoiceMenuGroupSelectsAndDismissesPopover() {
+        var expanded by mutableStateOf(true)
+        var selected by mutableStateOf("A")
+
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    AperirePopoverMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = listOf("A", "B"),
+                            selectedOption = selected,
+                            onSelect = { selected = it },
+                            labelProvider = { it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("B").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("B", selected)
+        assertEquals(false, expanded)
     }
 }

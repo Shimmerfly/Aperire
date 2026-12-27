@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.settings
 
 import android.content.ClipData
@@ -30,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -65,13 +65,11 @@ import com.dollchestra.aperire.data.diagnostics.AppLog
 import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -241,69 +239,38 @@ fun DiagnosticLogsContent(
                         contentDescription = stringResource(R.string.developer_logs_action_more),
                     )
                 }
-                AperireMenuTheme {
-                    AperirePopoverMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = { showOverflowMenu = false },
-                        alignment = PopoverAlignment.End,
-                    ) {
-                        ScrollableMenuGroup(
-                            maxHeight = AperireMenuDefaults.MaxHeight,
-                            shapes = MenuDefaults.groupShapes(),
-                        ) {
-                            AperireSelectableMenuItem(
-                                text = { Text(stringResource(R.string.developer_logs_action_email)) },
-                                selected = false,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onAction(DiagnosticLogsAction.SendEmailReport)
-                                },
-                                shapes = MenuDefaults.itemShape(index = 0, count = 4),
-                                leadingIcon = {
-                                    Icon(imageVector = AperireIcons.Mail, contentDescription = null)
-                                },
+                AperirePopoverMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { showOverflowMenu = false },
+                    alignment = PopoverAlignment.End,
+                ) {
+                    AperireMenuActionGroup(
+                        actions = listOf(
+                            AperireMenuAction(
+                                label = stringResource(R.string.developer_logs_action_email),
+                                onClick = { onAction(DiagnosticLogsAction.SendEmailReport) },
+                                icon = AperireIcons.Mail,
                                 enabled = !uiState.isBusy,
-                            )
-                            AperireSelectableMenuItem(
-                                text = { Text(stringResource(R.string.developer_action_copy)) },
-                                selected = false,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onAction(DiagnosticLogsAction.CopyText(rawTabText))
-                                },
-                                shapes = MenuDefaults.itemShape(index = 1, count = 4),
-                                leadingIcon = {
-                                    Icon(imageVector = AperireIcons.ContentCopy, contentDescription = null)
-                                },
+                            ),
+                            AperireMenuAction(
+                                label = stringResource(R.string.developer_action_copy),
+                                onClick = { onAction(DiagnosticLogsAction.CopyText(rawTabText)) },
+                                icon = AperireIcons.ContentCopy,
                                 enabled = rawTabText.isNotBlank(),
-                            )
-                            AperireSelectableMenuItem(
-                                text = { Text(stringResource(R.string.developer_logs_action_refresh)) },
-                                selected = false,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onAction(DiagnosticLogsAction.Refresh)
-                                },
-                                shapes = MenuDefaults.itemShape(index = 2, count = 4),
-                                leadingIcon = {
-                                    Icon(imageVector = AperireIcons.Refresh, contentDescription = null)
-                                },
-                            )
-                            AperireSelectableMenuItem(
-                                text = { Text(stringResource(R.string.developer_clear_logs)) },
-                                selected = false,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showClearConfirmDialog = true
-                                },
-                                shapes = MenuDefaults.itemShape(index = 3, count = 4),
-                                leadingIcon = {
-                                    Icon(imageVector = AperireIcons.Delete, contentDescription = null)
-                                },
+                            ),
+                            AperireMenuAction(
+                                label = stringResource(R.string.developer_logs_action_refresh),
+                                onClick = { onAction(DiagnosticLogsAction.Refresh) },
+                                icon = AperireIcons.Refresh,
+                            ),
+                            AperireMenuAction(
+                                label = stringResource(R.string.developer_clear_logs),
+                                onClick = { showClearConfirmDialog = true },
+                                icon = AperireIcons.Delete,
                                 enabled = uiState.hasLogsToClear,
-                            )
-                        }
-                    }
+                            ),
+                        ),
+                    )
                 }
             }
         },

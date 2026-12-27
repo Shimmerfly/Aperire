@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.settings
 
 import android.net.Uri
@@ -26,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -74,20 +74,17 @@ import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveUserAvatar
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -1409,49 +1406,24 @@ private fun WebDavProtocolPrefixSelector(
                 )
             }
 
-            AperireMenuTheme {
-                AperirePopoverMenu(
-                    expanded = expanded,
-                    onDismissRequest = { onExpandedChange(false) },
-                    alignment = PopoverAlignment.Start,
-                    width = AccountsDefaults.ProtocolMenuWidth,
-                ) {
-                    ScrollableMenuGroup(
-                        maxHeight = AperireMenuDefaults.MaxHeight,
-                        shapes = MenuDefaults.groupShapes(),
-                    ) {
-                        WebDavProtocol.entries.forEachIndexed { index, protocol ->
-                            AperireSelectableMenuItem(
-                                text = { Text(protocol.prefix) },
-                                selected = protocol == selectedProtocol,
-                                onClick = {
-                                    onSelectProtocol(protocol)
-                                },
-                                shapes = MenuDefaults.itemShape(
-                                    index = index,
-                                    count = WebDavProtocol.entries.size
-                                ),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = when (protocol) {
-                                            WebDavProtocol.HTTPS -> AperireIcons.Lock
-                                            WebDavProtocol.HTTP -> AperireIcons.LockOpen
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                selectedLeadingIcon = {
-                                    Icon(
-                                        AperireIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+            AperirePopoverMenu(
+                expanded = expanded,
+                onDismissRequest = { onExpandedChange(false) },
+                alignment = PopoverAlignment.Start,
+                width = AccountsDefaults.ProtocolMenuWidth,
+            ) {
+                AperireSingleChoiceMenuGroup(
+                    options = WebDavProtocol.entries,
+                    selectedOption = selectedProtocol,
+                    onSelect = onSelectProtocol,
+                    labelProvider = { it.prefix },
+                    leadingIcon = { protocol ->
+                        Icon(
+                            imageVector = if (protocol == WebDavProtocol.HTTPS) AperireIcons.Lock else AperireIcons.LockOpen,
+                            contentDescription = null,
+                        )
+                    },
+                )
             }
         }
         Spacer(modifier = Modifier.width(4.dp))

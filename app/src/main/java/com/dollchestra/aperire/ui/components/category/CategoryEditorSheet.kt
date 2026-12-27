@@ -27,12 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +53,6 @@ import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookImportOrigin
-import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.Category
@@ -72,24 +68,25 @@ import com.dollchestra.aperire.domain.library.parseFormatRuleValues
 import com.dollchestra.aperire.domain.library.parseImportOriginRuleValues
 import com.dollchestra.aperire.domain.library.parseReadingStatusRuleValues
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
+import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 private const val MAX_FILTERED_SUGGESTIONS = 12
 private val FieldTextShape = RoundedCornerShape(14.dp)
@@ -732,30 +729,19 @@ private fun <T> RuleOptionPillDropdown(
             }
         }
 
-        AperireMenuTheme {
-            AperirePopoverMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                alignment = PopoverAlignment.Start,
-                width = CategoryEditorMenuWidth,
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = CategoryEditorMenuMaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    options.forEachIndexed { index, option ->
-                        AperireSelectableMenuItem(
-                            text = { Text(labelProvider(option)) },
-                            selected = option == selectedValue,
-                            onClick = {
-                                onSelected(option)
-                                expanded = false
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = options.size),
-                        )
-                    }
-                }
-            }
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            alignment = PopoverAlignment.Start,
+            width = CategoryEditorMenuWidth,
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = options,
+                selectedOption = selectedValue,
+                onSelect = onSelected,
+                labelProvider = labelProvider,
+                maxHeight = CategoryEditorMenuMaxHeight,
+            )
         }
     }
 }

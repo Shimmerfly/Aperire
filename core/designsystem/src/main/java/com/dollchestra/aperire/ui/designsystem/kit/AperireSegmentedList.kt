@@ -41,7 +41,6 @@ import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.SegmentedListItem
@@ -464,40 +463,19 @@ fun <T> SegmentedDropdownItem(
                                 }
                             }
 
-                            AperireMenuTheme {
-                                AperirePopoverMenu(
-                                    expanded = expanded,
-                                    onDismissRequest = { expanded = false },
-                                    alignment = PopoverAlignment.End,
-                                    width = DefaultDropdownMenuWidth,
-                                ) {
-                                    ScrollableMenuGroup(
-                                        maxHeight = AperireMenuDefaults.MaxHeight,
-                                        shapes = MenuDefaults.groupShapes(),
-                                    ) {
-                                        options.forEachIndexed { index, option ->
-                                            AperireSelectableMenuItem(
-                                                text = { Text(labelProvider(option)) },
-                                                selected = option == selectedValue,
-                                                onClick = {
-                                                    onOptionSelected(option)
-                                                    expanded = false
-                                                },
-                                                shapes = MenuDefaults.itemShape(index = index, count = options.size),
-                                                leadingIcon = itemLeadingContent?.let { { it(option) } },
-                                                selectedLeadingIcon = itemLeadingContent?.let {
-                                                    {
-                                                        Icon(
-                                                            AperireIcons.Check,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                                        )
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
+                            AperirePopoverMenu(
+                                expanded = expanded,
+                                onDismissRequest = { expanded = false },
+                                alignment = PopoverAlignment.End,
+                                width = DefaultDropdownMenuWidth,
+                            ) {
+                                AperireSingleChoiceMenuGroup(
+                                    options = options,
+                                    selectedOption = selectedValue,
+                                    onSelect = onOptionSelected,
+                                    labelProvider = labelProvider,
+                                    leadingIcon = itemLeadingContent,
+                                )
                             }
                         }
                     }

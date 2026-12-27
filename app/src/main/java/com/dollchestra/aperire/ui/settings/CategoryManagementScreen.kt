@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.settings
 
 import androidx.compose.animation.core.Animatable
@@ -33,7 +34,6 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -91,15 +91,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -695,55 +692,40 @@ private fun CategoryItemRow(
                         modifier = Modifier.size(CategoryManagementDefaults.RowActionIconSize)
                     )
                 }
-                AperireMenuTheme {
-                    AperirePopoverMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        alignment = PopoverAlignment.End,
-                        width = 188.dp,
-                    ) {
-                        val menuItems = buildList {
-                            add(Triple(stringResource(R.string.bookshelf_category_edit_action), AperireIcons.Edit, onEditClick))
+                AperirePopoverMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    alignment = PopoverAlignment.End,
+                    width = 188.dp,
+                ) {
+                    AperireMenuActionGroup(
+                        actions = buildList {
+                            add(
+                AperireMenuAction(
+                    stringResource(R.string.bookshelf_category_edit_action),
+                    onEditClick,
+                    AperireIcons.Edit,
+                )
+            )
                             if (canMerge) {
-                                add(Triple(stringResource(R.string.bookshelf_category_merge_action), AperireIcons.Merge, onMergeClick))
+                                add(
+                    AperireMenuAction(
+                        stringResource(R.string.bookshelf_category_merge_action),
+                        onMergeClick,
+                        AperireIcons.Merge,
+                    )
+                )
                             }
                             add(
-                                Triple(
-                                    stringResource(R.string.action_delete),
-                                    AperireIcons.Delete,
-                                    onDeleteClick,
-                                )
-                            )
-                        }
-                        ScrollableMenuGroup(
-                            maxHeight = AperireMenuDefaults.MaxHeight,
-                            shapes = MenuDefaults.groupShapes(),
-                        ) {
-                            menuItems.forEachIndexed { index, (label, icon, action) ->
-                                val destructive = index == menuItems.lastIndex
-                                AperireSelectableMenuItem(
-                                    text = { Text(label) },
-                                    selected = false,
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    },
-                                    shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    colors = if (destructive) {
-                                        aperireDestructiveMenuItemColors()
-                                    } else {
-                                        MenuDefaults.selectableItemColors()
-                                    },
-                                )
-                            }
-                        }
-                    }
+                AperireMenuAction(
+                    stringResource(R.string.action_delete),
+                    onDeleteClick,
+                    AperireIcons.Delete,
+                    destructive = true,
+                )
+            )
+                        },
+                    )
                 }
             }
         },

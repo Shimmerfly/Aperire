@@ -1,11 +1,13 @@
+
 package com.dollchestra.aperire.ui.reader.settings
 
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.reader.chrome.StatusBarSlotPreview
@@ -59,8 +61,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCompactFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1746,96 +1746,29 @@ private fun SideEdgeSlotPickerMenu(
     onToggleComponent: (SideEdgeComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val menuAlignment = when (slot) {
-        SideEdgeSlot.Left -> PopoverAlignment.Start
-        SideEdgeSlot.Right -> PopoverAlignment.End
-    }
     val oppositeBadgeLabel = when (slot.opposite) {
         SideEdgeSlot.Left -> stringResource(R.string.status_bar_side_badge_left)
         SideEdgeSlot.Right -> stringResource(R.string.status_bar_side_badge_right)
     }
 
-    AperireMenuTheme {
-        AperirePopoverMenu(
-            expanded = true,
-            onDismissRequest = onDismiss,
-            alignment = menuAlignment,
-            width = 248.dp,
-        ) {
-            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            ScrollableMenuGroup(
-                maxHeight = StatusBarSlotMenuMaxHeight,
-                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                title = slot.displayName(),
-            ) {
-                AllSideEdgeComponents.forEachIndexed { index, component ->
-                    val isSelected = component in currentComponents
-                    val isOnOpposite = component in oppositeComponents
-                    AperireCheckableMenuItem(
-                        text = { Text(component.displayName()) },
-                        checked = isSelected,
-                        onCheckedChange = {
-                            onToggleComponent(component)
-                        },
-                        shapes = MenuDefaults.itemShape(
-                            index = index,
-                            count = AllSideEdgeComponents.size
-                        ),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = component.icon(),
-                                contentDescription = null
-                            )
-                        },
-                        checkedLeadingIcon = {
-                            Icon(
-                                AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        trailingContent = if (isOnOpposite) {
-                            {
-                                Surface(
-                                    shape = PillShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
-                                ) {
-                                    Text(
-                                        text = oppositeBadgeLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                }
-            }
-            if (currentComponents.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                    AperireSelectableMenuItem(
-                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
-                        selected = false,
-                        onClick = {
-                            onClearSlot()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = null
-                            )
-                        },
-                        colors = aperireDestructiveMenuItemColors(),
-                    )
-                }
-            }
-        }
-    }
+    SlotMultiChoiceMenu(
+        items = AllSideEdgeComponents,
+        currentItems = currentComponents,
+        onToggleItem = onToggleComponent,
+        onClearSlot = onClearSlot,
+        onDismiss = onDismiss,
+        alignment = when (slot) {
+            SideEdgeSlot.Left -> PopoverAlignment.Start
+            SideEdgeSlot.Right -> PopoverAlignment.End
+        },
+        title = slot.displayName(),
+        itemLabel = { it.displayName() },
+        itemIcon = { it.icon() },
+        width = 248.dp,
+        badgeLabel = { component ->
+            if (component in oppositeComponents) oppositeBadgeLabel else null
+        },
+    )
 }
 
 @Composable
@@ -1961,81 +1894,102 @@ private fun SlotPickerMenu(
     onToggleComponent: (StatusBarComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val isFull = currentComponents.size >= ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
-    val menuAlignment = when (slot) {
-        StatusBarSlot.HeaderLeft, StatusBarSlot.FooterLeft -> PopoverAlignment.Start
-        StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
-        StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
-    }
+    SlotMultiChoiceMenu(
+        items = AllStatusBarComponents,
+        currentItems = currentComponents,
+        onToggleItem = onToggleComponent,
+        onClearSlot = onClearSlot,
+        onDismiss = onDismiss,
+        alignment = when (slot) {
+            StatusBarSlot.HeaderLeft, StatusBarSlot.FooterLeft -> PopoverAlignment.Start
+            StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
+            StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
+        },
+        title = stringResource(
+            R.string.status_bar_slot_picker_title,
+            slot.displayName(),
+            currentComponents.size,
+            ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT,
+        ),
+        itemLabel = { it.displayName() },
+        itemIcon = { it.icon() },
+        width = 236.dp,
+        maxSelectableCount = ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT,
+    )
+}
 
-    AperireMenuTheme {
-        AperirePopoverMenu(
-            expanded = true,
-            onDismissRequest = onDismiss,
-            alignment = menuAlignment,
-            width = 236.dp,
+@Composable
+private fun <T> SlotMultiChoiceMenu(
+    items: List<T>,
+    currentItems: List<T>,
+    onToggleItem: (T) -> Unit,
+    onClearSlot: () -> Unit,
+    onDismiss: () -> Unit,
+    alignment: PopoverAlignment,
+    title: String,
+    itemLabel: @Composable (T) -> String,
+    itemIcon: (T) -> ImageVector,
+    width: Dp,
+    maxSelectableCount: Int = Int.MAX_VALUE,
+    badgeLabel: (@Composable (T) -> String?)? = null,
+) {
+    val isFull = currentItems.size >= maxSelectableCount
+    val groupCount = if (currentItems.isNotEmpty()) 2 else 1
+    AperirePopoverMenu(
+        expanded = true,
+        onDismissRequest = onDismiss,
+        alignment = alignment,
+        width = width,
+    ) {
+        ScrollableMenuGroup(
+            maxHeight = StatusBarSlotMenuMaxHeight,
+            shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+            title = title,
         ) {
-            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            ScrollableMenuGroup(
-                maxHeight = StatusBarSlotMenuMaxHeight,
-                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                title = stringResource(
-                    R.string.status_bar_slot_picker_title,
-                    slot.displayName(),
-                    currentComponents.size,
-                    ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
+            items.forEachIndexed { index, component ->
+                val isSelected = component in currentItems
+                AperireCheckableMenuItem(
+                    text = { Text(itemLabel(component)) },
+                    checked = isSelected,
+                    onCheckedChange = { onToggleItem(component) },
+                    enabled = isSelected || !isFull,
+                    shapes = MenuDefaults.itemShape(index = index, count = items.size),
+                    leadingIcon = { Icon(imageVector = itemIcon(component), contentDescription = null) },
+                    trailingContent = if (badgeLabel != null && badgeLabel(component) != null) {
+                        {
+                            val label = badgeLabel(component).orEmpty()
+                            Surface(
+                                shape = PillShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        if (currentItems.isNotEmpty()) {
+            AperireMenuGroupDivider()
+            AperireMenuActionGroup(
+                actions = listOf(
+                    AperireMenuAction(
+                        label = stringResource(R.string.status_bar_editor_clear_slot),
+                        onClick = onClearSlot,
+                        icon = AperireIcons.Delete,
+                        destructive = true,
+                    ),
                 ),
-            ) {
-                AllStatusBarComponents.forEachIndexed { index, component ->
-                    val isSelected = component in currentComponents
-                    val canToggle = isSelected || !isFull
-                    AperireCheckableMenuItem(
-                        text = { Text(component.displayName()) },
-                        checked = isSelected,
-                        onCheckedChange = {
-                            onToggleComponent(component)
-                        },
-                        enabled = canToggle,
-                        shapes = MenuDefaults.itemShape(
-                            index = index,
-                            count = AllStatusBarComponents.size
-                        ),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = component.icon(),
-                                contentDescription = null
-                            )
-                        },
-                        checkedLeadingIcon = {
-                            Icon(
-                                AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                    )
-                }
-            }
-            if (currentComponents.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                    AperireSelectableMenuItem(
-                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
-                        selected = false,
-                        onClick = {
-                            onClearSlot()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = null
-                            )
-                        },
-                        colors = aperireDestructiveMenuItemColors(),
-                    )
-                }
-            }
+                groupIndex = 1,
+                groupCount = groupCount,
+            )
         }
     }
 }

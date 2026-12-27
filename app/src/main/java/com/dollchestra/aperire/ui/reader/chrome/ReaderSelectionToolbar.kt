@@ -1,11 +1,6 @@
+
 package com.dollchestra.aperire.ui.reader.chrome
 
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Context
@@ -21,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +53,13 @@ import androidx.core.graphics.drawable.toBitmap
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.SelectionAnchorMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -198,84 +199,67 @@ fun ReaderSelectionToolbar(
                             onClick = { showMoreMenu = true }
                         )
 
-                        AperireMenuTheme {
-                            AperirePopoverMenu(
-                                expanded = showMoreMenu,
-                                onDismissRequest = { showMoreMenu = false },
-                                alignment = PopoverAlignment.End,
-                                width = 200.dp,
-                            ) {
-                                val hasSecondaryActions = secondaryActions.isNotEmpty()
-                                val groupCount = if (hasSecondaryActions) 2 else 1
-                                if (secondaryActions.isNotEmpty()) {
-                                    ScrollableMenuGroup(
-                                        maxHeight = ReaderSelectionSecondaryMenuMaxHeight,
-                                        shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                                    ) {
-                                        secondaryActions.forEachIndexed { index, action ->
-                                            AperireSelectableMenuItem(
-                                                text = { Text(action.label) },
-                                                selected = false,
-                                                onClick = {
-                                                    showMoreMenu = false
-                                                    onProcessTextAction(action)
-                                                },
-                                                shapes = MenuDefaults.itemShape(
-                                                    index = index,
-                                                    count = secondaryActions.size
-                                                ),
-                                                leadingIcon = {
-                                                    ProcessTextActionIcon(
-                                                        action = action,
-                                                        contentDescription = null,
-                                                        bitmapSize = 22.dp,
-                                                        fallbackIconSize = 24.dp
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                                }
-
-                                AperireMenuGroup(
-                                    shapes = MenuDefaults.groupShape(
-                                        index = if (hasSecondaryActions) 1 else 0,
-                                        count = groupCount
-                                    )
+                        AperirePopoverMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false },
+                            alignment = PopoverAlignment.End,
+                            width = 200.dp,
+                        ) {
+                            if (secondaryActions.isNotEmpty()) {
+                                val groupCount = 2
+                                ScrollableMenuGroup(
+                                    maxHeight = ReaderSelectionSecondaryMenuMaxHeight,
+                                    shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                                 ) {
-                                    AperireSelectableMenuItem(
-                                        text = { Text(stringResource(R.string.reader_selection_web_search)) },
-                                        selected = false,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onWebSearch()
-                                        },
-                                        shapes = MenuDefaults.itemShape(index = 0, count = 2),
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = AperireIcons.TravelExplore,
-                                                contentDescription = null
-                                            )
-                                        },
-                                    )
-
-                                    AperireSelectableMenuItem(
-                                        text = { Text(stringResource(R.string.reader_selection_share)) },
-                                        selected = false,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onShare()
-                                        },
-                                        shapes = MenuDefaults.itemShape(index = 1, count = 2),
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = AperireIcons.Share,
-                                                contentDescription = null
-                                            )
-                                        },
-                                    )
+                                    secondaryActions.forEachIndexed { index, action ->
+                                        AperireSelectableMenuItem(
+                                            text = { Text(action.label) },
+                                            selected = false,
+                                            onClick = { onProcessTextAction(action) },
+                                            shapes = MenuDefaults.itemShape(index = index, count = secondaryActions.size),
+                                            leadingIcon = {
+                                                ProcessTextActionIcon(
+                                                    action = action,
+                                                    contentDescription = null,
+                                                    bitmapSize = 22.dp,
+                                                    fallbackIconSize = 24.dp,
+                                                )
+                                            },
+                                        )
+                                    }
                                 }
+                                AperireMenuGroupDivider()
+                                AperireMenuActionGroup(
+                                    actions = listOf(
+                                        AperireMenuAction(
+                    stringResource(R.string.reader_selection_web_search),
+                    onWebSearch,
+                    AperireIcons.TravelExplore,
+                ),
+                                        AperireMenuAction(
+                    stringResource(R.string.reader_selection_share),
+                    onShare,
+                    AperireIcons.Share,
+                ),
+                                    ),
+                                    groupIndex = 1,
+                                    groupCount = groupCount,
+                                )
+                            } else {
+                                AperireMenuActionGroup(
+                                    actions = listOf(
+                                        AperireMenuAction(
+                    stringResource(R.string.reader_selection_web_search),
+                    onWebSearch,
+                    AperireIcons.TravelExplore,
+                ),
+                                        AperireMenuAction(
+                    stringResource(R.string.reader_selection_share),
+                    onShare,
+                    AperireIcons.Share,
+                ),
+                                    ),
+                                )
                             }
                         }
                     }

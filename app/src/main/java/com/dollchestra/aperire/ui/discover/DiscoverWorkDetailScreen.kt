@@ -1,6 +1,6 @@
+
 package com.dollchestra.aperire.ui.discover
 
-import androidx.compose.material3.MenuDefaults
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -87,9 +87,9 @@ import com.dollchestra.aperire.domain.extension.RemoteTocNode
 import com.dollchestra.aperire.domain.extension.RemoteWorkDetail
 import com.dollchestra.aperire.domain.extension.SemanticMetric
 import com.dollchestra.aperire.domain.library.Category
+import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
-import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
@@ -98,17 +98,15 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
@@ -389,40 +387,19 @@ private fun WorkDetailOverflowMenu(
             contentDescription = null,
             onClick = onExpand,
         )
-        AperireMenuTheme {
-            AperirePopoverMenu(
-                expanded = expanded,
-                onDismissRequest = onDismiss,
-                alignment = PopoverAlignment.End,
-                width = 210.dp,
-            ) {
-                val menuItems = listOf(
-                    Triple(stringResource(R.string.discover_work_open_in_browser), AperireIcons.OpenInNew, onOpenInBrowser),
-                    Triple(stringResource(R.string.discover_work_copy_link), AperireIcons.ContentCopy, onCopyLink),
-                    Triple(stringResource(R.string.discover_refresh), AperireIcons.Refresh, onRefresh),
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            alignment = PopoverAlignment.End,
+            width = 210.dp,
+        ) {
+            AperireMenuActionGroup(
+                actions = listOf(
+                    AperireMenuAction(stringResource(R.string.discover_work_open_in_browser), onOpenInBrowser, AperireIcons.OpenInNew),
+                    AperireMenuAction(stringResource(R.string.discover_work_copy_link), onCopyLink, AperireIcons.ContentCopy),
+                    AperireMenuAction(stringResource(R.string.discover_refresh), onRefresh, AperireIcons.Refresh),
                 )
-                ScrollableMenuGroup(
-                    maxHeight = AperireMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    menuItems.forEachIndexed { index, (label, icon, action) ->
-                        AperireSelectableMenuItem(
-                            text = { Text(label) },
-                            selected = false,
-                            onClick = {
-                                action()
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
-                            leadingIcon = {
-                                Icon(
-                                    icon,
-                                    contentDescription = null,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+            )
         }
     }
 }

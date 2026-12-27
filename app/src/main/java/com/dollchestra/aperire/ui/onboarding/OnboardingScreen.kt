@@ -1,6 +1,6 @@
+
 package com.dollchestra.aperire.ui.onboarding
 
-import androidx.compose.material3.MenuDefaults
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -18,8 +18,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -101,13 +101,10 @@ import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryPickerSheet
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -748,33 +745,18 @@ private fun OnboardingRunningHeader(
                         }
                     }
 
-                    AperireMenuTheme {
-                        AperirePopoverMenu(
-                            expanded = languageMenuExpanded,
-                            onDismissRequest = { languageMenuExpanded = false },
-                            alignment = PopoverAlignment.End,
-                            width = OnboardingDefaults.LanguageMenuWidth,
-                        ) {
-                            ScrollableMenuGroup(
-                                maxHeight = AperireMenuDefaults.MaxHeight,
-                                shapes = MenuDefaults.groupShapes(),
-                            ) {
-                                AppLanguage.entries.forEachIndexed { index, language ->
-                                    AperireSelectableMenuItem(
-                                        text = { Text(stringResource(language.labelRes)) },
-                                        selected = language == currentLanguage,
-                                        onClick = {
-                                            languageMenuExpanded = false
-                                            onSelectLanguage(language)
-                                        },
-                                        shapes = MenuDefaults.itemShape(
-                                            index = index,
-                                            count = AppLanguage.entries.size
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                    AperirePopoverMenu(
+                        expanded = languageMenuExpanded,
+                        onDismissRequest = { languageMenuExpanded = false },
+                        alignment = PopoverAlignment.End,
+                        width = OnboardingDefaults.LanguageMenuWidth,
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = AppLanguage.entries,
+                            selectedOption = currentLanguage,
+                            onSelect = onSelectLanguage,
+                            labelProvider = { stringResource(it.labelRes) },
+                        )
                     }
                 } else {
                     TextButton(

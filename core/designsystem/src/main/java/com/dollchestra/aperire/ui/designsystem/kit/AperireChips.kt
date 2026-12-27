@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import android.os.SystemClock
@@ -27,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -317,34 +317,22 @@ fun <T> AperireMenuFilterChip(
             },
         )
 
-        AperireMenuTheme {
-            AperirePopoverMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                direction = menuDirection,
-                alignment = menuAlignment,
-                width = AperireChipDefaults.MenuDefaultWidth,
-                focusable = menuFocusable,
-                onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = AperireMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    val entries: List<T?> = listOf(null) + options
-                    entries.forEachIndexed { index, option ->
-                        AperireSelectableMenuItem(
-                            text = { Text(if (option == null) allOptionLabel else optionLabel(option)) },
-                            selected = if (option == null) selectedValue == null else option == selectedValue,
-                            onClick = {
-                                onSelect(option)
-                                expanded = false
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = entries.size),
-                        )
-                    }
-                }
-            }
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            direction = menuDirection,
+            alignment = menuAlignment,
+            width = AperireChipDefaults.MenuDefaultWidth,
+            focusable = menuFocusable,
+            onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
+        ) {
+            val entries: List<T?> = listOf(null) + options
+            AperireSingleChoiceMenuGroup(
+                options = entries,
+                selectedOption = selectedValue,
+                onSelect = onSelect,
+                labelProvider = { option -> if (option == null) allOptionLabel else optionLabel(option) },
+            )
         }
     }
 }

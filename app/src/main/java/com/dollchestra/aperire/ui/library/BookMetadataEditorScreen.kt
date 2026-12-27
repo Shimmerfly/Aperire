@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,11 +45,9 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -107,13 +104,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
@@ -126,6 +121,9 @@ import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+
 
 // region 1. 入口、契约与表单状态
 
@@ -1505,30 +1503,18 @@ private fun SegmentedCreatorRow(
                         highlighted = isFocused || roleMenuExpanded,
                         onClick = { roleMenuExpanded = true },
                     )
-                    AperireMenuTheme {
-                        AperirePopoverMenu(
-                            expanded = roleMenuExpanded,
-                            onDismissRequest = { roleMenuExpanded = false },
-                            alignment = PopoverAlignment.Start,
-                            width = ROLE_POPOVER_WIDTH,
-                        ) {
-                            AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                                BookCreatorRole.entries.forEachIndexed { index, roleOption ->
-                                    AperireSelectableMenuItem(
-                                        text = { Text(stringResource(roleOption.labelRes())) },
-                                        selected = roleOption == entry.role,
-                                        onClick = {
-                                            onRoleChange(roleOption)
-                                            roleMenuExpanded = false
-                                        },
-                                        shapes = MenuDefaults.itemShape(
-                                            index = index,
-                                            count = BookCreatorRole.entries.size,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                    AperirePopoverMenu(
+                        expanded = roleMenuExpanded,
+                        onDismissRequest = { roleMenuExpanded = false },
+                        alignment = PopoverAlignment.Start,
+                        width = ROLE_POPOVER_WIDTH,
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = BookCreatorRole.entries,
+                            selectedOption = entry.role,
+                            onSelect = onRoleChange,
+                            labelProvider = { stringResource(it.labelRes()) },
+                        )
                     }
                 }
 

@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.library
 
 import android.content.res.Configuration
@@ -106,19 +107,12 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookManagementSettings
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.CategoryAutoRule
-import com.dollchestra.aperire.domain.library.TransferStatus
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
 import com.dollchestra.aperire.domain.library.ImportSortBy
 import com.dollchestra.aperire.domain.library.ImportSortOrder
 import com.dollchestra.aperire.domain.library.ImportSourceFilter
+import com.dollchestra.aperire.domain.library.TransferStatus
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
-import kotlin.math.roundToInt
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.domain.system.DarkModePreference
@@ -128,16 +122,21 @@ import com.dollchestra.aperire.ui.components.cloud.CloudServiceBrandIcon
 import com.dollchestra.aperire.ui.components.cloud.addDirLabelRes
 import com.dollchestra.aperire.ui.components.cloud.displayLabelRes
 import com.dollchestra.aperire.ui.components.currentJavaLocale
-import kotlinx.coroutines.launch
-import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
-import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
@@ -147,7 +146,10 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 import com.dollchestra.aperire.ui.navigation.findActivity
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val SECTION_GROUP_GAP = 8.dp
 private val IMPORT_SEGMENT_OUTER_CORNER = 16.dp
@@ -739,34 +741,20 @@ private fun ImportSourceMenuButton(
             )
         }
 
-        AperireMenuTheme {
-            AperirePopoverMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                alignment = PopoverAlignment.Start,
-                width = 220.dp,
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = ImportSourceMenuMaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                    title = stringResource(R.string.cloud_import_source_menu_title),
-                ) {
-                    ImportSourceFilter.entries.forEachIndexed { index, option ->
-                        AperireSelectableMenuItem(
-                            text = { Text(stringResource(option.labelRes())) },
-                            selected = option == selectedSourceFilter,
-                            onClick = {
-                                menuExpanded = false
-                                onSelectSourceFilter(option)
-                            },
-                            shapes = MenuDefaults.itemShape(
-                                index = index,
-                                count = ImportSourceFilter.entries.size
-                            ),
-                        )
-                    }
-                }
-            }
+        AperirePopoverMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            alignment = PopoverAlignment.Start,
+            width = 220.dp,
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = ImportSourceFilter.entries,
+                selectedOption = selectedSourceFilter,
+                onSelect = onSelectSourceFilter,
+                labelProvider = { stringResource(it.labelRes()) },
+                title = stringResource(R.string.cloud_import_source_menu_title),
+                maxHeight = ImportSourceMenuMaxHeight,
+            )
         }
     }
 }
@@ -2024,75 +2012,58 @@ private fun CategorySelectionPopover(
     onAddCategoryClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AperireMenuTheme {
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            modifier = modifier,
-            alignment = PopoverAlignment.End,
-            width = 260.dp,
+    AperirePopoverMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        alignment = PopoverAlignment.End,
+    ) {
+        ScrollableMenuGroup(
+            maxHeight = CategorySelectionMenuMaxHeight,
+            shapes = MenuDefaults.groupShape(index = 0, count = 2),
+            title = stringResource(R.string.book_import_category_section),
         ) {
-            ScrollableMenuGroup(
-                maxHeight = CategorySelectionMenuMaxHeight,
-                shapes = MenuDefaults.groupShape(index = 0, count = 2),
-                title = stringResource(R.string.book_import_category_section),
-            ) {
-                if (categories.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.bookshelf_settings_category_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                } else {
-                    categories.forEachIndexed { index, category ->
-                        AperireCheckableMenuItem(
-                            text = { Text(category.name) },
-                            checked = category.id in selectedCategoryIds,
-                            onCheckedChange = {
-                                onToggleCategory(category.id)
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = categories.size),
-                            checkedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
-                        )
-                    }
+            if (categories.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.bookshelf_settings_category_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            } else {
+                categories.forEachIndexed { index, category ->
+                    AperireCheckableMenuItem(
+                        text = { Text(category.name) },
+                        checked = category.id in selectedCategoryIds,
+                        onCheckedChange = { onToggleCategory(category.id) },
+                        shapes = MenuDefaults.itemShape(index = index, count = categories.size),
+                    )
                 }
             }
-            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                AperireSelectableMenuItem(
-                    text = { Text(stringResource(R.string.bookshelf_category_add)) },
-                    selected = false,
-                    onClick = {
-                        onDismissRequest()
-                        onAddCategoryClick()
-                    },
-                    shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AperireIcons.Add,
-                            contentDescription = null
-                        )
-                    },
-                    colors = MenuDefaults.selectableItemColors(
-                        textColor = MaterialTheme.colorScheme.primary,
-                        leadingIconColor = MaterialTheme.colorScheme.primary,
-                        trailingContentColor = MaterialTheme.colorScheme.primary,
-                    ),
-                )
-            }
+        }
+        AperireMenuGroupDivider()
+        AperireMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+            AperireSelectableMenuItem(
+                text = { Text(stringResource(R.string.bookshelf_category_add)) },
+                selected = false,
+                onClick = {
+                    onDismissRequest()
+                    onAddCategoryClick()
+                },
+                shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                leadingIcon = { Icon(imageVector = AperireIcons.Add, contentDescription = null) },
+                colors = MenuDefaults.selectableItemColors(
+                    textColor = MaterialTheme.colorScheme.primary,
+                    leadingIconColor = MaterialTheme.colorScheme.primary,
+                    trailingContentColor = MaterialTheme.colorScheme.primary,
+                ),
+            )
         }
     }
 }

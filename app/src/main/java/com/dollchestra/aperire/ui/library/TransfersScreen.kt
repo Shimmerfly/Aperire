@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.library
 
 import android.content.res.Configuration
@@ -28,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,17 +69,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -877,48 +874,27 @@ private fun TransferNetworkPolicyMenu(
     onSelectWifiOnly: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    AperireMenuTheme {
-        AperirePopoverMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            alignment = PopoverAlignment.End,
-            width = 236.dp,
-        ) {
-            ScrollableMenuGroup(
-                maxHeight = AperireMenuDefaults.MaxHeight,
-                shapes = MenuDefaults.groupShapes(),
-                title = stringResource(R.string.transfers_menu_network_title),
-            ) {
-                val items = listOf(
-                    R.string.transfers_wifi_only to true,
-                    R.string.transfers_network_allow_mobile to false,
+    AperirePopoverMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        alignment = PopoverAlignment.End,
+        width = 236.dp,
+    ) {
+        AperireSingleChoiceMenuGroup(
+            options = listOf(true, false),
+            selectedOption = wifiOnly,
+            onSelect = onSelectWifiOnly,
+            labelProvider = { option ->
+                stringResource(if (option) R.string.transfers_wifi_only else R.string.transfers_network_allow_mobile)
+            },
+            title = stringResource(R.string.transfers_menu_network_title),
+            leadingIcon = { option ->
+                Icon(
+                    imageVector = if (option) AperireIcons.Wifi else AperireIcons.CellWifi,
+                    contentDescription = null,
                 )
-                items.forEachIndexed { index, (titleRes, wifiOnlyOption) ->
-                    AperireSelectableMenuItem(
-                        text = { Text(stringResource(titleRes)) },
-                        selected = wifiOnly == wifiOnlyOption,
-                        onClick = {
-                            onSelectWifiOnly(wifiOnlyOption)
-                        },
-                        shapes = MenuDefaults.itemShape(index = index, count = items.size),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (wifiOnlyOption) AperireIcons.Wifi else AperireIcons.CellWifi,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        selectedLeadingIcon = {
-                            Icon(
-                                AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                    )
-                }
-            }
-        }
+            },
+        )
     }
 }
 

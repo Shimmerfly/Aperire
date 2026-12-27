@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.animation.core.Animatable
@@ -10,14 +11,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuGroupShapes
@@ -36,7 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -45,6 +51,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -62,6 +69,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -80,6 +88,16 @@ private val PopoverExitSpring = spring<Float>(
 
 private val AlwaysInteractive: () -> Boolean = { true }
 private val LocalPopoverInteractive = staticCompositionLocalOf { AlwaysInteractive }
+private val LocalMenuGroupShape = staticCompositionLocalOf<Shape?> { null }
+private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> {{}}
+
+private val MenuItemExtraHorizontalPadding: Dp = 6.dp
+private val MenuGroupVerticalPadding: Dp = 4.dp
+private val MenuSelectedOuterInset: Dp = 8.dp
+private val MenuLeadingSlotSize: Dp = 24.dp
+private val MenuOuterItemRadiusThreshold: Dp = 8.dp
+private val MenuMinOuterItemRadius: Dp = 6.dp
+private val MenuSelectedInnerItemRadius: Dp = 12.dp
 
 enum class PopoverDirection {
     Auto,
@@ -128,32 +146,23 @@ fun AperirePopoverMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val inspectionMode = LocalInspectionMode.current
-    if (inspectionMode && !expanded) return
-
-    var isMounted by remember { mutableStateOf(inspectionMode && expanded) }
     val progressAnim = remember { Animatable(if (inspectionMode && expanded) 1f else 0f) }
+    if (!expanded && progressAnim.value <= 0.001f) return
 
-    LaunchedEffect(expanded) {
+    LaunchedEffect(expanded, inspectionMode) {
+        if (inspectionMode) return@LaunchedEffect
         if (expanded) {
-            val needsFirstFrame = !isMounted
-            isMounted = true
-            // 仅在全新挂载 PopupWindow 时等待首帧完成布局与定位，中断关闭反转时直接无缝续播。
-            if (needsFirstFrame) {
-                withFrameNanos {}
-            }
             progressAnim.animateTo(1f, MotionTokens.BouncyInteractiveFloat)
-        } else if (isMounted) {
+        } else {
             progressAnim.animateTo(0f, PopoverExitSpring)
-            isMounted = false
         }
     }
-
-    if (!expanded && !isMounted) return
 
     val currentExpanded by rememberUpdatedState(expanded)
     val interactiveProvider = remember { { currentExpanded } }
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val currentOnOutsideDismiss by rememberUpdatedState(onOutsideDismiss)
+    val dismiss = remember { { if (currentExpanded) currentOnDismissRequest() } }
     val shadowLevel = AperireShadowLevel.Panel
     val positionProvider = rememberAperireMenuPositionProvider(
         direction = direction,
@@ -166,14 +175,14 @@ fun AperirePopoverMenu(
     ScopedNavigationBackHandler(
         state = dismissBackState,
         isBackEnabled = expanded && !focusable,
-        onBackComplete = { currentOnDismissRequest() },
+        onBackComplete = dismiss,
     )
 
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = {
             currentOnOutsideDismiss?.invoke()
-            currentOnDismissRequest()
+            dismiss()
         },
         properties = PopupProperties(
             focusable = expanded && focusable,
@@ -181,16 +190,20 @@ fun AperirePopoverMenu(
             dismissOnClickOutside = expanded,
         ),
     ) {
-        AperirePopoverMenuFrame(
-            modifier = modifier,
-            width = width,
-            alignment = alignment,
-            shadowLevel = shadowLevel,
-            progressAnim = progressAnim,
-            placementProvider = { positionProvider.resolvedPlacement },
-            interactiveProvider = interactiveProvider,
-            content = content,
-        )
+        AperireMenuTheme {
+            AperirePopoverMenuFrame(
+                modifier = modifier,
+                width = width,
+                alignment = alignment,
+                shadowLevel = shadowLevel,
+                progressAnim = progressAnim,
+                isAboveProvider = { positionProvider.isAbove() },
+                interactiveProvider = interactiveProvider,
+                dismiss = dismiss,
+            ) {
+                content()
+            }
+        }
     }
 }
 
@@ -200,8 +213,9 @@ private fun AperirePopoverMenuFrame(
     alignment: PopoverAlignment,
     shadowLevel: AperireShadowLevel,
     progressAnim: Animatable<Float, *>,
-    placementProvider: () -> ResolvedMenuPlacement,
+    isAboveProvider: () -> Boolean,
     interactiveProvider: () -> Boolean,
+    dismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -214,13 +228,12 @@ private fun AperirePopoverMenuFrame(
         PopoverAlignment.Center -> PopoverPivotCenter
         PopoverAlignment.End -> if (isRtl) PopoverPivotNear else PopoverPivotFar
     }
-    // 外层 Box 承接离屏图层与阴影安全留白，保证 alpha < 1 缩放退场时不裁切 2D 软阴影，同时重映射 TransformOrigin 至净卡片。
     Box(
         modifier = modifier
             .graphicsLayer {
                 val progress = progressAnim.value
                 val currentScale = lerp(PopoverClosedScale, 1f, progress).coerceAtLeast(PopoverClosedScale)
-                val isAbove = placementProvider() == ResolvedMenuPlacement.Above
+                val isAbove = isAboveProvider()
                 val directionSign = if (isAbove) 1f else -1f
                 scaleX = currentScale
                 scaleY = currentScale
@@ -243,7 +256,10 @@ private fun AperirePopoverMenuFrame(
             }
             .padding(shadowLevel.bleedInsets),
     ) {
-        CompositionLocalProvider(LocalPopoverInteractive provides interactiveProvider) {
+        CompositionLocalProvider(
+            LocalPopoverInteractive provides interactiveProvider,
+            LocalMenuDismiss provides dismiss,
+        ) {
             Column(
                 modifier = Modifier.width(width),
                 content = content,
@@ -253,12 +269,12 @@ private fun AperirePopoverMenuFrame(
 }
 
 @Composable
-fun rememberAperireMenuPositionProvider(
+internal fun rememberAperireMenuPositionProvider(
     direction: PopoverDirection = PopoverDirection.Auto,
     alignment: PopoverAlignment = PopoverAlignment.Start,
     anchorSpacing: Dp = AperireMenuDefaults.AnchorSpacing,
     shadowLevel: AperireShadowLevel? = null,
-): PopupPositionProvider {
+): AperireMenuPositionProvider {
     val density = LocalDensity.current
     val gapPx = with(density) { anchorSpacing.roundToPx() }
     val bleedHorizontalPx = with(density) { (shadowLevel?.bleedHorizontal ?: 0.dp).roundToPx() }
@@ -276,28 +292,96 @@ fun rememberAperireMenuPositionProvider(
     }
 }
 
+data class AperireMenuAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val icon: ImageVector? = null,
+    val enabled: Boolean = true,
+    val destructive: Boolean = false,
+)
+
 @Composable
-private fun rememberAperireMenuPositionProvider(
-    direction: PopoverDirection,
-    alignment: PopoverAlignment,
-    anchorSpacing: Dp,
-    shadowLevel: AperireShadowLevel,
-): AperireMenuPositionProvider {
-    val density = LocalDensity.current
-    val gapPx = with(density) { anchorSpacing.roundToPx() }
-    val bleedHorizontalPx = with(density) { shadowLevel.bleedHorizontal.roundToPx() }
-    val bleedTopPx = with(density) { shadowLevel.bleedTop.roundToPx() }
-    val bleedBottomPx = with(density) { shadowLevel.bleedBottom.roundToPx() }
-    return remember(direction, alignment, gapPx, bleedHorizontalPx, bleedTopPx, bleedBottomPx) {
-        AperireMenuPositionProvider(
-            direction = direction,
-            alignment = alignment,
-            gapPx = gapPx,
-            bleedHorizontalPx = bleedHorizontalPx,
-            bleedTopPx = bleedTopPx,
-            bleedBottomPx = bleedBottomPx,
-        )
+fun AperireMenuActionGroup(
+    actions: List<AperireMenuAction>,
+    modifier: Modifier = Modifier,
+    groupIndex: Int = 0,
+    groupCount: Int = 1,
+) {
+    if (actions.isEmpty()) return
+    val dismiss = LocalMenuDismiss.current
+    AperireMenuGroup(
+        modifier = modifier,
+        shapes = MenuDefaults.groupShape(index = groupIndex, count = groupCount),
+    ) {
+        actions.forEachIndexed { index, action ->
+            AperireSelectableMenuItem(
+                selected = false,
+                onClick = {
+                    dismiss()
+                    action.onClick()
+                },
+                text = { Text(action.label) },
+                shapes = MenuDefaults.itemShape(index = index, count = actions.size),
+                leadingIcon = action.icon?.let { icon ->
+                    { Icon(imageVector = icon, contentDescription = null) }
+                },
+                enabled = action.enabled,
+                colors = if (action.destructive) aperireDestructiveMenuItemColors() else MenuDefaults.selectableItemColors(),
+            )
+        }
     }
+}
+
+@Composable
+fun <T> AperireSingleChoiceMenuGroup(
+    options: List<T>,
+    selectedOption: T,
+    onSelect: (T) -> Unit,
+    labelProvider: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+    maxHeight: Dp = AperireMenuDefaults.MaxHeight,
+    title: String? = null,
+    groupIndex: Int = 0,
+    groupCount: Int = 1,
+    leadingIcon: (@Composable (T) -> Unit)? = null,
+    optionTrailingContent: (@Composable (T, Boolean) -> Unit)? = null,
+) {
+    val dismiss = LocalMenuDismiss.current
+    ScrollableMenuGroup(
+        maxHeight = maxHeight,
+        title = title,
+        modifier = modifier,
+        shapes = MenuDefaults.groupShape(index = groupIndex, count = groupCount),
+    ) {
+        options.forEachIndexed { index, option ->
+            val isSelected = option == selectedOption
+            AperireSelectableMenuItem(
+                selected = isSelected,
+                onClick = {
+                    dismiss()
+                    onSelect(option)
+                },
+                text = { Text(labelProvider(option)) },
+                shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                leadingIcon = leadingIcon?.let { slot -> { slot(option) } },
+                selectedLeadingIcon = leadingIcon?.let { slot -> { slot(option) } },
+                trailingContent = when {
+                    leadingIcon != null && isSelected -> ({ MenuCheckIcon() })
+                    optionTrailingContent != null -> ({ optionTrailingContent(option, isSelected) })
+                    else -> null
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuCheckIcon() {
+    Icon(
+        imageVector = AperireIcons.Check,
+        contentDescription = null,
+        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+    )
 }
 
 @Composable
@@ -329,6 +413,9 @@ fun AperireSelectableMenuItem(
 ) {
     val haptics = AperireHaptics.current
     val isInteractive = LocalPopoverInteractive.current
+    val groupShape = LocalMenuGroupShape.current
+    val resolvedShapes = rememberMenuItemShapes(shapes, groupShape)
+    val hasLeadingSlot = leadingIcon != null || selectedLeadingIcon != null
     SelectableDropdownMenuItem(
         selected = selected,
         onClick = {
@@ -337,10 +424,10 @@ fun AperireSelectableMenuItem(
             onClick()
         },
         text = text,
-        shapes = shapes,
-        modifier = modifier,
-        leadingIcon = leadingIcon,
-        selectedLeadingIcon = selectedLeadingIcon,
+        shapes = resolvedShapes,
+        modifier = modifier.menuItemOuterPadding(),
+        leadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = leadingIcon) }) else null,
+        selectedLeadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = selectedLeadingIcon) }) else null,
         trailingContent = trailingContent,
         supportingText = supportingText,
         enabled = enabled,
@@ -370,6 +457,9 @@ fun AperireCheckableMenuItem(
 ) {
     val haptics = AperireHaptics.current
     val isInteractive = LocalPopoverInteractive.current
+    val groupShape = LocalMenuGroupShape.current
+    val resolvedShapes = rememberMenuItemShapes(shapes, groupShape)
+    val hasLeadingSlot = leadingIcon != null || checkedLeadingIcon != null
     CheckableDropdownMenuItem(
         checked = checked,
         onCheckedChange = { next ->
@@ -378,10 +468,12 @@ fun AperireCheckableMenuItem(
             onCheckedChange(next)
         },
         text = text,
-        shapes = shapes,
-        modifier = modifier.padding(vertical = AperireMenuDefaults.CheckableItemSpacing / 2),
-        leadingIcon = leadingIcon,
-        checkedLeadingIcon = checkedLeadingIcon,
+        shapes = resolvedShapes,
+        modifier = modifier
+            .menuItemOuterPadding()
+            .padding(vertical = AperireMenuDefaults.CheckableItemSpacing / 2),
+        leadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = leadingIcon) }) else null,
+        checkedLeadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = checkedLeadingIcon ?: { MenuCheckIcon() }) }) else null,
         trailingContent = trailingContent,
         supportingText = supportingText,
         enabled = enabled,
@@ -401,26 +493,35 @@ fun AperireMenuGroup(
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 阴影必须施加在 DropdownMenuGroup 外层：其内部会在传入 modifier 之前裁切并绘制容器底色。
     Box(
         modifier = modifier.aperireDropShadow(shape = shapes.shape, level = AperireShadowLevel.Panel),
         propagateMinConstraints = true,
     ) {
-        DropdownMenuGroup(
-            shapes = shapes,
-            containerColor = containerColor,
-            tonalElevation = tonalElevation,
-            shadowElevation = 0.dp,
-            border = border,
-            content = content,
-        )
+        CompositionLocalProvider(LocalMenuGroupShape provides shapes.shape) {
+            DropdownMenuGroup(
+                shapes = shapes,
+                containerColor = containerColor,
+                tonalElevation = tonalElevation,
+                shadowElevation = 0.dp,
+                border = border,
+            ) {
+                Spacer(Modifier.height(MenuGroupVerticalPadding))
+                content()
+                Spacer(Modifier.height(MenuGroupVerticalPadding))
+            }
+        }
     }
 }
 
 @Composable
+fun AperireMenuGroupDivider(modifier: Modifier = Modifier) {
+    Spacer(modifier = modifier.height(MenuDefaults.GroupSpacing))
+}
+
+@Composable
 fun ScrollableMenuGroup(
-    maxHeight: Dp,
     modifier: Modifier = Modifier,
+    maxHeight: Dp = AperireMenuDefaults.MaxHeight,
     shapes: MenuGroupShapes = MenuDefaults.groupShapes(),
     title: String? = null,
     header: (@Composable () -> Unit)? = null,
@@ -454,10 +555,6 @@ fun ScrollableMenuGroup(
     }
 }
 
-/**
- * 为外置 `verticalScroll` 的多分组菜单扩展顶部/底部阴影留白，同时对外维持净布局高度。
- * 非溢出或滚至首尾端时保留完整 2D 阴影，仅在可继续滚动的一侧于净视口边界处裁切。
- */
 @Composable
 fun ExpressiveScrollableMenuColumn(
     maxHeight: Dp,
@@ -508,7 +605,73 @@ fun ExpressiveScrollableMenuColumn(
     )
 }
 
-private class AperireMenuPositionProvider(
+@Composable
+private fun MenuLeadingSlot(content: (@Composable () -> Unit)?) {
+    Box(
+        modifier = Modifier.size(MenuLeadingSlotSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        content?.invoke()
+    }
+}
+
+private fun Modifier.menuItemOuterPadding(): Modifier =
+    padding(horizontal = MenuItemExtraHorizontalPadding)
+
+private fun RoundedCornerShape.cornerRadiiPx(density: Density): List<Float> {
+    val size = Size(width = 1000f, height = 1000f)
+    return with(density) {
+        listOf(
+            topStart.toPx(size, this),
+            topEnd.toPx(size, this),
+            bottomEnd.toPx(size, this),
+            bottomStart.toPx(size, this),
+        )
+    }
+}
+
+@Composable
+private fun rememberMenuItemShapes(
+    shapes: MenuItemShapes,
+    groupShape: Shape?,
+): MenuItemShapes {
+    val density = LocalDensity.current
+    return remember(shapes, groupShape, density) {
+        with(density) {
+            val roundedGroup = groupShape as? RoundedCornerShape ?: return@remember shapes
+            val groupRadii = roundedGroup.cornerRadiiPx(density)
+            val normalRadii = (shapes.shape as? RoundedCornerShape)?.cornerRadiiPx(density)
+                ?: return@remember shapes
+            val thresholdPx = MenuOuterItemRadiusThreshold.toPx()
+            val insetPx = MenuSelectedOuterInset.toPx()
+            val minOuterPx = MenuMinOuterItemRadius.toPx()
+            val innerSelectedPx = MenuSelectedInnerItemRadius.toPx()
+
+            val hasOuterTop = normalRadii[0] >= thresholdPx
+            val hasOuterBottom = normalRadii[2] >= thresholdPx
+
+            fun resolvedOuterRadius(groupRadius: Float): Dp =
+                (groupRadius - insetPx).coerceIn(minOuterPx, innerSelectedPx).toDp()
+
+            val normalTop = if (hasOuterTop) resolvedOuterRadius(groupRadii[0]) else normalRadii[0].toDp()
+            val normalTopEnd = if (hasOuterTop) resolvedOuterRadius(groupRadii[1]) else normalRadii[1].toDp()
+            val normalBottomEnd = if (hasOuterBottom) resolvedOuterRadius(groupRadii[2]) else normalRadii[2].toDp()
+            val normalBottomStart = if (hasOuterBottom) resolvedOuterRadius(groupRadii[3]) else normalRadii[3].toDp()
+
+            val selectedTop = if (hasOuterTop) resolvedOuterRadius(groupRadii[0]) else MenuSelectedInnerItemRadius
+            val selectedTopEnd = if (hasOuterTop) resolvedOuterRadius(groupRadii[1]) else MenuSelectedInnerItemRadius
+            val selectedBottomEnd = if (hasOuterBottom) resolvedOuterRadius(groupRadii[2]) else MenuSelectedInnerItemRadius
+            val selectedBottomStart = if (hasOuterBottom) resolvedOuterRadius(groupRadii[3]) else MenuSelectedInnerItemRadius
+
+            shapes.copy(
+                shape = RoundedCornerShape(normalTop, normalTopEnd, normalBottomEnd, normalBottomStart),
+                selectedShape = RoundedCornerShape(selectedTop, selectedTopEnd, selectedBottomEnd, selectedBottomStart),
+            )
+        }
+    }
+}
+
+internal class AperireMenuPositionProvider(
     private val direction: PopoverDirection,
     private val alignment: PopoverAlignment,
     private val gapPx: Int,
@@ -516,10 +679,11 @@ private class AperireMenuPositionProvider(
     private val bleedTopPx: Int,
     private val bleedBottomPx: Int,
 ) : PopupPositionProvider {
-    var resolvedPlacement by mutableStateOf(
+    private var resolvedPlacement by mutableStateOf(
         if (direction == PopoverDirection.Above) ResolvedMenuPlacement.Above else ResolvedMenuPlacement.Below
     )
-        private set
+
+    fun isAbove(): Boolean = resolvedPlacement == ResolvedMenuPlacement.Above
 
     override fun calculatePosition(
         anchorBounds: IntRect,
