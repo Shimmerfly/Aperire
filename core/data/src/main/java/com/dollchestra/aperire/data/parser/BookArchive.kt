@@ -342,7 +342,7 @@ object BookArchiveOpener {
         return normalized
     }
 
-    private fun isSeekablePfd(pfd: ParcelFileDescriptor): Boolean {
+    internal fun isSeekablePfd(pfd: ParcelFileDescriptor): Boolean {
         if (pfd.statSize < 0L) return false
         return runCatching {
             val channel = FileInputStream(pfd.fileDescriptor).channel
@@ -350,7 +350,7 @@ object BookArchiveOpener {
         }.getOrDefault(false)
     }
 
-    private fun spoolPfdToTempFile(
+    internal fun spoolPfdToTempFile(
         pfd: ParcelFileDescriptor,
         format: String,
         cacheDir: File?,

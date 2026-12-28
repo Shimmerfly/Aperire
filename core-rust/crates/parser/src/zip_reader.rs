@@ -1,4 +1,4 @@
-use crate::RandomAccessSource;
+use crate::{AssetStream, RandomAccessSource};
 use aperire_domain::AperireError;
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
@@ -222,6 +222,46 @@ impl ZipArchive {
         let data_offset = self.resolve_entry_data_offset(entry)?;
         self.source
             .read_range(data_offset, entry.compressed_size as usize)
+    }
+
+    pub fn open_entry_stream(
+        &self,
+        entry: &ZipEntryMeta,
+        max_bytes: u64,
+    ) -> Result<AssetStream, AperireError> {
+        if entry.uncompressed_size > max_bytes {
+            return Err(AperireError::CorruptedContent(format!(
+                "ZIP entry '{}' exceeds size limit ({} > {max_bytes})",
+                entry.name, entry.uncompressed_size
+            )));
+        }
+        let data_offset = self.resolve_entry_data_offset(entry)?;
+        match entry.compression_method {
+            METHOD_STORE => {
+                if entry.compressed_size > max_bytes {
+                    return Err(AperireError::CorruptedContent(format!(
+                        "ZIP entry '{}' exceeds size limit",
+                        entry.name
+                    )));
+                }
+                Ok(AssetStream::from_slice(
+                    Arc::clone(&self.source),
+                    data_offset,
+                    entry.compressed_size,
+                ))
+            }
+            METHOD_DEFLATE => Ok(AssetStream::from_deflate(
+                Arc::clone(&self.source),
+                data_offset,
+                entry.compressed_size,
+                entry.uncompressed_size,
+                max_bytes,
+            )),
+            other => Err(AperireError::UnsupportedFormat(format!(
+                "unsupported ZIP compression method {other} for '{}'",
+                entry.name
+            ))),
+        }
     }
 
     pub fn read_entry_bytes(

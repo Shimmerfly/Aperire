@@ -164,10 +164,9 @@ class BookAssetProvider(
         chapters: List<Chapter>,
         windowIndices: List<Int>,
     ) {
-        val channel = session.resolveTxtChannel() ?: return
         for (idx in windowIndices) {
             if (!currentCoroutineContext().isActive || isClosed.get()) return
-            session.getOrLoadTxtBundle(channel, chapters[idx])
+            session.getOrLoadTxtBundle(chapters[idx])
         }
     }
 
@@ -416,8 +415,7 @@ class BookAssetProvider(
         }
         val matchedChapter = findMatchedChapter(chaptersProvider(), chapterParam, targetPath)
             ?: return ReaderAssetCache.createNotFoundResponse()
-        val channel = session.resolveTxtChannel() ?: return ReaderAssetCache.createNotFoundResponse()
-        val bundle = session.getOrLoadTxtBundle(channel, matchedChapter)
+        val bundle = session.getOrLoadTxtBundle(matchedChapter)
             ?: return ReaderAssetCache.createNotFoundResponse()
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
         return buildBundleResponse(bundle)

@@ -38,9 +38,11 @@ import com.dollchestra.aperire.domain.extension.SUPPORTED_EXTENSION_API_VERSION
 import com.dollchestra.aperire.domain.extension.SearchRequest
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import uniffi.aperire_core.extensionCompareVersions
+import uniffi.aperire_core.extensionComputeAddedDomains
+import uniffi.aperire_core.extensionSha256Hex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1011,13 +1013,8 @@ internal fun validateManifestForInstall(manifest: ExtensionManifest) {
     }
 }
 
-fun computeAddedDomains(previous: List<String>, next: List<String>): List<String> {
-    val prevSet = previous.map { it.trim().lowercase().trimStart('.') }.toSet()
-    return next
-        .map { it.trim().lowercase().trimStart('.') }
-        .filter { it.isNotEmpty() && it !in prevSet }
-        .distinct()
-}
+fun computeAddedDomains(previous: List<String>, next: List<String>): List<String> =
+    extensionComputeAddedDomains(previous, next)
 
 fun isRemoteUpdateAvailable(remote: ExtensionManifest, local: ExtensionManifest?): Boolean {
     if (local == null) return true
@@ -1025,22 +1022,9 @@ fun isRemoteUpdateAvailable(remote: ExtensionManifest, local: ExtensionManifest?
     return cmp > 0 || (cmp == 0 && remote.sha256.isNotBlank() && !remote.sha256.equals(local.sha256, ignoreCase = true))
 }
 
-internal fun sha256Hex(bytes: ByteArray): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest(bytes)
-        .joinToString("") { "%02x".format(it) }
+internal fun sha256Hex(bytes: ByteArray): String = extensionSha256Hex(bytes)
 
-internal fun compareExtensionVersions(a: String, b: String): Int {
-    val partsA = a.split('.').map { it.toIntOrNull() ?: 0 }
-    val partsB = b.split('.').map { it.toIntOrNull() ?: 0 }
-    val maxLen = maxOf(partsA.size, partsB.size)
-    for (i in 0 until maxLen) {
-        val va = partsA.getOrElse(i) { 0 }
-        val vb = partsB.getOrElse(i) { 0 }
-        if (va != vb) return va.compareTo(vb)
-    }
-    return 0
-}
+internal fun compareExtensionVersions(a: String, b: String): Int = extensionCompareVersions(a, b)
 
 private class FileExtensionKvStorage(
     private val baseDir: File,

@@ -1,13 +1,21 @@
 package com.dollchestra.aperire.data.remote.sync
 
+import android.os.ParcelFileDescriptor
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import uniffi.aperire_core.AperireFfiException
 import uniffi.aperire_core.FfiArchiveCoverEntry
+import uniffi.aperire_core.FfiArchiveCoverFileRef
 import uniffi.aperire_core.readAperireArchiveBytesFfi
+import uniffi.aperire_core.readAperireArchiveFdFfi
+import uniffi.aperire_core.readAperireArchiveFileFfi
 import uniffi.aperire_core.readAperireManifestBytesFfi
+import uniffi.aperire_core.readAperireManifestFdFfi
+import uniffi.aperire_core.readAperireManifestFileFfi
 import uniffi.aperire_core.writeAperireArchiveBytesFfi
+import uniffi.aperire_core.writeAperireArchiveFileFfi
 
 /**
  * `.aperire` 备份归档容器（标准 ZIP）流式读写器，底层压缩/校验与安全防线由 Rust `aperire-sync` 承担：
@@ -27,6 +35,31 @@ object AperireArchiveIO {
         val snapshotJson: String,
         val extractedCoverHashes: Set<String>
     )
+
+    fun writeArchiveToFile(
+        outputFile: File,
+        manifest: AperireBackupManifest,
+        snapshotJson: String,
+        coverFiles: Map<String, File> = emptyMap(),
+        inlineCovers: Map<String, ByteArray> = emptyMap(),
+    ) {
+        val manifestJson = SyncJson.encodeToString(AperireBackupManifest.serializer(), manifest)
+        val fileRefs = coverFiles.entries.map { (hash, file) ->
+            FfiArchiveCoverFileRef(coverHash = hash, filePath = file.absolutePath)
+        }
+        val inlineEntries = inlineCovers.entries.map { (hash, bytes) ->
+            FfiArchiveCoverEntry(coverHash = hash, bytes = bytes)
+        }
+        translateSyncError {
+            writeAperireArchiveFileFfi(
+                outputPath = outputFile.absolutePath,
+                manifestJson = manifestJson,
+                snapshotJson = snapshotJson,
+                coverFiles = fileRefs,
+                inlineCovers = inlineEntries,
+            )
+        }
+    }
 
     fun writeArchive(
         outputStream: OutputStream,
@@ -49,10 +82,73 @@ object AperireArchiveIO {
         outputStream.flush()
     }
 
+    fun readManifest(file: File): AperireBackupManifest? {
+        val manifestJson = translateSyncError { readAperireManifestFileFfi(file.absolutePath) } ?: return null
+        return SyncJson.decodeFromString(AperireBackupManifest.serializer(), manifestJson)
+    }
+
+    fun readManifest(pfd: ParcelFileDescriptor, cacheDir: File? = null): AperireBackupManifest? {
+        if (BookArchiveOpener.isSeekablePfd(pfd)) {
+            val dupFd = runCatching { pfd.dup().detachFd() }.getOrNull()
+            if (dupFd != null && dupFd >= 0) {
+                val manifestJson = translateSyncError { readAperireManifestFdFfi(dupFd) } ?: return null
+                return SyncJson.decodeFromString(AperireBackupManifest.serializer(), manifestJson)
+            }
+        }
+        val spooled = BookArchiveOpener.spoolPfdToTempFile(pfd, "aperire", cacheDir)
+        return try {
+            readManifest(spooled)
+        } finally {
+            spooled.delete()
+        }
+    }
+
     fun readManifest(inputStream: InputStream): AperireBackupManifest? {
         val raw = inputStream.use { it.readBytes() }
         val manifestJson = translateSyncError { readAperireManifestBytesFfi(raw) } ?: return null
         return SyncJson.decodeFromString(AperireBackupManifest.serializer(), manifestJson)
+    }
+
+    fun readArchive(
+        file: File,
+        extractCovers: Boolean,
+        coversDir: File,
+    ): ReadArchiveResult {
+        val result = translateSyncError {
+            readAperireArchiveFileFfi(
+                path = file.absolutePath,
+                extractCovers = extractCovers,
+                coversDir = coversDir.absolutePath,
+            )
+        }
+        return toReadArchiveResult(result.manifestJson, result.snapshotJson, result.extractedCoverHashes)
+    }
+
+    fun readArchive(
+        pfd: ParcelFileDescriptor,
+        extractCovers: Boolean,
+        coversDir: File,
+        cacheDir: File? = null,
+    ): ReadArchiveResult {
+        if (BookArchiveOpener.isSeekablePfd(pfd)) {
+            val dupFd = runCatching { pfd.dup().detachFd() }.getOrNull()
+            if (dupFd != null && dupFd >= 0) {
+                val result = translateSyncError {
+                    readAperireArchiveFdFfi(
+                        fd = dupFd,
+                        extractCovers = extractCovers,
+                        coversDir = coversDir.absolutePath,
+                    )
+                }
+                return toReadArchiveResult(result.manifestJson, result.snapshotJson, result.extractedCoverHashes)
+            }
+        }
+        val spooled = BookArchiveOpener.spoolPfdToTempFile(pfd, "aperire", cacheDir)
+        return try {
+            readArchive(spooled, extractCovers, coversDir)
+        } finally {
+            spooled.delete()
+        }
     }
 
     fun readArchive(
@@ -68,15 +164,23 @@ object AperireArchiveIO {
                 coversDir = coversDir.absolutePath,
             )
         }
-        val manifest = result.manifestJson?.let { jsonText ->
+        return toReadArchiveResult(result.manifestJson, result.snapshotJson, result.extractedCoverHashes)
+    }
+
+    private fun toReadArchiveResult(
+        manifestJson: String?,
+        snapshotJson: String,
+        extractedCoverHashes: List<String>,
+    ): ReadArchiveResult {
+        val manifest = manifestJson?.let { jsonText ->
             runCatching {
                 SyncJson.decodeFromString(AperireBackupManifest.serializer(), jsonText)
             }.getOrNull()
         }
         return ReadArchiveResult(
             manifest = manifest,
-            snapshotJson = result.snapshotJson,
-            extractedCoverHashes = result.extractedCoverHashes.toCollection(LinkedHashSet()),
+            snapshotJson = snapshotJson,
+            extractedCoverHashes = extractedCoverHashes.toCollection(LinkedHashSet()),
         )
     }
 

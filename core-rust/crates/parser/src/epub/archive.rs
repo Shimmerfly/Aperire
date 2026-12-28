@@ -402,6 +402,32 @@ impl BookArchive for EpubArchive {
         self.read_bytes_internal(path, should_cache_static_entry(path))
     }
 
+    fn open_entry_stream(&self, path: &str) -> Result<crate::AssetStream, AperireError> {
+        let key = entry_key(path);
+        if let Ok(cache) = self.cache.lock()
+            && let Some(hit) = cache.get(&key)
+        {
+            return Ok(crate::AssetStream::from_bytes(hit));
+        }
+        let indexed = self
+            .entry_index
+            .get(&key)
+            .ok_or_else(|| AperireError::EntryNotFound(path.to_owned()))?;
+        if self.has_encryption_xml
+            && key != ENCRYPTION_XML_KEY
+            && self.resolve_encryption_manifest().drm_entries.contains(&key)
+        {
+            return Err(AperireError::DrmProtected(path.to_owned()));
+        }
+        if self.resolve_obfuscation_algorithm(&key).is_some() {
+            return Ok(crate::AssetStream::from_bytes(
+                self.read_bytes_internal(path, should_cache_static_entry(path))?,
+            ));
+        }
+        let zip_entry = &self.zip.entries()[indexed.zip_index];
+        self.zip.open_entry_stream(zip_entry, MAX_READABLE_ENTRY_SIZE)
+    }
+
     fn read_text(&self, path: &str) -> Result<String, AperireError> {
         let raw = self.read_bytes_internal(path, should_cache_static_entry(path))?;
         decode_epub_bytes(path, &raw, false, false)

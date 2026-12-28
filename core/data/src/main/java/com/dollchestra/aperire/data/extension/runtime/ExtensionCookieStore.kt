@@ -11,6 +11,9 @@ import kotlinx.serialization.json.Json
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import uniffi.aperire_core.FfiSessionCookieCheckItem
+import uniffi.aperire_core.extensionHasSatisfiedSessionCookies
+import uniffi.aperire_core.extensionIsHostAllowed
 
 @Serializable
 private data class StoredCookieDto(
@@ -219,31 +222,23 @@ fun parseWebViewDomainCookies(
     return parsed
 }
 
-fun isCookieDomainAllowed(cookieDomain: String, allowedDomains: List<String>): Boolean {
-    val normalizedCookie = cookieDomain.trim().trimStart('.').lowercase()
-    if (normalizedCookie.isEmpty()) return false
-    return allowedDomains.any { raw ->
-        val domain = raw.trim().trimStart('.').lowercase()
-        domain.isNotEmpty() && (normalizedCookie == domain || normalizedCookie.endsWith(".$domain"))
-    }
-}
+fun isCookieDomainAllowed(cookieDomain: String, allowedDomains: List<String>): Boolean =
+    extensionIsHostAllowed(cookieDomain, allowedDomains)
 
 fun hasSatisfiedSessionCookies(
     cookies: List<Cookie>,
     authSpec: ExtensionAuthSpec,
     nowMs: Long = System.currentTimeMillis(),
-): Boolean {
-    if (authSpec.cookieDomains.isEmpty()) return true
-    val validCookies = cookies.filter { cookie ->
-        cookie.expiresAt > nowMs &&
-            cookie.value.isNotBlank() &&
-            isCookieDomainAllowed(cookie.domain, authSpec.cookieDomains)
-    }
-    if (validCookies.isEmpty()) return false
-    val requiredNames = authSpec.requiredCookieNames
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .toSet()
-    if (requiredNames.isEmpty()) return true
-    return validCookies.any { it.name in requiredNames }
-}
+): Boolean = extensionHasSatisfiedSessionCookies(
+    cookies = cookies.map {
+        FfiSessionCookieCheckItem(
+            name = it.name,
+            value = it.value,
+            domain = it.domain,
+            expiresAt = it.expiresAt,
+        )
+    },
+    cookieDomains = authSpec.cookieDomains,
+    requiredCookieNames = authSpec.requiredCookieNames,
+    nowMs = nowMs,
+)

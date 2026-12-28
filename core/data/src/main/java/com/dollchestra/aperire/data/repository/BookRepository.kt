@@ -1444,8 +1444,7 @@ class BookRepository internal constructor(
             }
         } else {
             BookSessionPool.withSession(context, book) { session ->
-                val channel = session.resolveTxtChannel() ?: return@withSession ""
-                TxtParser.loadChapterSnippet(channel, book.charset, chapter, maxLength)
+                session.loadTxtChapterSnippet(chapter, maxLength)
             }
         }
     }
@@ -1483,8 +1482,7 @@ class BookRepository internal constructor(
             }
         } else {
             BookSessionPool.withSession(context, book) { session ->
-                val channel = session.resolveTxtChannel() ?: return@withSession emptyList()
-                TxtParser.extractChapterBlocks(channel, book.charset, chapter)
+                session.extractTxtChapterBlocks(chapter)
             }
         }
     }
@@ -1707,24 +1705,32 @@ class BookRepository internal constructor(
         acc: SearchScanAccumulator
     ) {
         val targetChapters = scanIndices.map { chapters[it] }
-        val nativeGroups = searchTxtNativeOrNull(
-            book = book,
-            chapters = targetChapters,
-            query = acc.effectiveQuery,
-            options = acc.options,
-            conversionMode = acc.conversionMode,
-            materializeAll = false,
-            priorityChapterIndex = acc.priorityChapterIndex,
-        )
-        if (nativeGroups != null) {
-            for (group in nativeGroups) {
-                acc.groups.add(group)
-                acc.runningTotalMatches += group.matchCount
-            }
-            acc.emitIfDue(force = acc.runningTotalMatches > 0)
-            return
-        }
         BookSessionPool.withSession(context, book) { session ->
+            val nativeGroups = session.searchTxtChapters(
+                chapters = targetChapters,
+                query = acc.effectiveQuery,
+                options = acc.options,
+                conversionMode = acc.conversionMode,
+                materializeAll = false,
+                eagerMaterializeThreshold = BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD,
+                priorityChapterIndex = acc.priorityChapterIndex,
+            ) ?: searchTxtNativeOrNull(
+                book = book,
+                chapters = targetChapters,
+                query = acc.effectiveQuery,
+                options = acc.options,
+                conversionMode = acc.conversionMode,
+                materializeAll = false,
+                priorityChapterIndex = acc.priorityChapterIndex,
+            )
+            if (nativeGroups != null) {
+                for (group in nativeGroups) {
+                    acc.groups.add(group)
+                    acc.runningTotalMatches += group.matchCount
+                }
+                acc.emitIfDue(force = acc.runningTotalMatches > 0)
+                return@withSession
+            }
             val channel = session.resolveTxtChannel() ?: return@withSession
             for (scanIdx in scanIndices.indices) {
                 currentCoroutineContext().ensureActive()
@@ -1860,23 +1866,31 @@ class BookRepository internal constructor(
     ) {
         val targetChapters = chapters.filterNot { it.isCover }
         if (targetChapters.isEmpty()) return
-        val nativeGroups = searchTxtNativeOrNull(
-            book = book,
-            chapters = targetChapters,
-            query = request.effectiveQuery,
-            options = request.options,
-            conversionMode = request.conversionMode,
-            materializeAll = true,
-            priorityChapterIndex = targetChapters.first().index,
-        )
-        if (nativeGroups != null) {
-            for (ch in targetChapters) out[ch.index] = emptyList()
-            for (group in nativeGroups) {
-                out[group.chapterIndex] = group.matches.orEmpty()
-            }
-            return
-        }
         BookSessionPool.withSession(context, book) { session ->
+            val nativeGroups = session.searchTxtChapters(
+                chapters = targetChapters,
+                query = request.effectiveQuery,
+                options = request.options,
+                conversionMode = request.conversionMode,
+                materializeAll = true,
+                eagerMaterializeThreshold = Int.MAX_VALUE,
+                priorityChapterIndex = targetChapters.first().index,
+            ) ?: searchTxtNativeOrNull(
+                book = book,
+                chapters = targetChapters,
+                query = request.effectiveQuery,
+                options = request.options,
+                conversionMode = request.conversionMode,
+                materializeAll = true,
+                priorityChapterIndex = targetChapters.first().index,
+            )
+            if (nativeGroups != null) {
+                for (ch in targetChapters) out[ch.index] = emptyList()
+                for (group in nativeGroups) {
+                    out[group.chapterIndex] = group.matches.orEmpty()
+                }
+                return@withSession
+            }
             val channel = session.resolveTxtChannel() ?: return@withSession
             for (chapter in targetChapters) {
                 currentCoroutineContext().ensureActive()

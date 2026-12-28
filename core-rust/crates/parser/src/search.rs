@@ -7,6 +7,7 @@ use crate::xml_tree::decode_html_entities;
 use aperire_domain::{AperireError, Chapter};
 use memchr::memmem;
 use rayon::prelude::*;
+use std::borrow::Cow;
 use unicode_normalization::UnicodeNormalization;
 
 const SOFT_HYPHEN: char = '\u{00AD}';
@@ -109,34 +110,33 @@ fn fold_yo(c: char) -> char {
     }
 }
 
-struct ProjectedText {
-    folded: String,
-    /// When `None`, folded string has 1:1 byte-to-byte correspondence with source (ASCII/unchanged length fast path).
-    /// When `Some`, maps each UTF-8 byte index in `folded` (at char boundaries) or char index -> original UTF-8 byte offsets.
+struct ProjectedText<'a> {
+    folded: Cow<'a, str>,
+    /// When `None`, folded string has 1:1 byte-to-byte correspondence with source (unchanged length fast path).
     char_orig_start: Option<Vec<usize>>,
     char_orig_end: Option<Vec<usize>>,
 }
 
-impl ProjectedText {
-    fn project(source: &str, match_case: bool) -> Self {
+impl<'a> ProjectedText<'a> {
+    fn project(source: &'a str, match_case: bool) -> Self {
         if source.is_empty() {
             return Self {
-                folded: String::new(),
+                folded: Cow::Borrowed(""),
                 char_orig_start: None,
                 char_orig_end: None,
             };
         }
-        if can_use_identity_fast_path(source) {
-            if match_case {
+        if let Some(has_upper) = check_identity_fast_path(source) {
+            if match_case || !has_upper {
                 return Self {
-                    folded: source.to_owned(),
+                    folded: Cow::Borrowed(source),
                     char_orig_start: None,
                     char_orig_end: None,
                 };
             }
             if source.is_ascii() {
                 return Self {
-                    folded: source.to_ascii_lowercase(),
+                    folded: Cow::Owned(source.to_ascii_lowercase()),
                     char_orig_start: None,
                     char_orig_end: None,
                 };
@@ -144,7 +144,7 @@ impl ProjectedText {
             let lowered = source.to_lowercase();
             if lowered.len() == source.len() && lowered.chars().count() == source.chars().count() {
                 return Self {
-                    folded: lowered,
+                    folded: Cow::Owned(lowered),
                     char_orig_start: None,
                     char_orig_end: None,
                 };
@@ -172,44 +172,46 @@ impl ProjectedText {
     }
 }
 
-fn can_use_identity_fast_path(source: &str) -> bool {
+/// Returns `Some(has_uppercase)` if `source` can bypass character-offset mapping, or `None` if slow projection is required.
+fn check_identity_fast_path(source: &str) -> Option<bool> {
     let mut prev_space = false;
-    let bytes = source.as_bytes();
-    let len = bytes.len();
+    let mut has_upper = false;
+    let len = source.len();
     for (byte_idx, c) in source.char_indices() {
         if is_special_search_char(c) {
-            return false;
+            return None;
         }
         if is_search_whitespace(c) {
             let is_canonical_inner = c == ' ' && !prev_space && byte_idx > 0 && byte_idx + 1 < len;
             if !is_canonical_inner {
-                return false;
+                return None;
             }
             prev_space = true;
         } else {
             prev_space = false;
-            if (c as u32) >= 0x0300 && is_combining_mark(c) {
-                return false;
+            let code = c as u32;
+            if code >= 0x0300 && is_combining_mark(c) {
+                return None;
+            }
+            if !has_upper && ((code < 0x80 && c.is_ascii_uppercase()) || (code >= 0x80 && !is_cjk_or_ideograph(c) && c.is_uppercase())) {
+                has_upper = true;
             }
         }
     }
-    true
+    Some(has_upper)
 }
 
-fn project_with_mapping(source: &str, match_case: bool) -> ProjectedText {
+fn project_with_mapping(source: &str, match_case: bool) -> ProjectedText<'static> {
     let mut folded = String::with_capacity(source.len());
     let mut starts = Vec::with_capacity(source.len().min(256));
     let mut ends = Vec::with_capacity(source.len().min(256));
 
-    let chars: Vec<(usize, char)> = source.char_indices().collect();
-    let n = chars.len();
-    let mut i = 0;
+    let mut iter = source.char_indices().peekable();
     let mut has_content = false;
     let mut pending_ws: Option<(usize, usize)> = None;
 
-    while i < n {
-        let (byte_start, c) = chars[i];
-        let byte_end = if i + 1 < n { chars[i + 1].0 } else { source.len() };
+    while let Some((byte_start, c)) = iter.next() {
+        let byte_end = iter.peek().map_or(source.len(), |&(next_b, _)| next_b);
         if is_search_whitespace(c) {
             if has_content {
                 match pending_ws {
@@ -217,75 +219,77 @@ fn project_with_mapping(source: &str, match_case: bool) -> ProjectedText {
                     Some((ws_s, _)) => pending_ws = Some((ws_s, byte_end)),
                 }
             }
-            i += 1;
+            continue;
+        }
+
+        let cluster_start_byte = byte_start;
+        let mut cluster_end_byte = byte_end;
+        let mut has_combining = false;
+        while let Some(&(_, next_c)) = iter.peek() {
+            if !is_combining_mark(next_c) {
+                break;
+            }
+            has_combining = true;
+            iter.next();
+            cluster_end_byte = iter.peek().map_or(source.len(), |&(nb, _)| nb);
+        }
+
+        let emit_char = |ch: char,
+                         folded: &mut String,
+                         starts: &mut Vec<usize>,
+                         ends: &mut Vec<usize>,
+                         has_content: &mut bool,
+                         pending_ws: &mut Option<(usize, usize)>| {
+            if let Some((ws_s, ws_e)) = pending_ws.take() {
+                folded.push(' ');
+                starts.push(ws_s);
+                ends.push(ws_e);
+            }
+            *has_content = true;
+            folded.push(ch);
+            starts.push(cluster_start_byte);
+            ends.push(cluster_end_byte);
+        };
+
+        if !has_combining {
+            if c == SOFT_HYPHEN || c == COMBINING_ACUTE {
+                continue;
+            }
+            let f = fold_yo(c);
+            if match_case || is_cjk_or_ideograph(f) || !f.is_uppercase() {
+                emit_char(f, &mut folded, &mut starts, &mut ends, &mut has_content, &mut pending_ws);
+            } else {
+                for lc in f.to_lowercase() {
+                    emit_char(lc, &mut folded, &mut starts, &mut ends, &mut has_content, &mut pending_ws);
+                }
+            }
         } else {
-            let cluster_start_byte = byte_start;
-            let mut cluster_end_idx = i + 1;
-            while cluster_end_idx < n && is_combining_mark(chars[cluster_end_idx].1) {
-                cluster_end_idx += 1;
-            }
-            let cluster_end_byte = if cluster_end_idx < n {
-                chars[cluster_end_idx].0
-            } else {
-                source.len()
-            };
-            i = cluster_end_idx;
-
             let raw_cluster = &source[cluster_start_byte..cluster_end_byte];
-            let mut normalized = String::new();
-            if raw_cluster.chars().count() == 1 {
-                let ch = raw_cluster.chars().next().unwrap();
-                if ch != SOFT_HYPHEN && ch != COMBINING_ACUTE {
-                    let f = fold_yo(ch);
-                    if match_case {
-                        normalized.push(f);
-                    } else {
-                        for lc in f.to_lowercase() {
-                            normalized.push(lc);
-                        }
-                    }
+            for ch in raw_cluster.nfc() {
+                if ch == SOFT_HYPHEN || ch == COMBINING_ACUTE {
+                    continue;
                 }
-            } else {
-                for ch in raw_cluster.nfc() {
-                    if ch == SOFT_HYPHEN || ch == COMBINING_ACUTE {
-                        continue;
+                let f = fold_yo(ch);
+                if match_case || is_cjk_or_ideograph(f) || !f.is_uppercase() {
+                    emit_char(f, &mut folded, &mut starts, &mut ends, &mut has_content, &mut pending_ws);
+                } else {
+                    for lc in f.to_lowercase() {
+                        emit_char(lc, &mut folded, &mut starts, &mut ends, &mut has_content, &mut pending_ws);
                     }
-                    let f = fold_yo(ch);
-                    if match_case {
-                        normalized.push(f);
-                    } else {
-                        for lc in f.to_lowercase() {
-                            normalized.push(lc);
-                        }
-                    }
-                }
-            }
-
-            if !normalized.is_empty() {
-                if let Some((ws_s, ws_e)) = pending_ws.take() {
-                    folded.push(' ');
-                    starts.push(ws_s);
-                    ends.push(ws_e);
-                }
-                has_content = true;
-                for ch in normalized.chars() {
-                    folded.push(ch);
-                    starts.push(cluster_start_byte);
-                    ends.push(cluster_end_byte);
                 }
             }
         }
     }
 
     ProjectedText {
-        folded,
+        folded: Cow::Owned(folded),
         char_orig_start: Some(starts),
         char_orig_end: Some(ends),
     }
 }
 
 pub fn normalize_query(query: &str, match_case: bool) -> String {
-    ProjectedText::project(query, match_case).folded
+    ProjectedText::project(query, match_case).folded.into_owned()
 }
 
 fn has_whole_word_boundaries(folded: &str, byte_start: usize, byte_end: usize) -> bool {
@@ -609,7 +613,7 @@ pub fn count_matches_in_blocks(
             continue;
         }
         let proj = ProjectedText::project(block, options.match_case);
-        let folded = proj.folded.as_str();
+        let folded: &str = proj.folded.as_ref();
         if folded.len() < needle_len {
             continue;
         }
@@ -654,7 +658,7 @@ pub fn find_matches_in_blocks(
             continue;
         }
         let proj = ProjectedText::project(block, options.match_case);
-        let folded = proj.folded.as_str();
+        let folded: &str = proj.folded.as_ref();
         if folded.len() < needle_len {
             continue;
         }
@@ -845,11 +849,10 @@ pub fn search_txt_chapters(
                 return None;
             }
 
-            if can_raw_byte_prefilter
+            let raw_prefilter_checked = can_raw_byte_prefilter
                 && memchr::memchr(0xC2, &bytes).is_none()
-                && memchr::memchr(0xCC, &bytes).is_none()
-                && finder.find(&bytes).is_none()
-            {
+                && memchr::memchr(0xCC, &bytes).is_none();
+            if raw_prefilter_checked && finder.find(&bytes).is_none() {
                 return None;
             }
 
@@ -872,7 +875,9 @@ pub fn search_txt_chapters(
                 raw_text
             };
 
-            if !text_might_contain_needle(&text, &needle, &finder, options.match_case) {
+            if !raw_prefilter_checked
+                && !text_might_contain_needle(&text, &needle, &finder, options.match_case)
+            {
                 return None;
             }
 

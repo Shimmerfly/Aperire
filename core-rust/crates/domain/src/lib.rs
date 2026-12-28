@@ -1,3 +1,5 @@
+pub mod library;
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use thiserror::Error;

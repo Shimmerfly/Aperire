@@ -1,3 +1,4 @@
+use crate::AssetStream;
 use aperire_domain::AperireError;
 
 pub const DEFAULT_PREFIX_READ_BYTES: usize = 64 * 1024;
@@ -18,6 +19,10 @@ pub trait BookArchive: Send + Sync {
     fn has_entry(&self, path: &str) -> bool;
 
     fn read_bytes(&self, path: &str) -> Result<Vec<u8>, AperireError>;
+
+    fn open_entry_stream(&self, path: &str) -> Result<AssetStream, AperireError> {
+        Ok(AssetStream::from_bytes(self.read_bytes(path)?))
+    }
 
     fn read_bytes_or_none(&self, path: &str) -> Option<Vec<u8>> {
         if !self.has_entry(path) {

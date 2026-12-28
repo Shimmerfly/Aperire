@@ -102,13 +102,27 @@ open class CloudSyncRepository(
     open suspend fun readBackupSummary(uri: Uri): BackupSnapshotSummary? = syncMutex.withLock {
         withContext(Dispatchers.IO) {
             val ctx = context ?: error("Context not available for backup reading")
+            val coversDir = File(ctx.filesDir, BookStorageHelper.COVERS_DIR)
+            val pfd = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
+            if (pfd != null) {
+                return@withContext pfd.use { fd ->
+                    val manifest = AperireArchiveIO.readManifest(fd, cacheDir = ctx.cacheDir)
+                    if (manifest != null) return@use manifest.toSummary()
+                    val archive = AperireArchiveIO.readArchive(
+                        pfd = fd,
+                        extractCovers = false,
+                        coversDir = coversDir,
+                        cacheDir = ctx.cacheDir,
+                    )
+                    syncCoordinator.parseSnapshotSummary(archive.snapshotJson)
+                }
+            }
             val manifest = ctx.contentResolver.openInputStream(uri)?.use { input ->
                 AperireArchiveIO.readManifest(input)
             }
             if (manifest != null) {
                 return@withContext manifest.toSummary()
             }
-            val coversDir = File(ctx.filesDir, BookStorageHelper.COVERS_DIR)
             val archive = ctx.contentResolver.openInputStream(uri)?.use { input ->
                 AperireArchiveIO.readArchive(input, extractCovers = false, coversDir = coversDir)
             } ?: return@withContext null
@@ -123,13 +137,25 @@ open class CloudSyncRepository(
         withContext(Dispatchers.IO) {
             val ctx = context ?: error("Context not available for backup restore")
             val coversDir = File(ctx.filesDir, BookStorageHelper.COVERS_DIR)
-            val archive = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                AperireArchiveIO.readArchive(
-                    inputStream = input,
-                    extractCovers = scope.includeCovers,
-                    coversDir = coversDir
-                )
-            } ?: throw IllegalArgumentException("Failed to open backup stream")
+            val pfd = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
+            val archive = if (pfd != null) {
+                pfd.use { fd ->
+                    AperireArchiveIO.readArchive(
+                        pfd = fd,
+                        extractCovers = scope.includeCovers,
+                        coversDir = coversDir,
+                        cacheDir = ctx.cacheDir,
+                    )
+                }
+            } else {
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    AperireArchiveIO.readArchive(
+                        inputStream = input,
+                        extractCovers = scope.includeCovers,
+                        coversDir = coversDir
+                    )
+                } ?: throw IllegalArgumentException("Failed to open backup stream")
+            }
             syncCoordinator.restoreLocalSnapshotJson(
                 content = archive.snapshotJson,
                 scope = scope,
@@ -218,6 +244,33 @@ open class CloudSyncRepository(
     ) {
         val payload = syncCoordinator.buildSnapshot(scope)
         val snapshotJson = syncCoordinator.encodeSnapshot(payload)
+        val ctx = context
+        if (ctx != null) {
+            val coverSources = if (scope.includeCovers) {
+                syncCoordinator.collectExportableCoverSources(payload)
+            } else {
+                SyncCoordinator.ExportableCoverSources(emptyMap(), emptyMap())
+            }
+            val manifest = syncCoordinator.buildBackupManifest(payload, scope, coverSources.totalCount)
+            val stagingDir = File(ctx.cacheDir, "export_staging").apply { mkdirs() }
+            val tempArchive = File.createTempFile("backup_", AperireArchiveIO.ARCHIVE_EXTENSION, stagingDir)
+            try {
+                AperireArchiveIO.writeArchiveToFile(
+                    outputFile = tempArchive,
+                    manifest = manifest,
+                    snapshotJson = snapshotJson,
+                    coverFiles = coverSources.coverFiles,
+                    inlineCovers = coverSources.inlineCovers,
+                )
+                tempArchive.inputStream().use { input ->
+                    input.copyTo(outputStream, 64 * 1024)
+                }
+                outputStream.flush()
+            } finally {
+                tempArchive.delete()
+            }
+            return
+        }
         val covers = if (scope.includeCovers) syncCoordinator.collectExportableCovers(payload) else emptyMap()
         val manifest = syncCoordinator.buildBackupManifest(payload, scope, covers.size)
         AperireArchiveIO.writeArchive(outputStream, manifest, snapshotJson, covers)

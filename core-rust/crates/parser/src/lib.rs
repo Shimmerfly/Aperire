@@ -3,6 +3,7 @@ pub mod charset;
 pub mod chinese;
 mod chinese_tables;
 pub mod epub;
+pub mod export;
 pub mod fb2;
 pub mod html_dom;
 pub mod image_header;
@@ -17,8 +18,9 @@ pub mod xml_tree;
 pub mod zip_reader;
 
 use aperire_domain::AperireError;
+use flate2::read::DeflateDecoder;
 use std::fs::File;
-use std::io;
+use std::io::{self, BufReader, Read};
 use std::sync::Arc;
 
 /// Thread-safe, lock-free positional random access source for books (files, dup'd SAF OwnedFd, or in-memory slices).
@@ -130,6 +132,42 @@ fn platform_read_at(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<usiz
     file.seek_read(buf, offset)
 }
 
+/// `std::io::Read` adapter over a bounded slice of `RandomAccessSource`.
+pub struct RandomAccessReader {
+    source: Arc<dyn RandomAccessSource>,
+    offset: u64,
+    end: u64,
+}
+
+impl RandomAccessReader {
+    pub fn new(source: Arc<dyn RandomAccessSource>, start: u64, length: u64) -> Self {
+        let total = source.len();
+        let clamped_start = start.min(total);
+        let clamped_end = clamped_start.saturating_add(length).min(total);
+        Self {
+            source,
+            offset: clamped_start,
+            end: clamped_end,
+        }
+    }
+}
+
+impl Read for RandomAccessReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let remaining = self.end.saturating_sub(self.offset);
+        if remaining == 0 || buf.is_empty() {
+            return Ok(0);
+        }
+        let to_read = (remaining as usize).min(buf.len());
+        let n = self
+            .source
+            .read_at(self.offset, &mut buf[..to_read])
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        self.offset = self.offset.saturating_add(n as u64);
+        Ok(n)
+    }
+}
+
 /// Chunked pull stream used to feed platform WebView asset responses without whole-file FFI copies.
 pub struct ChunkedAssetStream {
     source: Arc<dyn RandomAccessSource>,
@@ -162,6 +200,119 @@ impl ChunkedAssetStream {
         let chunk = self.source.read_range(self.offset, to_read)?;
         self.offset = self.offset.saturating_add(chunk.len() as u64);
         Ok(chunk)
+    }
+}
+
+pub struct DeflateAssetStream {
+    decoder: Box<DeflateDecoder<BufReader<RandomAccessReader>>>,
+    produced_bytes: u64,
+    max_bytes: u64,
+    declared_uncompressed: u64,
+    eof: bool,
+}
+
+impl DeflateAssetStream {
+    pub fn new(
+        source: Arc<dyn RandomAccessSource>,
+        compressed_offset: u64,
+        compressed_len: u64,
+        declared_uncompressed: u64,
+        max_bytes: u64,
+    ) -> Self {
+        let reader = RandomAccessReader::new(source, compressed_offset, compressed_len);
+        let buffered = BufReader::with_capacity(32 * 1024, reader);
+        Self {
+            decoder: Box::new(DeflateDecoder::new(buffered)),
+            produced_bytes: 0,
+            max_bytes,
+            declared_uncompressed,
+            eof: false,
+        }
+    }
+
+    pub fn remaining_bytes(&self) -> u64 {
+        if self.eof {
+            0
+        } else {
+            self.declared_uncompressed.saturating_sub(self.produced_bytes)
+        }
+    }
+
+    pub fn next_chunk(&mut self, max_bytes: usize) -> Result<Vec<u8>, AperireError> {
+        if self.eof || max_bytes == 0 {
+            return Ok(Vec::new());
+        }
+        let cap = max_bytes.min(512 * 1024);
+        let mut out = vec![0u8; cap];
+        let mut filled = 0usize;
+        while filled < cap {
+            let n = self
+                .decoder
+                .read(&mut out[filled..])
+                .map_err(|e| AperireError::CorruptedContent(format!("deflate stream error: {e}")))?;
+            if n == 0 {
+                self.eof = true;
+                break;
+            }
+            filled += n;
+            self.produced_bytes = self.produced_bytes.saturating_add(n as u64);
+            if self.produced_bytes > self.max_bytes {
+                self.eof = true;
+                return Err(AperireError::CorruptedContent(format!(
+                    "decompressed asset stream exceeds limit ({})",
+                    self.max_bytes
+                )));
+            }
+        }
+        out.truncate(filled);
+        Ok(out)
+    }
+}
+
+pub enum AssetStream {
+    Slice(ChunkedAssetStream),
+    Deflate(DeflateAssetStream),
+}
+
+impl AssetStream {
+    pub fn from_bytes(bytes: Vec<u8>) -> Self {
+        let len = bytes.len() as u64;
+        let src: Arc<dyn RandomAccessSource> = Arc::new(MemorySource::new(bytes));
+        Self::Slice(ChunkedAssetStream::new(src, 0, len))
+    }
+
+    pub fn from_slice(source: Arc<dyn RandomAccessSource>, start: u64, length: u64) -> Self {
+        Self::Slice(ChunkedAssetStream::new(source, start, length))
+    }
+
+    pub fn from_deflate(
+        source: Arc<dyn RandomAccessSource>,
+        compressed_offset: u64,
+        compressed_len: u64,
+        declared_uncompressed: u64,
+        max_bytes: u64,
+    ) -> Self {
+        Self::Deflate(DeflateAssetStream::new(
+            source,
+            compressed_offset,
+            compressed_len,
+            declared_uncompressed,
+            max_bytes,
+        ))
+    }
+
+    pub fn remaining_bytes(&self) -> u64 {
+        match self {
+            Self::Slice(s) => s.remaining_bytes(),
+            Self::Deflate(d) => d.remaining_bytes(),
+        }
+    }
+
+    pub fn next_chunk(&mut self, max_bytes: usize) -> Result<Vec<u8>, AperireError> {
+        match self {
+            Self::Slice(s) => s.next_chunk(max_bytes),
+            Self::Deflate(d) => d.next_chunk(max_bytes),
+        }
     }
 }
 

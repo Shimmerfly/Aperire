@@ -13,5 +13,6 @@ aperire-domain = { path = "../domain" }
 aperire-extension = { path = "../extension" }
 aperire-parser = { path = "../parser" }
 aperire-sync = { path = "../sync" }
+serde_json.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true

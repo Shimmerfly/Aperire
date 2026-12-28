@@ -1,12 +1,12 @@
 use aperire_domain::AperireError;
-use aperire_parser::MemorySource;
 use aperire_parser::zip_reader::ZipArchive;
+use aperire_parser::{FileSource, MemorySource, RandomAccessSource};
 use crc32fast::Hasher as Crc32Hasher;
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use std::collections::HashSet;
-use std::fs;
-use std::io::Write;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -26,6 +26,12 @@ pub struct ArchiveCoverEntry {
 }
 
 #[derive(Debug, Clone)]
+pub struct ArchiveCoverFileRef {
+    pub cover_hash: String,
+    pub file_path: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct ReadAperireArchive {
     pub manifest_json: Option<String>,
     pub snapshot_json: String,
@@ -42,6 +48,89 @@ fn is_valid_cover_filename(file_name: &str) -> Option<&str> {
     is_valid_cover_hash(hash).then_some(hash)
 }
 
+/// Streams a standard `.aperire` ZIP container directly to `output_path` without holding the entire
+/// archive in memory. Covers are read one-by-one from disk (`cover_files`) or inline buffers.
+pub fn write_aperire_archive_file(
+    output_path: &Path,
+    manifest_json: &str,
+    snapshot_json: &str,
+    cover_files: &[ArchiveCoverFileRef],
+    inline_covers: &[ArchiveCoverEntry],
+) -> Result<(), AperireError> {
+    if let Some(parent) = output_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| AperireError::Io(e.to_string()))?;
+    }
+    let file = File::create(output_path).map_err(|e| AperireError::Io(e.to_string()))?;
+    let mut writer = BufWriter::with_capacity(64 * 1024, file);
+    let mut written: u64 = 0;
+    let mut central_dir: Vec<u8> = Vec::new();
+    let mut entry_count: u16 = 0;
+
+    write_zip_entry_to(
+        &mut writer,
+        &mut written,
+        &mut central_dir,
+        &mut entry_count,
+        MANIFEST_ENTRY,
+        manifest_json.as_bytes(),
+        true,
+    )?;
+    write_zip_entry_to(
+        &mut writer,
+        &mut written,
+        &mut central_dir,
+        &mut entry_count,
+        SNAPSHOT_ENTRY,
+        snapshot_json.as_bytes(),
+        true,
+    )?;
+
+    let mut written_hashes: HashSet<&str> = HashSet::with_capacity(cover_files.len() + inline_covers.len());
+    for cover in cover_files {
+        if !is_valid_cover_hash(&cover.cover_hash) || !written_hashes.insert(cover.cover_hash.as_str()) {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&cover.file_path) else {
+            continue;
+        };
+        if bytes.is_empty() || bytes.len() > MAX_COVER_ENTRY_BYTES {
+            continue;
+        }
+        let name = format!("{COVERS_PREFIX}{}.webp", cover.cover_hash);
+        write_zip_entry_to(
+            &mut writer,
+            &mut written,
+            &mut central_dir,
+            &mut entry_count,
+            &name,
+            &bytes,
+            false,
+        )?;
+    }
+
+    for cover in inline_covers {
+        if !is_valid_cover_hash(&cover.cover_hash)
+            || cover.bytes.is_empty()
+            || !written_hashes.insert(cover.cover_hash.as_str())
+        {
+            continue;
+        }
+        let name = format!("{COVERS_PREFIX}{}.webp", cover.cover_hash);
+        write_zip_entry_to(
+            &mut writer,
+            &mut written,
+            &mut central_dir,
+            &mut entry_count,
+            &name,
+            &cover.bytes,
+            false,
+        )?;
+    }
+
+    finish_zip_stream(&mut writer, written, &central_dir, entry_count)?;
+    writer.flush().map_err(|e| AperireError::Io(e.to_string()))
+}
+
 /// Writes a standard `.aperire` ZIP container (`manifest.json` + `snapshot.json` DEFLATED,
 /// `covers/{hash}.webp` STORED without re-compression).
 pub fn write_aperire_archive_bytes(
@@ -54,19 +143,22 @@ pub fn write_aperire_archive_bytes(
         + covers.iter().map(|c| c.bytes.len() + 128).sum::<usize>()
         + 1024;
     let mut out = Vec::with_capacity(estimated);
+    let mut written: u64 = 0;
     let mut central_dir: Vec<u8> = Vec::new();
     let mut entry_count: u16 = 0;
 
-    write_zip_entry(
+    write_zip_entry_to(
         &mut out,
+        &mut written,
         &mut central_dir,
         &mut entry_count,
         MANIFEST_ENTRY,
         manifest_json.as_bytes(),
         true,
     )?;
-    write_zip_entry(
+    write_zip_entry_to(
         &mut out,
+        &mut written,
         &mut central_dir,
         &mut entry_count,
         SNAPSHOT_ENTRY,
@@ -79,8 +171,9 @@ pub fn write_aperire_archive_bytes(
             continue;
         }
         let name = format!("{COVERS_PREFIX}{}.webp", cover.cover_hash);
-        write_zip_entry(
+        write_zip_entry_to(
             &mut out,
+            &mut written,
             &mut central_dir,
             &mut entry_count,
             &name,
@@ -89,24 +182,37 @@ pub fn write_aperire_archive_bytes(
         )?;
     }
 
-    let cd_offset = out.len() as u32;
-    let cd_size = central_dir.len() as u32;
-    out.extend_from_slice(&central_dir);
-    // End of Central Directory record
-    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&entry_count.to_le_bytes());
-    out.extend_from_slice(&entry_count.to_le_bytes());
-    out.extend_from_slice(&cd_size.to_le_bytes());
-    out.extend_from_slice(&cd_offset.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-
+    finish_zip_stream(&mut out, written, &central_dir, entry_count)?;
     Ok(out)
 }
 
-fn write_zip_entry(
-    out: &mut Vec<u8>,
+fn finish_zip_stream<W: Write>(
+    out: &mut W,
+    cd_offset: u64,
+    central_dir: &[u8],
+    entry_count: u16,
+) -> Result<(), AperireError> {
+    let cd_offset_u32 = u32::try_from(cd_offset).map_err(|_| {
+        AperireError::CorruptedContent("Archive exceeds 4GB standard ZIP limit".to_owned())
+    })?;
+    let cd_size_u32 = u32::try_from(central_dir.len()).map_err(|_| {
+        AperireError::CorruptedContent("Archive central directory exceeds 4GB".to_owned())
+    })?;
+    let mut eocd = [0u8; 22];
+    eocd[0..4].copy_from_slice(&0x0605_4b50u32.to_le_bytes());
+    eocd[8..10].copy_from_slice(&entry_count.to_le_bytes());
+    eocd[10..12].copy_from_slice(&entry_count.to_le_bytes());
+    eocd[12..16].copy_from_slice(&cd_size_u32.to_le_bytes());
+    eocd[16..20].copy_from_slice(&cd_offset_u32.to_le_bytes());
+
+    out.write_all(central_dir)
+        .and_then(|()| out.write_all(&eocd))
+        .map_err(|e| AperireError::Io(e.to_string()))
+}
+
+fn write_zip_entry_to<W: Write>(
+    out: &mut W,
+    written: &mut u64,
     central_dir: &mut Vec<u8>,
     entry_count: &mut u16,
     name: &str,
@@ -117,37 +223,41 @@ fn write_zip_entry(
     hasher.update(raw);
     let crc = hasher.finalize();
 
-    let (method, compressed): (u16, Vec<u8>) = if deflate {
+    let (method, compressed_owned): (u16, Option<Vec<u8>>) = if deflate {
         let mut enc = DeflateEncoder::new(Vec::with_capacity(raw.len() / 2), Compression::fast());
         enc.write_all(raw)
             .map_err(|e| AperireError::Io(e.to_string()))?;
         let data = enc.finish().map_err(|e| AperireError::Io(e.to_string()))?;
-        (8u16, data)
+        (8u16, Some(data))
     } else {
-        (0u16, raw.to_vec())
+        (0u16, None)
     };
+    let payload: &[u8] = compressed_owned.as_deref().unwrap_or(raw);
 
-    let local_offset = out.len() as u32;
+    let local_offset = u32::try_from(*written).map_err(|_| {
+        AperireError::CorruptedContent("Archive exceeds 4GB standard ZIP limit".to_owned())
+    })?;
     let name_bytes = name.as_bytes();
     let name_len = name_bytes.len() as u16;
-    let comp_len = compressed.len() as u32;
+    let comp_len = payload.len() as u32;
     let raw_len = raw.len() as u32;
     let flags: u16 = 0x0800; // UTF-8 filename
 
-    // Local File Header
-    out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
-    out.extend_from_slice(&20u16.to_le_bytes());
-    out.extend_from_slice(&flags.to_le_bytes());
-    out.extend_from_slice(&method.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&crc.to_le_bytes());
-    out.extend_from_slice(&comp_len.to_le_bytes());
-    out.extend_from_slice(&raw_len.to_le_bytes());
-    out.extend_from_slice(&name_len.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(name_bytes);
-    out.extend_from_slice(&compressed);
+    let mut lfh = [0u8; 30];
+    lfh[0..4].copy_from_slice(&0x0403_4b50u32.to_le_bytes());
+    lfh[4..6].copy_from_slice(&20u16.to_le_bytes());
+    lfh[6..8].copy_from_slice(&flags.to_le_bytes());
+    lfh[8..10].copy_from_slice(&method.to_le_bytes());
+    lfh[14..18].copy_from_slice(&crc.to_le_bytes());
+    lfh[18..22].copy_from_slice(&comp_len.to_le_bytes());
+    lfh[22..26].copy_from_slice(&raw_len.to_le_bytes());
+    lfh[26..28].copy_from_slice(&name_len.to_le_bytes());
+
+    out.write_all(&lfh)
+        .and_then(|()| out.write_all(name_bytes))
+        .and_then(|()| out.write_all(payload))
+        .map_err(|e| AperireError::Io(e.to_string()))?;
+    *written = written.saturating_add(30 + name_bytes.len() as u64 + payload.len() as u64);
 
     // Central Directory Entry
     central_dir.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
@@ -173,8 +283,10 @@ fn write_zip_entry(
     Ok(())
 }
 
-pub fn read_aperire_manifest_bytes(archive_bytes: Vec<u8>) -> Result<Option<String>, AperireError> {
-    let zip = ZipArchive::open(Arc::new(MemorySource::new(archive_bytes)))?;
+pub fn read_aperire_manifest_source(
+    source: Arc<dyn RandomAccessSource>,
+) -> Result<Option<String>, AperireError> {
+    let zip = ZipArchive::open(source)?;
     if zip.entries().len() > MAX_ARCHIVE_ENTRIES {
         return Err(AperireError::CorruptedContent(
             "Invalid .aperire archive: exceeds maximum entry count".to_owned(),
@@ -203,12 +315,26 @@ pub fn read_aperire_manifest_bytes(archive_bytes: Vec<u8>) -> Result<Option<Stri
     Ok(Some(text))
 }
 
-pub fn read_aperire_archive_bytes(
-    archive_bytes: Vec<u8>,
+pub fn read_aperire_manifest_bytes(archive_bytes: Vec<u8>) -> Result<Option<String>, AperireError> {
+    read_aperire_manifest_source(Arc::new(MemorySource::new(archive_bytes)))
+}
+
+pub fn read_aperire_manifest_file(path: &Path) -> Result<Option<String>, AperireError> {
+    let file = File::open(path).map_err(|e| AperireError::Io(e.to_string()))?;
+    read_aperire_manifest_source(Arc::new(FileSource::from_file(file)?))
+}
+
+#[cfg(unix)]
+pub fn read_aperire_manifest_fd(fd: i32) -> Result<Option<String>, AperireError> {
+    read_aperire_manifest_source(Arc::new(FileSource::from_raw_fd(fd)?))
+}
+
+pub fn read_aperire_archive_source(
+    source: Arc<dyn RandomAccessSource>,
     extract_covers: bool,
     covers_dir: &Path,
 ) -> Result<ReadAperireArchive, AperireError> {
-    let zip = ZipArchive::open(Arc::new(MemorySource::new(archive_bytes)))?;
+    let zip = ZipArchive::open(source)?;
     if zip.entries().len() > MAX_ARCHIVE_ENTRIES {
         return Err(AperireError::CorruptedContent(
             "Invalid .aperire archive: exceeds maximum entry count".to_owned(),
@@ -310,6 +436,32 @@ pub fn read_aperire_archive_bytes(
     })
 }
 
+pub fn read_aperire_archive_bytes(
+    archive_bytes: Vec<u8>,
+    extract_covers: bool,
+    covers_dir: &Path,
+) -> Result<ReadAperireArchive, AperireError> {
+    read_aperire_archive_source(Arc::new(MemorySource::new(archive_bytes)), extract_covers, covers_dir)
+}
+
+pub fn read_aperire_archive_file(
+    path: &Path,
+    extract_covers: bool,
+    covers_dir: &Path,
+) -> Result<ReadAperireArchive, AperireError> {
+    let file = File::open(path).map_err(|e| AperireError::Io(e.to_string()))?;
+    read_aperire_archive_source(Arc::new(FileSource::from_file(file)?), extract_covers, covers_dir)
+}
+
+#[cfg(unix)]
+pub fn read_aperire_archive_fd(
+    fd: i32,
+    extract_covers: bool,
+    covers_dir: &Path,
+) -> Result<ReadAperireArchive, AperireError> {
+    read_aperire_archive_source(Arc::new(FileSource::from_raw_fd(fd)?), extract_covers, covers_dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +496,44 @@ mod tests {
         assert_eq!(read.snapshot_json, r#"{"books":[{"title":"Dune"}]}"#);
         assert_eq!(read.extracted_cover_hashes, vec!["abcdef0123456789"]);
         assert_eq!(fs::read(dir.join("abcdef0123456789.webp")).unwrap(), cover_bytes);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aperire_archive_file_streaming_roundtrips_without_memory_archive() {
+        let dir = std::env::temp_dir().join("aperire_sync_archive_file_test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let cover_src = dir.join("src_cover.webp");
+        let cover_bytes = vec![0x52, 0x49, 0x46, 0x46, 9, 8, 7, 6];
+        fs::write(&cover_src, &cover_bytes).unwrap();
+
+        let out_archive = dir.join("backup.aperire");
+        write_aperire_archive_file(
+            &out_archive,
+            r#"{"formatVersion":2,"bookCount":2}"#,
+            r#"{"books":[{"title":"Foundation"}]}"#,
+            &[ArchiveCoverFileRef {
+                cover_hash: "1122334455667788".to_owned(),
+                file_path: cover_src.to_string_lossy().into_owned(),
+            }],
+            &[],
+        )
+        .unwrap();
+
+        let manifest = read_aperire_manifest_file(&out_archive).unwrap().unwrap();
+        assert!(manifest.contains("formatVersion"));
+
+        let restore_dir = dir.join("restored_covers");
+        let read = read_aperire_archive_file(&out_archive, true, &restore_dir).unwrap();
+        assert_eq!(read.snapshot_json, r#"{"books":[{"title":"Foundation"}]}"#);
+        assert_eq!(read.extracted_cover_hashes, vec!["1122334455667788"]);
+        assert_eq!(
+            fs::read(restore_dir.join("1122334455667788.webp")).unwrap(),
+            cover_bytes
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

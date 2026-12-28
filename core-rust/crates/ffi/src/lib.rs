@@ -30,7 +30,7 @@ use aperire_parser::txt;
 use aperire_parser::zip_reader::{
     ZipArchive, ZipEntryPatch, repackage_zip_file as core_repackage_zip_file,
 };
-use aperire_parser::{ChunkedAssetStream, FileSource, MemorySource, RandomAccessSource};
+use aperire_parser::{AssetStream, FileSource, MemorySource, RandomAccessSource};
 use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -617,14 +617,15 @@ impl RustBookArchive {
             if !archive.has_entry(&path) {
                 return Ok(None);
             }
-            let bytes = if let Some(prefix) = sanitize_css_prefix {
+            if let Some(prefix) = sanitize_css_prefix {
                 let raw_css = archive.read_text_lenient(&path)?;
                 let sanitized = core_sanitize_css(&raw_css);
-                core_rebase_root_absolute_css_urls(&sanitized, &prefix).into_bytes()
+                let bytes = core_rebase_root_absolute_css_urls(&sanitized, &prefix).into_bytes();
+                Ok(Some(AssetStreamHandle::from_bytes(bytes)))
             } else {
-                archive.read_bytes(&path)?
-            };
-            Ok(Some(AssetStreamHandle::from_bytes(bytes)))
+                let stream = archive.open_entry_stream(&path)?;
+                Ok(Some(AssetStreamHandle::from_stream(stream)))
+            }
         })
     }
 
@@ -1093,6 +1094,137 @@ pub fn read_zip_entry_bytes_file(
     })
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiEpub3Asset {
+    pub href: String,
+    pub media_type: String,
+    pub bytes: Vec<u8>,
+    pub is_cover_image: bool,
+}
+
+#[uniffi::export]
+pub fn patch_epub_opf_xml_ffi(
+    raw_opf_xml: String,
+    request_json: String,
+    cover_manifest_href: Option<String>,
+) -> Result<String, AperireFfiError> {
+    guard_ffi(|| {
+        let req: aperire_parser::export::EpubInjectRequest =
+            serde_json::from_str(&request_json).map_err(|e| {
+                AperireError::CorruptedContent(format!("invalid EPUB inject request: {e}"))
+            })?;
+        aperire_parser::export::patch_epub_opf_xml(
+            &raw_opf_xml,
+            &req,
+            cover_manifest_href.as_deref(),
+        )
+        .map_err(Into::into)
+    })
+}
+
+#[uniffi::export]
+pub fn inject_epub_metadata_file_ffi(
+    source_path: String,
+    output_path: String,
+    request_json: String,
+    cover_jpeg_bytes: Option<Vec<u8>>,
+) -> Result<(), AperireFfiError> {
+    guard_ffi(|| {
+        let req: aperire_parser::export::EpubInjectRequest =
+            serde_json::from_str(&request_json).map_err(|e| {
+                AperireError::CorruptedContent(format!("invalid EPUB inject request: {e}"))
+            })?;
+        aperire_parser::export::inject_epub_metadata_file(
+            Path::new(&source_path),
+            Path::new(&output_path),
+            &req,
+            cover_jpeg_bytes.as_deref(),
+        )
+        .map_err(Into::into)
+    })
+}
+
+#[uniffi::export]
+pub fn patch_fb2_bytes_ffi(
+    raw_bytes: Vec<u8>,
+    request_json: String,
+) -> Result<Vec<u8>, AperireFfiError> {
+    guard_ffi(|| {
+        let req: aperire_parser::export::Fb2InjectRequest =
+            serde_json::from_str(&request_json).map_err(|e| {
+                AperireError::CorruptedContent(format!("invalid FB2 inject request: {e}"))
+            })?;
+        aperire_parser::export::patch_fb2_bytes(&raw_bytes, &req).map_err(Into::into)
+    })
+}
+
+#[uniffi::export]
+pub fn inject_fb2_metadata_file_ffi(
+    source_path: String,
+    output_path: String,
+    request_json: String,
+) -> Result<(), AperireFfiError> {
+    guard_ffi(|| {
+        let req: aperire_parser::export::Fb2InjectRequest =
+            serde_json::from_str(&request_json).map_err(|e| {
+                AperireError::CorruptedContent(format!("invalid FB2 inject request: {e}"))
+            })?;
+        aperire_parser::export::inject_fb2_metadata_file(
+            Path::new(&source_path),
+            Path::new(&output_path),
+            &req,
+        )
+        .map_err(Into::into)
+    })
+}
+
+#[uniffi::export]
+pub fn build_epub3_file_ffi(
+    request_json: String,
+    assets: Vec<FfiEpub3Asset>,
+    output_path: String,
+) -> Result<(), AperireFfiError> {
+    guard_ffi(|| {
+        let req: aperire_parser::export::Epub3BuildRequest =
+            serde_json::from_str(&request_json).map_err(|e| {
+                AperireError::CorruptedContent(format!("invalid EPUB3 build request: {e}"))
+            })?;
+        let bin_assets: Vec<aperire_parser::export::Epub3BinaryAsset> = assets
+            .into_iter()
+            .map(|a| aperire_parser::export::Epub3BinaryAsset {
+                href: a.href,
+                media_type: a.media_type,
+                bytes: a.bytes,
+                is_cover_image: a.is_cover_image,
+            })
+            .collect();
+        aperire_parser::export::build_epub3_file(&req, &bin_assets, Path::new(&output_path))
+            .map_err(Into::into)
+    })
+}
+
+#[uniffi::export]
+pub fn export_txt_to_epub_file_ffi(
+    source_txt_path: String,
+    output_path: String,
+    request_json: String,
+    cover_jpeg_bytes: Option<Vec<u8>>,
+) -> Result<(), AperireFfiError> {
+    guard_ffi(|| {
+        let req: aperire_parser::export::TxtToEpubRequest =
+            serde_json::from_str(&request_json).map_err(|e| {
+                AperireError::CorruptedContent(format!("invalid TXT->EPUB request: {e}"))
+            })?;
+        aperire_parser::export::export_txt_to_epub_file(
+            Path::new(&source_txt_path),
+            Path::new(&output_path),
+            &req,
+            cover_jpeg_bytes.as_deref(),
+        )
+        .map_err(Into::into)
+    })
+}
+
 #[uniffi::export]
 pub fn repackage_zip_file(
     source_path: String,
@@ -1238,6 +1370,14 @@ impl TxtBookHandle {
         })
     }
 
+    #[uniffi::constructor]
+    pub fn open_bytes(bytes: Vec<u8>, charset: String) -> Result<Arc<Self>, AperireFfiError> {
+        guard_ffi(|| {
+            let source: Arc<dyn RandomAccessSource> = Arc::new(MemorySource::new(bytes));
+            Ok(Arc::new(Self { source, charset }))
+        })
+    }
+
     pub fn load_chapter_html(
         &self,
         chapter_index: i32,
@@ -1312,23 +1452,59 @@ impl TxtBookHandle {
             )?)
         })
     }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_chapters(
+        &self,
+        chapters: Vec<FfiChapter>,
+        query: String,
+        match_case: bool,
+        whole_word: bool,
+        conversion_mode: FfiChineseConversionMode,
+        materialize_all: bool,
+        eager_materialize_threshold: i32,
+        priority_chapter_index: i32,
+    ) -> Result<Vec<FfiChapterSearchResult>, AperireFfiError> {
+        guard_ffi(|| {
+            let domain_chapters: Vec<Chapter> = chapters.into_iter().map(Into::into).collect();
+            let results = search_txt_chapters(
+                self.source.as_ref(),
+                &self.charset,
+                &domain_chapters,
+                &query,
+                SearchOptions {
+                    match_case,
+                    whole_word,
+                    conversion_mode: conversion_mode.into(),
+                },
+                materialize_all,
+                eager_materialize_threshold,
+                priority_chapter_index,
+            )?;
+            Ok(results.into_iter().map(Into::into).collect())
+        })
+    }
 }
 
 /// Chunked pull handle for streaming WebView asset responses without whole-file FFI copies.
 #[derive(uniffi::Object)]
 pub struct AssetStreamHandle {
-    inner: Mutex<Option<ChunkedAssetStream>>,
+    inner: Mutex<Option<AssetStream>>,
+}
+
+impl AssetStreamHandle {
+    fn from_stream(stream: AssetStream) -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(Some(stream)),
+        })
+    }
 }
 
 #[uniffi::export]
 impl AssetStreamHandle {
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Arc<Self> {
-        let len = bytes.len() as u64;
-        let src: Arc<dyn RandomAccessSource> = Arc::new(MemorySource::new(bytes));
-        Arc::new(Self {
-            inner: Mutex::new(Some(ChunkedAssetStream::new(src, 0, len))),
-        })
+        Self::from_stream(AssetStream::from_bytes(bytes))
     }
 
     pub fn remaining_bytes(&self) -> Result<u64, AperireFfiError> {
@@ -1336,7 +1512,7 @@ impl AssetStreamHandle {
             let guard = self.inner.lock().map_err(|_| AperireFfiError::InternalPanic {
                 detail: "asset stream lock poisoned".to_owned(),
             })?;
-            Ok(guard.as_ref().map_or(0, ChunkedAssetStream::remaining_bytes))
+            Ok(guard.as_ref().map_or(0, AssetStream::remaining_bytes))
         })
     }
 
@@ -1534,6 +1710,101 @@ pub fn extract_bing_cover_meta_json_ffi(html: String) -> Result<Vec<String>, Ape
     guard_ffi(|| Ok(aperire_extension::html::extract_bing_cover_meta_json(&html)))
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiSessionCookieCheckItem {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub expires_at: i64,
+}
+
+#[uniffi::export]
+pub fn parse_ndl_opensearch_candidates_ffi(xml: String) -> Result<String, AperireFfiError> {
+    guard_ffi(|| Ok(aperire_extension::metadata::parse_ndl_opensearch_candidates_json(&xml)))
+}
+
+#[uniffi::export]
+pub fn parse_openbd_enrichment_ffi(json_text: String) -> Result<Option<String>, AperireFfiError> {
+    guard_ffi(|| Ok(aperire_extension::metadata::parse_openbd_enrichment_json(&json_text)))
+}
+
+#[uniffi::export]
+pub fn parse_bangumi_search_ffi(json_text: String) -> Result<String, AperireFfiError> {
+    guard_ffi(|| Ok(aperire_extension::metadata::parse_bangumi_search_json(&json_text)))
+}
+
+#[uniffi::export]
+pub fn parse_bangumi_subject_detail_ffi(
+    json_text: String,
+) -> Result<Option<String>, AperireFfiError> {
+    guard_ffi(|| Ok(aperire_extension::metadata::parse_bangumi_subject_detail_json(&json_text)))
+}
+
+#[uniffi::export]
+pub fn parse_google_books_volumes_ffi(json_text: String) -> Result<String, AperireFfiError> {
+    guard_ffi(|| Ok(aperire_extension::metadata::parse_google_books_volumes_json(&json_text)))
+}
+
+#[uniffi::export]
+pub fn extension_compute_added_domains(
+    previous: Vec<String>,
+    next: Vec<String>,
+) -> Vec<String> {
+    aperire_extension::security::compute_added_domains(&previous, &next)
+}
+
+#[uniffi::export]
+pub fn extension_is_public_ip_bytes(ip_bytes: Vec<u8>) -> bool {
+    aperire_extension::security::is_public_ip_bytes(&ip_bytes)
+}
+
+#[uniffi::export]
+pub fn extension_has_satisfied_session_cookies(
+    cookies: Vec<FfiSessionCookieCheckItem>,
+    cookie_domains: Vec<String>,
+    required_cookie_names: Vec<String>,
+    now_ms: i64,
+) -> bool {
+    let items: Vec<aperire_extension::security::SessionCookieCheckItem> = cookies
+        .into_iter()
+        .map(|c| aperire_extension::security::SessionCookieCheckItem {
+            name: c.name,
+            value: c.value,
+            domain: c.domain,
+            expires_at: c.expires_at,
+        })
+        .collect();
+    aperire_extension::security::has_satisfied_session_cookies(
+        &items,
+        &cookie_domains,
+        &required_cookie_names,
+        now_ms,
+    )
+}
+
+#[uniffi::export]
+pub fn fold_cjk_variants_ffi(text: String) -> String {
+    aperire_domain::library::fold_cjk_variants(&text)
+}
+
+#[uniffi::export]
+pub fn normalize_bookshelf_group_key_ffi(
+    raw: String,
+    merge_cjk_variants: bool,
+    strip_creator_roles: bool,
+) -> String {
+    aperire_domain::library::normalize_bookshelf_group_key(
+        &raw,
+        merge_cjk_variants,
+        strip_creator_roles,
+    )
+}
+
+#[uniffi::export]
+pub fn sort_bookshelf_indices_ffi(keys: Vec<String>) -> Vec<u32> {
+    aperire_domain::library::sort_bookshelf_indices(&keys)
+}
+
 #[uniffi::export]
 pub fn extension_is_host_allowed(host: String, allowed_domains: Vec<String>) -> bool {
     aperire_extension::security::is_host_allowed(&host, &allowed_domains)
@@ -1650,6 +1921,12 @@ pub struct FfiArchiveCoverEntry {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiArchiveCoverFileRef {
+    pub cover_hash: String,
+    pub file_path: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiReadAperireArchive {
     pub manifest_json: Option<String>,
     pub snapshot_json: String,
@@ -1679,6 +1956,112 @@ pub struct FfiWebDavFileEntry {
     pub size: i64,
     pub last_modified_millis: i64,
     pub display_path: String,
+}
+
+#[uniffi::export]
+pub fn write_aperire_archive_file_ffi(
+    output_path: String,
+    manifest_json: String,
+    snapshot_json: String,
+    cover_files: Vec<FfiArchiveCoverFileRef>,
+    inline_covers: Vec<FfiArchiveCoverEntry>,
+) -> Result<(), AperireFfiError> {
+    guard_ffi(|| {
+        let file_refs: Vec<aperire_sync::archive::ArchiveCoverFileRef> = cover_files
+            .into_iter()
+            .map(|c| aperire_sync::archive::ArchiveCoverFileRef {
+                cover_hash: c.cover_hash,
+                file_path: c.file_path,
+            })
+            .collect();
+        let entries: Vec<aperire_sync::archive::ArchiveCoverEntry> = inline_covers
+            .into_iter()
+            .map(|c| aperire_sync::archive::ArchiveCoverEntry {
+                cover_hash: c.cover_hash,
+                bytes: c.bytes,
+            })
+            .collect();
+        aperire_sync::archive::write_aperire_archive_file(
+            Path::new(&output_path),
+            &manifest_json,
+            &snapshot_json,
+            &file_refs,
+            &entries,
+        )
+        .map_err(Into::into)
+    })
+}
+
+#[uniffi::export]
+pub fn read_aperire_manifest_file_ffi(path: String) -> Result<Option<String>, AperireFfiError> {
+    guard_ffi(|| aperire_sync::archive::read_aperire_manifest_file(Path::new(&path)).map_err(Into::into))
+}
+
+#[uniffi::export]
+pub fn read_aperire_manifest_fd_ffi(fd: i32) -> Result<Option<String>, AperireFfiError> {
+    guard_ffi(|| {
+        #[cfg(unix)]
+        {
+            aperire_sync::archive::read_aperire_manifest_fd(fd).map_err(Into::into)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = fd;
+            Err(AperireFfiError::Io {
+                detail: "raw fd is only supported on Unix platforms".to_owned(),
+            })
+        }
+    })
+}
+
+#[uniffi::export]
+pub fn read_aperire_archive_file_ffi(
+    path: String,
+    extract_covers: bool,
+    covers_dir: String,
+) -> Result<FfiReadAperireArchive, AperireFfiError> {
+    guard_ffi(|| {
+        let res = aperire_sync::archive::read_aperire_archive_file(
+            Path::new(&path),
+            extract_covers,
+            Path::new(&covers_dir),
+        )?;
+        Ok(FfiReadAperireArchive {
+            manifest_json: res.manifest_json,
+            snapshot_json: res.snapshot_json,
+            extracted_cover_hashes: res.extracted_cover_hashes,
+        })
+    })
+}
+
+#[uniffi::export]
+pub fn read_aperire_archive_fd_ffi(
+    fd: i32,
+    extract_covers: bool,
+    covers_dir: String,
+) -> Result<FfiReadAperireArchive, AperireFfiError> {
+    guard_ffi(|| {
+        #[cfg(unix)]
+        {
+            let res = aperire_sync::archive::read_aperire_archive_fd(
+                fd,
+                extract_covers,
+                Path::new(&covers_dir),
+            )?;
+            Ok(FfiReadAperireArchive {
+                manifest_json: res.manifest_json,
+                snapshot_json: res.snapshot_json,
+                extracted_cover_hashes: res.extracted_cover_hashes,
+            })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (fd, extract_covers, covers_dir);
+            Err(AperireFfiError::Io {
+                detail: "raw fd is only supported on Unix platforms".to_owned(),
+            })
+        }
+    })
 }
 
 #[uniffi::export]
@@ -1730,6 +2113,52 @@ pub fn read_aperire_archive_bytes_ffi(
             snapshot_json: res.snapshot_json,
             extracted_cover_hashes: res.extracted_cover_hashes,
         })
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiBackupSnapshotSummary {
+    pub version: i32,
+    pub device_name: String,
+    pub export_time: i64,
+    pub progress_count: i32,
+    pub bookmark_count: i32,
+    pub category_count: i32,
+    pub history_count: i32,
+    pub has_settings: bool,
+    pub book_count: i32,
+    pub on_shelf_book_count: i32,
+    pub archived_book_count: i32,
+    pub cover_count: i32,
+}
+
+#[uniffi::export]
+pub fn parse_snapshot_summary_ffi(
+    snapshot_json: String,
+) -> Result<FfiBackupSnapshotSummary, AperireFfiError> {
+    guard_ffi(|| {
+        let s = aperire_sync::merge::parse_snapshot_summary(&snapshot_json)?;
+        Ok(FfiBackupSnapshotSummary {
+            version: s.version,
+            device_name: s.device_name,
+            export_time: s.export_time,
+            progress_count: s.progress_count,
+            bookmark_count: s.bookmark_count,
+            category_count: s.category_count,
+            history_count: s.history_count,
+            has_settings: s.has_settings,
+            book_count: s.book_count,
+            on_shelf_book_count: s.on_shelf_book_count,
+            archived_book_count: s.archived_book_count,
+            cover_count: s.cover_count,
+        })
+    })
+}
+
+#[uniffi::export]
+pub fn compute_sync_merge_plan_ffi(request_json: String) -> Result<String, AperireFfiError> {
+    guard_ffi(|| {
+        aperire_sync::merge::compute_sync_merge_plan_json(&request_json).map_err(Into::into)
     })
 }
 

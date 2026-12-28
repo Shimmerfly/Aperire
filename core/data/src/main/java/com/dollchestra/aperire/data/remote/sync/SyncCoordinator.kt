@@ -16,12 +16,8 @@ import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
-import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.CoverProbeState
-import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
-import com.dollchestra.aperire.domain.library.BookCategoryBinding
-import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.system.BackupSnapshotSummary
 import com.dollchestra.aperire.domain.system.DataScopeOptions
@@ -32,6 +28,7 @@ import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import uniffi.aperire_core.parseSnapshotSummaryFfi
 
 class SyncCoordinator(
     private val context: Context,
@@ -44,12 +41,6 @@ class SyncCoordinator(
     private val bookshelfSettingsStore: BookshelfSettingsStore,
     private val bookManagementSettingsStore: BookManagementSettingsStore
 ) {
-    private data class BookmarkPosKey(
-        val bookId: Long,
-        val chapterIndex: Int,
-        val charOffset: Int
-    )
-
     suspend fun resolveSyncScope(useAutoSyncScope: Boolean = false): DataScopeOptions {
         val raw = syncSettingsStore.settingsFlow.first()
         return if (useAutoSyncScope) raw.autoSyncScope else raw.toDataScopeOptions()
@@ -137,6 +128,32 @@ class SyncCoordinator(
         )
     }
 
+    data class ExportableCoverSources(
+        val coverFiles: Map<String, File>,
+        val inlineCovers: Map<String, ByteArray>,
+    ) {
+        val totalCount: Int
+            get() = coverFiles.size + inlineCovers.size
+    }
+
+    fun collectExportableCoverSources(payload: SnapshotPayload): ExportableCoverSources {
+        val coverFiles = LinkedHashMap<String, File>()
+        val inlineCovers = LinkedHashMap<String, ByteArray>()
+        val seen = HashSet<String>()
+        for (book in payload.books) {
+            val hash = book.coverHash?.takeIf(BookStorageHelper::isValidCoverHash) ?: continue
+            if (!seen.add(hash)) continue
+            val coverFile = BookStorageHelper.resolveCoverFileByHash(context, hash)
+            if (!coverFile.isFile || coverFile.length() <= 0L) continue
+            if (BookStorageHelper.isReusableBackupCoverWebpFile(coverFile)) {
+                coverFiles[hash] = coverFile
+            } else {
+                BookStorageHelper.encodeBackupCoverWebp(coverFile)?.let { inlineCovers[hash] = it }
+            }
+        }
+        return ExportableCoverSources(coverFiles = coverFiles, inlineCovers = inlineCovers)
+    }
+
     fun collectExportableCovers(payload: SnapshotPayload): Map<String, ByteArray> {
         val result = LinkedHashMap<String, ByteArray>()
         for (book in payload.books) {
@@ -155,23 +172,20 @@ class SyncCoordinator(
     }
 
     fun parseSnapshotSummary(content: String): BackupSnapshotSummary {
-        val payload = SyncJson.decodeFromString(SnapshotPayload.serializer(), content)
-        val onShelf = payload.books.count { it.shelfState == ShelfState.ON_SHELF }
-        val archived = payload.books.count { it.shelfState == ShelfState.ARCHIVED }
-        val coverCount = payload.books.mapNotNull { it.coverHash?.takeIf(BookStorageHelper::isValidCoverHash) }.distinct().size
+        val summary = parseSnapshotSummaryFfi(content)
         return BackupSnapshotSummary(
-            version = payload.schemaVersion,
-            deviceName = payload.deviceName.ifBlank { payload.deviceId },
-            exportTime = payload.updatedAt,
-            progressCount = payload.progress?.size ?: 0,
-            bookmarkCount = payload.bookmarks?.size ?: 0,
-            categoryCount = payload.categories?.categories?.size ?: 0,
-            historyCount = payload.history?.size ?: 0,
-            hasSettings = payload.settings != null,
-            bookCount = payload.books.size,
-            onShelfBookCount = onShelf,
-            archivedBookCount = archived,
-            coverCount = coverCount
+            version = summary.version,
+            deviceName = summary.deviceName,
+            exportTime = summary.exportTime,
+            progressCount = summary.progressCount,
+            bookmarkCount = summary.bookmarkCount,
+            categoryCount = summary.categoryCount,
+            historyCount = summary.historyCount,
+            hasSettings = summary.hasSettings,
+            bookCount = summary.bookCount,
+            onShelfBookCount = summary.onShelfBookCount,
+            archivedBookCount = summary.archivedBookCount,
+            coverCount = summary.coverCount,
         )
     }
 
@@ -180,13 +194,13 @@ class SyncCoordinator(
         scope: DataScopeOptions,
         extractedCoverHashes: Set<String> = emptySet()
     ): RestoreSnapshotResult {
-        val payload = try {
-            SyncJson.decodeFromString(SnapshotPayload.serializer(), content)
+        val settingsRecord = try {
+            SyncJson.decodeFromString(SnapshotPayload.serializer(), content).settings
         } catch (e: Exception) {
             Log.e(TAG, "Local snapshot deserialization failed", e)
             throw IllegalArgumentException("Invalid backup format", e)
         }
-        return mergeSnapshot(payload, scope, extractedCoverHashes)
+        return mergeSnapshotJson(content, settingsRecord, scope, extractedCoverHashes)
     }
 
     suspend fun mergeRemoteSnapshotJson(
@@ -198,13 +212,13 @@ class SyncCoordinator(
         content: String,
         scope: DataScopeOptions
     ): RestoreSnapshotResult {
-        val payload = try {
-            SyncJson.decodeFromString(SnapshotPayload.serializer(), content)
+        val settingsRecord = try {
+            SyncJson.decodeFromString(SnapshotPayload.serializer(), content).settings
         } catch (e: Exception) {
             Log.e(TAG, "Remote snapshot deserialization failed", e)
             throw RemoteBodyException("Remote snapshot deserialization failed", e)
         }
-        return mergeSnapshot(payload, scope, emptySet())
+        return mergeSnapshotJson(content, settingsRecord, scope, emptySet())
     }
 
     suspend fun getMissingLocalCoverHashes(): Set<String> {
@@ -275,56 +289,40 @@ class SyncCoordinator(
         }
     }
 
-    private suspend fun mergeSnapshot(
-        payload: SnapshotPayload,
+    private suspend fun mergeSnapshotJson(
+        snapshotJson: String,
+        settingsRecord: SnapshotAppSettingsRecord?,
         scope: DataScopeOptions,
         extractedCoverHashes: Set<String>
     ): RestoreSnapshotResult {
         val db = AppDatabase.getInstance(context)
-        var bookStats = BookMergeStats()
-        var restoredHistoryCount = 0
-        var restoredBookmarkCount = 0
+        var result = RestoreSnapshotResult()
 
         if (scope.hasBookDataSelected) {
-            val mergeEngine = SnapshotMergeEngine(context, db.bookDao())
+            val mergeEngine = SnapshotMergeEngine(
+                context = context,
+                db = db,
+                bookRepository = bookRepository,
+                categoryRepository = categoryRepository,
+                annotationRepository = annotationRepository,
+            )
             db.withTransaction {
-                bookStats = mergeEngine.mergeTombstonesAndBooks(
-                    payload = payload,
-                    includeCovers = scope.includeCovers,
+                result = mergeEngine.executeMergePlan(
+                    remoteSnapshotJson = snapshotJson,
+                    scope = scope,
                     extractedCoverHashes = extractedCoverHashes,
                     now = System.currentTimeMillis(),
-                    tombstoneRetentionMs = TOMBSTONE_RETENTION_MS
+                    tombstoneRetentionMs = TOMBSTONE_RETENTION_MS,
                 )
-                val booksByUuid = bookStats.resolvedBooksByRemoteUuid
-                if (scope.readingProgress && !payload.progress.isNullOrEmpty()) {
-                    mergeProgress(payload.progress, booksByUuid)
-                }
-                if (scope.annotations && !payload.bookmarks.isNullOrEmpty()) {
-                    restoredBookmarkCount = mergeBookmarks(payload.bookmarks, booksByUuid)
-                }
-                if (scope.categories && payload.categories != null) {
-                    mergeCategories(payload.categories, booksByUuid)
-                }
-                if (scope.readingHistory && !payload.history.isNullOrEmpty()) {
-                    restoredHistoryCount = mergeHistory(payload.history, booksByUuid)
-                }
             }
             bookRepository.evictAllCache()
         }
 
-        if (scope.settings && payload.settings != null) {
-            mergeSettings(payload.settings)
+        if (scope.settings && settingsRecord != null) {
+            mergeSettings(settingsRecord)
         }
 
-        return RestoreSnapshotResult(
-            restoredBookCount = bookStats.restoredBookCount,
-            onShelfBookCount = bookStats.onShelfBookCount,
-            archivedBookCount = bookStats.archivedBookCount,
-            restoredHistoryCount = restoredHistoryCount,
-            restoredBookmarkCount = restoredBookmarkCount,
-            restoredCoverCount = bookStats.restoredCoverCount,
-            purgedBookCount = bookStats.purgedBookCount
-        )
+        return result
     }
 
     private fun collectBookFingerprints(
@@ -442,167 +440,6 @@ class SyncCoordinator(
         )
     }
 
-    private suspend fun mergeProgress(
-        records: List<SnapshotProgressRecord>,
-        booksByUuid: Map<String, Book>
-    ) {
-        val progressMap = bookRepository.getAllProgressSnapshot()
-        val progressesToSave = mutableListOf<ReadingProgress>()
-        val lastReadsToUpdate = mutableMapOf<Long, Long>()
-
-        for (record in records) {
-            val localBook = booksByUuid[record.bookUuid] ?: continue
-            val localProgress = progressMap[localBook.id]
-            val localLastRead = maxOf(localBook.lastReadAt, localProgress?.updatedAt ?: 0L)
-
-            val timeDelta = record.updatedAt - localLastRead
-            val localAnchorPercent = localProgress?.resumeProgressPercent ?: 0f
-            val isWithinClockDriftWindow = localProgress != null && timeDelta in 1L..CLOCK_DRIFT_WINDOW_MS
-            val isRemoteSignificantlyBehind = localProgress != null &&
-                (localAnchorPercent - record.resumeProgressPercent) >= SIGNIFICANT_PROGRESS_LAG_THRESHOLD
-            val shouldOverwriteResume = localProgress == null ||
-                (record.updatedAt > localLastRead && !(isWithinClockDriftWindow && isRemoteSignificantlyBehind))
-
-            val useRemoteReadPosition = localProgress == null ||
-                isRemoteReadPositionAhead(localProgress, record)
-            val localReadPercent = localProgress?.readProgressPercent ?: 0f
-            val mergedReadPercent = if (shouldOverwriteResume) {
-                maxOf(localReadPercent, record.readProgressPercent, record.resumeProgressPercent)
-            } else {
-                maxOf(localReadPercent, record.readProgressPercent)
-            }
-            val shouldAdvanceReadOnly = localProgress != null &&
-                (useRemoteReadPosition || mergedReadPercent > localReadPercent)
-
-            if (!shouldOverwriteResume && !shouldAdvanceReadOnly) continue
-
-            progressesToSave.add(
-                ReadingProgress(
-                    bookId = localBook.id,
-                    resumeChapterIndex = if (shouldOverwriteResume) record.resumeChapterIndex else localProgress.resumeChapterIndex,
-                    resumeCharOffset = if (shouldOverwriteResume) record.resumeCharOffset else localProgress.resumeCharOffset,
-                    resumeChapterProgress = if (shouldOverwriteResume) record.resumeChapterProgress else localProgress.resumeChapterProgress,
-                    resumeProgressPercent = if (shouldOverwriteResume) record.resumeProgressPercent else localProgress.resumeProgressPercent,
-                    readChapterIndex = if (useRemoteReadPosition) record.readChapterIndex else localProgress.readChapterIndex,
-                    readCharOffset = if (useRemoteReadPosition) record.readCharOffset else localProgress.readCharOffset,
-                    readChapterProgress = if (useRemoteReadPosition) record.readChapterProgress else localProgress.readChapterProgress,
-                    readProgressPercent = mergedReadPercent,
-                    updatedAt = if (shouldOverwriteResume) record.updatedAt else localProgress.updatedAt
-                )
-            )
-            if (shouldOverwriteResume && record.updatedAt > localBook.lastReadAt) {
-                lastReadsToUpdate[localBook.id] = record.updatedAt
-            }
-        }
-        bookRepository.saveProgressBatch(progressesToSave, lastReadsToUpdate)
-    }
-
-    private fun isRemoteReadPositionAhead(
-        localProgress: ReadingProgress,
-        record: SnapshotProgressRecord
-    ): Boolean {
-        if (record.readChapterIndex != localProgress.readChapterIndex) {
-            return record.readChapterIndex > localProgress.readChapterIndex
-        }
-        if (record.readChapterProgress != localProgress.readChapterProgress) {
-            return record.readChapterProgress > localProgress.readChapterProgress
-        }
-        return record.readCharOffset > localProgress.readCharOffset
-    }
-
-    private suspend fun mergeBookmarks(
-        records: List<SnapshotBookmarkRecord>,
-        booksByUuid: Map<String, Book>
-    ): Int {
-        if (records.isEmpty()) return 0
-        val existing = annotationRepository.getAllBookmarks()
-        val existingUuids = existing.mapNotNull { it.bookmarkUuid.takeIf(String::isNotBlank) }.toMutableSet()
-        val existingPositions = existing.map { BookmarkPosKey(it.bookId, it.chapterIndex, it.charOffset) }.toMutableSet()
-
-        val newBookmarks = records.mapNotNull { item ->
-            val book = booksByUuid[item.bookUuid] ?: return@mapNotNull null
-            val posKey = BookmarkPosKey(book.id, item.chapterIndex, item.charOffset)
-            if ((item.bookmarkUuid.isNotBlank() && item.bookmarkUuid in existingUuids) || posKey in existingPositions) {
-                return@mapNotNull null
-            }
-            val uuid = item.bookmarkUuid.ifBlank { UUID.randomUUID().toString() }
-            existingUuids.add(uuid)
-            existingPositions.add(posKey)
-            Bookmark(
-                bookmarkUuid = uuid,
-                bookId = book.id,
-                chapterIndex = item.chapterIndex,
-                charOffset = item.charOffset,
-                chapterTitle = item.chapterTitle,
-                title = item.title,
-                snippet = item.snippet,
-                createdAt = item.createdAt
-            )
-        }
-        annotationRepository.insertBookmarks(newBookmarks)
-        return newBookmarks.size
-    }
-
-    private suspend fun mergeCategories(
-        payload: SnapshotCategoriesPayload,
-        booksByUuid: Map<String, Book>
-    ) {
-        categoryRepository.mergeCategoriesFromSnapshot(
-            payload.categories.map { item ->
-                CategoryRepository.SyncedCategoryRecord(
-                    name = item.name,
-                    displayOrder = item.displayOrder,
-                    createdAt = item.createdAt,
-                    autoRuleJson = item.autoRuleJson,
-                    updatedAt = item.updatedAt
-                )
-            }
-        )
-
-        val categoriesByName = categoryRepository.getAllCategoriesSnapshot().associateBy { it.name }
-        val bindings = mutableListOf<BookCategoryBinding>()
-        for (binding in payload.bookBindings) {
-            val book = booksByUuid[binding.bookUuid] ?: continue
-            val sanitizedName = binding.categoryName.replace("\n", "").replace("\r", "").trim()
-            val category = categoriesByName[sanitizedName] ?: continue
-            bindings.add(BookCategoryBinding(book.id, category.id))
-        }
-        categoryRepository.addBookCategoryBindings(bindings)
-    }
-
-    private suspend fun mergeHistory(
-        history: List<SnapshotHistoryRecord>,
-        booksByUuid: Map<String, Book>
-    ): Int {
-        val existingByKey = bookRepository.getAllReadingSessions().associateBy { it.bookId to it.startedAt }
-        var insertedCount = 0
-        val toMerge = history.mapNotNull { record ->
-            val book = booksByUuid[record.bookUuid] ?: return@mapNotNull null
-            val existing = existingByKey[book.id to record.startedAt]
-            if (existing == null) {
-                insertedCount++
-            } else {
-                val advancesEnd = record.endedAt > existing.endedAt
-                val fillsStartTitle = existing.startChapterTitle.isNullOrBlank() && !record.startChapterTitle.isNullOrBlank()
-                val fillsEndTitle = existing.endChapterTitle.isNullOrBlank() && !record.endChapterTitle.isNullOrBlank()
-                if (!advancesEnd && !fillsStartTitle && !fillsEndTitle) return@mapNotNull null
-            }
-            ReadingSession(
-                bookId = book.id,
-                startedAt = record.startedAt,
-                endedAt = record.endedAt,
-                startChapterIndex = record.startChapterIndex,
-                endChapterIndex = record.endChapterIndex,
-                startChapterTitle = record.startChapterTitle,
-                endChapterTitle = record.endChapterTitle
-            )
-        }
-        if (toMerge.isNotEmpty()) {
-            bookRepository.insertReadingSessions(toMerge)
-        }
-        return insertedCount
-    }
-
     private suspend fun mergeSettings(settings: SnapshotAppSettingsRecord?) {
         settings ?: return
         settings.appearanceSettings?.let { appearanceSettingsStore.updateSettings(it) }
@@ -669,8 +506,6 @@ class SyncCoordinator(
 
     private companion object {
         const val TAG = "SyncCoordinator"
-        const val CLOCK_DRIFT_WINDOW_MS = 60_000L
-        const val SIGNIFICANT_PROGRESS_LAG_THRESHOLD = 0.05f
         const val TOMBSTONE_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L
     }
 }
