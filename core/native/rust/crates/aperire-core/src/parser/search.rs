@@ -903,6 +903,7 @@ fn decode_txt_chapter_text(
 }
 
 /// Parallel full-book search across a TXT `RandomAccessSource` (File / dup'd SAF OwnedFd / Memory).
+#[allow(clippy::too_many_arguments)]
 pub fn search_txt_chapters(
     source: &dyn RandomAccessSource,
     charset_name: &str,

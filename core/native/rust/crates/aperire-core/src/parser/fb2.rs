@@ -325,7 +325,7 @@ fn extract_fb2_from_zip(source: Arc<dyn RandomAccessSource>) -> Result<Vec<u8>, 
         .copied()
         .filter(|e| is_likely_text_entry(&e.name) && !e.name.to_ascii_lowercase().ends_with(".fb2"))
         .collect();
-    others.sort_by(|a, b| b.uncompressed_size.cmp(&a.uncompressed_size));
+    others.sort_by_key(|e| std::cmp::Reverse(e.uncompressed_size));
     ordered.extend(others);
 
     for e in ordered {

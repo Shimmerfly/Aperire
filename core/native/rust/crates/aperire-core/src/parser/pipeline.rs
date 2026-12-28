@@ -729,8 +729,8 @@ impl ChapterPipeline {
             .unwrap_or("")
             .to_owned();
 
-        let resolved_path = if raw_href.starts_with(norm_prefix) {
-            let tail = raw_href[norm_prefix.len()..]
+        let resolved_path = if let Some(rest) = raw_href.strip_prefix(norm_prefix) {
+            let tail = rest
                 .split(['#', '?'])
                 .next()
                 .unwrap_or("");
@@ -1615,11 +1615,11 @@ fn resolve_and_rebase_img_src(
     rebase_urls: bool,
 ) -> Option<String> {
     let src = dom.attr(id, "src").map(str::trim).unwrap_or("").to_owned();
-    if src.starts_with(norm_prefix) {
-        let tail = src[norm_prefix.len()..].split(['#', '?']).next().unwrap_or("");
+    if let Some(rest) = src.strip_prefix(norm_prefix) {
+        let tail = rest.split(['#', '?']).next().unwrap_or("");
         Some(normalize_path(&safe_decode_url(tail)))
-    } else if src.starts_with('/') {
-        let tail = src[1..].split(['#', '?']).next().unwrap_or("");
+    } else if let Some(rest) = src.strip_prefix('/') {
+        let tail = rest.split(['#', '?']).next().unwrap_or("");
         let decoded = normalize_path(&safe_decode_url(tail));
         if rebase_urls && norm_prefix != "/" {
             dom.set_attr(

@@ -332,9 +332,7 @@ fn execute_dispatch(
             .map_err(|e| format_js_error(&ctx, e, extension_id, method))?;
         Ok(())
     });
-    if let Err(err) = kick_res {
-        return Err(err);
-    }
+    kick_res?;
 
     loop {
         pump_jobs(runtime);

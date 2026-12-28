@@ -452,10 +452,8 @@ impl HtmlScanner {
                 _ if b > b' ' => self.tag_self_closing = false,
                 _ => {}
             },
-            ST_TAG_QUOTE => {
-                if b == self.quote_char {
-                    self.state = ST_TAG_BODY;
-                }
+            ST_TAG_QUOTE if b == self.quote_char => {
+                self.state = ST_TAG_BODY;
             }
             _ => {}
         }

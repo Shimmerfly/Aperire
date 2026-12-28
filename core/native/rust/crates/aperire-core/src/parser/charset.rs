@@ -339,7 +339,7 @@ fn score_japanese(decoded: &str, non_ascii_bytes: usize) -> f64 {
             continue;
         }
         points += match cp {
-            0x3040..=0x309F | 0x30A0..=0x30FF => {
+            0x3040..=0x30FF => {
                 kana_count += 1;
                 11.0
             }

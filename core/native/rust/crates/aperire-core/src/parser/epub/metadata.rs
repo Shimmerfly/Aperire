@@ -715,7 +715,7 @@ fn parse_creator_element(
         .enumerate()
     {
         let (group_no_prefix, group_prefix_role) = strip_prefix_role(group);
-        let sub_items = split_sub_items(&group_no_prefix, file_as.as_deref());
+        let sub_items = split_sub_items(&group_no_prefix);
         for (i_idx, item) in sub_items.into_iter().enumerate() {
             let (clean_name, in_string_role) = strip_roles(&item);
             let sanitized = strip_nationality(&clean_name);
@@ -754,7 +754,7 @@ fn infer_role_from_id(id: &str) -> Option<&'static str> {
     }
 }
 
-fn split_sub_items(text: &str, file_as: Option<&str>) -> Vec<String> {
+fn split_sub_items(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for item in CREATOR_ITEM_DELIM_RE.split(text).filter(|s| !s.trim().is_empty()) {
         if !item.contains(',') {
@@ -772,8 +772,6 @@ fn split_sub_items(text: &str, file_as: Option<&str>) -> Vec<String> {
             || (parts[0].contains(' ') && parts[1].contains(' '))
         {
             out.extend(parts.into_iter().map(ToOwned::to_owned));
-        } else if file_as.is_some_and(|fa| fa.eq_ignore_ascii_case(item)) {
-            out.push(item.to_owned());
         } else {
             out.push(item.to_owned());
         }

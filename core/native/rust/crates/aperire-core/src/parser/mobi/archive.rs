@@ -1022,8 +1022,7 @@ impl MobiArchive {
         } else {
             for sec in &physical[start_idx..] {
                 let sec_words = self.count_section_words(sec.index);
-                if current_draft.is_some() && self.is_standalone_image_slice(sec) {
-                    let d = current_draft.as_mut().unwrap();
+                if let Some(d) = current_draft.as_mut().filter(|_| self.is_standalone_image_slice(sec)) {
                     d.paths.push(sec.path.clone());
                     d.phys_indices.push(sec.index);
                     d.byte_len += sec.byte_length;
@@ -1282,7 +1281,7 @@ fn build_decompressor(pdb: &PdbReader, header: &MobiSectionHeader) -> Result<Mob
             for i in 1..=cdic_count {
                 cdics.push(pdb.read_record(huff_idx + i)?);
             }
-            Ok(MobiDecompressor::HuffCdic(HuffCdicDecoder::new(&huff, &cdics)?))
+            Ok(MobiDecompressor::HuffCdic(Box::new(HuffCdicDecoder::new(&huff, &cdics)?)))
         }
         other => Err(AperireError::UnsupportedFormat(format!(
             "Unsupported MOBI compression type: {other}"

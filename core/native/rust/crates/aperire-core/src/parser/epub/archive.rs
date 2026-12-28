@@ -138,14 +138,11 @@ impl EpubArchive {
                 continue;
             }
             let primary_key = to_index_key(&normalized);
-            if !entry_index.contains_key(&primary_key) {
-                entry_index.insert(
-                    primary_key,
-                    IndexedEntry {
-                        path: normalized.clone(),
-                        zip_index: idx,
-                    },
-                );
+            if let std::collections::hash_map::Entry::Vacant(slot) = entry_index.entry(primary_key) {
+                slot.insert(IndexedEntry {
+                    path: normalized.clone(),
+                    zip_index: idx,
+                });
                 ordered_paths.push(normalized);
             }
             if !ze.uses_utf8 && ze.raw_name.iter().any(|&b| (b & 0x80) != 0) {
@@ -365,11 +362,10 @@ impl EpubArchive {
                     .find(|n| n.attr("id").is_some_and(|i| i.eq_ignore_ascii_case(ur)))
                     .copied()
             });
-            let text = matched
+            matched
                 .or_else(|| ids.first().copied())
                 .map(|n| n.text().trim().to_owned())
-                .filter(|s| !s.is_empty());
-            text
+                .filter(|s| !s.is_empty())
         });
         if let Ok(mut guard) = self.unique_id.lock() {
             *guard = Some(resolved.clone());

@@ -436,7 +436,7 @@ pub fn extract_chapters_from_source(
                     .checkpoints
                     .offsets
                     .into_iter()
-                    .zip(chunk.checkpoints.cum_words.into_iter())
+                    .zip(chunk.checkpoints.cum_words)
                 {
                     checkpoints.record(off, words + total_word_count);
                 }
@@ -671,9 +671,9 @@ fn find_first_non_blank_utf8_offset(bytes: &[u8]) -> Option<usize> {
         let b0 = bytes[i];
         if b0 <= 0x20 {
             i += 1;
-        } else if b0 == 0xE3 && i + 2 < end && bytes[i + 1] == 0x80 && bytes[i + 2] == 0x80 {
-            i += 3;
-        } else if b0 == 0xEF && i + 2 < end && bytes[i + 1] == 0xBB && bytes[i + 2] == 0xBF {
+        } else if (b0 == 0xE3 && i + 2 < end && bytes[i + 1] == 0x80 && bytes[i + 2] == 0x80)
+            || (b0 == 0xEF && i + 2 < end && bytes[i + 1] == 0xBB && bytes[i + 2] == 0xBF)
+        {
             i += 3;
         } else {
             return Some(i);
@@ -1040,9 +1040,7 @@ fn filter_embedded_toc_blocks(
             j += 1;
         }
         if j - i >= TOC_BLOCK_MIN_RUN {
-            for k in i..j {
-                keep[k] = false;
-            }
+            keep[i..j].fill(false);
         }
         i = j.max(i + 1);
     }
@@ -1121,7 +1119,7 @@ fn score_tier2_family(list: &[CandidateMatch], total_bytes: i64) -> f64 {
     for w in list.windows(2) {
         if let (Some(prev), Some(curr)) = (w[0].sequence_number, w[1].sequence_number) {
             comparable_pairs += 1;
-            if curr >= prev + 1 && curr <= prev + 3 {
+            if curr > prev && curr <= prev + 3 {
                 monotonic_pairs += 1;
             }
         }
@@ -1506,10 +1504,7 @@ impl<'a> SourceLineReader<'a> {
         if self.is_utf16_le || self.is_utf16_be {
             self.line_buf.clear();
             let mut byte_count = 0i64;
-            loop {
-                let Some(b0) = self.next_byte()? else {
-                    break;
-                };
+            while let Some(b0) = self.next_byte()? {
                 let Some(b1) = self.next_byte()? else {
                     self.line_buf.push(b0);
                     byte_count += 1;

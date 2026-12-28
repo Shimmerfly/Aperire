@@ -154,7 +154,7 @@ pub fn decompress_palmdoc(data: &[u8]) -> Result<Vec<u8>, AperireError> {
     if data.is_empty() {
         return Ok(Vec::new());
     }
-    let mut out = Vec::with_capacity((data.len() * 2).min(MAX_PALMDOC_OUTPUT_BYTES).max(64));
+    let mut out = Vec::with_capacity((data.len() * 2).clamp(64, MAX_PALMDOC_OUTPUT_BYTES));
     let mut i = 0;
     let limit = data.len();
     while i < limit {
@@ -213,7 +213,7 @@ pub fn decompress_palmdoc(data: &[u8]) -> Result<Vec<u8>, AperireError> {
 pub enum MobiDecompressor {
     None,
     PalmDoc,
-    HuffCdic(HuffCdicDecoder),
+    HuffCdic(Box<HuffCdicDecoder>),
 }
 
 impl MobiDecompressor {

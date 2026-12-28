@@ -706,9 +706,9 @@ fn normalize_http_url(raw: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    if trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("https://") {
-        Some(trimmed.to_owned())
-    } else if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("http://") {
+    if (trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("https://"))
+        || (trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("http://"))
+    {
         Some(trimmed.to_owned())
     } else if trimmed.starts_with("//") {
         Some(format!("https:{trimmed}"))
