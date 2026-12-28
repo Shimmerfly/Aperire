@@ -824,15 +824,15 @@ private val PreviewNotices = ParsedOpenSourceNotices(
             ),
         ),
         OpenSourceSection(
-            title = "Parsing & Networking",
+            title = "Parsing, Networking & Native Rust Core",
             libraries = listOf(
                 OpenSourceLibrary(
-                    id = "preview_jsoup",
-                    name = "jsoup",
+                    id = "preview_uniffi",
+                    name = "UniFFI",
                     detail = null,
-                    licenses = listOf("MIT"),
-                    websiteLabel = "jsoup.org",
-                    websiteUrl = "https://jsoup.org/",
+                    licenses = listOf("MPL-2.0"),
+                    websiteLabel = "github.com/mozilla/uniffi-rs",
+                    websiteUrl = "https://github.com/mozilla/uniffi-rs",
                 ),
             ),
         ),

@@ -25,12 +25,7 @@ internal object S3Signer {
     const val EMPTY_PAYLOAD_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     const val UNSIGNED_PAYLOAD = "UNSIGNED-PAYLOAD"
 
-    private const val ALGORITHM = "AWS4-HMAC-SHA256"
-    private const val SERVICE = "s3"
-    private const val TERMINATOR = "aws4_request"
-    private const val HMAC_SHA256 = "HmacSHA256"
     private const val HASH_BUFFER_SIZE = 32 * 1024
-    private val MULTI_SPACE_REGEX = Regex("\\s+")
 
     private val AMZ_DATE_FORMATTER: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.US).withZone(ZoneOffset.UTC)

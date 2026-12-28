@@ -10,9 +10,11 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
 - **SDK & JVM**: `Compile SDK 37` | `Target SDK 36` | `Min SDK 28` | `Java 17` target (`Gradle Daemon JDK 21+`). Versions SSOT: [`gradle/libs.versions.toml`](gradle/libs.versions.toml) and [`app/build.gradle.kts`](app/build.gradle.kts).
 - **Module Graph & Hard Boundaries**:
   - `:app` → `:core:designsystem`, `:core:data`, `:core:domain`, plus `debugImplementation(project(":core:ai"))` only.
-  - `:core:designsystem` / `:core:data` / `:core:ai` → `:core:domain`. **`:core:designsystem` must never depend on `:core:data`.**
+  - `:core:data` → `:core:domain`, `:core:native` (`libaperire_core.so` via UniFFI from `core-rust/`).
+  - `:core:designsystem` / `:core:ai` → `:core:domain`. **`:core:designsystem` must never depend on `:core:data` or `:core:native`.**
   - **`:core:domain`** is 100% pure JVM Kotlin: zero `android.*` framework types (`Context`, `Bitmap`, `View`, or AndroidX annotations) and zero `:core:data` dependencies.
-  - **`:app` UI & ViewModels** must never access Room DAOs (`data/db/`) or raw SAF file streams directly—route persistence and preferences through `AppDataRegistry`, repositories (`data/repository/`), and `data/preferences/` stores; reader archive/chapter/font access goes through `BookAssetProvider` and `BookSessionPool`.
+  - **`:core:native` & `core-rust/`**: Native Rust computation and Sans-IO protocol core (`domain`, `parser`, `sync`, `extension`, `ffi`, `uniffi-bindgen`). Gradle builds host dylib + UniFFI Kotlin bindings (`build/generated/uniffi/`) and 16KB-aligned Android `.so` (`build/generated/jniLibs/`) automatically—never commit generated bindings or `.so` binaries.
+  - **`:app` UI & ViewModels** must never access Room DAOs (`data/db/`), `:core:native` FFI directly, or raw SAF file streams—route persistence, native parsing/sync, and preferences through `AppDataRegistry`, repositories (`data/repository/`), and `data/preferences/` stores; reader archive/chapter/font access goes through `BookAssetProvider` and `BookSessionPool`.
   - **Neural TTS isolation**: `:core:ai` (Sherpa-ONNX in `:ai` process) is wired only in debug via variant `AiRuntimeBridge` (`app/src/{debug,release,nightly}/`); release and nightly use the no-op bridge (`AiRuntimeStatus` lives in `:core:domain`).
 
 ## 2. Core Subsystem Contracts
@@ -23,8 +25,9 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
   - `LOCAL_SAF` (in-place SAF URI reference, default for `importBook` / `LocalImportRequest` / directory scans, `isReference = true`): persist read permission (`takePersistableUriPermission`), parse via read-only PFD in `BookLibraryService`, and stream through `BookStorageHelper` (`openInputStream` / `openReadChannel` → `BookReadChannel`) and `BookSessionPool`—**do not force a sandbox copy**.
   - `LOCAL_SANDBOX` (`isReference = false`, copied to `context.filesDir/books/{uuid}.{ext}`): used for external Intent imports (`ACTION_VIEW`/`ACTION_SEND`), downloaded transfers, and explicit source attachment. **`book.fileUri` (`source?.localFileUri`) may be a `content://` URI—never treat it as a `File` path or bypass `BookStorageHelper`.**
 - **Book-Centric Pluggable Sources**: Bibliographic identity (`books`) is decoupled from media sources (`book_sources` 1:0..1, `BookSourceOrigin` includes local, WebDAV, S3, Google Drive, OneDrive, `ONLINE_PLUGIN`). Multi-anchor TOC entries inside one physical spine file map to **one shared `Chapter`** via `TocNode.targetChapterIndex` + `TocNode.targetAnchor` (with `collectChapterAnchors` / `resolveActiveTocNode` resolving sub-section highlight)—do not split physical spine files into duplicate chapter rows.
-- **Terminal Structured Output Invariant**: Format pipelines (`EpubChapterPipeline` for `EPUB`/`MOBI`/`AZW3`/`AZW`, `Fb2HtmlConverter` for `FB2`, `TxtParser` for `TXT`) must emit render-ready `<section class="mr-chapter">` HTML (merged parts, rebased asset URLs) from `:core:data`—never semi-finished HTML requiring DOM reshuffling in the client.
-- **Non-Destructive Export, Lazy Parser Upgrades & Archive Ownership**: Metadata injection/export (`EpubMetadataInjector`, `Fb2MetadataInjector`, `TxtToEpubExporter`) writes temp copies under `cacheDir/export_staging`—never mutate source files in place. Extraction changes bump `ParserVersions` (`domain/book/ParserVersions.kt`) for **lazy per-book re-parse on open** (`ensureBookMetadataUnlocked`), never full-library disk rescans. `BookArchive` instances (`EpubArchive`/`MobiArchive`/`Fb2Archive`, `open(File)` and `open(ParcelFileDescriptor)`) and TXT channels are owned/refcounted by `BookSessionPool`—do not open archives ad hoc in screens/services.
+- **Terminal Structured Output Invariant**: Format pipelines (`core-rust/crates/parser` via `BookArchive`, `EpubChapterPipeline`, `TxtParser`) must emit render-ready `<section class="mr-chapter">` HTML (merged parts, rebased asset URLs) from `:core:data`—never semi-finished HTML requiring DOM reshuffling in the client.
+- **Non-Destructive Export, Lazy Parser Upgrades & Archive Ownership**: Metadata injection/export (`EpubMetadataInjector`, `Fb2MetadataInjector`, `TxtToEpubExporter`, `Epub3Builder` backed by `core-rust/crates/parser/src/export.rs`) writes temp copies under `cacheDir/export_staging`—never mutate source files in place. Extraction changes bump `ParserVersions` in lockstep across `domain/book/ParserVersions.kt` and `core-rust/crates/domain/src/lib.rs` (enforced by `RustDomainParityTest`) for **lazy per-book re-parse on open** (`ensureBookMetadataUnlocked`), never full-library disk rescans. `BookArchive` (`RustBookArchive` wrapper) and `RustNativeTxtHandle` (`TxtBookHandle` `pread` handle) are owned/refcounted by `BookSessionPool`—do not open archives ad hoc in screens/services.
+- **Sans-IO Sync & Streaming Archives**: Cloud sync conflict resolution (`core-rust/crates/sync/src/merge.rs`), streaming `.aperire` archive codec (`archive.rs`), and S3 SigV4 / WebDAV XML codecs (`cloud.rs`) run in Rust; Android retains Room transactions, Keystore secrets, and OkHttp transport (`SnapshotMergeEngine`, `AperireArchiveIO`, `CloudSyncRepository`).
 - **Persistence Non-Destruction**: Never delete/alter released Room tables/columns in place or use `fallbackToDestructiveMigration()`. Bump `AppDatabase` version with an `AutoMigration` (`core/data/schemas/<v>.json`) or a `Migration` in `DatabaseMigrations.ALL` (`DatabaseMigrations.kt`), and extend `AppDatabaseMigrationTest`. DataStore keys, `.aperire` backups, and cloud sync schemas likewise require non-destructive migrations.
 
 ### Unified Web Reader (`web-reader/`, `app/.../ui/reader/`)
@@ -36,7 +39,7 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
 ### Extensions (`extensions/sdk/`, `data/extension/`, `ui/discover/`)
 
 - **Zero Built-in Sources**: Ships zero bundled parsers and zero hardcoded repository URLs. `ExtensionRepositoryManager` manages user-added public HTTPS repositories and SHA-256-verified IIFE bundles, enforcing SSRF checks, domain whitelists, cross-repo ID guards, and explicit user confirmation on install or domain-scope expansion. Discover tab auto-hides when no extensions are installed (`DiscoverTabVisibility.Auto`).
-- **Sandboxed QuickJS Runtime**: Bundles run in QuickJS (`data/extension/runtime/`: `ExtensionJsRuntime`, `ExtensionHttpBridge`, `ExtensionHtmlBridge`, `EncryptedExtensionCookieStore`; repo/download logic in `data/extension/repo/`; EPUB3 export `Epub3Builder` in `data/extension/builder/`). Remote bindings and online chapter caches live in `remote_book_bindings` / `remote_chapter_cache` via `AppDatabase.remoteBookDao()` (`RemoteBookDb.kt`).
+- **Sandboxed QuickJS Runtime**: Bundles run in the native Rust `rquickjs` sandbox (`core-rust/crates/extension/` via `ExtensionJsRuntime`, `ExtensionHttpBridge`, `ExtensionHtmlBridge`, `EncryptedExtensionCookieStore`; repo/download logic in `data/extension/repo/`; EPUB3 export `Epub3Builder` in `data/extension/builder/`). Remote bindings and online chapter caches live in `remote_book_bindings` / `remote_chapter_cache` via `AppDatabase.remoteBookDao()` (`RemoteBookDb.kt`).
 
 ### Design System (`:core:designsystem`)
 
@@ -49,11 +52,12 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
 
 **All local Gradle invocations MUST run through `./scripts/gradlew-serial.sh`** (cross-process lock sharing one warm daemon). Full test suites, static analysis, and whole-repo Android Lint are offloaded to GitHub Actions:
 
-- **Local L0 — Web Reader / Extension SDK / Icons** (negligible cost):
+- **Local L0 — Rust Core / Web Reader / Extension SDK / Icons** (negligible cost):
+  - Rust Core: `cargo test --manifest-path core-rust/Cargo.toml --workspace`.
   - Web Reader: `bun run --cwd web-reader typecheck` and `bun test --cwd web-reader`.
   - Extensions: `bun run --cwd extensions typecheck` and `bun test --cwd extensions`.
   - Icons: `bun run scripts/icons.ts check`.
-  - APK JS bundle is produced automatically by Gradle `buildWebReader` into `app/build/generated/webReaderAssets/reader/reader-bridge.js` (depended on by `merge*Assets`)—never copy or commit `reader-bridge.js` into `src/main/assets/`.
+  - APK JS bundle (`app/build/generated/webReaderAssets/reader/reader-bridge.js`) and Rust `.so`/UniFFI bindings (`core/native/build/generated/{jniLibs,uniffi}/`) are produced automatically by Gradle—never copy or commit generated artifacts into source directories.
 - **Local L1 — Kotlin Compile & Targeted JVM Tests**:
   - Run `./scripts/gradlew-serial.sh compileAllDebugKotlin` (append `compileAllDebugUnitTestKotlin` when tests change). If local compile fails solely in files concurrently edited by another agent, verify on a clean baseline via L2 instead.
   - Pure JVM `:core:domain:test` and single-class `--tests "*TargetTest*"` runs are allowed locally.

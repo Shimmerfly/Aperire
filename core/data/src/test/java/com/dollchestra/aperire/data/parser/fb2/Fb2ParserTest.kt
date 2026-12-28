@@ -310,7 +310,7 @@ class Fb2ParserTest {
     }
 
     @Test
-    fun `falls back to jsoup on malformed xml and handles missing cover`() {
+    fun `tolerates malformed xml and handles missing cover`() {
         val malformed = """
             <?xml version="1.0" encoding="utf-8"?>
             <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">

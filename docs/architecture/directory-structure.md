@@ -8,7 +8,7 @@
 
 ## 1. 全局物理目录拓扑全景
 
-项目源码包含 5 个 Gradle 模块（`:app`、`:core:domain`、`:core:data`、`:core:designsystem`、`:core:ai`），在编译期隔离纯领域内核 (`:core:domain`)、数据与持久化 (`:core:data`)、设计系统 (`:core:designsystem`)、隔离神经 TTS 运行时 (`:core:ai`) 与应用表现层 (`:app`)，搭配虚拟域排版微内核 (`web-reader/`) 与中立扩展协议 SDK (`extensions/sdk/`)。
+项目源码包含 6 个 Gradle 模块（`:app`、`:core:domain`、`:core:data`、`:core:native`、`:core:designsystem`、`:core:ai`）与独立 Rust Cargo 工作区（`core-rust/`），在编译期隔离纯领域内核 (`:core:domain`)、数据与持久化 (`:core:data`)、Rust 原生核心桥接 (`:core:native`)、设计系统 (`:core:designsystem`)、隔离神经 TTS 运行时 (`:core:ai`) 与应用表现层 (`:app`)，搭配虚拟域排版微内核 (`web-reader/`) 与中立扩展协议 SDK (`extensions/sdk/`)。
 
 > **构建变体与 `:core:ai` 隔离**：`:app` 有三个 `buildTypes`——`debug`（`applicationIdSuffix = ".debug"`）、`release`（开启 R8 minify/shrink）、`nightly`（`initWith(release)`，`applicationIdSuffix = ".nightly"`，`IS_NIGHTLY = true`）。**只有 `debug` 通过 `debugImplementation(project(":core:ai"))` 打包 `:core:ai`**；`release` 与 `nightly` 通过各自 source set 下的 `app/src/{release,nightly}/java/com/dollchestra/aperire/ai/AiRuntimeBridge.kt`（`isAiRuntimeAvailable = false`）链接到同名 no-op 桥接对象，只有 `debug` 的 `AiRuntimeBridge` 连接到真实的 `:core:ai` 运行时（`app/src/main` 统一面向 `AiRuntimeBridge` 编程）。
 
@@ -37,6 +37,20 @@ core/data/
 │   └── tts/                 # TTS 播放调度控制器与系统/合成后端（TtsPlaybackController、SystemTtsEngine、TtsBackendRegistry）
 │   # 顶层另有 SSOT 装配入口 AppDataRegistry.kt 与 AppDataConfig.kt
 └── src/testFixtures/        # 跨模块复用的 Robolectric KeyStore Shadow 测试基座
+
+core/native/                 # Android Rust 构建壳（cargo-ndk 16KB 对齐 .so + uniffi-bindgen 自动生成 Kotlin 绑定至 build/generated/）
+└── consumer-rules.pro       # JNA / UniFFI R8 保留规则
+
+core-rust/                   # 跨平台 Rust 计算与 Sans-IO 协议核心（独立 Cargo Workspace）
+├── schema/                  # 全平台 Canonical SQLite Schema 规范（canonical-v7.sql）
+├── crates/
+│   ├── domain/              # 纯领域模型、ParserVersions、CJK 异体折叠、书架自然排序
+│   ├── parser/              # EPUB / MOBI / AZW3 / FB2 / TXT 解析与清洗、并行搜索、繁简转换、OpenType、元数据注入与 EPUB3 导出
+│   ├── sync/                # Sans-IO 云同步合并引擎、流式 .aperire 归档编解码、S3 SigV4 / WebDAV XML
+│   ├── extension/           # rquickjs 沙箱运行时、html5ever/scraper 清洗、SSRF/域名白名单与远端书目元数据解析
+│   ├── ffi/                 # UniFFI 导出层、AssetStreamHandle、catch_unwind 隔离与 Android logcat 桥接
+│   └── uniffi-bindgen/      # 锁版本 UniFFI 绑定生成器
+└── tests/                   # 跨端 Golden 语料与快照基线
 
 core/ai/                     # 仅 debugImplementation 打包进 Debug 包（独立进程 :ai）
 ├── src/main/aidl/com/dollchestra/aperire/ai/ipc/  # AIDL 接口 IAiRuntimeService 与 AiAudioTransferResult（包 com.dollchestra.aperire.ai.ipc）

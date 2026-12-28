@@ -27,17 +27,53 @@ use aperire_parser::search::{
     ChapterSearchResult, SearchMatch, SearchOptions, search_archive_chapters, search_txt_chapters,
 };
 use aperire_parser::txt;
-use aperire_parser::zip_reader::{
-    ZipArchive, ZipEntryPatch, repackage_zip_file as core_repackage_zip_file,
-};
+use aperire_parser::zip_reader::ZipArchive;
 use aperire_parser::{AssetStream, FileSource, MemorySource, RandomAccessSource};
 use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use thiserror::Error;
 
 uniffi::setup_scaffolding!();
+
+static LOGGING_INITIALIZED: OnceLock<()> = OnceLock::new();
+
+#[cfg(target_os = "android")]
+mod android_log {
+    use std::ffi::{CString, c_char, c_int};
+
+    pub const INFO: c_int = 4;
+    pub const ERROR: c_int = 6;
+
+    #[link(name = "log")]
+    unsafe extern "C" {
+        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+    }
+
+    pub fn write(prio: c_int, message: &str) {
+        let sanitized = message.replace('\0', " ");
+        if let Ok(c_msg) = CString::new(sanitized) {
+            unsafe {
+                __android_log_write(prio, c"AperireCore".as_ptr(), c_msg.as_ptr());
+            }
+        }
+    }
+}
+
+fn log_native_info(message: &str) {
+    #[cfg(target_os = "android")]
+    android_log::write(android_log::INFO, message);
+    #[cfg(not(target_os = "android"))]
+    let _ = message;
+}
+
+fn log_native_error(message: &str) {
+    #[cfg(target_os = "android")]
+    android_log::write(android_log::ERROR, message);
+    #[cfg(not(target_os = "android"))]
+    eprintln!("[AperireCore] {message}");
+}
 
 #[derive(Debug, Error, uniffi::Error)]
 pub enum AperireFfiError {
@@ -84,6 +120,7 @@ where
             } else {
                 "unknown panic".to_owned()
             };
+            log_native_error(&format!("FFI boundary caught panic: {detail}"));
             Err(AperireFfiError::InternalPanic { detail })
         }
     }
@@ -109,6 +146,26 @@ pub fn get_core_versions() -> CoreVersions {
         fb2_parser_version: ParserVersions::FB2,
         txt_parser_version: ParserVersions::TXT,
     }
+}
+
+/// Initializes native panic-to-logcat reporting once and returns active core versions.
+#[uniffi::export]
+pub fn init_native_runtime(debug: bool) -> CoreVersions {
+    LOGGING_INITIALIZED.get_or_init(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            log_native_error(&format!("Rust panic: {info}"));
+            previous(info);
+        }));
+        if debug {
+            log_native_info(&format!(
+                "AperireCore initialized: v{} protocol={}",
+                env!("CARGO_PKG_VERSION"),
+                CORE_PROTOCOL_VERSION
+            ));
+        }
+    });
+    get_core_versions()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -428,13 +485,6 @@ pub struct FfiExtractedCreators {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiZipEntryPatch {
-    pub name: String,
-    pub data: Vec<u8>,
-    pub stored: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiTxtChaptersResult {
     pub chapters: Vec<FfiChapter>,
     pub word_count: i64,
@@ -446,17 +496,17 @@ pub struct FfiTxtChaptersResult {
 // ---------------------------------------------------------------------------
 
 enum ArchiveInner {
-    Epub(EpubArchive),
-    Mobi(MobiArchive),
-    Fb2(Fb2Archive),
+    Epub(Box<EpubArchive>),
+    Mobi(Box<MobiArchive>),
+    Fb2(Box<Fb2Archive>),
 }
 
 impl ArchiveInner {
     fn as_book_archive(&self) -> &dyn BookArchive {
         match self {
-            Self::Epub(a) => a,
-            Self::Mobi(a) => a,
-            Self::Fb2(a) => a,
+            Self::Epub(a) => a.as_ref(),
+            Self::Mobi(a) => a.as_ref(),
+            Self::Fb2(a) => a.as_ref(),
         }
     }
 }
@@ -476,9 +526,9 @@ impl RustBookArchive {
     ) -> Result<Arc<Self>, AperireError> {
         let lower = format.trim().to_ascii_lowercase();
         let inner = match lower.as_str() {
-            "epub" => ArchiveInner::Epub(EpubArchive::open_source(source)?),
-            "mobi" | "azw3" | "azw" => ArchiveInner::Mobi(MobiArchive::open_source(source)?),
-            "fb2" | "fb2.zip" => ArchiveInner::Fb2(Fb2Archive::open_source(source)?),
+            "epub" => ArchiveInner::Epub(Box::new(EpubArchive::open_source(source)?)),
+            "mobi" | "azw3" | "azw" => ArchiveInner::Mobi(Box::new(MobiArchive::open_source(source)?)),
+            "fb2" | "fb2.zip" => ArchiveInner::Fb2(Box::new(Fb2Archive::open_source(source)?)),
             _ => {
                 return Err(AperireError::UnsupportedFormat(format!(
                     "unsupported archive format: {format}"
@@ -1058,42 +1108,6 @@ pub fn list_zip_entries_fd(fd: i32) -> Result<Vec<String>, AperireFfiError> {
     })
 }
 
-#[uniffi::export]
-pub fn locate_epub_opf_entry_file(path: String) -> Result<Option<String>, AperireFfiError> {
-    guard_ffi(|| {
-        let file = File::open(&path).map_err(|e| AperireError::Io(e.to_string()))?;
-        let source: Arc<dyn RandomAccessSource> = Arc::new(FileSource::from_file(file)?);
-        let zip = ZipArchive::open(source)?;
-        Ok(zip.locate_epub_opf_entry_name())
-    })
-}
-
-#[uniffi::export]
-pub fn locate_primary_fb2_entry_file(path: String) -> Result<Option<String>, AperireFfiError> {
-    guard_ffi(|| {
-        let file = File::open(&path).map_err(|e| AperireError::Io(e.to_string()))?;
-        let source: Arc<dyn RandomAccessSource> = Arc::new(FileSource::from_file(file)?);
-        let zip = ZipArchive::open(source)?;
-        Ok(zip.locate_primary_fb2_entry_name())
-    })
-}
-
-#[uniffi::export]
-pub fn read_zip_entry_bytes_file(
-    path: String,
-    entry_name: String,
-) -> Result<Option<Vec<u8>>, AperireFfiError> {
-    guard_ffi(|| {
-        let file = File::open(&path).map_err(|e| AperireError::Io(e.to_string()))?;
-        let source: Arc<dyn RandomAccessSource> = Arc::new(FileSource::from_file(file)?);
-        let zip = ZipArchive::open(source)?;
-        let Some(entry) = zip.find_entry(&entry_name) else {
-            return Ok(None);
-        };
-        Ok(Some(zip.read_entry_bytes(entry, 64 * 1024 * 1024)?))
-    })
-}
-
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiEpub3Asset {
     pub href: String,
@@ -1222,36 +1236,6 @@ pub fn export_txt_to_epub_file_ffi(
             cover_jpeg_bytes.as_deref(),
         )
         .map_err(Into::into)
-    })
-}
-
-#[uniffi::export]
-pub fn repackage_zip_file(
-    source_path: String,
-    output_path: String,
-    first_stored_entry: Option<FfiZipEntryPatch>,
-    skip_entries_ci: Vec<String>,
-    replacements: Vec<FfiZipEntryPatch>,
-    additions: Vec<FfiZipEntryPatch>,
-) -> Result<(), AperireFfiError> {
-    guard_ffi(|| {
-        let to_patch = |p: FfiZipEntryPatch| ZipEntryPatch {
-            name: p.name,
-            data: p.data,
-            stored: p.stored,
-        };
-        let first = first_stored_entry.map(to_patch);
-        let reps: Vec<ZipEntryPatch> = replacements.into_iter().map(to_patch).collect();
-        let adds: Vec<ZipEntryPatch> = additions.into_iter().map(to_patch).collect();
-        core_repackage_zip_file(
-            Path::new(&source_path),
-            Path::new(&output_path),
-            first.as_ref(),
-            &skip_entries_ci,
-            &reps,
-            &adds,
-        )?;
-        Ok(())
     })
 }
 
@@ -1574,24 +1558,6 @@ pub struct FfiFormattedOnlineChapter {
     pub image_url_map: Vec<FfiKeyValue>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiNdlXmlItem {
-    pub title: String,
-    pub volume: Option<String>,
-    pub creators: Vec<String>,
-    pub subjects: Vec<String>,
-    pub series_title: Option<String>,
-    pub publisher: Option<String>,
-    pub issued: Option<String>,
-    pub pub_date: Option<String>,
-    pub language: Option<String>,
-    pub extent: Option<String>,
-    pub title_transcription: Option<String>,
-    pub creator_transcription: Option<String>,
-    pub link: Option<String>,
-    pub isbn_candidates: Vec<String>,
-}
-
 #[uniffi::export]
 pub fn extension_html_select_all(
     html: String,
@@ -1677,31 +1643,6 @@ pub fn extension_extract_remote_image_urls(
     guard_ffi(|| {
         let domain_in: aperire_extension::html::OnlineChapterInput = input.into();
         Ok(aperire_extension::html::extract_remote_image_urls(&domain_in))
-    })
-}
-
-#[uniffi::export]
-pub fn parse_ndl_opensearch_xml_ffi(xml: String) -> Result<Vec<FfiNdlXmlItem>, AperireFfiError> {
-    guard_ffi(|| {
-        Ok(aperire_extension::html::parse_ndl_opensearch_xml(&xml)
-            .into_iter()
-            .map(|it| FfiNdlXmlItem {
-                title: it.title,
-                volume: it.volume,
-                creators: it.creators,
-                subjects: it.subjects,
-                series_title: it.series_title,
-                publisher: it.publisher,
-                issued: it.issued,
-                pub_date: it.pub_date,
-                language: it.language,
-                extent: it.extent,
-                title_transcription: it.title_transcription,
-                creator_transcription: it.creator_transcription,
-                link: it.link,
-                isbn_candidates: it.isbn_candidates,
-            })
-            .collect())
     })
 }
 

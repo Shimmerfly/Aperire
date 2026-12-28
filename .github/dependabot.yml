@@ -69,3 +69,22 @@ updates:
       web-reader:
         patterns:
           - "*"
+
+  - package-ecosystem: "cargo"
+    directory: "/core-rust"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore"
+      prefix-development: "chore"
+      include: "scope"
+    labels:
+      - dependencies
+      - rust
+    groups:
+      rust-core:
+        patterns:
+          - "*"

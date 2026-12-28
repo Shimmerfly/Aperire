@@ -263,7 +263,16 @@ def cmd_stage_apk(args: argparse.Namespace) -> None:
     apk_src = candidates[0]
 
     if args.size_report_title:
-        report = run_cmd([sys.executable, "scripts/apk-size-report.py", str(apk_src), "--title", args.size_report_title])
+        report = run_cmd(
+            [
+                sys.executable,
+                "scripts/apk-size-report.py",
+                str(apk_src),
+                "--title",
+                args.size_report_title,
+                "--require-16kb",
+            ]
+        )
         print(report)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:

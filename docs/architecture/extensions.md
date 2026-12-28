@@ -61,9 +61,9 @@ flowchart TD
 
     subgraph Data ["Data Layer (data/extension & data/db)"]
         Manager["ExtensionRepositoryManager"]
-        Runtime["ExtensionJsRuntime (QuickJS)"]
+        Runtime["ExtensionJsRuntime (Rust rquickjs)"]
         HttpBridge["ExtensionHttpBridge & HostRateLimiter"]
-        HtmlBridge["ExtensionHtmlBridge (Jsoup 清洗)"]
+        HtmlBridge["ExtensionHtmlBridge (Rust html5ever/scraper)"]
         CookieStore["EncryptedExtensionCookieStore (Keystore AES-GCM)"]
         Downloader["ExtensionDownloadExecutor & EPUB3 Builder"]
         RemoteDb["RemoteBookDb (remote_book_bindings / remote_chapter_cache)"]

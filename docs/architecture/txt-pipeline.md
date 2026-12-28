@@ -46,7 +46,7 @@ flowchart TB
         Tier2Scorer["Tier2 候选统计评分<br/>(数字/中文序号 · 间隔中位数 · 覆盖率打分)"]
         TocFilter["TOC 连续目录块过滤<br/>(>=5 行且字节间隔 <=160B 自动跳过)"]
         Checkpoints["BoundaryCheckpoints<br/>(4KB 段落锚点 · 超 64KB 章节切块 · 40KB 回退分块)"]
-        WordCount["WordCounter.countWords<br/>(全书与单章密集词素统计)"]
+        WordCount["word_counter.rs<br/>(全书与单章密集词素统计)"]
     end
 
     subgraph RuntimeStage ["2. 运行时通道与终端结构生成 (BookSession & TxtParser)"]
@@ -85,7 +85,7 @@ flowchart TB
    - 使用 `64KB` (`LINE_READER_BUFFER_SIZE`) 滑动缓冲区直接在原始字节上扫描 `\n`，妥善处理 CRLF 跨块边界与 UTF-16 宽字符低位对齐；
    - 全程仅保存候选标题与稀疏段落检查点，不将整书正文载入堆内存，数百 MB 超大 TXT 亦不会 OOM。
 
-### 3.2 双层分章引擎与超长章保护 ([`TxtChapterSplitter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtChapterSplitter.kt))
+### 3.2 双层分章引擎与超长章保护 ([`txt.rs`](../../core-rust/crates/parser/src/txt.rs))
 1. **两级标题识别**：
    - **Primary 级**：匹配中文章节（`第X章/节/回/卷/折/篇/集/幕/部/话/讲`，支持装饰前缀与正文误匹配粒子过滤）、英文章节（`Chapter/Part/Book/Section/Act/Episode/Volume/Prologue/Epilogue`）以及特例节（`楔子/序章/前言/引子/尾声/终章/后记/番外/外传/完本感言/大结局`）。
    - **Tier2 统计回退级**：当 Primary 未覆盖全文时，对数字分隔（`1. 标题`）、裸数字行、括号数字、中文数字序号等候选族进行统计打分（校验最少候选数 `>= 3`、间隔中位数 `>= 600B`、全文覆盖率 `>= 45%` 与综合得分 `>= 55.0`），避免把正文里的编号列表误判为章节。
@@ -105,7 +105,7 @@ flowchart TB
    - 利用 `FileChannel.read(ByteBuffer, long position)` 的位置读取无锁并发特性，Chromium 并发章节预取无需加互斥锁；单次读取上限由 `MAX_CHAPTER_READ_BYTES = 16MB` 兜底防护。
 3. **快速摘要、全文搜索与 TTS 段落提取**：
    - `loadChapterSnippet` 直接从 `startByteOffset` 局部读取至多 `4096B` 提取摘要，耗时 $< 0.1\text{ms}$；
-   - **全文搜索**走 `TxtParser.extractSearchBlocks(channel, charsetName, chapter, conversionMode)`：按字节偏移局部读取文本后执行可选 `ChineseScriptConverter.convertText` 简繁归一，再按非空行切分为段落块；`BookRepository` 负责调度并借助 `BookSession.searchBlocksCache` 缓存检索块，最终交由领域层 `BookSearchMatcher`（Unicode 折叠投影 + 原文索引映射 + 整词边界判定）完成匹配计数，与 Web 端高亮范围对齐。
+   - **全书并行搜索**走 Rust `search.rs`（`TxtBookHandle` / `search_txt_file` / `search_txt_fd`，`rayon` 并行分章 + `memmem` 字节预筛 + `Cow` 零拷贝投影），与领域层 `BookSearchMatcher` 及 Web 端高亮范围语义对齐；单章懒展开复用会话 `RustNativeTxtHandle` 提取段落块。
    - **原始段落切片** `extractChapterBlocks` 仅做原始文本按非空行切分（不做简繁转换），用于 `TxtToEpubExporter` 等需保留原文逐行结构的导出场景（注意 `TxtParser` 不存在 `searchChapter` 方法；EPUB 侧另有 `EpubParser.searchChapter`）。
 
 ### 3.4 规范终端 HTML5 包装与样式解耦
@@ -125,8 +125,7 @@ flowchart TB
 
 | 模块 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
-| **TXT 解析与切片** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) | 编码探测、`ByteLineReader`、局部字节读取、终端 HTML / `ChapterBundlePayload` 封装、摘要与搜索 |
-| **编码与检索辅助** | [`CharsetSniffer.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/CharsetSniffer.kt) · [`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt) | `LegacyCharsetSniffer` 多候选统计编码评分、XML 声明编码解析与 TXT 转 EPUB3 导出 |
-| **双层分章引擎** | [`TxtChapterSplitter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtChapterSplitter.kt) | Primary/Tier2 标题分级评分、目录块过滤、`BoundaryCheckpoints` 超长章与无章切块 |
-| **统一会话池** | [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt) | 跨页面复用 `BookReadChannel` / `BookArchive`、`4MB` 字节预算 TXT LRU 缓存与内存回收 |
+| **Rust TXT 引擎** | [`txt.rs`](../../core-rust/crates/parser/src/txt.rs) · [`charset.rs`](../../core-rust/crates/parser/src/charset.rs) · [`word_counter.rs`](../../core-rust/crates/parser/src/word_counter.rs) · [`search.rs`](../../core-rust/crates/parser/src/search.rs) | `encoding_rs` 编码嗅探、双层评分分章、64KB 超长章切块、词素统计、无锁 `pread` `TxtBookHandle` 与 `rayon` 全书并行搜索 |
+| **Android 门面与导出** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) · [`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt) | UniFFI 解析调用门面与 Rust 零拷贝 TXT→EPUB3 导出 |
+| **统一会话池** | [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt) | 跨页面复用 `RustNativeTxtHandle`（`File` / SAF `OwnedFd`）与 `BookArchive`、`4MB` 字节预算 TXT LRU 缓存与内存回收 |
 | **虚拟域资产网关** | [`BookAssetProvider.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/BookAssetProvider.kt) | 虚拟域名拦截、相邻章节窗口预载、实时简繁转换与 WebView 资源响应供给 |

@@ -71,6 +71,7 @@ jobs:
     outputs:
       web_reader: ${{ steps.filter.outputs.web_reader }}
       extensions: ${{ steps.filter.outputs.extensions }}
+      rust_core: ${{ steps.filter.outputs.rust_core }}
       android: ${{ steps.filter.outputs.android }}
       android_release: ${{ steps.filter.outputs.android_release }}
     steps:
@@ -127,6 +128,7 @@ jobs:
 
           WEB_READER="false"
           EXTENSIONS="false"
+          RUST_CORE="false"
           ANDROID="false"
           ANDROID_RELEASE="false"
 
@@ -164,6 +166,7 @@ jobs:
           elif [ "$RUN_ALL" = "true" ]; then
             WEB_READER="true"
             EXTENSIONS="true"
+            RUST_CORE="true"
             ANDROID="true"
             ANDROID_RELEASE="true"
           else
@@ -173,6 +176,7 @@ jobs:
                 .github/workflows/ci.yml|.github/actions/*)
                   WEB_READER="true"
                   EXTENSIONS="true"
+                  RUST_CORE="true"
                   ANDROID="true"
                   ANDROID_RELEASE="true"
                   ;;
@@ -182,7 +186,12 @@ jobs:
                 extensions/*)
                   EXTENSIONS="true"
                   ;;
-                app/proguard-rules.pro|config/compose/*|app/src/main/AndroidManifest.xml|app/build.gradle.kts|core/*/build.gradle.kts|core/*/proguard-rules.pro|feature/*/build.gradle.kts|feature/*/proguard-rules.pro|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*|scripts/apk-size-report.py)
+                core-rust/*)
+                  RUST_CORE="true"
+                  ANDROID="true"
+                  ANDROID_RELEASE="true"
+                  ;;
+                app/proguard-rules.pro|config/compose/*|app/src/main/AndroidManifest.xml|app/build.gradle.kts|core/*/build.gradle.kts|core/*/proguard-rules.pro|core/*/consumer-rules.pro|feature/*/build.gradle.kts|feature/*/proguard-rules.pro|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*|scripts/apk-size-report.py)
                   ANDROID="true"
                   ANDROID_RELEASE="true"
                   ;;
@@ -200,10 +209,11 @@ jobs:
           {
             echo "web_reader=$WEB_READER"
             echo "extensions=$EXTENSIONS"
+            echo "rust_core=$RUST_CORE"
             echo "android=$ANDROID"
             echo "android_release=$ANDROID_RELEASE"
           } >> "$GITHUB_OUTPUT"
-          echo "Detected scope (event=$EVENT_NAME, base=${BASE_SHA:-full}): web_reader=$WEB_READER extensions=$EXTENSIONS android=$ANDROID android_release=$ANDROID_RELEASE"
+          echo "Detected scope (event=$EVENT_NAME, base=${BASE_SHA:-full}): web_reader=$WEB_READER extensions=$EXTENSIONS rust_core=$RUST_CORE android=$ANDROID android_release=$ANDROID_RELEASE"
 
   web-reader:
     name: Web Reader (Typecheck, Tests & Bundle)
@@ -255,6 +265,32 @@ jobs:
         run: |
           bun run --cwd extensions typecheck
           bun test --cwd extensions
+
+  rust-core:
+    name: Rust Core (Cargo Test)
+    needs: changes
+    if: needs.changes.outputs.rust_core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "core-rust -> target"
+          shared-key: rust-host
+          save-if: "false"
+
+      - name: Run cargo test --workspace
+        working-directory: core-rust
+        run: cargo test --workspace
 
   android-tests:
     name: Android (Detekt & Unit Tests)
@@ -310,6 +346,7 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           setup-bun: "true"
+          setup-rust-android: "true"
           cache-read-only: "true"
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
@@ -318,17 +355,17 @@ jobs:
           bun install --cwd web-reader --frozen-lockfile
           ./gradlew assembleRelease --stacktrace
 
-      - name: Report APK size breakdown
+      - name: Report APK size breakdown & verify 16KB page alignment
         shell: bash
         run: |
           APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
           if [ -n "$APK_PATH" ]; then
-            python3 scripts/apk-size-report.py "$APK_PATH" --title "Release Dry-Run APK Size Breakdown" | tee -a "$GITHUB_STEP_SUMMARY"
+            python3 scripts/apk-size-report.py "$APK_PATH" --title "Release Dry-Run APK Size Breakdown" --require-16kb | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
   ci-gate:
     name: CI Gate
-    needs: [pr-checks, changes, web-reader, extensions, android-tests, android-release]
+    needs: [pr-checks, changes, web-reader, extensions, rust-core, android-tests, android-release]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

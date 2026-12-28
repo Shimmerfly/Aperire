@@ -215,6 +215,7 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           setup-bun: "true"
+          setup-rust-android: "true"
           cache-read-only: "true"
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
@@ -461,6 +462,7 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           setup-bun: "true"
+          setup-rust-android: "true"
           cache-read-only: "true"
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
