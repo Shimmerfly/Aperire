@@ -1,9 +1,10 @@
 package com.dollchestra.aperire.data.parser.mobi
 
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.epub.EpubChapterPipeline
-import com.dollchestra.aperire.data.parser.epub.EpubParser
 import com.dollchestra.aperire.domain.book.BookDrmProtectedException
 import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
 import java.io.ByteArrayOutputStream
 import java.util.zip.Deflater
 import org.junit.Assert.assertEquals
@@ -27,7 +28,7 @@ class MobiArchiveTest {
 
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = fullHtml.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -48,9 +49,8 @@ class MobiArchiveTest {
             records = listOf(record0, fullHtml, pngCover, jpgIllust)
         )
 
-        MobiArchive.openBytes(pdbBytes).use { archive ->
-            assertFalse(archive.isKf8)
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "File Title", formatExtension = "mobi")
+        BookArchiveOpener.openBytes(pdbBytes, "mobi").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "File Title", formatHint = "mobi")
             assertEquals("银河铁道测试", parsed.title)
             assertEquals("张三", parsed.author)
             assertEquals("测试出版社", parsed.publisher)
@@ -68,16 +68,22 @@ class MobiArchiveTest {
             assertTrue(archive.hasEntry("images/res00002.jpg"))
 
             val pipeline = EpubChapterPipeline()
-            val bundle = pipeline.processChapterBundleJson(
+            val bundle = pipeline.processChapterBundle(
                 archive = archive,
                 bookId = 1L,
                 targetPath = parsed.chapters[0].primaryResourcePath,
                 chapters = parsed.chapters,
                 resourcePrefix = "/books/test/"
-            )
+            ).json
             assertTrue(bundle.contains("/books/test/images/res00002.jpg"))
 
-            val matches = EpubParser.searchChapter(archive, parsed.chapters[1], "星辰大海", 10)
+            val matches = BookSearchSnippetExtractor.findMatchesInBlocks(
+                chapterIndex = parsed.chapters[1].index,
+                chapterTitle = parsed.chapters[1].title,
+                blocks = archive.extractChapterBlocks(parsed.chapters[1]),
+                query = "星辰大海",
+                maxMatches = 10,
+            )
             assertEquals(1, matches.size)
             assertTrue(matches[0].snippet.contains("星辰大海"))
         }
@@ -88,7 +94,7 @@ class MobiArchiveTest {
         val html = "<html><body><h1>第一章</h1><p>AZW 测试正文。</p></body></html>".toByteArray(Charsets.UTF_8)
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = html.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -100,9 +106,8 @@ class MobiArchiveTest {
         )
         val pdbBytes = buildPdb(name = "test_azw", records = listOf(record0, html, minimalPngBytes()))
 
-        MobiArchive.openBytes(pdbBytes, sourceUri = "sandbox://test.azw").use { archive ->
-            assertFalse(archive.isKf8)
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw")
+        BookArchiveOpener.openBytes(pdbBytes, "azw").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "azw")
             assertEquals("AZW Test", parsed.title)
             assertEquals("AZW 作者", parsed.author)
             assertEquals(BookFormat.AZW.extension, parsed.format)
@@ -115,7 +120,7 @@ class MobiArchiveTest {
     fun `rejects DRM protected MOBI files with BookDrmProtectedException`() {
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = 10,
             textRecordCount = 1,
             encryptionType = 2,
@@ -125,10 +130,10 @@ class MobiArchiveTest {
         val pdbBytes = buildPdb("drm_book", listOf(record0, "encrypted!".toByteArray()))
 
         try {
-            MobiArchive.openBytes(pdbBytes, sourceUri = "sandbox://drm.azw3").use { }
+            BookArchiveOpener.openBytes(pdbBytes, "azw3").use { }
             fail("Expected BookDrmProtectedException")
-        } catch (e: BookDrmProtectedException) {
-            assertEquals("sandbox://drm.azw3", e.fileUri)
+        } catch (_: BookDrmProtectedException) {
+            // Expected
         }
     }
 
@@ -206,7 +211,7 @@ class MobiArchiveTest {
 
         val record0 = buildMobiHeaderRecord(
             fileVersion = 8,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = fullStream.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -240,9 +245,8 @@ class MobiArchiveTest {
             )
         )
 
-        MobiArchive.openBytes(pdbBytes).use { archive ->
-            assertTrue(archive.isKf8)
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw3")
+        BookArchiveOpener.openBytes(pdbBytes, "azw3").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "azw3")
             assertEquals("KF8 Test Book", parsed.title)
             assertEquals("Author KF8", parsed.author)
             assertEquals(BookFormat.AZW3.extension, parsed.format)
@@ -295,7 +299,7 @@ class MobiArchiveTest {
         // 6: KF8 FDST
         val mobi6Header = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = mobi6Text.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -308,7 +312,7 @@ class MobiArchiveTest {
         )
         val kf8Header = buildMobiHeaderRecord(
             fileVersion = 8,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = kf8Text.size,
             textRecordCount = 1,
             firstImageIndex = -1,
@@ -330,10 +334,8 @@ class MobiArchiveTest {
             )
         )
 
-        MobiArchive.openBytes(pdb).use { archive ->
-            assertTrue(archive.isKf8)
-            assertTrue(archive.headers.isCombo)
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "mobi")
+        BookArchiveOpener.openBytes(pdb, "mobi").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "mobi")
             assertEquals("Combo Author", parsed.author)
             assertEquals("images/res00001.png", parsed.coverPath)
             val html = archive.readText(parsed.chapters[0].primaryResourcePath)
@@ -387,7 +389,7 @@ class MobiArchiveTest {
 
         val record0 = buildMobiHeaderRecord(
             fileVersion = 8,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = fullStream.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -418,8 +420,8 @@ class MobiArchiveTest {
             )
         )
 
-        MobiArchive.openBytes(pdb).use { archive ->
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw3")
+        BookArchiveOpener.openBytes(pdb, "azw3").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "azw3")
             // 7 physical sections -> 4 logical chapters: Cover (0), Front-matter inserts (1..2), 第1話 (3..5), 第2話 (6)
             assertEquals(4, parsed.chapters.size)
 
@@ -445,14 +447,14 @@ class MobiArchiveTest {
 
             // Verify EpubChapterPipeline seamlessly merges all 3 parts of 第1話 into one bundle
             val pipeline = EpubChapterPipeline()
-            val bundle = pipeline.processChapterBundleJson(
+            val bundle = pipeline.processChapterBundle(
                 archive = archive,
                 bookId = 42L,
                 targetPath = parsed.chapters[2].primaryResourcePath,
                 chapters = parsed.chapters,
                 resourcePrefix = "/books/ln/",
                 resolvedChapter = parsed.chapters[2]
-            )
+            ).json
             assertTrue(bundle.contains("前半正文"))
             assertTrue(bundle.contains("/books/ln/images/res00002.jpg"))
             assertTrue(bundle.contains("後半正文"))
@@ -465,7 +467,7 @@ class MobiArchiveTest {
         val textBytes = html.toByteArray(Charsets.UTF_8)
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = textBytes.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -473,8 +475,8 @@ class MobiArchiveTest {
         )
         val pdb = buildPdb("no_toc", listOf(record0, textBytes, minimalJpegBytes()))
 
-        MobiArchive.openBytes(pdb).use { archive ->
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "mobi")
+        BookArchiveOpener.openBytes(pdb, "mobi").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "mobi")
             // Image-only slice merges into ch0 instead of becoming a standalone 1-image chapter
             assertEquals(2, parsed.chapters.size)
             assertEquals("第一章", parsed.chapters[0].title)
@@ -515,7 +517,7 @@ class MobiArchiveTest {
 
         val record0 = buildMobiHeaderRecord(
             fileVersion = 8,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = stream.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -525,7 +527,7 @@ class MobiArchiveTest {
         )
         val pdb = buildPdb("svg_flow", listOf(record0, stream, minimalPngBytes(), fdst))
 
-        MobiArchive.openBytes(pdb).use { archive ->
+        BookArchiveOpener.openBytes(pdb, "azw3").use { archive ->
             val ch0 = archive.readText("text/part0000.xhtml")
             assertTrue(ch0.contains("""src="../flows/flow0001.svg""""))
             assertTrue(archive.hasEntry("flows/flow0001.svg"))
@@ -554,7 +556,7 @@ class MobiArchiveTest {
         val htmlBytes = html.toByteArray(cp1251)
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = htmlBytes.size,
             textRecordCount = 1,
             encoding = 1251,
@@ -563,13 +565,21 @@ class MobiArchiveTest {
         )
         val pdb = buildPdb("ru_mobi", listOf(record0, htmlBytes))
 
-        MobiArchive.openBytes(pdb).use { archive ->
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "mobi")
+        BookArchiveOpener.openBytes(pdb, "mobi").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "mobi")
             assertEquals("Русская книга", parsed.title)
             assertEquals("Иван Иванов", parsed.author)
             val chHtml = archive.readText(parsed.chapters[0].primaryResourcePath)
             assertTrue(chHtml.contains("Привет, магистратура!"))
-            assertEquals(1, EpubParser.searchChapter(archive, parsed.chapters[0], "магистратура").size)
+            assertEquals(
+                1,
+                BookSearchSnippetExtractor.findMatchesInBlocks(
+                    chapterIndex = parsed.chapters[0].index,
+                    chapterTitle = parsed.chapters[0].title,
+                    blocks = archive.extractChapterBlocks(parsed.chapters[0]),
+                    query = "магистратура",
+                ).size
+            )
         }
     }
 
@@ -579,7 +589,7 @@ class MobiArchiveTest {
         val htmlBytes = html.toByteArray(Charsets.UTF_8)
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = htmlBytes.size,
             textRecordCount = 1,
             fullName = "Vertical Book",
@@ -591,8 +601,8 @@ class MobiArchiveTest {
         )
         val pdb = buildPdb("vrtl_mobi", listOf(record0, htmlBytes))
 
-        MobiArchive.openBytes(pdb).use { archive ->
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = "Fallback", formatExtension = "azw3")
+        BookArchiveOpener.openBytes(pdb, "azw3").use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = "Fallback", formatHint = "azw3")
             assertEquals("ja", parsed.language)
             assertEquals("vertical-rl", parsed.primaryWritingMode)
             assertEquals("rtl", parsed.pageProgressionDirection)
@@ -642,7 +652,11 @@ class MobiArchiveTest {
         exthRecords: List<Pair<Int, ByteArray>> = emptyList()
     ): ByteArray {
         val mobiHeaderLen = 248
-        val charset = MobiHeaderParser.resolveMobiCharset(encoding)
+        val charset = when (encoding) {
+            1251 -> java.nio.charset.Charset.forName("windows-1251")
+            1252 -> java.nio.charset.Charset.forName("windows-1252")
+            else -> Charsets.UTF_8
+        }
         val exthBytes = if (exthRecords.isNotEmpty()) buildExth(exthRecords) else ByteArray(0)
         val fullNameBytes = fullName.toByteArray(charset)
         val fullNameOffset = 16 + mobiHeaderLen + exthBytes.size

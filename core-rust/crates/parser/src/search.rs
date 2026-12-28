@@ -1,0 +1,1052 @@
+use crate::RandomAccessSource;
+use crate::archive::BookArchive;
+use crate::charset::{decode_lenient, resolve_encoding};
+use crate::chinese::{ChineseConversionMode, convert_chinese_text};
+use crate::pipeline::extract_archive_chapter_blocks;
+use crate::xml_tree::decode_html_entities;
+use aperire_domain::{AperireError, Chapter};
+use memchr::memmem;
+use rayon::prelude::*;
+use unicode_normalization::UnicodeNormalization;
+
+const SOFT_HYPHEN: char = '\u{00AD}';
+const COMBINING_ACUTE: char = '\u{0301}';
+const LEADING_CONTEXT_CHARS: usize = 14;
+const TRAILING_CONTEXT_CHARS: usize = 48;
+const MAX_START_SNAP_ADVANCE: usize = 6;
+const MAX_CHAPTER_READ_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy)]
+pub struct SearchOptions {
+    pub match_case: bool,
+    pub whole_word: bool,
+    pub conversion_mode: ChineseConversionMode,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SearchMatch {
+    pub chapter_index: i32,
+    pub chapter_title: String,
+    pub block_index: i32,
+    pub chapter_progress: f32,
+    pub snippet: String,
+    pub match_start_in_snippet: i32,
+    pub match_end_in_snippet: i32,
+    pub occurrence_index_in_block: i32,
+    pub occurrence_index_in_chapter: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChapterSearchResult {
+    pub chapter_index: i32,
+    pub chapter_title: String,
+    pub match_count: i32,
+    pub matches: Option<Vec<SearchMatch>>,
+}
+
+#[inline]
+pub fn is_search_whitespace(c: char) -> bool {
+    c.is_whitespace() || c == '\u{00A0}' || c == '\u{2007}' || c == '\u{202F}' || c == '\u{3000}'
+}
+
+#[inline]
+fn is_cjk_or_ideograph(c: char) -> bool {
+    let code = c as u32;
+    (0x3040..=0x30FF).contains(&code)
+        || (0x3400..=0x4DBF).contains(&code)
+        || (0x4E00..=0x9FFF).contains(&code)
+        || (0xAC00..=0xD7AF).contains(&code)
+        || (0xF900..=0xFAFF).contains(&code)
+        || (0xFF66..=0xFF9F).contains(&code)
+}
+
+#[inline]
+fn is_combining_mark(c: char) -> bool {
+    let code = c as u32;
+    if code < 0x0300 {
+        return false;
+    }
+    (0x0300..=0x036F).contains(&code)
+        || (0x1AB0..=0x1AFF).contains(&code)
+        || (0x1DC0..=0x1DFF).contains(&code)
+        || (0x20D0..=0x20FF).contains(&code)
+        || (0xFE20..=0xFE2F).contains(&code)
+        || (0x0483..=0x0489).contains(&code)
+        || (0x0591..=0x05BD).contains(&code)
+        || (0x0610..=0x061A).contains(&code)
+        || (0x064B..=0x065F).contains(&code)
+        || (0x0900..=0x0903).contains(&code)
+        || (0x093A..=0x094F).contains(&code)
+        || (0x0951..=0x0957).contains(&code)
+        || (0x0E31..=0x0E3A).contains(&code)
+        || (0x0E47..=0x0E4E).contains(&code)
+        || (0x302A..=0x302F).contains(&code)
+        || (0x3099..=0x309A).contains(&code)
+}
+
+#[inline]
+pub fn is_word_char(c: char) -> bool {
+    if c == '_' || c.is_numeric() || is_combining_mark(c) {
+        return true;
+    }
+    if !c.is_alphabetic() {
+        return false;
+    }
+    !is_cjk_or_ideograph(c)
+}
+
+#[inline]
+fn is_special_search_char(c: char) -> bool {
+    matches!(c, SOFT_HYPHEN | COMBINING_ACUTE | 'ё' | 'Ё' | '\u{0130}')
+}
+
+#[inline]
+fn fold_yo(c: char) -> char {
+    match c {
+        'ё' => 'е',
+        'Ё' => 'Е',
+        _ => c,
+    }
+}
+
+struct ProjectedText {
+    folded: String,
+    /// When `None`, folded string has 1:1 byte-to-byte correspondence with source (ASCII/unchanged length fast path).
+    /// When `Some`, maps each UTF-8 byte index in `folded` (at char boundaries) or char index -> original UTF-8 byte offsets.
+    char_orig_start: Option<Vec<usize>>,
+    char_orig_end: Option<Vec<usize>>,
+}
+
+impl ProjectedText {
+    fn project(source: &str, match_case: bool) -> Self {
+        if source.is_empty() {
+            return Self {
+                folded: String::new(),
+                char_orig_start: None,
+                char_orig_end: None,
+            };
+        }
+        if can_use_identity_fast_path(source) {
+            if match_case {
+                return Self {
+                    folded: source.to_owned(),
+                    char_orig_start: None,
+                    char_orig_end: None,
+                };
+            }
+            if source.is_ascii() {
+                return Self {
+                    folded: source.to_ascii_lowercase(),
+                    char_orig_start: None,
+                    char_orig_end: None,
+                };
+            }
+            let lowered = source.to_lowercase();
+            if lowered.len() == source.len() && lowered.chars().count() == source.chars().count() {
+                return Self {
+                    folded: lowered,
+                    char_orig_start: None,
+                    char_orig_end: None,
+                };
+            }
+        }
+        project_with_mapping(source, match_case)
+    }
+
+    fn map_byte_range(&self, source: &str, folded_byte_start: usize, folded_byte_end: usize) -> (usize, usize) {
+        match (&self.char_orig_start, &self.char_orig_end) {
+            (Some(starts), Some(ends)) => {
+                let char_start = self.folded[..folded_byte_start].chars().count();
+                let char_count = self.folded[folded_byte_start..folded_byte_end].chars().count();
+                let char_end = char_start + char_count;
+                let s = starts.get(char_start).copied().unwrap_or(source.len());
+                let e = if char_end > 0 {
+                    ends.get(char_end - 1).copied().unwrap_or(source.len())
+                } else {
+                    s
+                };
+                (s, e)
+            }
+            _ => (folded_byte_start, folded_byte_end),
+        }
+    }
+}
+
+fn can_use_identity_fast_path(source: &str) -> bool {
+    let mut prev_space = false;
+    let bytes = source.as_bytes();
+    let len = bytes.len();
+    for (byte_idx, c) in source.char_indices() {
+        if is_special_search_char(c) {
+            return false;
+        }
+        if is_search_whitespace(c) {
+            let is_canonical_inner = c == ' ' && !prev_space && byte_idx > 0 && byte_idx + 1 < len;
+            if !is_canonical_inner {
+                return false;
+            }
+            prev_space = true;
+        } else {
+            prev_space = false;
+            if (c as u32) >= 0x0300 && is_combining_mark(c) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn project_with_mapping(source: &str, match_case: bool) -> ProjectedText {
+    let mut folded = String::with_capacity(source.len());
+    let mut starts = Vec::with_capacity(source.len().min(256));
+    let mut ends = Vec::with_capacity(source.len().min(256));
+
+    let chars: Vec<(usize, char)> = source.char_indices().collect();
+    let n = chars.len();
+    let mut i = 0;
+    let mut has_content = false;
+    let mut pending_ws: Option<(usize, usize)> = None;
+
+    while i < n {
+        let (byte_start, c) = chars[i];
+        let byte_end = if i + 1 < n { chars[i + 1].0 } else { source.len() };
+        if is_search_whitespace(c) {
+            if has_content {
+                match pending_ws {
+                    None => pending_ws = Some((byte_start, byte_end)),
+                    Some((ws_s, _)) => pending_ws = Some((ws_s, byte_end)),
+                }
+            }
+            i += 1;
+        } else {
+            let cluster_start_byte = byte_start;
+            let mut cluster_end_idx = i + 1;
+            while cluster_end_idx < n && is_combining_mark(chars[cluster_end_idx].1) {
+                cluster_end_idx += 1;
+            }
+            let cluster_end_byte = if cluster_end_idx < n {
+                chars[cluster_end_idx].0
+            } else {
+                source.len()
+            };
+            i = cluster_end_idx;
+
+            let raw_cluster = &source[cluster_start_byte..cluster_end_byte];
+            let mut normalized = String::new();
+            if raw_cluster.chars().count() == 1 {
+                let ch = raw_cluster.chars().next().unwrap();
+                if ch != SOFT_HYPHEN && ch != COMBINING_ACUTE {
+                    let f = fold_yo(ch);
+                    if match_case {
+                        normalized.push(f);
+                    } else {
+                        for lc in f.to_lowercase() {
+                            normalized.push(lc);
+                        }
+                    }
+                }
+            } else {
+                for ch in raw_cluster.nfc() {
+                    if ch == SOFT_HYPHEN || ch == COMBINING_ACUTE {
+                        continue;
+                    }
+                    let f = fold_yo(ch);
+                    if match_case {
+                        normalized.push(f);
+                    } else {
+                        for lc in f.to_lowercase() {
+                            normalized.push(lc);
+                        }
+                    }
+                }
+            }
+
+            if !normalized.is_empty() {
+                if let Some((ws_s, ws_e)) = pending_ws.take() {
+                    folded.push(' ');
+                    starts.push(ws_s);
+                    ends.push(ws_e);
+                }
+                has_content = true;
+                for ch in normalized.chars() {
+                    folded.push(ch);
+                    starts.push(cluster_start_byte);
+                    ends.push(cluster_end_byte);
+                }
+            }
+        }
+    }
+
+    ProjectedText {
+        folded,
+        char_orig_start: Some(starts),
+        char_orig_end: Some(ends),
+    }
+}
+
+pub fn normalize_query(query: &str, match_case: bool) -> String {
+    ProjectedText::project(query, match_case).folded
+}
+
+fn has_whole_word_boundaries(folded: &str, byte_start: usize, byte_end: usize) -> bool {
+    if byte_start >= byte_end || byte_end > folded.len() {
+        return false;
+    }
+    let Some(first) = folded[byte_start..byte_end].chars().next() else {
+        return false;
+    };
+    let Some(last) = folded[byte_start..byte_end].chars().next_back() else {
+        return false;
+    };
+    if is_word_char(first)
+        && let Some(prev) = folded[..byte_start].chars().next_back()
+        && is_word_char(prev)
+    {
+        return false;
+    }
+    if is_word_char(last)
+        && let Some(next) = folded[byte_end..].chars().next()
+        && is_word_char(next)
+    {
+        return false;
+    }
+    true
+}
+
+#[inline]
+fn is_clause_boundary(c: char) -> bool {
+    matches!(
+        c,
+        '。' | '！' | '？' | '；' | '，' | '、' | '：' | '!' | '?' | ';' | ',' | ':' | '\n' | '\r'
+    )
+}
+
+/// Extracts snippet window matching `BookSearchSnippetExtractor.extractWindow` with UTF-16 code unit offsets.
+pub fn extract_snippet_window(
+    source: &str,
+    match_byte_start: usize,
+    match_byte_end: usize,
+) -> (String, i32, i32) {
+    if source.is_empty() || match_byte_end <= match_byte_start {
+        return (String::new(), 0, 0);
+    }
+
+    // Build UTF-16 code-unit indexed char array for exact parity with Kotlin String indexing.
+    let mut chars: Vec<(usize, char)> = Vec::new();
+    let mut match_utf16_start = None;
+    let mut match_utf16_end = None;
+    let mut utf16_pos = 0usize;
+
+    for (b_idx, ch) in source.char_indices() {
+        if b_idx == match_byte_start && match_utf16_start.is_none() {
+            match_utf16_start = Some(utf16_pos);
+        }
+        chars.push((utf16_pos, ch));
+        utf16_pos += ch.len_utf16();
+        let next_b = b_idx + ch.len_utf8();
+        if next_b == match_byte_end && match_utf16_end.is_none() {
+            match_utf16_end = Some(utf16_pos);
+        }
+    }
+    let total_utf16 = utf16_pos;
+    let safe_start = match_utf16_start.unwrap_or(0).min(total_utf16);
+    let safe_end = match_utf16_end.unwrap_or(total_utf16).clamp(safe_start, total_utf16);
+
+    // Find char index corresponding to UTF-16 positions (exact for BMP, snapped cleanly for surrogate pairs).
+    let find_char_idx = |target_u16: usize| -> usize {
+        chars.partition_point(|&(u16_idx, _)| u16_idx < target_u16)
+    };
+    let match_char_start = find_char_idx(safe_start);
+    let raw_win_u16_start = safe_start.saturating_sub(LEADING_CONTEXT_CHARS);
+    let raw_win_char_start = find_char_idx(raw_win_u16_start);
+    let win_char_start = resolve_smart_window_start(&chars, raw_win_char_start, match_char_start);
+    let win_u16_end = (safe_end + TRAILING_CONTEXT_CHARS).min(total_utf16);
+    let win_char_end = find_char_idx(win_u16_end).min(chars.len());
+
+    let has_leading_ellipsis = win_char_start > 0;
+    let has_trailing_ellipsis = win_char_end < chars.len();
+
+    let mut out = String::with_capacity((win_char_end - win_char_start) * 3 + 8);
+    let mut out_utf16_len = 0usize;
+    if has_leading_ellipsis {
+        out.push('\u{2026}');
+        out_utf16_len += 1;
+    }
+
+    let mut mapped_start: Option<usize> = None;
+    let mut mapped_end: Option<usize> = None;
+    let mut prev_space = false;
+
+    for &(u16_idx, c) in &chars[win_char_start..win_char_end] {
+        if u16_idx == safe_start && mapped_start.is_none() {
+            mapped_start = Some(out_utf16_len);
+        }
+        if is_search_whitespace(c) {
+            if !prev_space && !out.is_empty() && !(has_leading_ellipsis && out_utf16_len == 1) {
+                out.push(' ');
+                out_utf16_len += 1;
+                prev_space = true;
+            }
+        } else {
+            out.push(c);
+            out_utf16_len += c.len_utf16();
+            prev_space = false;
+        }
+        if u16_idx + c.len_utf16() == safe_end && mapped_end.is_none() {
+            mapped_end = Some(out_utf16_len);
+        }
+    }
+
+    let ms = mapped_start.unwrap_or(out_utf16_len);
+    let me = mapped_end.unwrap_or(out_utf16_len);
+
+    while out_utf16_len > me && out.ends_with(' ') {
+        out.pop();
+        out_utf16_len -= 1;
+    }
+    if has_trailing_ellipsis {
+        out.push('\u{2026}');
+        out_utf16_len += 1;
+    }
+
+    let clamped_start = ms.min(out_utf16_len) as i32;
+    let clamped_end = me.clamp(ms.min(out_utf16_len), out_utf16_len) as i32;
+    (out, clamped_start, clamped_end)
+}
+
+fn resolve_smart_window_start(
+    chars: &[(usize, char)],
+    raw_start: usize,
+    match_start: usize,
+) -> usize {
+    if raw_start == 0 || raw_start >= match_start || raw_start >= chars.len() {
+        return raw_start;
+    }
+    let max_snap = (raw_start + MAX_START_SNAP_ADVANCE).min(match_start.saturating_sub(1));
+    if max_snap < raw_start {
+        return raw_start;
+    }
+    for i in raw_start..=max_snap {
+        if is_clause_boundary(chars[i].1) {
+            let mut next = i + 1;
+            while next < match_start && is_search_whitespace(chars[next].1) {
+                next += 1;
+            }
+            if next < match_start {
+                return next;
+            }
+        }
+    }
+    if is_word_char(chars[raw_start].1) && is_word_char(chars[raw_start - 1].1) {
+        for i in raw_start..=max_snap {
+            if is_search_whitespace(chars[i].1) {
+                let mut next = i + 1;
+                while next < match_start && is_search_whitespace(chars[next].1) {
+                    next += 1;
+                }
+                if next < match_start {
+                    return next;
+                }
+            }
+        }
+    }
+    raw_start
+}
+
+/// Fast streaming HTML-to-plain-text extractor used purely as a zero-false-negative pre-filter
+/// to skip chapters that cannot contain `needle` without constructing an `html5ever` DOM.
+fn fast_strip_html_for_prefilter(raw_html: &str) -> String {
+    let mut out = String::with_capacity(raw_html.len() / 2);
+    let bytes = raw_html.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+    let mut skip_depth = 0u32;
+    let mut skip_tag: &[u8] = b"";
+    let mut text_start = 0usize;
+
+    while i < len {
+        if let Some(lt_rel) = memchr::memchr(b'<', &bytes[i..]) {
+            let lt = i + lt_rel;
+            if skip_depth == 0 && lt > text_start {
+                let chunk = &raw_html[text_start..lt];
+                if memchr::memchr(b'&', chunk.as_bytes()).is_some() {
+                    out.push_str(&decode_html_entities(chunk));
+                } else {
+                    out.push_str(chunk);
+                }
+            }
+            if bytes[lt..].starts_with(b"<!--") {
+                if let Some(end_rel) = memmem::find(&bytes[lt + 4..], b"-->") {
+                    i = lt + 4 + end_rel + 3;
+                } else {
+                    i = len;
+                }
+                text_start = i;
+                continue;
+            }
+            let gt = match memchr::memchr(b'>', &bytes[lt + 1..]) {
+                Some(rel) => lt + 1 + rel,
+                None => break,
+            };
+            let tag_inner = &bytes[lt + 1..gt];
+            let mut pos = 0;
+            while pos < tag_inner.len() && tag_inner[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
+            let is_close = pos < tag_inner.len() && tag_inner[pos] == b'/';
+            if is_close {
+                pos += 1;
+            }
+            let name_start = pos;
+            while pos < tag_inner.len()
+                && !tag_inner[pos].is_ascii_whitespace()
+                && tag_inner[pos] != b'/'
+            {
+                pos += 1;
+            }
+            let name = &tag_inner[name_start..pos];
+            let self_closing = tag_inner.last() == Some(&b'/');
+
+            if skip_depth > 0 {
+                if is_close && name.eq_ignore_ascii_case(skip_tag) {
+                    skip_depth -= 1;
+                } else if !is_close && !self_closing && name.eq_ignore_ascii_case(skip_tag) {
+                    skip_depth += 1;
+                }
+            } else if !is_close && !self_closing {
+                if name.eq_ignore_ascii_case(b"script") {
+                    skip_depth = 1;
+                    skip_tag = b"script";
+                } else if name.eq_ignore_ascii_case(b"style") {
+                    skip_depth = 1;
+                    skip_tag = b"style";
+                } else if name.eq_ignore_ascii_case(b"rt") {
+                    skip_depth = 1;
+                    skip_tag = b"rt";
+                } else if name.eq_ignore_ascii_case(b"rp") {
+                    skip_depth = 1;
+                    skip_tag = b"rp";
+                } else if name.eq_ignore_ascii_case(b"head") {
+                    skip_depth = 1;
+                    skip_tag = b"head";
+                } else if is_block_break_tag_bytes(name) {
+                    out.push(' ');
+                }
+            } else if is_block_break_tag_bytes(name) {
+                out.push(' ');
+            }
+
+            i = gt + 1;
+            text_start = i;
+        } else {
+            if skip_depth == 0 && text_start < len {
+                let chunk = &raw_html[text_start..];
+                if memchr::memchr(b'&', chunk.as_bytes()).is_some() {
+                    out.push_str(&decode_html_entities(chunk));
+                } else {
+                    out.push_str(chunk);
+                }
+            }
+            break;
+        }
+    }
+    out
+}
+
+#[inline]
+fn is_block_break_tag_bytes(name: &[u8]) -> bool {
+    match name.len() {
+        1 => name.eq_ignore_ascii_case(b"p"),
+        2 => {
+            name.eq_ignore_ascii_case(b"br")
+                || name.eq_ignore_ascii_case(b"hr")
+                || name.eq_ignore_ascii_case(b"li")
+                || name.eq_ignore_ascii_case(b"td")
+                || name.eq_ignore_ascii_case(b"th")
+                || name.eq_ignore_ascii_case(b"tr")
+                || name.eq_ignore_ascii_case(b"dd")
+                || name.eq_ignore_ascii_case(b"dt")
+                || name.eq_ignore_ascii_case(b"dl")
+                || name.eq_ignore_ascii_case(b"ol")
+                || name.eq_ignore_ascii_case(b"ul")
+                || (name[0].eq_ignore_ascii_case(&b'h') && (b'1'..=b'6').contains(&name[1]))
+        }
+        3 => name.eq_ignore_ascii_case(b"div") || name.eq_ignore_ascii_case(b"pre"),
+        5 => name.eq_ignore_ascii_case(b"table") || name.eq_ignore_ascii_case(b"aside"),
+        6 => name.eq_ignore_ascii_case(b"figure") || name.eq_ignore_ascii_case(b"footer") || name.eq_ignore_ascii_case(b"header"),
+        7 => name.eq_ignore_ascii_case(b"section") || name.eq_ignore_ascii_case(b"article"),
+        10 => name.eq_ignore_ascii_case(b"blockquote") || name.eq_ignore_ascii_case(b"figcaption"),
+        _ => false,
+    }
+}
+
+fn text_might_contain_needle(
+    text: &str,
+    needle: &str,
+    finder: &memmem::Finder<'_>,
+    match_case: bool,
+) -> bool {
+    if text.is_empty() || needle.is_empty() {
+        return false;
+    }
+    let proj = ProjectedText::project(text, match_case);
+    finder.find(proj.folded.as_bytes()).is_some()
+}
+
+pub fn count_matches_in_blocks(
+    blocks: &[String],
+    needle: &str,
+    finder: &memmem::Finder<'_>,
+    options: SearchOptions,
+) -> i32 {
+    if needle.is_empty() || blocks.is_empty() {
+        return 0;
+    }
+    let mut total = 0i32;
+    let needle_len = needle.len();
+    for block in blocks {
+        if block.is_empty() {
+            continue;
+        }
+        let proj = ProjectedText::project(block, options.match_case);
+        let folded = proj.folded.as_str();
+        if folded.len() < needle_len {
+            continue;
+        }
+        let mut cursor = 0usize;
+        while cursor + needle_len <= folded.len() {
+            let Some(rel) = finder.find(&folded.as_bytes()[cursor..]) else {
+                break;
+            };
+            let found = cursor + rel;
+            if !options.whole_word
+                || has_whole_word_boundaries(folded, found, found + needle_len)
+            {
+                total += 1;
+                cursor = found + needle_len;
+            } else {
+                let step = folded[found..].chars().next().map_or(1, char::len_utf8);
+                cursor = found + step;
+            }
+        }
+    }
+    total
+}
+
+pub fn find_matches_in_blocks(
+    chapter_index: i32,
+    chapter_title: &str,
+    blocks: &[String],
+    needle: &str,
+    finder: &memmem::Finder<'_>,
+    options: SearchOptions,
+) -> Vec<SearchMatch> {
+    if needle.is_empty() || blocks.is_empty() {
+        return Vec::new();
+    }
+    let mut matches = Vec::new();
+    let total_blocks = blocks.len().max(1) as f32;
+    let needle_len = needle.len();
+    let mut occurrence_in_chapter = 0i32;
+
+    for (block_index, block) in blocks.iter().enumerate() {
+        if block.is_empty() {
+            continue;
+        }
+        let proj = ProjectedText::project(block, options.match_case);
+        let folded = proj.folded.as_str();
+        if folded.len() < needle_len {
+            continue;
+        }
+        let mut cursor = 0usize;
+        let mut occurrence_in_block = 0i32;
+        while cursor + needle_len <= folded.len() {
+            let Some(rel) = finder.find(&folded.as_bytes()[cursor..]) else {
+                break;
+            };
+            let found = cursor + rel;
+            if options.whole_word
+                && !has_whole_word_boundaries(folded, found, found + needle_len)
+            {
+                let step = folded[found..].chars().next().map_or(1, char::len_utf8);
+                cursor = found + step;
+                continue;
+            }
+            let (orig_start, orig_end) = proj.map_byte_range(block, found, found + needle_len);
+            let (snippet, ms, me) = extract_snippet_window(block, orig_start, orig_end);
+            matches.push(SearchMatch {
+                chapter_index,
+                chapter_title: chapter_title.to_owned(),
+                block_index: block_index as i32,
+                chapter_progress: (block_index as f32 / total_blocks).clamp(0.0, 1.0),
+                snippet,
+                match_start_in_snippet: ms,
+                match_end_in_snippet: me,
+                occurrence_index_in_block: occurrence_in_block,
+                occurrence_index_in_chapter: occurrence_in_chapter,
+            });
+            occurrence_in_block += 1;
+            occurrence_in_chapter += 1;
+            cursor = found + needle_len;
+        }
+    }
+    matches
+}
+
+fn archive_chapter_prefilter_may_match(
+    archive: &dyn BookArchive,
+    chapter: &Chapter,
+    needle: &str,
+    finder: &memmem::Finder<'_>,
+    options: SearchOptions,
+) -> bool {
+    let mut paths: Vec<String> = chapter
+        .resource_paths()
+        .into_iter()
+        .map(|p| archive.extract_entry_path(p))
+        .filter(|p| archive.has_entry(p))
+        .collect();
+    if paths.is_empty() {
+        let primary = archive.extract_entry_path(&chapter.primary_resource_path());
+        if !primary.is_empty() && archive.has_entry(&primary) {
+            paths.push(primary);
+        }
+    }
+    if paths.is_empty() {
+        return false;
+    }
+    for path in &paths {
+        let Ok(raw_html) = archive.read_text_lenient(path) else {
+            continue;
+        };
+        let stripped = fast_strip_html_for_prefilter(&raw_html);
+        let text = if options.conversion_mode != ChineseConversionMode::None {
+            convert_chinese_text(&stripped, options.conversion_mode)
+        } else {
+            stripped
+        };
+        if text_might_contain_needle(&text, needle, finder, options.match_case) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Parallel full-book search across any `BookArchive` (EPUB / MOBI / AZW3 / FB2).
+///
+/// Uses lock-free `rayon` parallel scan + streaming zero-DOM prefilter to skip non-matching chapters
+/// without running `html5ever`, then materializes full matches up to `eager_materialize_threshold`.
+pub fn search_archive_chapters(
+    archive: &dyn BookArchive,
+    chapters: &[Chapter],
+    query: &str,
+    options: SearchOptions,
+    materialize_all: bool,
+    eager_materialize_threshold: i32,
+    priority_chapter_index: i32,
+) -> Vec<ChapterSearchResult> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() || chapters.is_empty() {
+        return Vec::new();
+    }
+    let effective_query = convert_chinese_text(trimmed, options.conversion_mode);
+    let needle = normalize_query(&effective_query, options.match_case);
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let finder = memmem::Finder::new(needle.as_bytes());
+
+    // Phase 1: parallel per-chapter search (fast prefilter skips non-matching chapters with zero DOM cost).
+    struct RawChapterHit {
+        chapter_index: i32,
+        chapter_title: String,
+        blocks: Vec<String>,
+        match_count: i32,
+    }
+
+    let raw_hits: Vec<RawChapterHit> = chapters
+        .par_iter()
+        .filter_map(|chapter| {
+            if chapter.is_cover() {
+                return None;
+            }
+            if !archive_chapter_prefilter_may_match(archive, chapter, &needle, &finder, options) {
+                return None;
+            }
+            let blocks = extract_archive_chapter_blocks(archive, chapter, options.conversion_mode);
+            let count = count_matches_in_blocks(&blocks, &needle, &finder, options);
+            if count <= 0 {
+                return None;
+            }
+            let title = convert_chinese_text(&chapter.title, options.conversion_mode);
+            Some(RawChapterHit {
+                chapter_index: chapter.index,
+                chapter_title: title,
+                blocks,
+                match_count: count,
+            })
+        })
+        .collect();
+
+    finalize_chapter_hits(
+        raw_hits
+            .into_iter()
+            .map(|h| (h.chapter_index, h.chapter_title, h.blocks, h.match_count))
+            .collect(),
+        &needle,
+        &finder,
+        options,
+        materialize_all,
+        eager_materialize_threshold,
+        priority_chapter_index,
+    )
+}
+
+/// Parallel full-book search across a TXT `RandomAccessSource` (File / dup'd SAF OwnedFd / Memory).
+pub fn search_txt_chapters(
+    source: &dyn RandomAccessSource,
+    charset_name: &str,
+    chapters: &[Chapter],
+    query: &str,
+    options: SearchOptions,
+    materialize_all: bool,
+    eager_materialize_threshold: i32,
+    priority_chapter_index: i32,
+) -> Result<Vec<ChapterSearchResult>, AperireError> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() || chapters.is_empty() {
+        return Ok(Vec::new());
+    }
+    let effective_query = convert_chinese_text(trimmed, options.conversion_mode);
+    let needle = normalize_query(&effective_query, options.match_case);
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let finder = memmem::Finder::new(needle.as_bytes());
+    let encoding = resolve_encoding(charset_name);
+    let is_utf8 = encoding == encoding_rs::UTF_8;
+    let can_raw_byte_prefilter = is_utf8
+        && options.conversion_mode == ChineseConversionMode::None
+        && !needle.chars().any(|c| is_search_whitespace(c) || is_special_search_char(c))
+        && (options.match_case || needle.chars().all(is_cjk_or_ideograph));
+
+    let raw_hits: Vec<(i32, String, Vec<String>, i32)> = chapters
+        .par_iter()
+        .filter_map(|chapter| {
+            if chapter.is_cover() || chapter.byte_length <= 0 {
+                return None;
+            }
+            let start = u64::try_from(chapter.start_byte_offset.max(0)).ok()?;
+            let len = usize::try_from(chapter.byte_length)
+                .unwrap_or(MAX_CHAPTER_READ_BYTES)
+                .min(MAX_CHAPTER_READ_BYTES);
+            let bytes = source.read_range(start, len).ok()?;
+            if bytes.is_empty() {
+                return None;
+            }
+
+            if can_raw_byte_prefilter
+                && memchr::memchr(0xC2, &bytes).is_none()
+                && memchr::memchr(0xCC, &bytes).is_none()
+                && finder.find(&bytes).is_none()
+            {
+                return None;
+            }
+
+            let raw_text = if is_utf8 {
+                match std::str::from_utf8(&bytes) {
+                    Ok(s) => s.strip_prefix('\u{FEFF}').unwrap_or(s).to_owned(),
+                    Err(_) => {
+                        let decoded = decode_lenient(&bytes, encoding);
+                        decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned()
+                    }
+                }
+            } else {
+                let decoded = decode_lenient(&bytes, encoding);
+                decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned()
+            };
+
+            let text = if options.conversion_mode != ChineseConversionMode::None {
+                convert_chinese_text(&raw_text, options.conversion_mode)
+            } else {
+                raw_text
+            };
+
+            if !text_might_contain_needle(&text, &needle, &finder, options.match_case) {
+                return None;
+            }
+
+            let blocks: Vec<String> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
+            let count = count_matches_in_blocks(&blocks, &needle, &finder, options);
+            if count <= 0 {
+                return None;
+            }
+            let title = convert_chinese_text(&chapter.title, options.conversion_mode);
+            Some((chapter.index, title, blocks, count))
+        })
+        .collect();
+
+    Ok(finalize_chapter_hits(
+        raw_hits,
+        &needle,
+        &finder,
+        options,
+        materialize_all,
+        eager_materialize_threshold,
+        priority_chapter_index,
+    ))
+}
+
+fn finalize_chapter_hits(
+    mut hits: Vec<(i32, String, Vec<String>, i32)>,
+    needle: &str,
+    finder: &memmem::Finder<'_>,
+    options: SearchOptions,
+    materialize_all: bool,
+    eager_materialize_threshold: i32,
+    priority_chapter_index: i32,
+) -> Vec<ChapterSearchResult> {
+    if hits.is_empty() {
+        return Vec::new();
+    }
+    hits.sort_by_key(|(idx, _, _, _)| *idx);
+
+    // Decide which chapters to materialize (matches BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD semantics).
+    let mut should_materialize = vec![materialize_all; hits.len()];
+    if !materialize_all {
+        let mut order: Vec<usize> = (0..hits.len()).collect();
+        order.sort_by_key(|&i| {
+            let dist = (hits[i].0 - priority_chapter_index).abs();
+            (dist, hits[i].0)
+        });
+        let mut running = 0i32;
+        for &i in &order {
+            if hits[i].0 == priority_chapter_index || running <= eager_materialize_threshold {
+                should_materialize[i] = true;
+                running += hits[i].3;
+            }
+        }
+    }
+
+    hits.into_par_iter()
+        .zip(should_materialize.into_par_iter())
+        .map(|((chapter_index, chapter_title, blocks, match_count), mat)| {
+            let matches = if mat {
+                Some(find_matches_in_blocks(
+                    chapter_index,
+                    &chapter_title,
+                    &blocks,
+                    needle,
+                    finder,
+                    options,
+                ))
+            } else {
+                None
+            };
+            ChapterSearchResult {
+                chapter_index,
+                chapter_title,
+                match_count,
+                matches,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemorySource;
+
+    #[test]
+    fn search_matcher_handles_yo_soft_hyphen_nfc_and_whole_word() {
+        let blocks = vec![
+            "Е\u{0301}жик и ё\u{00AD}жик идут в лес.".to_owned(),
+            "Testing cat, caterpillar, and CAT!".to_owned(),
+        ];
+        let opts = SearchOptions {
+            match_case: false,
+            whole_word: true,
+            conversion_mode: ChineseConversionMode::None,
+        };
+        let needle_ru = normalize_query("ежик", opts.match_case);
+        let finder_ru = memmem::Finder::new(needle_ru.as_bytes());
+        let ru_matches = find_matches_in_blocks(0, "Ch1", &blocks, &needle_ru, &finder_ru, opts);
+        assert_eq!(ru_matches.len(), 2);
+
+        let needle_en = normalize_query("cat", opts.match_case);
+        let finder_en = memmem::Finder::new(needle_en.as_bytes());
+        let en_matches = find_matches_in_blocks(0, "Ch1", &blocks, &needle_en, &finder_en, opts);
+        assert_eq!(en_matches.len(), 2);
+        assert_eq!(en_matches[0].occurrence_index_in_block, 0);
+        assert_eq!(en_matches[1].occurrence_index_in_block, 1);
+    }
+
+    #[test]
+    fn snippet_window_returns_utf16_offsets_for_surrogate_pairs() {
+        let block = "开头😀测试关键词结束";
+        let start = block.find("关键词").unwrap();
+        let end = start + "关键词".len();
+        let (snippet, ms, me) = extract_snippet_window(block, start, end);
+        let u16_units: Vec<u16> = snippet.encode_utf16().collect();
+        let extracted = String::from_utf16(&u16_units[ms as usize..me as usize]).unwrap();
+        assert_eq!(extracted, "关键词");
+    }
+
+    #[test]
+    fn parallel_txt_search_matches_cjk_and_conversion_mode() {
+        let ch1 = "第一章\n這裡是繁體中文關鍵詞測試。\n".as_bytes();
+        let ch2 = "第二章\n普通段落不包含目标。\n".as_bytes();
+        let mut all = Vec::new();
+        all.extend_from_slice(ch1);
+        all.extend_from_slice(ch2);
+        let chapters = vec![
+            Chapter {
+                index: 0,
+                title: "第一章".to_owned(),
+                start_byte_offset: 0,
+                byte_length: ch1.len() as i64,
+                resource_path: None,
+                char_count: 10,
+                anchor_id: None,
+            },
+            Chapter {
+                index: 1,
+                title: "第二章".to_owned(),
+                start_byte_offset: ch1.len() as i64,
+                byte_length: ch2.len() as i64,
+                resource_path: None,
+                char_count: 10,
+                anchor_id: None,
+            },
+        ];
+        let src = MemorySource::new(all);
+        let results = search_txt_chapters(
+            &src,
+            "UTF-8",
+            &chapters,
+            "关键词",
+            SearchOptions {
+                match_case: false,
+                whole_word: false,
+                conversion_mode: ChineseConversionMode::ToSimplified,
+            },
+            true,
+            200,
+            0,
+        )
+        .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].chapter_index, 0);
+        assert_eq!(results[0].match_count, 1);
+        let m = &results[0].matches.as_ref().unwrap()[0];
+        let u16s: Vec<u16> = m.snippet.encode_utf16().collect();
+        let hit = String::from_utf16(&u16s[m.match_start_in_snippet as usize..m.match_end_in_snippet as usize]).unwrap();
+        assert_eq!(hit, "关键词");
+    }
+}

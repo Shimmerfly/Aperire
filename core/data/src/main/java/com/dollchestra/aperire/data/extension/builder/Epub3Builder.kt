@@ -11,8 +11,8 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.zip.CRC32
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 data class Epub3ChapterInput(
     val chapterId: String,
@@ -74,7 +74,7 @@ object Epub3Builder {
 
         var succeeded = false
         try {
-            ZipArchiveOutputStream(FileOutputStream(tempFile)).use { zip ->
+            ZipOutputStream(FileOutputStream(tempFile)).use { zip ->
                 writeStoredEntry(zip, "mimetype", MIMETYPE.toByteArray(Charsets.US_ASCII))
                 writeDeflatedEntry(zip, "META-INF/container.xml", CONTAINER_XML.toByteArray(Charsets.UTF_8))
                 writeDeflatedEntry(zip, "OEBPS/Styles/style.css", styleCss(isVertical).toByteArray(Charsets.UTF_8))
@@ -113,26 +113,26 @@ object Epub3Builder {
         }
     }
 
-    private fun writeStoredEntry(zip: ZipArchiveOutputStream, name: String, bytes: ByteArray) {
+    private fun writeStoredEntry(zip: ZipOutputStream, name: String, bytes: ByteArray) {
         val crc = CRC32().apply { update(bytes) }.value
-        val entry = ZipArchiveEntry(name).apply {
-            method = ZipArchiveEntry.STORED
+        val entry = ZipEntry(name).apply {
+            method = ZipEntry.STORED
             size = bytes.size.toLong()
             compressedSize = bytes.size.toLong()
             this.crc = crc
         }
-        zip.putArchiveEntry(entry)
+        zip.putNextEntry(entry)
         zip.write(bytes)
-        zip.closeArchiveEntry()
+        zip.closeEntry()
     }
 
-    private fun writeDeflatedEntry(zip: ZipArchiveOutputStream, name: String, bytes: ByteArray) {
-        val entry = ZipArchiveEntry(name).apply {
-            method = ZipArchiveEntry.DEFLATED
+    private fun writeDeflatedEntry(zip: ZipOutputStream, name: String, bytes: ByteArray) {
+        val entry = ZipEntry(name).apply {
+            method = ZipEntry.DEFLATED
         }
-        zip.putArchiveEntry(entry)
+        zip.putNextEntry(entry)
         zip.write(bytes)
-        zip.closeArchiveEntry()
+        zip.closeEntry()
     }
 
     private fun styleCss(isVertical: Boolean): String = buildString {

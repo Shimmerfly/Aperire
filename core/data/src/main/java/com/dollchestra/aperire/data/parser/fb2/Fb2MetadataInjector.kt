@@ -16,12 +16,14 @@ import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
-import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+import uniffi.aperire_core.FfiZipEntryPatch
+import uniffi.aperire_core.checkValidUtf8
+import uniffi.aperire_core.locatePrimaryFb2EntryFile
+import uniffi.aperire_core.readZipEntryBytesFile
+import uniffi.aperire_core.repackageZipFile
 
 /**
  * FB2 / FB2.ZIP 增量元数据注入器（仅在导出/分享边界执行，绝不改动书库源文件）。
@@ -34,7 +36,7 @@ import org.w3c.dom.Node
 object Fb2MetadataInjector {
 
     private const val FB2_DEFAULT_NS = "http://www.gribuser.ru/xml/fictionbook/2.0"
-    private const val COPY_BUFFER_BYTES = 64 * 1024
+    private val CHARSET_WINDOWS_1251: Charset = Charset.forName("windows-1251")
 
     // FB2 2.0 XSD <title-info> 标准元素顺序
     private val TITLE_INFO_ORDER = listOf(
@@ -106,7 +108,7 @@ object Fb2MetadataInjector {
         book: Book,
         dirtyFields: Set<BookMetadataField>,
     ): ByteArray {
-        val detectedCharset = Fb2XmlReader.resolveCharset(rawBytes)
+        val detectedCharset = resolveFb2Charset(rawBytes)
         val doc = parseFb2Dom(rawBytes, detectedCharset)
         val root = doc.documentElement
             ?: throw IOException("Invalid FB2 XML: missing root element")
@@ -235,77 +237,22 @@ object Fb2MetadataInjector {
         book: Book,
         dirtyFields: Set<BookMetadataField>,
     ) {
-        CommonsZipFile.builder().setFile(sourceZipFile).get().use { zipFile ->
-            val targetEntryName = locatePrimaryFb2EntryName(zipFile)
-                ?: throw IOException("No FB2 entry found inside archive")
-
-            ZipArchiveOutputStream(FileOutputStream(tempOutFile)).use { zipOut ->
-                writeZipEntries(zipFile, zipOut, targetEntryName, book, dirtyFields)
-            }
-        }
-    }
-
-    private fun writeZipEntries(
-        zipFile: CommonsZipFile,
-        zipOut: ZipArchiveOutputStream,
-        targetEntryName: String,
-        book: Book,
-        dirtyFields: Set<BookMetadataField>,
-    ) {
-        val entries = zipFile.entries
-        while (entries.hasMoreElements()) {
-            val entry = entries.nextElement()
-            if (entry.name == targetEntryName) {
-                val rawBytes = zipFile.getInputStream(entry).use { it.readBytes() }
-                val patchedBytes = patchFb2Bytes(rawBytes, book, dirtyFields)
-                zipOut.putArchiveEntry(ZipArchiveEntry(entry.name).apply { method = ZipArchiveEntry.DEFLATED })
-                zipOut.write(patchedBytes)
-                zipOut.closeArchiveEntry()
-            } else {
-                copyCompanionZipEntry(zipFile, entry, zipOut)
-            }
-        }
-    }
-
-    private fun copyCompanionZipEntry(
-        zipFile: CommonsZipFile,
-        entry: ZipArchiveEntry,
-        zipOut: ZipArchiveOutputStream,
-    ) {
-        if (entry.isDirectory) {
-            zipOut.putArchiveEntry(ZipArchiveEntry(entry.name))
-            zipOut.closeArchiveEntry()
-            return
-        }
-        val canRawCopy = entry.size >= 0L && entry.compressedSize >= 0L && entry.crc >= 0L
-        if (canRawCopy) {
-            zipFile.getRawInputStream(entry).use { raw ->
-                zipOut.addRawArchiveEntry(ZipArchiveEntry(entry), raw)
-            }
-        } else {
-            zipOut.putArchiveEntry(ZipArchiveEntry(entry.name).apply { method = ZipArchiveEntry.DEFLATED })
-            zipFile.getInputStream(entry).use { input -> input.copyTo(zipOut, COPY_BUFFER_BYTES) }
-            zipOut.closeArchiveEntry()
-        }
-    }
-
-    private fun locatePrimaryFb2EntryName(zipFile: CommonsZipFile): String? {
-        var bestByExt: ZipArchiveEntry? = null
-        var largestFallback: ZipArchiveEntry? = null
-        val entries = zipFile.entries
-        while (entries.hasMoreElements()) {
-            val entry = entries.nextElement()
-            if (entry.isDirectory) continue
-            if (entry.name.endsWith(".fb2", ignoreCase = true)) {
-                if (bestByExt == null || entry.size > bestByExt.size) {
-                    bestByExt = entry
-                }
-            }
-            if (largestFallback == null || entry.size > largestFallback.size) {
-                largestFallback = entry
-            }
-        }
-        return (bestByExt ?: largestFallback)?.name
+        val srcPath = sourceZipFile.absolutePath
+        val targetEntryName = locatePrimaryFb2EntryFile(srcPath)
+            ?: throw IOException("No FB2 entry found inside archive")
+        val rawBytes = readZipEntryBytesFile(srcPath, targetEntryName)
+            ?: throw IOException("FB2 entry missing: $targetEntryName")
+        val patchedBytes = patchFb2Bytes(rawBytes, book, dirtyFields)
+        repackageZipFile(
+            sourcePath = srcPath,
+            outputPath = tempOutFile.absolutePath,
+            firstStoredEntry = null,
+            skipEntriesCi = emptyList(),
+            replacements = listOf(
+                FfiZipEntryPatch(name = targetEntryName, data = patchedBytes, stored = false),
+            ),
+            additions = emptyList(),
+        )
     }
 
     private fun isZipFile(file: File): Boolean {
@@ -361,9 +308,38 @@ object Fb2MetadataInjector {
             }
         }
         val builder = factory.newDocumentBuilder()
-        val decoded = Fb2XmlReader.decode(rawBytes, charset)
+        val decoded = decodeFb2Xml(rawBytes, charset)
         val normalizedXml = XML_ENCODING_ATTR_REGEX.replace(decoded, "encoding=\"UTF-8\"")
         return builder.parse(ByteArrayInputStream(normalizedXml.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun hasUtf8Bom(bytes: ByteArray): Boolean {
+        if (bytes.size < 3) return false
+        return bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+    }
+
+    private fun resolveFb2Charset(bytes: ByteArray): Charset {
+        if (hasUtf8Bom(bytes)) return Charsets.UTF_8
+        if (bytes.size >= 2) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 0xFF && b1 == 0xFE) return Charsets.UTF_16LE
+            if (b0 == 0xFE && b1 == 0xFF) return Charsets.UTF_16BE
+        }
+        val header = String(bytes, 0, minOf(bytes.size, 512), Charsets.ISO_8859_1)
+        val declared = XML_ENCODING_CAPTURE_REGEX.find(header)?.groupValues?.getOrNull(1)?.trim()
+        if (!declared.isNullOrEmpty()) {
+            runCatching { Charset.forName(declared) }.getOrNull()?.let { return it }
+        }
+        val sample = if (bytes.size > 8192) bytes.copyOf(8192) else bytes
+        return if (checkValidUtf8(sample)) Charsets.UTF_8 else CHARSET_WINDOWS_1251
+    }
+
+    private fun decodeFb2Xml(bytes: ByteArray, charset: Charset): String {
+        val offset = if (charset == Charsets.UTF_8 && hasUtf8Bom(bytes)) 3 else 0
+        return String(bytes, offset, bytes.size - offset, charset).removePrefix("\uFEFF")
     }
 
     private fun serializeFb2DomUtf8(doc: Document): ByteArray {
@@ -439,4 +415,5 @@ object Fb2MetadataInjector {
     }
 
     private val XML_ENCODING_ATTR_REGEX = Regex("""encoding\s*=\s*["'][^"']+["']""", RegexOption.IGNORE_CASE)
+    private val XML_ENCODING_CAPTURE_REGEX = Regex("""encoding\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 }

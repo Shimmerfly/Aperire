@@ -1,14 +1,15 @@
 package com.dollchestra.aperire.data.parser.epub
 
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookMetadataField
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Instant
 import java.util.zip.CRC32
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
-import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -180,16 +181,16 @@ class EpubMetadataInjectorTest {
             coverJpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
         )
 
-        CommonsZipFile.builder().setFile(outFile).get().use { zip ->
-            val first = zip.entries.nextElement()
+        ZipFile(outFile).use { zip ->
+            val first = zip.entries().nextElement()
             assertEquals("mimetype", first.name)
-            assertEquals(ZipArchiveEntry.STORED, first.method)
+            assertEquals(ZipEntry.STORED, first.method)
             assertNull(zip.getEntry("META-INF/signatures.xml"))
             assertTrue(zip.getEntry("OEBPS/aperire-cover.jpg") != null)
         }
 
-        EpubArchive.open(outFile).use { archive ->
-            val pkg = EpubMetadataParser.parsePackage(archive, "fallback")
+        BookArchiveOpener.open(outFile, "epub").use { archive ->
+            val pkg = archive.parseBook("fallback", "epub")
             assertEquals("刀剑神域 1", pkg.title)
             assertEquals("ソードアート・オンライン 1", pkg.originalTitle)
             assertEquals("川原砾", pkg.author)
@@ -235,23 +236,23 @@ class EpubMetadataInjectorTest {
         """.trimIndent()
         val ch1 = """<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>"""
 
-        ZipArchiveOutputStream(FileOutputStream(target)).use { zip ->
+        ZipOutputStream(FileOutputStream(target)).use { zip ->
             val crc = CRC32().apply { update(mimetypeBytes) }.value
-            zip.putArchiveEntry(
-                ZipArchiveEntry("mimetype").apply {
-                    method = ZipArchiveEntry.STORED
+            zip.putNextEntry(
+                ZipEntry("mimetype").apply {
+                    method = ZipEntry.STORED
                     size = mimetypeBytes.size.toLong()
                     compressedSize = mimetypeBytes.size.toLong()
                     this.crc = crc
                 }
             )
             zip.write(mimetypeBytes)
-            zip.closeArchiveEntry()
+            zip.closeEntry()
 
             fun addText(path: String, text: String) {
-                zip.putArchiveEntry(ZipArchiveEntry(path).apply { method = ZipArchiveEntry.DEFLATED })
+                zip.putNextEntry(ZipEntry(path).apply { method = ZipEntry.DEFLATED })
                 zip.write(text.toByteArray(Charsets.UTF_8))
-                zip.closeArchiveEntry()
+                zip.closeEntry()
             }
             addText("META-INF/container.xml", containerXml)
             addText("META-INF/signatures.xml", "<signatures/>")

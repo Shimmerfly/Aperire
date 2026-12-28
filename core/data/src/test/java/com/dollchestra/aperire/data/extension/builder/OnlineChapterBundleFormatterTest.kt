@@ -1,14 +1,21 @@
 package com.dollchestra.aperire.data.extension.builder
 
+import com.dollchestra.aperire.data.extension.runtime.ExtensionHtmlBridge
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
-import org.jsoup.Jsoup
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnlineChapterBundleFormatterTest {
+
+    private val htmlBridge = ExtensionHtmlBridge()
+    private val json = Json { ignoreUnknownKeys = true }
 
     @Test
     fun format_emitsTerminalSectionPreservesRubyAndStripsDangerousMarkup() {
@@ -31,17 +38,19 @@ class OnlineChapterBundleFormatterTest {
             resourcePrefix = "/book-uuid/",
         )
         val html = formatted.payload.sectionHtml
-        val doc = Jsoup.parseBodyFragment(html)
-        val section = doc.selectFirst("section.mr-chapter")!!
+        val section = json.parseToJsonElement(htmlBridge.selectFirst(html, "section.mr-chapter")).jsonObject
+        val attrs = section["attrs"]!!.jsonObject
 
         assertEquals(3, formatted.payload.chapterIndex)
-        assertEquals("chapter-3", section.id())
-        assertEquals("3", section.attr("data-chapter-index"))
-        assertEquals("第一章", section.selectFirst("p.chapter-group")?.text())
-        assertEquals("第一話　旅立ち", section.selectFirst("h1.chapter-title")?.text())
-        assertTrue(section.select("ruby rt").isNotEmpty())
-        assertTrue(section.select("em.emphasisDots").isNotEmpty())
-        assertTrue(section.select("script, iframe").isEmpty())
+        assertEquals("chapter-3", attrs["id"]?.jsonPrimitive?.content)
+        assertEquals("3", attrs["data-chapter-index"]?.jsonPrimitive?.content)
+        val groupEl = json.parseToJsonElement(htmlBridge.selectFirst(html, "p.chapter-group")).jsonObject
+        assertEquals("第一章", groupEl["text"]?.jsonPrimitive?.content)
+        val titleEl = json.parseToJsonElement(htmlBridge.selectFirst(html, "h1.chapter-title")).jsonObject
+        assertEquals("第一話　旅立ち", titleEl["text"]?.jsonPrimitive?.content)
+        assertTrue(json.parseToJsonElement(htmlBridge.selectAll(html, "ruby rt")).jsonArray.isNotEmpty())
+        assertTrue(json.parseToJsonElement(htmlBridge.selectAll(html, "em.emphasisDots")).jsonArray.isNotEmpty())
+        assertTrue(json.parseToJsonElement(htmlBridge.selectAll(html, "script, iframe")).jsonArray.isEmpty())
         assertFalse(html.contains("onclick"))
         assertFalse(html.contains("javascript:"))
         assertFalse(html.contains("url("))
@@ -75,12 +84,13 @@ class OnlineChapterBundleFormatterTest {
         assertEquals(imgUrl, formatted.imageUrlMap[expectedRel1])
         assertEquals("https:$protocolRelative", formatted.imageUrlMap[expectedRel2])
 
-        val doc = Jsoup.parseBodyFragment(formatted.payload.sectionHtml)
-        val imgs = doc.select("img")
+        val imgs = json.parseToJsonElement(htmlBridge.selectAll(formatted.payload.sectionHtml, "img")).jsonArray
         assertEquals(2, imgs.size)
-        assertEquals("/uuid-a/$expectedRel1", imgs[0].attr("src"))
-        assertEquals("/uuid-a/$expectedRel2", imgs[1].attr("src"))
-        assertFalse(imgs[0].hasAttr("srcset"))
+        val img0Attrs = imgs[0].jsonObject["attrs"]!!.jsonObject
+        val img1Attrs = imgs[1].jsonObject["attrs"]!!.jsonObject
+        assertEquals("/uuid-a/$expectedRel1", img0Attrs["src"]?.jsonPrimitive?.content)
+        assertEquals("/uuid-a/$expectedRel2", img1Attrs["src"]?.jsonPrimitive?.content)
+        assertFalse(img0Attrs.containsKey("srcset"))
     }
 
     @Test

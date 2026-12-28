@@ -250,13 +250,41 @@ pub struct ParsedBook {
     pub description: Option<String>,
     pub series: Option<String>,
     pub series_position: Option<f32>,
+    #[serde(default)]
+    pub book_uuid: Option<String>,
     pub word_count: i64,
     pub cover_path: Option<String>,
+    #[serde(default)]
+    pub original_title: Option<String>,
+    #[serde(default)]
+    pub title_sort: Option<String>,
+    #[serde(default)]
+    pub author_sort: Option<String>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub illustrator: Option<String>,
+    #[serde(default)]
+    pub illustrators: Vec<String>,
+    #[serde(default)]
+    pub translator: Option<String>,
+    #[serde(default)]
+    pub translators: Vec<String>,
     pub publisher: Option<String>,
     pub publish_date: Option<String>,
+    #[serde(default)]
+    pub extent: Option<String>,
+    #[serde(default)]
+    pub publication_type: Option<String>,
+    #[serde(default)]
+    pub source_url: Option<String>,
     pub isbn: Option<String>,
     pub language: Option<String>,
     pub subjects: Option<String>,
+    #[serde(default)]
+    pub subject_list: Vec<String>,
+    #[serde(default)]
+    pub rights: Option<String>,
     pub page_progression_direction: Option<String>,
     pub primary_writing_mode: Option<String>,
     pub chapters: Vec<Chapter>,

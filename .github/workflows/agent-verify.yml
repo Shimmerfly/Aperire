@@ -20,6 +20,7 @@ jobs:
     outputs:
       web_reader: ${{ steps.classify.outputs.web_reader }}
       extensions: ${{ steps.classify.outputs.extensions }}
+      rust_core: ${{ steps.classify.outputs.rust_core }}
       android: ${{ steps.classify.outputs.android }}
       icons: ${{ steps.classify.outputs.icons }}
       run_lint: ${{ steps.classify.outputs.run_lint }}
@@ -85,6 +86,7 @@ jobs:
 
           web_reader = False
           extensions = False
+          rust_core = False
           android = False
           icons = False
 
@@ -93,6 +95,9 @@ jobs:
                   web_reader = True
               if path.startswith("extensions/"):
                   extensions = True
+              if path.startswith("core-rust/"):
+                  rust_core = True
+                  android = True
               if path in ("scripts/icons.ts", "scripts/icons-manifest.json") or path.startswith(
                   "core/designsystem/src/main/java/com/dollchestra/aperire/ui/designsystem/icons/"
               ):
@@ -207,11 +212,12 @@ jobs:
 
           test_args_json = json.dumps(test_args)
           print(f"Changed files ({len(changed)}): {', '.join(changed) or '(none)'}")
-          print(f"Plan: web_reader={web_reader} extensions={extensions} android={android} icons={icons} run_lint={run_lint} test_args={test_args or '(compile-only)'}")
+          print(f"Plan: web_reader={web_reader} extensions={extensions} rust_core={rust_core} android={android} icons={icons} run_lint={run_lint} test_args={test_args or '(compile-only)'}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"web_reader={'true' if web_reader else 'false'}\n")
               out.write(f"extensions={'true' if extensions else 'false'}\n")
+              out.write(f"rust_core={'true' if rust_core else 'false'}\n")
               out.write(f"android={'true' if android else 'false'}\n")
               out.write(f"icons={'true' if icons else 'false'}\n")
               out.write(f"run_lint={'true' if run_lint else 'false'}\n")
@@ -266,6 +272,22 @@ jobs:
         run: |
           bun run --cwd extensions typecheck
           bun test --cwd extensions
+
+  rust-core:
+    name: Rust Core (Cargo Test)
+    needs: plan
+    if: needs.plan.outputs.rust_core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Run cargo test --workspace
+        working-directory: core-rust
+        run: cargo test --workspace
 
   android-targeted:
     name: Android (Targeted Detekt & Unit Tests)

@@ -1,8 +1,9 @@
 package com.dollchestra.aperire.data.parser.fb2
 
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.epub.EpubChapterPipeline
-import com.dollchestra.aperire.data.parser.epub.EpubParser
 import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.reader.BookSearchSnippetExtractor
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.Charset
@@ -160,8 +161,8 @@ class Fb2ParserTest {
         """.trimIndent()
 
         val file = writeFb2File(xml)
-        Fb2Archive.open(file).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(file, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             assertEquals("测试之书", parsed.title)
             assertEquals("张三", parsed.author)
             assertEquals("这是一本测试用的 FB2 书籍。", parsed.description)
@@ -219,18 +220,25 @@ class Fb2ParserTest {
             assertTrue(subToc.children.any { it.title == "细目" && it.targetAnchor == "sub2" })
 
             val pipeline = EpubChapterPipeline()
-            val bundle = pipeline.processChapterBundleJson(
+            val bundle = pipeline.processChapterBundle(
                 archive = archive,
                 bookId = 1L,
                 targetPath = ch1.primaryResourcePath,
                 chapters = parsed.chapters,
                 resourcePrefix = "/books/test/"
-            )
+            ).json
             assertTrue(bundle, bundle.contains("mr-chapter"))
             assertTrue(bundle, bundle.contains("/books/test/images/pic.png"))
             assertTrue(bundle, bundle.contains("/books/test/styles/fb2.css"))
             assertTrue(bundle, bundle.contains("/books/test/chapters/ch0004.xhtml#note1"))
-            val matches = EpubParser.searchChapter(archive, parsed.chapters[1], "正文段落", 10)
+            val blocks = archive.extractChapterBlocks(parsed.chapters[1])
+            val matches = BookSearchSnippetExtractor.findMatchesInBlocks(
+                chapterIndex = parsed.chapters[1].index,
+                chapterTitle = parsed.chapters[1].title,
+                blocks = blocks,
+                query = "正文段落",
+                maxMatches = 10,
+            )
             assertEquals(1, matches.size)
         }
     }
@@ -242,8 +250,8 @@ class Fb2ParserTest {
             .replace("encoding=\"utf-8\"", "encoding=\"windows-1251\"")
             .replace("<lang>zh</lang>", "<lang>rus</lang>")
         val cp1251File = writeFb2File(cp1251Xml, Charset.forName("windows-1251"))
-        Fb2Archive.open(cp1251File).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(cp1251File, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             assertEquals("Русская книга", parsed.title)
             assertEquals("ru", parsed.language)
             val chHtml = archive.readText(parsed.chapters.first { !it.isCover }.primaryResourcePath)
@@ -262,8 +270,8 @@ class Fb2ParserTest {
             out.write(byteArrayOf(0xFE.toByte(), 0xFF.toByte()))
             out.write(utf16Xml.toByteArray(Charsets.UTF_16BE))
         }
-        Fb2Archive.open(utf16File).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(utf16File, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             assertEquals("UTF16 书籍", parsed.title)
             assertTrue(parsed.chapters.any { archive.readText(it.primaryResourcePath).contains("内容内容") })
         }
@@ -283,8 +291,8 @@ class Fb2ParserTest {
                 "cover.jpg" to minimalPngBytes
             )
         )
-        Fb2Archive.open(zip).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(zip, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             assertEquals("压缩包之书", parsed.title)
             assertTrue(parsed.chapters.any { it.title == "第一章" })
         }
@@ -295,8 +303,8 @@ class Fb2ParserTest {
                 "cover.jpg" to minimalPngBytes
             )
         )
-        Fb2Archive.open(zipWithoutExt).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(zipWithoutExt, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             assertEquals("压缩包之书", parsed.title)
         }
     }
@@ -321,13 +329,13 @@ class Fb2ParserTest {
             </FictionBook>
         """.trimIndent()
         val file = writeFb2File(malformed)
-        Fb2Archive.open(file).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(file, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             assertEquals("脏 XML & 容错", parsed.title)
             assertEquals(null, parsed.coverPath)
             val chapter = parsed.chapters.first { !it.isCover }
             assertTrue(archive.readText(chapter.primaryResourcePath).contains("测试"))
-            assertTrue(Fb2Parser.readCoverBytes(archive) == null)
+            assertTrue(archive.readCoverBytes() == null)
         }
     }
 
@@ -347,8 +355,8 @@ class Fb2ParserTest {
             """.trimIndent()
         )
         val file = writeFb2File(xml)
-        Fb2Archive.open(file).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(file, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             val ch1 = parsed.chapters.first { it.title.contains("第一章") || archive.readText(it.primaryResourcePath).contains("第一章内容") }
             val ch1Html = archive.readText(ch1.primaryResourcePath)
             assertTrue(ch1Html.contains("ch0002.xhtml#s2"))
@@ -359,8 +367,8 @@ class Fb2ParserTest {
             bodySections = "<p>直接段落一</p><p>直接段落二</p>"
         )
         val noSectionFile = writeFb2File(noSection)
-        Fb2Archive.open(noSectionFile).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(noSectionFile, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             val contentChapters = parsed.chapters.filter { !it.isCover }
             assertEquals(1, contentChapters.size)
             val html = archive.readText(contentChapters[0].primaryResourcePath)
@@ -376,8 +384,8 @@ class Fb2ParserTest {
         }
         val xml = buildFb2Xml(title = "并发之书", bodySections = body, binaries = imageBinary)
         val file = writeFb2File(xml)
-        Fb2Archive.open(file).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "Fallback")
+        BookArchiveOpener.open(file, "fb2").use { archive ->
+            val parsed = archive.parseBook("Fallback", "fb2")
             val pool = Executors.newFixedThreadPool(8)
             try {
                 val tasks = (1..40).map {

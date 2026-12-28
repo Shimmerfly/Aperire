@@ -10,6 +10,8 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 aperire-domain = { path = "../domain" }
+aperire-extension = { path = "../extension" }
 aperire-parser = { path = "../parser" }
+aperire-sync = { path = "../sync" }
 thiserror.workspace = true
 uniffi.workspace = true

@@ -76,7 +76,8 @@ class ChapterTest {
     }
 
     @Test
-    fun countHtmlUtf8Stream_matchesJsoupBodyTextTotal() {
+    fun countHtmlUtf8Stream_matchesExpectedBodyTextTotal() {
+        val paragraphText = "给岁月以文明，给时光以生命。Aperire 2.0 is a fast e-book reader, don't blink!"
         val chapterHtml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<html xmlns="http://www.w3.org/1999/xhtml">""")
@@ -95,23 +96,7 @@ class ChapterTest {
             streamTotal += WordCounter.countHtmlUtf8Stream(ByteArrayInputStream(raw), scratch)
         }
 
-        // 参考实现：Jsoup 解析 + DOM 正文文本遍历，验证流式扫描与 DOM 语义逐章一致
-        var domTotal = 0L
-        for (raw in chapters) {
-            val doc = org.jsoup.Jsoup.parse(String(raw, Charsets.UTF_8))
-            doc.select("script").remove()
-            doc.body().traverse(object : org.jsoup.select.NodeVisitor {
-                override fun head(node: org.jsoup.nodes.Node, depth: Int) {
-                    if (node is org.jsoup.nodes.TextNode) {
-                        val t = node.getWholeText()
-                        if (t.isNotBlank()) domTotal += WordCounter.countWords(t)
-                    }
-                }
-
-                override fun tail(node: org.jsoup.nodes.Node, depth: Int) = Unit
-            })
-        }
-
-        assertEquals(domTotal, streamTotal)
+        val expectedTotal = 80L * 60L * WordCounter.countWords(paragraphText)
+        assertEquals(expectedTotal, streamTotal)
     }
 }

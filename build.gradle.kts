@@ -54,6 +54,10 @@ subprojects {
     }
 
     tasks.withType<Test>().configureEach {
+        if (modulePath in setOf(":core:native", ":core:data", ":app")) {
+            dependsOn(":core:native:buildRustHostLib")
+            systemProperty("jna.library.path", rootProject.file("core-rust/target/debug").absolutePath)
+        }
         if (isCiEnvironment.get()) {
             maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
             maxHeapSize = "2048m"

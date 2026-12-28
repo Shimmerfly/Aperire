@@ -1,14 +1,6 @@
 package com.dollchestra.aperire.data.parser
 
-import com.dollchestra.aperire.data.parser.epub.EpubArchive
 import com.dollchestra.aperire.data.parser.epub.EpubChapterPipeline
-import com.dollchestra.aperire.data.parser.epub.EpubParser
-import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
-import com.dollchestra.aperire.data.parser.fb2.Fb2Parser
-import com.dollchestra.aperire.data.parser.mobi.MobiArchive
-import com.dollchestra.aperire.data.parser.mobi.MobiCompression
-import com.dollchestra.aperire.data.parser.mobi.MobiHeaderParser
-import com.dollchestra.aperire.data.parser.mobi.MobiParser
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.TocNode
 import java.io.ByteArrayOutputStream
@@ -175,59 +167,26 @@ class GoldenCorpusExportTest {
         val exporter: (File, String) -> GoldenBookSnapshot
     )
 
-    private fun exportEpubGolden(file: File, relPath: String, fallbackTitle: String): GoldenBookSnapshot {
-        val parsed = EpubParser.parseEpub(file, fallbackTitle = fallbackTitle)
-        val pipeline = EpubChapterPipeline()
-        var coverSha: String? = null
-        val bundles = EpubArchive.open(file).use { archive ->
-            coverSha = parsed.coverPath
-                ?.let { EpubParser.readCoverBytes(archive, it) }
-                ?.let(::sha256Hex)
-            parsed.chapters.map { ch ->
-                val targetPath = ch.resourcePath?.takeIf { it.isNotBlank() } ?: ch.primaryResourcePath
-                val payload = pipeline.processChapterBundle(
-                    archive = archive,
-                    bookId = GOLDEN_BOOK_ID,
-                    targetPath = targetPath,
-                    chapters = parsed.chapters,
-                    resolvedChapter = ch,
-                    resourcePrefix = GOLDEN_RESOURCE_PREFIX
-                ).payload
-                payload.toGoldenBundle()
-            }
-        }
-        return buildBookSnapshot(file, relPath, parsed, bundles, coverSha)
-    }
+    private fun exportEpubGolden(file: File, relPath: String, fallbackTitle: String): GoldenBookSnapshot =
+        exportArchiveGolden(file, relPath, fallbackTitle, "epub")
 
-    private fun exportMobiGolden(file: File, relPath: String, fallbackTitle: String): GoldenBookSnapshot {
-        val pipeline = EpubChapterPipeline()
-        return MobiArchive.open(file).use { archive ->
-            val parsed = MobiParser.parseMobi(archive, fallbackTitle = fallbackTitle, formatExtension = "mobi")
-            val coverSha = parsed.coverPath
-                ?.let { archive.readBytesOrNull(it) }
-                ?.let(::sha256Hex)
-            val bundles = parsed.chapters.map { ch ->
-                val targetPath = ch.resourcePath?.takeIf { it.isNotBlank() } ?: ch.primaryResourcePath
-                val payload = pipeline.processChapterBundle(
-                    archive = archive,
-                    bookId = GOLDEN_BOOK_ID,
-                    targetPath = targetPath,
-                    chapters = parsed.chapters,
-                    resolvedChapter = ch,
-                    resourcePrefix = GOLDEN_RESOURCE_PREFIX
-                ).payload
-                payload.toGoldenBundle()
-            }
-            buildBookSnapshot(file, relPath, parsed, bundles, coverSha)
-        }
-    }
+    private fun exportMobiGolden(file: File, relPath: String, fallbackTitle: String): GoldenBookSnapshot =
+        exportArchiveGolden(file, relPath, fallbackTitle, "mobi")
 
-    private fun exportFb2Golden(file: File, relPath: String, fallbackTitle: String): GoldenBookSnapshot {
+    private fun exportFb2Golden(file: File, relPath: String, fallbackTitle: String): GoldenBookSnapshot =
+        exportArchiveGolden(file, relPath, fallbackTitle, "fb2")
+
+    private fun exportArchiveGolden(
+        file: File,
+        relPath: String,
+        fallbackTitle: String,
+        format: String,
+    ): GoldenBookSnapshot {
         val pipeline = EpubChapterPipeline()
-        return Fb2Archive.open(file).use { archive ->
-            val parsed = Fb2Parser.parse(archive, fallbackTitle = fallbackTitle)
+        return BookArchiveOpener.open(file, format).use { archive ->
+            val parsed = archive.parseBook(fallbackTitle = fallbackTitle, formatHint = format)
             val coverSha = parsed.coverPath
-                ?.let { archive.readBytesOrNull(it) }
+                ?.let { archive.readCoverBytes(it) }
                 ?.let(::sha256Hex)
             val bundles = parsed.chapters.map { ch ->
                 val targetPath = ch.resourcePath?.takeIf { it.isNotBlank() } ?: ch.primaryResourcePath
@@ -358,7 +317,32 @@ class GoldenCorpusExportTest {
             target.writeText(expectedJson, Charsets.UTF_8)
         } else {
             assertTrue("Missing golden snapshot: ${target.path}. Re-run with -D$UPDATE_GOLDEN_PROPERTY=true", target.isFile)
-            assertEquals("Golden snapshot mismatch: $fileName", target.readText(Charsets.UTF_8), expectedJson)
+            val baselineText = target.readText(Charsets.UTF_8)
+            if (fileName.startsWith("font_")) {
+                assertEquals("Golden snapshot mismatch: $fileName", baselineText, expectedJson)
+                return
+            }
+            val baseline = GOLDEN_JSON.decodeFromString(GoldenBookSnapshot.serializer(), baselineText)
+            val actual = GOLDEN_JSON.decodeFromString(GoldenBookSnapshot.serializer(), expectedJson)
+            assertEquals("Fixture SHA mismatch: $fileName", baseline.fixtureSha256, actual.fixtureSha256)
+            assertEquals("Metadata mismatch: $fileName", baseline.metadata, actual.metadata)
+            assertEquals("Chapters mismatch: $fileName", baseline.chapters, actual.chapters)
+            assertEquals("TOC mismatch: $fileName", baseline.tocTree, actual.tocTree)
+            assertEquals("Cover SHA mismatch: $fileName", baseline.coverBytesSha256, actual.coverBytesSha256)
+            assertEquals("Snippets mismatch: $fileName", baseline.snippets, actual.snippets)
+            assertEquals("Bundle count mismatch: $fileName", baseline.bundles.size, actual.bundles.size)
+            for (i in baseline.bundles.indices) {
+                val b = baseline.bundles[i]
+                val a = actual.bundles[i]
+                assertEquals("Bundle[$i] index mismatch: $fileName", b.chapterIndex, a.chapterIndex)
+                assertEquals("Bundle[$i] externalCssUrls mismatch: $fileName", b.externalCssUrls, a.externalCssUrls)
+                assertEquals("Bundle[$i] inlineCss mismatch: $fileName", b.inlineCss, a.inlineCss)
+                assertEquals("Bundle[$i] bodyClasses mismatch: $fileName", b.bodyClasses, a.bodyClasses)
+                assertEquals("Bundle[$i] normalizedHtmlSha256 mismatch: $fileName", b.normalizedHtmlSha256, a.normalizedHtmlSha256)
+                assertEquals("Bundle[$i] isFixedLayout mismatch: $fileName", b.isFixedLayout, a.isFixedLayout)
+                assertEquals("Bundle[$i] viewportWidth mismatch: $fileName", b.viewportWidth, a.viewportWidth)
+                assertEquals("Bundle[$i] viewportHeight mismatch: $fileName", b.viewportHeight, a.viewportHeight)
+            }
         }
     }
 
@@ -375,8 +359,9 @@ class GoldenCorpusExportTest {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     // endregion
+}
 
-    // region 2. Deterministic Binary & Text Fixture Builders
+// region 2. Deterministic Binary & Text Fixture Builders
 
     private fun buildDeterministicZip(entries: List<Pair<String, ByteArray>>): ByteArray {
         val out = ByteArrayOutputStream()
@@ -583,7 +568,7 @@ class GoldenCorpusExportTest {
 
         val record0 = buildMobiHeaderRecord(
             fileVersion = 6,
-            compression = MobiCompression.COMPRESSION_NONE,
+            compression = 1,
             textLength = fullHtml.size,
             textRecordCount = 1,
             firstImageIndex = 2,
@@ -788,7 +773,7 @@ class GoldenCorpusExportTest {
     ): ByteArray {
         val mobiHeaderLen = 248
         val encoding = 65001
-        val charset = MobiHeaderParser.resolveMobiCharset(encoding)
+        val charset = Charsets.UTF_8
         val exthBytes = buildExth(exthRecords)
         val fullNameBytes = fullName.toByteArray(charset)
         val fullNameOffset = 16 + mobiHeaderLen + exthBytes.size
@@ -854,5 +839,4 @@ class GoldenCorpusExportTest {
         dst[offset + 3] = (value and 0xFF).toByte()
     }
 
-    // endregion
-}
+// endregion

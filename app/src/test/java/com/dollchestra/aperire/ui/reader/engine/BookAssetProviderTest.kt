@@ -2,8 +2,9 @@ package com.dollchestra.aperire.ui.reader.engine
 
 import android.content.ComponentCallbacks2
 import android.content.Context
+import com.dollchestra.aperire.data.parser.BookArchive
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.BookSessionPool
-import com.dollchestra.aperire.data.parser.epub.EpubArchive
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
@@ -70,7 +71,7 @@ class BookAssetProviderTest {
             chapters = epubChapters,
             archiveFactory = {
                 epubOpenCount.incrementAndGet()
-                EpubArchive.open(epubFile)
+                BookArchiveOpener.open(epubFile, "epub")
             }
         )
 
@@ -194,14 +195,14 @@ class BookAssetProviderTest {
         val epubFile = createTempEpubFile(chapterCount = 1)
         val chapters = createEpubChapters(bookId = 10L, count = 1)
         val openCount = AtomicInteger(0)
-        val openedArchiveRef = AtomicReference<EpubArchive?>()
+        val openedArchiveRef = AtomicReference<BookArchive?>()
 
         val provider = createProvider(
             book = createBook(id = 10L, uuid = "open-close-epub", file = epubFile, format = BookFormat.EPUB, totalChapters = 1),
             chapters = chapters,
             archiveFactory = {
                 openCount.incrementAndGet()
-                EpubArchive.open(epubFile).also { openedArchiveRef.set(it) }
+                BookArchiveOpener.open(epubFile, "epub").also { openedArchiveRef.set(it) }
             }
         )
 
@@ -296,7 +297,7 @@ class BookAssetProviderTest {
                 illustrationsJson = "[]"
             ),
             chapters = chapters,
-            archiveFactory = { EpubArchive.open(epubFile) }
+            archiveFactory = { BookArchiveOpener.open(epubFile, "epub") }
         )
         val harvestCalled = AtomicBoolean(false)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -342,7 +343,7 @@ class BookAssetProviderTest {
         val chapters = createEpubChapters(bookId = 30L, count = 1)
         val enteredFactory = CountDownLatch(1)
         val allowFactoryFinish = CountDownLatch(1)
-        val openedArchiveRef = AtomicReference<EpubArchive?>()
+        val openedArchiveRef = AtomicReference<BookArchive?>()
 
         val provider = createProvider(
             book = createBook(id = 30L, uuid = "race-epub", file = epubFile, format = BookFormat.EPUB, totalChapters = 1),
@@ -350,7 +351,7 @@ class BookAssetProviderTest {
             archiveFactory = {
                 enteredFactory.countDown()
                 assertTrue(allowFactoryFinish.await(5, TimeUnit.SECONDS))
-                EpubArchive.open(epubFile).also { openedArchiveRef.set(it) }
+                BookArchiveOpener.open(epubFile, "epub").also { openedArchiveRef.set(it) }
             }
         )
 
@@ -465,7 +466,7 @@ class BookAssetProviderTest {
         val chapterCount = 12
         val epubFile = createTempEpubFile(chapterCount = chapterCount)
         val chapters = createEpubChapters(bookId = 40L, count = chapterCount)
-        val openedArchives = CopyOnWriteArrayList<EpubArchive>()
+        val openedArchives = CopyOnWriteArrayList<BookArchive>()
         val openCount = AtomicInteger(0)
 
         val provider = createProvider(
@@ -473,7 +474,7 @@ class BookAssetProviderTest {
             chapters = chapters,
             archiveFactory = {
                 openCount.incrementAndGet()
-                EpubArchive.open(epubFile).also { openedArchives.add(it) }
+                BookArchiveOpener.open(epubFile, "epub").also { openedArchives.add(it) }
             }
         )
 
@@ -540,7 +541,7 @@ class BookAssetProviderTest {
         val enteredOpen = CountDownLatch(1)
         val releaseOpen = CountDownLatch(1)
         val harvestInvoked = AtomicBoolean(false)
-        val openedArchives = CopyOnWriteArrayList<EpubArchive>()
+        val openedArchives = CopyOnWriteArrayList<BookArchive>()
 
         val provider = createProvider(
             book = createBook(id = 50L, uuid = "cancel-preload-epub", file = epubFile, format = BookFormat.EPUB, totalChapters = 4),
@@ -548,7 +549,7 @@ class BookAssetProviderTest {
             archiveFactory = {
                 enteredOpen.countDown()
                 assertTrue(releaseOpen.await(5, TimeUnit.SECONDS))
-                EpubArchive.open(epubFile).also { openedArchives.add(it) }
+                BookArchiveOpener.open(epubFile, "epub").also { openedArchives.add(it) }
             }
         )
 
@@ -590,7 +591,7 @@ class BookAssetProviderTest {
     private fun createProvider(
         book: Book,
         chapters: List<Chapter>,
-        archiveFactory: (() -> EpubArchive)? = null,
+        archiveFactory: (() -> BookArchive)? = null,
         txtChannelFactory: (() -> FileChannel)? = null
     ): BookAssetProvider {
         return BookAssetProvider(
@@ -667,7 +668,7 @@ class BookAssetProviderTest {
         return tempTxt
     }
 
-    private fun assertArchiveClosed(archive: EpubArchive) {
+    private fun assertArchiveClosed(archive: BookArchive) {
         val result = runCatching { archive.readBytes("Images/uncached.bin") }
         assertTrue("Expected closed EpubArchive to fail reading uncached entry", result.isFailure)
     }
@@ -694,7 +695,7 @@ class BookAssetProviderTest {
         val provider = createProvider(
             book = book,
             chapters = listOf(chapter),
-            archiveFactory = { EpubArchive.open(tempZip) }
+            archiveFactory = { BookArchiveOpener.open(tempZip, "epub") }
         )
         try {
             val chapterUrl = BookAssetProvider.buildChapterUrl(book.bookUuid, chapter)

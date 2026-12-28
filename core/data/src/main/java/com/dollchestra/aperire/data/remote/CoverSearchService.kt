@@ -26,7 +26,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.jsoup.Jsoup
+import uniffi.aperire_core.extractBingCoverMetaJsonFfi
 
 /**
  * 面向轻小说与出版物的多源网络封面检索与图片下载服务。
@@ -405,14 +405,12 @@ class CoverSearchService(
             .build()
 
         val html = executeTextRequest(request)
-        val doc = Jsoup.parse(html)
-        val elements = doc.select("a.iusc[m]")
+        val rawMetas = extractBingCoverMetaJsonFfi(html)
 
         val results = mutableListOf<RemoteCoverCandidate>()
         val seenUrls = LinkedHashSet<String>()
 
-        for ((index, el) in elements.withIndex()) {
-            val rawMeta = el.attr("m").takeIf { it.isNotBlank() } ?: continue
+        for ((index, rawMeta) in rawMetas.withIndex()) {
             val meta = runCatching { json.parseToJsonElement(rawMeta).jsonObject }.getOrNull() ?: continue
             val fullUrl = meta.stringOrNull("murl")?.let(::normalizeHttpUrl) ?: continue
             val thumbUrl = meta.stringOrNull("turl")?.let(::normalizeHttpUrl) ?: fullUrl

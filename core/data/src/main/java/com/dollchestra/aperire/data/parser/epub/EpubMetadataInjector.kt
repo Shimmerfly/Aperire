@@ -4,42 +4,43 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookMetadataDraft
 import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
-import com.dollchestra.aperire.domain.reader.ReaderPathMath
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.StringWriter
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.zip.CRC32
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
-import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
-import org.jsoup.Jsoup
-import org.jsoup.parser.Parser
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+import uniffi.aperire_core.FfiZipEntryPatch
+import uniffi.aperire_core.locateEpubOpfEntryFile
+import uniffi.aperire_core.readZipEntryBytesFile
+import uniffi.aperire_core.repackageZipFile
 
 private const val MIMETYPE_ENTRY = "mimetype"
 private const val MIMETYPE_VALUE = "application/epub+zip"
-private const val CONTAINER_PATH = "META-INF/container.xml"
 private const val SIGNATURES_PATH = "META-INF/signatures.xml"
 private const val DC_NS = "http://purl.org/dc/elements/1.1/"
 private const val OPF_NS = "http://www.idpf.org/2007/opf"
 private const val XMLNS_NS = "http://www.w3.org/2000/xmlns/"
 private const val INJECTED_COVER_FILENAME = "aperire-cover.jpg"
 private const val INJECTED_COVER_ITEM_ID = "aperire-cover-img"
-private const val COPY_BUFFER_BYTES = 64 * 1024
+
+private enum class DomCreatorRole {
+    AUTHOR,
+    ILLUSTRATOR,
+    TRANSLATOR,
+    OTHER_NON_AUTHOR,
+}
 
 private val MODIFIED_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC)
@@ -62,9 +63,9 @@ private val SERIES_GROUP_FIELDS = setOf(
     BookMetadataField.SeriesPosition,
 )
 private val MANAGED_CREATOR_ROLES = setOf(
-    CreatorRole.AUTHOR,
-    CreatorRole.ILLUSTRATOR,
-    CreatorRole.TRANSLATOR,
+    DomCreatorRole.AUTHOR,
+    DomCreatorRole.ILLUSTRATOR,
+    DomCreatorRole.TRANSLATOR,
 )
 private val TITLE_META_NAMES = setOf(
     "subtitle",
@@ -161,54 +162,41 @@ private fun repackageEpubArchive(
     dirtyFields: Set<BookMetadataField>,
     coverJpegBytes: ByteArray?,
 ) {
-    CommonsZipFile.builder().setFile(sourceEpubFile).get().use { zipFile ->
-        val opfEntryName = locateOpfEntryName(zipFile)
-            ?: throw IOException("EPUB package document (.opf) not found")
-        val opfEntry = zipFile.getEntry(opfEntryName)
-            ?: throw IOException("OPF entry missing: $opfEntryName")
-        val rawOpfXml = zipFile.getInputStream(opfEntry).use { it.readBytes().toString(Charsets.UTF_8) }
+    val srcPath = sourceEpubFile.absolutePath
+    val opfEntryName = locateEpubOpfEntryFile(srcPath)
+        ?: throw IOException("EPUB package document (.opf) not found")
+    val opfRawBytes = readZipEntryBytesFile(srcPath, opfEntryName)
+        ?: throw IOException("OPF entry missing: $opfEntryName")
+    val rawOpfXml = opfRawBytes.toString(Charsets.UTF_8)
 
-        val opfDir = if (opfEntryName.contains('/')) opfEntryName.substringBeforeLast('/') + "/" else ""
-        val coverEntryName = coverJpegBytes?.let { "$opfDir$INJECTED_COVER_FILENAME" }
-        val patchedOpfBytes = EpubMetadataInjector.patchOpfXml(
-            rawOpfXml = rawOpfXml,
-            book = book,
-            dirtyFields = dirtyFields,
-            coverManifestHref = coverJpegBytes?.let { INJECTED_COVER_FILENAME },
-        ).toByteArray(Charsets.UTF_8)
+    val opfDir = if (opfEntryName.contains('/')) opfEntryName.substringBeforeLast('/') + "/" else ""
+    val coverEntryName = coverJpegBytes?.let { "$opfDir$INJECTED_COVER_FILENAME" }
+    val patchedOpfBytes = EpubMetadataInjector.patchOpfXml(
+        rawOpfXml = rawOpfXml,
+        book = book,
+        dirtyFields = dirtyFields,
+        coverManifestHref = coverJpegBytes?.let { INJECTED_COVER_FILENAME },
+    ).toByteArray(Charsets.UTF_8)
 
-        ZipArchiveOutputStream(FileOutputStream(tempFile)).use { zipOut ->
-            writeStoredEntry(zipOut, MIMETYPE_ENTRY, MIMETYPE_VALUE.toByteArray(Charsets.US_ASCII))
-            writeFilteredEntries(zipFile, zipOut, opfEntryName, patchedOpfBytes, coverEntryName)
-            if (coverJpegBytes != null && coverEntryName != null) {
-                writeDeflatedEntry(zipOut, coverEntryName, coverJpegBytes)
-            }
-        }
+    val additions = if (coverJpegBytes != null && coverEntryName != null) {
+        listOf(FfiZipEntryPatch(name = coverEntryName, data = coverJpegBytes, stored = false))
+    } else {
+        emptyList()
     }
-}
-
-private fun writeFilteredEntries(
-    zipFile: CommonsZipFile,
-    zipOut: ZipArchiveOutputStream,
-    opfEntryName: String,
-    patchedOpfBytes: ByteArray,
-    coverEntryName: String?,
-) {
-    val entries = zipFile.entries
-    while (entries.hasMoreElements()) {
-        val entry = entries.nextElement()
-        val name = entry.name
-        val shouldSkip = name.equals(MIMETYPE_ENTRY, ignoreCase = true) ||
-            name.equals(SIGNATURES_PATH, ignoreCase = true) ||
-            (coverEntryName != null && name.equals(coverEntryName, ignoreCase = true))
-        if (!shouldSkip) {
-            if (name == opfEntryName) {
-                writeDeflatedEntry(zipOut, opfEntryName, patchedOpfBytes)
-            } else {
-                copyEntryPreservingCompression(zipFile, entry, zipOut)
-            }
-        }
-    }
+    repackageZipFile(
+        sourcePath = srcPath,
+        outputPath = tempFile.absolutePath,
+        firstStoredEntry = FfiZipEntryPatch(
+            name = MIMETYPE_ENTRY,
+            data = MIMETYPE_VALUE.toByteArray(Charsets.US_ASCII),
+            stored = true,
+        ),
+        skipEntriesCi = listOf(SIGNATURES_PATH),
+        replacements = listOf(
+            FfiZipEntryPatch(name = opfEntryName, data = patchedOpfBytes, stored = false),
+        ),
+        additions = additions,
+    )
 }
 
 private fun createOpfDomHelper(
@@ -341,8 +329,8 @@ private fun patchCreatorGroup(helper: OpfDomHelper, book: Book) {
     val removedIds = HashSet<String>()
 
     // 仅移除归属于 author/illustrator/translator 及此前由本引擎写入的扩展贡献者节点，保留原书未托管角色
-    removeManagedCreators(helper, "creator", CreatorRole.AUTHOR, refiningMap, removedIds)
-    removeManagedCreators(helper, "contributor", CreatorRole.OTHER_NON_AUTHOR, refiningMap, removedIds)
+    removeManagedCreators(helper, "creator", DomCreatorRole.AUTHOR, refiningMap, removedIds)
+    removeManagedCreators(helper, "contributor", DomCreatorRole.OTHER_NON_AUTHOR, refiningMap, removedIds)
     for (el in helper.childrenByLocalName("contributor")) {
         val id = el.getAttribute("id").trim()
         if (id.startsWith("aperire-extra-")) {
@@ -397,7 +385,7 @@ private fun patchCreatorGroup(helper: OpfDomHelper, book: Book) {
 private fun removeManagedCreators(
     helper: OpfDomHelper,
     localName: String,
-    defaultRole: CreatorRole,
+    defaultRole: DomCreatorRole,
     refiningMap: Map<String, String>,
     removedIds: MutableSet<String>,
 ) {
@@ -701,13 +689,19 @@ private class OpfDomHelper(
 
 private fun resolveDomCreatorRole(
     el: Element,
-    defaultRole: CreatorRole,
+    defaultRole: DomCreatorRole,
     refiningMap: Map<String, String>,
-): CreatorRole {
+): DomCreatorRole {
     val id = el.getAttribute("id").trim()
     val refinedRole = id.takeIf { it.isNotEmpty() }?.let(refiningMap::get)
     val attrRole = el.attrByLocalName("role").ifEmpty { null }
-    return (refinedRole ?: attrRole)?.let(EpubCreatorExtractor::mapRoleKeyword) ?: defaultRole
+    val raw = (refinedRole ?: attrRole)?.trim()?.lowercase(Locale.ROOT) ?: return defaultRole
+    return when (raw) {
+        "aut", "author", "writer", "wri", "原作", "著", "作者", "文" -> DomCreatorRole.AUTHOR
+        "ill", "illustrator", "art", "artist", "cov", "绘", "画", "插画", "イラスト" -> DomCreatorRole.ILLUSTRATOR
+        "trl", "translator", "译", "译者", "翻译", "訳" -> DomCreatorRole.TRANSLATOR
+        else -> DomCreatorRole.OTHER_NON_AUTHOR
+    }
 }
 
 private fun parseOpfDom(rawXml: String): Document {
@@ -807,83 +801,4 @@ private fun Element.attrByLocalName(localName: String): String {
         }
     }
     return ""
-}
-
-private fun locateOpfEntryName(zipFile: CommonsZipFile): String? {
-    val containerEntry = zipFile.getEntry(CONTAINER_PATH)
-        ?: findEntryIgnoreCase(zipFile, CONTAINER_PATH)
-    if (containerEntry != null) {
-        val containerXml = zipFile.getInputStream(containerEntry).use { it.readBytes().toString(Charsets.UTF_8) }
-        val doc = Jsoup.parse(containerXml, "", Parser.xmlParser())
-        val rootfiles = doc.select("*|rootfiles > *|rootfile[full-path], *|rootfile[full-path]")
-            .sortedByDescending {
-                it.attr("media-type").equals("application/oebps-package+xml", ignoreCase = true)
-            }
-        for (rf in rootfiles) {
-            val rawPath = rf.attr("full-path").trim()
-            if (rawPath.isNotEmpty()) {
-                val normalized = ReaderPathMath.normalizePath(
-                    ReaderPathMath.safeDecodeUrl(rawPath.replace('\\', '/').removePrefix("/"))
-                )
-                val resolved = zipFile.getEntry(normalized) ?: findEntryIgnoreCase(zipFile, normalized)
-                if (resolved != null) return resolved.name
-            }
-        }
-    }
-    val entries = zipFile.entries
-    while (entries.hasMoreElements()) {
-        val entry = entries.nextElement()
-        if (entry.name.endsWith(".opf", ignoreCase = true)) return entry.name
-    }
-    return null
-}
-
-private fun findEntryIgnoreCase(zipFile: CommonsZipFile, target: String): ZipArchiveEntry? {
-    val entries = zipFile.entries
-    while (entries.hasMoreElements()) {
-        val entry = entries.nextElement()
-        if (entry.name.equals(target, ignoreCase = true)) return entry
-    }
-    return null
-}
-
-private fun writeStoredEntry(zipOut: ZipArchiveOutputStream, name: String, bytes: ByteArray) {
-    val crc = CRC32().apply { update(bytes) }.value
-    val entry = ZipArchiveEntry(name).apply {
-        method = ZipArchiveEntry.STORED
-        size = bytes.size.toLong()
-        compressedSize = bytes.size.toLong()
-        this.crc = crc
-    }
-    zipOut.putArchiveEntry(entry)
-    zipOut.write(bytes)
-    zipOut.closeArchiveEntry()
-}
-
-private fun writeDeflatedEntry(zipOut: ZipArchiveOutputStream, name: String, bytes: ByteArray) {
-    zipOut.putArchiveEntry(ZipArchiveEntry(name).apply { method = ZipArchiveEntry.DEFLATED })
-    zipOut.write(bytes)
-    zipOut.closeArchiveEntry()
-}
-
-private fun copyEntryPreservingCompression(
-    zipFile: CommonsZipFile,
-    entry: ZipArchiveEntry,
-    zipOut: ZipArchiveOutputStream,
-) {
-    if (entry.isDirectory) {
-        zipOut.putArchiveEntry(ZipArchiveEntry(entry.name))
-        zipOut.closeArchiveEntry()
-        return
-    }
-    val canRawCopy = entry.size >= 0L && entry.compressedSize >= 0L && entry.crc >= 0L
-    if (canRawCopy) {
-        zipFile.getRawInputStream(entry).use { rawStream ->
-            zipOut.addRawArchiveEntry(ZipArchiveEntry(entry), rawStream)
-        }
-    } else {
-        zipOut.putArchiveEntry(ZipArchiveEntry(entry.name).apply { method = ZipArchiveEntry.DEFLATED })
-        zipFile.getInputStream(entry).use { input -> input.copyTo(zipOut, COPY_BUFFER_BYTES) }
-        zipOut.closeArchiveEntry()
-    }
 }

@@ -25,6 +25,21 @@ struct GoldenBookMetadata {
     title: String,
     format: String,
     charset: String,
+    author: Option<String>,
+    #[serde(default)]
+    authors: Vec<String>,
+    description: Option<String>,
+    series: Option<String>,
+    series_position: Option<f32>,
+    word_count: i64,
+    cover_path: Option<String>,
+    publisher: Option<String>,
+    publish_date: Option<String>,
+    isbn: Option<String>,
+    language: Option<String>,
+    subjects: Option<String>,
+    page_progression_direction: Option<String>,
+    primary_writing_mode: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -32,12 +47,23 @@ struct GoldenBookMetadata {
 struct GoldenChapter {
     index: i32,
     title: String,
+    start_byte_offset: i64,
+    byte_length: i64,
+    resource_path: Option<String>,
+    char_count: i64,
+    anchor_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GoldenChapterBundle {
     chapter_index: i32,
+    #[serde(default)]
+    external_css_urls: Vec<String>,
+    #[serde(default)]
+    inline_css: String,
+    #[serde(default)]
+    body_classes: Vec<String>,
     section_html: String,
     section_html_sha256: String,
     normalized_html_sha256: String,
@@ -136,6 +162,220 @@ fn golden_corpus_integrity_and_schema_contract() {
 
         if snapshot.metadata.format == "txt" {
             assert_eq!(snapshot.snippets.len(), snapshot.chapters.len());
+            let parsed = aperire_parser::txt::parse_txt_file(&fixture_path, &snapshot.metadata.title)
+                .unwrap_or_else(|e| panic!("rust txt parse failed for {file_name}: {e}"));
+            assert_eq!(parsed.charset, snapshot.metadata.charset, "charset mismatch in {file_name}");
+            assert_eq!(parsed.word_count, snapshot.metadata.word_count, "word_count mismatch in {file_name}");
+            assert_eq!(parsed.chapters.len(), snapshot.chapters.len(), "chapter count mismatch in {file_name}");
+            assert_eq!(parsed.toc_tree, snapshot.toc_tree, "toc_tree mismatch in {file_name}");
+
+            let file_src = aperire_parser::FileSource::from_file(fs::File::open(&fixture_path).unwrap()).unwrap();
+            for ((actual_ch, expected_ch), (bundle, expected_snippet)) in parsed
+                .chapters
+                .iter()
+                .zip(&snapshot.chapters)
+                .zip(snapshot.bundles.iter().zip(&snapshot.snippets))
+            {
+                assert_eq!(actual_ch.index, expected_ch.index, "index mismatch in {file_name}");
+                assert_eq!(actual_ch.title, expected_ch.title, "title mismatch in {file_name}");
+                assert_eq!(actual_ch.start_byte_offset, expected_ch.start_byte_offset, "offset mismatch in {file_name}");
+                assert_eq!(actual_ch.byte_length, expected_ch.byte_length, "byteLength mismatch in {file_name}");
+                assert_eq!(actual_ch.resource_path, expected_ch.resource_path, "resourcePath mismatch in {file_name}");
+                assert_eq!(actual_ch.char_count, expected_ch.char_count, "charCount mismatch in {file_name}");
+                assert_eq!(actual_ch.anchor_id, expected_ch.anchor_id, "anchorId mismatch in {file_name}");
+
+                let actual_bundle = aperire_parser::txt::load_chapter_bundle(
+                    &file_src,
+                    &parsed.charset,
+                    actual_ch.index,
+                    &actual_ch.title,
+                    actual_ch.start_byte_offset,
+                    actual_ch.byte_length,
+                )
+                .unwrap();
+                assert_eq!(actual_bundle.section_html, bundle.section_html, "sectionHtml mismatch in {file_name} ch{}", actual_ch.index);
+                assert_eq!(sha256_hex(actual_bundle.section_html.as_bytes()), bundle.section_html_sha256);
+
+                let actual_snippet = aperire_parser::txt::load_chapter_snippet(
+                    &file_src,
+                    &parsed.charset,
+                    &actual_ch.title,
+                    actual_ch.start_byte_offset,
+                    actual_ch.byte_length,
+                    32,
+                )
+                .unwrap();
+                assert_eq!(&actual_snippet, expected_snippet, "snippet mismatch in {file_name} ch{}", actual_ch.index);
+            }
+        }
+        if snapshot.metadata.format == "epub" {
+            let archive = aperire_parser::epub::archive::EpubArchive::open_file(&fixture_path)
+                .unwrap_or_else(|e| panic!("rust epub open failed for {file_name}: {e}"));
+            let parsed = aperire_parser::epub::toc::parse_epub(&archive, &snapshot.metadata.title)
+                .unwrap_or_else(|e| panic!("rust epub parse failed for {file_name}: {e}"));
+            assert_eq!(parsed.title, snapshot.metadata.title, "title mismatch in {file_name}");
+            assert_eq!(parsed.author, snapshot.metadata.author, "author mismatch in {file_name}");
+            assert_eq!(parsed.authors, snapshot.metadata.authors, "authors mismatch in {file_name}");
+            assert_eq!(parsed.description, snapshot.metadata.description, "description mismatch in {file_name}");
+            assert_eq!(parsed.series, snapshot.metadata.series, "series mismatch in {file_name}");
+            assert_eq!(parsed.series_position, snapshot.metadata.series_position, "series_position mismatch in {file_name}");
+            assert_eq!(parsed.word_count, snapshot.metadata.word_count, "word_count mismatch in {file_name}");
+            assert_eq!(parsed.cover_path, snapshot.metadata.cover_path, "cover_path mismatch in {file_name}");
+            assert_eq!(parsed.publisher, snapshot.metadata.publisher, "publisher mismatch in {file_name}");
+            assert_eq!(parsed.publish_date, snapshot.metadata.publish_date, "publish_date mismatch in {file_name}");
+            assert_eq!(parsed.isbn, snapshot.metadata.isbn, "isbn mismatch in {file_name}");
+            assert_eq!(parsed.language, snapshot.metadata.language, "language mismatch in {file_name}");
+            assert_eq!(parsed.subjects, snapshot.metadata.subjects, "subjects mismatch in {file_name}");
+            assert_eq!(parsed.page_progression_direction, snapshot.metadata.page_progression_direction, "ppd mismatch in {file_name}");
+            assert_eq!(parsed.primary_writing_mode, snapshot.metadata.primary_writing_mode, "writing_mode mismatch in {file_name}");
+            assert_eq!(parsed.chapters.len(), snapshot.chapters.len(), "chapter count mismatch in {file_name}");
+            assert_eq!(parsed.toc_tree, snapshot.toc_tree, "toc_tree mismatch in {file_name}");
+
+            if let Some(ref expected_cover_sha) = snapshot.cover_bytes_sha256 {
+                let cp = parsed.cover_path.as_deref().expect("missing cover_path");
+                let cover_bytes = aperire_parser::archive::BookArchive::read_bytes(&archive, cp).unwrap();
+                assert_eq!(&sha256_hex(&cover_bytes), expected_cover_sha, "cover sha mismatch in {file_name}");
+            }
+
+            let pipeline = aperire_parser::pipeline::ChapterPipeline::new();
+            for ((actual_ch, expected_ch), expected_bundle) in parsed
+                .chapters
+                .iter()
+                .zip(&snapshot.chapters)
+                .zip(&snapshot.bundles)
+            {
+                assert_eq!(actual_ch.index, expected_ch.index, "index mismatch in {file_name}");
+                assert_eq!(actual_ch.title, expected_ch.title, "title mismatch in {file_name}");
+                assert_eq!(actual_ch.resource_path, expected_ch.resource_path, "resourcePath mismatch in {file_name}");
+                assert_eq!(actual_ch.char_count, expected_ch.char_count, "charCount mismatch in {file_name}");
+                assert_eq!(actual_ch.anchor_id, expected_ch.anchor_id, "anchorId mismatch in {file_name}");
+
+                let actual_bundle = pipeline
+                    .process_chapter_bundle(
+                        &archive,
+                        &actual_ch.primary_resource_path(),
+                        &parsed.chapters,
+                        Some(actual_ch),
+                        "/books/golden-book/",
+                    )
+                    .unwrap_or_else(|e| panic!("bundle failed for {file_name} ch{}: {e}", actual_ch.index));
+                assert_eq!(actual_bundle.external_css_urls, expected_bundle.external_css_urls, "css urls mismatch in {file_name} ch{}", actual_ch.index);
+                assert_eq!(actual_bundle.inline_css, expected_bundle.inline_css, "inline css mismatch in {file_name} ch{}", actual_ch.index);
+                assert_eq!(actual_bundle.body_classes, expected_bundle.body_classes, "body classes mismatch in {file_name} ch{}", actual_ch.index);
+                assert_eq!(
+                    normalize_html_whitespace(&actual_bundle.section_html),
+                    normalize_html_whitespace(&expected_bundle.section_html),
+                    "normalized sectionHtml mismatch in {file_name} ch{}",
+                    actual_ch.index
+                );
+            }
+        }
+        if snapshot.metadata.format == "fb2" {
+            let archive = aperire_parser::fb2::Fb2Archive::open_file(&fixture_path)
+                .unwrap_or_else(|e| panic!("rust fb2 open failed for {file_name}: {e}"));
+            let parsed = archive.parse_book(&snapshot.metadata.title);
+            assert_eq!(parsed.title, snapshot.metadata.title, "title mismatch in {file_name}");
+            assert_eq!(parsed.author, snapshot.metadata.author, "author mismatch in {file_name}");
+            assert_eq!(parsed.authors, snapshot.metadata.authors, "authors mismatch in {file_name}");
+            assert_eq!(parsed.description, snapshot.metadata.description, "description mismatch in {file_name}");
+            assert_eq!(parsed.series, snapshot.metadata.series, "series mismatch in {file_name}");
+            assert_eq!(parsed.series_position, snapshot.metadata.series_position, "series_position mismatch in {file_name}");
+            assert_eq!(parsed.word_count, snapshot.metadata.word_count, "word_count mismatch in {file_name}");
+            assert_eq!(parsed.cover_path, snapshot.metadata.cover_path, "cover_path mismatch in {file_name}");
+            assert_eq!(parsed.publisher, snapshot.metadata.publisher, "publisher mismatch in {file_name}");
+            assert_eq!(parsed.publish_date, snapshot.metadata.publish_date, "publish_date mismatch in {file_name}");
+            assert_eq!(parsed.isbn, snapshot.metadata.isbn, "isbn mismatch in {file_name}");
+            assert_eq!(parsed.language, snapshot.metadata.language, "language mismatch in {file_name}");
+            assert_eq!(parsed.subjects, snapshot.metadata.subjects, "subjects mismatch in {file_name}");
+            assert_eq!(parsed.chapters.len(), snapshot.chapters.len(), "chapter count mismatch in {file_name}");
+            assert_eq!(parsed.toc_tree, snapshot.toc_tree, "toc_tree mismatch in {file_name}");
+
+            if let Some(ref expected_cover_sha) = snapshot.cover_bytes_sha256 {
+                let cover_bytes = archive.read_cover_bytes().expect("missing fb2 cover bytes");
+                assert_eq!(&sha256_hex(&cover_bytes), expected_cover_sha, "cover sha mismatch in {file_name}");
+            }
+
+            let pipeline = aperire_parser::pipeline::ChapterPipeline::new();
+            for ((actual_ch, expected_ch), expected_bundle) in parsed
+                .chapters
+                .iter()
+                .zip(&snapshot.chapters)
+                .zip(&snapshot.bundles)
+            {
+                assert_eq!(actual_ch.index, expected_ch.index);
+                assert_eq!(actual_ch.title, expected_ch.title);
+                assert_eq!(actual_ch.resource_path, expected_ch.resource_path);
+                assert_eq!(actual_ch.char_count, expected_ch.char_count);
+
+                let actual_bundle = pipeline
+                    .process_chapter_bundle(
+                        &archive,
+                        &actual_ch.primary_resource_path(),
+                        &parsed.chapters,
+                        Some(actual_ch),
+                        "/books/golden-book/",
+                    )
+                    .unwrap_or_else(|e| panic!("fb2 bundle failed ch{}: {e}", actual_ch.index));
+                assert_eq!(actual_bundle.external_css_urls, expected_bundle.external_css_urls);
+                assert_eq!(
+                    normalize_html_whitespace(&actual_bundle.section_html),
+                    normalize_html_whitespace(&expected_bundle.section_html),
+                    "normalized fb2 sectionHtml mismatch ch{}",
+                    actual_ch.index
+                );
+            }
+        }
+
+        if snapshot.metadata.format == "mobi" {
+            let archive = aperire_parser::mobi::archive::MobiArchive::open_file(&fixture_path)
+                .unwrap_or_else(|e| panic!("rust mobi open failed for {file_name}: {e}"));
+            let parsed = archive.parse_book(&snapshot.metadata.title, Some("mobi"));
+            assert_eq!(parsed.title, snapshot.metadata.title, "title mismatch in {file_name}");
+            assert_eq!(parsed.author, snapshot.metadata.author, "author mismatch in {file_name}");
+            assert_eq!(parsed.authors, snapshot.metadata.authors, "authors mismatch in {file_name}");
+            assert_eq!(parsed.description, snapshot.metadata.description, "description mismatch in {file_name}");
+            assert_eq!(parsed.word_count, snapshot.metadata.word_count, "word_count mismatch in {file_name}");
+            assert_eq!(parsed.cover_path, snapshot.metadata.cover_path, "cover_path mismatch in {file_name}");
+            assert_eq!(parsed.publisher, snapshot.metadata.publisher, "publisher mismatch in {file_name}");
+            assert_eq!(parsed.isbn, snapshot.metadata.isbn, "isbn mismatch in {file_name}");
+            assert_eq!(parsed.language, snapshot.metadata.language, "language mismatch in {file_name}");
+            assert_eq!(parsed.chapters.len(), snapshot.chapters.len(), "chapter count mismatch in {file_name}");
+            assert_eq!(parsed.toc_tree, snapshot.toc_tree, "toc_tree mismatch in {file_name}");
+
+            if let Some(ref expected_cover_sha) = snapshot.cover_bytes_sha256 {
+                let cp = parsed.cover_path.as_deref().expect("missing mobi cover_path");
+                let cover_bytes = aperire_parser::archive::BookArchive::read_bytes(&archive, cp).unwrap();
+                assert_eq!(&sha256_hex(&cover_bytes), expected_cover_sha, "cover sha mismatch in {file_name}");
+            }
+
+            let pipeline = aperire_parser::pipeline::ChapterPipeline::new();
+            for ((actual_ch, expected_ch), expected_bundle) in parsed
+                .chapters
+                .iter()
+                .zip(&snapshot.chapters)
+                .zip(&snapshot.bundles)
+            {
+                assert_eq!(actual_ch.index, expected_ch.index);
+                assert_eq!(actual_ch.title, expected_ch.title);
+                assert_eq!(actual_ch.resource_path, expected_ch.resource_path);
+                assert_eq!(actual_ch.char_count, expected_ch.char_count);
+
+                let actual_bundle = pipeline
+                    .process_chapter_bundle(
+                        &archive,
+                        &actual_ch.primary_resource_path(),
+                        &parsed.chapters,
+                        Some(actual_ch),
+                        "/books/golden-book/",
+                    )
+                    .unwrap_or_else(|e| panic!("mobi bundle failed ch{}: {e}", actual_ch.index));
+                assert_eq!(
+                    normalize_html_whitespace(&actual_bundle.section_html),
+                    normalize_html_whitespace(&expected_bundle.section_html),
+                    "normalized mobi sectionHtml mismatch ch{}",
+                    actual_ch.index
+                );
+            }
         }
         let _ = (&snapshot.toc_tree, &snapshot.cover_bytes_sha256);
     }
@@ -153,4 +393,13 @@ fn golden_corpus_integrity_and_schema_contract() {
 
     let font_bytes = fs::read(root.join(&font.fixture)).expect("missing font fixture");
     assert_eq!(sha256_hex(&font_bytes), font.fixture_sha256);
+
+    let parsed_font = aperire_parser::opentype::parse_opentype_file(&root.join(&font.fixture));
+    assert_eq!(parsed_font.family_name, font.family_name);
+    assert_eq!(parsed_font.full_name, font.full_name);
+    assert_eq!(parsed_font.classification, font.classification);
+    assert_eq!(parsed_font.is_variable, font.is_variable);
+    assert_eq!(parsed_font.min_weight, font.min_weight);
+    assert_eq!(parsed_font.max_weight, font.max_weight);
+    assert_eq!(parsed_font.native_weight, font.native_weight);
 }

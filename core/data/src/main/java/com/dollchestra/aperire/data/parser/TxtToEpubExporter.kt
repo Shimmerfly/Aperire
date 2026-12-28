@@ -107,7 +107,7 @@ object TxtToEpubExporter {
         }
         if (cleanedLines.isEmpty()) return "<p></p>"
         // Epub3Builder 已渲染 <h1 class="chapter-title">，剥离首行重复的章节标题
-        val bodyLines = if (TxtChapterSplitter.resolveHeadingForFirstLine(cleanedLines.first(), chapterTitle) != null) {
+        val bodyLines = if (TxtParser.resolveHeadingForFirstLine(cleanedLines.first(), chapterTitle) != null) {
             cleanedLines.drop(1)
         } else {
             cleanedLines

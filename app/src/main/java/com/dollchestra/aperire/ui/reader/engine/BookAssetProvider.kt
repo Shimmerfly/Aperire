@@ -289,34 +289,96 @@ class BookAssetProvider(
     ): WebResourceResponse {
         val archive = session.resolveArchive() ?: return ReaderAssetCache.createNotFoundResponse()
         if (isChapterRequestPath(targetPath, chapterParam, allowXhtml = true)) {
-            if (!archive.hasEntry(targetPath)) return ReaderAssetCache.createNotFoundResponse()
-            val chapters = chaptersProvider()
-            val resolvedChapter = chapterParam?.let { chapters.getOrNull(it) }
-            val bundle = try {
-                archive.withForegroundPriority {
-                    session.pipeline.processChapterBundle(
-                        archive = archive,
-                        bookId = book.id,
-                        targetPath = targetPath,
-                        chapters = chapters,
-                        resourcePrefix = resourcePrefix,
-                        resolvedChapter = resolvedChapter
-                    )
-                }
-            } catch (e: Exception) {
-                if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
-                Log.w(TAG, "Failed to process archive chapter '$targetPath': ${e.message}", e)
-                return createChapterErrorResponse(500, "Internal Server Error", e.message ?: "Chapter parse failed")
-            }
-            if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
-            return buildBundleResponse(bundle)
+            return provideArchiveChapterAsset(archive, targetPath, chapterParam)
         }
-
         if (!archive.hasEntry(targetPath)) return ReaderAssetCache.createNotFoundResponse()
         val ext = targetPath.substringAfterLast('.', "").lowercase()
         if (ext == "js" || ext == "mjs") return ReaderAssetCache.createNotFoundResponse()
 
         val mimeType = getMimeType(targetPath)
+        val hasRangeRequest = requestHeaders?.entries?.any {
+            it.key.equals("Range", ignoreCase = true) && it.value.startsWith("bytes=")
+        } == true
+        val encoding = if (mimeType.startsWith("text/")) "UTF-8" else null
+        val extraHeaders = if (ext == "svg") ACCEPT_RANGES_HEADER + SVG_SANDBOX_CSP_HEADER else ACCEPT_RANGES_HEADER
+
+        return if (!hasRangeRequest) {
+            provideArchiveStreamAsset(archive, targetPath, ext, mimeType, encoding, extraHeaders)
+        } else {
+            provideArchiveRangeAsset(archive, targetPath, ext, mimeType, encoding, extraHeaders, requestHeaders)
+        }
+    }
+
+    private fun provideArchiveChapterAsset(
+        archive: BookArchive,
+        targetPath: String,
+        chapterParam: Int?,
+    ): WebResourceResponse {
+        if (!archive.hasEntry(targetPath)) return ReaderAssetCache.createNotFoundResponse()
+        val chapters = chaptersProvider()
+        val resolvedChapter = chapterParam?.let { chapters.getOrNull(it) }
+        val bundle = try {
+            archive.withForegroundPriority {
+                session.pipeline.processChapterBundle(
+                    archive = archive,
+                    bookId = book.id,
+                    targetPath = targetPath,
+                    chapters = chapters,
+                    resourcePrefix = resourcePrefix,
+                    resolvedChapter = resolvedChapter
+                )
+            }
+        } catch (e: Exception) {
+            if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
+            Log.w(TAG, "Failed to process archive chapter '$targetPath': ${e.message}", e)
+            return createChapterErrorResponse(500, "Internal Server Error", e.message ?: "Chapter parse failed")
+        }
+        if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
+        return buildBundleResponse(bundle)
+    }
+
+    private fun provideArchiveStreamAsset(
+        archive: BookArchive,
+        targetPath: String,
+        ext: String,
+        mimeType: String,
+        encoding: String?,
+        extraHeaders: Map<String, String>,
+    ): WebResourceResponse {
+        val stream = try {
+            archive.withForegroundPriority {
+                archive.openAssetInputStream(
+                    path = targetPath,
+                    sanitizeCssPrefix = if (ext == "css") resourcePrefix else null,
+                )
+            }
+        } catch (e: Exception) {
+            if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
+            Log.w(TAG, "Failed to open archive asset stream '$targetPath': ${e.message}", e)
+            return ReaderAssetCache.createNotFoundResponse()
+        } ?: return ReaderAssetCache.createNotFoundResponse()
+        if (isClosed.get()) {
+            runCatching { stream.close() }
+            return ReaderAssetCache.createNotFoundResponse()
+        }
+        return WebResourceResponse(mimeType, encoding, stream).apply {
+            setStatusCodeAndReasonPhrase(200, "OK")
+            responseHeaders = buildMap {
+                put("Cache-Control", MEDIA_CACHE_CONTROL)
+                putAll(extraHeaders)
+            }
+        }
+    }
+
+    private fun provideArchiveRangeAsset(
+        archive: BookArchive,
+        targetPath: String,
+        ext: String,
+        mimeType: String,
+        encoding: String?,
+        extraHeaders: Map<String, String>,
+        requestHeaders: Map<String, String>?,
+    ): WebResourceResponse {
         val bytes = try {
             archive.withForegroundPriority {
                 if (ext == "css") {
@@ -336,8 +398,6 @@ class BookAssetProvider(
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
         buildRangeResponse(mimeType, bytes, requestHeaders)?.let { return it }
 
-        val encoding = if (mimeType.startsWith("text/")) "UTF-8" else null
-        val extraHeaders = if (ext == "svg") ACCEPT_RANGES_HEADER + SVG_SANDBOX_CSP_HEADER else ACCEPT_RANGES_HEADER
         return ReaderAssetCache.createBytesResponse(
             mimeType = mimeType,
             encoding = encoding,

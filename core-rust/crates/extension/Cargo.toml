@@ -1,0 +1,19 @@
+[package]
+name = "aperire-extension"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aperire-domain = { path = "../domain" }
+aperire-parser = { path = "../parser" }
+quick-xml.workspace = true
+regex.workspace = true
+rquickjs = { workspace = true, features = ["array-buffer"] }
+scraper.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+rquickjs = { workspace = true, features = ["array-buffer", "bindgen"] }

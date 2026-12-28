@@ -1,3 +1,21 @@
+pub mod archive;
+pub mod charset;
+pub mod chinese;
+mod chinese_tables;
+pub mod epub;
+pub mod fb2;
+pub mod html_dom;
+pub mod image_header;
+pub mod mobi;
+pub mod opentype;
+pub mod path_math;
+pub mod pipeline;
+pub mod search;
+pub mod txt;
+pub mod word_counter;
+pub mod xml_tree;
+pub mod zip_reader;
+
 use aperire_domain::AperireError;
 use std::fs::File;
 use std::io;
@@ -75,6 +93,18 @@ impl FileSource {
             .map_err(|e| AperireError::Io(e.to_string()))?
             .len();
         Ok(Self { file, len })
+    }
+
+    /// Takes ownership of a Unix file descriptor (caller must `dup()` / `detachFd()` first).
+    #[cfg(unix)]
+    pub fn from_raw_fd(fd: i32) -> Result<Self, AperireError> {
+        use std::os::unix::io::FromRawFd;
+        if fd < 0 {
+            return Err(AperireError::Io(format!("invalid file descriptor: {fd}")));
+        }
+        // SAFETY: Caller transfers exclusive ownership of a freshly dup'd / detached fd.
+        let file = unsafe { File::from_raw_fd(fd) };
+        Self::from_file(file)
     }
 }
 

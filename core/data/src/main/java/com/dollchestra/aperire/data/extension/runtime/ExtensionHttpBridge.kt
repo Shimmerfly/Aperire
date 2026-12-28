@@ -29,6 +29,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody
+import uniffi.aperire_core.extensionIsHostAllowed
+import uniffi.aperire_core.extensionIsPublicExternalAssetHost
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -135,26 +137,11 @@ class ExtensionHttpBridge(
         .readTimeout(READ_TIMEOUT_SEC, TimeUnit.SECONDS)
         .build()
 
-    fun isHostAllowed(host: String): Boolean {
-        val normalizedHost = host.lowercase()
-        return allowedDomains.any { allowed ->
-            val domain = allowed.lowercase().trimStart('.')
-            normalizedHost == domain || normalizedHost.endsWith(".$domain")
-        }
-    }
+    fun isHostAllowed(host: String): Boolean =
+        extensionIsHostAllowed(host, allowedDomains.toList())
 
-    internal fun isPublicExternalAssetHost(host: String): Boolean {
-        val lower = host.lowercase().trimEnd('.')
-        val isLocalSuffix = lower == "localhost" ||
-            lower.endsWith(".localhost") ||
-            lower.endsWith(".local") ||
-            lower.endsWith(".internal")
-        return lower.isNotEmpty() &&
-            lower.contains('.') &&
-            !lower.contains(':') &&
-            !isLocalSuffix &&
-            !IPV4_LITERAL_REGEX.matches(lower)
-    }
+    internal fun isPublicExternalAssetHost(host: String): Boolean =
+        extensionIsPublicExternalAssetHost(host)
 
     suspend fun fetchJson(requestJson: String): String {
         val req = json.decodeFromString<HostHttpRequestDto>(requestJson)

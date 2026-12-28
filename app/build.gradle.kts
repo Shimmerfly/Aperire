@@ -265,7 +265,6 @@ android {
             excludes += setOf(
                 "org/apache/commons/codec/**",
                 "META-INF/androidx/**/LICENSE.txt",
-                "META-INF/jsoup/LICENSE",
                 "META-INF/*.version",
                 "**/*.kotlin_builtins",
                 "DebugProbesKt.bin",
@@ -530,6 +529,7 @@ dependencies {
 
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(libs.junit)
+    testImplementation(libs.jna)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

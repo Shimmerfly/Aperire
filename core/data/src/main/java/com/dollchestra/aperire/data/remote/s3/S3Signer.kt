@@ -11,8 +11,9 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
+import uniffi.aperire_core.FfiKeyValue
+import uniffi.aperire_core.s3AwsUriEncodeFfi
+import uniffi.aperire_core.s3ComputeSigv4AuthorizationFfi
 
 /**
  * AWS Signature Version 4 (SigV4) 签名与 S3 请求构造器（零外部 SDK 依赖）。
@@ -129,44 +130,19 @@ internal object S3Signer {
         val amzDate = AMZ_DATE_FORMATTER.format(instant)
         val dateStamp = DATE_STAMP_FORMATTER.format(instant)
         val region = config.effectiveRegion
-
-        val headersToSign = sortedMapOf<String, String>()
-        headersToSign["host"] = target.hostHeader
-        headersToSign["x-amz-content-sha256"] = payloadHash
-        headersToSign["x-amz-date"] = amzDate
-        for ((name, value) in extraHeaders) {
-            headersToSign[name.trim().lowercase(Locale.US)] =
-                value.trim().replace(MULTI_SPACE_REGEX, " ")
-        }
-
-        val canonicalHeaders = buildString {
-            for ((k, v) in headersToSign) {
-                append(k).append(':').append(v).append('\n')
-            }
-        }
-        val signedHeaders = headersToSign.keys.joinToString(";")
-
-        val canonicalRequest = buildString {
-            append(method.uppercase(Locale.US)).append('\n')
-            append(target.canonicalUri).append('\n')
-            append(target.canonicalQuery).append('\n')
-            append(canonicalHeaders).append('\n')
-            append(signedHeaders).append('\n')
-            append(payloadHash)
-        }
-
-        val credentialScope = "$dateStamp/$region/$SERVICE/$TERMINATOR"
-        val stringToSign = buildString {
-            append(ALGORITHM).append('\n')
-            append(amzDate).append('\n')
-            append(credentialScope).append('\n')
-            append(sha256Hex(canonicalRequest.toByteArray(Charsets.UTF_8)))
-        }
-
-        val signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region)
-        val signature = hmacSha256(signingKey, stringToSign.toByteArray(Charsets.UTF_8)).toHexLower()
-        val authorization = "$ALGORITHM Credential=${config.accessKeyId.trim()}/$credentialScope, " +
-            "SignedHeaders=$signedHeaders, Signature=$signature"
+        val authorization = s3ComputeSigv4AuthorizationFfi(
+            accessKeyId = config.accessKeyId,
+            secretAccessKey = config.secretAccessKey,
+            region = region,
+            method = method,
+            canonicalUri = target.canonicalUri,
+            canonicalQuery = target.canonicalQuery,
+            hostHeader = target.hostHeader,
+            payloadHash = payloadHash,
+            amzDate = amzDate,
+            dateStamp = dateStamp,
+            extraHeaders = extraHeaders.map { (k, v) -> FfiKeyValue(key = k, value = v) },
+        )
 
         val builder = Request.Builder()
             .url(target.url)
@@ -199,35 +175,7 @@ internal object S3Signer {
         return digest.digest().toHexLower()
     }
 
-    fun awsUriEncode(input: String): String {
-        val bytes = input.toByteArray(Charsets.UTF_8)
-        val out = StringBuilder(bytes.size)
-        for (b in bytes) {
-            val ch = b.toInt() and 0xFF
-            if (isAwsUnreserved(ch)) {
-                out.append(ch.toChar())
-            } else {
-                out.append('%')
-                out.append(HEX_UPPER[ch ushr 4])
-                out.append(HEX_UPPER[ch and 0x0F])
-            }
-        }
-        return out.toString()
-    }
-
-    private fun deriveSigningKey(secretAccessKey: String, dateStamp: String, region: String): ByteArray {
-        val kSecret = ("AWS4$secretAccessKey").toByteArray(Charsets.UTF_8)
-        val kDate = hmacSha256(kSecret, dateStamp.toByteArray(Charsets.UTF_8))
-        val kRegion = hmacSha256(kDate, region.toByteArray(Charsets.UTF_8))
-        val kService = hmacSha256(kRegion, SERVICE.toByteArray(Charsets.UTF_8))
-        return hmacSha256(kService, TERMINATOR.toByteArray(Charsets.UTF_8))
-    }
-
-    private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
-        val mac = Mac.getInstance(HMAC_SHA256)
-        mac.init(SecretKeySpec(key, HMAC_SHA256))
-        return mac.doFinal(data)
-    }
+    fun awsUriEncode(input: String): String = s3AwsUriEncodeFfi(input)
 
     private fun formatHostHeader(url: HttpUrl): String {
         val hostPart = if (url.host.contains(':')) "[${url.host}]" else url.host
@@ -235,15 +183,6 @@ internal object S3Signer {
             (url.scheme == "https" && url.port == 443)
         return if (isDefaultPort) hostPart else "$hostPart:${url.port}"
     }
-
-    private fun isAwsUnreserved(byteVal: Int): Boolean =
-        (byteVal in 'A'.code..'Z'.code) ||
-            (byteVal in 'a'.code..'z'.code) ||
-            (byteVal in '0'.code..'9'.code) ||
-            byteVal == '-'.code ||
-            byteVal == '_'.code ||
-            byteVal == '.'.code ||
-            byteVal == '~'.code
 
     private fun ByteArray.toHexLower(): String {
         val out = CharArray(size * 2)
@@ -255,6 +194,5 @@ internal object S3Signer {
         return String(out)
     }
 
-    private const val HEX_UPPER = "0123456789ABCDEF"
     private const val HEX_LOWER = "0123456789abcdef"
 }
