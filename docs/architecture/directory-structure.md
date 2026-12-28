@@ -39,7 +39,7 @@ core/data/
 └── src/testFixtures/        # 跨模块复用的 Robolectric KeyStore Shadow 测试基座
 
 core/native/                 # Android 原生加速模块（namespace com.dollchestra.aperire.core.nativecore，无手写 src/main Kotlin 源码）
-├── build.gradle.kts         # buildRustHostLib → generateUniffiBindings（至 build/generated/uniffi）与 buildRustAndroidLibs（cargo-ndk → build/generated/jniLibs）
+├── build.gradle.kts         # buildRustHostLib → generateUniffiBindings（至 build/generated/uniffi）与 buildRustAndroid{Debug,Release}Libs（cargo-ndk → build/generated/rustJniLibs/<variant>，debug 默认 debug profile、release 默认 release）
 ├── consumer-rules.pro       # JNA / UniFFI R8 保留规则
 ├── src/test/                # JVM 冒烟测试（AperireNativeSmokeTest）
 └── rust/                    # 内嵌 Cargo Workspace（2 成员：aperire-core + uniffi-bindgen；MSRV 1.85 / edition 2024）

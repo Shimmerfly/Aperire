@@ -13,7 +13,7 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
   - `:core:data` → `:core:domain`, `:core:native` (`libaperire_core.so` via UniFFI from `core/native/rust/`).
   - `:core:designsystem` / `:core:ai` → `:core:domain`. **`:core:designsystem` must never depend on `:core:data` or `:core:native`.**
   - **`:core:domain`** is 100% pure JVM Kotlin: zero `android.*` framework types (`Context`, `Bitmap`, `View`, or AndroidX annotations) and zero `:core:data` dependencies.
-  - **`:core:native` (`core/native/rust/`)**: Native Rust performance engine (`aperire-core`, `uniffi-bindgen`) for format parsing/export/injection, HTML sanitization, parallel search, Chinese script conversion, OpenType, `.aperire` streaming archives, and the `rquickjs` extension sandbox. Gradle builds host dylib + UniFFI Kotlin bindings (`build/generated/uniffi/`) and 16KB-aligned Android `.so` (`build/generated/jniLibs/`) automatically—never commit generated bindings or `.so` binaries.
+  - **`:core:native` (`core/native/rust/`)**: Native Rust performance engine (`aperire-core`, `uniffi-bindgen`) for format parsing/export/injection, HTML sanitization, parallel search, Chinese script conversion, OpenType, `.aperire` streaming archives, and the `rquickjs` extension sandbox. Gradle builds host dylib + UniFFI Kotlin bindings (`build/generated/uniffi/`) and 16KB-aligned Android `.so` (`build/generated/rustJniLibs/<buildType>/`) automatically—never commit generated bindings or `.so` binaries. Android `.so` uses `debug` profile for `debug` builds and `release` for `release` (`aperireRustProfile` overrides).
   - **`:app` UI & ViewModels** must never access Room DAOs (`data/db/`), `:core:native` FFI directly, or raw SAF file streams—route persistence, native parsing/sync, and preferences through `AppDataRegistry`, repositories (`data/repository/`), and `data/preferences/` stores; reader archive/chapter/font access goes through `BookAssetProvider` and `BookSessionPool`.
   - **Neural TTS isolation**: `:core:ai` (Sherpa-ONNX in `:ai` process) is wired only in debug via variant `AiRuntimeBridge` (`app/src/{debug,release,nightly}/`); release and nightly use the no-op bridge (`AiRuntimeStatus` lives in `:core:domain`).
 
@@ -57,7 +57,7 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
   - Web Reader: `bun run --cwd web-reader typecheck` and `bun test --cwd web-reader`.
   - Extensions: `bun run --cwd extensions typecheck` and `bun test --cwd extensions`.
   - Icons: `bun run scripts/icons.ts check`.
-  - APK JS bundle (`app/build/generated/webReaderAssets/reader/reader-bridge.js`) and Rust `.so`/UniFFI bindings (`core/native/build/generated/{jniLibs,uniffi}/`) are produced automatically by Gradle—never copy or commit generated artifacts into source directories.
+  - APK JS bundle (`app/build/generated/webReaderAssets/reader/reader-bridge.js`) and Rust `.so`/UniFFI bindings (`core/native/build/generated/{rustJniLibs,uniffi}/`) are produced automatically by Gradle—never copy or commit generated artifacts into source directories.
 - **Local L1 — Kotlin Compile & Targeted JVM Tests**:
   - Run `./scripts/gradlew-serial.sh compileAllDebugKotlin` (append `compileAllDebugUnitTestKotlin` when tests change). If local compile fails solely in files concurrently edited by another agent, verify on a clean baseline via L2 instead.
   - Pure JVM `:core:domain:test` and single-class `--tests "*TargetTest*"` runs are allowed locally.

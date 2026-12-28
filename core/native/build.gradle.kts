@@ -10,7 +10,6 @@ plugins {
 
 val coreRustDir = layout.projectDirectory.dir("rust").asFile
 val generatedUniffiDir = layout.buildDirectory.dir("generated/uniffi")
-val generatedJniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
 
 val hostOs = OperatingSystem.current()
 val hostLibFileName = when {
@@ -44,9 +43,8 @@ val rustAbis = providers.gradleProperty("aperireRustAbis")
     .orElse(providers.environmentVariable("APERIRE_RUST_ABIS"))
     .orElse(isCi.map { if (it) "arm64-v8a,armeabi-v7a,x86_64" else "arm64-v8a" })
 
-val rustProfile = providers.gradleProperty("aperireRustProfile")
+val rustProfileOverride = providers.gradleProperty("aperireRustProfile")
     .orElse(providers.environmentVariable("APERIRE_RUST_PROFILE"))
-    .orElse("release")
 
 val extraCargoArgs = providers.gradleProperty("aperireCargoArgs")
     .orElse(providers.environmentVariable("APERIRE_CARGO_ARGS"))
@@ -151,49 +149,59 @@ val generateUniffiBindings = tasks.register<Exec>("generateUniffiBindings") {
     })
 }
 
-val buildRustAndroidLibs = tasks.register<Exec>("buildRustAndroidLibs") {
-    group = "build"
-    description = "Cross-compile libaperire_core.so for Android via cargo-ndk."
-    workingDir = coreRustDir
-    inputs.files(rustSourceInputs).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property("rustAbis", rustAbis)
-    inputs.property("rustProfile", rustProfile)
-    outputs.dir(generatedJniLibsDir)
-    environment("PATH", augmentedPath)
-    val ndkHome = resolveAndroidNdkHome()
-    if (ndkHome != null) {
-        environment("ANDROID_NDK_HOME", ndkHome)
-    }
-    resolveLibclangPath(ndkHome)?.let { environment("LIBCLANG_PATH", it) }
-    val outDir = generatedJniLibsDir.get().asFile
-    val abiList = rustAbis.get()
-        .split(",")
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-    val releaseMode = rustProfile.get().equals("release", ignoreCase = true)
-    val ndkArgs = buildList {
-        add(cargoExecutable)
-        addAll(extraCargoArgs.get())
-        add("ndk")
-        abiList.forEach { abi ->
-            add("-t")
-            add(abi)
+fun registerBuildRustAndroidLibs(variantName: String, defaultProfile: String) {
+    val profile = rustProfileOverride.orElse(defaultProfile)
+    val variantCap = variantName.replaceFirstChar { it.uppercaseChar() }
+    val outDirProvider = layout.buildDirectory.dir("generated/rustJniLibs/$variantName")
+    val outDir = outDirProvider.get().asFile
+
+    val task = tasks.register<Exec>("buildRustAndroid${variantCap}Libs") {
+        group = "build"
+        description = "Cross-compile libaperire_core.so ($profile) for Android $variantName via cargo-ndk."
+        workingDir = coreRustDir
+        inputs.files(rustSourceInputs).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property("rustAbis", rustAbis)
+        inputs.property("rustProfile", profile)
+        outputs.dir(outDirProvider)
+        environment("PATH", augmentedPath)
+        val ndkHome = resolveAndroidNdkHome()
+        if (ndkHome != null) {
+            environment("ANDROID_NDK_HOME", ndkHome)
         }
-        add("-P")
-        add("28")
-        add("-o")
-        add(outDir.absolutePath)
-        add("build")
-        if (releaseMode) {
-            add("--release")
+        resolveLibclangPath(ndkHome)?.let { environment("LIBCLANG_PATH", it) }
+        val abiList = rustAbis.get()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val releaseMode = profile.get().equals("release", ignoreCase = true)
+        val ndkArgs = buildList {
+            add(cargoExecutable)
+            addAll(extraCargoArgs.get())
+            add("ndk")
+            abiList.forEach { abi ->
+                add("-t")
+                add(abi)
+            }
+            add("-P")
+            add("28")
+            add("-o")
+            add(outDir.absolutePath)
+            add("build")
+            if (releaseMode) {
+                add("--release")
+            }
+            add("-p")
+            add("aperire-core")
         }
-        add("-p")
-        add("aperire-core")
+        doFirst {
+            outDir.mkdirs()
+        }
+        commandLine(ndkArgs)
     }
-    doFirst {
-        outDir.mkdirs()
+
+    tasks.matching { it.name == "merge${variantCap}JniLibFolders" }.configureEach {
+        dependsOn(task)
     }
-    commandLine(ndkArgs)
 }
 
 android {
@@ -221,10 +229,18 @@ android {
     sourceSets {
         named("main") {
             kotlin.directories.add(generatedUniffiDir.get().asFile.absolutePath)
-            jniLibs.directories.add(generatedJniLibsDir.get().asFile.absolutePath)
+        }
+        named("debug") {
+            jniLibs.directories.add(layout.buildDirectory.dir("generated/rustJniLibs/debug").get().asFile.absolutePath)
+        }
+        named("release") {
+            jniLibs.directories.add(layout.buildDirectory.dir("generated/rustJniLibs/release").get().asFile.absolutePath)
         }
     }
 }
+
+registerBuildRustAndroidLibs("debug", "debug")
+registerBuildRustAndroidLibs("release", "release")
 
 tasks.matching {
     (it.name.startsWith("compile") && it.name.endsWith("Kotlin")) ||
@@ -232,12 +248,6 @@ tasks.matching {
         (it.name.startsWith("lint") && (it.name.contains("Analyze") || it.name.contains("Report")))
 }.configureEach {
     dependsOn(generateUniffiBindings)
-}
-
-tasks.matching {
-    it.name.startsWith("merge") && it.name.endsWith("JniLibFolders")
-}.configureEach {
-    dependsOn(buildRustAndroidLibs)
 }
 
 dependencies {
