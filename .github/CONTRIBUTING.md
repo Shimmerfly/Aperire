@@ -22,7 +22,7 @@ Configure your local Android SDK location in `local.properties`:
 sdk.dir=/path/to/your/Android/sdk
 ```
 
-> **Rust toolchain**: Install via [rustup](https://rustup.rs/) and run `cargo install cargo-ndk` and `rustup target add aarch64-linux-android`. `:core:native` Gradle tasks automatically build the host library into `target/debug/` to generate UniFFI Kotlin bindings (`core/native/build/generated/uniffi/`) and cross-compile 16KB-aligned `.so` libraries into `core/native/build/generated/jniLibs/`.
+> **Rust toolchain**: Install via [rustup](https://rustup.rs/) and run `cargo install cargo-ndk` and `rustup target add aarch64-linux-android`. `:core:native` Gradle tasks automatically build the host library into `target/debug/` to generate UniFFI Kotlin bindings (`core/native/build/generated/uniffi/`) and cross-compile 16KB-aligned `.so` libraries into `core/native/build/generated/rustJniLibs/<variant>/`.
 
 > **No private credentials required**: Building debug APKs and running all Kotlin and `web-reader` unit tests work out of the box without configuring any signing keystore, Google OAuth credentials, or OneDrive client IDs.
 

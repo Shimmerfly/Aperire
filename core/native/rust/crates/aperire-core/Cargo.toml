@@ -6,7 +6,7 @@ rust-version.workspace = true
 
 [lib]
 name = "aperire_core"
-crate-type = ["cdylib", "staticlib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 base64.workspace = true
