@@ -358,10 +358,9 @@ jobs:
       - name: Report APK size breakdown & verify 16KB page alignment
         shell: bash
         run: |
-          APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
-          if [ -n "$APK_PATH" ]; then
-            python3 scripts/apk-size-report.py "$APK_PATH" --title "Release Dry-Run APK Size Breakdown" --require-16kb | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+          find app/build/outputs/apk/release -maxdepth 1 -name '*-unsigned.apk' | sort | while read -r APK_PATH; do
+            python3 scripts/apk-size-report.py "$APK_PATH" --title "Release Dry-Run ($(basename "$APK_PATH"))" --require-16kb | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   ci-gate:
     name: CI Gate

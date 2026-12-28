@@ -295,7 +295,7 @@ cd Aperire
 
 ### リリースとバージョニング
 
-リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。`app/build.gradle.kts` の `versionName` と [`CHANGELOG.md`](../../CHANGELOG.md) を更新し、`chore(release): vX.Y.Z` としてコミットして `main` にプッシュすると、main CI 成功後に Release ワークフローが Android Lint の実行、`Aperire-<version>.apk` への署名、`vX.Y.Z` タグの作成、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期を自動実行します。
+リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。`app/build.gradle.kts` の `versionName` と [`CHANGELOG.md`](../../CHANGELOG.md) を更新し、`chore(release): vX.Y.Z` としてコミットして `main` にプッシュすると、main CI 成功後に Release ワークフローが Android Lint の実行、ABI 分割済み APK（`Aperire-<version>-{arm64-v8a,armeabi-v7a,x86_64,universal}.apk`、および互換用の universal 版 `Aperire-<version>.apk`）への署名、`vX.Y.Z` タグの作成、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期を自動実行します。
 
 ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（フォーク後に `release.yml` の `github.repository` 制限を調整するか、ローカルビルドを使用してください）。
 

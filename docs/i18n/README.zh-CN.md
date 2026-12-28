@@ -295,7 +295,7 @@ cd Aperire
 
 ### 版本发布与个人构建
 
-版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：更新 `app/build.gradle.kts` 的 `versionName` 与 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交并推送到 `main`；main CI 通过后，Release 工作流将运行 Android Lint、构建并签名 `Aperire-<version>.apk`、创建 `vX.Y.Z` 标签、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
+版本发布遵循语义化版本规范（`vMAJOR.MINOR.PATCH`），通过 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自动完成：更新 `app/build.gradle.kts` 的 `versionName` 与 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交并推送到 `main`；main CI 通过后，Release 工作流将运行 Android Lint、构建并签名按 ABI 拆分的 APK（`Aperire-<version>-{arm64-v8a,armeabi-v7a,x86_64,universal}.apk`，并附带内容与 universal 包一致的兼容别名 `Aperire-<version>.apk`）、创建 `vX.Y.Z` 标签、生成附带 SLSA 构建溯源证明的 `SHA256SUMS.txt`、发布至 GitHub Releases，并同步分发至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
 
 如需使用自己的 Google Cloud 项目启用完整的 Google Drive 目录浏览权限（`drive.readonly`），请参阅 [个人构建指南](../personal-drive-build.md)（需 fork 后调整 `release.yml` 中的 `github.repository` 限制，或使用本地构建，详见指南说明）。
 

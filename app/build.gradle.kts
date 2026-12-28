@@ -230,6 +230,15 @@ android {
             matchingFallbacks += listOf("release")
             // Explicitly override release signing so nightly never falls back to the production key.
             signingConfig = if (hasNightlySigning) signingConfigs.getByName("nightly") else null
+            splits.abi.isEnable = false
+        }
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
         }
     }
     compileOptions {
