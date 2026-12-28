@@ -8,7 +8,6 @@ import com.dollchestra.aperire.data.extension.repo.resolveExtensionScriptUrl
 import com.dollchestra.aperire.data.extension.repo.sha256Hex
 import com.dollchestra.aperire.data.extension.repo.validateManifestForInstall
 import com.dollchestra.aperire.data.extension.runtime.ExtensionCookiePersistence
-import com.dollchestra.aperire.data.extension.runtime.ExtensionHtmlBridge
 import com.dollchestra.aperire.data.extension.runtime.ExtensionHttpBridge
 import com.dollchestra.aperire.data.extension.runtime.ExtensionScopedCookieJar
 import com.dollchestra.aperire.data.extension.runtime.HostHttpRequestDto
@@ -48,6 +47,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import uniffi.aperire_core.extensionHtmlCleanChapter
+import uniffi.aperire_core.extensionHtmlSelectFirst
 
 class ExtensionRuntimeTest {
 
@@ -55,27 +56,26 @@ class ExtensionRuntimeTest {
 
     @Test
     fun `html bridge sanitizes scripts and inline styles while preserving ruby and emphasisDots`() {
-        val bridge = ExtensionHtmlBridge()
         val dirty = """
             <p style="color:red" onclick="alert(1)">彼女は<ruby><rb>星</rb><rt>ほし</rt></ruby>を見た。</p>
             <p><em class="emphasisDots">重要</em><script>evil()</script></p>
         """.trimIndent()
 
-        val cleaned = bridge.cleanChapterHtml(dirty)
+        val cleaned = extensionHtmlCleanChapter(dirty)
         assertTrue(cleaned.contains("<ruby><rb>星</rb><rt>ほし</rt></ruby>"))
         assertTrue(cleaned.contains("""class="emphasisDots""""))
         assertFalse(cleaned.contains("<script"))
         assertFalse(cleaned.contains("onclick"))
         assertFalse(cleaned.contains("style="))
 
-        val firstJson = bridge.selectFirst("""<div><a href="/works/1">Title</a></div>""", "a")
+        val firstJson = extensionHtmlSelectFirst("""<div><a href="/works/1">Title</a></div>""", "a")
         assertTrue(firstJson.contains(""""text":"Title"""") && firstJson.contains(""""href":"/works/1""""))
-        val nextDataJson = bridge.selectFirst(
+        val nextDataJson = extensionHtmlSelectFirst(
             """<html><body><script id="__NEXT_DATA__" type="application/json">{"props":{"ok":true}}</script></body></html>""",
             "script#__NEXT_DATA__",
         )
         assertTrue(nextDataJson.contains("""\"props\":{\"ok\":true}"""))
-        assertEquals("null", bridge.selectFirst("<div></div>", ".missing"))
+        assertEquals("null", extensionHtmlSelectFirst("<div></div>", ".missing"))
     }
 
     @Test

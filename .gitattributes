@@ -1,1 +1,1 @@
-core-rust/tests/fixtures/** -text
+core/native/rust/tests/fixtures/** -text

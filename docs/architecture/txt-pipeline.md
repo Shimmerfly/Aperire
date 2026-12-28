@@ -85,7 +85,7 @@ flowchart TB
    - 使用 `64KB` (`LINE_READER_BUFFER_SIZE`) 滑动缓冲区直接在原始字节上扫描 `\n`，妥善处理 CRLF 跨块边界与 UTF-16 宽字符低位对齐；
    - 全程仅保存候选标题与稀疏段落检查点，不将整书正文载入堆内存，数百 MB 超大 TXT 亦不会 OOM。
 
-### 3.2 双层分章引擎与超长章保护 ([`txt.rs`](../../core-rust/crates/parser/src/txt.rs))
+### 3.2 双层分章引擎与超长章保护 ([`txt.rs`](../../core/native/rust/crates/aperire-core/src/parser/txt.rs))
 1. **两级标题识别**：
    - **Primary 级**：匹配中文章节（`第X章/节/回/卷/折/篇/集/幕/部/话/讲`，支持装饰前缀与正文误匹配粒子过滤）、英文章节（`Chapter/Part/Book/Section/Act/Episode/Volume/Prologue/Epilogue`）以及特例节（`楔子/序章/前言/引子/尾声/终章/后记/番外/外传/完本感言/大结局`）。
    - **Tier2 统计回退级**：当 Primary 未覆盖全文时，对数字分隔（`1. 标题`）、裸数字行、括号数字、中文数字序号等候选族进行统计打分（校验最少候选数 `>= 3`、间隔中位数 `>= 600B`、全文覆盖率 `>= 45%` 与综合得分 `>= 55.0`），避免把正文里的编号列表误判为章节。
@@ -125,7 +125,7 @@ flowchart TB
 
 | 模块 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
-| **Rust TXT 引擎** | [`txt.rs`](../../core-rust/crates/parser/src/txt.rs) · [`charset.rs`](../../core-rust/crates/parser/src/charset.rs) · [`word_counter.rs`](../../core-rust/crates/parser/src/word_counter.rs) · [`search.rs`](../../core-rust/crates/parser/src/search.rs) | `encoding_rs` 编码嗅探、双层评分分章、64KB 超长章切块、词素统计、无锁 `pread` `TxtBookHandle` 与 `rayon` 全书并行搜索 |
+| **Rust TXT 引擎** | [`txt.rs`](../../core/native/rust/crates/aperire-core/src/parser/txt.rs) · [`charset.rs`](../../core/native/rust/crates/aperire-core/src/parser/charset.rs) · [`word_counter.rs`](../../core/native/rust/crates/aperire-core/src/parser/word_counter.rs) · [`search.rs`](../../core/native/rust/crates/aperire-core/src/parser/search.rs) | `encoding_rs` 编码嗅探、双层评分分章、64KB 超长章切块、词素统计、无锁 `pread` `TxtBookHandle` 与 `rayon` 全书并行搜索 |
 | **Android 门面与导出** | [`TxtParser.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtParser.kt) · [`TxtToEpubExporter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/TxtToEpubExporter.kt) | UniFFI 解析调用门面与 Rust 零拷贝 TXT→EPUB3 导出 |
 | **统一会话池** | [`BookSessionPool.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/parser/BookSessionPool.kt) | 跨页面复用 `RustNativeTxtHandle`（`File` / SAF `OwnedFd`）与 `BookArchive`、`4MB` 字节预算 TXT LRU 缓存与内存回收 |
 | **虚拟域资产网关** | [`BookAssetProvider.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/reader/engine/BookAssetProvider.kt) | 虚拟域名拦截、相邻章节窗口预载、实时简繁转换与 WebView 资源响应供给 |

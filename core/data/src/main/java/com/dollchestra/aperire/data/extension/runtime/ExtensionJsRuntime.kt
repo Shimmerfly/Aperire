@@ -43,8 +43,6 @@ class ExtensionJsRuntime(
     val manifest: ExtensionManifest,
     private val scriptSource: String,
     private val httpBridge: ExtensionHttpBridge,
-    @Suppress("UNUSED_PARAMETER")
-    private val htmlBridge: ExtensionHtmlBridge = ExtensionHtmlBridge(),
     private val storage: ExtensionKvStorage = InMemoryExtensionKvStorage(),
     private val settings: ExtensionSettingsAccessor = InMemoryExtensionSettingsAccessor(),
     private val onLog: (level: String, message: String) -> Unit = { _, _ -> },

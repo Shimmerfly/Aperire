@@ -10,9 +10,9 @@
 
 | 模块序号 | 模块名称 | 专项架构文档 | 核心职责与关键抽象 | 涉及核心路径 |
 | :---: | :--- | :--- | :--- | :--- |
-| **00** | **物理代码架构** | [directory-structure.md](directory-structure.md) | 多模块物理目录拓扑、包级设计不变式、选址决策树与测试镜像规范 | `app/`, `core/{domain,data,native,designsystem,ai}/`<br/>`core-rust/`, `web-reader/`, `extensions/` |
-| **01** | **格式解析与导入管线** | [book-ingestion-and-parsers.md](book-ingestion-and-parsers.md) | Rust 多格式解码（EPUB / MOBI / AZW3 / AZW / FB2 / TXT）、流式 `BookSessionPool`、本地/云端扫描与并发入库管线 | `core-rust/crates/parser/`, `core/data/.../parser/`<br/>`core/data/.../repository/BookLibraryService.kt` |
-| **02** | **TXT 数据流与 HTML 管道** | [txt-pipeline.md](txt-pipeline.md) | Rust TXT 编码统计嗅探、双层评分分章、64KB 切块、`TxtBookHandle` 无锁 `pread` 与终端 HTML 包装 | `core-rust/crates/parser/src/txt.rs`<br/>`core/data/.../parser/TxtParser.kt` |
+| **00** | **物理代码架构** | [directory-structure.md](directory-structure.md) | 多模块物理目录拓扑、包级设计不变式、选址决策树与测试镜像规范 | `app/`, `core/{domain,data,native,designsystem,ai}/`<br/>`web-reader/`, `extensions/` |
+| **01** | **格式解析与导入管线** | [book-ingestion-and-parsers.md](book-ingestion-and-parsers.md) | Rust 多格式解码（EPUB / MOBI / AZW3 / AZW / FB2 / TXT）、流式 `BookSessionPool`、本地/云端扫描与并发入库管线 | `core/native/rust/`, `core/data/.../parser/`<br/>`core/data/.../repository/BookLibraryService.kt` |
+| **02** | **TXT 数据流与 HTML 管道** | [txt-pipeline.md](txt-pipeline.md) | Rust TXT 编码统计嗅探、双层评分分章、64KB 切块、`TxtBookHandle` 无锁 `pread` 与终端 HTML 包装 | `core/native/rust/crates/aperire-core/src/parser/txt.rs`<br/>`core/data/.../parser/TxtParser.kt` |
 | **03** | **统一 Web 阅读引擎** | [web-reader-engine.md](web-reader-engine.md) | 常驻 App Shell、Native GPU 翻页、单章舞台、有界缓存、终端结构契约与全双工手势阻尼 | `web-reader/src/`<br/>`app/.../ui/reader/` |
 | **04** | **数据持久化与存储** | [data-persistence.md](data-persistence.md) | SAF 原位引用与沙盒双轨存储、Room v7 14 表响应式数据库（`metadataJson` 紧凑载荷）、内容寻址封面库、DataStore 与硬件加密 | `core/data/.../repository/`<br/>`core/data/.../db/`, `storage/` |
 | **05** | **多设备云同步与传输** | [cloud-sync.md](cloud-sync.md) | `.aperire` 冷备、多端最终一致性、时钟漂移保护 LWW、Google Drive / OneDrive / WebDAV / S3 同步与传输队列 | `core/data/.../remote/`<br/>`core/domain/.../system/` |
@@ -67,7 +67,7 @@ flowchart LR
         UI["App & Presentation (:app)<br/>(Compose / ViewModel / Nav3)"]
         DS["Design System (:core:designsystem)<br/>(MD3E Theme / Kit / Icons)"]
         Data["Data Layer (:core:data)<br/>(Room KSP / DataStore / OkHttp / FFI Bridge)"]
-        Native["Native Core (:core:native + core-rust/)<br/>(Rust Parser / Sync / rquickjs via UniFFI)"]
+        Native["Native Core (:core:native)<br/>(Rust Parser / Archive / rquickjs via UniFFI)"]
         Domain["Domain Layer (:core:domain)<br/>(Pure JVM Kotlin)"]
 
         UI -->|"UI Primitives"| DS
@@ -177,7 +177,7 @@ sequenceDiagram
 | **Design System** | `:core:designsystem` (`core/designsystem/src/main/.../ui/designsystem/`) | MD3E 动态色彩引擎、MotionTokens、通用 Kit 组件、`AperireIcons` 与共享 UI 资源 | 输入: Theme / State 参数<br/>输出: 无状态 Compose 原语 | 零 `:core:data` 或业务页面依赖，仅依赖 `:core:domain` 与 Compose/UI 库。 |
 | **Domain** | `:core:domain` (`core/domain/src/main/.../domain/`) | 纯业务领域模型 (`book/`, `extension/`, `library/`, `stats/`, `system/`, `ai/`)、无状态数学算子与跨端协议 (`reader/`) | 输入: 领域值对象<br/>输出: Pure Kotlin Models / Math Results | **100% 纯 JVM Kotlin**（编译期强制），零 Android SDK 或 `:core:data` 依赖。 |
 | **Data** | `:core:data` (`core/data/src/main/.../data/`) | SSOT 真相源，Room (KSP) / DataStore 持久化，OkHttp 传输，Keystore 加密及对 Rust 核心的流式 FFI 调度 | 输入: Domain Intent<br/>输出: StateFlow / Terminal Structures | 独立隔离 Room KSP（零 Compose 编译器）；解析管道必须产出开箱即用的终端结构 (`<section class="mr-chapter">`)；本地 SAF 文件支持原位引用（`LOCAL_SAF`，默认）与沙盒拷贝（`LOCAL_SANDBOX`，`isReference=false`）双轨模式，读写统一经 `BookStorageHelper`；扩展请求严格受清单域名白名单限制。 |
-| **Native Rust Core** | `:core:native` + `core-rust/` (`crates/{domain,parser,sync,extension,ffi}`) | 跨平台共享计算与 Sans-IO 协议核：全格式解析/导出/注入、全书并行搜索、简繁转换、OpenType、`rquickjs` 扩展沙箱、云同步合并引擎与 `.aperire` 流式归档 | 输入: File / `OwnedFd` / 规范化 JSON<br/>输出: `AssetStreamHandle` / 确定性计划 / 终端 HTML | 全入口 `catch_unwind` + `logcat` panic 桥接；16KB ELF `PT_LOAD` 页对齐；零生成物入库，由 Gradle 自动经 `cargo-ndk` 与 `uniffi-bindgen` 构建。 |
+| **Native Rust Core** | `:core:native` (`core/native/rust/crates/aperire-core`) | 高吞吐原生加速引擎：全格式解析/导出/注入、HTML 清洗、全书并行搜索、简繁转换、OpenType、`.aperire` 流式归档与 `rquickjs` 扩展沙箱 | 输入: File / `OwnedFd` / 原始 HTML<br/>输出: `AssetStreamHandle` / 终端 HTML | 全入口 `catch_unwind` + `logcat` panic 桥接；16KB ELF `PT_LOAD` 页对齐；零生成物入库，由 Gradle 自动经 `cargo-ndk` 与 `uniffi-bindgen` 构建。 |
 | **Web Reader** | `web-reader/src/` | 全格式 (EPUB / MOBI / AZW3 / AZW / FB2 / TXT / 在线连载) 排版栅格化与虚拟画布 | 输入: TS Protocol Message<br/>输出: DOM Rendering / Scroll Events | 不维护持久化状态源。纯受控组件，完全听从 Native 调度，零运行期 DOM 节点洗牌。 |
 | **Neural TTS (Debug only)** | `:core:ai` (`core/ai/`) + `app/src/{debug,release,nightly}/.../ai/AiRuntimeBridge.kt` | 独立 `:ai` 进程内的 Sherpa-ONNX 神经 TTS 引擎与 AIDL IPC（`IAiRuntimeService`） | 输入: TTS 合成请求<br/>输出: PCM 音频流与运行时状态 | 仅通过 `debugImplementation(project(":core:ai"))` 打包进 `debug`；`release` 与 `nightly`（包名后缀分别为无后缀/`.nightly`）链接各自 source set 的 no-op `AiRuntimeBridge`，绝不把神经模型运行时带入发布包。 |
 | **Extensions** | `extensions/` | 中立 TypeScript 扩展 SDK（零内置书源，供用户自添外部 HTTPS 仓库按需安装） | 输入: Manifest & Source Site HTML/JSON<br/>输出: Typed RemoteWork / Chapter DTO | 零直接网络或存储权限，所有 HTTP / HTML / KV 操作必须经 Native 宿主桥接与域名白名单审查。 |

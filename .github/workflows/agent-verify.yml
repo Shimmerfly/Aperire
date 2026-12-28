@@ -95,7 +95,7 @@ jobs:
                   web_reader = True
               if path.startswith("extensions/"):
                   extensions = True
-              if path.startswith("core-rust/"):
+              if path.startswith("core/native/rust/"):
                   rust_core = True
                   android = True
               if path in ("scripts/icons.ts", "scripts/icons-manifest.json") or path.startswith(
@@ -291,12 +291,12 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: "core-rust -> target"
+          workspaces: "core/native/rust -> target"
           shared-key: rust-host
           save-if: "false"
 
       - name: Run cargo test --workspace
-        working-directory: core-rust
+        working-directory: core/native/rust
         run: cargo test --workspace
 
   android-targeted:

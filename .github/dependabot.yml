@@ -71,7 +71,7 @@ updates:
           - "*"
 
   - package-ecosystem: "cargo"
-    directory: "/core-rust"
+    directory: "/core/native/rust"
     schedule:
       interval: "monthly"
     cooldown:

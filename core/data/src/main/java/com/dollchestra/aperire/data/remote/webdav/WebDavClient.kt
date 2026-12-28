@@ -23,14 +23,20 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
-import uniffi.aperire_core.parseWebdavPropfindXmlFfi
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.StringReader
 import java.net.URLDecoder
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * WebDAV 协议轻量网络通信客户端。
@@ -816,18 +822,117 @@ internal fun parseWebDavPropfindXml(
     requestedPathFromBase: String
 ): List<RemoteFileEntry> {
     if (xmlBody.isBlank()) return emptyList()
-    return parseWebdavPropfindXmlFfi(
-        xml = xmlBody,
-        baseUrlEncodedPath = baseUrlEncodedPath,
-        requestedPathFromBase = requestedPathFromBase,
-    ).map { entry ->
-        RemoteFileEntry(
-            idOrPath = entry.idOrPath,
-            name = entry.name,
-            isDirectory = entry.isDirectory,
-            size = entry.size,
-            lastModifiedMillis = entry.lastModifiedMillis,
-            displayPath = entry.displayPath,
+
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        trySetXmlFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        trySetXmlFeature("http://xml.org/sax/features/external-general-entities", false)
+        trySetXmlFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    }
+    val document = runCatching {
+        factory.newDocumentBuilder().parse(InputSource(StringReader(xmlBody)))
+    }.getOrNull() ?: return emptyList()
+
+    val decodedBasePath = decodeWebDavPath(baseUrlEncodedPath).trimEnd('/')
+    val normalizedRequested = requestedPathFromBase.trim().trim('/')
+    val requestedFullPath = when {
+        decodedBasePath.isEmpty() && normalizedRequested.isEmpty() -> ""
+        decodedBasePath.isEmpty() -> "/$normalizedRequested"
+        normalizedRequested.isEmpty() -> decodedBasePath
+        else -> "$decodedBasePath/$normalizedRequested"
+    }.trimEnd('/')
+
+    val responseNodes = document.getElementsByTagNameNS("*", "response")
+    val entries = mutableListOf<RemoteFileEntry>()
+    val seenPaths = mutableSetOf<String>()
+
+    for (i in 0 until responseNodes.length) {
+        val responseEl = responseNodes.item(i) as? Element ?: continue
+        val rawHref = responseEl.firstChildTextByLocalName("href")?.trim().orEmpty()
+        if (rawHref.isEmpty()) continue
+
+        val pathOnly = extractUrlPath(rawHref)
+        val isTrailingSlash = pathOnly.endsWith("/")
+        val decodedHrefPath = decodeWebDavPath(pathOnly).trimEnd('/')
+
+        if (decodedHrefPath.equals(requestedFullPath, ignoreCase = true)) continue
+
+        val relativeToBase = when {
+            decodedBasePath.isEmpty() -> decodedHrefPath
+            decodedHrefPath.startsWith("$decodedBasePath/", ignoreCase = true) ->
+                decodedHrefPath.substring(decodedBasePath.length)
+            decodedHrefPath.equals(decodedBasePath, ignoreCase = true) -> continue
+            else -> decodedHrefPath
+        }.let { if (it.startsWith("/")) it else "/$it" }
+
+        val cleanRel = relativeToBase.trimEnd('/')
+        if (cleanRel.isEmpty() || !seenPaths.add(cleanRel)) continue
+
+        val isCollection = responseEl.hasElementByLocalName("collection") || isTrailingSlash
+        val size = responseEl.firstChildTextByLocalName("getcontentlength")?.trim()?.toLongOrNull() ?: 0L
+        val lastModifiedMillis = responseEl.firstChildTextByLocalName("getlastmodified")
+            ?.trim()
+            ?.let(::parseHttpDateMillis)
+            ?: 0L
+        val fallbackName = cleanRel.substringAfterLast('/')
+        val displayName = responseEl.firstChildTextByLocalName("displayname")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && '/' !in it }
+            ?: fallbackName
+        if (displayName.isBlank()) continue
+
+        entries.add(
+            RemoteFileEntry(
+                idOrPath = cleanRel,
+                name = displayName,
+                isDirectory = isCollection,
+                size = if (isCollection) 0L else size,
+                lastModifiedMillis = lastModifiedMillis,
+                displayPath = cleanRel
+            )
         )
     }
+
+    return entries.sortedWith(
+        compareByDescending<RemoteFileEntry> { it.isDirectory }
+            .thenBy { it.name.lowercase() }
+    )
 }
+
+private fun extractUrlPath(rawHref: String): String {
+    val afterScheme = if ("://" in rawHref) {
+        val rest = rawHref.substringAfter("://")
+        val slashIndex = rest.indexOf('/')
+        if (slashIndex >= 0) rest.substring(slashIndex) else "/"
+    } else {
+        rawHref
+    }
+    return afterScheme.substringBefore('?').substringBefore('#')
+}
+
+private fun decodeWebDavPath(path: String): String =
+    runCatching { URLDecoder.decode(path.replace("+", "%2B"), Charsets.UTF_8.name()) }.getOrDefault(path)
+
+private fun parseHttpDateMillis(raw: String): Long =
+    runCatching { ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }
+        .recoverCatching { Instant.parse(raw).toEpochMilli() }
+        .getOrDefault(0L)
+
+private fun DocumentBuilderFactory.trySetXmlFeature(name: String, value: Boolean) {
+    try {
+        setFeature(name, value)
+    } catch (_: Exception) {
+    }
+}
+
+private fun Element.firstChildTextByLocalName(localName: String): String? {
+    val nodes = getElementsByTagNameNS("*", localName)
+    for (i in 0 until nodes.length) {
+        val text = nodes.item(i)?.textContent
+        if (!text.isNullOrBlank()) return text
+    }
+    return null
+}
+
+private fun Element.hasElementByLocalName(localName: String): Boolean =
+    getElementsByTagNameNS("*", localName).length > 0

@@ -154,7 +154,7 @@ jobs:
             echo "main CI already passed on HEAD; running incremental Android Lint audit only."
             ./gradlew lintDebug --stacktrace 2>&1 | tee "${RUNNER_TEMP}/nightly-audit/android-audit.log"
           else
-            cargo test --manifest-path core-rust/Cargo.toml --workspace 2>&1 | tee "${RUNNER_TEMP}/nightly-audit/rust-core.log"
+            cargo test --manifest-path core/native/rust/Cargo.toml --workspace 2>&1 | tee "${RUNNER_TEMP}/nightly-audit/rust-core.log"
             ./gradlew detekt testAllUnit lintDebug --continue --stacktrace 2>&1 | tee "${RUNNER_TEMP}/nightly-audit/android-audit.log"
           fi
 

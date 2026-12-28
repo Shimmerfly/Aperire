@@ -114,8 +114,8 @@ class GoldenCorpusExportTest {
     @Test
     fun goldenBookAndFontCorpusMatchesDeterministicSnapshots() {
         val repoRoot = resolveRepoRoot()
-        val fixturesDir = File(repoRoot, "core-rust/tests/fixtures")
-        val goldenDir = File(repoRoot, "core-rust/tests/golden")
+        val fixturesDir = File(repoRoot, "core/native/rust/tests/fixtures")
+        val goldenDir = File(repoRoot, "core/native/rust/tests/golden")
 
         val bookSpecs = listOf(
             FixtureSpec("epub_multi_slice_toc.epub", buildEpubMultiSliceAndAnchorBytes()) { file, relPath ->

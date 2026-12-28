@@ -1,7 +1,6 @@
 package com.dollchestra.aperire.data.extension.builder
 
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
-import com.dollchestra.aperire.data.parser.HtmlBlockExtractor
 import com.dollchestra.aperire.data.parser.toDomain
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
@@ -17,6 +16,8 @@ import uniffi.aperire_core.extensionCountOnlineReadableChars
 import uniffi.aperire_core.extensionExtractRemoteImageUrls
 import uniffi.aperire_core.extensionFormatOnlineChapter
 import uniffi.aperire_core.extensionRewriteHtmlImagesForEpub
+import uniffi.aperire_core.extractHtmlBlocks
+import uniffi.aperire_core.extractHtmlVisibleSnippet
 
 data class FormattedOnlineChapter(
     val payload: ChapterBundlePayload,
@@ -63,14 +64,17 @@ object OnlineChapterBundleFormatter {
             resourcePrefix = "/",
             groupTitle = groupTitle,
         )
-        return HtmlBlockExtractor.extractBlocksFromFragment(formatted.payload.sectionHtml)
+        val html = formatted.payload.sectionHtml
+        return if (html.isBlank()) emptyList() else extractHtmlBlocks(html, isFragment = true)
     }
 
     fun countReadableChars(content: RemoteChapterContent): Long =
         extensionCountOnlineReadableChars(content.toFfiInput(content.groupTitle))
 
-    fun extractSnippet(content: RemoteChapterContent, maxLength: Int): String =
-        HtmlBlockExtractor.extractVisibleSnippet(content.bodyHtml, maxLength, isFragment = true)
+    fun extractSnippet(content: RemoteChapterContent, maxLength: Int): String {
+        if (content.bodyHtml.isBlank() || maxLength <= 0) return ""
+        return extractHtmlVisibleSnippet(content.bodyHtml, maxLength.toUInt(), isFragment = true)
+    }
 
     fun extractSearchBlocks(
         content: RemoteChapterContent,

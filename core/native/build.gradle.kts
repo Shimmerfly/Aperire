@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
-val coreRustDir = rootProject.file("core-rust")
+val coreRustDir = layout.projectDirectory.dir("rust").asFile
 val generatedUniffiDir = layout.buildDirectory.dir("generated/uniffi")
 val generatedJniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
 
@@ -103,7 +103,7 @@ val rustSourceInputs = files(
 
 val buildRustHostLib = tasks.register<Exec>("buildRustHostLib") {
     group = "build"
-    description = "Compile core-rust host dynamic library for UniFFI bindgen and JVM unit tests."
+    description = "Compile core/native/rust host dynamic library for UniFFI bindgen and JVM unit tests."
     workingDir = coreRustDir
     inputs.files(rustSourceInputs).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(hostDebugLib)
@@ -112,7 +112,7 @@ val buildRustHostLib = tasks.register<Exec>("buildRustHostLib") {
     commandLine(buildList {
         add(cargoExecutable)
         addAll(extraCargoArgs.get())
-        addAll(listOf("build", "-p", "aperire-ffi"))
+        addAll(listOf("build", "-p", "aperire-core"))
     })
 }
 
@@ -188,7 +188,7 @@ val buildRustAndroidLibs = tasks.register<Exec>("buildRustAndroidLibs") {
             add("--release")
         }
         add("-p")
-        add("aperire-ffi")
+        add("aperire-core")
     }
     doFirst {
         outDir.mkdirs()

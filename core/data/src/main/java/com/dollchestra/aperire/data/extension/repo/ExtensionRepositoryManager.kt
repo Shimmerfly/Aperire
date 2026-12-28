@@ -5,7 +5,6 @@ import android.util.Log
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import com.dollchestra.aperire.data.extension.runtime.EncryptedExtensionCookieStore
 import com.dollchestra.aperire.data.extension.runtime.EncryptedExtensionSettingsStore
-import com.dollchestra.aperire.data.extension.runtime.ExtensionHtmlBridge
 import com.dollchestra.aperire.data.extension.runtime.ExtensionHttpBridge
 import com.dollchestra.aperire.data.extension.runtime.ExtensionJsRuntime
 import com.dollchestra.aperire.data.extension.runtime.ExtensionKvStorage
@@ -38,11 +37,9 @@ import com.dollchestra.aperire.domain.extension.SUPPORTED_EXTENSION_API_VERSION
 import com.dollchestra.aperire.domain.extension.SearchRequest
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
-import uniffi.aperire_core.extensionCompareVersions
-import uniffi.aperire_core.extensionComputeAddedDomains
-import uniffi.aperire_core.extensionSha256Hex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,7 +102,6 @@ class ExtensionRepositoryManager(
     val cookieStore = EncryptedExtensionCookieStore(appContext)
     val settingsStore = EncryptedExtensionSettingsStore(appContext)
     private val sharedRateLimiter = HostRateLimiter()
-    private val htmlBridge = ExtensionHtmlBridge()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -671,7 +667,6 @@ class ExtensionRepositoryManager(
             manifest = record.manifest,
             scriptSource = scriptSource,
             httpBridge = httpBridgeFor(extensionId),
-            htmlBridge = htmlBridge,
             storage = FileExtensionKvStorage(kvDir, extensionId),
             settings = settingsStore.accessorFor(extensionId),
             onLog = { level, message ->
@@ -1013,8 +1008,13 @@ internal fun validateManifestForInstall(manifest: ExtensionManifest) {
     }
 }
 
-fun computeAddedDomains(previous: List<String>, next: List<String>): List<String> =
-    extensionComputeAddedDomains(previous, next)
+fun computeAddedDomains(previous: List<String>, next: List<String>): List<String> {
+    val prevSet = previous.map { it.trim().lowercase().trimStart('.') }.toSet()
+    return next
+        .map { it.trim().lowercase().trimStart('.') }
+        .filter { it.isNotEmpty() && it !in prevSet }
+        .distinct()
+}
 
 fun isRemoteUpdateAvailable(remote: ExtensionManifest, local: ExtensionManifest?): Boolean {
     if (local == null) return true
@@ -1022,9 +1022,22 @@ fun isRemoteUpdateAvailable(remote: ExtensionManifest, local: ExtensionManifest?
     return cmp > 0 || (cmp == 0 && remote.sha256.isNotBlank() && !remote.sha256.equals(local.sha256, ignoreCase = true))
 }
 
-internal fun sha256Hex(bytes: ByteArray): String = extensionSha256Hex(bytes)
+internal fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256")
+        .digest(bytes)
+        .joinToString("") { "%02x".format(it) }
 
-internal fun compareExtensionVersions(a: String, b: String): Int = extensionCompareVersions(a, b)
+internal fun compareExtensionVersions(a: String, b: String): Int {
+    val partsA = a.split('.').map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0L }
+    val partsB = b.split('.').map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0L }
+    val maxLen = maxOf(partsA.size, partsB.size)
+    for (i in 0 until maxLen) {
+        val va = partsA.getOrElse(i) { 0L }
+        val vb = partsB.getOrElse(i) { 0L }
+        if (va != vb) return va.compareTo(vb)
+    }
+    return 0
+}
 
 private class FileExtensionKvStorage(
     private val baseDir: File,

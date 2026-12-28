@@ -22,13 +22,18 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import okio.BufferedSink
-import uniffi.aperire_core.parseS3ListObjectsV2XmlFfi
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.StringReader
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * S3 兼容对象存储轻量网络客户端（基于 OkHttp + AWS SigV4，无三方 SDK 依赖）。
@@ -696,11 +701,64 @@ internal fun parseListObjectsV2Xml(xmlBody: String): ListObjectsV2Page {
     if (xmlBody.isBlank()) {
         return ListObjectsV2Page(emptyList(), emptyList(), isTruncated = false, nextContinuationToken = null)
     }
-    val parsed = parseS3ListObjectsV2XmlFfi(xmlBody)
+
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = false
+        trySetFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        trySetFeature("http://xml.org/sax/features/external-general-entities", false)
+        trySetFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    }
+    val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xmlBody)))
+    val root = doc.documentElement
+
+    val isTruncated = root.firstDirectChildText("IsTruncated").equals("true", ignoreCase = true)
+    val nextToken = root.firstDirectChildText("NextContinuationToken")?.takeIf { it.isNotBlank() }
+
+    val objects = ArrayList<S3ObjectSummary>()
+    val contentsNodes = root.getElementsByTagName("Contents")
+    for (i in 0 until contentsNodes.length) {
+        val elem = contentsNodes.item(i) as? Element
+        val key = elem?.firstDirectChildText("Key").orEmpty()
+        if (elem != null && key.isNotEmpty()) {
+            val size = elem.firstDirectChildText("Size")?.toLongOrNull() ?: 0L
+            val lastModified = elem.firstDirectChildText("LastModified")
+                ?.let { raw -> runCatching { Instant.parse(raw.trim()).toEpochMilli() }.getOrNull() }
+                ?: 0L
+            objects.add(S3ObjectSummary(key = key, size = size, lastModifiedMillis = lastModified))
+        }
+    }
+
+    val prefixes = ArrayList<String>()
+    val commonPrefixNodes = root.getElementsByTagName("CommonPrefixes")
+    for (i in 0 until commonPrefixNodes.length) {
+        val elem = commonPrefixNodes.item(i) as? Element
+        val prefix = elem?.firstDirectChildText("Prefix").orEmpty()
+        if (prefix.isNotEmpty()) prefixes.add(prefix)
+    }
+
     return ListObjectsV2Page(
-        objects = parsed.objects.map { S3ObjectSummary(key = it.key, size = it.size, lastModifiedMillis = it.lastModifiedMillis) },
-        commonPrefixes = parsed.commonPrefixes,
-        isTruncated = parsed.isTruncated,
-        nextContinuationToken = parsed.nextContinuationToken,
+        objects = objects,
+        commonPrefixes = prefixes,
+        isTruncated = isTruncated,
+        nextContinuationToken = nextToken
     )
+}
+
+private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+    try {
+        setFeature(name, value)
+    } catch (_: Exception) {
+    }
+}
+
+private fun Element.firstDirectChildText(tagName: String): String? {
+    val children = childNodes
+    for (i in 0 until children.length) {
+        val node = children.item(i)
+        if (node is Element && (node.tagName == tagName || node.tagName.endsWith(":$tagName"))) {
+            return node.textContent
+        }
+    }
+    return null
 }

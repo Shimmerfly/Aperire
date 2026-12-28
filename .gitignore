@@ -3,7 +3,7 @@ build/
 .gradle/
 .kotlin/
 node_modules/
-core-rust/target/
+core/native/rust/target/
 
 # IDE / editor files
 .idea/

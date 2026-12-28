@@ -47,7 +47,7 @@
   - *脚本剥离与安全隔离*：彻底剥离第三方 `<script>` 与内联事件，杜绝 XSS 与未知脚本阻塞。
 - **TXT 管道 (`TxtParser` + `TxtChapterSplitter`)**：
   - *统一会话池无锁切片*：通过 `BookSessionPool` 持有的 `BookReadChannel` 按字节偏移局部读取并包装 `<section class="mr-chapter">`，详见 [txt-pipeline.md](txt-pipeline.md)。
-- **外部扩展在线连载管道 (`OnlineChapterAssetLoader` + `ExtensionHtmlBridge`)**：
+- **外部扩展在线连载管道 (`OnlineChapterAssetLoader` + `OnlineChapterBundleFormatter`)**：
   - *按需拉取与缓存命中*：优先命中 `remote_chapter_cache` 本地文件；未命中时经 `ExtensionRepositoryManager` 拉取远程章节、清洗危险标签并保留 `<ruby>` 与着重号语义，外部图片通过 `ext-img/` 代理路径由无 Cookie 客户端拉取。
   - *保守预加载策略*：对在线流式书籍开启 `conservativePreload`，限制相邻章节激进预取，避免触发源站限流。
 

@@ -63,7 +63,7 @@ flowchart TD
         Manager["ExtensionRepositoryManager"]
         Runtime["ExtensionJsRuntime (Rust rquickjs)"]
         HttpBridge["ExtensionHttpBridge & HostRateLimiter"]
-        HtmlBridge["ExtensionHtmlBridge (Rust html5ever/scraper)"]
+        HtmlBridge["Rust Extension HTML Engine (html5ever/scraper)"]
         CookieStore["EncryptedExtensionCookieStore (Keystore AES-GCM)"]
         Downloader["ExtensionDownloadExecutor & EPUB3 Builder"]
         RemoteDb["RemoteBookDb (remote_book_bindings / remote_chapter_cache)"]
@@ -145,7 +145,7 @@ sequenceDiagram
         Site-->>HTTP: HTML / JSON 响应
         HTTP->>HTTP: 二次校验重定向后 finalHost 仍在白名单内
         HTTP-->>JS: 序列化响应结果 JSON
-        JS->>JS: __aperireBridge.htmlCleanChapter(rawHtml)（QuickJS 内部调用 Jsoup 宿主清洗）
+        JS->>JS: __aperireBridge.htmlCleanChapter(rawHtml)（QuickJS 同进程调用 Rust html5ever 清洗）
         JS-->>Mgr: __onResult 回调返回 RemoteChapterContent
         Mgr-->>Loader: RemoteChapterContent
         Loader->>Loader: OnlineChapterBundleFormatter 包装为终端 Bundle（语言/xml:lang 规范化）
@@ -166,6 +166,6 @@ sequenceDiagram
 | **QuickJS Runtime** | [`ExtensionJsRuntime.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/runtime/ExtensionJsRuntime.kt) | 单扩展隔离运行时，仅暴露受控 `http`、`html` 与作用域 `kv`，禁止脚本访问宿主文件系统或任意反射。 |
 | **HTTP Bridge & Rate Limiter** | [`ExtensionHttpBridge.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/runtime/ExtensionHttpBridge.kt) | 强校验请求 URL 与重定向终态 `finalHost` 均命中清单 `domains`（命中 `domains` 白名单的站点请求允许 `http` 或 `https`）；内置按主机令牌限流与 `429 Retry-After` 退避；未命中白名单的外部图片走无 Cookie `publicAssetClient`，且强制 `https` + 公网主机名检查（`isPublicExternalAssetHost` 为主机名字符串/后缀校验，拦截 IP 字面量与内网后缀，非 DNS 解析级内网 IP 拦截；核心网盘元数据检索另有 `SafePublicDns` 防 DNS 重绑定）。 |
 | **Encrypted Cookie Store** | [`ExtensionCookieStore.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/runtime/ExtensionCookieStore.kt) | WebView 站内登录产生的会话 Cookie 按 `extensionId` 隔离，经 Android Keystore (`AES-GCM`) 加密存储于 `filesDir/extensions/cookies/*.enc`，登出或卸载扩展时彻底清除。 |
-| **HTML Sanitizer** | [`ExtensionHtmlBridge.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/runtime/ExtensionHtmlBridge.kt) | 基于 Jsoup 清洗第三方章节 HTML，剥离 `<script>`、内联事件与脏样式，保留 `<ruby>` 振假名与着重号语义，对齐终端结构直出契约。 |
+| **HTML Sanitizer** | [`extension/html.rs`](../../core/native/rust/crates/aperire-core/src/extension/html.rs) | 基于 Rust `html5ever`/`scraper` 清洗第三方章节 HTML，剥离 `<script>`、内联事件与脏样式，保留 `<ruby>` 振假名与着重号语义，对齐终端结构直出契约。 |
 | **Discover Tab Policy** | [`MainScreen.kt`](../../app/src/main/java/com/dollchestra/aperire/ui/MainScreen.kt)<br/>[`BookManagementSettings.kt`](../../core/domain/src/main/java/com/dollchestra/aperire/domain/library/BookManagementSettings.kt) | 默认 `DiscoverTabVisibility.Auto`：未安装任何扩展时隐藏底部「发现」Tab（纯本地三 Tab 体验）；安装扩展后自动显示，并支持在设置中覆写为「始终显示」或「始终隐藏」。 |
 | **Offline Download & EPUB3** | [`ExtensionDownloadExecutor.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/repo/ExtensionDownloadExecutor.kt)<br/>[`OnlineChapterBundleFormatter.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/builder/OnlineChapterBundleFormatter.kt)<br/>[`Epub3Builder.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/extension/builder/Epub3Builder.kt)<br/>[`RemoteBookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/RemoteBookDb.kt) | 批量离线下载通过 `OnlineChapterAssetLoader` 缓存远程章节内容文件与 `remote_chapter_cache` 索引（建立 `originType = ONLINE_PLUGIN`、`localFileUri = null` 的 `BookEntity` + `book_sources` + `chapters` 行），并在 `remote_book_bindings` 中维护连载状态与未读更新角标。**EPUB3 离线包仅在用户执行「导出/分享」时按需生成**（`buildOnDemandEpub` 调 `Epub3Builder.build`，临时写入暂存目录并在导出/分享完成后删除，注入完整多作者/ISBN/封面等书目元数据），下载入架本身并不预先生成 `.epub` 文件绑定到 `localFileUri`。 |

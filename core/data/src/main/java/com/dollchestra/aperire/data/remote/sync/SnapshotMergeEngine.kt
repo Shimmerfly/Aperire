@@ -1,635 +1,505 @@
 package com.dollchestra.aperire.data.remote.sync
 
 import android.content.Context
-import com.dollchestra.aperire.data.db.AppDatabase
+import com.dollchestra.aperire.data.db.BookDao
 import com.dollchestra.aperire.data.db.BookEntity
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookTombstoneEntity
 import com.dollchestra.aperire.data.db.BookWithSource
-import com.dollchestra.aperire.data.repository.AnnotationRepository
-import com.dollchestra.aperire.data.repository.BookRepository
-import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.storage.BookStorageHelper
-import com.dollchestra.aperire.domain.book.BookSourceOrigin
-import com.dollchestra.aperire.domain.book.Bookmark
+import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookFormat
+import com.dollchestra.aperire.domain.book.BookMetadataField
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.CoverProbeState
-import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
-import com.dollchestra.aperire.domain.library.BookCategoryBinding
-import com.dollchestra.aperire.domain.library.ReadingSession
-import com.dollchestra.aperire.domain.system.DataScopeOptions
-import com.dollchestra.aperire.domain.system.RestoreSnapshotResult
 import java.io.File
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import uniffi.aperire_core.computeSyncMergePlanFfi
 
-@Serializable
-private data class RustSyncMergeRequestDto(
-    val now: Long,
-    val tombstoneRetentionMs: Long,
-    val includeCovers: Boolean,
-    val mergeProgress: Boolean,
-    val mergeBookmarks: Boolean,
-    val mergeCategories: Boolean,
-    val mergeHistory: Boolean,
-    val availableLocalCoverHashes: List<String>,
-    val localBooks: List<RustLocalBookInputDto>,
-    val localFingerprints: List<RustLocalFingerprintInputDto>,
-    val localTombstones: List<SnapshotTombstone>,
-    val localProgress: List<RustLocalProgressInputDto>,
-    val localBookmarks: List<RustLocalBookmarkInputDto>,
-    val localHistory: List<RustLocalHistoryInputDto>,
-    val remoteSnapshotJson: String,
-)
-
-@Serializable
-private data class RustLocalBookSourceDto(
-    val originType: String,
-    val originUri: String? = null,
-    val originDisplayPath: String? = null,
-    val originMetaJson: String? = null,
-    val localFileUri: String? = null,
-    val originalFileName: String = "",
-    val fileHash: String? = null,
-    val fileSize: Long = 0L,
-    val format: String? = null,
-    val attachedAt: Long = 0L,
-)
-
-@Serializable
-private data class RustLocalBookInputDto(
-    val id: Long,
-    val bookUuid: String,
-    val shelfState: String,
-    val shelfStateUpdatedAt: Long,
-    val title: String,
-    val author: String? = null,
-    val description: String? = null,
-    val series: String? = null,
-    val seriesPosition: Float? = null,
-    val coverPath: String? = null,
-    val coverHash: String? = null,
-    val coverUpdatedAt: Long,
-    val coverProbeState: String,
-    val wordCount: Long,
-    val totalChapters: Int,
-    val metadataJson: String? = null,
-    val metadataUpdatedAt: Long,
-    val createdAt: Long,
-    val lastReadAt: Long,
-    val source: RustLocalBookSourceDto? = null,
-)
-
-@Serializable
-private data class RustLocalFingerprintInputDto(
-    val bookId: Long,
-    val fileHash: String,
-)
-
-@Serializable
-private data class RustLocalProgressInputDto(
-    val bookId: Long,
-    val resumeChapterIndex: Int,
-    val resumeCharOffset: Int,
-    val resumeChapterProgress: Float,
-    val resumeProgressPercent: Float,
-    val readChapterIndex: Int,
-    val readCharOffset: Int,
-    val readChapterProgress: Float,
-    val readProgressPercent: Float,
-    val updatedAt: Long,
-)
-
-@Serializable
-private data class RustLocalBookmarkInputDto(
-    val bookmarkUuid: String,
-    val bookId: Long,
-    val chapterIndex: Int,
-    val charOffset: Int,
-)
-
-@Serializable
-private data class RustLocalHistoryInputDto(
-    val bookId: Long,
-    val startedAt: Long,
-    val endedAt: Long,
-    val startChapterTitle: String? = null,
-    val endChapterTitle: String? = null,
-)
-
-@Serializable
-private data class RustBookTargetRefDto(
-    val localBookId: Long? = null,
-    val insertedBookUuid: String? = null,
-)
-
-@Serializable
-private data class RustMergedBookUpdateDto(
-    val localId: Long,
-    val bookUuid: String,
-    val shelfState: String,
-    val shelfStateUpdatedAt: Long,
-    val title: String,
-    val author: String? = null,
-    val description: String? = null,
-    val series: String? = null,
-    val seriesPosition: Float? = null,
-    val coverPath: String? = null,
-    val coverHash: String? = null,
-    val coverUpdatedAt: Long,
-    val coverProbeState: String,
-    val wordCount: Long,
-    val totalChapters: Int,
-    val metadataJson: String? = null,
-    val metadataUpdatedAt: Long,
-    val lastReadAt: Long,
-)
-
-@Serializable
-private data class RustMergedBookInsertDto(
-    val bookUuid: String,
-    val shelfState: String,
-    val shelfStateUpdatedAt: Long,
-    val title: String,
-    val author: String? = null,
-    val description: String? = null,
-    val series: String? = null,
-    val seriesPosition: Float? = null,
-    val coverPath: String? = null,
-    val coverHash: String? = null,
-    val coverUpdatedAt: Long,
-    val coverProbeState: String,
-    val wordCount: Long,
-    val totalChapters: Int,
-    val metadataJson: String? = null,
-    val metadataUpdatedAt: Long,
-    val createdAt: Long,
-    val lastReadAt: Long,
-)
-
-@Serializable
-private data class RustMergedSourceUpsertDto(
-    val target: RustBookTargetRefDto,
-    val originType: String,
-    val originUri: String,
-    val originDisplayPath: String? = null,
-    val originMetaJson: String? = null,
-    val originalFileName: String = "",
-    val fileHash: String? = null,
-    val fileSize: Long = 0L,
-    val format: String? = null,
-    val attachedAt: Long = 0L,
-)
-
-@Serializable
-private data class RustMergedFingerprintInsertDto(
-    val target: RustBookTargetRefDto,
-    val fileHash: String,
-    val fileSize: Long = 0L,
-    val format: String? = null,
-    val recordedAt: Long = 0L,
-)
-
-@Serializable
-private data class RustMergedProgressSaveDto(
-    val target: RustBookTargetRefDto,
-    val resumeChapterIndex: Int,
-    val resumeCharOffset: Int,
-    val resumeChapterProgress: Float,
-    val resumeProgressPercent: Float,
-    val readChapterIndex: Int,
-    val readCharOffset: Int,
-    val readChapterProgress: Float,
-    val readProgressPercent: Float,
-    val updatedAt: Long,
-)
-
-@Serializable
-private data class RustLastReadUpdateDto(
-    val target: RustBookTargetRefDto,
-    val lastReadAt: Long,
-)
-
-@Serializable
-private data class RustMergedBookmarkInsertDto(
-    val target: RustBookTargetRefDto,
-    val bookmarkUuid: String,
-    val chapterIndex: Int,
-    val charOffset: Int,
-    val chapterTitle: String? = null,
-    val title: String,
-    val snippet: String = "",
-    val createdAt: Long = 0L,
-)
-
-@Serializable
-private data class RustMergedCategoryBindingDto(
-    val target: RustBookTargetRefDto,
-    val categoryName: String,
-)
-
-@Serializable
-private data class RustMergedHistoryUpsertDto(
-    val target: RustBookTargetRefDto,
-    val startedAt: Long,
-    val endedAt: Long,
-    val startChapterIndex: Int,
-    val endChapterIndex: Int,
-    val startChapterTitle: String? = null,
-    val endChapterTitle: String? = null,
-)
-
-@Serializable
-private data class RustSyncMergeStatsDto(
+internal data class BookMergeStats(
     val restoredBookCount: Int = 0,
     val onShelfBookCount: Int = 0,
     val archivedBookCount: Int = 0,
     val restoredCoverCount: Int = 0,
     val purgedBookCount: Int = 0,
-    val restoredBookmarkCount: Int = 0,
-    val restoredHistoryCount: Int = 0,
+    val resolvedBooksByRemoteUuid: Map<String, Book> = emptyMap()
 )
 
-@Serializable
-private data class RustSyncMergePlanDto(
-    val upsertedTombstones: List<SnapshotTombstone> = emptyList(),
-    val deletedLocalBookIds: List<Long> = emptyList(),
-    val updatedBooks: List<RustMergedBookUpdateDto> = emptyList(),
-    val insertedBooks: List<RustMergedBookInsertDto> = emptyList(),
-    val upsertedSources: List<RustMergedSourceUpsertDto> = emptyList(),
-    val insertedFingerprints: List<RustMergedFingerprintInsertDto> = emptyList(),
-    val savedProgress: List<RustMergedProgressSaveDto> = emptyList(),
-    val lastReadUpdates: List<RustLastReadUpdateDto> = emptyList(),
-    val insertedBookmarks: List<RustMergedBookmarkInsertDto> = emptyList(),
-    val mergedCategories: List<SnapshotCategoryItem> = emptyList(),
-    val categoryBindings: List<RustMergedCategoryBindingDto> = emptyList(),
-    val upsertedHistory: List<RustMergedHistoryUpsertDto> = emptyList(),
-    val stats: RustSyncMergeStatsDto = RustSyncMergeStatsDto(),
+internal data class ResolvedCoverMerge(
+    val coverHash: String?,
+    val coverPath: String?,
+    val coverUpdatedAt: Long,
+    val coverProbeState: CoverProbeState,
+    val appliedNewCover: Boolean
 )
 
 /**
- * Sans-IO 同步合并执行器：查询本地 Room 状态 -> 交由 Rust `aperire-sync` 计算确定性 [RustSyncMergePlanDto] -> 批量落库。
+ * 书目身份双键对齐（`bookUuid` -> `book_fingerprints`）、墓碑清理、元数据/封面 LWW 与便携远端源收敛引擎。
  */
 internal class SnapshotMergeEngine(
     private val context: Context,
-    private val db: AppDatabase,
-    private val bookRepository: BookRepository,
-    private val categoryRepository: CategoryRepository,
-    private val annotationRepository: AnnotationRepository,
+    private val bookDao: BookDao
 ) {
-    suspend fun executeMergePlan(
-        remoteSnapshotJson: String,
-        scope: DataScopeOptions,
-        extractedCoverHashes: Set<String>,
-        now: Long,
-        tombstoneRetentionMs: Long,
-    ): RestoreSnapshotResult {
-        val bookDao = db.bookDao()
-        bookDao.pruneOldTombstones(now - tombstoneRetentionMs)
-
-        val localRows = bookDao.getAllBooksIncludingArchivedSnapshot()
-        val localRowsById = localRows.associateBy { it.book.id }
-        val localFingerprints = bookDao.getAllFingerprints()
-        val localTombstones = bookDao.getAllTombstones()
-        val localProgress = if (scope.readingProgress) bookRepository.getAllProgressSnapshot().values else emptyList()
-        val localBookmarks = if (scope.annotations) annotationRepository.getAllBookmarks() else emptyList()
-        val localHistory = if (scope.readingHistory) bookRepository.getAllReadingSessions() else emptyList()
-
-        val availableCoverHashes = collectAvailableCoverHashes(extractedCoverHashes)
-        val request = RustSyncMergeRequestDto(
-            now = now,
-            tombstoneRetentionMs = tombstoneRetentionMs,
-            includeCovers = scope.includeCovers,
-            mergeProgress = scope.readingProgress,
-            mergeBookmarks = scope.annotations,
-            mergeCategories = scope.categories,
-            mergeHistory = scope.readingHistory,
-            availableLocalCoverHashes = availableCoverHashes,
-            localBooks = localRows.map { it.toRustInput() },
-            localFingerprints = localFingerprints.map { RustLocalFingerprintInputDto(it.bookId, it.fileHash) },
-            localTombstones = localTombstones.map { SnapshotTombstone(it.bookUuid, it.purgedAt) },
-            localProgress = localProgress.map {
-                RustLocalProgressInputDto(
-                    bookId = it.bookId,
-                    resumeChapterIndex = it.resumeChapterIndex,
-                    resumeCharOffset = it.resumeCharOffset,
-                    resumeChapterProgress = it.resumeChapterProgress,
-                    resumeProgressPercent = it.resumeProgressPercent,
-                    readChapterIndex = it.readChapterIndex,
-                    readCharOffset = it.readCharOffset,
-                    readChapterProgress = it.readChapterProgress,
-                    readProgressPercent = it.readProgressPercent,
-                    updatedAt = it.updatedAt,
-                )
-            },
-            localBookmarks = localBookmarks.map {
-                RustLocalBookmarkInputDto(
-                    bookmarkUuid = it.bookmarkUuid,
-                    bookId = it.bookId,
-                    chapterIndex = it.chapterIndex,
-                    charOffset = it.charOffset,
-                )
-            },
-            localHistory = localHistory.map {
-                RustLocalHistoryInputDto(
-                    bookId = it.bookId,
-                    startedAt = it.startedAt,
-                    endedAt = it.endedAt,
-                    startChapterTitle = it.startChapterTitle,
-                    endChapterTitle = it.endChapterTitle,
-                )
-            },
-            remoteSnapshotJson = remoteSnapshotJson,
-        )
-
-        val requestJson = SyncJson.encodeToString(request)
-        val planJson = computeSyncMergePlanFfi(requestJson)
-        val plan = SyncJson.decodeFromString(RustSyncMergePlanDto.serializer(), planJson)
-
-        applyPlanInCurrentTransaction(plan, localRowsById)
-
-        return RestoreSnapshotResult(
-            restoredBookCount = plan.stats.restoredBookCount,
-            onShelfBookCount = plan.stats.onShelfBookCount,
-            archivedBookCount = plan.stats.archivedBookCount,
-            restoredHistoryCount = plan.stats.restoredHistoryCount,
-            restoredBookmarkCount = plan.stats.restoredBookmarkCount,
-            restoredCoverCount = plan.stats.restoredCoverCount,
-            purgedBookCount = plan.stats.purgedBookCount,
-        )
-    }
-
-    private suspend fun applyPlanInCurrentTransaction(
-        plan: RustSyncMergePlanDto,
-        localRowsById: Map<Long, BookWithSource>,
-    ) {
-        val insertedIdsByUuid = applyBooksInCurrentTransaction(plan, localRowsById)
-        val resolveTargetBookId: (RustBookTargetRefDto) -> Long? = { ref ->
-            ref.localBookId ?: ref.insertedBookUuid?.let(insertedIdsByUuid::get)
-        }
-        applySourcesAndFingerprintsInCurrentTransaction(plan, resolveTargetBookId)
-        applyProgressAndBookmarksInCurrentTransaction(plan, resolveTargetBookId)
-        applyCategoriesInCurrentTransaction(plan, resolveTargetBookId)
-        applyHistoryInCurrentTransaction(plan, resolveTargetBookId)
-    }
-
-    private suspend fun applyBooksInCurrentTransaction(
-        plan: RustSyncMergePlanDto,
-        localRowsById: Map<Long, BookWithSource>,
-    ): Map<String, Long> {
-        val bookDao = db.bookDao()
-        if (plan.upsertedTombstones.isNotEmpty()) {
-            bookDao.upsertTombstones(
-                plan.upsertedTombstones.map { BookTombstoneEntity(it.bookUuid, it.purgedAt) }
-            )
-        }
-        if (plan.deletedLocalBookIds.isNotEmpty()) {
-            bookDao.deleteBooks(plan.deletedLocalBookIds)
-        }
-
-        val insertedIdsByUuid = HashMap<String, Long>(plan.insertedBooks.size)
-        for (insert in plan.insertedBooks) {
-            val entity = BookEntity(
-                bookUuid = insert.bookUuid,
-                shelfState = parseShelfState(insert.shelfState),
-                shelfStateUpdatedAt = insert.shelfStateUpdatedAt,
-                title = insert.title,
-                author = insert.author,
-                description = insert.description,
-                series = insert.series,
-                seriesPosition = insert.seriesPosition,
-                coverPath = insert.coverPath,
-                coverHash = insert.coverHash,
-                coverUpdatedAt = insert.coverUpdatedAt,
-                coverProbeState = parseCoverProbeState(insert.coverProbeState),
-                wordCount = insert.wordCount,
-                totalChapters = insert.totalChapters,
-                metadataJson = insert.metadataJson,
-                metadataUpdatedAt = insert.metadataUpdatedAt,
-                createdAt = insert.createdAt,
-                lastReadAt = insert.lastReadAt,
-            )
-            val newId = bookDao.insertBook(entity)
-            insertedIdsByUuid[insert.bookUuid] = newId
-        }
-
-        if (plan.updatedBooks.isNotEmpty()) {
-            val entities = plan.updatedBooks.mapNotNull { u ->
-                val base = localRowsById[u.localId]?.book ?: return@mapNotNull null
-                base.copy(
-                    bookUuid = u.bookUuid,
-                    shelfState = parseShelfState(u.shelfState),
-                    shelfStateUpdatedAt = u.shelfStateUpdatedAt,
-                    title = u.title,
-                    author = u.author,
-                    description = u.description,
-                    series = u.series,
-                    seriesPosition = u.seriesPosition,
-                    coverPath = u.coverPath,
-                    coverHash = u.coverHash,
-                    coverUpdatedAt = u.coverUpdatedAt,
-                    coverProbeState = parseCoverProbeState(u.coverProbeState),
-                    wordCount = u.wordCount,
-                    totalChapters = u.totalChapters,
-                    metadataJson = u.metadataJson,
-                    metadataUpdatedAt = u.metadataUpdatedAt,
-                    lastReadAt = u.lastReadAt,
-                )
-            }
-            if (entities.isNotEmpty()) {
-                bookDao.updateBooks(entities)
-            }
-        }
-        return insertedIdsByUuid
-    }
-
-    private suspend fun applySourcesAndFingerprintsInCurrentTransaction(
-        plan: RustSyncMergePlanDto,
-        resolveTargetBookId: (RustBookTargetRefDto) -> Long?,
-    ) {
-        val bookDao = db.bookDao()
-        val sourceEntities = plan.upsertedSources.mapNotNull { s ->
-            val bookId = resolveTargetBookId(s.target) ?: return@mapNotNull null
-            val origin = runCatching { BookSourceOrigin.valueOf(s.originType) }.getOrNull() ?: return@mapNotNull null
-            BookSourceEntity(
-                bookId = bookId,
-                originType = origin,
-                originUri = s.originUri,
-                originDisplayPath = s.originDisplayPath,
-                originMetaJson = s.originMetaJson,
-                localFileUri = null,
-                originalFileName = s.originalFileName,
-                fileHash = s.fileHash,
-                fileSize = s.fileSize,
-                format = s.format,
-                attachedAt = s.attachedAt,
-            )
-        }
-        if (sourceEntities.isNotEmpty()) bookDao.upsertSources(sourceEntities)
-
-        val fpEntities = plan.insertedFingerprints.mapNotNull { fp ->
-            val bookId = resolveTargetBookId(fp.target) ?: return@mapNotNull null
-            BookFingerprintEntity(
-                bookId = bookId,
-                fileHash = fp.fileHash,
-                fileSize = fp.fileSize,
-                format = fp.format,
-                recordedAt = fp.recordedAt,
-            )
-        }
-        if (fpEntities.isNotEmpty()) bookDao.upsertFingerprints(fpEntities)
-    }
-
-    private suspend fun applyProgressAndBookmarksInCurrentTransaction(
-        plan: RustSyncMergePlanDto,
-        resolveTargetBookId: (RustBookTargetRefDto) -> Long?,
-    ) {
-        if (plan.savedProgress.isNotEmpty() || plan.lastReadUpdates.isNotEmpty()) {
-            val progresses = plan.savedProgress.mapNotNull { p ->
-                val bookId = resolveTargetBookId(p.target) ?: return@mapNotNull null
-                ReadingProgress(
-                    bookId = bookId,
-                    resumeChapterIndex = p.resumeChapterIndex,
-                    resumeCharOffset = p.resumeCharOffset,
-                    resumeChapterProgress = p.resumeChapterProgress,
-                    resumeProgressPercent = p.resumeProgressPercent,
-                    readChapterIndex = p.readChapterIndex,
-                    readCharOffset = p.readCharOffset,
-                    readChapterProgress = p.readChapterProgress,
-                    readProgressPercent = p.readProgressPercent,
-                    updatedAt = p.updatedAt,
-                )
-            }
-            val lastReads = LinkedHashMap<Long, Long>(plan.lastReadUpdates.size)
-            for (u in plan.lastReadUpdates) {
-                val bookId = resolveTargetBookId(u.target) ?: continue
-                lastReads[bookId] = u.lastReadAt
-            }
-            bookRepository.saveProgressBatch(progresses, lastReads)
-        }
-
-        val bookmarks = plan.insertedBookmarks.mapNotNull { bm ->
-            val bookId = resolveTargetBookId(bm.target) ?: return@mapNotNull null
-            Bookmark(
-                bookmarkUuid = bm.bookmarkUuid,
-                bookId = bookId,
-                chapterIndex = bm.chapterIndex,
-                charOffset = bm.charOffset,
-                chapterTitle = bm.chapterTitle,
-                title = bm.title,
-                snippet = bm.snippet,
-                createdAt = bm.createdAt,
-            )
-        }
-        if (bookmarks.isNotEmpty()) annotationRepository.insertBookmarks(bookmarks)
-    }
-
-    private suspend fun applyCategoriesInCurrentTransaction(
-        plan: RustSyncMergePlanDto,
-        resolveTargetBookId: (RustBookTargetRefDto) -> Long?,
-    ) {
-        if (plan.mergedCategories.isNotEmpty()) {
-            categoryRepository.mergeCategoriesFromSnapshot(
-                plan.mergedCategories.map { item ->
-                    CategoryRepository.SyncedCategoryRecord(
-                        name = item.name,
-                        displayOrder = item.displayOrder,
-                        createdAt = item.createdAt,
-                        autoRuleJson = item.autoRuleJson,
-                        updatedAt = item.updatedAt,
-                    )
-                }
-            )
-        }
-        if (plan.categoryBindings.isNotEmpty()) {
-            val categoriesByName = categoryRepository.getAllCategoriesSnapshot().associateBy { it.name }
-            val bindings = plan.categoryBindings.mapNotNull { b ->
-                val bookId = resolveTargetBookId(b.target) ?: return@mapNotNull null
-                val cat = categoriesByName[b.categoryName] ?: return@mapNotNull null
-                BookCategoryBinding(bookId, cat.id)
-            }
-            if (bindings.isNotEmpty()) categoryRepository.addBookCategoryBindings(bindings)
-        }
-    }
-
-    private suspend fun applyHistoryInCurrentTransaction(
-        plan: RustSyncMergePlanDto,
-        resolveTargetBookId: (RustBookTargetRefDto) -> Long?,
-    ) {
-        if (plan.upsertedHistory.isEmpty()) return
-        val sessions = plan.upsertedHistory.mapNotNull { h ->
-            val bookId = resolveTargetBookId(h.target) ?: return@mapNotNull null
-            ReadingSession(
-                bookId = bookId,
-                startedAt = h.startedAt,
-                endedAt = h.endedAt,
-                startChapterIndex = h.startChapterIndex,
-                endChapterIndex = h.endChapterIndex,
-                startChapterTitle = h.startChapterTitle,
-                endChapterTitle = h.endChapterTitle,
-            )
-        }
-        if (sessions.isNotEmpty()) bookRepository.insertReadingSessions(sessions)
-    }
-
-    private fun collectAvailableCoverHashes(extractedCoverHashes: Set<String>): List<String> {
-        val available = LinkedHashSet<String>(extractedCoverHashes)
-        val coversDir = File(context.filesDir, BookStorageHelper.COVERS_DIR)
-        coversDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.length() > 0L) {
-                val name = file.name
-                if (name.endsWith(".webp", ignoreCase = true)) {
-                    val hash = name.dropLast(5)
-                    if (BookStorageHelper.isValidCoverHash(hash)) {
-                        available.add(hash)
-                    }
-                }
-            }
-        }
-        return available.toList()
-    }
-
-    private fun BookWithSource.toRustInput(): RustLocalBookInputDto = RustLocalBookInputDto(
-        id = book.id,
-        bookUuid = book.bookUuid,
-        shelfState = book.shelfState.name,
-        shelfStateUpdatedAt = book.shelfStateUpdatedAt,
-        title = book.title,
-        author = book.author,
-        description = book.description,
-        series = book.series,
-        seriesPosition = book.seriesPosition,
-        coverPath = book.coverPath,
-        coverHash = book.coverHash,
-        coverUpdatedAt = book.coverUpdatedAt,
-        coverProbeState = book.coverProbeState.name,
-        wordCount = book.wordCount,
-        totalChapters = book.totalChapters,
-        metadataJson = book.metadataJson,
-        metadataUpdatedAt = book.metadataUpdatedAt,
-        createdAt = book.createdAt,
-        lastReadAt = book.lastReadAt,
-        source = source?.let { src ->
-            RustLocalBookSourceDto(
-                originType = src.originType.name,
-                originUri = src.originUri,
-                originDisplayPath = src.originDisplayPath,
-                originMetaJson = src.originMetaJson,
-                localFileUri = src.localFileUri,
-                originalFileName = src.originalFileName,
-                fileHash = src.fileHash,
-                fileSize = src.fileSize,
-                format = src.format,
-                attachedAt = src.attachedAt,
-            )
-        },
+    private class LocalBookIndex(
+        val booksById: MutableMap<Long, BookWithSource>,
+        val booksByUuid: MutableMap<String, BookWithSource>,
+        val bookIdByHash: MutableMap<String, Long>,
+        val existingFingerprintKeys: MutableSet<Pair<Long, String>>,
+        val pendingUpdatedBooks: LinkedHashMap<Long, BookEntity> = LinkedHashMap(),
+        val pendingUpsertedSources: LinkedHashMap<Long, BookSourceEntity> = LinkedHashMap(),
+        val pendingFingerprints: MutableList<BookFingerprintEntity> = mutableListOf()
     )
 
-    private fun parseShelfState(raw: String): ShelfState =
-        runCatching { ShelfState.valueOf(raw) }.getOrDefault(ShelfState.ON_SHELF)
+    suspend fun mergeTombstonesAndBooks(
+        payload: SnapshotPayload,
+        includeCovers: Boolean,
+        extractedCoverHashes: Set<String>,
+        now: Long,
+        tombstoneRetentionMs: Long
+    ): BookMergeStats {
+        bookDao.pruneOldTombstones(now - tombstoneRetentionMs)
+        val tombstoneMap = mergeTombstones(payload.tombstones)
 
-    private fun parseCoverProbeState(raw: String): CoverProbeState =
-        runCatching { CoverProbeState.valueOf(raw) }.getOrDefault(CoverProbeState.MISSING)
+        val allLocalRows = bookDao.getAllBooksIncludingArchivedSnapshot()
+        val deletedIds = collectStaleLocalBookIds(allLocalRows, tombstoneMap)
+        val remainingRows = if (deletedIds.isNotEmpty()) {
+            bookDao.deleteBooks(deletedIds)
+            val deletedSet = deletedIds.toHashSet()
+            allLocalRows.filter { it.book.id !in deletedSet }
+        } else {
+            allLocalRows
+        }
+        val index = buildLocalBookIndex(remainingRows)
+
+        val resolvedByRemoteUuid = LinkedHashMap<String, Book>(payload.books.size)
+        val appliedCoverHashes = HashSet<String>()
+        var restoredBooks = 0
+        var onShelfBooks = 0
+        var archivedBooks = 0
+        var restoredCovers = 0
+
+        for (remote in payload.books) {
+            if (remote.bookUuid.isBlank() || isSuppressedByTombstone(remote, tombstoneMap)) continue
+            val existingRow = findMatchingLocalRow(remote, index)
+            if (existingRow != null) {
+                val appliedCover = mergeIntoExistingBook(
+                    existingRow = existingRow,
+                    remote = remote,
+                    includeCovers = includeCovers,
+                    extractedCoverHashes = extractedCoverHashes,
+                    now = now,
+                    index = index,
+                    resolvedByRemoteUuid = resolvedByRemoteUuid
+                )
+                if (appliedCover != null && appliedCoverHashes.add(appliedCover)) {
+                    restoredCovers++
+                }
+            } else {
+                val (insertedBook, appliedCover) = insertNewBookFromRemote(
+                    remote = remote,
+                    includeCovers = includeCovers,
+                    extractedCoverHashes = extractedCoverHashes,
+                    now = now,
+                    index = index,
+                    resolvedByRemoteUuid = resolvedByRemoteUuid
+                )
+                restoredBooks++
+                if (insertedBook.shelfState == ShelfState.ON_SHELF) onShelfBooks++ else archivedBooks++
+                if (appliedCover != null && appliedCoverHashes.add(appliedCover)) {
+                    restoredCovers++
+                }
+            }
+        }
+
+        if (index.pendingUpdatedBooks.isNotEmpty()) {
+            bookDao.updateBooks(index.pendingUpdatedBooks.values.toList())
+        }
+        if (index.pendingUpsertedSources.isNotEmpty()) {
+            bookDao.upsertSources(index.pendingUpsertedSources.values.toList())
+        }
+        if (index.pendingFingerprints.isNotEmpty()) {
+            bookDao.upsertFingerprints(index.pendingFingerprints)
+        }
+
+        for ((uuid, row) in index.booksByUuid) {
+            resolvedByRemoteUuid.putIfAbsent(uuid, row.toDomain())
+        }
+
+        return BookMergeStats(
+            restoredBookCount = restoredBooks,
+            onShelfBookCount = onShelfBooks,
+            archivedBookCount = archivedBooks,
+            restoredCoverCount = restoredCovers,
+            purgedBookCount = deletedIds.size,
+            resolvedBooksByRemoteUuid = resolvedByRemoteUuid
+        )
+    }
+
+    private suspend fun mergeTombstones(remoteTombstones: List<SnapshotTombstone>): Map<String, Long> {
+        val map = bookDao.getAllTombstones().associate { it.bookUuid to it.purgedAt }.toMutableMap()
+        if (remoteTombstones.isEmpty()) return map
+        val toUpsert = remoteTombstones.mapNotNull { remote ->
+            if (remote.bookUuid.isBlank()) return@mapNotNull null
+            val existing = map[remote.bookUuid]
+            if (existing != null && existing >= remote.purgedAt) return@mapNotNull null
+            map[remote.bookUuid] = remote.purgedAt
+            BookTombstoneEntity(bookUuid = remote.bookUuid, purgedAt = remote.purgedAt)
+        }
+        if (toUpsert.isNotEmpty()) {
+            bookDao.upsertTombstones(toUpsert)
+        }
+        return map
+    }
+
+    private fun collectStaleLocalBookIds(
+        localRows: List<BookWithSource>,
+        tombstoneMap: Map<String, Long>
+    ): List<Long> {
+        if (tombstoneMap.isEmpty() || localRows.isEmpty()) return emptyList()
+        return localRows.mapNotNull { row ->
+            val purgedAt = tombstoneMap[row.book.bookUuid] ?: return@mapNotNull null
+            val localActivity = maxOf(
+                row.book.lastReadAt,
+                row.book.metadataUpdatedAt,
+                row.book.shelfStateUpdatedAt,
+                row.book.createdAt
+            )
+            if (purgedAt > localActivity) row.book.id else null
+        }
+    }
+
+    private suspend fun buildLocalBookIndex(localRows: List<BookWithSource>): LocalBookIndex {
+        val localFingerprints = bookDao.getAllFingerprints()
+        val booksById = localRows.associateByTo(HashMap(localRows.size)) { it.book.id }
+        val booksByUuid = HashMap<String, BookWithSource>(localRows.size)
+        val bookIdByHash = HashMap<String, Long>(localFingerprints.size + localRows.size)
+        val existingFingerprintKeys = HashSet<Pair<Long, String>>(localFingerprints.size)
+
+        for (row in localRows) {
+            if (row.book.bookUuid.isNotBlank()) {
+                booksByUuid[row.book.bookUuid] = row
+            }
+            row.source?.fileHash?.takeIf(String::isNotBlank)?.let {
+                bookIdByHash.putIfAbsent(it, row.book.id)
+            }
+        }
+        for (fp in localFingerprints) {
+            if (fp.fileHash.isNotBlank() && fp.bookId in booksById) {
+                bookIdByHash.putIfAbsent(fp.fileHash, fp.bookId)
+                existingFingerprintKeys.add(fp.bookId to fp.fileHash)
+            }
+        }
+        return LocalBookIndex(booksById, booksByUuid, bookIdByHash, existingFingerprintKeys)
+    }
+
+    private fun isSuppressedByTombstone(remote: SnapshotBookRecord, tombstones: Map<String, Long>): Boolean {
+        val purgedAt = tombstones[remote.bookUuid] ?: return false
+        val remoteActivity = maxOf(
+            remote.lastReadAt,
+            remote.metadataUpdatedAt,
+            remote.shelfStateUpdatedAt,
+            remote.createdAt
+        )
+        return purgedAt > remoteActivity
+    }
+
+    private fun findMatchingLocalRow(remote: SnapshotBookRecord, index: LocalBookIndex): BookWithSource? {
+        index.booksByUuid[remote.bookUuid]?.let { return it }
+        return remote.fingerprints.firstNotNullOfOrNull { fp ->
+            index.bookIdByHash[fp.fileHash]?.let { id -> index.booksById[id] }
+        }
+    }
+
+    private fun mergeIntoExistingBook(
+        existingRow: BookWithSource,
+        remote: SnapshotBookRecord,
+        includeCovers: Boolean,
+        extractedCoverHashes: Set<String>,
+        now: Long,
+        index: LocalBookIndex,
+        resolvedByRemoteUuid: MutableMap<String, Book>
+    ): String? {
+        val localBook = existingRow.book
+        val canonicalUuid = if (localBook.bookUuid != remote.bookUuid) {
+            chooseCanonicalUuid(localBook.bookUuid, localBook.createdAt, remote.bookUuid, remote.createdAt)
+        } else {
+            localBook.bookUuid
+        }
+        val (mergedShelfState, mergedShelfUpdatedAt) = resolveShelfState(localBook, remote)
+        val cover = resolveMergedCover(localBook, remote, includeCovers, extractedCoverHashes)
+
+        val mergedEntity = mergeBookMetadata(localBook, remote).copy(
+            bookUuid = canonicalUuid,
+            shelfState = mergedShelfState,
+            shelfStateUpdatedAt = mergedShelfUpdatedAt,
+            coverHash = cover.coverHash,
+            coverPath = cover.coverPath,
+            coverUpdatedAt = cover.coverUpdatedAt,
+            coverProbeState = cover.coverProbeState,
+            lastReadAt = maxOf(localBook.lastReadAt, remote.lastReadAt)
+        )
+        if (mergedEntity != localBook) {
+            if (canonicalUuid != localBook.bookUuid) {
+                index.booksByUuid.remove(localBook.bookUuid)
+            }
+            index.pendingUpdatedBooks[localBook.id] = mergedEntity
+        }
+
+        val effectiveSource = queuePortableSourceIfEligible(existingRow.source, localBook.id, remote, now, index)
+        queueRemoteFingerprints(localBook.id, remote.fingerprints, now, index)
+
+        val updatedRow = existingRow.copy(book = mergedEntity, source = effectiveSource)
+        index.booksById[localBook.id] = updatedRow
+        index.booksByUuid[canonicalUuid] = updatedRow
+        resolvedByRemoteUuid[remote.bookUuid] = updatedRow.toDomain()
+        return if (cover.appliedNewCover) cover.coverHash else null
+    }
+
+    private suspend fun insertNewBookFromRemote(
+        remote: SnapshotBookRecord,
+        includeCovers: Boolean,
+        extractedCoverHashes: Set<String>,
+        now: Long,
+        index: LocalBookIndex,
+        resolvedByRemoteUuid: MutableMap<String, Book>
+    ): Pair<BookEntity, String?> {
+        val coverHash = if (includeCovers) remote.coverHash?.takeIf(BookStorageHelper::isValidCoverHash) else null
+        val localCoverPath = coverHash?.let { resolveAvailableLocalCoverPath(it, extractedCoverHashes) }
+        val coverProbeState = when {
+            localCoverPath != null -> CoverProbeState.READY
+            coverHash != null -> CoverProbeState.UNPROBED
+            else -> CoverProbeState.MISSING
+        }
+        val fallbackTitle = remote.portableSource?.originalFileName
+            ?.let(BookFormat::stripBookExtension)
+            ?.takeIf(String::isNotBlank) ?: remote.bookUuid.take(8)
+        val createdAt = remote.createdAt.takeIf { it > 0L } ?: now
+        val shelfUpdatedAt = remote.shelfStateUpdatedAt.takeIf { it > 0L } ?: createdAt
+
+        val entity = BookEntity(
+            bookUuid = remote.bookUuid,
+            shelfState = remote.shelfState,
+            shelfStateUpdatedAt = shelfUpdatedAt,
+            title = remote.title.ifBlank { fallbackTitle },
+            author = remote.author,
+            description = remote.description,
+            series = remote.series,
+            seriesPosition = remote.seriesPosition,
+            coverPath = localCoverPath,
+            coverHash = coverHash,
+            coverUpdatedAt = remote.coverUpdatedAt,
+            coverProbeState = coverProbeState,
+            wordCount = remote.wordCount.coerceAtLeast(0L),
+            totalChapters = remote.totalChapters.coerceAtLeast(0),
+            metadataJson = remote.toMetadataPayload().encodeOrNull(),
+            metadataUpdatedAt = remote.metadataUpdatedAt.takeIf { it > 0L } ?: now,
+            createdAt = createdAt,
+            lastReadAt = remote.lastReadAt
+        )
+        val newId = bookDao.insertBook(entity)
+        val persistedBook = entity.copy(id = newId)
+        val insertedSource = queuePortableSourceIfEligible(null, newId, remote, now, index)
+        queueRemoteFingerprints(newId, remote.fingerprints, now, index)
+
+        val newRow = BookWithSource(persistedBook, insertedSource)
+        index.booksById[newId] = newRow
+        index.booksByUuid[remote.bookUuid] = newRow
+        resolvedByRemoteUuid[remote.bookUuid] = newRow.toDomain()
+        return persistedBook to if (localCoverPath != null) coverHash else null
+    }
+
+    private fun queuePortableSourceIfEligible(
+        existingSource: BookSourceEntity?,
+        bookId: Long,
+        remote: SnapshotBookRecord,
+        now: Long,
+        index: LocalBookIndex
+    ): BookSourceEntity? {
+        val remotePortable = remote.portableSource ?: return existingSource
+        if (!remotePortable.originType.isRemote) return existingSource
+        if (existingSource?.localFileUri?.isNotBlank() == true) return existingSource
+        val nextSource = BookSourceEntity(
+            bookId = bookId,
+            originType = remotePortable.originType,
+            originUri = remotePortable.originUri,
+            originDisplayPath = remotePortable.originDisplayPath,
+            originMetaJson = remotePortable.originMetaJson,
+            localFileUri = null,
+            originalFileName = remotePortable.originalFileName,
+            fileHash = remote.fingerprints.firstOrNull()?.fileHash,
+            fileSize = remotePortable.fileSize,
+            format = remotePortable.format,
+            attachedAt = now
+        )
+        if (existingSource != null && existingSource == nextSource.copy(attachedAt = existingSource.attachedAt)) {
+            return existingSource
+        }
+        index.pendingUpsertedSources[bookId] = nextSource
+        return nextSource
+    }
+
+    private fun queueRemoteFingerprints(
+        bookId: Long,
+        fingerprints: List<SnapshotFingerprint>,
+        now: Long,
+        index: LocalBookIndex
+    ) {
+        if (fingerprints.isEmpty()) return
+        for (fp in fingerprints) {
+            if (fp.fileHash.isBlank()) continue
+            index.bookIdByHash[fp.fileHash] = bookId
+            if (index.existingFingerprintKeys.add(bookId to fp.fileHash)) {
+                index.pendingFingerprints.add(
+                    BookFingerprintEntity(
+                        bookId = bookId,
+                        fileHash = fp.fileHash,
+                        fileSize = fp.fileSize,
+                        format = fp.format,
+                        recordedAt = fp.recordedAt.takeIf { it > 0L } ?: now
+                    )
+                )
+            }
+        }
+    }
+
+    private fun resolveAvailableLocalCoverPath(coverHash: String, extractedCoverHashes: Set<String>): String? {
+        if (!BookStorageHelper.isValidCoverHash(coverHash)) return null
+        val rel = BookStorageHelper.resolveCoverRelativePathByHash(coverHash)
+        val file = File(context.filesDir, rel)
+        return if (coverHash in extractedCoverHashes || (file.isFile && file.length() > 0L)) rel else null
+    }
+
+    private fun chooseCanonicalUuid(
+        localUuid: String,
+        localCreatedAt: Long,
+        remoteUuid: String,
+        remoteCreatedAt: Long
+    ): String {
+        if (localUuid.isBlank()) return remoteUuid
+        if (remoteUuid.isBlank()) return localUuid
+        return when {
+            remoteCreatedAt in 1L until localCreatedAt -> remoteUuid
+            localCreatedAt in 1L until remoteCreatedAt -> localUuid
+            remoteUuid < localUuid -> remoteUuid
+            else -> localUuid
+        }
+    }
+
+    private fun resolveShelfState(local: BookEntity, remote: SnapshotBookRecord): Pair<ShelfState, Long> {
+        val localUpdated = maxOf(local.shelfStateUpdatedAt, local.createdAt)
+        val remoteUpdated = maxOf(remote.shelfStateUpdatedAt, remote.createdAt)
+        return if (remoteUpdated > localUpdated) {
+            remote.shelfState to remoteUpdated
+        } else {
+            local.shelfState to localUpdated
+        }
+    }
+
+    private fun resolveMergedCover(
+        local: BookEntity,
+        remote: SnapshotBookRecord,
+        includeCovers: Boolean,
+        extractedCoverHashes: Set<String>
+    ): ResolvedCoverMerge {
+        if (!includeCovers) {
+            return ResolvedCoverMerge(
+                coverHash = local.coverHash,
+                coverPath = local.coverPath,
+                coverUpdatedAt = local.coverUpdatedAt,
+                coverProbeState = local.coverProbeState,
+                appliedNewCover = false
+            )
+        }
+        val remoteHash = remote.coverHash?.takeIf(BookStorageHelper::isValidCoverHash)
+        val localHash = local.coverHash?.takeIf(BookStorageHelper::isValidCoverHash)
+        val useRemote = remoteHash != null && (localHash == null || remote.coverUpdatedAt > local.coverUpdatedAt)
+        val winningHash = if (useRemote) remoteHash else (localHash ?: remoteHash)
+        val winningUpdatedAt = maxOf(local.coverUpdatedAt, remote.coverUpdatedAt)
+        if (winningHash == null) {
+            return ResolvedCoverMerge(null, local.coverPath, winningUpdatedAt, local.coverProbeState, false)
+        }
+        val availablePath = resolveAvailableLocalCoverPath(winningHash, extractedCoverHashes)
+        return if (availablePath != null) {
+            val appliedNew = local.coverPath != availablePath || local.coverProbeState != CoverProbeState.READY
+            ResolvedCoverMerge(winningHash, availablePath, winningUpdatedAt, CoverProbeState.READY, appliedNew)
+        } else {
+            ResolvedCoverMerge(winningHash, null, winningUpdatedAt, CoverProbeState.UNPROBED, false)
+        }
+    }
+
+    private fun mergeBookMetadata(local: BookEntity, remote: SnapshotBookRecord): BookEntity {
+        val preferRemote = remote.metadataUpdatedAt > local.metadataUpdatedAt
+        val localMeta = local.metadata()
+        val remoteMeta = remote.toMetadataPayload()
+        val winnerEdited = if (preferRemote) {
+            remoteMeta.editedFields.orEmpty()
+        } else {
+            localMeta.editedFields.orEmpty()
+        }
+        fun pickText(field: BookMetadataField, localVal: String?, remoteVal: String?): String? {
+            val l = localVal?.takeIf(String::isNotBlank)
+            val r = remoteVal?.takeIf(String::isNotBlank)
+            if (field.storageKey in winnerEdited) {
+                return if (preferRemote) r else l
+            }
+            return if (preferRemote) r ?: l else l ?: r
+        }
+
+        val nextTitle = if (preferRemote) remote.title.ifBlank { local.title } else local.title.ifBlank { remote.title }
+        val nextSeries = pickText(BookMetadataField.Series, local.series, remote.series)
+        val nextSeriesPos = when {
+            nextSeries.isNullOrBlank() -> null
+            BookMetadataField.SeriesPosition.storageKey in winnerEdited ->
+                if (preferRemote) remote.seriesPosition else local.seriesPosition
+            preferRemote -> remote.seriesPosition ?: local.seriesPosition
+            else -> local.seriesPosition ?: remote.seriesPosition
+        }
+        val mergedMeta = localMeta.mergeWith(
+            other = remoteMeta,
+            preferOther = preferRemote,
+            selfLegacyAuthor = local.author,
+            otherLegacyAuthor = remote.author,
+        )
+        val mergedMetadataJson = mergedMeta.encodeOrNull()
+        val nextAuthor = mergedMeta.authors?.let(BookMetadataSanitizer::joinCreators)
+            ?: pickText(BookMetadataField.Author, local.author, remote.author)
+        return local.copy(
+            title = nextTitle,
+            author = nextAuthor,
+            description = pickText(BookMetadataField.Description, local.description, remote.description),
+            series = nextSeries,
+            seriesPosition = nextSeriesPos,
+            wordCount = maxOf(local.wordCount, remote.wordCount),
+            totalChapters = maxOf(local.totalChapters, remote.totalChapters),
+            metadataJson = mergedMetadataJson,
+            metadataUpdatedAt = maxOf(local.metadataUpdatedAt, remote.metadataUpdatedAt)
+        )
+    }
+
+    private fun SnapshotBookRecord.toMetadataPayload(): BookMetadataPayload = BookMetadataPayload(
+        originalTitle = originalTitle,
+        titleSort = titleSort,
+        authorSort = authorSort,
+        subtitle = subtitle,
+        authors = authors?.takeIf { it.isNotEmpty() },
+        illustrator = illustrator,
+        illustrators = illustrators?.takeIf { it.isNotEmpty() },
+        translator = translator,
+        translators = translators?.takeIf { it.isNotEmpty() },
+        extraCreators = extraCreators?.takeIf { it.isNotEmpty() },
+        publisher = publisher,
+        publishDate = publishDate,
+        extent = extent,
+        publicationType = publicationType,
+        sourceUrl = sourceUrl,
+        isbn = isbn,
+        language = language,
+        subjects = subjects,
+        subjectList = subjectList?.takeIf { it.isNotEmpty() },
+        rights = rights,
+        pageProgressionDirection = pageProgressionDirection,
+        primaryWritingMode = primaryWritingMode,
+        editedFields = editedMetadataFields?.takeIf { it.isNotEmpty() },
+    )
 }
