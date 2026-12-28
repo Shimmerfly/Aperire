@@ -198,7 +198,7 @@ internal class RustNativeBookArchive(
     ): ChapterBundlePayload = translateFfiError {
         handle.processChapterBundle(
             targetPath = targetPath,
-            chapters = chapters.map { it.toFfi() },
+            chapters = if (resolvedChapter != null) emptyList() else chapters.map { it.toFfi() },
             resolvedChapter = resolvedChapter?.toFfi(),
             resourcePrefix = resourcePrefix,
         ).toDomain()

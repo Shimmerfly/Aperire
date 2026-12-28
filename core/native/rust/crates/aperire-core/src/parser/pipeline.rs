@@ -8,6 +8,7 @@ use crate::parser::path_math::{
 use crate::model::{AperireError, Chapter, ChapterBundlePayload};
 use rayon::prelude::*;
 use regex::{Captures, Regex};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
@@ -134,7 +135,8 @@ impl ChapterPipeline {
             )?
         } else {
             let raw_html = archive.read_text_lenient(&normalized_target)?;
-            let mut parsed = HtmlDom::parse_document(&normalize_raw_chapter_html(&raw_html));
+            let normalized = normalize_raw_chapter_html_cow(&raw_html);
+            let mut parsed = HtmlDom::parse_document(&normalized);
             let single = self.process_single_pass(
                 &mut parsed,
                 &normalized_target,
@@ -208,7 +210,8 @@ impl ChapterPipeline {
                 continue;
             };
             if has_img[i] || i < last_img_idx {
-                let mut dom = HtmlDom::parse_document(&normalize_raw_chapter_html(raw));
+                let normalized = normalize_raw_chapter_html_cow(raw);
+                let mut dom = HtmlDom::parse_document(&normalized);
                 if has_img[i] {
                     let pass = self.process_single_pass(
                         &mut dom,
@@ -267,8 +270,9 @@ impl ChapterPipeline {
         collect_illustrations: bool,
     ) -> Result<(HtmlDom, SinglePassResult), AperireError> {
         let first_path = &split_paths[0];
+        let first_raw = archive.read_text_lenient(first_path)?;
         let mut primary_dom =
-            HtmlDom::parse_document(&normalize_raw_chapter_html(&archive.read_text_lenient(first_path)?));
+            HtmlDom::parse_document(&normalize_raw_chapter_html_cow(&first_raw));
         let first_pass = self.process_single_pass(
             &mut primary_dom,
             first_path,
@@ -299,7 +303,7 @@ impl ChapterPipeline {
             let Ok(part_raw) = archive.read_text_lenient(part_path) else {
                 continue;
             };
-            let mut part_dom = HtmlDom::parse_document(&normalize_raw_chapter_html(&part_raw));
+            let mut part_dom = HtmlDom::parse_document(&normalize_raw_chapter_html_cow(&part_raw));
             let part_pass = self.process_single_pass(
                 &mut part_dom,
                 part_path,
@@ -865,6 +869,10 @@ struct SinglePassResult {
 }
 
 pub fn normalize_raw_chapter_html(html: &str) -> String {
+    normalize_raw_chapter_html_cow(html).into_owned()
+}
+
+pub(crate) fn normalize_raw_chapter_html_cow(html: &str) -> Cow<'_, str> {
     let mut s = html.strip_prefix('\u{FEFF}').unwrap_or(html);
     let trimmed_start = s.trim_start();
     if trimmed_start.len() >= 5 && trimmed_start.as_bytes()[..5].eq_ignore_ascii_case(b"<?xml")
@@ -873,25 +881,26 @@ pub fn normalize_raw_chapter_html(html: &str) -> String {
         s = &s[end_idx + 2..];
     }
     let expanded = if s.contains("/>") {
-        std::borrow::Cow::Owned(expand_self_closing_non_void_tags(s))
+        expand_self_closing_non_void_tags_cow(s)
     } else {
-        std::borrow::Cow::Borrowed(s)
+        Cow::Borrowed(s)
     };
     if contains_ascii_ci(expanded.as_bytes(), b"<svg") {
-        SVG_IMAGE_WRAPPER_RE
-            .replace_all(&expanded, |caps: &Captures| {
-                format!(
-                    r#"<img src={} class="viewport-img" decoding="async" loading="eager" alt="" />"#,
-                    &caps[1]
-                )
-            })
-            .into_owned()
+        match SVG_IMAGE_WRAPPER_RE.replace_all(&expanded, |caps: &Captures| {
+            format!(
+                r#"<img src={} class="viewport-img" decoding="async" loading="eager" alt="" />"#,
+                &caps[1]
+            )
+        }) {
+            Cow::Borrowed(_) => expanded,
+            Cow::Owned(replaced) => Cow::Owned(replaced),
+        }
     } else {
-        expanded.into_owned()
+        expanded
     }
 }
 
-fn expand_self_closing_non_void_tags(html: &str) -> String {
+fn expand_self_closing_non_void_tags_cow(html: &str) -> Cow<'_, str> {
     let bytes = html.as_bytes();
     let len = bytes.len();
     let mut out: Option<String> = None;
@@ -938,12 +947,12 @@ fn expand_self_closing_non_void_tags(html: &str) -> String {
     }
 
     match out {
-        None => html.to_owned(),
+        None => Cow::Borrowed(html),
         Some(mut buf) => {
             if last_append < len {
                 buf.push_str(&html[last_append..]);
             }
-            buf
+            Cow::Owned(buf)
         }
     }
 }
@@ -1149,7 +1158,7 @@ pub fn extract_html_blocks(raw_html: &str, is_fragment: bool) -> Vec<String> {
     if raw_html.trim().is_empty() {
         return Vec::new();
     }
-    let normalized = normalize_raw_chapter_html(raw_html);
+    let normalized = normalize_raw_chapter_html_cow(raw_html);
     let dom = if is_fragment {
         HtmlDom::parse_fragment(&normalized)
     } else {
@@ -1169,7 +1178,7 @@ pub fn extract_html_visible_snippet(
     if raw_html.trim().is_empty() || max_chars == 0 {
         return String::new();
     }
-    let normalized = normalize_raw_chapter_html(raw_html);
+    let normalized = normalize_raw_chapter_html_cow(raw_html);
     let dom = if is_fragment {
         HtmlDom::parse_fragment(&normalized)
     } else {
@@ -1178,26 +1187,16 @@ pub fn extract_html_visible_snippet(
     crate::parser::html_dom::extract_visible_snippet_from_dom(&dom, max_chars)
 }
 
-pub fn extract_archive_chapter_blocks(
-    archive: &dyn BookArchive,
-    chapter: &Chapter,
+pub(crate) fn extract_blocks_from_raw_html_parts(
+    raw_html_parts: &[String],
     conversion_mode: crate::parser::chinese::ChineseConversionMode,
 ) -> Vec<String> {
-    let paths = chapter.resource_paths();
-    if paths.is_empty() {
-        return Vec::new();
-    }
     let mut blocks = Vec::new();
-    for raw_path in paths {
-        let path = archive.extract_entry_path(raw_path);
-        if path.is_empty() || !archive.has_entry(&path) {
+    for html in raw_html_parts {
+        if html.trim().is_empty() {
             continue;
         }
-        let html = match archive.read_text_lenient(&path) {
-            Ok(h) if !h.trim().is_empty() => h,
-            _ => continue,
-        };
-        let normalized = normalize_raw_chapter_html(&html);
+        let normalized = normalize_raw_chapter_html_cow(html);
         let dom = HtmlDom::parse_document(&normalized);
         let root = dom.body().unwrap_or(dom.document);
         crate::parser::html_dom::extract_blocks_from_root(&dom, root, &mut blocks);
@@ -1210,6 +1209,30 @@ pub fn extract_archive_chapter_blocks(
             .map(|b| crate::parser::chinese::convert_chinese_text(&b, conversion_mode))
             .collect()
     }
+}
+
+pub fn extract_archive_chapter_blocks(
+    archive: &dyn BookArchive,
+    chapter: &Chapter,
+    conversion_mode: crate::parser::chinese::ChineseConversionMode,
+) -> Vec<String> {
+    let paths = chapter.resource_paths();
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    let mut raw_parts = Vec::with_capacity(paths.len());
+    for raw_path in paths {
+        let path = archive.extract_entry_path(raw_path);
+        if path.is_empty() || !archive.has_entry(&path) {
+            continue;
+        }
+        if let Ok(h) = archive.read_text_lenient(&path)
+            && !h.trim().is_empty()
+        {
+            raw_parts.push(h);
+        }
+    }
+    extract_blocks_from_raw_html_parts(&raw_parts, conversion_mode)
 }
 
 pub fn extract_archive_chapter_snippet(

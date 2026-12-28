@@ -2,7 +2,7 @@ use crate::parser::RandomAccessSource;
 use crate::parser::archive::BookArchive;
 use crate::parser::charset::{decode_lenient, resolve_encoding};
 use crate::parser::chinese::{ChineseConversionMode, convert_chinese_text};
-use crate::parser::pipeline::extract_archive_chapter_blocks;
+use crate::parser::pipeline::extract_blocks_from_raw_html_parts;
 use crate::parser::xml_tree::decode_html_entities;
 use crate::model::{AperireError, Chapter};
 use memchr::memmem;
@@ -772,13 +772,7 @@ pub fn find_matches_in_blocks(
     matches
 }
 
-fn archive_chapter_prefilter_may_match(
-    archive: &dyn BookArchive,
-    chapter: &Chapter,
-    needle: &str,
-    finder: &memmem::Finder<'_>,
-    options: SearchOptions,
-) -> bool {
+fn collect_chapter_entry_paths(archive: &dyn BookArchive, chapter: &Chapter) -> Vec<String> {
     let mut paths: Vec<String> = chapter
         .resource_paths()
         .into_iter()
@@ -791,24 +785,40 @@ fn archive_chapter_prefilter_may_match(
             paths.push(primary);
         }
     }
+    paths
+}
+
+fn prefilter_and_load_archive_html(
+    archive: &dyn BookArchive,
+    chapter: &Chapter,
+    needle: &str,
+    finder: &memmem::Finder<'_>,
+    options: SearchOptions,
+) -> Option<Vec<String>> {
+    let paths = collect_chapter_entry_paths(archive, chapter);
     if paths.is_empty() {
-        return false;
+        return None;
     }
+    let mut loaded: Vec<String> = Vec::with_capacity(paths.len());
+    let mut matched = false;
     for path in &paths {
         let Ok(raw_html) = archive.read_text_lenient(path) else {
             continue;
         };
-        let stripped = fast_strip_html_for_prefilter(&raw_html);
-        let text = if options.conversion_mode != ChineseConversionMode::None {
-            convert_chinese_text(&stripped, options.conversion_mode)
-        } else {
-            stripped
-        };
-        if text_might_contain_needle(&text, needle, finder, options.match_case) {
-            return true;
+        if !matched {
+            let stripped = fast_strip_html_for_prefilter(&raw_html);
+            let text = if options.conversion_mode != ChineseConversionMode::None {
+                convert_chinese_text(&stripped, options.conversion_mode)
+            } else {
+                stripped
+            };
+            if text_might_contain_needle(&text, needle, finder, options.match_case) {
+                matched = true;
+            }
         }
+        loaded.push(raw_html);
     }
-    false
+    matched.then_some(loaded)
 }
 
 /// Parallel full-book search across any `BookArchive` (EPUB / MOBI / AZW3 / FB2).
@@ -835,43 +845,25 @@ pub fn search_archive_chapters(
     }
     let finder = memmem::Finder::new(needle.as_bytes());
 
-    // Phase 1: parallel per-chapter search (fast prefilter skips non-matching chapters with zero DOM cost).
-    struct RawChapterHit {
-        chapter_index: i32,
-        chapter_title: String,
-        blocks: Vec<String>,
-        match_count: i32,
-    }
-
-    let raw_hits: Vec<RawChapterHit> = chapters
+    let raw_hits: Vec<(i32, String, Vec<String>, i32)> = chapters
         .par_iter()
         .filter_map(|chapter| {
             if chapter.is_cover() {
                 return None;
             }
-            if !archive_chapter_prefilter_may_match(archive, chapter, &needle, &finder, options) {
-                return None;
-            }
-            let blocks = extract_archive_chapter_blocks(archive, chapter, options.conversion_mode);
+            let raw_parts = prefilter_and_load_archive_html(archive, chapter, &needle, &finder, options)?;
+            let blocks = extract_blocks_from_raw_html_parts(&raw_parts, options.conversion_mode);
             let count = count_matches_in_blocks(&blocks, &needle, &finder, options);
             if count <= 0 {
                 return None;
             }
             let title = convert_chinese_text(&chapter.title, options.conversion_mode);
-            Some(RawChapterHit {
-                chapter_index: chapter.index,
-                chapter_title: title,
-                blocks,
-                match_count: count,
-            })
+            Some((chapter.index, title, blocks, count))
         })
         .collect();
 
     finalize_chapter_hits(
-        raw_hits
-            .into_iter()
-            .map(|h| (h.chapter_index, h.chapter_title, h.blocks, h.match_count))
-            .collect(),
+        raw_hits,
         &needle,
         &finder,
         options,
@@ -879,6 +871,35 @@ pub fn search_archive_chapters(
         eager_materialize_threshold,
         priority_chapter_index,
     )
+}
+
+fn decode_txt_chapter_text(
+    source: &dyn RandomAccessSource,
+    encoding: &'static encoding_rs::Encoding,
+    is_utf8: bool,
+    chapter: &Chapter,
+) -> Option<String> {
+    let start = u64::try_from(chapter.start_byte_offset.max(0)).ok()?;
+    let len = usize::try_from(chapter.byte_length)
+        .unwrap_or(MAX_CHAPTER_READ_BYTES)
+        .min(MAX_CHAPTER_READ_BYTES);
+    let bytes = source.read_range(start, len).ok()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    let decoded = if is_utf8 {
+        match std::str::from_utf8(&bytes) {
+            Ok(s) => s.strip_prefix('\u{FEFF}').unwrap_or(s).to_owned(),
+            Err(_) => {
+                let d = decode_lenient(&bytes, encoding);
+                d.strip_prefix('\u{FEFF}').unwrap_or(&d).to_owned()
+            }
+        }
+    } else {
+        let d = decode_lenient(&bytes, encoding);
+        d.strip_prefix('\u{FEFF}').unwrap_or(&d).to_owned()
+    };
+    Some(decoded)
 }
 
 /// Parallel full-book search across a TXT `RandomAccessSource` (File / dup'd SAF OwnedFd / Memory).
@@ -909,7 +930,13 @@ pub fn search_txt_chapters(
         && !needle.chars().any(|c| is_search_whitespace(c) || is_special_search_char(c))
         && (options.match_case || needle.chars().all(is_cjk_or_ideograph));
 
-    let raw_hits: Vec<(i32, String, Vec<String>, i32)> = chapters
+    struct TxtHit<'a> {
+        chapter: &'a Chapter,
+        title: String,
+        match_count: i32,
+    }
+
+    let mut hits: Vec<TxtHit<'_>> = chapters
         .par_iter()
         .filter_map(|chapter| {
             if chapter.is_cover() || chapter.byte_length <= 0 {
@@ -924,43 +951,38 @@ pub fn search_txt_chapters(
                 return None;
             }
 
-            let raw_prefilter_checked = can_raw_byte_prefilter
-                && memchr::memchr(0xC2, &bytes).is_none()
-                && memchr::memchr(0xCC, &bytes).is_none();
-            if raw_prefilter_checked && finder.find(&bytes).is_none() {
+            if can_raw_byte_prefilter
+                && finder.find(&bytes).is_none()
+                && memchr::memchr2(0xC2, 0xCC, &bytes).is_none()
+            {
                 return None;
             }
 
-            let raw_text = if is_utf8 {
+            let raw_text: Cow<'_, str> = if is_utf8 {
                 match std::str::from_utf8(&bytes) {
-                    Ok(s) => std::borrow::Cow::Borrowed(s.strip_prefix('\u{FEFF}').unwrap_or(s)),
+                    Ok(s) => Cow::Borrowed(s.strip_prefix('\u{FEFF}').unwrap_or(s)),
                     Err(_) => {
                         let decoded = decode_lenient(&bytes, encoding);
-                        let s = decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned();
-                        std::borrow::Cow::Owned(s)
+                        Cow::Owned(decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned())
                     }
                 }
             } else {
                 let decoded = decode_lenient(&bytes, encoding);
-                let s = decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned();
-                std::borrow::Cow::Owned(s)
+                Cow::Owned(decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned())
             };
 
-            if options.conversion_mode == ChineseConversionMode::None
-                && !raw_prefilter_checked
-                && !text_might_contain_needle(&raw_text, &needle, &finder, options.match_case)
-            {
-                return None;
-            }
-            let text: std::borrow::Cow<'_, str> = if options.conversion_mode != ChineseConversionMode::None {
+            let text: Cow<'_, str> = if options.conversion_mode != ChineseConversionMode::None {
                 let converted = convert_chinese_text(&raw_text, options.conversion_mode);
-                if !raw_prefilter_checked
-                    && !text_might_contain_needle(&converted, &needle, &finder, options.match_case)
+                if !text_might_contain_needle(&converted, &needle, &finder, options.match_case) {
+                    return None;
+                }
+                Cow::Owned(converted)
+            } else {
+                if !can_raw_byte_prefilter
+                    && !text_might_contain_needle(&raw_text, &needle, &finder, options.match_case)
                 {
                     return None;
                 }
-                std::borrow::Cow::Owned(converted)
-            } else {
                 raw_text
             };
 
@@ -974,26 +996,95 @@ pub fn search_txt_chapters(
             if count <= 0 {
                 return None;
             }
-            let blocks: Vec<String> = text
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(ToOwned::to_owned)
-                .collect();
             let title = convert_chinese_text(&chapter.title, options.conversion_mode);
-            Some((chapter.index, title, blocks, count))
+            Some(TxtHit {
+                chapter,
+                title,
+                match_count: count,
+            })
         })
         .collect();
 
-    Ok(finalize_chapter_hits(
-        raw_hits,
-        &needle,
-        &finder,
-        options,
+    if hits.is_empty() {
+        return Ok(Vec::new());
+    }
+    hits.sort_by_key(|h| h.chapter.index);
+
+    let should_materialize = compute_materialization_flags(
+        hits.len(),
+        |i| (hits[i].chapter.index, hits[i].match_count),
         materialize_all,
         eager_materialize_threshold,
         priority_chapter_index,
-    ))
+    );
+
+    Ok(hits
+        .into_par_iter()
+        .zip(should_materialize.into_par_iter())
+        .map(|(hit, mat)| {
+            let matches = if mat {
+                decode_txt_chapter_text(source, encoding, is_utf8, hit.chapter).map(|raw| {
+                    let converted = if options.conversion_mode != ChineseConversionMode::None {
+                        Cow::Owned(convert_chinese_text(&raw, options.conversion_mode))
+                    } else {
+                        Cow::Borrowed(raw.as_str())
+                    };
+                    let blocks: Vec<String> = converted
+                        .lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty())
+                        .map(ToOwned::to_owned)
+                        .collect();
+                    find_matches_in_blocks(
+                        hit.chapter.index,
+                        &hit.title,
+                        &blocks,
+                        &needle,
+                        &finder,
+                        options,
+                    )
+                })
+            } else {
+                None
+            };
+            ChapterSearchResult {
+                chapter_index: hit.chapter.index,
+                chapter_title: hit.title,
+                match_count: hit.match_count,
+                matches,
+            }
+        })
+        .collect())
+}
+
+fn compute_materialization_flags<F>(
+    len: usize,
+    item_info: F,
+    materialize_all: bool,
+    eager_materialize_threshold: i32,
+    priority_chapter_index: i32,
+) -> Vec<bool>
+where
+    F: Fn(usize) -> (i32, i32),
+{
+    let mut should_materialize = vec![materialize_all; len];
+    if !materialize_all {
+        let mut order: Vec<usize> = (0..len).collect();
+        order.sort_by_key(|&i| {
+            let (ch_idx, _) = item_info(i);
+            let dist = (ch_idx - priority_chapter_index).abs();
+            (dist, ch_idx)
+        });
+        let mut running = 0i32;
+        for &i in &order {
+            let (ch_idx, count) = item_info(i);
+            if ch_idx == priority_chapter_index || running <= eager_materialize_threshold {
+                should_materialize[i] = true;
+                running += count;
+            }
+        }
+    }
+    should_materialize
 }
 
 fn finalize_chapter_hits(
@@ -1009,23 +1100,13 @@ fn finalize_chapter_hits(
         return Vec::new();
     }
     hits.sort_by_key(|(idx, _, _, _)| *idx);
-
-    // Decide which chapters to materialize (matches BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD semantics).
-    let mut should_materialize = vec![materialize_all; hits.len()];
-    if !materialize_all {
-        let mut order: Vec<usize> = (0..hits.len()).collect();
-        order.sort_by_key(|&i| {
-            let dist = (hits[i].0 - priority_chapter_index).abs();
-            (dist, hits[i].0)
-        });
-        let mut running = 0i32;
-        for &i in &order {
-            if hits[i].0 == priority_chapter_index || running <= eager_materialize_threshold {
-                should_materialize[i] = true;
-                running += hits[i].3;
-            }
-        }
-    }
+    let should_materialize = compute_materialization_flags(
+        hits.len(),
+        |i| (hits[i].0, hits[i].3),
+        materialize_all,
+        eager_materialize_threshold,
+        priority_chapter_index,
+    );
 
     hits.into_par_iter()
         .zip(should_materialize.into_par_iter())

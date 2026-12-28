@@ -2,16 +2,17 @@ package com.dollchestra.aperire.data.remote.sync
 
 import android.os.ParcelFileDescriptor
 import com.dollchestra.aperire.data.parser.BookArchiveOpener
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.ZipInputStream
 import uniffi.aperire_core.AperireFfiException
 import uniffi.aperire_core.FfiArchiveCoverEntry
 import uniffi.aperire_core.FfiArchiveCoverFileRef
 import uniffi.aperire_core.readAperireArchiveBytesFfi
 import uniffi.aperire_core.readAperireArchiveFdFfi
 import uniffi.aperire_core.readAperireArchiveFileFfi
-import uniffi.aperire_core.readAperireManifestBytesFfi
 import uniffi.aperire_core.readAperireManifestFdFfi
 import uniffi.aperire_core.readAperireManifestFileFfi
 import uniffi.aperire_core.writeAperireArchiveBytesFfi
@@ -29,6 +30,9 @@ object AperireArchiveIO {
     const val MANIFEST_ENTRY = "manifest.json"
     const val SNAPSHOT_ENTRY = "snapshot.json"
     const val COVERS_PREFIX = "covers/"
+    private const val MAX_JSON_ENTRY_BYTES = 32 * 1024 * 1024
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
+    private const val STREAM_BUFFER_BYTES = 16 * 1024
 
     data class ReadArchiveResult(
         val manifest: AperireBackupManifest?,
@@ -104,9 +108,39 @@ object AperireArchiveIO {
     }
 
     fun readManifest(inputStream: InputStream): AperireBackupManifest? {
-        val raw = inputStream.use { it.readBytes() }
-        val manifestJson = translateSyncError { readAperireManifestBytesFfi(raw) } ?: return null
-        return SyncJson.decodeFromString(AperireBackupManifest.serializer(), manifestJson)
+        var entryCount = 0
+        ZipInputStream(inputStream).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entryCount++
+                if (entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw IllegalArgumentException("Invalid .aperire archive: exceeds maximum entry count")
+                }
+                if (!entry.isDirectory && entry.name == MANIFEST_ENTRY) {
+                    val text = readBoundedUtf8Entry(zis)
+                    return SyncJson.decodeFromString(AperireBackupManifest.serializer(), text)
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        return null
+    }
+
+    private fun readBoundedUtf8Entry(zis: ZipInputStream): String {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        var total = 0
+        while (true) {
+            val read = zis.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_JSON_ENTRY_BYTES) {
+                throw IllegalArgumentException("Archive entry exceeds maximum allowed size")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray().toString(Charsets.UTF_8)
     }
 
     fun readArchive(

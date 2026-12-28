@@ -44,6 +44,26 @@ fn lookup_direct(map: &[u16], cp: u32) -> Option<char> {
     if v == 0 { None } else { char::from_u32(u32::from(v)) }
 }
 
+fn convert_chinese_into(out: &mut String, text: &str, map: &[u16]) {
+    if text.is_ascii() {
+        out.push_str(text);
+        return;
+    }
+    let mut copy_from = 0usize;
+    for (byte_idx, ch) in text.char_indices() {
+        if let Some(mapped) = lookup_direct(map, ch as u32) {
+            if byte_idx > copy_from {
+                out.push_str(&text[copy_from..byte_idx]);
+            }
+            out.push(mapped);
+            copy_from = byte_idx + ch.len_utf8();
+        }
+    }
+    if copy_from < text.len() {
+        out.push_str(&text[copy_from..]);
+    }
+}
+
 pub fn convert_chinese_text(text: &str, mode: ChineseConversionMode) -> String {
     if mode == ChineseConversionMode::None || text.is_empty() {
         return text.to_owned();
@@ -54,13 +74,7 @@ pub fn convert_chinese_text(text: &str, mode: ChineseConversionMode) -> String {
         ChineseConversionMode::ToTraditional => &*S2T_DIRECT,
     };
     let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        if let Some(mapped) = lookup_direct(map, ch as u32) {
-            out.push(mapped);
-        } else {
-            out.push(ch);
-        }
-    }
+    convert_chinese_into(&mut out, text, map);
     out
 }
 
@@ -68,12 +82,17 @@ pub fn convert_chinese_html(html: &str, mode: ChineseConversionMode) -> String {
     if mode == ChineseConversionMode::None || html.is_empty() {
         return html.to_owned();
     }
-    convert_html_text_nodes(html, |segment| convert_chinese_text(segment, mode))
+    let map = match mode {
+        ChineseConversionMode::None => return html.to_owned(),
+        ChineseConversionMode::ToSimplified => &*T2S_DIRECT,
+        ChineseConversionMode::ToTraditional => &*S2T_DIRECT,
+    };
+    convert_html_text_nodes_into(html, |out, segment| convert_chinese_into(out, segment, map))
 }
 
-pub fn convert_html_text_nodes<F>(html: &str, mut transform: F) -> String
+fn convert_html_text_nodes_into<F>(html: &str, mut transform: F) -> String
 where
-    F: FnMut(&str) -> String,
+    F: FnMut(&mut String, &str),
 {
     if html.is_empty() {
         return String::new();
@@ -85,18 +104,6 @@ where
     let mut text_start = 0usize;
     let mut raw_text_end_tag: Option<&'static str> = None;
 
-    let flush_text = |out: &mut String, start: usize, end: usize, transform: &mut F| {
-        if end <= start {
-            return;
-        }
-        let segment = &html[start..end];
-        if contains_cjk_ideograph(segment) {
-            out.push_str(&transform(segment));
-        } else {
-            out.push_str(segment);
-        }
-    };
-
     while i < len {
         if let Some(end_tag) = raw_text_end_tag {
             let Some(close_rel) = find_ascii_case_insensitive(&bytes[i..], end_tag.as_bytes()) else {
@@ -105,9 +112,7 @@ where
             };
             let close_idx = i + close_rel;
             let search_gt_from = close_idx + end_tag.len();
-            let next_idx = bytes[search_gt_from..]
-                .iter()
-                .position(|&b| b == b'>')
+            let next_idx = memchr::memchr(b'>', &bytes[search_gt_from..])
                 .map_or(len, |rel| search_gt_from + rel + 1);
             out.push_str(&html[i..next_idx]);
             i = next_idx;
@@ -116,18 +121,25 @@ where
             continue;
         }
 
+        let Some(rel) = memchr::memchr2(b'<', b'&', &bytes[i..]) else {
+            break;
+        };
+        i += rel;
         let b = bytes[i];
         if b == b'<' {
-            flush_text(&mut out, text_start, i, &mut transform);
+            if i > text_start {
+                transform(&mut out, &html[text_start..i]);
+            }
             if bytes[i..].starts_with(b"<!--") {
                 let next_idx = find_bytes(&bytes[i + 4..], b"-->")
-                    .map_or(len, |rel| i + 4 + rel + 3);
+                    .map_or(len, |rel_end| i + 4 + rel_end + 3);
                 out.push_str(&html[i..next_idx]);
                 i = next_idx;
                 text_start = next_idx;
             } else if bytes[i..].starts_with(b"<![CDATA[") {
                 let next_idx = find_bytes(&bytes[i + 9..], b"]]>")
-                    .map_or(len, |rel| i + 9 + rel + 3);                out.push_str(&html[i..next_idx]);
+                    .map_or(len, |rel_end| i + 9 + rel_end + 3);
+                out.push_str(&html[i..next_idx]);
                 i = next_idx;
                 text_start = next_idx;
             } else {
@@ -140,10 +152,10 @@ where
             continue;
         }
 
-        if b == b'&'
-            && let Some(entity_end) = find_html_entity_end(bytes, i)
-        {
-            flush_text(&mut out, text_start, i, &mut transform);
+        if let Some(entity_end) = find_html_entity_end(bytes, i) {
+            if i > text_start {
+                transform(&mut out, &html[text_start..i]);
+            }
             out.push_str(&html[i..=entity_end]);
             i = entity_end + 1;
             text_start = i;
@@ -153,7 +165,9 @@ where
         i += 1;
     }
 
-    flush_text(&mut out, text_start, len, &mut transform);
+    if len > text_start {
+        transform(&mut out, &html[text_start..len]);
+    }
     out
 }
 

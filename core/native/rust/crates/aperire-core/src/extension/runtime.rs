@@ -541,21 +541,26 @@ fn install_bridge<'js>(
     }
 
     // Async fetch starter returning a numeric request ID; JS wrapper creates & tracks the Promise.
-    // Pool Sender lives in the OnceLock captured by the JS Function; dropping Context drops the
-    // last Sender and disconnects worker receivers after in-flight requests finish.
     {
         let h = Arc::clone(&host);
         let tx = fetch_tx;
         let ids = pending_fetch_ids;
         let count = pending_fetch_count;
-        let pool_tx: Arc<OnceLock<mpsc::Sender<FetchTask>>> = Arc::new(OnceLock::new());
         bridge.set(
             "__startFetch",
             Function::new(ctx.clone(), move |request_json: String| -> f64 {
                 let id = ids.fetch_add(1, Ordering::AcqRel);
                 count.fetch_add(1, Ordering::AcqRel);
-                let sender = pool_tx.get_or_init(|| spawn_fetch_pool(Arc::clone(&h), tx.clone()));
-                if sender.send((id, request_json)).is_err() {
+                let sender = shared_fetch_pool();
+                if sender
+                    .send(SharedFetchTask {
+                        id,
+                        request_json,
+                        host: Arc::clone(&h),
+                        done_tx: tx.clone(),
+                    })
+                    .is_err()
+                {
                     let _ = tx.send(FetchCompletion {
                         id,
                         result: Err("Fetch worker pool unavailable".to_owned()),
@@ -611,46 +616,52 @@ fn install_bridge<'js>(
     Ok(())
 }
 
-type FetchTask = (u64, String);
-
-const FETCH_POOL_WORKERS: usize = 4;
-
-fn spawn_fetch_pool(
+struct SharedFetchTask {
+    id: u64,
+    request_json: String,
     host: Arc<dyn ExtensionHostBridge>,
     done_tx: mpsc::Sender<FetchCompletion>,
-) -> mpsc::Sender<FetchTask> {
-    let (job_tx, job_rx) = mpsc::channel::<FetchTask>();
-    let shared_rx = Arc::new(Mutex::new(job_rx));
-    for i in 0..FETCH_POOL_WORKERS {
-        let rx = Arc::clone(&shared_rx);
-        let done = done_tx.clone();
-        let h = Arc::clone(&host);
-        if let Err(e) = std::thread::Builder::new()
-            .name(format!("aperire-ext-fetch-{i}"))
-            .stack_size(512 * 1024)
-            .spawn(move || {
-                loop {
-                    let job = {
-                        let guard = match rx.lock() {
-                            Ok(g) => g,
-                            Err(_) => break,
+}
+
+const FETCH_POOL_WORKERS: usize = 4;
+static SHARED_FETCH_POOL: OnceLock<mpsc::Sender<SharedFetchTask>> = OnceLock::new();
+
+fn shared_fetch_pool() -> &'static mpsc::Sender<SharedFetchTask> {
+    SHARED_FETCH_POOL.get_or_init(|| {
+        let (job_tx, job_rx) = mpsc::channel::<SharedFetchTask>();
+        let shared_rx = Arc::new(Mutex::new(job_rx));
+        for i in 0..FETCH_POOL_WORKERS {
+            let rx = Arc::clone(&shared_rx);
+            if let Err(e) = std::thread::Builder::new()
+                .name(format!("aperire-ext-fetch-{i}"))
+                .stack_size(512 * 1024)
+                .spawn(move || {
+                    loop {
+                        let job = {
+                            let guard = match rx.lock() {
+                                Ok(g) => g,
+                                Err(_) => break,
+                            };
+                            guard.recv()
                         };
-                        guard.recv()
-                    };
-                    match job {
-                        Ok((id, request_json)) => {
-                            let result = h.fetch_json(request_json);
-                            let _ = done.send(FetchCompletion { id, result });
+                        match job {
+                            Ok(task) => {
+                                let result = task.host.fetch_json(task.request_json);
+                                let _ = task.done_tx.send(FetchCompletion {
+                                    id: task.id,
+                                    result,
+                                });
+                            }
+                            Err(_) => break,
                         }
-                        Err(_) => break,
                     }
-                }
-            })
-        {
-            eprintln!("Failed to spawn fetch worker {i}: {e}");
+                })
+            {
+                eprintln!("Failed to spawn fetch worker {i}: {e}");
+            }
         }
-    }
-    job_tx
+        job_tx
+    })
 }
 
 fn format_js_error(ctx: &Ctx<'_>, err: rquickjs::Error, extension_id: &str, stage: &str) -> AperireError {
