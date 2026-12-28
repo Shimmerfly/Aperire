@@ -249,6 +249,9 @@
 | **JDK** | JDK 21+（Gradle Daemon、`compileOptions` のターゲットは Java 17） | ビルド |
 | **Android Studio** | Narwhal / Otter 以降を推奨 | IDE |
 | **Bun** | `>= 1.x` | `web-reader` のバンドル（Gradle から自動実行）および `extensions/sdk` の型チェック |
+| **Rust ツールチェーン** | Stable Rust（`rust-version 1.85+`、edition 2024）、`cargo-ndk`、Android NDK | `core/native/rust` ホストライブラリ + UniFFI バインディングと Android `libaperire_core.so` のビルド（`:core:native` の Gradle タスクから自動実行） |
+
+> **Rust 環境セットアップ**： [rustup](https://rustup.rs/) で Rust をインストールし、`cargo install cargo-ndk` と `rustup target add aarch64-linux-android` を実行します（ローカル Debug は既定で `arm64-v8a`、CI/リリースは `aperireRustAbis` で複数 ABI を指定可能）。Gradle は `ANDROID_NDK_HOME` または `local.properties` の `ndk.dir` / `sdk.dir/ndk/` から NDK と `libclang` を自動検出します。任意の上書き指定：`-PaperireRustAbis` / `-PaperireRustProfile`（または環境変数 `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO`）。Rust の単体テストは `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` で直接実行できます。
 
 ## ビルドと実行
 
@@ -259,7 +262,7 @@ git clone https://github.com/sayakaho/Aperire.git
 cd Aperire
 ```
 
-1. `local.properties` が Android SDK（`sdk.dir=...`）を指していること、および `bun` が `PATH` に通っていることを確認します。
+1. `local.properties` が Android SDK（`sdk.dir=...`）を指しており、`bun` と `cargo`（`cargo-ndk` を含む）が `PATH` または `~/.cargo/bin` で利用できることを確認します。
 2. 接続中の端末またはエミュレータへ Debug APK をビルド・インストールします（Gradle ビルド時に `buildWebReader` が自動実行されます）：
    ```bash
    ./scripts/gradlew-serial.sh runDebug
@@ -284,6 +287,7 @@ cd Aperire
 | **Web Reader JS バンドル** | `./scripts/gradlew-serial.sh buildWebReader` |
 | **Web Reader テスト実行** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
 | **拡張機能 SDK 型チェック** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **Rust コアテスト実行** | `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` |
 | **全 Kotlin 単体テスト実行** | `./scripts/gradlew-serial.sh testAllUnit` |
 | **特定テストの実行** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
 | **Debug APK のビルド** | `./scripts/gradlew-serial.sh assembleDebug` |
@@ -297,7 +301,7 @@ cd Aperire
 
 ## アーキテクチャ
 
-Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージを組み合わせています：
+Aperire は 6 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージと Rust ネイティブ加速コアを組み合わせています：
 
 <picture>
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-mobile-dark.svg" />
@@ -325,9 +329,14 @@ Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコン�
 :core:data — Single Source of Truth（SSOT）＆ Room KSP（Android Library）
    ├──► Room（KSP）+ DataStore Preferences + Keystore AES-GCM 暗号化
    ├──► アプリ専用サンドボックスストレージ、ローカル自動バックアップ、システム TTS
-   ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）、FB2（Fb2Parser）パイプライン
-   ├──► QuickJS 拡張ランタイム、ドメインホワイトリスト HTTP ブリッジ、暗号化 Cookie、EPUB3 ビルダー
-   └──► Google Drive・OneDrive・WebDAV・S3 互換リモート同期／転送ゲートウェイ
+   ├──► Rust パーサーの薄い UniFFI ファサードとセッションプール（BookArchive、TxtParser、EpubChapterPipeline）
+   ├──► Rust rquickjs 拡張ブリッジ、OkHttp ドメインホワイトリスト HTTP ブリッジ、暗号化 Cookie、エクスポートファサード
+   └──► Google Drive・OneDrive・WebDAV・S3 同期／転送（Kotlin LWW マージと SigV4/WebDAV）と `.aperire` コーデックブリッジ
+
+:core:native — Rust ネイティブ加速コア（core/native/rust、UniFFI + JNA）
+   ├──► aperire-core：EPUB/MOBI/AZW3/FB2/TXT デコード、html5ever サニタイズ、rayon 並列検索、文字コード判定とチャプター分割
+   ├──► 中国語簡繁変換、OpenType メタデータ、非破壊エクスポート／注入、`.aperire` ストリーミング ZIP コーデック
+   └──► 拡張エンジン：rquickjs QuickJS サンドボックス、html5ever/scraper CSS・HTML ブリッジ、共有フェッチスレッドプール
 
 :core:ai — 分離された神経 TTS ランタイム（`:ai` プロセス、AIDL + Sherpa-ONNX；Debug ビルドのみ）
    └──► debugImplementation のみで組み込み。Release / Nightly は no-op の AiRuntimeBridge（システム TTS）を使用
@@ -365,7 +374,8 @@ Aperire/
 ├── core/
 │   ├── domain/                     # Pure JVM Kotlin モデル、リーダー演算・プロトコル、拡張機能コントラクト、統計
 │   ├── ai/                         # 分離された神経 TTS ランタイム（`:ai` プロセス、Sherpa-ONNX）— debugImplementation のみ
-│   ├── data/                       # Room KSP（schemas/）、DataStore、パーサー、QuickJS、クラウド同期、TTS、testFixtures
+│   ├── data/                       # Room KSP（schemas/）、DataStore、パーサー／QuickJS UniFFI ファサード、OkHttp 同期・HTTP ブリッジ、TTS
+│   ├── native/                     # :core:native モジュールと内包 Rust workspace（rust/crates/aperire-core、UniFFI バインディング）
 │   └── designsystem/               # MD3E テーマ、MotionTokens、共通 UI キット、AperireIcons、共有 UI リソース
 ├── assets/                         # アプリアイコン＆紹介用スクリーンショット
 ├── config/

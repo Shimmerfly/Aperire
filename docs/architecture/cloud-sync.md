@@ -2,7 +2,9 @@
 
 [← 返回架构总览](overview.md)
 
-本文档详述 **Aperire** 的统一快照与多端收敛体系：本地手动/定时备份（`.aperire` 自包含冷备归档）与多设备云同步（Google Drive / OneDrive / WebDAV / S3 兼容存储高频热同步）共用同一套 `SnapshotPayload` 契约与 `SyncCoordinator` 收敛内核，按存储介质分流传输封装。
+本文档详述 **Aperire** 的统一快照与多端收敛体系：本地手动/定时备份（`.aperire` 自包含冷备归档）与多设备云同步（Google Drive / OneDrive / WebDAV / S3 兼容存储高频热同步）共用同一套 `SnapshotPayload` 契约与 `SyncCoordinator` / `SnapshotMergeEngine`（原生 Kotlin）收敛内核，按存储介质分流传输封装。
+
+> **职责边界**：只有 `.aperire` ZIP 容器的流式字节编解码（`manifest.json` / `snapshot.json` / `covers/*` 读写与预检大小防护）下沉到 Rust `core/native/rust/crates/aperire-core/src/backup_archive.rs`（经 `AperireArchiveIO` 调用）以避免 JVM 大堆内存峰值；快照模型序列化（`SyncMetadata.kt`）、多端冲突合并算法（`SnapshotMergeEngine.kt` / `SyncCoordinator.kt`）以及网盘协议（`S3Signer`/`S3Client` SigV4、`WebDavClient` XML、Google Drive / OneDrive 客户端，均基于 OkHttp）全部保留在 `:core:data` Kotlin 层（云同步合并与网络协议不在 Rust 侧实现）。
 
 ---
 
@@ -19,7 +21,7 @@ flowchart TD
     end
 
     subgraph Cloud ["多端热同步 (CloudSyncRepository)"]
-        SnapJson["sync_snapshot.json (纯 JSON 毫秒级双向收敛)"]
+        SnapJson["sync_snapshot.json (纯 JSON 双向收敛 · 不经 ZIP 容器)"]
         CoverDelta["按 coverHash 增量同步封面 (WebDAV / S3 covers/ · GDrive / OneDrive 封面同步)"]
     end
 
@@ -50,6 +52,8 @@ Aperire_Backup_yyyyMMdd_HHmmss.aperire
 └── covers/                   # 可选 (scope.includeCovers = true，默认开启)
     └── {coverHash}.webp      # STORED 存储，以 coverHash 为键的重编码缩略图（<= 640px · quality 82）
 ```
+
+> 流式写入经 `cacheDir/export_staging` 临时文件中转后拷贝至目标流（SAF `OutputStream`），避免一次性在 JVM 内存中拼装完整归档；读取时预检有界（`manifest.json` / `snapshot.json` 单 JSON 条目上限 `32MB`、封面单条上限 `8MB`、条目数上限 `10,000`、全量解压总量上限 `512MB`），对非可寻址输入流先落临时文件再随机访问。
 
 ### 安全与脱敏边界
 - **严禁写入快照**：本地沙箱绝对路径 `localFileUri`、设备专属 SAF `content://` URI、扫描目录配置、WebDAV 密码、S3 Secret Access Key 与 Google / OneDrive OAuth Token。
@@ -87,9 +91,9 @@ Aperire_Backup_yyyyMMdd_HHmmss.aperire
 
 | 组件 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
-| **Rust 流式归档引擎** | [`backup_archive.rs`](../../core/native/rust/crates/aperire-core/src/backup_archive.rs) | 基于 `flate2` / `crc32fast` 的 `.aperire` 流式备份归档编解码与 `manifest.json` 毫秒级预检 |
+| **Rust 流式归档引擎** | [`backup_archive.rs`](../../core/native/rust/crates/aperire-core/src/backup_archive.rs) | 基于自研 `zip_reader` / `flate2` / `crc32fast` 的 `.aperire` ZIP 流式备份归档编解码、`manifest.json` 预检与解压字节上限防护（不处理同步合并逻辑） |
 | **统一快照模型** | [`SyncMetadata.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/SyncMetadata.kt) | 统一 `SnapshotPayload`、`SnapshotPortableSource` 与版本化序列化契约 |
-| **`.aperire` 归档桥接** | [`AperireArchiveIO.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/AperireArchiveIO.kt) | 托管 File / `OwnedFd` 流式桥接 Rust `backup_archive.rs` 读写 |
+| **`.aperire` 归档桥接** | [`AperireArchiveIO.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/AperireArchiveIO.kt) | 托管 File / PFD `OwnedFd` / `InputStream` 流式桥接 Rust `backup_archive.rs` 读写（`readManifest` / `writeArchive` / `readArchive`） |
 | **快照构建与内存合并引擎** | [`SyncCoordinator.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/SyncCoordinator.kt)<br/>[`SnapshotMergeEngine.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/SnapshotMergeEngine.kt) | Room 快照采集、双键对齐与 LWW 冲突收敛的原生 Kotlin 内存合并与事务落库 |
 | **云同步门面与自动调度** | [`CloudSyncRepository.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/CloudSyncRepository.kt)<br/>[`CloudAutoSyncManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/CloudAutoSyncManager.kt) · [`CloudSyncWorker.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/sync/CloudSyncWorker.kt) | 本地冷备/云端热同步门面、封面差量同步与 WorkManager 定时调度 |
 | **云端扫描与传输队列** | [`TransferManager.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/transfer/TransferManager.kt)<br/>[`CloudDirectoryScanner.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/transfer/CloudDirectoryScanner.kt) · [`CloudScanCacheStore.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/remote/transfer/CloudScanCacheStore.kt) · [`TransferQueueStore.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/transfer/TransferQueueStore.kt) | 多网盘子树扫描缓存、持久化统一传输队列与入库衔接 |

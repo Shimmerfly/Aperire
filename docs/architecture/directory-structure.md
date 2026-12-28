@@ -27,8 +27,8 @@ core/data/
 ├── src/main/java/com/dollchestra/aperire/data/
 │   ├── db/                  # Room 数据库配置（v7，含 AutoMigration 6→7）、DatabaseMigrations、BookMetadataPayload 与 DAO/Entity
 │   ├── diagnostics/         # 诊断日志采集与导出（含最低推荐 WebView 版本检测）
-│   ├── extension/           # QuickJS 沙箱运行时、域名白名单 HTTP 桥、HTML 清洗、加密 Cookie、热更新与离线下载
-│   ├── parser/              # EPUB / MOBI / AZW3 / AZW / FB2 / TXT 桥接门面、BookSessionPool、简繁与字体元数据、导出注入
+│   ├── extension/           # 扩展运行时门面（Rust rquickjs）、域名白名单 HTTP 桥（OkHttp）、加密 Cookie、仓库管理与离线下载
+│   ├── parser/              # Rust 解析/清洗/导出 UniFFI 薄门面（BookArchive / TxtParser 等）、BookSessionPool、字体与简繁桥接
 │   ├── preferences/         # DataStore Preferences 与 SharedPreferences 偏好存储（外观/阅读/交互/桌面图标）及硬件加密
 │   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、云端子树扫描（data/remote/transfer/ 下扫描器）、封面与元数据检索（BookMetadataSearchService / CoverSearchService / SafePublicDns）
 │   ├── transfer/            # TransferManager 与持久化传输队列存储（TransferQueueStore）
@@ -38,13 +38,15 @@ core/data/
 │   # 顶层另有 SSOT 装配入口 AppDataRegistry.kt 与 AppDataConfig.kt
 └── src/testFixtures/        # 跨模块复用的 Robolectric KeyStore Shadow 测试基座
 
-core/native/                 # Android 原生加速模块（cargo-ndk 16KB 对齐 .so + uniffi-bindgen 自动生成 Kotlin 绑定至 build/generated/）
+core/native/                 # Android 原生加速模块（namespace com.dollchestra.aperire.core.nativecore，无手写 src/main Kotlin 源码）
+├── build.gradle.kts         # buildRustHostLib → generateUniffiBindings（至 build/generated/uniffi）与 buildRustAndroidLibs（cargo-ndk → build/generated/jniLibs）
 ├── consumer-rules.pro       # JNA / UniFFI R8 保留规则
-└── rust/                    # 内嵌 Cargo Workspace（2 成员：aperire-core + uniffi-bindgen）
+├── src/test/                # JVM 冒烟测试（AperireNativeSmokeTest）
+└── rust/                    # 内嵌 Cargo Workspace（2 成员：aperire-core + uniffi-bindgen；MSRV 1.85 / edition 2024）
     ├── crates/
-    │   ├── aperire-core/    # model / parser（EPUB·MOBI·FB2·TXT·清洗·搜索·简繁·字体·导出）/ backup_archive（.aperire 流式归档）/ extension（html5ever·rquickjs）/ ffi
-    │   └── uniffi-bindgen/  # 锁版本 UniFFI 绑定生成器
-    └── tests/               # Golden 解析语料与快照基线
+    │   ├── aperire-core/    # 唯一业务 crate：model / ffi（UniFFI + catch_unwind）/ parser（EPUB·MOBI·FB2·TXT·清洗·rayon 搜索·简繁·字体·导出）/ backup_archive（.aperire）/ extension（html5ever·scraper·rquickjs）
+    │   └── uniffi-bindgen/  # 锁版本 UniFFI 0.29 绑定生成器
+    └── tests/               # Golden 解析语料（tests/golden/*.json）与二进制 fixtures（tests/fixtures/）
 
 core/ai/                     # 仅 debugImplementation 打包进 Debug 包（独立进程 :ai）
 ├── src/main/aidl/com/dollchestra/aperire/ai/ipc/  # AIDL 接口 IAiRuntimeService 与 AiAudioTransferResult（包 com.dollchestra.aperire.ai.ipc）
@@ -138,7 +140,10 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
   - 作为全应用唯一的物理生命周期与存储真理源（SSOT）；
   - 本地 SAF 书籍默认采用原位引用（`BookSourceOrigin.LOCAL_SAF`），导入时通过 `takePersistableUriPermission` 持久化读权限并基于只读 PFD / `BookStorageHelper` 直接解析和流式读取；仅在外部 Intent 导入或显式沙盒拷贝（`isReference=false`）时复制到应用私有目录 `context.filesDir/books/{uuid}.{ext}`（`LOCAL_SANDBOX`）。严禁假定 `book.fileUri` 必为本地文件路径。
 - **终端结构直出原则 (Terminal Structured Output)**：
-  - 解析管道（`EpubChapterPipeline`、`Fb2HtmlConverter` 与 `TxtParser`）必须直接产出开箱即用的终端结构（变基绝对路径、DOM 碎片合并、语言与书写方向标注、包装规范 `<section class="mr-chapter">` 节点），严禁向 UI 输出半成品结构迫使视图层做二次 DOM 处理。
+  - 解析管道（Rust `parser/pipeline.rs` 的 `ChapterPipeline` 与 `txt.rs` 的 `parse_content_to_html`，经 Kotlin `BookArchive` / `EpubChapterPipeline` / `TxtParser` 门面暴露）必须直接产出开箱即用的终端结构（变基绝对路径、DOM 碎片合并、语言与书写方向标注、包装规范 `<section class="mr-chapter">` 节点），严禁向 UI 输出半成品结构迫使视图层做二次 DOM 处理。
+- **Rust / Kotlin 职责切分（ROI 边界）**：
+  - **放 Rust（`core/native/rust/crates/aperire-core`）**：多格式二进制解码、HTML5 解析清洗、字节级/全书并行搜索、TXT 编码嗅探与流式分章、字体二进制解析、简繁大表映射、非破坏性导出/重打包、`.aperire` ZIP 流式编解码、QuickJS 执行与 `html5ever`/`scraper` 扩展 HTML 处理——共性是 CPU 密集、大内存拷贝敏感或需要零拷贝流式 `pread`。
+  - **留 Kotlin（`:core:data` / `:core:domain`）**：Room/DAO 事务、DataStore、Android Keystore 与 SAF `Context`/`ContentResolver` 交互、OkHttp 网络传输与重定向/白名单校验、云同步 LWW 合并（`SnapshotMergeEngine`/`SyncCoordinator`）、S3 SigV4 / WebDAV XML（`S3Signer`/`WebDavClient`）、元数据站点响应 JSON/HTML 解析（`BookMetadataResponseParsers`）、`SafePublicDns` 防重绑定、目录扫描与 WorkManager 调度。不要为解析器或同步算法另建 Kotlin/Rust 平行实现或绕开 `:core:native` 边界。
 - **DAO 返回约定**：
   - Room DAO 的 `suspend` 写操作可按需返回 `Int`（受影响行数）/`Long`（新 Row ID）或 `Unit`（当前仓库大量 `upsert*`/`delete*` DAO 正常返回 `Unit`，批量插入可返回 `List<Long>`，如 `insertBookmarks`）；调用方在只需确认成功语义时不要对返回值做强假设。
 
@@ -155,7 +160,7 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
 
 ## 3. 新代码选址决策树 (Code Placement Decision Tree)
 
-当需要新增类、函数或数据结构时，按以下决策流裁决放置包路径：
+当需要新增类、函数或数据结构时，按以下决策流裁决放置包路径。**若新逻辑属于 CPU 密集解析/清洗/压缩/大表映射，优先评估放入 Rust `core/native/rust/crates/aperire-core` 并通过 `ffi.rs` 暴露 UniFFI 接口，再由 `data/` 门面调用**，而不是在 Kotlin 侧重写一套平行实现。
 
 ```mermaid
 flowchart TD
@@ -182,7 +187,7 @@ flowchart TD
     PlatformRouter -- "是 (持久化 / 解析 / 供给)" --> DataRouter{"数据流向与职责？"}
     DataRouter -- "Room 数据库表与 DAO" --> D_Db["<b>data/db/</b><br/>Entity, Dao, AppDatabase"]
     DataRouter -- "DataStore 响应式偏好" --> D_Store["<b>data/preferences/</b><br/>*SettingsStore, CryptoEngine"]
-    DataRouter -- "文件解码、会话池与 DOM 清洗管道" --> D_Parser["<b>data/parser/</b><br/>BookSessionPool, TxtParser, TxtChapterSplitter, EpubParser, MobiParser, Fb2Parser"]
+    DataRouter -- "会话池与解析/导出 UniFFI 门面" --> D_Parser["<b>data/parser/</b><br/>BookSessionPool, BookArchiveOpener, TxtParser, EpubChapterPipeline"]
     DataRouter -- "业务聚合与 StateFlow 供给" --> D_Repo["<b>data/repository/</b><br/>BookRepository, BookLibraryService"]
     DataRouter -- "云端同步与传输" --> D_Remote["<b>data/remote/</b><br/>Google Drive / OneDrive / WebDAV / S3"]
     DataRouter -- "QuickJS 扩展运行时与热更下载" --> D_ExtData["<b>data/extension/</b><br/>ExtensionJsRuntime, ExtensionHttpBridge, ExtensionRepositoryManager"]
@@ -210,7 +215,8 @@ flowchart TD
 | `core/domain/.../domain/reader/ReaderSeekMath.kt` | `core/domain/src/test/.../domain/reader/ReaderSeekMathTest.kt` |
 | `core/domain/.../domain/reader/ReaderGestureMath.kt` | `core/domain/src/test/.../domain/reader/ReaderGestureMathTest.kt` |
 | `core/domain/.../domain/reader/EpubBridgeProtocol.kt` | `core/domain/src/test/.../domain/reader/EpubBridgeProtocolTest.kt` |
-| `core/data/.../data/parser/epub/EpubChapterPipeline.kt` | `core/data/src/test/.../data/parser/epub/EpubChapterPipelineTest.kt` |
+| `core/data/.../data/parser/epub/EpubChapterPipeline.kt` | `core/data/src/test/.../data/parser/`（经 `BookArchive` 等调用方与 `GoldenCorpusExportTest` / `RustDomainParityTest` 覆盖） |
 | `core/data/.../data/parser/TxtParser.kt` | `core/data/src/test/.../data/parser/TxtParserTest.kt` |
+| `core/native/rust/crates/aperire-core/src/parser/*.rs` | 同 crate 内 `#[cfg(test)]` 或 `crates/aperire-core/tests/{golden_corpus,edge_cases}.rs`（`cargo test`） |
 | `core/designsystem/.../ui/designsystem/kit/AperireButtonGroup.kt` | `core/designsystem/src/test/.../ui/designsystem/kit/AperireButtonGroupTest.kt` |
 | `app/.../ui/reader/ReaderViewModel.kt` | `app/src/test/.../ui/reader/ReaderViewModelTest.kt` |
