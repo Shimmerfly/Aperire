@@ -1,10 +1,15 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
+import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -209,5 +217,85 @@ class AperireListItemsUiTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Direct Toggle").assertIsOff()
+    }
+
+    @Test
+    fun listItemsEnforceUnifiedHeightTiersWithoutInteractiveSlotInflation() {
+        val heights = mutableMapOf<String, Dp>()
+
+        composeRule.setContent {
+            AperireTheme {
+                val density = LocalDensity.current
+                fun Modifier.captureHeight(key: String): Modifier = onSizeChanged { size ->
+                    heights[key] = with(density) { size.height.toDp() }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    AperireNavigationItem(
+                        title = "One-line plain",
+                        onClick = {},
+                        modifier = Modifier.captureHeight("one_line_plain"),
+                    )
+                    AperireNavigationItem(
+                        title = "One-line with icon",
+                        icon = AperireIcons.Palette,
+                        onClick = {},
+                        modifier = Modifier.captureHeight("one_line_icon"),
+                    )
+                    AperireSwitchItem(
+                        title = "One-line switch",
+                        checked = true,
+                        onCheckedChange = {},
+                        modifier = Modifier.captureHeight("one_line_switch"),
+                    )
+                    AperireListItem(
+                        onClick = {},
+                        trailingContent = {
+                            IconButton(onClick = {}) {
+                                Icon(AperireIcons.Close, contentDescription = null)
+                            }
+                        },
+                        modifier = Modifier.captureHeight("one_line_icon_button"),
+                    ) {
+                        AperireListItemTitle("One-line icon button", enabled = true)
+                    }
+                    AperireNavigationItem(
+                        title = "Two-line title",
+                        subtitle = "Single-line subtitle",
+                        icon = AperireIcons.Palette,
+                        onClick = {},
+                        modifier = Modifier.captureHeight("two_line"),
+                    )
+                    AperireNavigationItem(
+                        title = "Three-line title",
+                        subtitle = "First subtitle line\nSecond subtitle line",
+                        onClick = {},
+                        modifier = Modifier.captureHeight("three_line"),
+                    )
+                    AperireExpandableItem(
+                        expanded = false,
+                        onToggle = {},
+                        headerContent = { AperireListItemTitle("Expandable header", enabled = true) },
+                        modifier = Modifier.captureHeight("expandable_collapsed"),
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        assertEquals(60.dp, heights["one_line_plain"])
+        assertEquals(60.dp, heights["one_line_icon"])
+        assertEquals(60.dp, heights["one_line_switch"])
+        assertEquals(60.dp, heights["one_line_icon_button"])
+        assertEquals(72.dp, heights["two_line"])
+        assertEquals(88.dp, heights["three_line"])
+        assertEquals(60.dp, heights["expandable_collapsed"])
     }
 }

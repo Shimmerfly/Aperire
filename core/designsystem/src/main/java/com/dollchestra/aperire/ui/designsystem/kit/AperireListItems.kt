@@ -48,6 +48,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,8 +64,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
@@ -77,11 +87,16 @@ private const val ExpandableDividerAlpha = 0.45f
 private val NavigationArrowPressNudge = 2.5.dp
 private val LeadingIconContainerSize = 38.dp
 private val LeadingIconSize = 20.dp
-private val ListItemMinHeight = 56.dp
-private val ListItemContentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+private val ListItemHorizontalPadding = 16.dp
+private val ListItemVerticalPadding = 10.dp
+private val ListItemSlotSpacing = 12.dp
+private val ListItemTextLineGap = 2.dp
+private val ListItemOneLineMinHeight = 60.dp
+private val ListItemTwoLineMinHeight = 72.dp
+private val ListItemThreeLineMinHeight = 88.dp
 private val DefaultDropdownMenuWidth = 200.dp
 private val DefaultExpandChevronSize = 20.dp
-private val DefaultExpandableItemHeaderPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+private val DefaultExpandableItemHeaderPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 private val DefaultExpandableItemContentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 14.dp)
 
 // region 1. 标题与文本基元
@@ -726,6 +741,7 @@ fun AperireExpandableItem(
                     },
                 )
                 .indication(interactionSource, headerRipple)
+                .heightIn(min = ListItemOneLineMinHeight)
                 .padding(headerPadding),
         ) {
             Box(modifier = Modifier.weight(1f)) {
@@ -851,40 +867,134 @@ internal fun AperireListItemSurface(
             .background(containerColor)
             .then(surfaceInteractionModifier),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ListItemMinHeight)
-                .padding(ListItemContentPadding),
-        ) {
-            leadingContent?.let { slot ->
-                CompositionLocalProvider(LocalContentColor provides leadingColor) {
-                    slot(pressProgressProvider)
+        Layout(
+            content = {
+                leadingContent?.let { slot ->
+                    Box(modifier = Modifier.layoutId(ListItemSlot.Leading)) {
+                        CompositionLocalProvider(LocalContentColor provides leadingColor) {
+                            slot(pressProgressProvider)
+                        }
+                    }
                 }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                CompositionLocalProvider(
-                    LocalContentColor provides contentColor,
-                    LocalTextStyle provides MaterialTheme.typography.bodyLarge,
-                    content = content,
-                )
-                supportingContent?.let { slot ->
+                Box(modifier = Modifier.layoutId(ListItemSlot.Content)) {
                     CompositionLocalProvider(
-                        LocalContentColor provides supportingColor,
-                        LocalTextStyle provides MaterialTheme.typography.bodySmall,
-                        content = slot,
+                        LocalContentColor provides contentColor,
+                        LocalTextStyle provides MaterialTheme.typography.bodyLarge,
+                        content = content,
                     )
                 }
-            }
-            trailingContent?.let { slot ->
-                CompositionLocalProvider(LocalContentColor provides trailingColor) {
-                    slot(pressProgressProvider)
+                supportingContent?.let { slot ->
+                    Box(modifier = Modifier.layoutId(ListItemSlot.Supporting)) {
+                        CompositionLocalProvider(
+                            LocalContentColor provides supportingColor,
+                            LocalTextStyle provides MaterialTheme.typography.bodySmall,
+                            content = slot,
+                        )
+                    }
                 }
-            }
-        }
+                trailingContent?.let { slot ->
+                    Box(modifier = Modifier.layoutId(ListItemSlot.Trailing)) {
+                        CompositionLocalProvider(LocalContentColor provides trailingColor) {
+                            slot(pressProgressProvider)
+                        }
+                    }
+                }
+            },
+            measurePolicy = ListItemMeasurePolicy,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
+}
+
+private enum class ListItemSlot {
+    Leading,
+    Content,
+    Supporting,
+    Trailing,
+}
+
+// MeasurePolicy applies vertical padding only to the text block so 48dp interactive slots (Switch/IconButton)
+// fit inside the 60dp single-line tier without inflating row height, while baseline checks drive 60/72/88dp tiers.
+private val ListItemMeasurePolicy = MeasurePolicy { measurables, constraints ->
+    val horizontalPaddingPx = ListItemHorizontalPadding.roundToPx()
+    val verticalPaddingPx = ListItemVerticalPadding.roundToPx()
+    val slotSpacingPx = ListItemSlotSpacing.roundToPx()
+    val textLineGapPx = ListItemTextLineGap.roundToPx()
+
+    val innerMaxWidth = if (constraints.hasBoundedWidth) {
+        (constraints.maxWidth - horizontalPaddingPx * 2).coerceAtLeast(0)
+    } else {
+        Constraints.Infinity
+    }
+    val slotConstraints = Constraints(
+        minWidth = 0,
+        maxWidth = innerMaxWidth,
+        minHeight = 0,
+        maxHeight = constraints.maxHeight,
+    )
+
+    val leading = measurables.firstOrNull { it.layoutId == ListItemSlot.Leading }?.measure(slotConstraints)
+    val trailing = measurables.firstOrNull { it.layoutId == ListItemSlot.Trailing }?.measure(slotConstraints)
+
+    val leadingOccupied = leading?.let { it.width + slotSpacingPx } ?: 0
+    val trailingOccupied = trailing?.let { it.width + slotSpacingPx } ?: 0
+    val textMaxWidth = if (innerMaxWidth == Constraints.Infinity) {
+        Constraints.Infinity
+    } else {
+        (innerMaxWidth - leadingOccupied - trailingOccupied).coerceAtLeast(0)
+    }
+    val textConstraints = Constraints(
+        minWidth = 0,
+        maxWidth = textMaxWidth,
+        minHeight = 0,
+        maxHeight = constraints.maxHeight,
+    )
+
+    val content = measurables.first { it.layoutId == ListItemSlot.Content }.measure(textConstraints)
+    val supporting = measurables.firstOrNull { it.layoutId == ListItemSlot.Supporting }?.measure(textConstraints)
+
+    val textWidth = maxOf(content.width, supporting?.width ?: 0)
+    val textHeight = content.height + (supporting?.let { textLineGapPx + it.height } ?: 0)
+
+    val contentMultiLine = content.isMultiLineText()
+    val supportingMultiLine = supporting?.isMultiLineText() == true
+    val tierMinHeightPx = when {
+        supporting != null && (contentMultiLine || supportingMultiLine) -> ListItemThreeLineMinHeight.roundToPx()
+        supporting != null || contentMultiLine -> ListItemTwoLineMinHeight.roundToPx()
+        else -> ListItemOneLineMinHeight.roundToPx()
+    }
+
+    val maxSlotHeight = maxOf(leading?.height ?: 0, trailing?.height ?: 0)
+    val containerWidth = constraints.constrainWidth(
+        horizontalPaddingPx * 2 + leadingOccupied + textWidth + trailingOccupied,
+    )
+    val containerHeight = constraints.constrainHeight(
+        maxOf(tierMinHeightPx, textHeight + verticalPaddingPx * 2, maxSlotHeight),
+    )
+
+    layout(containerWidth, containerHeight) {
+        leading?.placeRelative(
+            x = horizontalPaddingPx,
+            y = (containerHeight - leading.height) / 2,
+        )
+        val textX = horizontalPaddingPx + leadingOccupied
+        val textTop = (containerHeight - textHeight) / 2
+        content.placeRelative(x = textX, y = textTop)
+        supporting?.placeRelative(
+            x = textX,
+            y = textTop + content.height + textLineGapPx,
+        )
+        trailing?.placeRelative(
+            x = containerWidth - horizontalPaddingPx - trailing.width,
+            y = (containerHeight - trailing.height) / 2,
+        )
+    }
+}
+
+private fun Placeable.isMultiLineText(): Boolean {
+    val first = this[FirstBaseline]
+    val last = this[LastBaseline]
+    return first != AlignmentLine.Unspecified && last != AlignmentLine.Unspecified && first != last
 }
 
 private fun AperireListItemColors.resolveContainerColor(enabled: Boolean, selected: Boolean): Color = when {
