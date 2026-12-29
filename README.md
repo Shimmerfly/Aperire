@@ -4,7 +4,7 @@
 
 # Aperire
 
-**A local-first, extensible EPUB, MOBI, AZW3, AZW, FB2 & TXT reader for Android built with Jetpack Compose, Navigation 3, and Material 3 Expressive, powered by a unified TypeScript reading stage and sandboxed QuickJS source extensions.**
+**A local-first, extensible EPUB, MOBI, AZW3, AZW, FB2 & TXT reader for Android built with Jetpack Compose, Navigation 3, and Material 3 Expressive, powered by a native Rust core, a unified TypeScript reading stage, and sandboxed QuickJS source extensions.**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## Overview
 
-**Aperire** is a local-first, extensible Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Local `EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, and `TXT` books can be imported via folder scanning, cloud storage, or Android's **Open with** / **Share** sheet. Aperire ships with zero built-in online stores or content sources; if desired, users can optionally add external third-party extension repositories to power the sandboxed **Discover** engine (streaming and offline EPUB3 caching). Local and remote chapters alike flow through pre-structured HTML pipelines into a persistent virtual-domain WebView running a TypeScript reading stage—while native Jetpack Compose orchestrates chrome, cover transitions, library management, TTS, and persistence.
+**Aperire** is a local-first, extensible Android e-book reader designed around clean typography, tactile motion, and deterministic rendering. Local `EPUB`, `MOBI`, `AZW3`, `AZW`, `FB2`, and `TXT` books can be imported via folder scanning, cloud storage, or Android's **Open with** / **Share** sheet. Aperire ships with zero built-in online stores or content sources; if desired, users can optionally add external third-party extension repositories to power the sandboxed **Discover** engine (streaming and offline EPUB3 caching). Local and remote chapters alike flow through native Rust parsing and HTML pipelines (`:core:native` via UniFFI) into a persistent virtual-domain WebView running a TypeScript reading stage—while native Jetpack Compose orchestrates chrome, cover transitions, library management, TTS, and persistence.
 
 ## Screenshots
 
@@ -237,7 +237,7 @@
 <br />
 
 - Ships with zero bundled online stores or sources; the **Discover** tab stays hidden until an extension is installed (**Settings → Book Management → Discover tab**).
-- External HTTPS repositories run inside a sandboxed **QuickJS** runtime enforcing SHA-256 bundle integrity, manifest domain whitelists, explicit permission prompts, host rate limits, cookieless public image fetches, and optional Android Keystore-encrypted login cookies.
+- External HTTPS repositories run inside a native Rust **QuickJS** (`rquickjs`) sandbox enforcing SHA-256 bundle integrity, manifest domain whitelists, explicit permission prompts, host rate limits, cookieless public image fetches, and optional Android Keystore-encrypted login cookies.
 
 </details>
 
@@ -245,13 +245,15 @@
 
 | Dependency | Version / Requirement | Scope |
 | :--- | :--- | :--- |
-| **Android Device / Emulator** | Android 9+ (`minSdk 28`, `targetSdk 36`, `compileSdk 37`) | Runtime |
+| **Android Device / Emulator** | Android 9+ (`minSdk 28`, `targetSdk 36`; WebView 105+ recommended) | Runtime |
 | **JDK** | JDK 21+ (Gradle Daemon; `compileOptions` targets Java 17) | Build |
-| **Android Studio** | Narwhal / Otter or newer recommended | IDE |
-| **Bun** | `>= 1.x` | Bundling `web-reader` (invoked automatically by Gradle) & typechecking `extensions/sdk` |
-| **Rust toolchain** | Stable Rust (`rust-version 1.85+`, edition 2024), [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk), and Android NDK | Building `core/native/rust` host library + UniFFI bindings and Android `libaperire_core.so` (invoked automatically by `:core:native` Gradle tasks) |
+| **Android SDK & NDK** | `compileSdk 37` + Android NDK (`sdk.dir` in `local.properties` or `ANDROID_HOME` / `ANDROID_NDK_HOME`) | Build |
+| **Bun** | `>= 1.x` | Bundling `web-reader` (invoked automatically by Gradle) & checking `extensions/sdk` |
+| **Rust Toolchain** | Stable Rust (`rust-version 1.85+`, edition 2024) + [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | Building `core/native/rust` host library, UniFFI bindings & `libaperire_core.so` via `:core:native` |
+| **Android CLI / IDE *(optional)*** | `android` CLI (for `runDebug` delta-install & launch) or any editor / Android Studio | Workflow |
 
-> **Rust & NDK setup**: Install Rust via [rustup](https://rustup.rs/) and run `cargo install cargo-ndk` plus `rustup target add aarch64-linux-android` (local debug builds default to `arm64-v8a` via `cargo-ndk`; CI/release builds pass `aperireRustAbis` for multiple ABIs). Gradle locates the NDK from `ANDROID_NDK_HOME`, `ndk.dir` or `sdk.dir/ndk/` in `local.properties` and passes its `libclang` automatically. Optional overrides: `-PaperireRustAbis=arm64-v8a`, `-PaperireRustProfile=release`, or env `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO`. Rust core unit tests can also be run directly with `cargo test --manifest-path core/native/rust/Cargo.toml --workspace`.
+- **No IDE required**: Everything builds, installs, and tests directly from the terminal. If you don't use the standalone `android` CLI, use `./scripts/gradlew-serial.sh installDebug` (or `./gradlew installDebug`) instead of `runDebug`.
+- **Rust & NDK setup**: Install Rust via [rustup](https://rustup.rs/) (with `rustfmt` and `clippy`), then run `cargo install cargo-ndk` and `rustup target add aarch64-linux-android` (add `armv7-linux-androideabi` and `x86_64-linux-android` for multi-ABI releases; local debug defaults to `arm64-v8a`). Gradle auto-detects the NDK and its `libclang` (needed by `rquickjs` bindgen) from `ANDROID_NDK_HOME` or `local.properties` (`ndk.dir` / `sdk.dir/ndk/`), and supports overrides via `-PaperireRustAbis`, `-PaperireRustProfile`, or `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO`.
 
 ## Build & Run
 
@@ -263,9 +265,9 @@ cd Aperire
 ```
 
 1. Ensure `local.properties` points to your Android SDK (`sdk.dir=...`) and both `bun` and `cargo` (with `cargo-ndk`) are available in `PATH` (or `~/.cargo/bin`, which `:core:native` adds automatically).
-2. Build and install the debug APK onto a connected device or emulator (`buildWebReader` runs automatically during Gradle builds):
+2. Build and install the debug APK onto a connected device or emulator (`:core:native` Rust builds and `buildWebReader` run automatically during Gradle builds):
    ```bash
-   ./scripts/gradlew-serial.sh runDebug  # delta-installs & launches (or ./gradlew installDebug)
+   ./scripts/gradlew-serial.sh runDebug  # delta-installs & launches via android CLI (or installDebug without it)
    ```
 3. *(Optional)* If you want to run TypeScript typechecking or unit tests on `web-reader/` or `extensions/` SDK contracts, install their dev dependencies once:
    ```bash
@@ -287,6 +289,7 @@ Locally, run Gradle tasks through `./scripts/gradlew-serial.sh` (cross-process l
 | **Bundle Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` *(runs automatically during APK builds)* |
 | **Run Web Reader tests** | `bun test --cwd web-reader` *(or `./scripts/gradlew-serial.sh testWebReader`)* |
 | **Extension SDK typecheck & tests** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` *(or `./scripts/gradlew-serial.sh checkExtensions` for typecheck)* |
+| **Run Rust fmt & Clippy** | `cargo fmt --manifest-path core/native/rust/Cargo.toml --all -- --check` / `cargo clippy --manifest-path core/native/rust/Cargo.toml --workspace --all-targets -- -D warnings` |
 | **Run Rust core tests** | `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` |
 | **Run all Kotlin unit tests** | `./scripts/gradlew-serial.sh testAllUnit` *(heavy; runs in CI)* |
 | **Run targeted test** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` *(e.g. `:core:domain:test` or `:core:data:testDebugUnitTest`)* |
@@ -307,7 +310,7 @@ Aperire enforces strict unidirectional boundaries across six Gradle modules pair
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/readme/architecture-mobile-dark.svg" />
   <source media="(max-width: 640px)" srcset="assets/readme/architecture-mobile-light.svg" />
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-desktop-dark.svg" />
-  <img src="assets/readme/architecture-desktop-light.svg" alt="Aperire Architecture Pipeline — Ingest, Parse Pipeline, Virtual TypeScript Stage, and Compose/Room SSOT" width="100%" />
+  <img src="assets/readme/architecture-desktop-light.svg" alt="Aperire Architecture Pipeline — Ingest, Rust Parse Pipeline, Virtual TypeScript Stage, and Compose/Room SSOT" width="100%" />
 </picture>
 
 ```text
@@ -334,7 +337,7 @@ Aperire enforces strict unidirectional boundaries across six Gradle modules pair
    └──► Google Drive, OneDrive, WebDAV & S3-compatible sync/transfer (Kotlin LWW merge & SigV4/WebDAV) + .aperire codec bridge
 
 :core:native — Rust Acceleration Core (core/native/rust, UniFFI + JNA)
-   ├──► aperire-core: EPUB/MOBI/AZW3/FB2/TXT parsers, html5ever HTML pipeline, rayon parallel search, charset/TXT chaptering
+   ├──► aperire-core: EPUB/MOBI/AZW3/FB2/TXT parsers, html5ever HTML & APRB wire pipeline, rayon parallel search, charset/TXT chaptering
    ├──► Chinese script conversion, OpenType metadata, non-destructive export/injection & .aperire streaming ZIP codec
    └──► Extension engine: rquickjs QuickJS sandbox, html5ever/scraper CSS & HTML bridges, shared fetch worker pool
 
@@ -375,7 +378,7 @@ Aperire/
 │   ├── domain/                     # Pure JVM Kotlin models, reader math/protocol, extension contracts & stats
 │   ├── ai/                         # Isolated neural TTS runtime process (:ai, Sherpa-ONNX) — debug builds
 │   ├── data/                       # Room KSP (schemas/), DataStore, parser/QuickJS UniFFI facades, OkHttp sync & HTTP bridges, TTS
-│   ├── native/                     # :core:native wrapper + embedded Rust workspace (rust/crates/aperire-core, UniFFI bindings)
+│   ├── native/                     # :core:native wrapper + embedded Rust workspace (rust/crates/{aperire-core,uniffi-bindgen}, UniFFI)
 │   └── designsystem/               # MD3E theme, MotionTokens, reusable kit, AperireIcons & shared UI resources
 ├── assets/                         # App icon & showcase screenshots
 ├── config/

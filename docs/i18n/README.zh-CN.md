@@ -4,7 +4,7 @@
 
 # Aperire
 
-**本地优先、可扩展的 Android 电子书阅读器（支持 EPUB、MOBI、AZW3、AZW、FB2 与 TXT），基于 Jetpack Compose、Navigation 3 与 Material 3 Expressive 构建，搭载统一 TypeScript 阅读舞台与沙箱化 QuickJS 书源扩展引擎。**
+**本地优先、可扩展的 Android 电子书阅读器（支持 EPUB、MOBI、AZW3、AZW、FB2 与 TXT），基于 Jetpack Compose、Navigation 3 与 Material 3 Expressive 构建，搭载 Rust 原生核心、统一 TypeScript 阅读舞台与沙箱化 QuickJS 书源扩展引擎。**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## 简介
 
-**Aperire** 是一款本地优先、可扩展的 Android 电子书阅读器，专注于克制优雅的排版、顺滑的物理触感与确定性的渲染体验。本地 `EPUB`、`MOBI`、`AZW3`、`AZW`、`FB2` 与 `TXT` 书籍均可通过目录扫描、云端存储或 Android 系统的**打开方式** / **分享**面板直接导入。Aperire 本身不内置任何在线书城或内容书源；如有需要，用户可自行添加外部第三方扩展仓库，驱动沙箱化的**发现**引擎（支持在线流式阅读与 EPUB3 离线缓存）。无论是本地书籍还是远程章节，均经由预结构化 HTML 管线输入持久化虚拟域名 WebView 中的 TypeScript 阅读舞台渲染，而外层界面、封面转场、书架管理、朗读（TTS）与数据持久化则由原生 Jetpack Compose 统一编排。
+**Aperire** 是一款本地优先、可扩展的 Android 电子书阅读器，专注于克制优雅的排版、顺滑的物理触感与确定性的渲染体验。本地 `EPUB`、`MOBI`、`AZW3`、`AZW`、`FB2` 与 `TXT` 书籍均可通过目录扫描、云端存储或 Android 系统的**打开方式** / **分享**面板直接导入。Aperire 本身不内置任何在线书城或内容书源；如有需要，用户可自行添加外部第三方扩展仓库，驱动沙箱化的**发现**引擎（支持在线流式阅读与 EPUB3 离线缓存）。无论是本地书籍还是远程章节，均经由 Rust 原生解析与 HTML 管线（`:core:native` / UniFFI）输入持久化虚拟域名 WebView 中的 TypeScript 阅读舞台渲染，而外层界面、封面转场、书架管理、朗读（TTS）与数据持久化则由原生 Jetpack Compose 统一编排。
 
 ## 界面预览
 
@@ -237,7 +237,7 @@
 <br />
 
 - 零内置商业书城或在线书源；在安装任何外部扩展前，**发现**标签页默认隐藏（可在 **设置 → 书籍管理 → 发现标签页** 调整）。
-- 外部 HTTPS 仓库运行在隔离的 **QuickJS** 沙箱中，强制验证包体 SHA-256、执行清单级域名白名单、显式弹窗授权、主机限流及可选 Android Keystore 加密 Cookie 存储。
+- 外部 HTTPS 仓库运行在原生的 Rust **QuickJS**（`rquickjs`）沙箱中，强制验证包体 SHA-256、执行清单级域名白名单、显式弹窗授权、主机限流及可选 Android Keystore 加密 Cookie 存储。
 
 </details>
 
@@ -245,13 +245,15 @@
 
 | 依赖项 | 版本 / 要求 | 适用范围 |
 | :--- | :--- | :--- |
-| **Android 设备 / 模拟器** | Android 9+（`minSdk 28`, `targetSdk 36`, `compileSdk 37`） | 运行时 |
+| **Android 设备 / 模拟器** | Android 9+（`minSdk 28`, `targetSdk 36`，推荐 WebView 105+） | 运行时 |
 | **JDK** | JDK 21+（Gradle Daemon；`compileOptions` 目标为 Java 17） | 构建 |
-| **Android Studio** | 推荐 Narwhal / Otter 及以上版本 | IDE |
+| **Android SDK 与 NDK** | `compileSdk 37` + Android NDK（通过 `local.properties` 的 `sdk.dir` 或 `ANDROID_HOME` / `ANDROID_NDK_HOME` 配置） | 构建 |
 | **Bun** | `>= 1.x` | 打包 `web-reader`（由 Gradle 自动调用）及对 `extensions/sdk` 进行类型检查 |
-| **Rust 工具链** | Stable Rust（`rust-version 1.85+`，edition 2024）、`cargo-ndk` 与 Android NDK | 构建 `core/native/rust` 宿主库 + UniFFI 绑定与 Android `libaperire_core.so`（由 `:core:native` Gradle 任务自动调用） |
+| **Rust 工具链** | Stable Rust（`rust-version 1.85+`，edition 2024）+ [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | 通过 `:core:native` 构建宿主库、UniFFI 绑定与 Android `libaperire_core.so` |
+| **Android CLI / IDE *(可选)*** | `android` CLI（供 `runDebug` 增量安装与拉起）或任意编辑器 / Android Studio | 开发工作流 |
 
-> **Rust 环境说明**：使用 [rustup](https://rustup.rs/) 安装 Rust 后执行 `cargo install cargo-ndk` 与 `rustup target add aarch64-linux-android`（本地 Debug 默认编译 `arm64-v8a`，CI/发布可经 `aperireRustAbis` 指定多 ABI）。Gradle 从 `ANDROID_NDK_HOME`、`local.properties` 的 `ndk.dir` 或 `sdk.dir/ndk/` 自动定位 NDK 及其 `libclang`。可选参数：`-PaperireRustAbis` / `-PaperireRustProfile`（或环境变量 `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO`）；Rust 单测可直接运行 `cargo test --manifest-path core/native/rust/Cargo.toml --workspace`。
+- **无需强依赖 IDE**：全部构建、安装与测试均可直接在终端完成。如未安装独立 `android` CLI，可用 `./scripts/gradlew-serial.sh installDebug`（或 `./gradlew installDebug`）替代 `runDebug`。
+- **Rust 与 NDK 配置**：使用 [rustup](https://rustup.rs/) 安装 Rust（含 `rustfmt` 与 `clippy` 组件）后，执行 `cargo install cargo-ndk` 与 `rustup target add aarch64-linux-android`（多 ABI 发布构建可再添加 `armv7-linux-androideabi` 与 `x86_64-linux-android`；本地 Debug 默认仅编 `arm64-v8a`）。Gradle 会从 `ANDROID_NDK_HOME` 或 `local.properties`（`ndk.dir` / `sdk.dir/ndk/`）自动探测 NDK 及 `libclang`（供 `rquickjs` bindgen 使用），并支持 `-PaperireRustAbis`、`-PaperireRustProfile` 或环境变量 `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO` 覆盖。
 
 ## 构建与运行
 
@@ -263,9 +265,9 @@ cd Aperire
 ```
 
 1. 确保 `local.properties` 已正确指向 Android SDK（`sdk.dir=...`），且 `bun` 与 `cargo`（含 `cargo-ndk`）在 `PATH` 或 `~/.cargo/bin` 中可用。
-2. 构建并将 Debug APK 安装至已连接的真机或模拟器（Gradle 构建过程中会自动执行 `buildWebReader`）：
+2. 构建并将 Debug APK 安装至已连接的真机或模拟器（Gradle 构建过程中会自动执行 `:core:native` Rust 编译与 `buildWebReader`）：
    ```bash
-   ./scripts/gradlew-serial.sh runDebug
+   ./scripts/gradlew-serial.sh runDebug  # 通过 android CLI 增量安装并启动（未安装时可用 installDebug）
    ```
 3. *（可选）* 如需对 `web-reader/` 或 `extensions/` SDK 契约执行 TypeScript 类型检查或单元测试，先安装一次开发依赖：
    ```bash
@@ -287,6 +289,7 @@ cd Aperire
 | **打包 Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` |
 | **运行 Web Reader 单元测试** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
 | **扩展 SDK 类型检查** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **Rust 格式与 Clippy 检查** | `cargo fmt --manifest-path core/native/rust/Cargo.toml --all -- --check` / `cargo clippy --manifest-path core/native/rust/Cargo.toml --workspace --all-targets -- -D warnings` |
 | **运行 Rust 核心测试** | `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` |
 | **运行全部 Kotlin 单元测试** | `./scripts/gradlew-serial.sh testAllUnit` |
 | **运行指定单元测试** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
@@ -307,7 +310,7 @@ Aperire 通过 6 个 Gradle 模块在编译期强制约束单向边界，并搭�
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-mobile-dark.svg" />
   <source media="(max-width: 640px)" srcset="../../assets/readme/architecture-mobile-light.svg" />
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-desktop-dark.svg" />
-  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 架构与特性管线全景 — 本地导入、解析管线、虚拟域阅读舞台与原生 Room 状态源" width="100%" />
+  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 架构与特性管线全景 — 本地导入、Rust 解析管线、虚拟域阅读舞台与原生 Room 状态源" width="100%" />
 </picture>
 
 ```text
@@ -334,7 +337,7 @@ Aperire 通过 6 个 Gradle 模块在编译期强制约束单向边界，并搭�
    └──► Google Drive、OneDrive、WebDAV 与 S3 同步/传输（Kotlin LWW 合并与 SigV4/WebDAV）及 `.aperire` 编解码桥
 
 :core:native — Rust 原生加速核心（core/native/rust，UniFFI + JNA）
-   ├──► aperire-core：EPUB/MOBI/AZW3/FB2/TXT 解码、html5ever 清洗、rayon 并行搜索、编码嗅探与分章
+   ├──► aperire-core：EPUB/MOBI/AZW3/FB2/TXT 解码、html5ever 清洗与 APRB 线协议管线、rayon 并行搜索、编码嗅探与分章
    ├──► 简繁转换、OpenType 元数据、非破坏性导出/注入与 `.aperire` 流式 ZIP 编解码
    └──► 扩展引擎：rquickjs QuickJS 沙箱、html5ever/scraper CSS 与 HTML 桥、共享抓取线程池
 
@@ -375,7 +378,7 @@ Aperire/
 │   ├── domain/                     # 纯 JVM Kotlin 模型、阅读数学/协议、扩展契约与统计领域层
 │   ├── ai/                         # 隔离神经 TTS 运行时（`:ai` 进程，Sherpa-ONNX）— 仅 debugImplementation
 │   ├── data/                       # Room KSP（schemas/）、DataStore、解析器/QuickJS UniFFI 门面、OkHttp 同步与 HTTP 桥、TTS
-│   ├── native/                     # :core:native 模块与内嵌 Rust workspace（rust/crates/aperire-core，UniFFI 绑定）
+│   ├── native/                     # :core:native 模块与内嵌 Rust workspace（rust/crates/{aperire-core,uniffi-bindgen}，UniFFI）
 │   └── designsystem/               # MD3E 主题、MotionTokens、通用组件、AperireIcons 与共享 UI 资源
 ├── assets/                         # 应用图标与展示截图
 ├── config/
