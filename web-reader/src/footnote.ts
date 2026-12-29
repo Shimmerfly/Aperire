@@ -40,6 +40,11 @@ const BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'ASIDE', 'DD', 'DT',
 const HEADING_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 
 let activeFootnoteTrigger: Element | null = null;
+const noFootnoteSections = new WeakSet<HTMLElement>();
+
+export function markSectionNoFootnotes(section: HTMLElement | null | undefined): void {
+    if (section) noFootnoteSections.add(section);
+}
 
 function safeGetAttribute(el: Element | null | undefined, name: string): string | null {
     if (!el || typeof el.getAttribute !== 'function') return null;
@@ -501,6 +506,7 @@ function bindIconFallbackGuard(host: Element, img: Element): void {
  */
 export function decorateFootnotesInSection(section: HTMLElement | null | undefined): void {
     if (!section || typeof section.querySelectorAll !== 'function') return;
+    if (noFootnoteSections.has(section)) return;
     if (safeGetAttribute(section, FOOTNOTE_DECORATED_ATTR) === '1') return;
     section.setAttribute?.(FOOTNOTE_DECORATED_ATTR, '1');
 
@@ -583,7 +589,9 @@ export function findNearestFootnoteTriggerAtPoint(
     section: HTMLElement | null | undefined,
     radiusPx: number = DEFAULT_FOOTNOTE_SNAP_RADIUS_PX
 ): Element | null {
-    if (!section || typeof section.querySelectorAll !== 'function' || radiusPx <= 0) return null;
+    if (!section || noFootnoteSections.has(section) || typeof section.querySelectorAll !== 'function' || radiusPx <= 0) {
+        return null;
+    }
     const triggers = section.querySelectorAll(`[${FOOTNOTE_KIND_ATTR}]`);
     let nearest: Element | null = null;
     let bestDist = radiusPx;

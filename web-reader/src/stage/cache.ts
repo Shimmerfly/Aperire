@@ -1,9 +1,17 @@
 import type { ChapterBundlePayload, ReaderMemoryBudget, ReaderPreloadScope } from '../types';
 import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore } from '../store';
-import { annotateSectionIfEnabled } from './blank-lines';
-import { decorateFootnotesInSection } from '../footnote';
+import { annotateSectionIfEnabled, markSectionPreAnnotated } from './blank-lines';
+import { decorateFootnotesInSection, markSectionNoFootnotes } from '../footnote';
+import { markSectionNoInlineColors } from '../adaptive-color';
 
 const IMG_SRC_GLOBAL_REGEX = /<img\b[^>]*?\bsrc=["']([^"']+)["']/gi;
+const APRB_HEADER_BYTES = 8;
+const APRB_MAGIC_0 = 0x41; // 'A'
+const APRB_MAGIC_1 = 0x50; // 'P'
+const APRB_MAGIC_2 = 0x52; // 'R'
+const APRB_MAGIC_3 = 0x42; // 'B'
+const APRB_MIME = 'application/x-aperire-bundle';
+const sharedUtf8Decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null;
 const MAX_PREPARED_SECTION_CHARS = 96 * 1024;
 const MAX_PREPARED_SECTION_CHILDREN = 600;
 const MAX_PREWARM_IMAGES_PER_CHAPTER = 3;
@@ -50,6 +58,39 @@ function cancelIdleTask(handle: IdleHandle | null): void {
     }
 }
 
+function decodeUtf8Bytes(bytes: Uint8Array): string {
+    if (sharedUtf8Decoder) return sharedUtf8Decoder.decode(bytes);
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) {
+        out += String.fromCharCode(bytes[i]);
+    }
+    return out;
+}
+
+export function decodeChapterBundleWire(buffer: ArrayBuffer): ChapterBundlePayload | null {
+    if (buffer.byteLength < APRB_HEADER_BYTES) return null;
+    const bytes = new Uint8Array(buffer);
+    if (
+        bytes[0] !== APRB_MAGIC_0 ||
+        bytes[1] !== APRB_MAGIC_1 ||
+        bytes[2] !== APRB_MAGIC_2 ||
+        bytes[3] !== APRB_MAGIC_3
+    ) {
+        return null;
+    }
+    const view = new DataView(buffer);
+    const metaLen = view.getUint32(4, true);
+    const metaEnd = APRB_HEADER_BYTES + metaLen;
+    if (metaEnd > buffer.byteLength) return null;
+    const metaJson = decodeUtf8Bytes(bytes.subarray(APRB_HEADER_BYTES, metaEnd));
+    const meta = JSON.parse(metaJson) as Omit<ChapterBundlePayload, 'sectionHtml'>;
+    const sectionHtml = decodeUtf8Bytes(bytes.subarray(metaEnd));
+    return {
+        ...meta,
+        sectionHtml,
+    };
+}
+
 export function parseChapterSection(bundle: ChapterBundlePayload, chapterIndex: number): HTMLElement | null {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
     let section: HTMLElement | null = null;
@@ -62,8 +103,19 @@ export function parseChapterSection(bundle: ChapterBundlePayload, chapterIndex: 
         temp.innerHTML = bundle.sectionHtml;
         section = temp.firstElementChild as HTMLElement | null;
     }
-    if (section && !section.getAttribute('data-chapter-index')) {
-        section.setAttribute('data-chapter-index', `${chapterIndex}`);
+    if (section) {
+        if (!section.getAttribute('data-chapter-index')) {
+            section.setAttribute('data-chapter-index', `${chapterIndex}`);
+        }
+        if (bundle.preAnnotated === true) {
+            markSectionPreAnnotated(section);
+        }
+        if (bundle.hasInlineColors === false) {
+            markSectionNoInlineColors(section);
+        }
+        if (bundle.hasFootnoteCandidates === false) {
+            markSectionNoFootnotes(section);
+        }
     }
     return section;
 }
@@ -141,9 +193,20 @@ export class ChapterCache {
                     if (!res.ok) {
                         throw new Error(`Failed to load chapter ${chapterIndex} from ${url}: HTTP ${res.status}`);
                     }
-                    const payload = typeof res.json === 'function'
-                        ? await res.json() as ChapterBundlePayload
-                        : JSON.parse(await res.text()) as ChapterBundlePayload;
+                    const contentType = res.headers?.get?.('content-type')?.toLowerCase() ?? '';
+                    let payload: ChapterBundlePayload;
+                    if (
+                        typeof res.arrayBuffer === 'function' &&
+                        (contentType.includes(APRB_MIME) || !contentType.includes('application/json'))
+                    ) {
+                        const buf = await res.arrayBuffer();
+                        const decoded = decodeChapterBundleWire(buf);
+                        payload = decoded ?? JSON.parse(decodeUtf8Bytes(new Uint8Array(buf))) as ChapterBundlePayload;
+                    } else {
+                        payload = typeof res.json === 'function'
+                            ? await res.json() as ChapterBundlePayload
+                            : JSON.parse(await res.text()) as ChapterBundlePayload;
+                    }
                     this.storeBundle(chapterIndex, payload);
                     this.evictFarthestIfNeeded(chapterIndex);
                     return payload;

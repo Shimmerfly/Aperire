@@ -13,6 +13,7 @@ import java.nio.channels.FileChannel
 import java.nio.charset.Charset
 import java.util.UUID
 import uniffi.aperire_core.detectTxtCharset
+import uniffi.aperire_core.encodeChapterBundleWire
 import uniffi.aperire_core.extractTxtChaptersBytes
 import uniffi.aperire_core.matchTxtChapterTitle
 import uniffi.aperire_core.parseTxtBytes
@@ -82,6 +83,25 @@ object TxtParser {
             sectionHtml = loadChapterHtml(channel, charset, chapter)
         )
     )
+
+    fun loadChapterBundleWire(
+        channel: FileChannel,
+        charset: Charset,
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray {
+        val payload = ChapterBundlePayload(
+            chapterIndex = chapter.index,
+            sectionHtml = loadChapterHtml(channel, charset, chapter),
+        )
+        return encodeChapterBundleWire(
+            bundle = payload.toFfi(),
+            preAnnotated = true,
+            hasInlineColors = false,
+            hasFootnoteCandidates = false,
+            conversionMode = conversionMode.toFfi(),
+        )
+    }
 
     fun resolveCharset(charsetName: String): Charset =
         runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)

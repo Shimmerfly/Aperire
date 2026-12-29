@@ -3,6 +3,7 @@ package com.dollchestra.aperire.data.parser
 import com.dollchestra.aperire.data.parser.epub.EpubChapterPipeline
 import com.dollchestra.aperire.domain.book.BookDrmProtectedException
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.reader.ChapterBundleWireCodec
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -58,33 +59,49 @@ class RustBookArchiveBridgeTest {
         val pipeline = EpubChapterPipeline()
         BookArchiveOpener.openBytes(epubBytes, "epub").use { archive ->
             val chapters = listOf(Chapter(bookId = 7L, index = 0, title = "Ch0", resourcePath = "OEBPS/Text/ch0.xhtml"))
-            val cached = pipeline.processChapterBundle(
+            val wireBytes = pipeline.processChapterBundleWire(
                 archive = archive,
                 bookId = 7L,
                 targetPath = "OEBPS/Text/ch0.xhtml",
                 chapters = chapters,
                 resourcePrefix = "/books/uuid-7/",
             )
-            val json = cached.json
-            assertFalse(json.contains("alert("))
-            assertFalse(json.contains("evil.example"))
-            assertFalse(json.contains("<iframe"))
-            assertFalse(json.contains("javascript:", ignoreCase = true))
-            assertTrue(json.contains("/books/uuid-7/OEBPS/Styles/local.css"))
-            assertTrue(json.contains("/books/uuid-7/OEBPS/Images/ill.png"))
-            assertTrue(json.contains("#fn1"))
+            assertTrue(ChapterBundleWireCodec.isWireFormat(wireBytes))
+            val decoded = ChapterBundleWireCodec.decode(wireBytes)
+            assertTrue(decoded.preAnnotated)
+            assertTrue(decoded.hasFootnoteCandidates)
+            assertFalse(decoded.sectionHtml.contains("alert("))
+            assertFalse(decoded.sectionHtml.contains("evil.example"))
+            assertFalse(decoded.inlineCss.contains("evil.example"))
+            assertFalse(decoded.sectionHtml.contains("<iframe"))
+            assertFalse(decoded.sectionHtml.contains("javascript:", ignoreCase = true))
+            assertTrue(decoded.externalCssUrls.contains("/books/uuid-7/OEBPS/Styles/local.css"))
+            assertTrue(decoded.sectionHtml.contains("/books/uuid-7/OEBPS/Images/ill.png"))
+            assertTrue(decoded.sectionHtml.contains("#fn1"))
             // Single-image SVG wrapper unwrapped to <img>
-            assertTrue(json.contains("<img"))
+            assertTrue(decoded.sectionHtml.contains("<img"))
 
-            // LRU cache returns exact cached instance on repeat call
-            val second = pipeline.processChapterBundle(
+            // LRU cache returns exact cached ByteArray instance on repeat call
+            val second = pipeline.processChapterBundleWire(
                 archive = archive,
                 bookId = 7L,
                 targetPath = "OEBPS/Text/ch0.xhtml",
                 chapters = chapters,
                 resourcePrefix = "/books/uuid-7/",
             )
-            assertTrue(cached === second)
+            assertTrue(wireBytes === second)
+
+            // Chinese script conversion emits distinct cached APRB frame in one FFI hop
+            val tradWire = pipeline.processChapterBundleWire(
+                archive = archive,
+                bookId = 7L,
+                targetPath = "OEBPS/Text/ch0.xhtml",
+                chapters = chapters,
+                resourcePrefix = "/books/uuid-7/",
+                conversionMode = ChineseConversionMode.ToTraditional,
+            )
+            assertTrue(tradWire !== wireBytes)
+            assertTrue(ChapterBundleWireCodec.decode(tradWire).sectionHtml.contains("簡體"))
 
             // Chunked AssetStreamHandle sanitizes & rebases CSS via streaming InputStream
             val streamedCss = archive.openAssetInputStream("OEBPS/Styles/local.css", "/books/uuid-7/")

@@ -11,6 +11,8 @@ import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
+import com.dollchestra.aperire.domain.reader.ChapterBundleWireCodec
+import com.dollchestra.aperire.domain.reader.READER_BUNDLE_WIRE_MIME
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderJson
 import java.io.File
@@ -209,10 +211,11 @@ class BookAssetProviderTest {
         val initialResp = provider.provideAsset("${provider.virtualDomain}Text/ch0.xhtml?__chapter=0")
         assertNotNull(initialResp)
         assertEquals(200, initialResp?.statusCode)
-        assertEquals("application/json", initialResp?.mimeType)
-        val jsonBody = initialResp?.data?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val payload = ReaderJson.decodeFromString<ChapterBundlePayload>(jsonBody)
+        assertEquals(READER_BUNDLE_WIRE_MIME, initialResp?.mimeType)
+        val rawBytes = initialResp?.data?.use { it.readBytes() } ?: ByteArray(0)
+        val payload = ChapterBundleWireCodec.decode(rawBytes)
         assertEquals(0, payload.chapterIndex)
+        assertTrue(payload.preAnnotated)
         assertTrue(payload.sectionHtml.contains("Chapter 0 body content."))
         assertEquals(1, openCount.get())
         assertTrue(provider.hasOpenArchive())
@@ -259,10 +262,13 @@ class BookAssetProviderTest {
         val initialResp = provider.provideAsset("${provider.virtualDomain}chapter_0.html?__chapter=0")
         assertNotNull(initialResp)
         assertEquals(200, initialResp?.statusCode)
-        assertEquals("application/json", initialResp?.mimeType)
-        val jsonBody = initialResp?.data?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val payload = ReaderJson.decodeFromString<ChapterBundlePayload>(jsonBody)
+        assertEquals(READER_BUNDLE_WIRE_MIME, initialResp?.mimeType)
+        val rawBytes = initialResp?.data?.use { it.readBytes() } ?: ByteArray(0)
+        val payload = ChapterBundleWireCodec.decode(rawBytes)
         assertEquals(0, payload.chapterIndex)
+        assertTrue(payload.preAnnotated)
+        assertFalse(payload.hasInlineColors)
+        assertFalse(payload.hasFootnoteCandidates)
         assertTrue(payload.sectionHtml.contains("这是本地 TXT 阅读器关闭态测试内容"))
         assertEquals(1, openCount.get())
         assertTrue(provider.hasOpenTxtChannel())

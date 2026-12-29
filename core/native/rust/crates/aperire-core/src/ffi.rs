@@ -3,6 +3,7 @@ use crate::model::{
     ParsedBook, ParserVersions, TocNode,
 };
 use crate::parser::archive::{BookArchive, BookIllustration};
+use crate::parser::bundle_wire::{BundleCapabilities, encode_bundle_wire};
 use crate::parser::charset::is_valid_utf8;
 use crate::parser::chinese::{
     ChineseConversionMode, convert_chinese_html, convert_chinese_text,
@@ -695,6 +696,30 @@ impl RustBookArchive {
                 &resource_prefix,
             )?;
             Ok(bundle.into())
+        })
+    }
+
+    pub fn process_chapter_bundle_wire(
+        &self,
+        target_path: String,
+        chapters: Vec<FfiChapter>,
+        resolved_chapter: Option<FfiChapter>,
+        resource_prefix: String,
+        conversion_mode: FfiChineseConversionMode,
+    ) -> Result<Vec<u8>, AperireFfiError> {
+        guard_ffi(|| {
+            let domain_chapters: Vec<Chapter> = chapters.into_iter().map(Into::into).collect();
+            let domain_resolved: Option<Chapter> = resolved_chapter.map(Into::into);
+            self.pipeline
+                .process_chapter_bundle_wire(
+                    self.inner.as_book_archive(),
+                    &target_path,
+                    &domain_chapters,
+                    domain_resolved.as_ref(),
+                    &resource_prefix,
+                    conversion_mode.into(),
+                )
+                .map_err(Into::into)
         })
     }
 
@@ -1399,6 +1424,28 @@ impl TxtBookHandle {
         })
     }
 
+    pub fn load_chapter_bundle_wire(
+        &self,
+        chapter_index: i32,
+        chapter_title: String,
+        start_byte_offset: i64,
+        byte_length: i64,
+        conversion_mode: FfiChineseConversionMode,
+    ) -> Result<Vec<u8>, AperireFfiError> {
+        guard_ffi(|| {
+            txt::load_chapter_bundle_wire(
+                self.source.as_ref(),
+                &self.charset,
+                chapter_index,
+                &chapter_title,
+                start_byte_offset,
+                byte_length,
+                conversion_mode.into(),
+            )
+            .map_err(Into::into)
+        })
+    }
+
     pub fn load_chapter_snippet(
         &self,
         chapter_title: String,
@@ -1893,6 +1940,32 @@ pub fn read_aperire_manifest_bytes_ffi(
     guard_ffi(|| {
         crate::backup_archive::read_aperire_manifest_bytes(archive_bytes).map_err(Into::into)
     })
+}
+
+#[uniffi::export]
+pub fn encode_chapter_bundle_wire(
+    bundle: FfiChapterBundle,
+    pre_annotated: bool,
+    has_inline_colors: bool,
+    has_footnote_candidates: bool,
+    conversion_mode: FfiChineseConversionMode,
+) -> Vec<u8> {
+    let payload = ChapterBundlePayload {
+        chapter_index: bundle.chapter_index,
+        external_css_urls: bundle.external_css_urls,
+        inline_css: bundle.inline_css,
+        body_classes: bundle.body_classes,
+        section_html: bundle.section_html,
+        is_fixed_layout: bundle.is_fixed_layout,
+        viewport_width: bundle.viewport_width,
+        viewport_height: bundle.viewport_height,
+    };
+    let caps = BundleCapabilities {
+        pre_annotated,
+        has_inline_colors,
+        has_footnote_candidates,
+    };
+    encode_bundle_wire(&payload, caps, conversion_mode.into())
 }
 
 #[uniffi::export]

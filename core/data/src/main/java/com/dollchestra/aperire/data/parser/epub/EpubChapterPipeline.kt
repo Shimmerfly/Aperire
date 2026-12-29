@@ -7,6 +7,7 @@ import com.dollchestra.aperire.data.parser.toDomain
 import com.dollchestra.aperire.data.parser.toFfi
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -16,25 +17,80 @@ import uniffi.aperire_core.rebaseRootAbsoluteCssUrls as rustRebaseRootAbsoluteCs
 import uniffi.aperire_core.sanitizeCss as rustSanitizeCss
 
 /**
- * 章节包单飞去重与 LRU 缓存协调器，底层 HTML/CSS/插画管线全部由 Rust `ChapterPipeline` 执行。
+ * 章节包单飞去重与终态 `APRB` 字节 LRU 缓存协调器，底层 HTML/CSS/插画管线全部由 Rust `ChapterPipeline` 执行。
  */
 class EpubChapterPipeline(
     maxCacheBytes: Int = DEFAULT_MAX_CACHE_BYTES,
 ) {
-    private val processedBundleCache = object : LruCache<String, CachedChapterBundle>(maxCacheBytes) {
-        override fun sizeOf(key: String, value: CachedChapterBundle): Int = value.estimatedByteSize
+    private val wireBundleCache = object : LruCache<String, ByteArray>(maxCacheBytes) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
-    private val inFlightParses = ConcurrentHashMap<String, CompletableFuture<CachedChapterBundle>>()
+    private val inFlightWireParses = ConcurrentHashMap<String, CompletableFuture<ByteArray>>()
 
     fun clearCache() {
-        processedBundleCache.evictAll()
+        wireBundleCache.evictAll()
     }
 
     fun trimToSize(maxBytes: Int) {
         if (maxBytes <= 0) {
-            processedBundleCache.evictAll()
+            wireBundleCache.evictAll()
         } else {
-            processedBundleCache.trimToSize(maxBytes)
+            wireBundleCache.trimToSize(maxBytes)
+        }
+    }
+
+    fun processChapterBundleWire(
+        archive: BookArchive,
+        bookId: Long,
+        targetPath: String,
+        chapters: List<Chapter>,
+        resourcePrefix: String = "/",
+        resolvedChapter: Chapter? = null,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray {
+        val normPrefix = normalizeResourcePrefix(resourcePrefix)
+        val normalizedTarget = archive.extractEntryPath(targetPath)
+        val targetChapter = resolvedChapter ?: findMatchingChapter(
+            archive = archive,
+            targetPath = targetPath,
+            normalizedTarget = normalizedTarget,
+            chapters = chapters,
+        )
+        val chapterKeyPart = targetChapter?.index?.toString() ?: normalizedTarget
+        val cacheKey = "$bookId|$normPrefix|$chapterKeyPart|${conversionMode.ordinal}"
+
+        wireBundleCache.get(cacheKey)?.let { return it }
+
+        val newFuture = CompletableFuture<ByteArray>()
+        val existingFuture = inFlightWireParses.putIfAbsent(cacheKey, newFuture)
+        if (existingFuture != null) {
+            return try {
+                existingFuture.get()
+            } catch (e: ExecutionException) {
+                throw e.cause ?: e
+            }
+        }
+
+        try {
+            wireBundleCache.get(cacheKey)?.let { cached ->
+                newFuture.complete(cached)
+                return cached
+            }
+            val wireBytes = archive.processChapterBundleWire(
+                targetPath = targetPath,
+                chapters = if (targetChapter != null) emptyList() else chapters,
+                resolvedChapter = targetChapter,
+                resourcePrefix = normPrefix,
+                conversionMode = conversionMode,
+            )
+            wireBundleCache.put(cacheKey, wireBytes)
+            newFuture.complete(wireBytes)
+            return wireBytes
+        } catch (t: Throwable) {
+            newFuture.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlightWireParses.remove(cacheKey, newFuture)
         }
     }
 
@@ -54,42 +110,13 @@ class EpubChapterPipeline(
             normalizedTarget = normalizedTarget,
             chapters = chapters,
         )
-        val chapterKeyPart = targetChapter?.index?.toString() ?: normalizedTarget
-        val cacheKey = "$bookId|$normPrefix|$chapterKeyPart"
-
-        processedBundleCache.get(cacheKey)?.let { return it }
-
-        val newFuture = CompletableFuture<CachedChapterBundle>()
-        val existingFuture = inFlightParses.putIfAbsent(cacheKey, newFuture)
-        if (existingFuture != null) {
-            return try {
-                existingFuture.get()
-            } catch (e: ExecutionException) {
-                throw e.cause ?: e
-            }
-        }
-
-        try {
-            processedBundleCache.get(cacheKey)?.let { cached ->
-                newFuture.complete(cached)
-                return cached
-            }
-            val payload = archive.processChapterBundle(
-                targetPath = targetPath,
-                chapters = if (targetChapter != null) emptyList() else chapters,
-                resolvedChapter = targetChapter,
-                resourcePrefix = normPrefix,
-            )
-            val bundle = CachedChapterBundle(payload)
-            processedBundleCache.put(cacheKey, bundle)
-            newFuture.complete(bundle)
-            return bundle
-        } catch (t: Throwable) {
-            newFuture.completeExceptionally(t)
-            throw t
-        } finally {
-            inFlightParses.remove(cacheKey, newFuture)
-        }
+        val payload = archive.processChapterBundle(
+            targetPath = targetPath,
+            chapters = if (targetChapter != null) emptyList() else chapters,
+            resolvedChapter = targetChapter,
+            resourcePrefix = normPrefix,
+        )
+        return CachedChapterBundle(payload)
     }
 
     fun harvestChapterIllustrations(

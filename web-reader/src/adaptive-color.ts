@@ -36,6 +36,12 @@ const ORIG_BG_ATTR = 'data-mr-orig-bg';
 const ORIG_BG_PRIO_ATTR = 'data-mr-orig-bg-prio';
 const ADAPTED_INLINE_ATTR = 'data-mr-adaptive-inline';
 
+const noInlineColorSections = new WeakSet<HTMLElement>();
+
+export function markSectionNoInlineColors(section: HTMLElement | null | undefined): void {
+    if (section) noInlineColorSections.add(section);
+}
+
 const NAMED_COLORS: Record<string, string> = {
     black: '#000000',
     white: '#ffffff',
@@ -584,6 +590,10 @@ function isRuleTargetInsideDarkSurface(selectorText: string, section: HTMLElemen
     return false;
 }
 
+interface RuleProcessState {
+    neededLightDarkSurfaceCheck: boolean;
+}
+
 function processRuleList(
     rules: ArrayLike<CSSRule>,
     themeBg: RgbaColor,
@@ -591,7 +601,8 @@ function processRuleList(
     isDark: boolean,
     section: HTMLElement | null,
     out: string[],
-    visited: Set<CSSStyleSheet>
+    visited: Set<CSSStyleSheet>,
+    state: RuleProcessState
 ): void {
     for (let i = 0; i < rules.length; i++) {
         const rule = rules[i] as CSSRule & {
@@ -607,7 +618,7 @@ function processRuleList(
             visited.add(rule.styleSheet);
             const imported = safeGetRules(rule.styleSheet);
             if (imported) {
-                processRuleList(imported, themeBg, themeFg, isDark, section, out, visited);
+                processRuleList(imported, themeBg, themeFg, isDark, section, out, visited, state);
             }
             continue;
         }
@@ -616,7 +627,7 @@ function processRuleList(
             const mediaText = rule.media?.mediaText || rule.conditionText || '';
             if (mediaText && DARK_MEDIA_REGEX.test(mediaText)) continue;
             const nestedOut: string[] = [];
-            processRuleList(rule.cssRules, themeBg, themeFg, isDark, section, nestedOut, visited);
+            processRuleList(rule.cssRules, themeBg, themeFg, isDark, section, nestedOut, visited, state);
             if (nestedOut.length > 0) {
                 if (rule.media?.mediaText) {
                     out.push(`@media ${rule.media.mediaText} {\n${nestedOut.join('\n')}\n}`);
@@ -654,11 +665,14 @@ function processRuleList(
         if (rawFg) {
             const parsedFg = parseCssColor(rawFg);
             if (parsedFg) {
-                const skipForDarkCardInLightMode =
-                    !isDark && !hasDeclaredBg && isRuleTargetInsideDarkSurface(rule.selectorText, section);
-                if (!skipForDarkCardInLightMode) {
-                    const adaptedFg = adaptForegroundColor(parsedFg, effectiveBg, themeFg);
-                    if (adaptedFg !== null) {
+                const adaptedFg = adaptForegroundColor(parsedFg, effectiveBg, themeFg);
+                if (adaptedFg !== null) {
+                    let skipForDarkCardInLightMode = false;
+                    if (!isDark && !hasDeclaredBg) {
+                        state.neededLightDarkSurfaceCheck = true;
+                        skipForDarkCardInLightMode = isRuleTargetInsideDarkSurface(rule.selectorText, section);
+                    }
+                    if (!skipForDarkCardInLightMode) {
                         decls.push(`color: ${adaptedFg} !important;`);
                     }
                 }
@@ -688,11 +702,26 @@ function restoreInlineElement(el: HTMLElement): void {
 }
 
 export function restoreInlineAdaptiveColors(section: HTMLElement | null): void {
-    if (!section || typeof section.querySelectorAll !== 'function') return;
+    if (!section || noInlineColorSections.has(section) || typeof section.querySelectorAll !== 'function') return;
     const adapted = section.querySelectorAll<HTMLElement>(`[${ADAPTED_INLINE_ATTR}="1"]`);
     for (let i = 0; i < adapted.length; i++) {
         restoreInlineElement(adapted[i]);
     }
+}
+
+interface InlineColorWritePlan {
+    readonly el: HTMLElement;
+    readonly captureOrigColor: boolean;
+    readonly origInlineColor: string;
+    readonly origColorPrio: string;
+    readonly captureOrigBg: boolean;
+    readonly origBgRaw: string;
+    readonly origBgPrio: string;
+    readonly bgAction: 'none' | 'adapt' | 'restore';
+    readonly adaptedBg: string | null;
+    readonly fgAction: 'none' | 'adapt' | 'restore' | 'remove';
+    readonly adaptedFg: string | null;
+    readonly changed: boolean;
 }
 
 function adaptInlineElements(
@@ -701,35 +730,44 @@ function adaptInlineElements(
     themeFg: RgbaColor,
     isDark: boolean
 ): void {
-    if (typeof section.querySelectorAll !== 'function') return;
+    if (noInlineColorSections.has(section) || typeof section.querySelectorAll !== 'function') return;
     const candidates = section.querySelectorAll<HTMLElement>(
         `${INLINE_COLOR_SELECTOR}, [${ADAPTED_INLINE_ATTR}="1"]`
     );
     if (candidates.length === 0) return;
 
+    const plans: InlineColorWritePlan[] = [];
+    const ancestorBgCache = !isDark ? new Map<HTMLElement, RgbaColor | null>() : null;
+
+    // Phase 1: Pure read pass (collects styles & computed ancestor backgrounds without interleaving DOM writes)
     for (let i = 0; i < candidates.length; i++) {
         const el = candidates[i];
         if (typeof el.closest === 'function' && el.closest('svg')) continue;
         if (!el.style || typeof el.style.setProperty !== 'function') continue;
 
-        if (!el.hasAttribute(ORIG_COLOR_ATTR)) {
-            el.setAttribute(ORIG_COLOR_ATTR, el.style.getPropertyValue('color') || '');
-            el.setAttribute(ORIG_COLOR_PRIO_ATTR, el.style.getPropertyPriority('color') || '');
-        }
-        if (!el.hasAttribute(ORIG_BG_ATTR)) {
-            el.setAttribute(ORIG_BG_ATTR, el.style.getPropertyValue('background-color') || '');
-            el.setAttribute(ORIG_BG_PRIO_ATTR, el.style.getPropertyPriority('background-color') || '');
-        }
+        const hasOrigColorAttr = el.hasAttribute(ORIG_COLOR_ATTR);
+        const origInlineColor = hasOrigColorAttr
+            ? (el.getAttribute(ORIG_COLOR_ATTR) || '')
+            : (el.style.getPropertyValue('color') || '');
+        const origColorPrio = hasOrigColorAttr
+            ? (el.getAttribute(ORIG_COLOR_PRIO_ATTR) || '')
+            : (el.style.getPropertyPriority('color') || '');
 
-        const origInlineColor = el.getAttribute(ORIG_COLOR_ATTR) || '';
-        const origColorPrio = el.getAttribute(ORIG_COLOR_PRIO_ATTR) || '';
+        const hasOrigBgAttr = el.hasAttribute(ORIG_BG_ATTR);
+        const origBgRaw = hasOrigBgAttr
+            ? (el.getAttribute(ORIG_BG_ATTR) || '')
+            : (el.style.getPropertyValue('background-color') || '');
+        const origBgPrio = hasOrigBgAttr
+            ? (el.getAttribute(ORIG_BG_PRIO_ATTR) || '')
+            : (el.style.getPropertyPriority('background-color') || '');
+
         const effectiveColorRaw = origInlineColor || (el.tagName === 'FONT' ? (el.getAttribute('color') || '') : '');
-        const origBgRaw = el.getAttribute(ORIG_BG_ATTR) || '';
-        const origBgPrio = el.getAttribute(ORIG_BG_PRIO_ATTR) || '';
 
         let changed = false;
         let effectiveBg = themeBg;
         let hasDeclaredBg = false;
+        let bgAction: InlineColorWritePlan['bgAction'] = 'none';
+        let adaptedBg: string | null = null;
 
         if (origBgRaw) {
             const parsedBg = parseCssColor(origBgRaw);
@@ -738,35 +776,80 @@ function adaptInlineElements(
                 const bgResult = adaptBackgroundColor(parsedBg, themeBg, isDark);
                 effectiveBg = bgResult.effectiveBg;
                 if (bgResult.cssValue !== null) {
-                    el.style.setProperty('background-color', bgResult.cssValue, 'important');
+                    bgAction = 'adapt';
+                    adaptedBg = bgResult.cssValue;
                     changed = true;
                 } else {
-                    el.style.setProperty('background-color', origBgRaw, origBgPrio);
+                    bgAction = 'restore';
                 }
             }
         }
+
+        let fgAction: InlineColorWritePlan['fgAction'] = 'none';
+        let adaptedFg: string | null = null;
 
         if (effectiveColorRaw) {
             const parsedFg = parseCssColor(effectiveColorRaw);
             if (parsedFg) {
                 let effectiveForFg = effectiveBg;
                 if (!hasDeclaredBg && !isDark) {
-                    const ancestorBg = findOpaqueAncestorBg(el);
+                    const ancestorBg = findOpaqueAncestorBg(el, ancestorBgCache);
                     if (ancestorBg) effectiveForFg = ancestorBg;
                 }
-                const adaptedFg = adaptForegroundColor(parsedFg, effectiveForFg, themeFg);
-                if (adaptedFg !== null) {
-                    el.style.setProperty('color', adaptedFg, 'important');
+                const nextFg = adaptForegroundColor(parsedFg, effectiveForFg, themeFg);
+                if (nextFg !== null) {
+                    fgAction = 'adapt';
+                    adaptedFg = nextFg;
                     changed = true;
                 } else if (origInlineColor) {
-                    el.style.setProperty('color', origInlineColor, origColorPrio);
+                    fgAction = 'restore';
                 } else {
-                    el.style.removeProperty('color');
+                    fgAction = 'remove';
                 }
             }
         }
 
-        if (changed) {
+        plans.push({
+            el,
+            captureOrigColor: !hasOrigColorAttr,
+            origInlineColor,
+            origColorPrio,
+            captureOrigBg: !hasOrigBgAttr,
+            origBgRaw,
+            origBgPrio,
+            bgAction,
+            adaptedBg,
+            fgAction,
+            adaptedFg,
+            changed,
+        });
+    }
+
+    // Phase 2: Pure write pass
+    for (let i = 0; i < plans.length; i++) {
+        const plan = plans[i];
+        const { el } = plan;
+        if (plan.captureOrigColor) {
+            el.setAttribute(ORIG_COLOR_ATTR, plan.origInlineColor);
+            el.setAttribute(ORIG_COLOR_PRIO_ATTR, plan.origColorPrio);
+        }
+        if (plan.captureOrigBg) {
+            el.setAttribute(ORIG_BG_ATTR, plan.origBgRaw);
+            el.setAttribute(ORIG_BG_PRIO_ATTR, plan.origBgPrio);
+        }
+        if (plan.bgAction === 'adapt' && plan.adaptedBg !== null) {
+            el.style.setProperty('background-color', plan.adaptedBg, 'important');
+        } else if (plan.bgAction === 'restore') {
+            el.style.setProperty('background-color', plan.origBgRaw, plan.origBgPrio);
+        }
+        if (plan.fgAction === 'adapt' && plan.adaptedFg !== null) {
+            el.style.setProperty('color', plan.adaptedFg, 'important');
+        } else if (plan.fgAction === 'restore') {
+            el.style.setProperty('color', plan.origInlineColor, plan.origColorPrio);
+        } else if (plan.fgAction === 'remove') {
+            el.style.removeProperty('color');
+        }
+        if (plan.changed) {
             el.setAttribute(ADAPTED_INLINE_ATTR, '1');
         } else {
             el.removeAttribute(ADAPTED_INLINE_ATTR);
@@ -774,15 +857,33 @@ function adaptInlineElements(
     }
 }
 
-function findOpaqueAncestorBg(el: HTMLElement): RgbaColor | null {
+function findOpaqueAncestorBg(
+    el: HTMLElement,
+    cache: Map<HTMLElement, RgbaColor | null> | null
+): RgbaColor | null {
     if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return null;
+    const chain: HTMLElement[] = [];
     let cur = el.parentElement;
+    let resolved: RgbaColor | null = null;
     while (cur && cur !== document.body) {
+        if (cache && cache.has(cur)) {
+            resolved = cache.get(cur) ?? null;
+            break;
+        }
+        chain.push(cur);
         const bg = parseCssColor(window.getComputedStyle(cur).backgroundColor);
-        if (bg && bg.a >= 0.5) return bg;
+        if (bg && bg.a >= 0.5) {
+            resolved = bg;
+            break;
+        }
         cur = cur.parentElement;
     }
-    return null;
+    if (cache) {
+        for (let i = 0; i < chain.length; i++) {
+            cache.set(chain[i], resolved);
+        }
+    }
+    return resolved;
 }
 
 let cachedSheetKey = '';
@@ -906,11 +1007,12 @@ export function refreshAdaptiveColors(
 
     const overrides: string[] = [];
     const visited = new Set<CSSStyleSheet>();
+    const ruleState: RuleProcessState = { neededLightDarkSurfaceCheck: false };
     for (let i = 0; i < sheets.length; i++) {
         visited.add(sheets[i]);
         const rules = safeGetRules(sheets[i]);
         if (rules) {
-            processRuleList(rules, themeBg, themeFg, isDark, section, overrides, visited);
+            processRuleList(rules, themeBg, themeFg, isDark, section, overrides, visited, ruleState);
         }
     }
 
@@ -919,8 +1021,7 @@ export function refreshAdaptiveColors(
     cachedSheetsRef = sheets.slice();
     cachedSheetCss = cssText;
     cachedSheetHasNativeDark = false;
-    // 亮色模式下若章节含样式表，可能依赖当前 section 祖先深色卡片判定，保守跳过跨章 CSS 缓存。
-    cachedSheetNeedsLightDarkSurfaceCheck = !isDark && sheets.length > 0;
+    cachedSheetNeedsLightDarkSurfaceCheck = ruleState.neededLightDarkSurfaceCheck;
 
     setAdaptiveCss(cssText);
 

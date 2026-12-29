@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
-import { ChapterCache } from './cache';
+import { ChapterCache, decodeChapterBundleWire } from './cache';
 import { DEFAULT_MEMORY_BUDGET, DEFAULT_READER_STATE, setMetadata } from '../store';
 import type { ChapterBundlePayload, ReaderMemoryBudget } from '../types';
 
@@ -235,5 +235,60 @@ describe('ChapterCache Architecture', () => {
         cache.retainPreparedSection(4, manyChildrenSection);
         expect(manyChildrenSection.style.willChange).toBe('');
         expect(cache.takePreparedSection(4)).toBeNull();
+    });
+
+    it('should decode APRB binary wire frames without JSON-escaping sectionHtml', async () => {
+        const encoder = new TextEncoder();
+        const meta = {
+            chapterIndex: 7,
+            externalCssUrls: ['/books/u/main.css'],
+            inlineCss: 'p{margin:0}',
+            bodyClasses: ['body-cls'],
+            isFixedLayout: false,
+            viewportWidth: 0,
+            viewportHeight: 0,
+            preAnnotated: true,
+            hasInlineColors: false,
+            hasFootnoteCandidates: false,
+        };
+        const html = '<section class="mr-chapter" id="chapter-7"><p>"引号"与\n换行</p></section>';
+        const metaBytes = encoder.encode(JSON.stringify(meta));
+        const htmlBytes = encoder.encode(html);
+        const frame = new Uint8Array(8 + metaBytes.length + htmlBytes.length);
+        frame.set([0x41, 0x50, 0x52, 0x42], 0);
+        new DataView(frame.buffer).setUint32(4, metaBytes.length, true);
+        frame.set(metaBytes, 8);
+        frame.set(htmlBytes, 8 + metaBytes.length);
+
+        const decoded = decodeChapterBundleWire(frame.buffer);
+        expect(decoded).not.toBeNull();
+        expect(decoded?.chapterIndex).toBe(7);
+        expect(decoded?.sectionHtml).toBe(html);
+        expect(decoded?.preAnnotated).toBe(true);
+        expect(decoded?.hasInlineColors).toBe(false);
+        expect(decoded?.hasFootnoteCandidates).toBe(false);
+
+        const originalFetch = globalThis.fetch;
+        globalThis.fetch = (async () => ({
+            ok: true,
+            status: 200,
+            headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? 'application/x-aperire-bundle' : null) },
+            arrayBuffer: async () => frame.buffer,
+        })) as unknown as typeof fetch;
+
+        try {
+            setMetadata({
+                bookUuid: 'wire-book',
+                totalChapters: 10,
+                minChapterIndex: 0,
+                chapterUrls: Array.from({ length: 10 }, (_, i) => `https://reader.aperire.local/ch/${i}`),
+            });
+            const loaded = await cache.loadChapter(7);
+            expect(loaded?.sectionHtml).toBe(html);
+            expect(loaded?.preAnnotated).toBe(true);
+        } finally {
+            globalThis.fetch = originalFetch;
+            cache.clear();
+        }
     });
 });

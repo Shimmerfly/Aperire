@@ -1,4 +1,6 @@
 use crate::parser::archive::{BookArchive, BookIllustration};
+use crate::parser::bundle_wire::{annotate_and_inspect_stage_dom, encode_bundle_wire};
+use crate::parser::chinese::ChineseConversionMode;
 use crate::parser::contains_ascii_ci;
 use crate::parser::html_dom::{HtmlDom, NodeId, NodeKind, collect_dom_blocks};
 use crate::parser::image_header::parse_image_dimensions;
@@ -107,6 +109,48 @@ impl ChapterPipeline {
         resolved_chapter: Option<&Chapter>,
         resource_prefix: &str,
     ) -> Result<ChapterBundlePayload, AperireError> {
+        let (dom, section_id, chapter_index, pass) = self.build_stage_dom(
+            archive,
+            target_path,
+            chapters,
+            resolved_chapter,
+            resource_prefix,
+        )?;
+        Ok(build_bundle_payload(&dom, section_id, chapter_index, &pass))
+    }
+
+    pub fn process_chapter_bundle_wire(
+        &self,
+        archive: &dyn BookArchive,
+        target_path: &str,
+        chapters: &[Chapter],
+        resolved_chapter: Option<&Chapter>,
+        resource_prefix: &str,
+        conversion_mode: ChineseConversionMode,
+    ) -> Result<Vec<u8>, AperireError> {
+        let (mut dom, section_id, chapter_index, pass) = self.build_stage_dom(
+            archive,
+            target_path,
+            chapters,
+            resolved_chapter,
+            resource_prefix,
+        )?;
+        let is_fixed_layout = pass
+            .fixed_viewport
+            .is_some_and(|(vp_w, vp_h)| vp_w > 0 && vp_h > 0);
+        let caps = annotate_and_inspect_stage_dom(&mut dom, section_id, is_fixed_layout);
+        let payload = build_bundle_payload(&dom, section_id, chapter_index, &pass);
+        Ok(encode_bundle_wire(&payload, caps, conversion_mode))
+    }
+
+    fn build_stage_dom(
+        &self,
+        archive: &dyn BookArchive,
+        target_path: &str,
+        chapters: &[Chapter],
+        resolved_chapter: Option<&Chapter>,
+        resource_prefix: &str,
+    ) -> Result<(HtmlDom, NodeId, i32, SinglePassResult), AperireError> {
         let norm_prefix = normalize_resource_prefix(resource_prefix);
         let normalized_target = archive.extract_entry_path(target_path);
         let target_chapter =
@@ -156,7 +200,7 @@ impl ChapterPipeline {
 
         let is_single_illust = pass.illustrations.len() == 1 && !pass.has_visible_text;
         let section_id = ensure_stage_section(&mut dom, chapter_index, is_single_illust);
-        Ok(build_bundle_payload(&dom, section_id, chapter_index, &pass))
+        Ok((dom, section_id, chapter_index, pass))
     }
 
     pub fn harvest_chapter_illustrations(

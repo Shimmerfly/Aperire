@@ -4,6 +4,7 @@ import {
     adaptBackgroundColor,
     adaptForegroundColor,
     contrastRatio,
+    markSectionNoInlineColors,
     parseCssColor,
     refreshAdaptiveColors,
     rgbToOklch,
@@ -381,5 +382,33 @@ describe('refreshAdaptiveColors DOM & CSSOM integration', () => {
         refreshAdaptiveColors(darkPalette);
         expect(doc.getElementById(ADAPTIVE_COLOR_STYLE_ID)?.textContent ?? '').toBe('');
         expect(inlineEls[0].style.getPropertyValue('color')).toBe('#000000');
+    });
+
+    it('reuses stylesheet cache in light mode for normal dark-text rules and skips marked no-inline-color sections', () => {
+        const { section } = setupDom({
+            externalRules: [
+                { selectorText: 'p', style: { color: '#111111', backgroundColor: '' } },
+            ],
+            inlineElements: [{ tagName: 'P', color: '#ffffff' }],
+        });
+
+        let querySelectorCalls = 0;
+        let querySelectorAllCalls = 0;
+        section.querySelector = () => {
+            querySelectorCalls++;
+            return null;
+        };
+        const origQsa = section.querySelectorAll;
+        section.querySelectorAll = (sel: string) => {
+            querySelectorAllCalls++;
+            return origQsa(sel);
+        };
+
+        markSectionNoInlineColors(section as unknown as HTMLElement);
+        refreshAdaptiveColors(lightPalette, section as unknown as HTMLElement);
+        refreshAdaptiveColors(lightPalette, section as unknown as HTMLElement);
+
+        expect(querySelectorCalls).toBe(0);
+        expect(querySelectorAllCalls).toBe(0);
     });
 });

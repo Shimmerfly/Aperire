@@ -141,4 +141,7 @@ export interface ChapterBundlePayload {
     isFixedLayout?: boolean;
     viewportWidth?: number;
     viewportHeight?: number;
+    preAnnotated?: boolean;
+    hasInlineColors?: boolean;
+    hasFootnoteCandidates?: boolean;
 }

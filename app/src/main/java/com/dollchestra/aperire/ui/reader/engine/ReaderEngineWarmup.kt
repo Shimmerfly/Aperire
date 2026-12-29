@@ -484,7 +484,15 @@ object ReaderEngineWarmup {
                     }
                     if (targetIndices.isNotEmpty()) {
                         launch {
-                            BookSessionPool.prewarmChapters(appContext, book, chapters, targetIndices)
+                            val conversionMode = pooledShell?.warmedStyleSnapshot?.chineseConversion
+                                ?: ChineseConversionMode.None
+                            BookSessionPool.prewarmChapters(
+                                context = appContext,
+                                book = book,
+                                chapters = chapters,
+                                chapterIndices = targetIndices,
+                                conversionMode = conversionMode,
+                            )
                         }
                     }
                 }

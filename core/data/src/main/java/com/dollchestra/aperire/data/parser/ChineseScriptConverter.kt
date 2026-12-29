@@ -13,20 +13,6 @@ class CachedChapterBundle(
     val json: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         ReaderJson.encodeToString(ChapterBundlePayload.serializer(), payload)
     }
-
-    val utf8Bytes: ByteArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        json.toByteArray(Charsets.UTF_8)
-    }
-
-    val estimatedByteSize: Int = (payload.sectionHtml.length + payload.inlineCss.length) * 2 + 256
-
-    fun toUtf8Bytes(mode: ChineseConversionMode): ByteArray {
-        if (mode == ChineseConversionMode.None) return utf8Bytes
-        val convertedPayload = ChineseScriptConverter.convertBundlePayload(payload, mode)
-        if (convertedPayload === payload) return utf8Bytes
-        return ReaderJson.encodeToString(ChapterBundlePayload.serializer(), convertedPayload)
-            .toByteArray(Charsets.UTF_8)
-    }
 }
 
 object ChineseScriptConverter {

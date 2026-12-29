@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod bundle_wire;
 pub mod charset;
 pub mod chinese;
 mod chinese_tables;

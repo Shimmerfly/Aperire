@@ -10,7 +10,6 @@ import com.dollchestra.aperire.data.extension.repo.OnlineChapterBundleResult
 import com.dollchestra.aperire.data.parser.BookArchive
 import com.dollchestra.aperire.data.parser.BookSession
 import com.dollchestra.aperire.data.parser.BookSessionPool
-import com.dollchestra.aperire.data.parser.CachedChapterBundle
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.epub.EpubChapterPipeline
 import com.dollchestra.aperire.domain.book.Book
@@ -18,6 +17,7 @@ import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
+import com.dollchestra.aperire.domain.reader.READER_BUNDLE_WIRE_MIME
 import com.dollchestra.aperire.domain.reader.READER_CHAPTER_QUERY_PARAM
 import com.dollchestra.aperire.domain.reader.READER_FONTS_PREFIX
 import com.dollchestra.aperire.domain.reader.READER_INTERNAL_PREFIX
@@ -137,6 +137,7 @@ class BookAssetProvider(
         windowIndices: List<Int>,
     ) {
         val archive = session.resolveArchive() ?: return
+        val conversionMode = chineseConversionProvider()
         for (idx in windowIndices) {
             if (!currentCoroutineContext().isActive || isClosed.get()) return
             if (archive.hasPendingForegroundRead()) {
@@ -144,13 +145,14 @@ class BookAssetProvider(
             }
             val ch = chapters[idx]
             try {
-                session.pipeline.processChapterBundle(
+                session.pipeline.processChapterBundleWire(
                     archive = archive,
                     bookId = book.id,
                     targetPath = ch.primaryResourcePath,
                     chapters = chapters,
                     resourcePrefix = resourcePrefix,
-                    resolvedChapter = ch
+                    resolvedChapter = ch,
+                    conversionMode = conversionMode,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -164,9 +166,10 @@ class BookAssetProvider(
         chapters: List<Chapter>,
         windowIndices: List<Int>,
     ) {
+        val conversionMode = chineseConversionProvider()
         for (idx in windowIndices) {
             if (!currentCoroutineContext().isActive || isClosed.get()) return
-            session.getOrLoadTxtBundle(chapters[idx])
+            session.getOrLoadTxtBundleWire(chapters[idx], conversionMode)
         }
     }
 
@@ -316,15 +319,17 @@ class BookAssetProvider(
         if (!archive.hasEntry(targetPath)) return ReaderAssetCache.createNotFoundResponse()
         val chapters = chaptersProvider()
         val resolvedChapter = chapterParam?.let { chapters.getOrNull(it) }
-        val bundle = try {
+        val conversionMode = chineseConversionProvider()
+        val wireBytes = try {
             archive.withForegroundPriority {
-                session.pipeline.processChapterBundle(
+                session.pipeline.processChapterBundleWire(
                     archive = archive,
                     bookId = book.id,
                     targetPath = targetPath,
                     chapters = chapters,
                     resourcePrefix = resourcePrefix,
-                    resolvedChapter = resolvedChapter
+                    resolvedChapter = resolvedChapter,
+                    conversionMode = conversionMode,
                 )
             }
         } catch (e: Exception) {
@@ -333,7 +338,7 @@ class BookAssetProvider(
             return createChapterErrorResponse(500, "Internal Server Error", e.message ?: "Chapter parse failed")
         }
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
-        return buildBundleResponse(bundle)
+        return buildWireBundleResponse(wireBytes)
     }
 
     private fun provideArchiveStreamAsset(
@@ -415,10 +420,10 @@ class BookAssetProvider(
         }
         val matchedChapter = findMatchedChapter(chaptersProvider(), chapterParam, targetPath)
             ?: return ReaderAssetCache.createNotFoundResponse()
-        val bundle = session.getOrLoadTxtBundle(matchedChapter)
+        val wireBytes = session.getOrLoadTxtBundleWire(matchedChapter, chineseConversionProvider())
             ?: return ReaderAssetCache.createNotFoundResponse()
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
-        return buildBundleResponse(bundle)
+        return buildWireBundleResponse(wireBytes)
     }
 
     private fun buildRangeResponse(
@@ -537,11 +542,11 @@ class BookAssetProvider(
         }
     }
 
-    private fun buildBundleResponse(bundle: CachedChapterBundle): WebResourceResponse =
+    private fun buildWireBundleResponse(bytes: ByteArray): WebResourceResponse =
         ReaderAssetCache.createBytesResponse(
-            mimeType = "application/json",
-            encoding = "UTF-8",
-            bytes = bundle.toUtf8Bytes(chineseConversionProvider()),
+            mimeType = READER_BUNDLE_WIRE_MIME,
+            encoding = null,
+            bytes = bytes,
             cacheControl = "no-cache"
         )
 

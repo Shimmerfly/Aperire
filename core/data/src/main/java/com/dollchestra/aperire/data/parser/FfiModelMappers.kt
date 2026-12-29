@@ -97,6 +97,17 @@ internal fun FfiChapterBundle.toDomain(): ChapterBundlePayload = ChapterBundlePa
     viewportHeight = viewportHeight,
 )
 
+internal fun ChapterBundlePayload.toFfi(): FfiChapterBundle = FfiChapterBundle(
+    chapterIndex = chapterIndex,
+    externalCssUrls = externalCssUrls,
+    inlineCss = inlineCss,
+    bodyClasses = bodyClasses,
+    sectionHtml = sectionHtml,
+    isFixedLayout = isFixedLayout,
+    viewportWidth = viewportWidth,
+    viewportHeight = viewportHeight,
+)
+
 internal fun FfiBookIllustration.toDomain(): BookIllustration = BookIllustration(
     path = path,
     chapterIndex = chapterIndex,

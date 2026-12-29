@@ -10,6 +10,12 @@ const LEADING_SPACE_STOP_TAGS = new Set(['BR', 'IMG', 'SVG', 'HR', 'TABLE', 'VID
 const annotatedSections = new WeakSet<HTMLElement>();
 const leadingSpaceAnnotatedSections = new WeakSet<HTMLElement>();
 
+export function markSectionPreAnnotated(section: HTMLElement | null | undefined): void {
+    if (!section) return;
+    annotatedSections.add(section);
+    leadingSpaceAnnotatedSections.add(section);
+}
+
 export function isEffectivelyBlankText(text: string | null | undefined): boolean {
     return !text || !HAS_VISIBLE_CHAR_REGEX.test(text);
 }

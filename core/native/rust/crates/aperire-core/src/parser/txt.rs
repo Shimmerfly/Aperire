@@ -5,6 +5,7 @@ use crate::parser::chinese::{ChineseConversionMode, convert_chinese_text};
 use crate::parser::word_counter::{count_utf8_bytes, count_words};
 use crate::parser::{FileSource, RandomAccessSource};
 use crate::model::{AperireError, BookFormat, Chapter, ChapterBundlePayload, ParsedBook, TocNode};
+use crate::parser::bundle_wire::{BundleCapabilities, encode_bundle_wire};
 use encoding_rs::Encoding;
 use rayon::prelude::*;
 use regex::Regex;
@@ -533,6 +534,31 @@ pub fn load_chapter_bundle(
         viewport_width: 0,
         viewport_height: 0,
     })
+}
+
+pub fn load_chapter_bundle_wire(
+    source: &dyn RandomAccessSource,
+    charset_name: &str,
+    chapter_index: i32,
+    chapter_title: &str,
+    start_byte_offset: i64,
+    byte_length: i64,
+    conversion_mode: ChineseConversionMode,
+) -> Result<Vec<u8>, AperireError> {
+    let payload = load_chapter_bundle(
+        source,
+        charset_name,
+        chapter_index,
+        chapter_title,
+        start_byte_offset,
+        byte_length,
+    )?;
+    let caps = BundleCapabilities {
+        pre_annotated: true,
+        has_inline_colors: false,
+        has_footnote_candidates: false,
+    };
+    Ok(encode_bundle_wire(&payload, caps, conversion_mode))
 }
 
 pub fn load_chapter_snippet(

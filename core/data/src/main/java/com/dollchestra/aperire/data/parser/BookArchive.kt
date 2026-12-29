@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipException
 import uniffi.aperire_core.AperireFfiException
 import uniffi.aperire_core.RustBookArchive
+import uniffi.aperire_core.encodeChapterBundleWire
 
 /**
  * 富文本电子书只读虚拟文件系统与统一解析契约（EPUB / MOBI / AZW3 / AZW / FB2）。
@@ -51,6 +52,14 @@ interface BookArchive : AutoCloseable {
         resolvedChapter: Chapter? = null,
         resourcePrefix: String = "/",
     ): ChapterBundlePayload
+
+    fun processChapterBundleWire(
+        targetPath: String,
+        chapters: List<Chapter>,
+        resolvedChapter: Chapter? = null,
+        resourcePrefix: String = "/",
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray
 
     fun harvestChapterIllustrations(chapter: Chapter): List<BookIllustration>
     fun harvestBookIllustrations(
@@ -131,6 +140,23 @@ abstract class AbstractBookArchive : BookArchive {
     ): ChapterBundlePayload =
         throw UnsupportedOperationException("processChapterBundle is not supported on this archive")
 
+    override fun processChapterBundleWire(
+        targetPath: String,
+        chapters: List<Chapter>,
+        resolvedChapter: Chapter?,
+        resourcePrefix: String,
+        conversionMode: ChineseConversionMode,
+    ): ByteArray {
+        val payload = processChapterBundle(targetPath, chapters, resolvedChapter, resourcePrefix)
+        return encodeChapterBundleWire(
+            bundle = payload.toFfi(),
+            preAnnotated = payload.preAnnotated,
+            hasInlineColors = payload.hasInlineColors,
+            hasFootnoteCandidates = payload.hasFootnoteCandidates,
+            conversionMode = conversionMode.toFfi(),
+        )
+    }
+
     override fun harvestChapterIllustrations(chapter: Chapter): List<BookIllustration> = emptyList()
 
     override fun extractChapterBlocks(
@@ -202,6 +228,22 @@ internal class RustNativeBookArchive(
             resolvedChapter = resolvedChapter?.toFfi(),
             resourcePrefix = resourcePrefix,
         ).toDomain()
+    }
+
+    override fun processChapterBundleWire(
+        targetPath: String,
+        chapters: List<Chapter>,
+        resolvedChapter: Chapter?,
+        resourcePrefix: String,
+        conversionMode: ChineseConversionMode,
+    ): ByteArray = translateFfiError {
+        handle.processChapterBundleWire(
+            targetPath = targetPath,
+            chapters = if (resolvedChapter != null) emptyList() else chapters.map { it.toFfi() },
+            resolvedChapter = resolvedChapter?.toFfi(),
+            resourcePrefix = resourcePrefix,
+            conversionMode = conversionMode.toFfi(),
+        )
     }
 
     override fun harvestChapterIllustrations(chapter: Chapter): List<BookIllustration> =

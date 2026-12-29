@@ -31,6 +31,11 @@ private data class SearchBlocksCacheKey(
     val conversionMode: ChineseConversionMode
 )
 
+private data class TxtBundleCacheKey(
+    val chapterIndex: Int,
+    val conversionMode: ChineseConversionMode
+)
+
 class BookSession(
     private val context: Context,
     val book: Book,
@@ -50,8 +55,8 @@ class BookSession(
     }
     private val txtCharsetName: String
         get() = book.charset.ifBlank { "UTF-8" }
-    private val txtChapterCache = object : LruCache<Int, CachedChapterBundle>(DEFAULT_TXT_CACHE_BYTES) {
-        override fun sizeOf(key: Int, value: CachedChapterBundle): Int = value.estimatedByteSize
+    private val txtChapterCache = object : LruCache<TxtBundleCacheKey, ByteArray>(DEFAULT_TXT_CACHE_BYTES) {
+        override fun sizeOf(key: TxtBundleCacheKey, value: ByteArray): Int = value.size
     }
     private val searchBlocksLock = Any()
     private val searchBlocksCache = object : LruCache<SearchBlocksCacheKey, List<String>>(DEFAULT_SEARCH_TEXT_CACHE_BYTES) {
@@ -163,41 +168,28 @@ class BookSession(
         }
     }
 
-    fun getOrLoadTxtBundle(chapter: Chapter): CachedChapterBundle? {
+    fun getOrLoadTxtBundleWire(
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray? {
+        val cacheKey = TxtBundleCacheKey(chapter.index, conversionMode)
         val cached = synchronized(txtLock) {
-            if (isClosed.get()) null else txtChapterCache.get(chapter.index)
+            if (isClosed.get()) null else txtChapterCache.get(cacheKey)
         }
         if (cached != null) return cached
         if (isClosed.get()) return null
-        val bundle = resolveTxtHandle()?.let { nativeHandle ->
-            runCatching { nativeHandle.loadChapterBundle(chapter) }.getOrNull()
+        val wireBytes = resolveTxtHandle()?.let { nativeHandle ->
+            runCatching { nativeHandle.loadChapterBundleWire(chapter, conversionMode) }.getOrNull()
         } ?: run {
             val channel = resolveTxtChannel() ?: return null
-            runCatching { TxtParser.loadChapterBundle(channel, txtCharset, chapter) }.getOrNull()
+            runCatching { TxtParser.loadChapterBundleWire(channel, txtCharset, chapter, conversionMode) }.getOrNull()
         } ?: return null
         synchronized(txtLock) {
             if (!isClosed.get()) {
-                txtChapterCache.put(chapter.index, bundle)
+                txtChapterCache.put(cacheKey, wireBytes)
             }
         }
-        return bundle
-    }
-
-    fun getOrLoadTxtBundle(channel: FileChannel, chapter: Chapter): CachedChapterBundle? {
-        val cached = synchronized(txtLock) {
-            if (isClosed.get()) null else txtChapterCache.get(chapter.index)
-        }
-        if (cached != null) return cached
-        if (isClosed.get()) return null
-        val bundle = runCatching {
-            TxtParser.loadChapterBundle(channel, txtCharset, chapter)
-        }.getOrNull() ?: return null
-        synchronized(txtLock) {
-            if (!isClosed.get()) {
-                txtChapterCache.put(chapter.index, bundle)
-            }
-        }
-        return bundle
+        return wireBytes
     }
 
     fun loadTxtChapterSnippet(chapter: Chapter, maxLength: Int = 50): String {
@@ -398,7 +390,8 @@ object BookSessionPool {
         book: Book,
         chapters: List<Chapter>,
         chapterIndices: List<Int>,
-        resourcePrefix: String = "/books/${book.bookUuid.lowercase()}/"
+        resourcePrefix: String = "/books/${book.bookUuid.lowercase()}/",
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
     ) {
         if (chapterIndices.isEmpty() || chapters.isEmpty() || !book.hasLocalSource) return
         withSession(context, book) { session ->
@@ -407,20 +400,21 @@ object BookSessionPool {
                 for (idx in chapterIndices) {
                     val ch = chapters.getOrNull(idx) ?: continue
                     runCatching {
-                        session.pipeline.processChapterBundle(
+                        session.pipeline.processChapterBundleWire(
                             archive = archive,
                             bookId = book.id,
                             targetPath = ch.primaryResourcePath,
                             chapters = chapters,
                             resourcePrefix = resourcePrefix,
-                            resolvedChapter = ch
+                            resolvedChapter = ch,
+                            conversionMode = conversionMode,
                         )
                     }
                 }
             } else if (book.format.equals(BookFormat.TXT.extension, ignoreCase = true)) {
                 for (idx in chapterIndices) {
                     val ch = chapters.getOrNull(idx) ?: continue
-                    session.getOrLoadTxtBundle(ch)
+                    session.getOrLoadTxtBundleWire(ch, conversionMode)
                 }
             }
         }
@@ -505,14 +499,16 @@ class RustNativeTxtHandle private constructor(
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
 
-    fun loadChapterBundle(chapter: Chapter): CachedChapterBundle = translateFfiError {
-        CachedChapterBundle(
-            handle.loadChapterBundle(
-                chapterIndex = chapter.index,
-                chapterTitle = chapter.title,
-                startByteOffset = chapter.startByteOffset,
-                byteLength = chapter.byteLength,
-            ).toDomain()
+    fun loadChapterBundleWire(
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray = translateFfiError {
+        handle.loadChapterBundleWire(
+            chapterIndex = chapter.index,
+            chapterTitle = chapter.title,
+            startByteOffset = chapter.startByteOffset,
+            byteLength = chapter.byteLength,
+            conversionMode = conversionMode.toFfi(),
         )
     }
 

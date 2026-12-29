@@ -754,25 +754,51 @@ export class StageManager {
         const primaryExtent = vertical ? vh : vw;
         const scrollThreshold = Math.max(48, (vertical ? vw : vh) * 0.25);
 
-        let activeId: string | undefined;
-        for (let i = 0; i < anchors.length; i++) {
-            const { id, el } = anchors[i];
-            if (el.isConnected === false) continue;
+        const isReached = (el: HTMLElement): boolean | null => {
+            if (el.isConnected === false) return null;
             const rect = getElementFirstRect(el) ?? el.getBoundingClientRect?.();
-            if (!rect) continue;
+            if (!rect) return null;
             if (paged) {
                 const axisStart = vertical ? rect.top : (horizontalRtl ? (vw - rect.right) : rect.left);
-                if (axisStart < primaryExtent - 2) {
-                    activeId = id;
-                }
-            } else {
-                const distFromStart = vertical ? (vw - rect.right) : rect.top;
-                if (distFromStart <= scrollThreshold) {
-                    activeId = id;
+                return axisStart < primaryExtent - 2;
+            }
+            const distFromStart = vertical ? (vw - rect.right) : rect.top;
+            return distFromStart <= scrollThreshold;
+        };
+
+        if (anchors.length <= 4) {
+            let activeId: string | undefined;
+            for (let i = 0; i < anchors.length; i++) {
+                if (isReached(anchors[i].el) === true) {
+                    activeId = anchors[i].id;
                 }
             }
+            return activeId;
         }
-        return activeId;
+
+        let lo = 0;
+        let hi = anchors.length - 1;
+        let bestIdx = -1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >>> 1;
+            const reached = isReached(anchors[mid].el);
+            if (reached === null) {
+                let fallbackId: string | undefined;
+                for (let i = 0; i < anchors.length; i++) {
+                    if (isReached(anchors[i].el) === true) {
+                        fallbackId = anchors[i].id;
+                    }
+                }
+                return fallbackId;
+            }
+            if (reached) {
+                bestIdx = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return bestIdx >= 0 ? anchors[bestIdx].id : undefined;
     }
 
     private mountChapterBundle(
