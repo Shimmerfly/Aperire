@@ -405,7 +405,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 val hasDiscreteFacetFilter = criteria.filter.readingStatus != null ||
                     criteria.filter.format != null ||
                     criteria.filter.origin != null
-                val isSearchFiltering = normalizedTerms.isNotEmpty() || criteria.filter.hasFacetFilter
 
                 val scoreMap = if (normalizedTerms.isNotEmpty()) HashMap<Long, Int>() else emptyMap()
                 val queryAndEntityMatchedBooks = if (!hasQueryOrEntity) {
@@ -493,7 +492,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                         books = categoryBooks,
                         settings = effectiveSettings,
                         aliasIndex = aliasIndex,
-                        unwrapSingleBookGroups = isSearchFiltering,
                         relevanceScores = scoreMap,
                         readingProgressByBookId = categoryProgressForSort,
                         indexLocale = criteria.indexLocale,
@@ -738,10 +736,12 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     private val _activeGroupPath = MutableStateFlow<List<ActiveGroupKey>>(emptyList())
 
     fun openPrimaryGroup(group: BookGroup) {
+        if (group.bookCount <= 1) return
         _activeGroupPath.value = listOf(ActiveGroupKey(group.type, group.key))
     }
 
     fun openSecondaryGroup(group: BookGroup) {
+        if (group.bookCount <= 1) return
         _activeGroupPath.update { current ->
             val primary = current.firstOrNull() ?: return@update current
             listOf(primary, ActiveGroupKey(group.type, group.key))
@@ -1375,7 +1375,6 @@ private fun BookshelfSettings.forOrganizationComputation(): BookshelfSettings = 
     groupAliasRules = groupAliasRules,
     pinnedBookUuids = pinnedBookUuids,
     pinnedGroups = pinnedGroups,
-    unwrapSingleBookGroups = unwrapSingleBookGroups,
     groupBy = groupBy,
     subGroupBy = subGroupBy,
     subGroupStyle = subGroupStyle,

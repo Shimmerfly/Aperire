@@ -83,4 +83,82 @@ class BookCardStateTest {
         assertSame(BookGroupOverlayState.Empty, gridNoUpdate)
         assertFalse(gridNoUpdate.hasRemoteUpdate)
     }
+
+    @Test
+    fun `BookGroupOverlayState preserves solo book progress and ignores it for multi-book groups`() {
+        val soloGroup = BookGroup(
+            key = "author:a",
+            name = "Author A",
+            type = BookshelfGroupBy.Author,
+            books = listOf(sampleBook(1L, "u1")),
+        )
+        val multiGroup = BookGroup(
+            key = "author:b",
+            name = "Author B",
+            type = BookshelfGroupBy.Author,
+            books = listOf(sampleBook(1L, "u1"), sampleBook(2L, "u2")),
+        )
+
+        val soloState = BookGroupOverlayState.resolve(
+            group = soloGroup,
+            uploadingBookProgressMap = emptyMap(),
+            unreadUpdateBookUuids = emptySet(),
+            includePerBookDetails = true,
+            soloBookProgressPercent = 0.65f,
+        )
+        assertEquals(0.65f, soloState.soloBookProgressPercent, 0.0001f)
+
+        val multiState = BookGroupOverlayState.resolve(
+            group = multiGroup,
+            uploadingBookProgressMap = emptyMap(),
+            unreadUpdateBookUuids = emptySet(),
+            includePerBookDetails = false,
+            soloBookProgressPercent = 0.65f,
+        )
+        assertSame(BookGroupOverlayState.Empty, multiState)
+    }
+
+    @Test
+    fun `resolveSoloGroupSubtitleText prefers book title and falls back to author then volume when identical`() {
+        assertEquals(
+            "挪威的森林",
+            resolveSoloGroupSubtitleText(
+                groupDisplayName = "村上春树",
+                bookTitle = "挪威的森林",
+                formattedAuthors = "村上春树",
+                formattedSeriesPosition = null,
+                fallbackFormat = "epub",
+            ),
+        )
+        assertEquals(
+            "刘慈欣",
+            resolveSoloGroupSubtitleText(
+                groupDisplayName = "三体",
+                bookTitle = "三体",
+                formattedAuthors = "刘慈欣",
+                formattedSeriesPosition = "第1卷",
+                fallbackFormat = "epub",
+            ),
+        )
+        assertEquals(
+            "第1卷",
+            resolveSoloGroupSubtitleText(
+                groupDisplayName = "三体",
+                bookTitle = "三体",
+                formattedAuthors = null,
+                formattedSeriesPosition = "第1卷",
+                fallbackFormat = "epub",
+            ),
+        )
+        assertEquals(
+            "第1卷",
+            resolveSoloGroupSubtitleText(
+                groupDisplayName = "无名氏",
+                bookTitle = "无名氏",
+                formattedAuthors = "无名氏",
+                formattedSeriesPosition = "第1卷",
+                fallbackFormat = "epub",
+            ),
+        )
+    }
 }

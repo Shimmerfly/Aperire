@@ -932,7 +932,6 @@ data class BookshelfSettings(
     val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Descending,
     val showCategoryBar: Boolean = true,
     val showCategoryCount: Boolean = false,
-    val unwrapSingleBookGroups: Boolean = false,
     val rememberCategoryView: Boolean = false,
     val categoryViewConfigs: Map<String, BookshelfCategoryViewConfig> = emptyMap(),
     val groupAliasRules: List<GroupAliasRule> = emptyList(),
@@ -994,7 +993,6 @@ data class BookshelfSettings(
             showImportOriginBadge != DEFAULT.showImportOriginBadge ||
             showCategoryBar != DEFAULT.showCategoryBar ||
             showCategoryCount != DEFAULT.showCategoryCount ||
-            unwrapSingleBookGroups != DEFAULT.unwrapSingleBookGroups ||
             rememberCategoryView != DEFAULT.rememberCategoryView ||
             directReading != DEFAULT.directReading ||
             resumeReaderOnLaunch != DEFAULT.resumeReaderOnLaunch ||
@@ -1014,7 +1012,6 @@ data class BookshelfSettings(
         showImportOriginBadge = DEFAULT.showImportOriginBadge,
         showCategoryBar = DEFAULT.showCategoryBar,
         showCategoryCount = DEFAULT.showCategoryCount,
-        unwrapSingleBookGroups = DEFAULT.unwrapSingleBookGroups,
         rememberCategoryView = DEFAULT.rememberCategoryView,
         directReading = DEFAULT.directReading,
         resumeReaderOnLaunch = DEFAULT.resumeReaderOnLaunch,
@@ -1086,7 +1083,8 @@ sealed interface BookshelfDisplayItem {
 /**
  * 根据书架分组与排序设置构建最终展示条目列表。
  *
- * [unwrapSingleBookGroups] 为 `true` 时，仅命中单本书的分组自动解包为单书卡片，避免搜索结果出现单本文件夹；
+ * 命中分组规则的书籍（含单书）统一保留为 [BookshelfDisplayItem.Group] 参与组排序与快滚索引；
+ * 仅缺失该维度元数据的书籍沉底为 [BookshelfDisplayItem.SingleBook]。
  * [relevanceScores] 非空时，按条目最高相关性得分降序重排（同分保持分组与书架原有顺序）。
  */
 fun buildBookshelfDisplayItems(
@@ -1094,7 +1092,6 @@ fun buildBookshelfDisplayItems(
     settings: BookshelfSettings,
     preferSimplifiedDisplay: Boolean = isDefaultLocaleSimplifiedChinese(),
     aliasIndex: GroupAliasIndex = GroupAliasIndex.build(settings.groupAliasRules),
-    unwrapSingleBookGroups: Boolean = false,
     relevanceScores: Map<Long, Int> = emptyMap(),
     readingProgressByBookId: Map<Long, Float> = emptyMap(),
     indexLocale: BookshelfIndexLocale = resolveBookshelfIndexLocale(),
@@ -1123,15 +1120,8 @@ fun buildBookshelfDisplayItems(
         textBucketResolver = textBucketResolver,
     )
 
-    val shouldUnwrapSoloGroups = unwrapSingleBookGroups || settings.unwrapSingleBookGroups
-    val (keptGroups, singleBooks) = if (shouldUnwrapSoloGroups) {
-        unwrapSoloBookGroups(books = books, rawGroups = rawGroups, ungroupedBooks = ungroupedBooks)
-    } else {
-        rawGroups to ungroupedBooks
-    }
-
     val sortedGroups = sortBookGroups(
-        groups = keptGroups,
+        groups = rawGroups,
         settings = settings,
         readingProgressByBookId = readingProgressByBookId,
         indexLocale = indexLocale,
@@ -1141,35 +1131,20 @@ fun buildBookshelfDisplayItems(
     if (relevanceScores.isNotEmpty()) {
         return buildRelevanceOrderedDisplayItems(
             sortedGroups = sortedGroups,
-            singleBooks = singleBooks,
+            singleBooks = ungroupedBooks,
             settings = settings,
             relevanceScores = relevanceScores,
         )
     }
 
     val (pinnedGroups, normalGroups) = sortedGroups.partition { settings.isGroupPinned(it) }
-    val (pinnedSingles, normalSingles) = singleBooks.partition { settings.isBookPinned(it.bookUuid) }
-    return buildList(sortedGroups.size + singleBooks.size) {
+    val (pinnedSingles, normalSingles) = ungroupedBooks.partition { settings.isBookPinned(it.bookUuid) }
+    return buildList(sortedGroups.size + ungroupedBooks.size) {
         pinnedGroups.forEach { add(BookshelfDisplayItem.Group(it, isPinned = true)) }
         pinnedSingles.forEach { add(BookshelfDisplayItem.SingleBook(it, isPinned = true)) }
         normalGroups.forEach { add(BookshelfDisplayItem.Group(it, isPinned = false)) }
         normalSingles.forEach { add(BookshelfDisplayItem.SingleBook(it, isPinned = false)) }
     }
-}
-
-private fun unwrapSoloBookGroups(
-    books: List<Book>,
-    rawGroups: List<BookGroup>,
-    ungroupedBooks: List<Book>,
-): Pair<List<BookGroup>, List<Book>> {
-    val (multiGroups, soloGroups) = rawGroups.partition { it.books.size >= 2 }
-    if (soloGroups.isEmpty()) return multiGroups to ungroupedBooks
-    val orderIndex = HashMap<Long, Int>(books.size)
-    books.forEachIndexed { index, book -> orderIndex[book.id] = index }
-    val mergedSingles = (soloGroups.map { it.books.first() } + ungroupedBooks)
-        .distinctBy { it.id }
-        .sortedBy { orderIndex[it.id] ?: Int.MAX_VALUE }
-    return multiGroups to mergedSingles
 }
 
 private fun buildRelevanceOrderedDisplayItems(
@@ -1558,8 +1533,7 @@ private fun resolveSubGroupCarouselFallback(
         indexLocale = indexLocale,
         textBucketResolver = textBucketResolver,
     )
-    val (multiSubGroups, soloSubGroups) = rawSubGroups.partition { it.books.size >= 2 }
-    val matchedSubGroup = multiSubGroups.firstOrNull { group ->
+    val matchedSubGroup = rawSubGroups.firstOrNull { group ->
         group.books.any { it.id == anchorBook.id }
     }
     if (matchedSubGroup != null) {
@@ -1569,19 +1543,10 @@ private fun resolveSubGroupCarouselFallback(
             books = matchedSubGroup.books,
         )
     }
-
-    val looseBooks = if (soloSubGroups.isEmpty()) {
-        ungroupedInParent
-    } else {
-        val orderIndex = HashMap<Long, Int>(parentGroup.books.size)
-        parentGroup.books.forEachIndexed { index, book -> orderIndex[book.id] = index }
-        (soloSubGroups.map { it.books.first() } + ungroupedInParent)
-            .sortedBy { orderIndex[it.id] ?: Int.MAX_VALUE }
-    }
     return finalizeCarouselFallback(
         anchorBook = anchorBook,
         fallbackDimension = primary,
-        books = looseBooks,
+        books = ungroupedInParent,
     )
 }
 
@@ -1644,7 +1609,7 @@ fun buildGroupBookDisplayItems(
 /**
  * 在一级分组内按 [BookshelfSettings.effectiveSubGroupBy] 与 [BookshelfSettings.subGroupStyle] 构建二级展示条目。
  *
- * 仅含单本书的二级组自动解包为单书，避免文件夹套娃；分区模式下若不存在任何多书二级组则直接退化为平铺。
+ * 命中二级规则的分组（含单书）均保留独立分组/独立小节；分区模式下若全部书籍均缺失该二级元数据则退化为平铺。
  */
 fun buildSubGroupDisplayItems(
     parentGroup: BookGroup,
@@ -1671,7 +1636,6 @@ fun buildSubGroupDisplayItems(
         settings = nestedSettings,
         preferSimplifiedDisplay = preferSimplifiedDisplay,
         aliasIndex = aliasIndex,
-        unwrapSingleBookGroups = true,
         readingProgressByBookId = readingProgressByBookId,
         indexLocale = indexLocale,
         textBucketResolver = textBucketResolver,

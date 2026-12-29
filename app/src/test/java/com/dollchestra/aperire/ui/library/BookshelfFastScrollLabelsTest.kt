@@ -584,4 +584,35 @@ class BookshelfFastScrollLabelsTest {
             ),
         )
     }
+
+    @Test
+    fun soloBookGroups_retainGroupSortBucketsWhileOnlyTrulyUngroupedGetPrefix() {
+        val ymFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+        val murakami = sampleBook(1L, title = "挪威的森林", author = "村上春树")
+        val higashino1 = sampleBook(2L, title = "白夜行", author = "东野圭吾")
+        val higashino2 = sampleBook(3L, title = "嫌疑人X的献身", author = "东野圭吾")
+        val anonymous = sampleBook(4L, title = "无名笔记", author = null)
+
+        val items = listOf(
+            BookshelfDisplayItem.Group(
+                BookGroup(type = BookshelfGroupBy.Author, name = "村上春树", books = listOf(murakami)),
+            ),
+            BookshelfDisplayItem.Group(
+                BookGroup(type = BookshelfGroupBy.Author, name = "东野圭吾", books = listOf(higashino1, higashino2)),
+            ),
+            BookshelfDisplayItem.SingleBook(anonymous),
+        )
+
+        assertEquals(
+            listOf("C", "D", "未知作者 · W"),
+            buildBookshelfFastScrollLabels(
+                items = items,
+                mode = BookshelfFastScrollMode.Sorted(BookshelfSortBy.Title, BookshelfGroupBy.Author),
+                yearMonthFormatter = ymFormatter,
+                ungroupedLabelResolver = { "未知作者" },
+                indexLocale = BookshelfIndexLocale.Pinyin,
+                zoneId = ZoneOffset.UTC,
+            ),
+        )
+    }
 }

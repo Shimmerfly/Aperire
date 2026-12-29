@@ -883,9 +883,13 @@ private fun BookshelfItemCanvas(
     }
     val listItemKindForIndex = remember(items) {
         { index: Int ->
-            when (items.getOrNull(index)) {
+            when (val item = items.getOrNull(index)) {
                 is BookshelfDisplayItem.SectionHeader -> AperireFastScrollItemKind.SectionHeader
-                is BookshelfDisplayItem.Group -> AperireFastScrollItemKind.ExpandedGroup
+                is BookshelfDisplayItem.Group -> if (item.group.bookCount > 1) {
+                    AperireFastScrollItemKind.ExpandedGroup
+                } else {
+                    AperireFastScrollItemKind.Standard
+                }
                 else -> AperireFastScrollItemKind.Standard
             }
         }
@@ -1165,17 +1169,24 @@ private fun BookshelfDisplayItemCell(
         }
         is BookshelfDisplayItem.Group -> {
             val group = item.group
+            val soloBookProgress = if (group.bookCount == 1) {
+                readingProgressMap[group.books[0].id]?.readProgressPercent ?: 0f
+            } else {
+                0f
+            }
             val groupOverlayState = remember(
                 group,
                 uploadingBookProgressMap,
                 unreadUpdateBookUuids,
                 viewMode,
+                soloBookProgress,
             ) {
                 BookGroupOverlayState.resolve(
                     group = group,
                     uploadingBookProgressMap = uploadingBookProgressMap,
                     unreadUpdateBookUuids = unreadUpdateBookUuids,
-                    includePerBookDetails = viewMode == BookshelfViewMode.List,
+                    includePerBookDetails = viewMode == BookshelfViewMode.List || group.bookCount == 1,
+                    soloBookProgressPercent = soloBookProgress,
                 )
             }
             BookshelfGroupCell(
@@ -1270,10 +1281,15 @@ private fun BookshelfGroupCell(
     val isInSelectionMode by remember(selection, isPageActive) {
         derivedStateOf { isPageActive && selection.isInSelectionMode }
     }
-    val itemOnClick = remember(group, callbacks) {
+    val soloBook = group.books.singleOrNull()
+    val itemOnClick = remember(group, soloBook, callbacks) {
         {
             if (callbacks.selection.isInSelectionMode) {
                 callbacks.onGroupSelectToggle?.invoke(group)
+            } else if (soloBook != null) {
+                val lastChapter = callbacks.readingProgressMapProvider()[soloBook.id]?.resumeChapterIndex ?: 0
+                val isOpeningAsCover = soloBook.isOpeningAsCover(lastChapter)
+                callbacks.onBookClick(soloBook, lastChapter, isOpeningAsCover)
             } else {
                 callbacks.onGroupClick(group)
             }
@@ -1284,8 +1300,9 @@ private fun BookshelfGroupCell(
         { callbacks.startItemDragSelection(itemId) }
     }
     val isListMode = viewMode == BookshelfViewMode.List
-    val itemOnBookClick = remember(itemId, callbacks, isListMode) {
-        if (!isListMode) {
+    val needsPerBookOpeningCheck = isListMode || soloBook != null
+    val itemOnBookClick = remember(itemId, callbacks, isListMode, soloBook) {
+        if (!isListMode || soloBook != null) {
             null
         } else {
             { clickedBook: Book ->
@@ -1295,11 +1312,11 @@ private fun BookshelfGroupCell(
             }
         }
     }
-    val itemOnBookLongClick = remember(itemId, callbacks, isListMode) {
-        if (!isListMode) null else ({ clickedBook: Book -> callbacks.onBookLongClick(clickedBook.id) })
+    val itemOnBookLongClick = remember(itemId, callbacks, isListMode, soloBook) {
+        if (!isListMode || soloBook != null) null else ({ clickedBook: Book -> callbacks.onBookLongClick(clickedBook.id) })
     }
-    val itemIsBookOpeningAsCover = remember(itemId, callbacks, isListMode) {
-        if (!isListMode) {
+    val itemIsBookOpeningAsCover = remember(itemId, callbacks, needsPerBookOpeningCheck) {
+        if (!needsPerBookOpeningCheck) {
             null
         } else {
             { clickedBook: Book ->
@@ -1321,7 +1338,7 @@ private fun BookshelfGroupCell(
         viewMode = viewMode,
         style = cardStyle,
         overlayState = overlayState,
-        coverTargetSizePx = if (isListMode) null else coverTargetSizePx,
+        coverTargetSizePx = if (isListMode && soloBook == null) null else coverTargetSizePx,
         modifier = modifier,
     )
 }

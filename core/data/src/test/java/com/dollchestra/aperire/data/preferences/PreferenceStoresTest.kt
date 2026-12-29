@@ -535,7 +535,7 @@ class PreferenceStoresTest {
                         )
                         1 -> store.updateGridColumns((index % 5) + 2)
                         2 -> store.updateSkeuomorphicCover(index % 2 == 0)
-                        3 -> store.updateUnwrapSingleBookGroups(index % 3 == 0)
+                        3 -> store.updateShowCategoryCount(index % 3 == 0)
                         else -> store.updateResumeReaderOnLaunch(index % 2 == 0)
                     }
                 }

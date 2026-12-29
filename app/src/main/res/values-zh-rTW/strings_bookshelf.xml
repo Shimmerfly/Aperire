@@ -399,8 +399,6 @@
     <string name="bookshelf_settings_show_category_bar_desc">關閉後僅隱藏分類列，可透過頂部標題切換分類</string>
     <string name="bookshelf_settings_show_count">顯示分類計數</string>
     <string name="bookshelf_settings_show_count_desc">在分類標籤旁顯示書籍數量</string>
-    <string name="bookshelf_settings_unwrap_single_book_groups">展開單書分組</string>
-    <string name="bookshelf_settings_unwrap_single_book_groups_desc">僅有一本書的作者或系列直接顯示，不收進資料夾</string>
     <string name="bookshelf_settings_clear_category_views">重設各分類獨立檢視</string>
     <plurals name="bookshelf_settings_clear_category_views_desc">
         <item quantity="other">已為 %1$d 個分類記住獨立檢視</item>

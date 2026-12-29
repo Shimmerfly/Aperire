@@ -338,15 +338,6 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         extraKeywords = listOf("startup", "default", "category", "launch", "启动", "默认分类", "起動"),
     ),
     SettingsSearchEntry(
-        id = "bookshelf_unwrap_single_book_groups",
-        group = SettingsSearchGroup.Bookshelf,
-        titleRes = R.string.bookshelf_settings_unwrap_single_book_groups,
-        descRes = R.string.bookshelf_settings_unwrap_single_book_groups_desc,
-        icon = AperireIcons.FolderOpen,
-        target = SettingsSearchTarget.OpenCategory(SettingsCategory.Bookshelf),
-        extraKeywords = listOf("unwrap", "single", "folder", "group", "单书", "展开", "分组", "文件夹"),
-    ),
-    SettingsSearchEntry(
         id = "bookshelf_remember_category_view",
         group = SettingsSearchGroup.Bookshelf,
         titleRes = R.string.bookshelf_view_options_remember_per_category,

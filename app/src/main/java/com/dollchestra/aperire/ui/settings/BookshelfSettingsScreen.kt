@@ -123,7 +123,6 @@ sealed interface BookshelfSettingsAction {
     data class ToggleShowImportOriginBadge(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleShowCategoryBar(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleShowCategoryCount(val enabled: Boolean) : BookshelfSettingsAction
-    data class ToggleUnwrapSingleBookGroups(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleRememberCategoryView(val enabled: Boolean) : BookshelfSettingsAction
     data object ClearCategoryViewConfigs : BookshelfSettingsAction
     data object ResetToDefaults : BookshelfSettingsAction
@@ -187,7 +186,6 @@ private fun dispatchBookshelfOrganizationOrBehavior(
         is BookshelfSettingsAction.SelectStartupCategory -> viewModel.setStartupCategoryKey(action.categoryKey)
         is BookshelfSettingsAction.ToggleShowCategoryBar -> viewModel.setShowCategoryBar(action.enabled)
         is BookshelfSettingsAction.ToggleShowCategoryCount -> viewModel.setShowCategoryCount(action.enabled)
-        is BookshelfSettingsAction.ToggleUnwrapSingleBookGroups -> viewModel.setUnwrapSingleBookGroups(action.enabled)
         is BookshelfSettingsAction.ToggleRememberCategoryView -> viewModel.setRememberCategoryView(action.enabled)
         BookshelfSettingsAction.ClearCategoryViewConfigs -> viewModel.clearCategoryViewConfigs()
         BookshelfSettingsAction.ResetToDefaults -> viewModel.resetToDefaults()
@@ -484,18 +482,6 @@ fun BookshelfSettingsContent(
                                 icon = AperireIcons.Numbers,
                                 checked = settings.showCategoryCount,
                                 onCheckedChange = { onAction(BookshelfSettingsAction.ToggleShowCategoryCount(it)) },
-                            )
-                        }
-
-                        item(key = "unwrapSingleBookGroups") {
-                            AperireSegmentedSwitchItem(
-                                title = stringResource(R.string.bookshelf_settings_unwrap_single_book_groups),
-                                subtitle = stringResource(R.string.bookshelf_settings_unwrap_single_book_groups_desc),
-                                icon = AperireIcons.FolderOpen,
-                                checked = settings.unwrapSingleBookGroups,
-                                onCheckedChange = {
-                                    onAction(BookshelfSettingsAction.ToggleUnwrapSingleBookGroups(it))
-                                },
                             )
                         }
 

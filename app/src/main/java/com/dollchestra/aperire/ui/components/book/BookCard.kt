@@ -255,6 +255,7 @@ data class BookGroupOverlayState(
     val hasRemoteUpdate: Boolean = false,
     val uploadingBookProgressMap: Map<Long, Float?> = emptyMap(),
     val unreadUpdateBookUuids: Set<String> = emptySet(),
+    val soloBookProgressPercent: Float = 0f,
 ) {
     companion object {
         val Empty = BookGroupOverlayState()
@@ -264,32 +265,59 @@ data class BookGroupOverlayState(
             uploadingBookProgressMap: Map<Long, Float?>,
             unreadUpdateBookUuids: Set<String>,
             includePerBookDetails: Boolean,
+            soloBookProgressPercent: Float = 0f,
         ): BookGroupOverlayState {
-            if (group.books.isEmpty() || (uploadingBookProgressMap.isEmpty() && unreadUpdateBookUuids.isEmpty())) {
-                return Empty
-            }
+            val soloProgress = resolveSoloBookProgress(group, soloBookProgressPercent)
+            val hasOverlays = group.books.isNotEmpty() &&
+                (uploadingBookProgressMap.isNotEmpty() || unreadUpdateBookUuids.isNotEmpty())
+            if (!hasOverlays) return emptyOrSoloProgress(soloProgress)
             if (!includePerBookDetails) {
                 val hasUpdate = unreadUpdateBookUuids.isNotEmpty() &&
                     group.books.any { it.bookUuid in unreadUpdateBookUuids }
-                return if (hasUpdate) BookGroupOverlayState(hasRemoteUpdate = true) else Empty
+                return if (hasUpdate) {
+                    BookGroupOverlayState(hasRemoteUpdate = true, soloBookProgressPercent = soloProgress)
+                } else {
+                    emptyOrSoloProgress(soloProgress)
+                }
             }
+            return resolvePerBookDetails(
+                group = group,
+                uploadingBookProgressMap = uploadingBookProgressMap,
+                unreadUpdateBookUuids = unreadUpdateBookUuids,
+                soloProgress = soloProgress,
+            )
+        }
+
+        private fun resolveSoloBookProgress(group: BookGroup, rawProgress: Float): Float =
+            if (group.bookCount == 1) rawProgress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f else 0f
+
+        private fun emptyOrSoloProgress(soloProgress: Float): BookGroupOverlayState =
+            if (soloProgress == 0f) Empty else BookGroupOverlayState(soloBookProgressPercent = soloProgress)
+
+        private fun resolvePerBookDetails(
+            group: BookGroup,
+            uploadingBookProgressMap: Map<Long, Float?>,
+            unreadUpdateBookUuids: Set<String>,
+            soloProgress: Float,
+        ): BookGroupOverlayState {
             var matchedUploads: MutableMap<Long, Float?>? = null
             var matchedUpdates: MutableSet<String>? = null
             for (book in group.books) {
-                if (uploadingBookProgressMap.isNotEmpty() && uploadingBookProgressMap.containsKey(book.id)) {
+                if (uploadingBookProgressMap.containsKey(book.id)) {
                     if (matchedUploads == null) matchedUploads = HashMap()
                     matchedUploads[book.id] = uploadingBookProgressMap[book.id]
                 }
-                if (unreadUpdateBookUuids.isNotEmpty() && book.bookUuid in unreadUpdateBookUuids) {
+                if (book.bookUuid in unreadUpdateBookUuids) {
                     if (matchedUpdates == null) matchedUpdates = HashSet()
                     matchedUpdates.add(book.bookUuid)
                 }
             }
-            if (matchedUploads == null && matchedUpdates == null) return Empty
+            if (matchedUploads == null && matchedUpdates == null) return emptyOrSoloProgress(soloProgress)
             return BookGroupOverlayState(
                 hasRemoteUpdate = matchedUpdates != null,
                 uploadingBookProgressMap = matchedUploads ?: emptyMap(),
                 unreadUpdateBookUuids = matchedUpdates ?: emptySet(),
+                soloBookProgressPercent = soloProgress,
             )
         }
     }
@@ -355,6 +383,7 @@ fun BookCard(
 
 /**
  * 书架作者/系列聚合分组卡片，支持网格与列表双模呈现及整组长按多选。
+ * 仅含单本书的分组保持分组名为主标、书名为副标，同时以单书形态渲染（含完整阅读进度与直达阅读体验）。
  */
 @Composable
 fun BookGroupCard(
@@ -373,6 +402,25 @@ fun BookGroupCard(
     overlayState: BookGroupOverlayState = BookGroupOverlayState.Empty,
     coverTargetSizePx: IntSize? = null
 ) {
+    val soloBook = group.books.singleOrNull()
+    if (soloBook != null) {
+        SoloBookGroupCard(
+            group = group,
+            book = soloBook,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            isOpeningAsCover = isBookOpeningAsCover?.invoke(soloBook) ?: false,
+            isPinned = isPinned,
+            isSelected = selection.state == BookCardSelectionState.Selected,
+            isInSelectionMode = isInSelectionMode,
+            viewMode = viewMode,
+            style = style,
+            overlayState = overlayState,
+            coverTargetSizePx = coverTargetSizePx,
+            modifier = modifier,
+        )
+        return
+    }
     when (viewMode) {
         BookshelfViewMode.Grid,
         BookshelfViewMode.Roam -> GridBookGroupCard(
@@ -400,6 +448,115 @@ fun BookGroupCard(
             isInSelectionMode = isInSelectionMode,
             style = style,
             overlayState = overlayState,
+        )
+    }
+}
+
+internal fun resolveSoloGroupSubtitleText(
+    groupDisplayName: String,
+    bookTitle: String,
+    formattedAuthors: String?,
+    formattedSeriesPosition: String?,
+    fallbackFormat: String,
+): String {
+    val normalizedGroup = groupDisplayName.trim()
+    val normalizedTitle = bookTitle.trim()
+    if (normalizedTitle.isNotEmpty() && !normalizedTitle.equals(normalizedGroup, ignoreCase = true)) {
+        return bookTitle
+    }
+    val normalizedAuthor = formattedAuthors?.trim().orEmpty()
+    if (normalizedAuthor.isNotEmpty() && !normalizedAuthor.equals(normalizedGroup, ignoreCase = true)) {
+        return normalizedAuthor
+    }
+    val normalizedPosition = formattedSeriesPosition?.trim().orEmpty()
+    if (normalizedPosition.isNotEmpty()) {
+        return normalizedPosition
+    }
+    return bookTitle.ifBlank { fallbackFormat.uppercase() }
+}
+
+private data class BookCardTextOverride(
+    val title: String,
+    val subtitle: String,
+    val titleFontWeight: FontWeight = FontWeight.SemiBold,
+    val preserveVolumeSuffix: Boolean = false,
+    val hideFooterSeries: Boolean = false,
+    val hideFooterSeriesPosition: Boolean = false,
+)
+
+@Composable
+private fun SoloBookGroupCard(
+    group: BookGroup,
+    book: Book,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    isOpeningAsCover: Boolean,
+    isPinned: Boolean,
+    isSelected: Boolean,
+    isInSelectionMode: Boolean,
+    viewMode: BookshelfViewMode,
+    style: BookCardStyle,
+    overlayState: BookGroupOverlayState,
+    coverTargetSizePx: IntSize?,
+    modifier: Modifier = Modifier,
+) {
+    val groupDisplayName = group.resolveDisplayName()
+    val formattedAuthors = rememberFormattedCreatorList(book.authors)
+    val formattedPosition = book.seriesPosition?.takeIf { it.isFinite() }?.let { formatSeriesPosition(it) }
+    val subtitle = resolveSoloGroupSubtitleText(
+        groupDisplayName = groupDisplayName,
+        bookTitle = book.title,
+        formattedAuthors = formattedAuthors,
+        formattedSeriesPosition = formattedPosition,
+        fallbackFormat = book.format,
+    )
+    val usedPositionAsSubtitle = formattedPosition != null &&
+        subtitle == formattedPosition &&
+        !book.title.trim().equals(formattedPosition, ignoreCase = true)
+    val textOverride = BookCardTextOverride(
+        title = groupDisplayName,
+        subtitle = subtitle,
+        hideFooterSeries = group.type == BookshelfGroupBy.Series,
+        hideFooterSeriesPosition = usedPositionAsSubtitle,
+    )
+    val isUploading = overlayState.uploadingBookProgressMap.containsKey(book.id)
+    val uploadProgress = if (isUploading) overlayState.uploadingBookProgressMap[book.id] else null
+    val hasRemoteUpdate = overlayState.hasRemoteUpdate || book.bookUuid in overlayState.unreadUpdateBookUuids
+    when (viewMode) {
+        BookshelfViewMode.Grid,
+        BookshelfViewMode.Roam -> GridBookCard(
+            book = book,
+            onClick = onClick,
+            style = style,
+            isOpeningAsCover = isOpeningAsCover,
+            isPinned = isPinned,
+            progressPercent = overlayState.soloBookProgressPercent,
+            isUploading = isUploading,
+            uploadProgress = uploadProgress,
+            hasRemoteUpdate = hasRemoteUpdate,
+            isSelected = isSelected,
+            isInSelectionMode = isInSelectionMode,
+            onLongClick = onLongClick,
+            coverTargetSizePx = coverTargetSizePx,
+            modifier = modifier,
+            textOverride = textOverride,
+        )
+        BookshelfViewMode.List -> ListBookCard(
+            book = book,
+            onClick = onClick,
+            style = style,
+            progressPercent = overlayState.soloBookProgressPercent,
+            isUploading = isUploading,
+            uploadProgress = uploadProgress,
+            hasRemoteUpdate = hasRemoteUpdate,
+            isOpeningAsCover = isOpeningAsCover,
+            isPinned = isPinned,
+            isSelected = isSelected,
+            isInSelectionMode = isInSelectionMode,
+            onLongClick = onLongClick,
+            coverTargetSizePx = coverTargetSizePx,
+            modifier = modifier,
+            textOverride = textOverride,
         )
     }
 }
@@ -489,6 +646,7 @@ private fun GridBookCard(
     onLongClick: (() -> Unit)?,
     coverTargetSizePx: IntSize?,
     modifier: Modifier = Modifier,
+    textOverride: BookCardTextOverride? = null,
 ) {
     val importOrigin = remember(book.sourceUri) { book.resolveImportOrigin() }
     val transitionState = rememberCoverTransitionVisualState(book.id, isOpeningAsCover)
@@ -510,10 +668,10 @@ private fun GridBookCard(
         selectionState = BookCardSelectionState.fromBoolean(isSelected),
         isInSelectionMode = isInSelectionMode,
         style = style,
-        title = book.title,
-        preserveVolumeSuffix = true,
+        title = textOverride?.title ?: book.title,
+        preserveVolumeSuffix = textOverride?.preserveVolumeSuffix ?: true,
         modifier = modifier,
-        titleFontWeight = FontWeight.Medium,
+        titleFontWeight = textOverride?.titleFontWeight ?: FontWeight.Medium,
         coverTransitionState = transitionState,
         coverContent = {
             BookCover(
@@ -536,47 +694,21 @@ private fun GridBookCard(
                     badgeEndPadding = 6.dp,
                     badgeBottomPadding = if (progressStyle == BookshelfGridProgressStyle.BottomBar) 9.dp else 6.dp,
                 )
-                when (progressStyle) {
-                    BookshelfGridProgressStyle.BottomBar -> {
-                        CompactLinearProgressBar(
-                            progress = progressPercent,
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f),
-                            height = 3.dp,
-                            rounded = false,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                        )
-                    }
-                    BookshelfGridProgressStyle.Badge -> {
-                        CoverProgressBadge(
-                            progress = progressPercent,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(6.dp)
-                        )
-                    }
-                    BookshelfGridProgressStyle.Ring -> {
-                        if (isCoverOnly) {
-                            CoverProgressRingBadge(
-                                progress = progressPercent,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(6.dp)
-                            )
-                        }
-                    }
-                    BookshelfGridProgressStyle.Hidden -> Unit
-                }
+                GridBookCoverProgressOverlay(
+                    progressStyle = progressStyle,
+                    progressPercent = progressPercent,
+                    isCoverOnly = isCoverOnly,
+                )
             }
         } else {
             null
         },
         subtitleContent = {
-            val authorText = rememberFormattedCreatorList(book.authors) ?: book.format.uppercase()
+            val subtitleText = textOverride?.subtitle
+                ?: rememberFormattedCreatorList(book.authors)
+                ?: book.format.uppercase()
             Text(
-                text = authorText,
+                text = subtitleText,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -597,6 +729,47 @@ private fun GridBookCard(
 }
 
 @Composable
+private fun BoxScope.GridBookCoverProgressOverlay(
+    progressStyle: BookshelfGridProgressStyle,
+    progressPercent: Float,
+    isCoverOnly: Boolean,
+) {
+    when (progressStyle) {
+        BookshelfGridProgressStyle.BottomBar -> {
+            CompactLinearProgressBar(
+                progress = progressPercent,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f),
+                height = 3.dp,
+                rounded = false,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            )
+        }
+        BookshelfGridProgressStyle.Badge -> {
+            CoverProgressBadge(
+                progress = progressPercent,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+            )
+        }
+        BookshelfGridProgressStyle.Ring -> {
+            if (isCoverOnly) {
+                CoverProgressRingBadge(
+                    progress = progressPercent,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                )
+            }
+        }
+        BookshelfGridProgressStyle.Hidden -> Unit
+    }
+}
+
+@Composable
 private fun ListBookCard(
     book: Book,
     onClick: () -> Unit,
@@ -612,6 +785,7 @@ private fun ListBookCard(
     onLongClick: (() -> Unit)?,
     coverTargetSizePx: IntSize?,
     modifier: Modifier = Modifier,
+    textOverride: BookCardTextOverride? = null,
 ) {
     val selectionState = BookCardSelectionState.fromBoolean(isSelected)
     val badgeEndInset = when {
@@ -690,16 +864,16 @@ private fun ListBookCard(
                         .padding(end = badgeEndInset)
                 ) {
                     BookTitleText(
-                        title = book.title,
+                        title = textOverride?.title ?: book.title,
                         style = BookCardTokens.ListTitleStyle,
                         maxLines = if (isCompact) 1 else 2,
-                        preserveVolumeSuffix = true,
+                        preserveVolumeSuffix = textOverride?.preserveVolumeSuffix ?: true,
                     )
 
-                    val author = rememberFormattedCreatorList(book.authors)
-                    if (!author.isNullOrBlank()) {
+                    val subtitle = textOverride?.subtitle ?: rememberFormattedCreatorList(book.authors)
+                    if (!subtitle.isNullOrBlank()) {
                         Text(
-                            text = author,
+                            text = subtitle,
                             style = BookCardTokens.ListAuthorStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -720,8 +894,8 @@ private fun ListBookCard(
                 }
 
                 ListBookFooterSection(
-                    series = book.series,
-                    seriesPosition = book.seriesPosition,
+                    series = if (textOverride?.hideFooterSeries == true) null else book.series,
+                    seriesPosition = if (textOverride?.hideFooterSeriesPosition == true) null else book.seriesPosition,
                     progressPercent = progressPercent,
                     progressStyle = style.listProgressStyle,
                     isCompact = isCompact,
