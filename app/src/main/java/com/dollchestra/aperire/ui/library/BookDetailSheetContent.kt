@@ -43,7 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -113,18 +112,19 @@ import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -259,7 +259,7 @@ internal fun BookDetailSheet(
                     top = if (showDragHandle) 0.dp else 12.dp,
                     bottom = bottomPadding + 32.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -352,9 +352,9 @@ internal fun BookDetailSheet(
                                 }
                             }
 
-                            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                                 item(key = "book_categories") {
-                                    AperireSegmentedListItem(
+                                    AperireListItem(
                                         selected = false,
                                         onClick = onOpenCategoryEditor,
                                         leadingContent = {
@@ -430,9 +430,9 @@ internal fun BookDetailSheet(
                                     }
                                 }
 
-                                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                                     item(key = "remote_source_header") {
-                                        AperireSegmentedListItem(
+                                        AperireListItem(
                                             selected = false,
                                             onClick = if (onOpenDiscoverWorkDetail != null) {
                                                 {
@@ -509,7 +509,7 @@ internal fun BookDetailSheet(
 
                                     if (onCheckRemoteUpdates != null || onEnqueueRemoteUpdate != null) {
                                         item(key = "remote_source_actions") {
-                                            AperireSegmentedListItem(
+                                            AperireListItem(
                                                 selected = false,
                                                 content = {
                                                     Row(
@@ -612,7 +612,7 @@ internal fun BookDetailSheet(
 
                                     if (cachedChapterCount > 0 && onClearRemoteCache != null) {
                                         item(key = "remote_clear_cache") {
-                                            AperireSegmentedListItem(
+                                            AperireListItem(
                                                 selected = false,
                                                 onClick = onClearRemoteCache,
                                                 leadingContent = {
@@ -647,14 +647,14 @@ internal fun BookDetailSheet(
                         }
 
                         item(key = "metadata_group") {
-                            AperireSegmentedGroup(
+                            AperireListGroup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = horizontalPadding)
                             ) {
                                 if (descriptionText.isNotBlank()) {
                                     item(key = "desc") {
-                                        AperireSegmentedListItem(
+                                        AperireListItem(
                                             selected = false,
                                             onClick = onToggleDescription,
                                             content = {
@@ -747,16 +747,16 @@ internal fun BookDetailSheet(
 
                         if (previewTocItems.isNotEmpty()) {
                             item(key = "toc_group") {
-                                AperireSegmentedGroup(
+                                AperireListGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
                                 ) {
                                     item(key = "toc_preview") {
-                                        val segmentShape = LocalSegmentedShape.current ?: CardShape
+                                        val segmentShape = LocalListItemShape.current ?: CardShape
                                         Surface(
                                             shape = segmentShape,
-                                            color = defaultSegmentedContainerColor(),
+                                            color = defaultListContainerColor(),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             TocPreviewList(
@@ -770,7 +770,7 @@ internal fun BookDetailSheet(
 
                                     if (hasMoreTocItems) {
                                         item(key = "toc_view_all") {
-                                            AperireSegmentedListItem(
+                                            AperireListItem(
                                                 selected = false,
                                                 onClick = onOpenFullToc,
                                                 content = {
@@ -841,7 +841,7 @@ internal fun BookDetailSheet(
                                     modifier = Modifier.padding(horizontal = horizontalPadding),
                                 )
                             } else {
-                                AperireSegmentedGroup(
+                                AperireListGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
@@ -880,7 +880,7 @@ internal fun BookDetailSheet(
                                         }
 
                                         item(key = "bookmarks_toggle") {
-                                            AperireSegmentedListItem(
+                                            AperireListItem(
                                                 selected = false,
                                                 onClick = onToggleBookmarks,
                                                 content = {
@@ -927,7 +927,7 @@ internal fun BookDetailSheet(
 
                         if (animatedLoadState.fileItems.isNotEmpty()) {
                             item(key = "file_group") {
-                                AperireSegmentedGroup(
+                                AperireListGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
@@ -951,7 +951,7 @@ internal fun BookDetailSheet(
                                         } else {
                                             item.value
                                         }
-                                        AperireSegmentedListItem(
+                                        AperireListItem(
                                             selected = false,
                                             onLongClick = { onCopyText(labelText, copyValue) },
                                             leadingContent = {
@@ -991,14 +991,14 @@ internal fun BookDetailSheet(
                                 )
                             }
                             item(key = "parse_diagnostics_group") {
-                                AperireSegmentedGroup(
+                                AperireListGroup(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPadding)
                                 ) {
                                     items(diagnosticRows, key = { it.labelRes }) { row ->
                                         val labelText = stringResource(row.labelRes)
-                                        AperireSegmentedListItem(
+                                        AperireListItem(
                                             selected = false,
                                             onLongClick = { onCopyText(labelText, row.value) },
                                             leadingContent = {
@@ -1330,7 +1330,7 @@ private fun BookmarkSegmentedRow(
     onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
 ) {
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = if (!isReadable) null else {
             { onSelectChapter(bookmark.chapterIndex, null) }
@@ -1404,7 +1404,7 @@ private fun MetadataRow(
 
     when (item) {
         is BookDetailMetadataItem.Tags -> {
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 leadingContent = {
                     Text(
@@ -1435,7 +1435,7 @@ private fun MetadataRow(
         }
         is BookDetailMetadataItem.Links -> {
             val linkColor = MaterialTheme.colorScheme.primary
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 onLongClick = { onCopyText(labelText, item.urls.joinToString("\n")) },
                 leadingContent = {
@@ -1465,7 +1465,7 @@ private fun MetadataRow(
         }
         is BookDetailMetadataItem.CreatorNames -> {
             val formatted = rememberFormattedCreatorList(item.names).orEmpty()
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 onLongClick = { onCopyText(labelText, formatted) },
                 leadingContent = {
@@ -1491,7 +1491,7 @@ private fun MetadataRow(
                 linkColor = MaterialTheme.colorScheme.primary
             )
 
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 onLongClick = { onCopyText(labelText, item.value) },
                 leadingContent = {

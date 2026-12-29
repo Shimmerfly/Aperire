@@ -67,14 +67,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroupScope
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroupScope
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.DefaultSeedColorPresets
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -324,12 +324,12 @@ fun AppearanceSettingsContent(
                 }
             }
 
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "appearance_amoled_language",
                 bottomSpacing = AperireListSpacing.BlockGap,
             ) {
                 item(key = "amoled_black") {
-                    AperireSegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.appearance_amoled_black),
                         subtitle = stringResource(R.string.appearance_amoled_black_desc),
                         checked = normalizedSettings.amoledDark,
@@ -337,16 +337,16 @@ fun AppearanceSettingsContent(
                     )
                 }
                 item(key = "appLanguage") {
-                    AperireSegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.appearance_language_title),
                         selectedValue = currentLanguage,
                         options = AppLanguage.entries,
-                        onOptionSelected = { onAction(AppearanceAction.SelectLanguage(it)) },
+                        onSelectOption = { onAction(AppearanceAction.SelectLanguage(it)) },
                         labelProvider = { stringResource(it.labelRes) },
                     )
                 }
                 item(key = "haptic_feedback") {
-                    AperireSegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.appearance_haptic_feedback),
                         subtitle = stringResource(R.string.appearance_haptic_feedback_desc),
                         checked = hapticFeedbackEnabled,
@@ -354,7 +354,7 @@ fun AppearanceSettingsContent(
                     )
                 }
                 item(key = "predictive_back") {
-                    AperireSegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.appearance_predictive_back),
                         subtitle = stringResource(R.string.appearance_predictive_back_desc),
                         checked = predictiveBackEnabled,
@@ -374,12 +374,12 @@ fun AppearanceSettingsContent(
                 )
             }
 
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "appearance_app_icon_options",
                 bottomSpacing = AperireListSpacing.BlockGap,
             ) {
                 item(key = "auto_holiday_icon") {
-                    AperireSegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.appearance_app_icon_auto_holiday),
                         subtitle = stringResource(R.string.appearance_app_icon_auto_holiday_desc),
                         checked = autoHolidayIcon,
@@ -418,7 +418,7 @@ fun AppearanceSettingsContent(
                 },
                 extraItemsAtEnd = {
                     item(key = "palette_preview_entry") {
-                        AperireSegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = stringResource(R.string.appearance_palette_preview_entry),
                             subtitle = stringResource(R.string.appearance_palette_preview_entry_desc),
                             icon = AperireIcons.Gradient,
@@ -481,19 +481,19 @@ internal fun LazyListScope.colorStyleSegmentedGroup(
     onSpecSelected: (ColorSpecVersion) -> Unit,
     onStyleSelected: (PaletteStylePreference) -> Unit,
     onContrastSelected: (ContrastLevelPreference) -> Unit,
-    extraItemsAfterStyle: (AperireSegmentedGroupScope.() -> Unit)? = null,
-    extraItemsAtEnd: (AperireSegmentedGroupScope.() -> Unit)? = null,
+    extraItemsAfterStyle: (AperireListGroupScope.() -> Unit)? = null,
+    extraItemsAtEnd: (AperireListGroupScope.() -> Unit)? = null,
 ) {
-    segmentedGroup(
+    listGroup(
         keyPrefix = keyPrefix,
         bottomSpacing = bottomSpacing,
     ) {
         item(key = "colorSpecVersion") {
-            AperireSegmentedDropdownItem(
+            AperireDropdownItem(
                 title = stringResource(R.string.appearance_color_spec),
                 selectedValue = selectedSpec,
                 options = ColorSpecVersion.entries,
-                onOptionSelected = onSpecSelected,
+                onSelectOption = onSpecSelected,
                 icon = AperireIcons.Tune,
                 labelProvider = { stringResource(it.labelRes) },
             )
@@ -501,11 +501,11 @@ internal fun LazyListScope.colorStyleSegmentedGroup(
 
         item(key = "paletteStyle") {
             val supportedStyles = remember(selectedSpec) { selectedSpec.supportedPaletteStyles() }
-            AperireSegmentedDropdownItem(
+            AperireDropdownItem(
                 title = stringResource(R.string.appearance_palette_style),
                 selectedValue = selectedStyle,
                 options = supportedStyles,
-                onOptionSelected = onStyleSelected,
+                onSelectOption = onStyleSelected,
                 icon = AperireIcons.Palette,
                 labelProvider = { stringResource(it.labelRes) },
                 pillLeadingContent = {
@@ -535,11 +535,11 @@ internal fun LazyListScope.colorStyleSegmentedGroup(
         extraItemsAfterStyle?.invoke(this)
 
         item(key = "contrastLevel") {
-            AperireSegmentedDropdownItem(
+            AperireDropdownItem(
                 title = stringResource(R.string.appearance_contrast_level),
                 selectedValue = selectedContrast,
                 options = ContrastLevelPreference.entries,
-                onOptionSelected = onContrastSelected,
+                onSelectOption = onContrastSelected,
                 icon = AperireIcons.Contrast,
                 labelProvider = { stringResource(it.labelRes) },
             )
@@ -557,7 +557,7 @@ private fun CmfTertiarySeedItem(
     onClearColor: () -> Unit,
 ) {
     val hasCustomTertiary = !tertiarySeedHex.isNullOrBlank()
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = onPickColor,
         leadingContent = {
             Icon(

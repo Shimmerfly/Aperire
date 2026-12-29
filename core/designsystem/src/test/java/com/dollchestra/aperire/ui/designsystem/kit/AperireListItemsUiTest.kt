@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +11,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -42,13 +44,13 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class AperireSegmentedListUiTest {
+class AperireListItemsUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    fun segmentedGroupInsideElevatedSurfaceResetsAbsoluteTonalElevation() {
+    fun listGroupInsideElevatedSurfaceResetsAbsoluteTonalElevation() {
         var hostSlotTonalElevation = Dp.Unspecified
         var staticContentColor = Color.Unspecified
         var expectedOnSurface = Color.Unspecified
@@ -60,7 +62,7 @@ class AperireSegmentedListUiTest {
                 appearanceSettings = AppearanceSettings(
                     darkMode = DarkModePreference.Light,
                     seedColorHex = "#2E6B47",
-                )
+                ),
             ) {
                 expectedOnSurface = MaterialTheme.colorScheme.onSurface
                 lightSurface = MaterialTheme.colorScheme.surface
@@ -68,9 +70,9 @@ class AperireSegmentedListUiTest {
 
                 Surface(tonalElevation = 1.dp) {
                     Box(modifier = Modifier.padding(16.dp)) {
-                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                             item(key = "static_item") {
-                                AperireSegmentedListItem(
+                                AperireListItem(
                                     content = {
                                         staticContentColor = LocalContentColor.current
                                         Text("Static row")
@@ -81,8 +83,8 @@ class AperireSegmentedListUiTest {
                             item(key = "custom_surface") {
                                 hostSlotTonalElevation = LocalAbsoluteTonalElevation.current
                                 Surface(
-                                    shape = LocalSegmentedShape.current ?: RoundedCornerShape(16.dp),
-                                    color = defaultSegmentedContainerColor(),
+                                    shape = LocalListItemShape.current ?: RoundedCornerShape(16.dp),
+                                    color = defaultListContainerColor(),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
@@ -108,17 +110,57 @@ class AperireSegmentedListUiTest {
     }
 
     @Test
-    fun segmentedDropdownItemOpensAnchoredMenuAndSelectsOption() {
+    fun listItemPreservesChildStateWhenTogglingBetweenStaticAndClickable() {
+        var clickable by mutableStateOf(false)
+        var rememberedToken = -1
+        var initialToken = -1
+        var clickCount = 0
+
+        composeRule.setContent {
+            AperireTheme {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "toggleable_static") {
+                        AperireListItem(
+                            onClick = if (clickable) {
+                                { clickCount += 1 }
+                            } else {
+                                null
+                            },
+                        ) {
+                            val token = remember { mutableIntStateOf(42) }
+                            if (initialToken == -1) initialToken = System.identityHashCode(token)
+                            rememberedToken = System.identityHashCode(token)
+                            Text("Dynamic Click Row")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(initialToken, rememberedToken)
+
+        composeRule.runOnIdle { clickable = true }
+        composeRule.waitForIdle()
+        assertEquals("Child subtree must stay mounted across static/clickable transition", initialToken, rememberedToken)
+
+        composeRule.onNodeWithText("Dynamic Click Row").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clickCount)
+    }
+
+    @Test
+    fun dropdownItemOpensAnchoredMenuAndSelectsOption() {
         var selected by mutableStateOf("A")
 
         composeRule.setContent {
             AperireTheme {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                    AperireSegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = "Mode",
                         selectedValue = selected,
                         options = listOf("A", "B"),
-                        onOptionSelected = { selected = it },
+                        onSelectOption = { selected = it },
                         labelProvider = { it },
                     )
                 }
@@ -137,14 +179,14 @@ class AperireSegmentedListUiTest {
     }
 
     @Test
-    fun segmentedSwitchItem_deduplicatesSemanticsAndSupportsDirectSwitchToggle() {
+    fun switchItem_deduplicatesSemanticsAndSupportsDirectSwitchToggle() {
         var checked by mutableStateOf(false)
 
         composeRule.setContent {
             AperireTheme {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                     item(key = "switch") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = "Direct Toggle",
                             checked = checked,
                             onCheckedChange = { checked = it },

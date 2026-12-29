@@ -56,7 +56,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
@@ -124,6 +123,7 @@ import com.dollchestra.aperire.ui.components.cloud.displayLabelRes
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
@@ -138,10 +138,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -963,7 +963,7 @@ private fun ImportCandidateList(
     }
     val downloadFailedLabel = stringResource(R.string.transfers_status_download_failed)
     val importFailedLabel = stringResource(R.string.transfers_status_import_failed)
-    val containerColor = defaultSegmentedContainerColor()
+    val containerColor = defaultListContainerColor()
     val listState = rememberLazyListState()
 
     var previousResetKey by remember { mutableStateOf(scrollResetKey) }
@@ -998,7 +998,7 @@ private fun ImportCandidateList(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+            verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap)
         ) {
             item(key = "_import_top_header", contentType = "import_top_header") {
                 ImportCandidateTopHeader(
@@ -1055,7 +1055,7 @@ private fun ImportCandidateList(
                             book = row.book,
                             transferProgress = liveTransferProgress,
                             isChecked = row.book.uriString in selectedUris,
-                            shape = segmentedShape(
+                            shape = listItemShape(
                                 index = row.shapeIndex,
                                 count = row.shapeCount,
                             ),

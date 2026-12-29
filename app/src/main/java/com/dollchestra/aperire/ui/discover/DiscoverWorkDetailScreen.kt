@@ -103,14 +103,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
@@ -575,7 +575,7 @@ private fun LazyListScope.workDetailTocItems(
         }
         if (segment.episodes.isNotEmpty()) {
             val isLastSegment = segIdx == groups.lastIndex
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "toc_seg_$segIdx",
                 bottomSpacing = if (segIdx < groups.lastIndex) AperireListSpacing.BlockGap else 0.dp,
             ) {
@@ -843,9 +843,9 @@ private fun WorkDetailShelfRow(
     val isBusy = isAddingToShelf || isRemovingFromShelf
     val canInteract = (isInLibrary || hasChapters) && !isBusy
 
-    AperireSegmentedGroup(modifier = modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "shelf_membership") {
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 onClick = if (canInteract) onShelfClick else null,
                 leadingContent = {
@@ -964,7 +964,7 @@ private fun WorkDetailInfoSection(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         AperireSectionHeader(title = stringResource(R.string.discover_work_section_info))
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             if (detail.description.isNotBlank()) {
                 item(key = "synopsis") {
                     WorkDetailSynopsisRow(description = detail.description)
@@ -995,7 +995,7 @@ private fun WorkDetailSynopsisRow(description: String) {
     var expanded by remember(description) { mutableStateOf(false) }
     var isOverflowing by remember(description) { mutableStateOf(false) }
 
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = if (isOverflowing || expanded) {
             { expanded = !expanded }
@@ -1054,7 +1054,7 @@ private fun WorkDetailMetricRow(
     metric: SemanticMetric,
     onLongClick: () -> Unit,
 ) {
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onLongClick = onLongClick,
         leadingContent = {
@@ -1085,7 +1085,7 @@ private fun WorkDetailTagsRow(
     tags: List<ClickableTag>,
     onTagClick: (ClickableTag) -> Unit,
 ) {
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         leadingContent = {
             Text(
@@ -1144,11 +1144,11 @@ private fun WorkDetailExtraSectionBlock(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         AperireSectionHeader(title = section.title)
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             val body = section.body
             if (!body.isNullOrBlank()) {
                 item(key = "body") {
-                    AperireSegmentedListItem {
+                    AperireListItem {
                         Text(
                             text = body,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1159,7 +1159,7 @@ private fun WorkDetailExtraSectionBlock(
             }
             section.items.forEachIndexed { idx, line ->
                 item(key = "item_$idx") {
-                    AperireSegmentedListItem {
+                    AperireListItem {
                         Text(
                             text = line,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1373,7 +1373,7 @@ private fun TocEpisodeSegmentedRow(
     val colors = MaterialTheme.colorScheme
     val dateMeta = episode.publishedAt?.take(10) ?: episode.updatedAt?.take(10)
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         selected = isSelectionMode && isSelected,

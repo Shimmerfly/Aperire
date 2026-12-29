@@ -173,8 +173,8 @@ fun AperireEmptySectionCard(
     description: String? = null,
 ) {
     Surface(
-        shape = StandaloneSegmentShape,
-        color = defaultSegmentedContainerColor(),
+        shape = StandaloneListShape,
+        color = defaultListContainerColor(),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

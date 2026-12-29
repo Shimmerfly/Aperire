@@ -43,10 +43,10 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
@@ -212,12 +212,12 @@ fun StorageSettingsContent(
                     modifier = Modifier.padding(bottom = StorageSettingsDefaults.SectionHeaderBottomPadding)
                 )
             }
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "storage_backup",
                 bottomSpacing = StorageSettingsDefaults.SectionSpacing,
             ) {
                 item(key = "export") {
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_export_title),
                         subtitle = stringResource(R.string.data_backup_export_desc),
                         icon = AperireIcons.SaveAlt,
@@ -233,7 +233,7 @@ fun StorageSettingsContent(
                 }
 
                 item(key = "restore") {
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_restore_title),
                         subtitle = stringResource(R.string.data_backup_restore_desc),
                         icon = AperireIcons.SettingsBackupRestore,
@@ -253,12 +253,12 @@ fun StorageSettingsContent(
                     modifier = Modifier.padding(bottom = StorageSettingsDefaults.SectionHeaderBottomPadding)
                 )
             }
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "storage_auto_backup",
                 bottomSpacing = StorageSettingsDefaults.AutoBackupGroupSpacing,
             ) {
                 item(key = "auto_backup_enabled") {
-                    AperireSegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.data_backup_auto_switch),
                         subtitle = stringResource(R.string.data_backup_auto_switch_desc),
                         icon = AperireIcons.Save,
@@ -268,7 +268,7 @@ fun StorageSettingsContent(
                     )
                 }
                 item(key = "auto_backup_folder") {
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_auto_folder),
                         subtitle = localBackupSettings.directoryDisplayName.ifBlank {
                             stringResource(R.string.data_backup_auto_folder_unset)
@@ -283,7 +283,7 @@ fun StorageSettingsContent(
                     )
                 }
                 item(key = "auto_backup_scope") {
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_auto_scope),
                         subtitle = formatDataScopeSummary(localBackupSettings.scope),
                         icon = AperireIcons.Tune,
@@ -298,22 +298,22 @@ fun StorageSettingsContent(
                     )
                 }
                 item(key = "auto_backup_interval") {
-                    AperireSegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.data_backup_auto_interval),
                         selectedValue = localBackupSettings.interval,
                         options = AutoBackupInterval.entries,
-                        onOptionSelected = { onAction(StorageSettingsAction.SetAutoBackupInterval(it)) },
+                        onSelectOption = { onAction(StorageSettingsAction.SetAutoBackupInterval(it)) },
                         icon = AperireIcons.Schedule,
                         enabled = isActionEnabled,
                         labelProvider = { it.label() }
                     )
                 }
                 item(key = "auto_backup_retention") {
-                    AperireSegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.data_backup_auto_retention),
                         selectedValue = localBackupSettings.maxRetainedBackups,
                         options = LocalBackupSettings.RETAINED_COUNT_OPTIONS,
-                        onOptionSelected = { onAction(StorageSettingsAction.SetAutoBackupRetention(it)) },
+                        onSelectOption = { onAction(StorageSettingsAction.SetAutoBackupRetention(it)) },
                         icon = AperireIcons.History,
                         enabled = isActionEnabled,
                         labelProvider = { count ->
@@ -366,11 +366,11 @@ fun StorageSettingsContent(
                     modifier = Modifier.padding(bottom = StorageSettingsDefaults.SectionHeaderBottomPadding)
                 )
             }
-            segmentedGroup(keyPrefix = "storage_cleanup") {
+            listGroup(keyPrefix = "storage_cleanup") {
                 item(key = "clear_cache") {
                     val cacheBytes = uiState.storageBreakdown.temporaryCacheBytes
                     val cacheLabel = remember(cacheBytes) { cacheBytes.formatFileSize() }
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_clear_cache_title),
                         subtitle = stringResource(R.string.data_backup_clear_cache_desc, cacheLabel),
                         icon = AperireIcons.DeleteSweep,
@@ -388,7 +388,7 @@ fun StorageSettingsContent(
                 item(key = "clear_online_cache") {
                     val onlineCacheBytes = uiState.storageBreakdown.onlineCacheBytes
                     val onlineCacheLabel = remember(onlineCacheBytes) { onlineCacheBytes.formatFileSize() }
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_clear_online_cache_title),
                         subtitle = stringResource(R.string.data_backup_clear_online_cache_desc, onlineCacheLabel),
                         icon = AperireIcons.CleaningServices,
@@ -404,7 +404,7 @@ fun StorageSettingsContent(
                 }
 
                 item(key = "clean_covers") {
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_clean_orphan_covers_title),
                         subtitle = stringResource(R.string.data_backup_clean_orphan_covers_desc),
                         icon = AperireIcons.ImageNotSupported,

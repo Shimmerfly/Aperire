@@ -41,10 +41,10 @@ import com.dollchestra.aperire.domain.library.HALF_HOUR_SLOTS_PER_DAY
 import com.dollchestra.aperire.domain.library.resolveTimeOfDay
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.timeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
@@ -83,11 +83,11 @@ internal fun BookDetailReadingHistoryCard(
     val zone = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now(zone) }
 
-    AperireSegmentedGroup(modifier = modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "history_overview") {
             Surface(
-                shape = LocalSegmentedShape.current ?: CardShape,
-                color = defaultSegmentedContainerColor(),
+                shape = LocalListItemShape.current ?: CardShape,
+                color = defaultListContainerColor(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (!hasStartedReading && historySummary.sessionCount == 0) {
@@ -334,7 +334,7 @@ private fun RecentSessionSegmentedItem(
         chapters = chapters
     )
 
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = onClick,
         leadingContent = {

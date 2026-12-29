@@ -33,10 +33,10 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
 import kotlin.math.roundToInt
@@ -143,14 +143,14 @@ internal fun ReaderAutoTurnSheetContent(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            settingsSections {
+            listSections {
                 section(
                     keyPrefix = "auto_turn_playback",
                     titleRes = R.string.reader_auto_turn_section_playback
                 ) {
-                    segmentedGroup(key = "pace") {
+                    listGroup(key = "pace") {
                         item(key = "scrollMode") {
-                            AperireSegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.reader_auto_turn_scroll_mode),
                                 subtitle = if (isScrollPageMode) {
                                     stringResource(
@@ -165,7 +165,7 @@ internal fun ReaderAutoTurnSheetContent(
                                 selectedValue = settings.autoScrollMode,
                                 options = AutoScrollMode.entries,
                                 enabled = isScrollPageMode,
-                                onOptionSelected = onSelectAutoScrollMode,
+                                onSelectOption = onSelectAutoScrollMode,
                                 labelProvider = { mode ->
                                     when (mode) {
                                         AutoScrollMode.Paged -> stringResource(R.string.reader_auto_turn_scroll_mode_paged)
@@ -177,7 +177,7 @@ internal fun ReaderAutoTurnSheetContent(
 
                         if (isContinuous) {
                             item(key = "scrollSpeed") {
-                                AperireSegmentedSliderItem(
+                                AperireSliderItem(
                                     title = stringResource(R.string.reader_auto_turn_scroll_speed),
                                     valueBadgeText = stringResource(
                                         R.string.reader_auto_turn_scroll_speed_val,
@@ -199,7 +199,7 @@ internal fun ReaderAutoTurnSheetContent(
                             }
                         } else {
                             item(key = "interval") {
-                                AperireSegmentedSliderItem(
+                                AperireSliderItem(
                                     title = stringResource(R.string.reader_auto_turn_interval),
                                     valueBadgeText = stringResource(
                                         R.string.reader_auto_turn_interval_val,
@@ -227,7 +227,7 @@ internal fun ReaderAutoTurnSheetContent(
                         }
 
                         item(key = "stopTimer") {
-                            AperireSegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.reader_auto_turn_stop_timer),
                                 subtitle = if (sessionState.stopMode == AutoTurnStopMode.EndOfChapter) {
                                     stringResource(R.string.reader_auto_turn_stop_chapter_desc)
@@ -236,7 +236,7 @@ internal fun ReaderAutoTurnSheetContent(
                                 },
                                 selectedValue = sessionState.stopMode,
                                 options = AutoTurnStopMode.entries,
-                                onOptionSelected = onSelectStopMode,
+                                onSelectOption = onSelectStopMode,
                                 labelProvider = { mode ->
                                     when (mode) {
                                         AutoTurnStopMode.Off -> stringResource(R.string.reader_auto_turn_timer_off)
@@ -258,9 +258,9 @@ internal fun ReaderAutoTurnSheetContent(
                     keyPrefix = "auto_turn_behavior",
                     titleRes = R.string.reader_auto_turn_section_behavior
                 ) {
-                    segmentedGroup(key = "toggles") {
+                    listGroup(key = "toggles") {
                         item(key = "holdToPause") {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_hold_to_pause),
                                 subtitle = stringResource(R.string.reader_auto_turn_hold_to_pause_desc),
                                 checked = settings.autoTurnHoldToPause,
@@ -268,7 +268,7 @@ internal fun ReaderAutoTurnSheetContent(
                             )
                         }
                         item(key = "showProgress") {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_show_progress),
                                 subtitle = stringResource(
                                     if (isContinuous) {
@@ -283,7 +283,7 @@ internal fun ReaderAutoTurnSheetContent(
                             )
                         }
                         item(key = "keepScreenOn") {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_keep_screen_on),
                                 subtitle = stringResource(R.string.reader_auto_turn_keep_screen_on_desc),
                                 checked = settings.autoTurnKeepScreenOn,
@@ -291,7 +291,7 @@ internal fun ReaderAutoTurnSheetContent(
                             )
                         }
                         item(key = "volumeKeySpeed") {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.reader_auto_turn_volume_key_speed),
                                 subtitle = stringResource(R.string.reader_auto_turn_volume_key_speed_desc),
                                 checked = settings.autoTurnVolumeKeySpeed,

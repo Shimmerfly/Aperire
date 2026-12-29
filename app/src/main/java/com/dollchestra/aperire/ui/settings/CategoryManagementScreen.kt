@@ -30,9 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
@@ -84,6 +81,7 @@ import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
@@ -95,10 +93,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemShapes
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedColors
-import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
+import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableListShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -273,7 +273,7 @@ fun CategoryManagementContent(
             LazyColumn(
                 state = listState,
                 contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                 modifier = Modifier.fillMaxSize()
             ) {
                 itemsIndexed(
@@ -296,7 +296,7 @@ fun CategoryManagementContent(
                                 dragLiftState.value > CategoryManagementDefaults.ELEVATION_THRESHOLD
                         }
                     }
-                    val shapes = ListItemDefaults.rememberReorderableSegmentedShapes(
+                    val shapes = rememberReorderableListShapes(
                         index = index,
                         count = displayCategories.size,
                         isPressed = isRowPressed,
@@ -344,7 +344,7 @@ fun CategoryManagementContent(
                             bookCount = categoryBookCounts[category.id] ?: 0,
                             canMerge = canMerge,
                             shapes = shapes,
-                            colors = ListItemDefaults.aperireSegmentedColors(),
+                            colors = aperireListColors(),
                             interactionSource = rowInteractionSource,
                             dragHandleModifier = Modifier.categoryDragHandle(category.id, dragState),
                             onEditClick = { activeDialog = CategoryManagementDialog.Edit(category) },
@@ -601,8 +601,8 @@ private fun CategoryItemRow(
     category: Category,
     bookCount: Int,
     canMerge: Boolean,
-    shapes: ListItemShapes,
-    colors: ListItemColors,
+    shapes: AperireListItemShapes,
+    colors: AperireListItemColors,
     interactionSource: MutableInteractionSource,
     onEditClick: () -> Unit,
     onMergeClick: () -> Unit,
@@ -631,7 +631,7 @@ private fun CategoryItemRow(
     }
     val ruleTextColor = if (activeConditionCount > 0) primaryColor else secondaryColor
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = onEditClick,
         shapes = shapes,
         colors = colors,

@@ -27,8 +27,8 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.system.DataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -162,10 +162,10 @@ fun DataScopeBottomSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                     DataScopeField.entries.forEach { field ->
                         item(key = field.key) {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(field.titleRes),
                                 subtitle = stringResource(field.subtitleRes),
                                 icon = field.icon,

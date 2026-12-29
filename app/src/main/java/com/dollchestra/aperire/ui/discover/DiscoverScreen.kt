@@ -110,7 +110,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
 
@@ -825,7 +825,7 @@ private fun DiscoverMainContent(
                         !state.isRefreshing &&
                         !state.isLoadingMore &&
                         state.loadMoreError == null
-                    segmentedGroup(
+                    listGroup(
                         keyPrefix = "discover_works",
                         bottomSpacing = AperireListSpacing.BlockGap,
                     ) {

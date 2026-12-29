@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,10 +42,10 @@ import com.dollchestra.aperire.domain.system.StorageBreakdown
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGauge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeSlice
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedColors
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentColors
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -261,7 +260,7 @@ private fun StorageSegmentedLegendList(
     onToggleFocus: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AperireSegmentedGroup(modifier = modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = modifier.fillMaxWidth()) {
         items(
             items = items,
             key = { it.id },
@@ -280,10 +279,10 @@ private fun StorageSegmentedLegendList(
             }
             val sizeLabel = remember(item.bytes) { item.bytes.formatFileSize() }
 
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = isFocused,
                 onClick = { onToggleFocus(item.id) },
-                colors = ListItemDefaults.aperireSegmentedColors(
+                colors = aperireListColors(
                     selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     selectedContentColor = MaterialTheme.colorScheme.onSurface,
                 ),

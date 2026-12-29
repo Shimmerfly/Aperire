@@ -36,8 +36,8 @@ import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -206,9 +206,9 @@ private fun ExportOptionsToggleGroup(
     onConvertTxtToEpubChange: (Boolean) -> Unit,
     onInjectCoverChange: (Boolean) -> Unit,
 ) {
-    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "file_name_preview") {
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 leadingContent = {
                     Text(
@@ -277,7 +277,7 @@ private fun ExportSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = checked,
         onClick = { onCheckedChange(!checked) },
         content = {

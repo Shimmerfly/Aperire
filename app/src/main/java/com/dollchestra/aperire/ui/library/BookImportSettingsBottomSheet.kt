@@ -43,10 +43,10 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
 
 private val SheetHorizontalPadding = 20.dp
@@ -255,12 +255,12 @@ private fun ImportSettingsOverviewPage(
             ) {
                 AperireSectionHeader(title = stringResource(R.string.book_import_section_display))
 
-                AperireSegmentedGroup(
+                AperireListGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     item(key = "group_by_dir") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.book_import_group_by_dir_title),
                             subtitle = stringResource(R.string.book_import_group_by_dir_desc),
                             checked = settings.importGroupByDirectory,
@@ -268,7 +268,7 @@ private fun ImportSettingsOverviewPage(
                         )
                     }
                     item(key = "hide_imported") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.book_import_hide_imported_title),
                             subtitle = stringResource(R.string.book_import_hide_imported_desc),
                             checked = settings.hideImportedBooks,
@@ -302,12 +302,12 @@ private fun ImportSettingsOverviewPage(
             ) {
                 AperireSectionHeader(title = stringResource(R.string.book_import_section_scan_and_filter))
 
-                AperireSegmentedGroup(
+                AperireListGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     item(key = "directories") {
-                        AperireSegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = stringResource(R.string.book_import_directories_title),
                             subtitle = directoriesSummary,
                             icon = AperireIcons.Folder,
@@ -315,13 +315,13 @@ private fun ImportSettingsOverviewPage(
                         )
                     }
                     item(key = "min_file_size") {
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.book_management_min_size_title),
                             subtitle = stringResource(R.string.book_management_min_size_desc),
                             icon = AperireIcons.Straighten,
                             selectedValue = settings.minFileSizeKb,
                             options = FileSizeOption.PRESET_SIZES_KB,
-                            onOptionSelected = onMinFileSizeKbChange,
+                            onSelectOption = onMinFileSizeKbChange,
                             labelProvider = { formatFileSizeLabel(it) },
                         )
                     }

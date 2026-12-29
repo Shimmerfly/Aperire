@@ -82,9 +82,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.CoroutineScope
@@ -581,7 +581,7 @@ private fun MetadataLookupSearchPane(
             MetadataLookupUiState.Idle,
             MetadataLookupUiState.Loading -> {
                 Surface(
-                    shape = StandaloneSegmentShape,
+                    shape = StandaloneListShape,
                     color = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -597,7 +597,7 @@ private fun MetadataLookupSearchPane(
             }
             is MetadataLookupUiState.Error -> {
                 Surface(
-                    shape = StandaloneSegmentShape,
+                    shape = StandaloneListShape,
                     color = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -622,7 +622,7 @@ private fun MetadataLookupSearchPane(
             is MetadataLookupUiState.Success -> {
                 if (lookupState.items.isEmpty()) {
                     Surface(
-                        shape = StandaloneSegmentShape,
+                        shape = StandaloneListShape,
                         color = MaterialTheme.colorScheme.surfaceBright,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -648,7 +648,7 @@ private fun MetadataLookupSearchPane(
                             .weight(1f, fill = false),
                     ) {
                         item(key = "lookup_candidates_group") {
-                            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                                 items(lookupState.items, key = { it.id }) { candidate ->
                                     MetadataCandidateSegmentedRow(
                                         candidate = candidate,
@@ -691,7 +691,7 @@ private fun MetadataCandidateSegmentedRow(
         }
     }
 
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = onClick,
         leadingContent = {
@@ -852,7 +852,7 @@ private fun MetadataLookupDiffPane(
 
         if (diffs.isEmpty() && !hasCoverOption) {
             Surface(
-                shape = StandaloneSegmentShape,
+                shape = StandaloneListShape,
                 color = MaterialTheme.colorScheme.surfaceBright,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -879,10 +879,10 @@ private fun MetadataLookupDiffPane(
             ) {
                 if (diffs.isNotEmpty()) {
                     item(key = "diff_group") {
-                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                             items(diffs, key = { it.field.storageKey }) { diff ->
                                 val checked = diff.field in selectedFields
-                                AperireSegmentedListItem(
+                                AperireListItem(
                                     selected = checked,
                                     onClick = { onToggleField(diff.field) },
                                     leadingContent = {
@@ -925,9 +925,9 @@ private fun MetadataLookupDiffPane(
 
                 if (hasCoverOption) {
                     item(key = "cover_option") {
-                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                             item(key = "apply_cover") {
-                                AperireSegmentedListItem(
+                                AperireListItem(
                                     selected = applyRemoteCover,
                                     onClick = { onToggleApplyCover(!applyRemoteCover) },
                                     leadingContent = {

@@ -62,10 +62,10 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.reader.DefaultReaderFontOptions
 import com.dollchestra.aperire.ui.reader.labelRes
@@ -399,14 +399,14 @@ private fun LazyListScope.fallbackStackSection(
         }
     }
 
-    segmentedGroup(
+    listGroup(
         keyPrefix = "fallback_stack",
         bottomSpacing = ReaderFontSettingsDefaults.SectionSpacing,
     ) {
         item(key = "fallback_primary") {
             val isFocused = pickTarget is FontPickTarget.Primary
             val primaryDisplayName = resolveReaderFontDisplayName(settings.fontPreset, settings.customFonts)
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = isFocused,
                 onClick = { onPickTargetChange(FontPickTarget.Primary) },
                 leadingContent = {
@@ -441,7 +441,7 @@ private fun LazyListScope.fallbackStackSection(
             val isFirst = index == 0
             val isLast = index == settings.fallbackFontPresets.lastIndex
             val isFocused = pickTarget == FontPickTarget.ReplaceFallback(index)
-            AperireSegmentedListItem(
+            AperireListItem(
                 selected = isFocused,
                 onClick = {
                     onPickTargetChange(
@@ -522,7 +522,7 @@ private fun LazyListScope.fallbackStackSection(
         if (canAddFallback) {
             item(key = "fallback_add") {
                 val isFocused = pickTarget is FontPickTarget.AppendFallback
-                AperireSegmentedListItem(
+                AperireListItem(
                     selected = isFocused,
                     onClick = {
                         onPickTargetChange(
@@ -567,7 +567,7 @@ private fun LazyListScope.systemFontsSection(
     item(key = "system_fonts_header") {
         AperireSectionHeader(title = stringResource(R.string.reader_font_settings_system_section))
     }
-    segmentedGroup(
+    listGroup(
         keyPrefix = "system_fonts",
         bottomSpacing = ReaderFontSettingsDefaults.SectionSpacing,
     ) {
@@ -583,7 +583,7 @@ private fun LazyListScope.systemFontsSection(
                 pickTarget = pickTarget
             )
             val titleAlpha = if (isDimmed) ReaderFontSettingsDefaults.DIMMED_ALPHA else 1f
-            AperireSegmentedListItem(
+            AperireListItem(
                 onClick = { onSelectFont(option.id) },
                 content = {
                     Text(
@@ -634,7 +634,7 @@ private fun LazyListScope.customFontsSection(
     }
 
     if (settings.customFonts.isNotEmpty()) {
-        segmentedGroup(
+        listGroup(
             keyPrefix = "custom_fonts",
             bottomSpacing = ReaderFontSettingsDefaults.SectionSpacing,
         ) {
@@ -651,7 +651,7 @@ private fun LazyListScope.customFontsSection(
                 )
                 val titleAlpha = if (isDimmed) ReaderFontSettingsDefaults.DIMMED_ALPHA else 1f
 
-                AperireSegmentedListItem(
+                AperireListItem(
                     onClick = { onSelectFont(fontItem.id) },
                     content = {
                         Text(

@@ -110,13 +110,13 @@ import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
@@ -247,7 +247,7 @@ internal fun PageThemeSettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        settingsSections {
+        listSections {
             // --- 1. 阅读器主题与外观 ---
             section(
                 keyPrefix = "reader_theme",
@@ -344,7 +344,7 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "theme_and_display") {
+                listGroup(key = "theme_and_display") {
                     accordionItem(
                         key = "theme_colors",
                         expanded = isThemeDetailsExpanded,
@@ -382,7 +382,7 @@ internal fun PageThemeSettingsContent(
                             }
 
                             val isEditingCustom = !isBuiltIn && isEditingName
-                            AperireSegmentedListItem(
+                            AperireListItem(
                                 onClick = if (!isEditingCustom) {
                                     { isThemeDetailsExpanded = !isThemeDetailsExpanded }
                                 } else {
@@ -607,11 +607,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "themeMode") {
                         val themeMode = rememberSetting(settingsProvider) { it.themeMode }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_theme_mode),
                             selectedValue = themeMode,
                             options = modes,
-                            onOptionSelected = { onAction(PageThemeAction.SelectThemeMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectThemeMode(it)) },
                             labelProvider = { stringResource(it.labelRes) },
                             itemLeadingContent = { mode ->
                                 Icon(
@@ -625,11 +625,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "darkImageMode") {
                         val darkImageMode = rememberSetting(settingsProvider) { it.darkImageMode }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_dark_image_mode),
                             selectedValue = darkImageMode,
                             options = DarkImageMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectDarkImageMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectDarkImageMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     DarkImageMode.Original -> stringResource(R.string.reader_settings_dark_image_original)
@@ -649,7 +649,7 @@ internal fun PageThemeSettingsContent(
                         } else {
                             stringResource(R.string.reader_settings_eye_care_warmth_val, warmthPercent)
                         }
-                        AperireSegmentedSliderItem(
+                        AperireSliderItem(
                             title = stringResource(R.string.reader_settings_eye_care_warmth),
                             valueBadgeText = badgeText,
                             value = eyeCareWarmth,
@@ -670,14 +670,14 @@ internal fun PageThemeSettingsContent(
                 keyPrefix = "page_layout",
                 titleRes = R.string.reader_settings_section_page_layout
             ) {
-                segmentedGroup(key = "layout") {
+                listGroup(key = "layout") {
                     item(key = "writingMode") {
                         val writingMode = rememberSetting(settingsProvider) { it.writingMode }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_writing_mode),
                             selectedValue = writingMode,
                             options = WritingMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectWritingMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectWritingMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     WritingMode.Auto -> stringResource(R.string.reader_settings_writing_mode_auto)
@@ -698,13 +698,13 @@ internal fun PageThemeSettingsContent(
                             writingMode == WritingMode.VerticalRtl -> stringResource(R.string.reader_settings_paged_columns_disabled_vertical)
                             else -> null
                         }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_paged_columns),
                             subtitle = disabledSubtitle,
                             selectedValue = pagedColumnMode,
                             options = PagedColumnMode.entries,
                             enabled = isColumnsEnabled,
-                            onOptionSelected = { onAction(PageThemeAction.SelectPagedColumnMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectPagedColumnMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     PagedColumnMode.Auto -> stringResource(R.string.reader_settings_paged_columns_auto)
@@ -717,11 +717,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "screenOrientation") {
                         val screenOrientation = rememberSetting(settingsProvider) { it.screenOrientation }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_screen_orientation),
                             selectedValue = screenOrientation,
                             options = ScreenOrientation.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectScreenOrientation(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectScreenOrientation(it)) },
                             labelProvider = { orientation ->
                                 when (orientation) {
                                     ScreenOrientation.System -> stringResource(R.string.reader_settings_screen_orientation_system)
@@ -755,9 +755,9 @@ internal fun PageThemeSettingsContent(
                     R.string.reader_settings_section_page_margins
                 }
             ) {
-                segmentedGroup(key = "sliders") {
+                listGroup(key = "sliders") {
                     item(key = "symmetricMargins") {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.reader_settings_margin_symmetric),
                                 subtitle = stringResource(R.string.reader_settings_margin_symmetric_desc),
                                 checked = linkSymmetricMargins,
@@ -790,7 +790,7 @@ internal fun PageThemeSettingsContent(
                                     val marginVertical = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).topDp
                                     }
-                                    AperireSegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_vertical),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginVertical.toInt()),
                                         value = marginVertical,
@@ -808,7 +808,7 @@ internal fun PageThemeSettingsContent(
                                     val marginHorizontal = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).leftDp
                                     }
-                                    AperireSegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_horizontal),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginHorizontal.toInt()),
                                         value = marginHorizontal,
@@ -826,7 +826,7 @@ internal fun PageThemeSettingsContent(
                                     val marginTop = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).topDp
                                     }
-                                    AperireSegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_top),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginTop.toInt()),
                                         value = marginTop,
@@ -844,7 +844,7 @@ internal fun PageThemeSettingsContent(
                                     val marginBottom = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).bottomDp
                                     }
-                                    AperireSegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_bottom),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginBottom.toInt()),
                                         value = marginBottom,
@@ -862,7 +862,7 @@ internal fun PageThemeSettingsContent(
                                     val marginLeft = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).leftDp
                                     }
-                                    AperireSegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_left),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginLeft.toInt()),
                                         value = marginLeft,
@@ -880,7 +880,7 @@ internal fun PageThemeSettingsContent(
                                     val marginRight = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).rightDp
                                     }
-                                    AperireSegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_right),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginRight.toInt()),
                                         value = marginRight,
@@ -980,14 +980,14 @@ internal fun PageThemeSettingsContent(
                     )
                 }
 
-                segmentedGroup(key = "variants") {
+                listGroup(key = "variants") {
                     item(key = "chapterPagesVariant") {
                         val chapterPagesVariant = rememberSetting(settingsProvider) { it.chapterPagesVariant }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_chapter_pages),
                             selectedValue = chapterPagesVariant,
                             options = ChapterPagesVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetChapterPagesVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetChapterPagesVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     ChapterPagesVariant.CurrentAndTotal -> stringResource(R.string.status_bar_chapter_pages_current_total)
@@ -999,11 +999,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "batteryVariant") {
                         val batteryVariant = rememberSetting(settingsProvider) { it.batteryVariant }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_battery),
                             selectedValue = batteryVariant,
                             options = BatteryVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetBatteryVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetBatteryVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     BatteryVariant.IconOnly -> stringResource(R.string.status_bar_battery_icon_only)
@@ -1016,11 +1016,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "progressVariant") {
                         val progressVariant = rememberSetting(settingsProvider) { it.progressVariant }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_progress),
                             selectedValue = progressVariant,
                             options = ProgressVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetProgressVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetProgressVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     ProgressVariant.TotalPercentage -> stringResource(R.string.status_bar_progress_total_percentage)
@@ -1033,7 +1033,7 @@ internal fun PageThemeSettingsContent(
 
                     conditionalItem(key = "standardPageChars", visible = isStandardPagesProgress) {
                         val standardPageCharCount = rememberSetting(settingsProvider) { it.standardPageCharCount }
-                        AperireSegmentedSliderItem(
+                        AperireSliderItem(
                             title = stringResource(R.string.status_bar_standard_page_chars),
                             valueBadgeText = pluralStringResource(
                                 R.plurals.status_bar_standard_page_chars_val,
@@ -1053,11 +1053,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "timeRemainingVariant") {
                         val timeRemainingVariant = rememberSetting(settingsProvider) { it.timeRemainingVariant }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_time_remaining),
                             selectedValue = timeRemainingVariant,
                             options = TimeRemainingVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetTimeRemainingVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetTimeRemainingVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     TimeRemainingVariant.Chapter -> stringResource(R.string.status_bar_time_remaining_chapter)
@@ -1069,11 +1069,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "readingTimerVariant") {
                         val readingTimerVariant = rememberSetting(settingsProvider) { it.readingTimerVariant }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_reading_timer),
                             selectedValue = readingTimerVariant,
                             options = ReadingTimerVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetReadingTimerVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetReadingTimerVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     ReadingTimerVariant.Session -> stringResource(R.string.status_bar_reading_timer_session)
@@ -1084,10 +1084,10 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "typography") {
+                listGroup(key = "typography") {
                     item(key = "fontSize") {
                         val statusBarFontSizeSp = rememberSetting(settingsProvider) { it.statusBarFontSizeSp }
-                        AperireSegmentedSliderItem(
+                        AperireSliderItem(
                             title = stringResource(R.string.status_bar_font_size),
                             valueBadgeText = stringResource(R.string.status_bar_font_size_val, statusBarFontSizeSp.roundToInt()),
                             value = statusBarFontSizeSp,
@@ -1103,7 +1103,7 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "followBookFont") {
                         val followBookFont = rememberSetting(settingsProvider) { it.statusBarFollowBookFont }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.status_bar_follow_book_font),
                             subtitle = stringResource(R.string.status_bar_follow_book_font_desc),
                             checked = followBookFont,
@@ -1113,7 +1113,7 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "dimmed") {
                         val statusBarDimmed = rememberSetting(settingsProvider) { it.statusBarDimmed }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.status_bar_dimmed),
                             subtitle = stringResource(R.string.status_bar_dimmed_desc),
                             checked = statusBarDimmed,
@@ -1122,15 +1122,15 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "side_edges") {
+                listGroup(key = "side_edges") {
                     item(key = "jumpTrailDisplayMode") {
                         val jumpTrailMode = rememberSetting(settingsProvider) { it.jumpTrailDisplayMode }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_jump_trail),
                             subtitle = stringResource(R.string.reader_settings_jump_trail_desc),
                             selectedValue = jumpTrailMode,
                             options = JumpTrailDisplayMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectJumpTrailDisplayMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectJumpTrailDisplayMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     JumpTrailDisplayMode.AutoHide -> stringResource(R.string.reader_settings_jump_trail_auto_hide)
@@ -1142,12 +1142,12 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "chapterEdgeRailMode") {
                         val chapterEdgeRailMode = rememberSetting(settingsProvider) { it.chapterEdgeRailMode }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_chapter_edge_rail),
                             subtitle = stringResource(R.string.reader_settings_chapter_edge_rail_desc),
                             selectedValue = chapterEdgeRailMode,
                             options = ChapterEdgeRailMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectChapterEdgeRailMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectChapterEdgeRailMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     ChapterEdgeRailMode.OnDrag -> stringResource(R.string.reader_settings_chapter_edge_rail_on_drag)
@@ -1191,7 +1191,7 @@ internal fun ColorSettingSegmentedItem(
         isValidHexColor(textInput)
     }
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = { if (enabled) isPickerOpen = true },
         content = {
             Text(
@@ -1316,7 +1316,7 @@ private fun ThemeContrastCheckRow(
         darkText.hasEnoughContrast(darkBg, ContrastThreshold.WcagAaNormalText)
     }
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = null,
         content = {
             Text(

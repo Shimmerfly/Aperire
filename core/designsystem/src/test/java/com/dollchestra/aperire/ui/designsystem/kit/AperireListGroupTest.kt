@@ -16,68 +16,40 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class AperireSegmentedListTest {
+class AperireListGroupTest {
 
     @Test
-    fun testSegmentedShapeSingleItem() {
-        val shape = segmentedShape(index = 0, count = 1, outerCorner = 16.dp, innerCorner = 4.dp)
-        assertEquals(RoundedCornerShape(16.dp), shape)
-    }
-
-    @Test
-    fun testSegmentedShapeEmptyOrNegative() {
-        val shape = segmentedShape(index = 0, count = 0, outerCorner = 16.dp, innerCorner = 4.dp)
-        assertEquals(RoundedCornerShape(16.dp), shape)
-    }
-
-    @Test
-    fun testSegmentedShapeTwoItems() {
-        val top = segmentedShape(index = 0, count = 2, outerCorner = 16.dp, innerCorner = 4.dp)
-        val expectedTop = RoundedCornerShape(
-            topStart = 16.dp,
-            topEnd = 16.dp,
-            bottomStart = 4.dp,
-            bottomEnd = 4.dp
+    fun testListItemShapeAllPositions() {
+        assertEquals(RoundedCornerShape(16.dp), listItemShape(index = 0, count = 1))
+        assertEquals(RoundedCornerShape(16.dp), listItemShape(index = 0, count = 0))
+        assertEquals(
+            RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
+            listItemShape(index = 0, count = 2),
         )
-        assertEquals(expectedTop, top)
-
-        val bottom = segmentedShape(index = 1, count = 2, outerCorner = 16.dp, innerCorner = 4.dp)
-        val expectedBottom = RoundedCornerShape(
-            topStart = 4.dp,
-            topEnd = 4.dp,
-            bottomStart = 16.dp,
-            bottomEnd = 16.dp
+        assertEquals(
+            RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
+            listItemShape(index = 1, count = 2),
         )
-        assertEquals(expectedBottom, bottom)
-    }
-
-    @Test
-    fun testSegmentedShapeThreeItemsMiddle() {
-        val middle = segmentedShape(index = 1, count = 3, outerCorner = 16.dp, innerCorner = 4.dp)
-        val expectedMiddle = RoundedCornerShape(4.dp)
-        assertEquals(expectedMiddle, middle)
+        assertEquals(RoundedCornerShape(4.dp), listItemShape(index = 1, count = 3))
     }
 
     @Test
     fun testSectionBlockSpacingContract() {
-        // Standalone block or segmentedGroup followed by another block in the same section
         assertEquals(
             AperireListSpacing.BlockGap,
-            resolveSectionBlockBottomSpacing(isLastBlockInSection = false, isLastSection = false)
+            resolveSectionBlockBottomSpacing(isLastBlockInSection = false, isLastSection = false),
         )
         assertEquals(
             AperireListSpacing.BlockGap,
-            resolveSectionBlockBottomSpacing(isLastBlockInSection = false, isLastSection = true)
+            resolveSectionBlockBottomSpacing(isLastBlockInSection = false, isLastSection = true),
         )
-        // Last block in a non-final section separates from next section
         assertEquals(
             AperireListSpacing.SectionGap,
-            resolveSectionBlockBottomSpacing(isLastBlockInSection = true, isLastSection = false)
+            resolveSectionBlockBottomSpacing(isLastBlockInSection = true, isLastSection = false),
         )
-        // Final block in final section adds no dead trailing padding
         assertEquals(
             0.dp,
-            resolveSectionBlockBottomSpacing(isLastBlockInSection = true, isLastSection = true)
+            resolveSectionBlockBottomSpacing(isLastBlockInSection = true, isLastSection = true),
         )
     }
 
@@ -85,26 +57,26 @@ class AperireSegmentedListTest {
     fun testSectionHeaderSpacingContract() {
         assertEquals(
             AperireListSpacing.HeaderBottomGap,
-            resolveSectionHeaderBottomSpacing(hasBlocks = true, isLastSection = false)
+            resolveSectionHeaderBottomSpacing(hasBlocks = true, isLastSection = false),
         )
         assertEquals(
             AperireListSpacing.SectionGap,
-            resolveSectionHeaderBottomSpacing(hasBlocks = false, isLastSection = false)
+            resolveSectionHeaderBottomSpacing(hasBlocks = false, isLastSection = false),
         )
         assertEquals(
             0.dp,
-            resolveSectionHeaderBottomSpacing(hasBlocks = false, isLastSection = true)
+            resolveSectionHeaderBottomSpacing(hasBlocks = false, isLastSection = true),
         )
     }
 
     @Test
     fun testStandaloneBlockSliderPeekDefaultsAndOptOut() {
-        val scope = SettingsSectionScope().apply {
+        val scope = ListSectionScope().apply {
             block(key = "preview") {}
             block(key = "sliders", fadeDuringSliderPeek = false) {}
         }
 
-        val standaloneBlocks = scope.blocks.filterIsInstance<SettingsSectionBlock.Standalone>()
+        val standaloneBlocks = scope.blocks.filterIsInstance<ListSectionBlock.Standalone>()
         assertEquals(2, standaloneBlocks.size)
         assertTrue(standaloneBlocks[0].fadeDuringSliderPeek)
         assertFalse(standaloneBlocks[1].fadeDuringSliderPeek)
@@ -149,7 +121,7 @@ class AperireSegmentedListTest {
         val morphShape = MorphingCornerShape(
             start = dynamicRestShape,
             end = dynamicPressedShape,
-            progress = progress,
+            progressProvider = { progress.floatValue },
         )
         val cache = LuminousRippleOutlineCache()
         var rebuildCount = 0
@@ -158,19 +130,16 @@ class AperireSegmentedListTest {
         assertEquals(16f, outline1.roundRect.bottomLeftCornerRadius.x, 0.01f)
         assertEquals(1, rebuildCount)
 
-        // Stable frame hits cache without reallocating Outline or rebuilding Path
         val outline1Cached = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ }
         assertSame(outline1, outline1Cached)
         assertEquals(1, rebuildCount)
 
-        // Expand animation mutates dynamic CornerSize on the SAME shape instance while progress == 0f
         restBottomDp.value = 4.dp
         val expandedOutline = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ } as Outline.Rounded
         assertNotSame(outline1, expandedOutline)
         assertEquals(4f, expandedOutline.roundRect.bottomLeftCornerRadius.x, 0.01f)
         assertEquals(2, rebuildCount)
 
-        // Mid-press interpolates between dynamic rest (4dp) and dynamic pressed (12dp)
         pressedBottomDp.value = 12.dp
         progress.floatValue = 0.5f
         val midOutline = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ } as Outline.Rounded
@@ -180,17 +149,15 @@ class AperireSegmentedListTest {
 
     @Test
     fun testExpandableBlockSpacingAvoidsCollapseGapJump() {
-        // Non-expandable block followed only by trailing expandable blocks yields 0.dp outer bottom
         assertEquals(
             0.dp,
             resolveSectionBlockBottomSpacing(
                 isLastBlockInSection = false,
                 isLastSection = false,
                 hasFollowingNonExpandable = false,
-            )
+            ),
         )
 
-        // Trailing expandable block after a prior block owns inner top BlockGap and outer SectionGap
         assertEquals(
             ExpandableBlockSpacing(
                 innerTop = AperireListSpacing.BlockGap,
@@ -202,10 +169,9 @@ class AperireSegmentedListTest {
                 isLastBlockInSection = true,
                 isLastSection = false,
                 hasFollowingNonExpandable = false,
-            )
+            ),
         )
 
-        // Trailing expandable block in the final section adds no trailing SectionGap
         assertEquals(
             ExpandableBlockSpacing(
                 innerTop = AperireListSpacing.BlockGap,
@@ -217,10 +183,9 @@ class AperireSegmentedListTest {
                 isLastBlockInSection = true,
                 isLastSection = true,
                 hasFollowingNonExpandable = false,
-            )
+            ),
         )
 
-        // Expandable block followed by a static block owns inner bottom BlockGap and 0.dp outer bottom
         assertEquals(
             ExpandableBlockSpacing(
                 innerTop = 0.dp,
@@ -232,10 +197,9 @@ class AperireSegmentedListTest {
                 isLastBlockInSection = false,
                 isLastSection = false,
                 hasFollowingNonExpandable = true,
-            )
+            ),
         )
 
-        // First expandable block in a trailing tail has no inner top padding
         assertEquals(
             ExpandableBlockSpacing(
                 innerTop = 0.dp,
@@ -247,22 +211,23 @@ class AperireSegmentedListTest {
                 isLastBlockInSection = true,
                 isLastSection = false,
                 hasFollowingNonExpandable = false,
-            )
+            ),
         )
     }
 
     @Test
     fun testAnimatedItemsDefaultTransitionAndMountingContract() {
-        val scope = AperireSegmentedGroupScope().apply {
-            animatedItems(targetState = false) { show ->
+        val scope = AperireListGroupScope().apply {
+            animatedItems(targetState = false, blockKey = "anim") { show ->
                 if (show) {
                     item(key = "a") {}
                 }
             }
         }
         assertTrue(scope.hasMountedElements())
-        val element = scope.elements.single() as AnimatedSegmentedGroupItems<*>
+        val element = scope.elements.single() as AnimatedListGroupItems<*>
         assertEquals(AperireSwitchTransition.SharedAxis(), element.transition)
+        assertEquals("anim", element.blockKey)
         assertFalse(element.hasVisibleItems())
     }
 }

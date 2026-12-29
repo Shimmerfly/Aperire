@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.dollchestra.aperire.domain.library.GroupAliasScope
 import com.dollchestra.aperire.ui.components.category.GroupAliasEditorSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
@@ -44,10 +44,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedColors
-import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
 
@@ -176,7 +176,7 @@ fun GroupAliasManagementContent(
             } else {
                 LazyColumn(
                     contentPadding = contentPadding,
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(
@@ -184,7 +184,7 @@ fun GroupAliasManagementContent(
                         key = { _, rule -> rule.id }
                     ) { index, rule ->
                         val matchedCount = ruleMatchCounts[rule.id] ?: 0
-                        val shapes = ListItemDefaults.aperireSegmentedShapes(
+                        val shapes = aperireListShapes(
                             index = index,
                             count = scopedRules.size
                         )
@@ -200,10 +200,10 @@ fun GroupAliasManagementContent(
                             countLabel
                         }
 
-                        AperireSegmentedListItem(
+                        AperireListItem(
                             onClick = { activeDialog = GroupAliasDialog.Edit(rule) },
                             shapes = shapes,
-                            colors = ListItemDefaults.aperireSegmentedColors(),
+                            colors = aperireListColors(),
                             content = {
                                 Text(
                                     text = rule.canonicalName,

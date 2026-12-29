@@ -70,11 +70,11 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.discover.CompactMetaPill
@@ -548,12 +548,12 @@ fun ExtensionDetailContent(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            settingsSections {
+            listSections {
                 section(
                     keyPrefix = "ext_general",
                     titleRes = R.string.extensions_detail_section_general,
                 ) {
-                    segmentedGroup {
+                    listGroup {
                         conditionalItem(
                             key = "signed_in_account",
                             visible = isSignedIn && record.enabled,
@@ -565,7 +565,7 @@ fun ExtensionDetailContent(
                             )
                         }
                         item(key = "enable_extension") {
-                            AperireSegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.extensions_detail_enable_title),
                                 subtitle = stringResource(R.string.extensions_detail_enable_desc),
                                 icon = AperireIcons.PowerSettingsNew,
@@ -582,7 +582,7 @@ fun ExtensionDetailContent(
                                         icon = AperireIcons.Policy,
                                     )
                                 } else {
-                                    AperireSegmentedNavigationItem(
+                                    AperireNavigationItem(
                                         title = stringResource(R.string.extensions_detail_domains_title),
                                         subtitle = pluralStringResource(
                                             R.plurals.extensions_detail_domains_summary,
@@ -607,7 +607,7 @@ fun ExtensionDetailContent(
                         }
                         manifest.homepageUrl?.takeIf { it.isNotBlank() }?.let { url ->
                             item(key = "homepage_link") {
-                                AperireSegmentedNavigationItem(
+                                AperireNavigationItem(
                                     title = stringResource(R.string.extensions_detail_homepage_title),
                                     subtitle = url,
                                     icon = AperireIcons.Home,
@@ -624,7 +624,7 @@ fun ExtensionDetailContent(
                         keyPrefix = "ext_prefs_ungrouped",
                         titleRes = R.string.extensions_detail_section_preferences,
                     ) {
-                        segmentedGroup {
+                        listGroup {
                             extensionSettingItems(
                                 specs = ungroupedSpecs,
                                 values = state.storedSettings,
@@ -655,7 +655,7 @@ fun ExtensionDetailContent(
                                 )
                             }
                         }
-                        segmentedGroup {
+                        listGroup {
                             extensionSettingItems(
                                 specs = groupSpecs,
                                 values = state.storedSettings,
@@ -799,7 +799,7 @@ private fun ExtensionAccountRow(
 ) {
     val title = displayName?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.discover_account_signed_in)
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = onManageAccount,
         leadingContent = {
@@ -836,7 +836,7 @@ private fun ExtensionMetadataRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
     val colors = MaterialTheme.colorScheme
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = null,
         leadingContent = {
@@ -907,11 +907,11 @@ private fun ExtensionAllowedDomainsSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
             ) {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                     uniqueDomains.forEach { domain ->
                         item(key = domain) {
                             val isCopied = copiedDomain == domain
-                            AperireSegmentedListItem(
+                            AperireListItem(
                                 selected = false,
                                 onClick = {
                                     onCopyDomain(domain)

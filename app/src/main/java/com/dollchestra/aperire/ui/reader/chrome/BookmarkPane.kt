@@ -67,7 +67,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -196,7 +196,7 @@ private fun SwipeToDismissBookmarkItem(
 
     var offsetPx by remember(bookmark.id) { mutableFloatStateOf(0f) }
     val itemShape = remember(index, totalCount) {
-        segmentedShape(index = index, count = totalCount)
+        listItemShape(index = index, count = totalCount)
     }
 
     Box(

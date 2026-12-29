@@ -63,15 +63,15 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireUserAvatar
 import com.dollchestra.aperire.ui.designsystem.kit.LocalEmbeddedInDetailPane
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.BookshelfImportRoute
@@ -421,7 +421,7 @@ fun SettingsContent(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
-                    segmentedGroup(keyPrefix = "settings_search_results") {
+                    listGroup(keyPrefix = "settings_search_results") {
                         items(
                             items = searchResults,
                             key = { it.entry.id },
@@ -436,7 +436,7 @@ fun SettingsContent(
                             } else {
                                 item.groupLabel
                             }
-                            AperireSegmentedNavigationItem(
+                            AperireNavigationItem(
                                 title = item.title,
                                 subtitle = subtitleText,
                                 icon = item.entry.icon,
@@ -447,7 +447,7 @@ fun SettingsContent(
                     }
                 }
             } else {
-                segmentedGroup(
+                listGroup(
                     keyPrefix = "account_section",
                     bottomSpacing = SettingsDefaults.AccountSectionSpacing,
                 ) {
@@ -465,7 +465,7 @@ fun SettingsContent(
                     }
                 }
 
-                segmentedGroup(
+                listGroup(
                     keyPrefix = "settings_categories",
                 ) {
                     items(
@@ -474,7 +474,7 @@ fun SettingsContent(
                         contentType = { "settings_category_item" },
                     ) { category ->
                         val isSelected = selectedDestination == category.toPaneDestination()
-                        AperireSegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = stringResource(category.titleRes),
                             subtitle = stringResource(category.descRes),
                             icon = category.icon,
@@ -522,7 +522,7 @@ private fun SettingsAccountCard(
         stringResource(R.string.settings_account_title)
     }
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = onClick,
         selected = selected,
         leadingContent = {

@@ -1,6 +1,6 @@
 @file:OptIn(
     ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class
+    ExperimentalMaterial3ExpressiveApi::class,
 )
 
 package com.dollchestra.aperire.ui.designsystem.kit
@@ -101,11 +101,11 @@ private val SliderResetPillShape = RoundedCornerShape(
     topStart = SliderPillOuterCorner,
     bottomStart = SliderPillOuterCorner,
     topEnd = SliderPillInnerCorner,
-    bottomEnd = SliderPillInnerCorner
+    bottomEnd = SliderPillInnerCorner,
 )
 
 @Composable
-fun AperireSegmentedSliderItem(
+fun AperireSliderItem(
     title: String,
     valueBadgeText: String,
     value: Float,
@@ -119,10 +119,10 @@ fun AperireSegmentedSliderItem(
     maxLabel: String = "",
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
-    onResetToDefault: (() -> Unit)? = null
+    onResetToDefault: (() -> Unit)? = null,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val haptics = AperireHaptics.current
     val peekController = LocalAperireSliderPeekController.current
     val peekProgress = LocalAperireSliderPeekProgress.current
@@ -139,9 +139,9 @@ fun AperireSegmentedSliderItem(
     val isPeekOwner by remember(peekController, peekToken) {
         derivedStateOf { peekController != null && peekController.activeSliderToken === peekToken }
     }
-    val effectiveShape = if (isPeekOwner) StandaloneSegmentShape else shape
+    val effectiveShape = if (isPeekOwner) StandaloneListShape else shape
 
-    // 使用连续轨道避免离散 steps 导致的归巢跳帧与大量 tick 重绘，步进吸附由 snapSliderValue 统一保证
+    // Continuous track prevents homing frame skips and tick overdraw; stepping is enforced by snapSliderValue.
     val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
     val snappedDefault = snapSliderValue(defaultValue, valueRange, step)
     val sliderState = rememberSliderState(value = clampedValue, steps = 0, trackRange = valueRange)
@@ -168,7 +168,7 @@ fun AperireSegmentedSliderItem(
     val sliderColors = SliderDefaults.colors(
         thumbColor = MaterialTheme.colorScheme.primary,
         activeTrackColor = MaterialTheme.colorScheme.primary,
-        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
     val notchColor = MaterialTheme.colorScheme.tertiary
 
@@ -182,31 +182,31 @@ fun AperireSegmentedSliderItem(
             .fillMaxWidth()
             .clip(effectiveShape)
             .background(containerColor)
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .padding(top = SliderHeaderTopPadding, bottom = SliderHeaderBottomPadding)
+                    .padding(top = SliderHeaderTopPadding, bottom = SliderHeaderBottomPadding),
             ) {
-                SegmentedItemTitle(title, enabled)
+                AperireListItemTitle(title, enabled)
                 if (subtitle != null) {
-                    SegmentedItemSubtitle(subtitle, enabled)
+                    AperireListItemSubtitle(subtitle, enabled)
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
 
-            SegmentedSliderValuePillCluster(
+            SliderValuePillCluster(
                 value = value,
                 valueBadgeText = valueBadgeText,
                 showReset = showReset,
                 enabled = enabled,
-                onReset = handleReset
+                onReset = handleReset,
             )
         }
 
@@ -240,7 +240,7 @@ fun AperireSegmentedSliderItem(
                     notchColor = notchColor,
                 )
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
 
         if (minLabel.isNotEmpty() || maxLabel.isNotEmpty()) {
@@ -335,7 +335,7 @@ private fun rememberSliderResetHandler(
             val homingSpec = spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
                 stiffness = SliderHomingStiffness,
-                visibilityThreshold = threshold
+                visibilityThreshold = threshold,
             )
             tracker.job = coroutineScope.launch {
                 val self = coroutineContext[Job]
@@ -343,7 +343,7 @@ private fun rememberSliderResetHandler(
                     val animatable = Animatable(visualStart, visibilityThreshold = threshold)
                     animatable.animateTo(
                         targetValue = snappedDefault,
-                        animationSpec = homingSpec
+                        animationSpec = homingSpec,
                     ) {
                         sliderState.value = this.value.coerceIn(valueRange.start, valueRange.endInclusive)
                     }
@@ -426,7 +426,7 @@ private fun SliderDefaultAnchorTrack(
             val notchWidthPx = SliderDefaultNotchWidth.toPx() * widthScale
             val notchHeightPx = SliderDefaultNotchHeight.toPx() * heightScale
             val gapPx = SliderDefaultNotchGap.toPx() * visibilityProgress
-            val enabledFactor = if (enabled) 1f else SegmentedDisabledAlpha
+            val enabledFactor = if (enabled) 1f else ListDisabledAlpha
             val centerY = size.height / 2f
 
             val cutoutWidth = notchWidthPx + gapPx * 2f
@@ -435,15 +435,15 @@ private fun SliderDefaultAnchorTrack(
                 color = containerColor.copy(alpha = visibilityProgress),
                 topLeft = Offset(anchorX - cutoutWidth / 2f, centerY - cutoutHeight / 2f),
                 size = Size(cutoutWidth, cutoutHeight),
-                cornerRadius = CornerRadius(cutoutWidth / 2f, cutoutWidth / 2f)
+                cornerRadius = CornerRadius(cutoutWidth / 2f, cutoutWidth / 2f),
             )
             drawRoundRect(
                 color = notchColor.copy(alpha = 0.92f * visibilityProgress * enabledFactor),
                 topLeft = Offset(anchorX - notchWidthPx / 2f, centerY - notchHeightPx / 2f),
                 size = Size(notchWidthPx, notchHeightPx),
-                cornerRadius = CornerRadius(notchWidthPx / 2f, notchWidthPx / 2f)
+                cornerRadius = CornerRadius(notchWidthPx / 2f, notchWidthPx / 2f),
             )
-        }
+        },
     )
 }
 
@@ -453,22 +453,22 @@ private fun SliderRangeLabels(
     maxLabel: String,
     enabled: Boolean,
 ) {
-    val labelColor = subtitleColor(enabled)
+    val labelColor = listSubtitleColor(enabled)
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp)
+            .padding(horizontal = 2.dp),
     ) {
         Text(
             text = minLabel,
             style = MaterialTheme.typography.labelSmall,
-            color = labelColor
+            color = labelColor,
         )
         Text(
             text = maxLabel,
             style = MaterialTheme.typography.labelSmall,
-            color = labelColor
+            color = labelColor,
         )
     }
 }
@@ -496,9 +496,8 @@ private class SliderHomingTracker(initialValue: Float) {
     }
 }
 
-/** 固定 24dp 视觉胶囊高度，并把 Header 上下 12dp 留白吸收进重置按钮点击热区以消除布局高度跳动。 */
 @Composable
-private fun SegmentedSliderValuePillCluster(
+private fun SliderValuePillCluster(
     value: Float,
     valueBadgeText: String,
     showReset: Boolean,
@@ -508,7 +507,7 @@ private fun SegmentedSliderValuePillCluster(
     val valueStartCornerState = animateDpAsState(
         targetValue = if (showReset) SliderPillInnerCorner else SliderPillOuterCorner,
         animationSpec = MotionTokens.snappyToggle(),
-        label = "slider_value_pill_corner"
+        label = "slider_value_pill_corner",
     )
     val valuePillShape = remember(valueStartCornerState) {
         val dynamicStartCorner = object : CornerSize {
@@ -529,12 +528,12 @@ private fun SegmentedSliderValuePillCluster(
             visible = showReset,
             enter = fadeIn(MotionTokens.SnappyPlacementFloat) + expandHorizontally(
                 animationSpec = MotionTokens.SnappyNoBounceIntSize,
-                expandFrom = Alignment.End
+                expandFrom = Alignment.End,
             ),
             exit = fadeOut(MotionTokens.SnappyPlacementFloat) + shrinkHorizontally(
                 animationSpec = MotionTokens.SnappyNoBounceIntSize,
-                shrinkTowards = Alignment.End
-            )
+                shrinkTowards = Alignment.End,
+            ),
         ) {
             SliderResetPillButton(showReset = showReset, onReset = onReset)
         }
@@ -547,10 +546,10 @@ private fun SegmentedSliderValuePillCluster(
                 .clip(valuePillShape)
                 .background(
                     MaterialTheme.colorScheme.secondaryContainer.copy(
-                        alpha = if (enabled) 1f else SegmentedDisabledAlpha
-                    )
+                        alpha = if (enabled) 1f else ListDisabledAlpha,
+                    ),
                 )
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 10.dp),
         ) {
             AperireTickerText(
                 text = valueBadgeText,
@@ -559,10 +558,10 @@ private fun SegmentedSliderValuePillCluster(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                    alpha = if (enabled) 1f else SegmentedDisabledAlpha
+                    alpha = if (enabled) 1f else ListDisabledAlpha,
                 ),
                 horizontalArrangement = Arrangement.Center,
-                label = "segmented_slider_value_ticker",
+                label = "list_slider_value_ticker",
             )
         }
     }
@@ -585,7 +584,7 @@ private fun SliderResetPillButton(
     val resetPressProgressState = animateFloatAsState(
         targetValue = if (isResetPressed) 1f else 0f,
         animationSpec = MotionTokens.SnappyPlacementFloat,
-        label = "slider_reset_press_scale"
+        label = "slider_reset_press_scale",
     )
     val resetContentDescription = stringResource(R.string.action_reset)
 
@@ -597,9 +596,9 @@ private fun SliderResetPillButton(
                     interactionSource = resetInteractionSource,
                     indication = null,
                     role = Role.Button,
-                    onClick = onReset
+                    onClick = onReset,
                 )
-                .padding(start = 6.dp, top = SliderHeaderTopPadding, bottom = SliderHeaderBottomPadding)
+                .padding(start = 6.dp, top = SliderHeaderTopPadding, bottom = SliderHeaderBottomPadding),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -615,8 +614,8 @@ private fun SliderResetPillButton(
                     .background(MaterialTheme.colorScheme.tertiaryContainer)
                     .indication(
                         interactionSource = resetInteractionSource,
-                        indication = ripple(color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    )
+                        indication = ripple(color = MaterialTheme.colorScheme.onTertiaryContainer),
+                    ),
             ) {
                 Icon(
                     imageVector = AperireIcons.RestartAlt,
@@ -624,7 +623,7 @@ private fun SliderResetPillButton(
                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier
                         .size(SliderResetIconSize)
-                        .graphicsLayer { rotationZ = iconRotation.value }
+                        .graphicsLayer { rotationZ = iconRotation.value },
                 )
             }
         }

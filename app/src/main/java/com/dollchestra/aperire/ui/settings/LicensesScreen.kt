@@ -56,8 +56,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandableItem
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableItem
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -283,7 +283,7 @@ fun LicensesContent(
                         item(key = "section_header_$index", contentType = "section_header") {
                             AperireSectionHeader(title = section.title)
                         }
-                        segmentedGroup(
+                        listGroup(
                             keyPrefix = "license_section_$index",
                             bottomSpacing = AperireListSpacing.SectionGap,
                         ) {
@@ -305,7 +305,7 @@ fun LicensesContent(
                         item(key = "license_refs_header", contentType = "section_header") {
                             AperireSectionHeader(title = stringResource(R.string.about_licenses_section_references))
                         }
-                        segmentedGroup(keyPrefix = "license_refs") {
+                        listGroup(keyPrefix = "license_refs") {
                             notices.licenseReferences.forEach { reference ->
                                 item(key = reference.id) {
                                     ExpandableLicenseReferenceItem(
@@ -398,7 +398,7 @@ private fun ExpandableLibrarySegmentItem(
         library.licenses.mapNotNull { token -> resolveLicenseReference(token, references) }.distinctBy { it.id }
     }
 
-    AperireSegmentedExpandableItem(
+    AperireExpandableItem(
         expanded = expanded,
         onToggle = onToggle,
         headerContent = {
@@ -502,7 +502,7 @@ private fun ExpandableLicenseReferenceItem(
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
-    AperireSegmentedExpandableItem(
+    AperireExpandableItem(
         expanded = expanded,
         onToggle = onToggle,
         headerContent = {

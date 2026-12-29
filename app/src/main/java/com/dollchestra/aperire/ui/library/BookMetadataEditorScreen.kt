@@ -108,16 +108,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -789,7 +789,7 @@ private fun MetadataCoreSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AperireSectionHeader(title = stringResource(R.string.book_metadata_section_core))
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "title") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_metadata_field_title),
@@ -840,7 +840,7 @@ private fun MetadataCreatorsSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AperireSectionHeader(title = stringResource(R.string.book_metadata_section_creators))
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             form.creatorEntries.forEach { entry ->
                 item(key = "creator_${entry.id}") {
                     SegmentedCreatorRow(
@@ -872,7 +872,7 @@ private fun MetadataTagsSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AperireSectionHeader(title = stringResource(R.string.book_detail_subjects))
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "subjects") {
                 SegmentedTagFieldRow(
                     tags = form.subjectTags,
@@ -891,7 +891,7 @@ private fun MetadataTagsSection(
 private fun MetadataSourceUrlsSection(form: MetadataEditorFormState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AperireSectionHeader(title = stringResource(R.string.book_detail_source_url))
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             form.sourceUrlEntries.forEach { entry ->
                 item(key = "source_url_${entry.id}") {
                     SegmentedSourceUrlRow(
@@ -921,7 +921,7 @@ private fun MetadataReleaseSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AperireSectionHeader(title = stringResource(R.string.book_metadata_subsection_release))
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "publisher") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_detail_publisher),
@@ -973,9 +973,9 @@ private fun MetadataMoreSection(
         stringResource(R.string.book_metadata_more_empty_hint)
     }
 
-    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "more_toggle") {
-            AperireSegmentedListItem(
+            AperireListItem(
                 onClick = onToggle,
                 content = {
                     Text(
@@ -1188,8 +1188,8 @@ private fun SegmentedFieldRow(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     suggestions: List<String> = emptyList(),
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -1291,8 +1291,8 @@ private fun SegmentedSeriesPairRow(
     onPositionChange: (String) -> Unit,
     seriesSuggestions: List<String>,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val seriesFocusRequester = remember { FocusRequester() }
     val posFocusRequester = remember { FocusRequester() }
     val seriesInteraction = remember { MutableInteractionSource() }
@@ -1453,8 +1453,8 @@ private fun SegmentedCreatorRow(
     onNameChange: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     val latestOnConsumeAutoFocus by rememberUpdatedState(onConsumeAutoFocus)
@@ -1593,8 +1593,8 @@ private fun CreatorRolePill(
 
 @Composable
 private fun SegmentedCreatorAddRow(onAddRole: (BookCreatorRole) -> Unit) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
 
     Surface(
         shape = shape,
@@ -1626,8 +1626,8 @@ private fun SegmentedTagFieldRow(
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -1766,8 +1766,8 @@ private fun SegmentedSourceUrlRow(
     onRemove: () -> Unit,
 ) {
     val context = LocalContext.current
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     val latestOnConsumeAutoFocus by rememberUpdatedState(onConsumeAutoFocus)
@@ -1851,8 +1851,8 @@ private fun SegmentedSourceUrlRow(
 
 @Composable
 private fun SegmentedSourceUrlAddRow(onAdd: () -> Unit) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
 
     Surface(
         onClick = onAdd,
@@ -1888,8 +1888,8 @@ private fun SegmentedLanguageFieldRow(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }

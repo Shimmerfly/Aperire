@@ -58,9 +58,9 @@ import com.dollchestra.aperire.domain.reader.ReaderShortcutAction
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.reader.LocalReaderKeyDispatcher
@@ -347,7 +347,7 @@ private fun ShortcutActionSection(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         AperireSectionHeader(title = title)
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             items(
                 items = actions,
                 key = { it.name },
@@ -448,7 +448,7 @@ private fun ShortcutActionRow(
     onRemoveBinding: (KeyShortcutBinding) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AperireSegmentedListItem(
+    AperireListItem(
         selected = isRecording,
         modifier = modifier,
     ) {

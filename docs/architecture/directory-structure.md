@@ -61,7 +61,7 @@ core/ai/                     # 仅 debugImplementation 打包进 Debug 包（独
 core/designsystem/
 ├── src/main/java/com/dollchestra/aperire/ui/designsystem/
 │   ├── icons/               # Material Symbols Rounded 矢量图标索引（AperireIcons）与动效图标
-│   ├── kit/                 # 通用 MD3E 原子组件（AperireScaffold、AperireSegmentedList、AperireSheetDrillDownHost、AperireButtonGroup、AperireDockSurface、AperireModalBottomSheet 等）
+│   ├── kit/                 # 通用 MD3E 原子组件（AperireScaffold、AperireListGroup / AperireListItems、AperireSheetDrillDownHost、AperireButtonGroup、AperireDockSurface、AperireModalBottomSheet 等）
 │   └── theme/               # Material 3 Expressive 动态颜色引擎、触感与物理动效（MotionTokens）
 └── src/main/res/            # 共享设计系统多语言文案与花朵矢量图（com.dollchestra.aperire.core.designsystem.R）
 
@@ -195,7 +195,7 @@ flowchart TD
     PlatformRouter -- "否 (界面呈现 / 交互动效)" --> UiRouter{"视图呈现形态与层级？"}
     UiRouter -- "全屏业务界面与 ViewModel" --> U_Screen["<b>ui/library/ · ui/reader/ · ui/settings/</b><br/>Screens, ViewModels"]
     UiRouter -- "排版画板、GPU 翻页与 WebView 宿主" --> U_Canvas["<b>ui/reader/engine/</b><br/>ReaderCanvas, ReaderWebCanvas, NativePageTurnController, BookAssetProvider"]
-    UiRouter -- "通用原子 / 分子级基础组件" --> U_Comp["<b>:core:designsystem · ui/designsystem/kit/</b><br/>AperireSegmentedList, AperireButtonGroup, AperireDockSurface<br/>（业务耦合组件留于 :app · ui/components/）"]
+    UiRouter -- "通用原子 / 分子级基础组件" --> U_Comp["<b>:core:designsystem · ui/designsystem/kit/</b><br/>AperireListGroup / AperireListItems, AperireButtonGroup, AperireDockSurface<br/>（业务耦合组件留于 :app · ui/components/）"]
     UiRouter -- "类型安全导航路由拓扑" --> U_Nav["<b>:app · ui/navigation/</b><br/>Navigation, Routes"]
     UiRouter -- "动态色彩引擎与物理动效" --> U_Theme["<b>:core:designsystem · ui/designsystem/theme/</b><br/>DynamicColorEngine, MotionTokens"]
 ```

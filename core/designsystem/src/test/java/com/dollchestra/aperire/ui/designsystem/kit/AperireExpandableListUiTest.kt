@@ -31,25 +31,25 @@ class AperireExpandableListUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun segmentedGroupConditionalItemsTogglesVisibilityWithHeader() {
+    fun listGroupConditionalItemsTogglesVisibilityWithHeader() {
         var expanded by mutableStateOf(false)
 
         composeRule.setContent {
             AperireTheme {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                     item(key = "header") {
-                        AperireSegmentedListItem(
+                        AperireListItem(
                             onClick = { expanded = !expanded },
                             trailingContent = { AperireExpandChevron(expanded = expanded) },
                             content = { Text("Expand Header") },
                         )
                     }
-                    conditionalItems(visible = expanded) {
+                    conditionalItems(visible = expanded, key = "details") {
                         item(key = "detail_1") {
-                            AperireSegmentedListItem(content = { Text("Detail Row 1") })
+                            AperireListItem(content = { Text("Detail Row 1") })
                         }
                         item(key = "detail_2") {
-                            AperireSegmentedListItem(content = { Text("Detail Row 2") })
+                            AperireListItem(content = { Text("Detail Row 2") })
                         }
                     }
                 }
@@ -72,17 +72,17 @@ class AperireExpandableListUiTest {
     }
 
     @Test
-    fun segmentedGroupAccordionItemTogglesChildrenAlongsideSiblingRows() {
+    fun listGroupAccordionItemTogglesChildrenAlongsideSiblingRows() {
         var expanded by mutableStateOf(false)
 
         composeRule.setContent {
             AperireTheme {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                     accordionItem(
                         key = "theme",
                         expanded = expanded,
                         header = {
-                            AperireSegmentedListItem(
+                            AperireListItem(
                                 onClick = { expanded = !expanded },
                                 trailingContent = { AperireExpandChevron(expanded = expanded) },
                                 content = { Text("Theme Name") },
@@ -90,14 +90,14 @@ class AperireExpandableListUiTest {
                         },
                     ) {
                         item(key = "lightBg") {
-                            AperireSegmentedListItem(content = { Text("Light Background") })
+                            AperireListItem(content = { Text("Light Background") })
                         }
                         item(key = "darkBg") {
-                            AperireSegmentedListItem(content = { Text("Dark Background") })
+                            AperireListItem(content = { Text("Dark Background") })
                         }
                     }
                     item(key = "mode") {
-                        AperireSegmentedListItem(content = { Text("Theme Mode") })
+                        AperireListItem(content = { Text("Theme Mode") })
                     }
                 }
             }
@@ -121,29 +121,29 @@ class AperireExpandableListUiTest {
     }
 
     @Test
-    fun settingsSectionsConditionalItemAndExpandableBlockToggleSmoothly() {
+    fun listSectionsConditionalItemAndExpandableBlockToggleSmoothly() {
         var switchOn by mutableStateOf(false)
         var blockOpen by mutableStateOf(false)
 
         composeRule.setContent {
             AperireTheme {
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    settingsSections {
+                    listSections {
                         section(keyPrefix = "demo") {
-                            segmentedGroup(key = "toggles") {
+                            listGroup(key = "toggles") {
                                 item(key = "master") {
-                                    AperireSegmentedSwitchItem(
+                                    AperireSwitchItem(
                                         title = "Master Switch",
                                         checked = switchOn,
                                         onCheckedChange = { switchOn = it },
                                     )
                                 }
                                 conditionalItem(key = "sub", visible = switchOn) {
-                                    AperireSegmentedListItem(content = { Text("Sub Option") })
+                                    AperireListItem(content = { Text("Sub Option") })
                                 }
                             }
                             expandableBlock(key = "extra", expanded = blockOpen) {
-                                AperireSegmentedListItem(content = { Text("Extra Block") })
+                                AperireListItem(content = { Text("Extra Block") })
                             }
                         }
                     }
@@ -172,14 +172,14 @@ class AperireExpandableListUiTest {
     }
 
     @Test
-    fun segmentedExpandableItemTogglesInlineDetailsWithAccessibilityActions() {
+    fun expandableItemTogglesInlineDetailsWithAccessibilityActions() {
         var expanded by mutableStateOf(false)
 
         composeRule.setContent {
             AperireTheme {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                     item(key = "license") {
-                        AperireSegmentedExpandableItem(
+                        AperireExpandableItem(
                             expanded = expanded,
                             onToggle = { expanded = !expanded },
                             headerContent = { Text(text = "Apache 2.0") },

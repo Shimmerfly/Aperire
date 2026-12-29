@@ -46,14 +46,10 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -172,7 +168,7 @@ fun <T> AperireSortOptionsSection(
     modifier: Modifier = Modifier,
     onReshuffle: (() -> Unit)? = null,
     sortByLabel: @Composable (T) -> String = { it.toString() },
-    groupContainerColor: Color = defaultSegmentedContainerColor(),
+    groupContainerColor: Color = defaultListContainerColor(),
 ) {
     val sortByEnabled = selectedOrder != AperireSortOrderOption.Random
 
@@ -180,14 +176,14 @@ fun <T> AperireSortOptionsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(DefaultSectionSpacing),
     ) {
-        TriStateSegmentedSortOrderItem(
+        TriStateSortOrderItem(
             selectedOrder = selectedOrder,
             onCycleOrder = { onSelectOrder(selectedOrder.next()) },
             onReshuffle = onReshuffle,
             title = stringResource(R.string.bookshelf_settings_sort_order),
         )
 
-        AperireSegmentedGroup(
+        AperireListGroup(
             containerColor = groupContainerColor,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -195,7 +191,7 @@ fun <T> AperireSortOptionsSection(
                 items = sortByOptions,
                 key = { it ?: Unit },
             ) { option ->
-                AperireSegmentedRadioItem(
+                AperireRadioItem(
                     title = sortByLabel(option),
                     selected = option == selectedSortBy,
                     enabled = sortByEnabled,
@@ -220,20 +216,20 @@ fun <T> AperireSortOptionsSection(
     } else {
         stringResource(R.string.bookshelf_settings_sort_descending)
     },
-    groupContainerColor: Color = defaultSegmentedContainerColor(),
+    groupContainerColor: Color = defaultListContainerColor(),
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(DefaultSectionSpacing),
     ) {
-        SegmentedSortOrderItem(
+        BinarySortOrderItem(
             isAscending = isAscending,
             onClick = onToggleOrder,
             title = stringResource(R.string.bookshelf_settings_sort_order),
             orderLabel = orderLabel,
         )
 
-        AperireSegmentedGroup(
+        AperireListGroup(
             containerColor = groupContainerColor,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -241,7 +237,7 @@ fun <T> AperireSortOptionsSection(
                 items = sortByOptions,
                 key = { it ?: Unit },
             ) { option ->
-                AperireSegmentedRadioItem(
+                AperireRadioItem(
                     title = sortByLabel(option),
                     selected = option == selectedSortBy,
                     onClick = { onSortByChange(option) },
@@ -256,7 +252,7 @@ fun <T> AperireSortOptionsSection(
 // region 2. 三态与双态排序项
 
 @Composable
-private fun TriStateSegmentedSortOrderItem(
+private fun TriStateSortOrderItem(
     selectedOrder: AperireSortOrderOption,
     onCycleOrder: () -> Unit,
     onReshuffle: (() -> Unit)?,
@@ -265,7 +261,6 @@ private fun TriStateSegmentedSortOrderItem(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val haptics = AperireHaptics.current
-    val interactionSource = remember { MutableInteractionSource() }
     val isRandom = selectedOrder == AperireSortOrderOption.Random
     val sortPalettes = remember(
         colorScheme.primary,
@@ -312,96 +307,84 @@ private fun TriStateSegmentedSortOrderItem(
         AperireSortOrderOption.Ascending -> stringResource(R.string.bookshelf_settings_sort_ascending)
         AperireSortOrderOption.Random -> stringResource(R.string.bookshelf_settings_sort_random)
     }
-    val shapes = ListItemDefaults.aperireSegmentedShapes(index = 0, count = 1)
-    val pressFeedback = rememberSegmentedPressFeedback(
-        interactionSource = interactionSource,
-        shapes = shapes,
-        enabled = true,
-        rippleColor = activeContentColor,
-    )
-
-    CompositionLocalProvider(LocalRippleConfiguration provides null) {
-        SegmentedListItem(
+    AperireListItemSurface(
+        interaction = ListItemInteraction.Clickable(
             onClick = {
                 val nextOrder = selectedOrder.next()
                 haptics.toggle(nextOrder != AperireSortOrderOption.Ascending)
                 onCycleOrder()
             },
-            interactionSource = interactionSource,
-            shapes = shapes,
-            verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.aperireSegmentedColors(
-                containerColor = activeContainerColor,
+        ),
+        shapes = aperireListShapes(index = 0, count = 1),
+        colors = aperireListColors(
+            containerColor = activeContainerColor,
+            contentColor = activeContentColor,
+        ),
+        rippleColor = activeContentColor,
+        animatePressProgress = true,
+        leadingContent = { pressProgress ->
+            TriStateSortLeadingIcon(
+                selectedOrder = selectedOrder,
+                pressProgressProvider = pressProgress,
+                iconContainerColor = iconContainerColor,
                 contentColor = activeContentColor,
-            ),
-            leadingContent = {
-                TriStateSortLeadingIcon(
-                    selectedOrder = selectedOrder,
-                    pressProgressProvider = { pressFeedback.pressProgress.value },
-                    iconContainerColor = iconContainerColor,
-                    contentColor = activeContentColor,
-                )
-            },
-            content = {
-                Column(
-                    modifier = Modifier.padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = activeContentColor.copy(alpha = 0.80f),
+            )
+        },
+        trailingContent = { _ ->
+            TriStateSortTrailingControls(
+                selectedOrder = selectedOrder,
+                showReshuffleAction = isRandom && onReshuffle != null,
+                reshuffleSpinProvider = { reshuffleSpin.value },
+                contentColor = activeContentColor,
+                onReshuffleClick = {
+                    haptics.click()
+                    reshufflePulse++
+                    onReshuffle?.invoke()
+                },
+            )
+        },
+        modifier = modifier
+            .heightIn(min = SortOrderItemMinHeight)
+            .semantics { stateDescription = orderLabel },
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = activeContentColor.copy(alpha = 0.80f),
+            )
+            AnimatedContent(
+                targetState = selectedOrder to orderLabel,
+                transitionSpec = {
+                    val enter = slideInVertically(
+                        animationSpec = MotionTokens.SmoothPlacementIntOffset,
+                        initialOffsetY = { it / 2 },
+                    ) + fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat)
+                    val exit = slideOutVertically(
+                        animationSpec = MotionTokens.SmoothPlacementIntOffset,
+                        targetOffsetY = { -it / 2 },
+                    ) + fadeOut(animationSpec = MotionTokens.SmoothPlacementFloat)
+                    (enter togetherWith exit).using(
+                        SizeTransform(clip = true) { _, _ -> snap() },
                     )
-                    AnimatedContent(
-                        targetState = selectedOrder to orderLabel,
-                        transitionSpec = {
-                            val enter = slideInVertically(
-                                animationSpec = MotionTokens.SmoothPlacementIntOffset,
-                                initialOffsetY = { it / 2 },
-                            ) + fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat)
-                            val exit = slideOutVertically(
-                                animationSpec = MotionTokens.SmoothPlacementIntOffset,
-                                targetOffsetY = { -it / 2 },
-                            ) + fadeOut(animationSpec = MotionTokens.SmoothPlacementFloat)
-                            (enter togetherWith exit).using(
-                                SizeTransform(clip = true) { _, _ -> snap() },
-                            )
-                        },
-                        contentAlignment = Alignment.CenterStart,
-                        label = "triStateSortOrderTextTransition",
-                        modifier = Modifier.clearAndSetSemantics {},
-                    ) { (_, label) ->
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = activeContentColor,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            },
-            trailingContent = {
-                TriStateSortTrailingControls(
-                    selectedOrder = selectedOrder,
-                    showReshuffleAction = isRandom && onReshuffle != null,
-                    reshuffleSpinProvider = { reshuffleSpin.value },
-                    contentColor = activeContentColor,
-                    onReshuffleClick = {
-                        haptics.click()
-                        reshufflePulse++
-                        onReshuffle?.invoke()
-                    },
+                },
+                contentAlignment = Alignment.CenterStart,
+                label = "triStateSortOrderTextTransition",
+                modifier = Modifier.clearAndSetSemantics {},
+            ) { (_, label) ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = activeContentColor,
+                    maxLines = 1,
                 )
-            },
-            modifier = modifier
-                .fadeDuringSliderPeek()
-                .fillMaxWidth()
-                .heightIn(min = SortOrderItemMinHeight)
-                .indication(interactionSource, pressFeedback.ripple)
-                .semantics { stateDescription = orderLabel },
-        )
+            }
+        }
     }
 }
 
@@ -590,7 +573,7 @@ private fun TriStateSortTrailingControls(
 }
 
 @Composable
-private fun SegmentedSortOrderItem(
+private fun BinarySortOrderItem(
     isAscending: Boolean,
     onClick: () -> Unit,
     title: String,
@@ -599,7 +582,6 @@ private fun SegmentedSortOrderItem(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val haptics = AperireHaptics.current
-    val interactionSource = remember { MutableInteractionSource() }
 
     val progressState = animateFloatAsState(
         targetValue = if (isAscending) 1f else 0f,
@@ -630,106 +612,94 @@ private fun SegmentedSortOrderItem(
         label = "sortOrderContentColor",
     )
     val iconContainerColor = activeContentColor.copy(alpha = 0.16f)
-    val shapes = ListItemDefaults.aperireSegmentedShapes(index = 0, count = 1)
-    val pressFeedback = rememberSegmentedPressFeedback(
-        interactionSource = interactionSource,
-        shapes = shapes,
-        enabled = true,
-        rippleColor = activeContentColor,
-    )
-
-    CompositionLocalProvider(LocalRippleConfiguration provides null) {
-        SegmentedListItem(
+    AperireListItemSurface(
+        interaction = ListItemInteraction.Clickable(
             onClick = {
                 haptics.toggle(!isAscending)
                 onClick()
             },
-            interactionSource = interactionSource,
-            shapes = shapes,
-            verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.aperireSegmentedColors(
-                containerColor = activeContainerColor,
-                contentColor = activeContentColor,
-            ),
-            leadingContent = {
-                Surface(
-                    shape = CircleShape,
-                    color = iconContainerColor,
-                    modifier = Modifier
-                        .size(SortLeadingIconContainerSize)
-                        .graphicsLayer {
-                            val pressScale = 1f - SortOrderPressScaleDelta * pressFeedback.pressProgress.value
-                            scaleX = pressScale
-                            scaleY = pressScale
-                        },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = AperireIcons.ArrowDownward,
-                            contentDescription = null,
-                            tint = activeContentColor,
-                            modifier = Modifier
-                                .size(SortLeadingIconSize)
-                                .graphicsLayer {
-                                    val p = progressState.value
-                                    rotationZ = HalfTurnDegrees * p
-                                    val pop = 1f + ArrowFlipPopScaleDelta * sin(PI.toFloat() * p.coerceIn(0f, 1f))
-                                    scaleX = pop
-                                    scaleY = pop
-                                },
-                        )
-                    }
-                }
-            },
-            content = {
-                Column(
-                    modifier = Modifier.padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = activeContentColor.copy(alpha = 0.80f),
+        ),
+        shapes = aperireListShapes(index = 0, count = 1),
+        colors = aperireListColors(
+            containerColor = activeContainerColor,
+            contentColor = activeContentColor,
+        ),
+        rippleColor = activeContentColor,
+        animatePressProgress = true,
+        leadingContent = { pressProgress ->
+            Surface(
+                shape = CircleShape,
+                color = iconContainerColor,
+                modifier = Modifier
+                    .size(SortLeadingIconContainerSize)
+                    .graphicsLayer {
+                        val pressScale = 1f - SortOrderPressScaleDelta * pressProgress()
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = AperireIcons.ArrowDownward,
+                        contentDescription = null,
+                        tint = activeContentColor,
+                        modifier = Modifier
+                            .size(SortLeadingIconSize)
+                            .graphicsLayer {
+                                val p = progressState.value
+                                rotationZ = HalfTurnDegrees * p
+                                val pop = 1f + ArrowFlipPopScaleDelta * sin(PI.toFloat() * p.coerceIn(0f, 1f))
+                                scaleX = pop
+                                scaleY = pop
+                            },
                     )
-
-                    AnimatedContent(
-                        targetState = isAscending to orderLabel,
-                        transitionSpec = {
-                            val up = targetState.first
-                            val enter = slideInVertically(
-                                animationSpec = MotionTokens.SmoothPlacementIntOffset,
-                                initialOffsetY = { if (up) it / 2 else -it / 2 },
-                            ) + fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat)
-                            val exit = slideOutVertically(
-                                animationSpec = MotionTokens.SmoothPlacementIntOffset,
-                                targetOffsetY = { if (up) -it / 2 else it / 2 },
-                            ) + fadeOut(animationSpec = MotionTokens.SmoothPlacementFloat)
-                            (enter togetherWith exit).using(
-                                SizeTransform(clip = true) { _, _ -> snap() },
-                            )
-                        },
-                        contentAlignment = Alignment.CenterStart,
-                        label = "sortOrderTextTransition",
-                        modifier = Modifier.clearAndSetSemantics {},
-                    ) { (_, label) ->
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = activeContentColor,
-                            maxLines = 1,
-                        )
-                    }
                 }
-            },
-            modifier = modifier
-                .fadeDuringSliderPeek()
-                .fillMaxWidth()
-                .heightIn(min = SortOrderItemMinHeight)
-                .indication(interactionSource, pressFeedback.ripple)
-                .semantics { stateDescription = orderLabel },
-        )
+            }
+        },
+        modifier = modifier
+            .heightIn(min = SortOrderItemMinHeight)
+            .semantics { stateDescription = orderLabel },
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = activeContentColor.copy(alpha = 0.80f),
+            )
+
+            AnimatedContent(
+                targetState = isAscending to orderLabel,
+                transitionSpec = {
+                    val up = targetState.first
+                    val enter = slideInVertically(
+                        animationSpec = MotionTokens.SmoothPlacementIntOffset,
+                        initialOffsetY = { if (up) it / 2 else -it / 2 },
+                    ) + fadeIn(animationSpec = MotionTokens.SmoothPlacementFloat)
+                    val exit = slideOutVertically(
+                        animationSpec = MotionTokens.SmoothPlacementIntOffset,
+                        targetOffsetY = { if (up) -it / 2 else it / 2 },
+                    ) + fadeOut(animationSpec = MotionTokens.SmoothPlacementFloat)
+                    (enter togetherWith exit).using(
+                        SizeTransform(clip = true) { _, _ -> snap() },
+                    )
+                },
+                contentAlignment = Alignment.CenterStart,
+                label = "sortOrderTextTransition",
+                modifier = Modifier.clearAndSetSemantics {},
+            ) { (_, label) ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = activeContentColor,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -876,19 +846,19 @@ private fun TriStateSortOrderLightPreview() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TriStateSegmentedSortOrderItem(
+            TriStateSortOrderItem(
                 selectedOrder = AperireSortOrderOption.Ascending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
-            TriStateSegmentedSortOrderItem(
+            TriStateSortOrderItem(
                 selectedOrder = AperireSortOrderOption.Descending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
-            TriStateSegmentedSortOrderItem(
+            TriStateSortOrderItem(
                 selectedOrder = selectedOrder,
                 onCycleOrder = { selectedOrder = selectedOrder.next() },
                 onReshuffle = {},
@@ -908,19 +878,19 @@ private fun TriStateSortOrderDarkPreview() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TriStateSegmentedSortOrderItem(
+            TriStateSortOrderItem(
                 selectedOrder = AperireSortOrderOption.Ascending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
-            TriStateSegmentedSortOrderItem(
+            TriStateSortOrderItem(
                 selectedOrder = AperireSortOrderOption.Descending,
                 onCycleOrder = {},
                 onReshuffle = {},
                 title = "排序方向",
             )
-            TriStateSegmentedSortOrderItem(
+            TriStateSortOrderItem(
                 selectedOrder = AperireSortOrderOption.Random,
                 onCycleOrder = {},
                 onReshuffle = {},

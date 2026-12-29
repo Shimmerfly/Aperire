@@ -75,10 +75,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -511,7 +511,7 @@ private fun LazyListScope.transferTaskGroup(
     onOpenBook: (Long) -> Unit,
     onOpenBookDetail: (Long) -> Unit,
 ) {
-    segmentedGroup(
+    listGroup(
         keyPrefix = keyPrefix,
         bottomSpacing = bottomSpacing,
         animateItems = true,
@@ -1282,7 +1282,7 @@ private fun TransferTaskRow(
         }
     }
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = {
             val bookId = task.bookId
             if (task.status == TransferStatus.Completed && bookId != null) {

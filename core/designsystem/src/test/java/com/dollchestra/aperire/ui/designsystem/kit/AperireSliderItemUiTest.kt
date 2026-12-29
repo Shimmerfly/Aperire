@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-class AperireSegmentedSliderUiTest {
+class AperireSliderItemUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -55,15 +55,15 @@ class AperireSegmentedSliderUiTest {
                 val peekProgressState = animateFloatAsState(
                     targetValue = if (peekController.isPeeking) 1f else 0f,
                     animationSpec = MotionTokens.SmoothPlacementFloat,
-                    label = "test_slider_peek"
+                    label = "test_slider_peek",
                 )
                 CompositionLocalProvider(
                     LocalAperireSliderPeekController provides peekController,
-                    LocalAperireSliderPeekProgress provides { peekProgressState.value }
+                    LocalAperireSliderPeekProgress provides { peekProgressState.value },
                 ) {
-                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {
-                            AperireSegmentedSliderItem(
+                            AperireSliderItem(
                                 title = "Font size",
                                 valueBadgeText = "${currentValue} sp",
                                 value = currentValue,
@@ -71,7 +71,7 @@ class AperireSegmentedSliderUiTest {
                                 onValueChangeFinished = { finishedCount += 1 },
                                 valueRange = 12f..36f,
                                 step = 0.5f,
-                                defaultValue = 19f
+                                defaultValue = 19f,
                             )
                         }
                     }
@@ -80,7 +80,7 @@ class AperireSegmentedSliderUiTest {
         }
 
         val sliderNode = composeRule.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
         )
         assertFalse(peekController.isPeeking)
 
@@ -114,18 +114,18 @@ class AperireSegmentedSliderUiTest {
                 }
                 CompositionLocalProvider(
                     LocalAperireSliderPeekController provides peekController,
-                    LocalAperireSliderPeekProgress provides { if (peekController.isPeeking) 1f else 0f }
+                    LocalAperireSliderPeekProgress provides { if (peekController.isPeeking) 1f else 0f },
                 ) {
-                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {
-                            AperireSegmentedSliderItem(
+                            AperireSliderItem(
                                 title = "Font size",
                                 valueBadgeText = "${currentValue} sp",
                                 value = currentValue,
                                 onValueChange = { currentValue = it },
                                 valueRange = 12f..36f,
                                 step = 0.5f,
-                                defaultValue = 19f
+                                defaultValue = 19f,
                             )
                         }
                     }
@@ -134,7 +134,7 @@ class AperireSegmentedSliderUiTest {
         }
 
         val sliderNode = composeRule.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
         )
         sliderNode.performTouchInput {
             down(Offset(x = width * 0.8f, y = centerY))
@@ -161,16 +161,16 @@ class AperireSegmentedSliderUiTest {
                     fixedHeightFraction = 0.72f,
                     peekController = peekController,
                 ) {
-                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                         item(key = "slider") {
-                            AperireSegmentedSliderItem(
+                            AperireSliderItem(
                                 title = "Font size",
                                 valueBadgeText = "19.0 sp",
                                 value = 19f,
                                 onValueChange = {},
                                 valueRange = 12f..36f,
                                 step = 0.5f,
-                                defaultValue = 19f
+                                defaultValue = 19f,
                             )
                         }
                     }
@@ -183,27 +183,27 @@ class AperireSegmentedSliderUiTest {
     }
 
     @Test
-    fun standaloneSliderOutsideSegmentedGroup_dragsAndResetsWithoutCrash() {
+    fun standaloneSliderOutsideListGroup_dragsAndResetsWithoutCrash() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resetDesc = context.getString(R.string.action_reset)
         var currentValue by mutableFloatStateOf(19f)
 
         composeRule.setContent {
             AperireTheme {
-                AperireSegmentedSliderItem(
+                AperireSliderItem(
                     title = "Font size",
                     valueBadgeText = "${currentValue} sp",
                     value = currentValue,
                     onValueChange = { currentValue = it },
                     valueRange = 12f..36f,
                     step = 0.5f,
-                    defaultValue = 19f
+                    defaultValue = 19f,
                 )
             }
         }
 
         val sliderNode = composeRule.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
         )
         sliderNode.performTouchInput { swipeRight() }
         composeRule.waitForIdle()
@@ -222,7 +222,7 @@ class AperireSegmentedSliderUiTest {
 
         composeRule.setContent {
             AperireTheme {
-                AperireSegmentedSliderItem(
+                AperireSliderItem(
                     title = "Font size",
                     valueBadgeText = "${currentValue} sp",
                     value = currentValue,
@@ -230,7 +230,7 @@ class AperireSegmentedSliderUiTest {
                     valueRange = 12f..36f,
                     step = 0.5f,
                     defaultValue = 19f,
-                    modifier = Modifier.testTag("slider_item")
+                    modifier = Modifier.testTag("slider_item"),
                 )
             }
         }
@@ -239,7 +239,7 @@ class AperireSegmentedSliderUiTest {
         val defaultHeight = composeRule.onNodeWithTag("slider_item").getUnclippedBoundsInRoot().height
 
         val sliderNode = composeRule.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
         )
         sliderNode.performTouchInput { swipeRight() }
         composeRule.waitForIdle()
@@ -247,10 +247,10 @@ class AperireSegmentedSliderUiTest {
 
         val modifiedHeight = composeRule.onNodeWithTag("slider_item").getUnclippedBoundsInRoot().height
         assertEquals(
-            "Reset split pill should not change AperireSegmentedSliderItem height",
+            "Reset split pill should not change AperireSliderItem height",
             defaultHeight.value,
             modifiedHeight.value,
-            0.01f
+            0.01f,
         )
 
         composeRule.onNodeWithContentDescription(resetDesc).performClick()
@@ -262,12 +262,12 @@ class AperireSegmentedSliderUiTest {
             "Resetting slider back to default should preserve height",
             defaultHeight.value,
             resetHeight.value,
-            0.01f
+            0.01f,
         )
     }
 
     @Test
-    fun settingsSectionsBlock_fadesDuringSliderPeekByDefault() {
+    fun listSectionsBlock_fadesDuringSliderPeekByDefault() {
         val peekController = AperireSliderPeekController()
         var defaultBlockReads = 0
 
@@ -278,10 +278,10 @@ class AperireSegmentedSliderUiTest {
                     LocalAperireSliderPeekProgress provides {
                         defaultBlockReads += 1
                         1f
-                    }
+                    },
                 ) {
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                        settingsSections {
+                        listSections {
                             section(keyPrefix = "default_peek") {
                                 block(key = "preview") {
                                     Box(modifier = Modifier.size(40.dp))
@@ -294,13 +294,13 @@ class AperireSegmentedSliderUiTest {
         }
         composeRule.waitForIdle()
         assertTrue(
-            "Default settingsSections block should read slider peek progress during draw",
-            defaultBlockReads > 0
+            "Default listSections block should read slider peek progress during draw",
+            defaultBlockReads > 0,
         )
     }
 
     @Test
-    fun settingsSectionsBlock_optOutSkipsOuterSliderPeekFade() {
+    fun listSectionsBlock_optOutSkipsOuterSliderPeekFade() {
         val peekController = AperireSliderPeekController()
         var optOutBlockReads = 0
 
@@ -311,10 +311,10 @@ class AperireSegmentedSliderUiTest {
                     LocalAperireSliderPeekProgress provides {
                         optOutBlockReads += 1
                         1f
-                    }
+                    },
                 ) {
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                        settingsSections {
+                        listSections {
                             section(keyPrefix = "opt_out_peek") {
                                 block(key = "sliders", fadeDuringSliderPeek = false) {
                                     Box(modifier = Modifier.size(40.dp))
@@ -327,9 +327,9 @@ class AperireSegmentedSliderUiTest {
         }
         composeRule.waitForIdle()
         assertEquals(
-            "Opted-out settingsSections block should not apply outer slider peek fade",
+            "Opted-out listSections block should not apply outer slider peek fade",
             0,
-            optOutBlockReads
+            optOutBlockReads,
         )
     }
 }

@@ -31,9 +31,9 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOrderOption
 
@@ -87,7 +87,7 @@ fun ViewOptionsBottomSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
         ) {
-            AperireSegmentedGroup(
+            AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 item(key = "group_by") {
@@ -112,11 +112,11 @@ fun ViewOptionsBottomSheet(
                     key = "sub_group_style",
                     visible = effectiveSubGroupBy != BookshelfGroupBy.None,
                 ) {
-                    AperireSegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_style_title),
                         selectedValue = subGroupStyle,
                         options = BookshelfSubGroupStyle.entries,
-                        onOptionSelected = onSubGroupStyleChange,
+                        onSelectOption = onSubGroupStyleChange,
                         enabled = !isRoamMode,
                         icon = subGroupStyleIcon(subGroupStyle),
                         labelProvider = { stringResource(it.labelRes) },
@@ -181,7 +181,7 @@ private fun RememberPerCategoryItem(
     currentCategoryLabel: String,
     onRememberCategoryViewChange: (Boolean) -> Unit,
 ) {
-    AperireSegmentedSwitchItem(
+    AperireSwitchItem(
         title = stringResource(R.string.bookshelf_view_options_remember_per_category),
         subtitle = if (rememberCategoryView) {
             stringResource(
@@ -204,11 +204,11 @@ private fun GroupByDropdownItem(
     options: List<BookshelfGroupBy>,
     onSelect: (BookshelfGroupBy) -> Unit,
 ) {
-    AperireSegmentedDropdownItem(
+    AperireDropdownItem(
         title = title,
         selectedValue = selectedValue,
         options = options,
-        onOptionSelected = onSelect,
+        onSelectOption = onSelect,
         icon = groupByIcon(selectedValue),
         labelProvider = { stringResource(it.labelRes) },
         itemLeadingContent = { option ->

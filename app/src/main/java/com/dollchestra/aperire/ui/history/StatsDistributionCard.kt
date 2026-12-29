@@ -52,12 +52,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupSwitcher
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -71,8 +71,6 @@ private object StatsDistributionDefaults {
     val SectionTopGap = 10.dp
     val HeaderGap = 4.dp
     val CardTopGap = 10.dp
-    val OuterCorner = 16.dp
-    val InnerCorner = 4.dp
     val MetricPillCorner = 14.dp
     val LegendDotSize = 10.dp
     val LegendMinHeight = 48.dp
@@ -169,9 +167,7 @@ private fun StatsDistributionDimensionContent(
         focusedKey = if (focusedKey == key) null else key
     }
 
-    AperireSegmentedGroup(
-        outerCorner = StatsDistributionDefaults.OuterCorner,
-        innerCorner = StatsDistributionDefaults.InnerCorner,
+    AperireListGroup(
         modifier = Modifier.fillMaxWidth(),
     ) {
         item(key = "summary_gauge") {
@@ -214,7 +210,7 @@ private fun StatsDistributionDimensionContent(
                         hasExpandableBooks = slice.books.isNotEmpty(),
                         isExpanded = isExpanded,
                         isDimmed = isDimmed,
-                        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
+                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         onClick = { toggleFocus(slice.key) },
                     )
                 },
@@ -224,7 +220,7 @@ private fun StatsDistributionDimensionContent(
                         book = item.book,
                         title = item.book.title,
                         meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-                        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
+                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         coverWidth = StatsDistributionDefaults.SubBookCoverWidth,
                         contentPadding = StatsDistributionDefaults.SubBookRowPadding,
                         skeuomorphicCover = skeuomorphicCover,
@@ -246,7 +242,7 @@ private fun StatsDistributionDimensionContent(
                         )
                         StatsViewAllBooksRow(
                             totalCount = slice.books.size,
-                            shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
+                            shape = LocalListItemShape.current ?: StandaloneListShape,
                             onClick = {
                                 onOpenAllSliceBooks(sliceLabel, sliceSubtitle, slice.books)
                             },
@@ -280,8 +276,8 @@ private fun DistributionGaugeSummaryCard(
     onClearFocus: () -> Unit,
 ) {
     Surface(
-        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
-        color = defaultSegmentedContainerColor(),
+        shape = LocalListItemShape.current ?: StandaloneListShape,
+        color = defaultListContainerColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -493,7 +489,7 @@ private fun DistributionLegendRow(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         contentColor = colorScheme.onSurface,
         // 显式满足 48dp 最小触控高度，避免 Surface(onClick) 在容器外追加透明外边距拉宽分段缝隙
         modifier = Modifier

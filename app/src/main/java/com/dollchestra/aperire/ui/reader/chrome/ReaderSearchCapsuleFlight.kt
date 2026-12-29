@@ -44,7 +44,7 @@ import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.DockShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -201,7 +201,7 @@ internal fun ReaderSearchCapsuleFlightOverlay(
     }
     val canStep = total > 1
 
-    val sourceContainerColor = defaultSegmentedContainerColor()
+    val sourceContainerColor = defaultListContainerColor()
     val targetContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val sourceIconTint = MaterialTheme.colorScheme.primary
     val targetIconTint = MaterialTheme.colorScheme.onSurfaceVariant

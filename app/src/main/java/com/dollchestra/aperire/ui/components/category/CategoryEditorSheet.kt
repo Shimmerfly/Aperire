@@ -76,13 +76,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -256,12 +256,12 @@ fun CategoryEditorSheet(
                     )
                 }
 
-                AperireSegmentedGroup(
+                AperireListGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     item(key = "rule_toggle") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.bookshelf_category_rule_title),
                             subtitle = stringResource(R.string.bookshelf_category_rule_desc),
                             icon = AperireIcons.AutoAwesome,
@@ -278,11 +278,11 @@ fun CategoryEditorSheet(
 
                     conditionalItems(visible = ruleEnabled) {
                         item(key = "match_mode") {
-                            AperireSegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.bookshelf_category_rule_match_title),
                                 selectedValue = matchMode,
                                 options = CategoryRuleMatchMode.entries,
-                                onOptionSelected = { matchMode = it },
+                                onSelectOption = { matchMode = it },
                                 icon = AperireIcons.Rule,
                                 labelProvider = { stringResource(it.labelRes) },
                             )
@@ -308,7 +308,7 @@ fun CategoryEditorSheet(
                         }
 
                         item(key = "add_condition") {
-                            AperireSegmentedListItem(
+                            AperireListItem(
                                 onClick = {
                                     val id = ++nextRowId
                                     conditionRows = conditionRows + ConditionDraftRow(id, CategoryRuleCondition())
@@ -383,8 +383,8 @@ private fun ConditionEditorSegmentedRow(
     onConditionChange: (CategoryRuleCondition) -> Unit,
     onRemove: () -> Unit
 ) {
-    val shape = LocalSegmentedShape.current ?: RoundedCornerShape(16.dp)
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: RoundedCornerShape(16.dp)
+    val containerColor = defaultListContainerColor()
     val isRegexInvalid = condition.isRegexInvalid()
 
     Column(
@@ -815,19 +815,19 @@ private fun QuickCategoryPresetRow(
 private fun RuleMatchPreviewSection(
     matchedBookCount: Int
 ) {
-    AperireSegmentedGroup(
+    AperireListGroup(
         containerColor = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier.fillMaxWidth()
     ) {
         item(key = "match_preview") {
-            val shape = LocalSegmentedShape.current ?: RoundedCornerShape(16.dp)
+            val shape = LocalListItemShape.current ?: RoundedCornerShape(16.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(defaultSegmentedContainerColor())
+                    .background(defaultListContainerColor())
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Icon(

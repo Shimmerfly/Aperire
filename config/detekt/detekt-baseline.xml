@@ -432,7 +432,6 @@
     <ID>ParameterNaming:ReaderTtsPanel.kt:onEnsureCatalogLoaded: () -&gt; Unit</ID>
     <ID>RethrowCaughtException:BookCoverCustomizerSheet.kt:throw e</ID>
     <ID>RethrowCaughtException:BookImageViewer.kt:throw ce</ID>
-    <ID>StateParam:LuminousRipple.kt:progress: State&lt;Float&gt;</ID>
     <ID>StateParam:StatsTrending.kt:selectedIndexState: IntState</ID>
     <ID>SwallowedException:ReaderSettingsViewModel.kt:ReaderSettingsViewModel$e: Exception</ID>
     <ID>ThrowsCount:BookLibraryService.kt:BookLibraryService$private suspend fun ensureFreshBookUnlocked: Book?</ID>

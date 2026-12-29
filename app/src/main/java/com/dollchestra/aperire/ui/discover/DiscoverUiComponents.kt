@@ -30,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -88,14 +87,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
-import com.dollchestra.aperire.ui.designsystem.kit.currentSegmentedShapes
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedColors
+import com.dollchestra.aperire.ui.designsystem.kit.currentListItemShapes
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -444,15 +443,15 @@ fun RemoteWorkSegmentedRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val statusRes = work.status.labelResOrNull()
-    val baseShapes = currentSegmentedShapes()
+    val baseShapes = currentListItemShapes()
     val rowShapes = remember(baseShapes) {
         baseShapes.copy(selectedShape = RemoteWorkSelectedShape)
     }
-    val baseContainerColor = defaultSegmentedContainerColor()
+    val baseContainerColor = defaultListContainerColor()
     val selectedContainerColor = remember(colors.primaryContainer, baseContainerColor) {
         colors.primaryContainer.copy(alpha = RemoteWorkSelectedTintAlpha).compositeOver(baseContainerColor)
     }
-    val rowColors = ListItemDefaults.aperireSegmentedColors(
+    val rowColors = aperireListColors(
         containerColor = baseContainerColor,
         selectedContainerColor = selectedContainerColor,
         selectedContentColor = colors.onSurface,
@@ -460,7 +459,7 @@ fun RemoteWorkSegmentedRow(
         selectedTrailingContentColor = colors.primary,
     )
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         shapes = rowShapes,

@@ -12,7 +12,7 @@ import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import com.dollchestra.aperire.ui.components.rememberDateFormatter
-import com.dollchestra.aperire.ui.designsystem.kit.resolveAccordionSegmentPositions
+import com.dollchestra.aperire.ui.designsystem.kit.resolveAccordionListPositions
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -178,7 +178,7 @@ private fun appendResolvedFolderSections(
     driveRootLabel: String,
     addTrailingGapAfterSections: Boolean,
 ) {
-    val positions = resolveAccordionSegmentPositions(
+    val positions = resolveAccordionListPositions(
         count = sections.size,
         isExpanded = { sections[it].hasExpandedContent },
     )

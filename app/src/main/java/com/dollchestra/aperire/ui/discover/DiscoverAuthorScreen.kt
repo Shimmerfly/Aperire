@@ -60,13 +60,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -380,11 +380,11 @@ fun DiscoverAuthorScreen(
                     ) {
                         if (profile != null) {
                             item(key = "author_header") {
-                                AperireSegmentedGroup(
+                                AperireListGroup(
                                     modifier = Modifier.padding(bottom = AperireListSpacing.SectionGap),
                                 ) {
                                     item(key = "author_profile") {
-                                        AperireSegmentedListItem(
+                                        AperireListItem(
                                             leadingContent = {
                                                 Surface(
                                                     shape = CircleShape,
@@ -436,7 +436,7 @@ fun DiscoverAuthorScreen(
                                 )
                             }
                         } else {
-                            segmentedGroup(
+                            listGroup(
                                 keyPrefix = "author_works",
                                 bottomSpacing = AperireListSpacing.BlockGap,
                             ) {

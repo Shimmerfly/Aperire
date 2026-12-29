@@ -112,14 +112,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.fadeDuringSliderPeek
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -225,7 +225,7 @@ internal fun ControlsSettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        settingsSections {
+        listSections {
             // --- 翻页方式与排版动效 ---
             section(
                 keyPrefix = "page_mode",
@@ -279,12 +279,12 @@ internal fun ControlsSettingsContent(
                                         onSelectAnimation = { onAction(ControlsAction.SelectPageTurnAnimation(it)) }
                                     )
 
-                                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                                    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                                         item(key = "tapInstantTurn") {
                                             val tapInstantTurn = rememberSetting(settingsProvider) { it.tapInstantTurn }
                                             val isAnimAlreadyOff = pageTurnAnimation == PageTurnAnimation.None
                                             val isEnabled = tapSidesToTurn && !isAnimAlreadyOff
-                                            AperireSegmentedSwitchItem(
+                                            AperireSwitchItem(
                                                 title = stringResource(R.string.reader_settings_tap_instant_turn),
                                                 subtitle = stringResource(
                                                     when {
@@ -301,7 +301,7 @@ internal fun ControlsSettingsContent(
 
                                         item(key = "chapterTurnMode") {
                                             val chapterTurnMode = rememberSetting(settingsProvider) { it.chapterTurnMode }
-                                            AperireSegmentedDropdownItem(
+                                            AperireDropdownItem(
                                                 title = stringResource(R.string.reader_settings_chapter_turn_mode),
                                                 subtitle = stringResource(
                                                     when (chapterTurnMode) {
@@ -313,7 +313,7 @@ internal fun ControlsSettingsContent(
                                                 ),
                                                 selectedValue = chapterTurnMode,
                                                 options = ChapterTurnMode.entries,
-                                                onOptionSelected = { onAction(ControlsAction.SelectChapterTurnMode(it)) },
+                                                onSelectOption = { onAction(ControlsAction.SelectChapterTurnMode(it)) },
                                                 labelProvider = { chapterMode ->
                                                     when (chapterMode) {
                                                         ChapterTurnMode.DampedPull ->
@@ -337,13 +337,13 @@ internal fun ControlsSettingsContent(
                                                     stringResource(R.string.reader_settings_column_turn_step_disabled_single)
                                                 else -> null
                                             }
-                                            AperireSegmentedDropdownItem(
+                                            AperireDropdownItem(
                                                 title = stringResource(R.string.reader_settings_column_turn_step),
                                                 subtitle = disabledSubtitle,
                                                 selectedValue = columnTurnStep,
                                                 options = PagedColumnTurnStep.entries,
                                                 enabled = isColumnStepEnabled,
-                                                onOptionSelected = { onAction(ControlsAction.SelectPagedColumnTurnStep(it)) },
+                                                onSelectOption = { onAction(ControlsAction.SelectPagedColumnTurnStep(it)) },
                                                 labelProvider = { stepMode ->
                                                     when (stepMode) {
                                                         PagedColumnTurnStep.Spread ->
@@ -359,10 +359,10 @@ internal fun ControlsSettingsContent(
                             }
 
                             PageMode.Scroll -> {
-                                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                                     item(key = "scrollStepFraction") {
                                         val scrollStepFraction = rememberSetting(settingsProvider) { it.scrollStepFraction }
-                                        AperireSegmentedSliderItem(
+                                        AperireSliderItem(
                                             title = stringResource(R.string.reader_settings_scroll_step),
                                             valueBadgeText = stringResource(
                                                 R.string.reader_settings_scroll_step_val,
@@ -381,7 +381,7 @@ internal fun ControlsSettingsContent(
 
                                     item(key = "scrollGuideLine") {
                                         val scrollGuideLine = rememberSetting(settingsProvider) { it.scrollGuideLine }
-                                        AperireSegmentedSwitchItem(
+                                        AperireSwitchItem(
                                             title = stringResource(R.string.reader_settings_scroll_guide_line),
                                             subtitle = stringResource(R.string.reader_settings_scroll_guide_line_desc),
                                             checked = scrollGuideLine,
@@ -391,7 +391,7 @@ internal fun ControlsSettingsContent(
 
                                     item(key = "edgeFadeMask") {
                                         val edgeFadeMask = rememberSetting(settingsProvider) { it.edgeFadeMask }
-                                        AperireSegmentedSwitchItem(
+                                        AperireSwitchItem(
                                             title = stringResource(R.string.reader_settings_edge_fade_mask),
                                             subtitle = stringResource(R.string.reader_settings_edge_fade_mask_desc),
                                             checked = edgeFadeMask,
@@ -410,9 +410,9 @@ internal fun ControlsSettingsContent(
                 keyPrefix = "tap_zone",
                 titleRes = R.string.reader_settings_section_page_turn
             ) {
-                segmentedGroup(key = "master") {
+                listGroup(key = "master") {
                     item(key = "tapSidesToTurn") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_tap_sides_to_turn),
                             subtitle = stringResource(R.string.reader_settings_tap_sides_to_turn_desc),
                             checked = tapSidesToTurn,
@@ -438,12 +438,12 @@ internal fun ControlsSettingsContent(
                             onOpenCustomGridEditor = onOpenCustomTapGrid
                         )
 
-                        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                             conditionalItem(
                                 key = "editCustomTapGrid",
                                 visible = tapZoneLayout == TapZoneLayout.Custom,
                             ) {
-                                AperireSegmentedNavigationItem(
+                                AperireNavigationItem(
                                     title = stringResource(R.string.reader_settings_tap_zone_edit_grid),
                                     subtitle = stringResource(R.string.reader_settings_tap_zone_edit_hint),
                                     icon = AperireIcons.Edit,
@@ -460,7 +460,7 @@ internal fun ControlsSettingsContent(
                                     TapZoneLayout.RightHandedL, TapZoneLayout.LeftHandedL, TapZoneLayout.Custom ->
                                         R.string.reader_settings_swap_tap_zones_generic
                                 }
-                                AperireSegmentedSwitchItem(
+                                AperireSwitchItem(
                                     title = stringResource(swapTitleRes),
                                     subtitle = stringResource(
                                         if (oneHandedMode) {
@@ -477,7 +477,7 @@ internal fun ControlsSettingsContent(
 
                             item(key = "oneHandedMode") {
                                 val oneHandedMode = rememberSetting(settingsProvider) { it.oneHandedMode }
-                                AperireSegmentedSwitchItem(
+                                AperireSwitchItem(
                                     title = stringResource(R.string.reader_settings_one_handed_mode),
                                     subtitle = stringResource(R.string.reader_settings_one_handed_mode_desc),
                                     checked = oneHandedMode,
@@ -494,14 +494,14 @@ internal fun ControlsSettingsContent(
                 keyPrefix = "gestures",
                 titleRes = R.string.reader_settings_section_gestures
             ) {
-                segmentedGroup(key = "items") {
+                listGroup(key = "items") {
                     item(key = "doubleTapAction") {
                         val doubleTapAction = rememberSetting(settingsProvider) { it.doubleTapAction }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_double_tap_action),
                             selectedValue = doubleTapAction,
                             options = DoubleTapAction.entries,
-                            onOptionSelected = { onAction(ControlsAction.SelectDoubleTapAction(it)) },
+                            onSelectOption = { onAction(ControlsAction.SelectDoubleTapAction(it)) },
                             labelProvider = { action ->
                                 when (action) {
                                     DoubleTapAction.None -> stringResource(R.string.reader_settings_double_tap_none)
@@ -515,11 +515,11 @@ internal fun ControlsSettingsContent(
 
                     item(key = "dampedPullSensitivity") {
                         val sensitivity = rememberSetting(settingsProvider) { it.dampedPullSensitivity }
-                        AperireSegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_damped_pull_sensitivity),
                             selectedValue = sensitivity,
                             options = DampedPullSensitivity.entries,
-                            onOptionSelected = { onAction(ControlsAction.SelectDampedPullSensitivity(it)) },
+                            onSelectOption = { onAction(ControlsAction.SelectDampedPullSensitivity(it)) },
                             labelProvider = { level ->
                                 when (level) {
                                     DampedPullSensitivity.Low -> stringResource(R.string.reader_settings_damped_pull_low)
@@ -532,7 +532,7 @@ internal fun ControlsSettingsContent(
 
                     item(key = "pullToSwitchBook") {
                         val pullToSwitchBook = rememberSetting(settingsProvider) { it.pullToSwitchBook }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_pull_to_switch_book),
                             subtitle = stringResource(R.string.reader_settings_pull_to_switch_book_desc),
                             checked = pullToSwitchBook,
@@ -547,9 +547,9 @@ internal fun ControlsSettingsContent(
                 keyPrefix = "hardware",
                 titleRes = R.string.reader_settings_section_general_controls
             ) {
-                segmentedGroup(key = "volume_keys") {
+                listGroup(key = "volume_keys") {
                     item(key = "volumeTurn") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_volume_turn),
                             subtitle = stringResource(R.string.reader_settings_volume_turn_desc),
                             checked = volumeKeyTurn,
@@ -559,7 +559,7 @@ internal fun ControlsSettingsContent(
 
                     conditionalItem(key = "reverseVolumeKeys", visible = volumeKeyTurn) {
                         val reverseVolumeKeys = rememberSetting(settingsProvider) { it.reverseVolumeKeys }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_reverse_volume_keys),
                             subtitle = stringResource(R.string.reader_settings_reverse_volume_keys_desc),
                             checked = reverseVolumeKeys,
@@ -568,9 +568,9 @@ internal fun ControlsSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "mouse_keyboard") {
+                listGroup(key = "mouse_keyboard") {
                     item(key = "mouseWheelTurn") {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_mouse_wheel_turn),
                             subtitle = stringResource(R.string.reader_settings_mouse_wheel_turn_desc),
                             checked = mouseWheelTurn,
@@ -580,7 +580,7 @@ internal fun ControlsSettingsContent(
 
                     conditionalItem(key = "reverseMouseWheel", visible = mouseWheelTurn) {
                         val reverseMouseWheel = rememberSetting(settingsProvider) { it.reverseMouseWheel }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_reverse_mouse_wheel),
                             subtitle = stringResource(R.string.reader_settings_reverse_mouse_wheel_desc),
                             checked = reverseMouseWheel,
@@ -590,7 +590,7 @@ internal fun ControlsSettingsContent(
 
                     item(key = "keyboardShortcuts") {
                         val customCount = rememberSetting(settingsProvider) { it.keyboardShortcutOverrides.size }
-                        AperireSegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = stringResource(R.string.reader_settings_keyboard_shortcuts),
                             subtitle = if (customCount > 0) {
                                 pluralStringResource(
@@ -607,10 +607,10 @@ internal fun ControlsSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "haptics") {
+                listGroup(key = "haptics") {
                     item(key = "haptic") {
                         val hapticFeedback = rememberSetting(settingsProvider) { it.hapticFeedback }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_haptic),
                             subtitle = stringResource(R.string.reader_settings_haptic_desc),
                             checked = hapticFeedback,
@@ -620,7 +620,7 @@ internal fun ControlsSettingsContent(
 
                     item(key = "boundaryHaptic") {
                         val boundaryHapticFeedback = rememberSetting(settingsProvider) { it.boundaryHapticFeedback }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_boundary_haptic),
                             subtitle = stringResource(R.string.reader_settings_boundary_haptic_desc),
                             checked = boundaryHapticFeedback,
@@ -635,10 +635,10 @@ internal fun ControlsSettingsContent(
                 keyPrefix = "display",
                 titleRes = R.string.reader_settings_section_display
             ) {
-                segmentedGroup(key = "items") {
+                listGroup(key = "items") {
                     item(key = "keepScreenOn") {
                         val keepScreenOn = rememberSetting(settingsProvider) { it.keepScreenOn }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_keep_screen_on),
                             subtitle = stringResource(R.string.reader_settings_keep_screen_on_desc),
                             checked = keepScreenOn,
@@ -648,7 +648,7 @@ internal fun ControlsSettingsContent(
 
                     item(key = "showSystemStatusBar") {
                         val showSystemStatusBar = rememberSetting(settingsProvider) { it.showSystemStatusBar }
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.reader_settings_show_system_status_bar),
                             subtitle = stringResource(R.string.reader_settings_show_system_status_bar_desc),
                             checked = showSystemStatusBar,

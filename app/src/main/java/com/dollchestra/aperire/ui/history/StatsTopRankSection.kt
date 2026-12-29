@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,17 +45,18 @@ import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -75,8 +75,6 @@ private object StatsTopRankDefaults {
     val CollageTilePadding = 2.dp
     val CollageTileSpacing = 2.dp
     val CollageTileCorner = 2.dp
-    val OuterCorner = 16.dp
-    val InnerCorner = 4.dp
     val MinTabWidth = 56.dp
 }
 
@@ -196,17 +194,15 @@ private fun BookRankList(
         else -> {
             val totalCount = books.size + if (hasOverflow) 1 else 0
             Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 books.forEachIndexed { index, item ->
                     BookRankRow(
                         item = item,
-                        shape = segmentedShape(
+                        shape = listItemShape(
                             index = index,
                             count = totalCount,
-                            outerCorner = StatsTopRankDefaults.OuterCorner,
-                            innerCorner = StatsTopRankDefaults.InnerCorner,
                         ),
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(item.book.id) },
@@ -220,11 +216,9 @@ private fun BookRankList(
                 if (hasOverflow) {
                     StatsViewAllBooksRow(
                         totalCount = allBooks.size,
-                        shape = segmentedShape(
+                        shape = listItemShape(
                             index = totalCount - 1,
                             count = totalCount,
-                            outerCorner = StatsTopRankDefaults.OuterCorner,
-                            innerCorner = StatsTopRankDefaults.InnerCorner,
                         ),
                         onClick = { onOpenAllBooks(allBooks) },
                     )
@@ -303,9 +297,7 @@ private fun GroupRankList(
         return
     }
 
-    AperireSegmentedGroup(
-        outerCorner = StatsTopRankDefaults.OuterCorner,
-        innerCorner = StatsTopRankDefaults.InnerCorner,
+    AperireListGroup(
         modifier = Modifier.fillMaxWidth(),
     ) {
         groups.forEach { group ->
@@ -318,7 +310,7 @@ private fun GroupRankList(
                         group = group,
                         isSeries = isSeries,
                         isExpanded = isExpanded,
-                        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
+                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onToggleGroup(group.key) },
                     )
@@ -328,7 +320,7 @@ private fun GroupRankList(
                     GroupExpandedBookRow(
                         item = subBook,
                         isSeries = isSeries,
-                        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
+                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(subBook.book.id) },
                         onRequestPurge = if (subBook.book.isArchived) {
@@ -555,7 +547,7 @@ private fun RankRowSurface(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         contentColor = colorScheme.onSurface,
         interactionSource = interactionSource,
         modifier = modifier.fillMaxWidth(),

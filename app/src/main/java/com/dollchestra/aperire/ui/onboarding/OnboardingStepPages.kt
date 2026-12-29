@@ -67,14 +67,14 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedItemSubtitle
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedItemTitle
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemSubtitle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemTitle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -442,9 +442,9 @@ internal fun OnboardingAppearanceStep(
             )
         }
 
-        AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "onboarding_amoled") {
-                AperireSegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.appearance_amoled_black),
                     subtitle = stringResource(R.string.appearance_amoled_black_desc),
                     checked = settings.amoledDark,
@@ -452,7 +452,7 @@ internal fun OnboardingAppearanceStep(
                 )
             }
             item(key = "onboarding_skeuomorphic_cover") {
-                AperireSegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.bookshelf_settings_skeuomorphic_cover),
                     checked = skeuomorphicCover,
                     onCheckedChange = { onAction(OnboardingAction.ToggleSkeuomorphicCover(it)) },
@@ -652,7 +652,7 @@ internal fun OnboardingCloudSyncStep(
                 label = "onboarding_cloud_morph",
             ) { activeService ->
                 if (activeService == null) {
-                    AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+                    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                         OnboardingStepDefaults.CloudServiceOrder.forEach { service ->
                             item(key = "cloud_service_${service.name}") {
                                 CloudServiceMorphListItem(
@@ -688,7 +688,7 @@ private fun CloudServiceMorphListItem(
     val isConnected = service.isConfiguredIn(accountsState)
     val subtitle = service.resolveSubtitle(accountsState)
 
-    AperireSegmentedListItem(
+    AperireListItem(
         onClick = onClick,
         leadingContent = {
             CloudServiceBadge(
@@ -698,13 +698,13 @@ private fun CloudServiceMorphListItem(
             )
         },
         content = {
-            SegmentedItemTitle(
+            AperireListItemTitle(
                 text = stringResource(service.titleRes()),
                 enabled = true,
             )
         },
         supportingContent = {
-            SegmentedItemSubtitle(
+            AperireListItemSubtitle(
                 text = subtitle,
                 enabled = true,
             )
@@ -773,7 +773,7 @@ private fun ExpandedCloudServiceCard(
 
     Surface(
         shape = shape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         border = BorderStroke(
             width = 0.75.dp,
             color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.30f else 0.36f),
@@ -1021,9 +1021,9 @@ internal fun OnboardingStoragePermissionsStep(
         }
 
         if (uiState.hasAnyScanDirectory) {
-            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                 item(key = "onboarding_auto_sync_launch") {
-                    AperireSegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.book_management_auto_sync_title),
                         subtitle = stringResource(R.string.book_management_auto_sync_desc),
                         icon = AperireIcons.Sync,
@@ -1036,10 +1036,10 @@ internal fun OnboardingStoragePermissionsStep(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AperireSectionHeader(title = stringResource(R.string.onboarding_storage_permissions_section))
-            AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                 item(key = "onboarding_local_backup_dir") {
                     val folderName = uiState.localBackupSettings.directoryDisplayName
-                    AperireSegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.data_backup_auto_folder),
                         subtitle = folderName.ifBlank {
                             stringResource(R.string.onboarding_storage_backup_folder_desc)
@@ -1051,7 +1051,7 @@ internal fun OnboardingStoragePermissionsStep(
 
                 if (uiState.requiresNotificationPermission) {
                     item(key = "onboarding_notification_permission") {
-                        AperireSegmentedListItem(
+                        AperireListItem(
                             onClick = if (uiState.isNotificationGranted) {
                                 null
                             } else {
@@ -1070,13 +1070,13 @@ internal fun OnboardingStoragePermissionsStep(
                                 )
                             },
                             content = {
-                                SegmentedItemTitle(
+                                AperireListItemTitle(
                                     text = stringResource(R.string.onboarding_permission_notifications_title),
                                     enabled = true,
                                 )
                             },
                             supportingContent = {
-                                SegmentedItemSubtitle(
+                                AperireListItemSubtitle(
                                     text = stringResource(R.string.onboarding_permission_notifications_desc),
                                     enabled = true,
                                 )

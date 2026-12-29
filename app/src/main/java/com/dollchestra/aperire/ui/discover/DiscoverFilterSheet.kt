@@ -69,9 +69,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCollapsibleSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -363,14 +363,14 @@ private fun FilterFieldsCluster(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (pickerSpecs.isNotEmpty()) {
-            AperireSegmentedGroup(
+            AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 pickerSpecs.forEach { spec ->
                     item(key = spec.key) {
                         val summary = resolveSubPickerSummary(spec, draft, dynamicOptions)
                         val isActive = isFieldActive(spec, draft)
-                        AperireSegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = spec.label,
                             subtitle = summary,
                             trailingIcon = AperireIcons.KeyboardArrowRight,
@@ -391,12 +391,12 @@ private fun FilterFieldsCluster(
         }
 
         if (toggleSpecs.isNotEmpty()) {
-            AperireSegmentedGroup(
+            AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 toggleSpecs.forEach { spec ->
                     item(key = spec.key) {
-                        AperireSegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = spec.label,
                             checked = draft.toggle[spec.key] ?: spec.defaultValue,
                             onCheckedChange = { checked ->

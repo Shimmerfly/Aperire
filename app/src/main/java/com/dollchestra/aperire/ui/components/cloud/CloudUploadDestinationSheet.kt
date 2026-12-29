@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -67,14 +66,15 @@ import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.aperireSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
@@ -459,13 +459,13 @@ fun CloudUploadDestinationSheet(
                 ) { targetService ->
                     val serviceDirectories = targetService?.let { candidateDirectoriesByService[it] }.orEmpty()
                     val totalItems = serviceDirectories.size + 1
-                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap)) {
                         serviceDirectories.forEachIndexed { index, directory ->
                             val isSelected = selectedDirectory?.remotePathOrId == directory.remotePathOrId &&
                                 selectedDirectory?.serviceType == directory.serviceType
-                            AperireSegmentedListItem(
+                            AperireListItem(
                                 onClick = { selectedDirectory = directory },
-                                shapes = ListItemDefaults.aperireSegmentedShapes(
+                                shapes = aperireListShapes(
                                     index = index,
                                     count = totalItems
                                 ),
@@ -524,9 +524,9 @@ fun CloudUploadDestinationSheet(
                             )
                         }
 
-                        AperireSegmentedListItem(
+                        AperireListItem(
                             onClick = { activePickerService = targetService },
-                            shapes = ListItemDefaults.aperireSegmentedShapes(
+                            shapes = aperireListShapes(
                                 index = serviceDirectories.size,
                                 count = totalItems
                             ),
@@ -588,12 +588,12 @@ fun CloudUploadDestinationSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    AperireSegmentedListItem(
+                    AperireListItem(
                         onClick = {
                             haptics.toggle(!preserveLocalStructure)
                             preserveLocalStructure = !preserveLocalStructure
                         },
-                        shapes = ListItemDefaults.aperireSegmentedShapes(index = 0, count = 1),
+                        shapes = aperireListShapes(index = 0, count = 1),
                         leadingContent = {
                             Surface(
                                 shape = CircleShape,
