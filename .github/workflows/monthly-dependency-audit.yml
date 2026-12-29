@@ -1,0 +1,231 @@
+name: Monthly Dependency Audit
+
+on:
+  schedule:
+    # Monthly on the 1st at 02:17 UTC (off-the-hour to avoid peak cron queueing)
+    - cron: "17 2 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monthly-dependency-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Monthly Security & Dependency Audit
+    if: github.repository == 'sayakaho/Aperire'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      security-events: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun-env
+        with:
+          cache-writable: "false"
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+        with:
+          tool: cargo-audit
+
+      - name: Collect security audit signals
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          OUT_DIR="${RUNNER_TEMP}/dep-audit"
+          mkdir -p "$OUT_DIR"
+
+          if command -v cargo >/dev/null 2>&1; then
+            (cd core/native/rust && cargo audit --json > "${OUT_DIR}/cargo-audit.json" 2> "${OUT_DIR}/cargo-audit.err") || true
+          else
+            (cd core/native/rust && cargo-audit audit --json > "${OUT_DIR}/cargo-audit.json" 2> "${OUT_DIR}/cargo-audit.err") || true
+          fi
+
+          bun audit --cwd=web-reader --audit-level=moderate --json > "${OUT_DIR}/bun-web-reader.json" 2> "${OUT_DIR}/bun-web-reader.err" || true
+          bun audit --cwd=extensions --audit-level=moderate --json > "${OUT_DIR}/bun-extensions.json" 2> "${OUT_DIR}/bun-extensions.err" || true
+
+          if gh api --paginate "repos/${REPO}/dependabot/alerts?state=open&per_page=100" > "${OUT_DIR}/dependabot-alerts.json" 2> "${OUT_DIR}/dependabot-alerts.err"; then
+            echo "ok" > "${OUT_DIR}/dependabot-alerts.status"
+          else
+            echo "error" > "${OUT_DIR}/dependabot-alerts.status"
+          fi
+
+      - name: Summarize findings and sync rolling audit issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          out_dir = Path(os.environ["RUNNER_TEMP"]) / "dep-audit"
+          repo = os.environ["REPO"]
+          run_url = os.environ["RUN_URL"]
+          issue_title = "[Audit] Monthly Dependency Security Report"
+          now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+          def load_json(name: str, default):
+              path = out_dir / name
+              if not path.is_file():
+                  return default
+              text = path.read_text(encoding="utf-8").strip()
+              if not text:
+                  return default
+              try:
+                  return json.loads(text)
+              except json.JSONDecodeError:
+                  return default
+
+          cargo_data = load_json("cargo-audit.json", {})
+          cargo_vulns = (cargo_data.get("vulnerabilities") or {}).get("list") or []
+
+          bun_findings = []
+          for label, fname in (("web-reader", "bun-web-reader.json"), ("extensions", "bun-extensions.json")):
+              data = load_json(fname, {})
+              if isinstance(data, dict):
+                  for pkg, advisories in data.items():
+                      if isinstance(advisories, list):
+                          for adv in advisories:
+                              bun_findings.append((label, pkg, adv))
+
+          dep_status = (out_dir / "dependabot-alerts.status").read_text(encoding="utf-8").strip()
+          dep_alerts = load_json("dependabot-alerts.json", []) if dep_status == "ok" else []
+          if not isinstance(dep_alerts, list):
+              dep_alerts = []
+
+          lines = [
+              f"## Monthly Dependency Security Audit ({now_utc})",
+              "",
+              f"- Run: {run_url}",
+              f"- Dependabot open alerts: **{len(dep_alerts)}**" + ("" if dep_status == "ok" else " (API unavailable)"),
+              f"- Rust (`cargo audit`) vulnerabilities: **{len(cargo_vulns)}**",
+              f"- JS/TS (`bun audit` >= moderate): **{len(bun_findings)}**",
+              "",
+          ]
+
+          if dep_alerts:
+              lines.append("### Open Dependabot Security Alerts")
+              lines.append("")
+              lines.append("| Ecosystem | Package | Severity | Patched | Advisory |")
+              lines.append("| :--- | :--- | :--- | :--- | :--- |")
+              for alert in dep_alerts:
+                  dep = alert.get("dependency") or {}
+                  pkg = dep.get("package") or {}
+                  adv = alert.get("security_advisory") or {}
+                  vuln = alert.get("security_vulnerability") or {}
+                  eco = pkg.get("ecosystem", "-")
+                  name = pkg.get("name", "-")
+                  sev = (vuln.get("severity") or adv.get("severity") or "-").upper()
+                  patched = ((vuln.get("first_patched_version") or {}).get("identifier")) or "-"
+                  ghsa = adv.get("ghsa_id") or "-"
+                  url = alert.get("html_url") or adv.get("html_url") or ""
+                  adv_link = f"[{ghsa}]({url})" if url else ghsa
+                  lines.append(f"| `{eco}` | `{name}` | {sev} | `{patched}` | {adv_link} |")
+              lines.append("")
+
+          if cargo_vulns:
+              lines.append("### Rust Core (`cargo audit`)")
+              lines.append("")
+              lines.append("| Crate | Version | Advisory | Patched |")
+              lines.append("| :--- | :--- | :--- | :--- |")
+              for item in cargo_vulns:
+                  adv = item.get("advisory") or {}
+                  pkg = item.get("package") or {}
+                  patched = ", ".join((item.get("versions") or {}).get("patched") or []) or "-"
+                  adv_id = adv.get("id", "-")
+                  title = (adv.get("title") or "").replace("|", "\\|")
+                  lines.append(f"| `{pkg.get('name', '-')}` | `{pkg.get('version', '-')}` | `{adv_id}`: {title} | `{patched}` |")
+              lines.append("")
+
+          if bun_findings:
+              lines.append("### Web Reader & Extensions (`bun audit`)")
+              lines.append("")
+              lines.append("| Workspace | Package | Severity | Title |")
+              lines.append("| :--- | :--- | :--- | :--- |")
+              for ws, pkg, adv in bun_findings:
+                  sev = str(adv.get("severity", "-")).upper()
+                  title = str(adv.get("title") or adv.get("url") or "-").replace("|", "\\|")
+                  lines.append(f"| `{ws}` | `{pkg}` | {sev} | {title} |")
+              lines.append("")
+
+          total_findings = len(dep_alerts) + len(cargo_vulns) + len(bun_findings)
+          report = "\n".join(lines)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report + "\n")
+
+          proc = subprocess.run(
+              [
+                  "gh", "issue", "list",
+                  "--repo", repo,
+                  "--state", "open",
+                  "--label", "dependencies",
+                  "--search", f'"{issue_title}" in:title',
+                  "--json", "number,title",
+              ],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+          existing = [
+              item["number"]
+              for item in json.loads(proc.stdout or "[]")
+              if item.get("title") == issue_title
+          ]
+
+          if total_findings > 0:
+              footer = "\n---\nUpdate affected dependencies locally in a single commit, then close or wait for next month's clean audit.\n"
+              body = report + footer
+              if existing:
+                  subprocess.run(
+                      ["gh", "issue", "edit", str(existing[0]), "--repo", repo, "--body", body],
+                      check=True,
+                  )
+                  print(f"Updated rolling audit issue #{existing[0]} with {total_findings} finding(s).")
+              else:
+                  subprocess.run(
+                      [
+                          "gh", "issue", "create",
+                          "--repo", repo,
+                          "--title", issue_title,
+                          "--label", "dependencies",
+                          "--body", body,
+                      ],
+                      check=True,
+                  )
+                  print(f"Created rolling audit issue with {total_findings} finding(s).")
+          else:
+              for num in existing:
+                  subprocess.run(
+                      [
+                          "gh", "issue", "close", str(num),
+                          "--repo", repo,
+                          "--comment", f"All audited dependencies are clean as of {now_utc} ({run_url}).",
+                      ],
+                      check=True,
+                  )
+                  print(f"Closed resolved rolling audit issue #{num}.")
+              if not existing:
+                  print("Audit clean: 0 actionable findings; skipping issue notification.")
+          PY
