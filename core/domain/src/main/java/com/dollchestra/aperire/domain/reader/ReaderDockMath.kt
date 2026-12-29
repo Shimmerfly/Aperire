@@ -8,6 +8,7 @@ enum class ReaderDockAction {
     Gallery,
     Bookmark,
     Settings,
+    Note,
     Search,
     Brightness,
     ThemeMode,

@@ -402,6 +402,13 @@ sealed class ReaderInboundCommand {
     data object ClearFootnoteHighlight : ReaderInboundCommand()
 
     @Serializable
+    @SerialName("APPLY_CHAPTER_FOOTNOTES")
+    data class ApplyChapterFootnotes(
+        val chapterIndex: Int,
+        val footnotes: List<UserFootnotePatchDto>
+    ) : ReaderInboundCommand()
+
+    @Serializable
     @SerialName("APPLY_CUSTOM_CSS")
     data class ApplyCustomCss(
         val cssText: String
@@ -453,10 +460,28 @@ data class SelectionRect(
 )
 
 @Serializable
+data class UserFootnotePatchDto(
+    val footnoteUuid: String,
+    val op: String,
+    val nativeKey: String? = null,
+    val nativeAnchorId: String? = null,
+    val startCharOffset: Int? = null,
+    val endCharOffset: Int? = null,
+    val quote: String? = null,
+    val textPrefix: String? = null,
+    val textSuffix: String? = null,
+    val isCrossBlock: Boolean = false,
+    val content: String? = null
+)
+
+@Serializable
 data class TextAnchorPayload(
     val blockIndex: Int = 0,
     val startOffset: Int = 0,
     val endOffset: Int = 0,
+    val chapterStartOffset: Int? = null,
+    val chapterEndOffset: Int? = null,
+    val isCrossBlock: Boolean = false,
     val textPrefix: String? = null,
     val textExact: String = "",
     val textSuffix: String? = null
@@ -560,7 +585,12 @@ sealed class ReaderOutboundEvent {
         val text: String,
         val label: String? = null,
         val anchorId: String? = null,
-        val rect: NormalizedRect? = null
+        val rect: NormalizedRect? = null,
+        val footnoteKey: String? = null,
+        val userFootnoteUuid: String? = null,
+        val isNative: Boolean = true,
+        val isOverridden: Boolean = false,
+        val quote: String? = null
     ) : ReaderOutboundEvent()
 
     @Serializable

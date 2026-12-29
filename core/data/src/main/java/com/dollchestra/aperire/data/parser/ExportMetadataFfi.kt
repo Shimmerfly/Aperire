@@ -2,6 +2,9 @@ package com.dollchestra.aperire.data.parser
 
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
+import com.dollchestra.aperire.domain.book.Bookmark
+import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.book.NativeFootnotePatch
 import com.dollchestra.aperire.domain.extension.RemoteWorkDetail
 import java.time.Instant
 import java.time.ZoneOffset
@@ -123,3 +126,98 @@ internal data class RustExportBookMetadataDto(
 
 internal fun formatExportModifiedUtc(timestamp: Instant = Instant.now()): String =
     EXPORT_MODIFIED_FORMATTER.format(timestamp)
+
+@Serializable
+data class RustExportFootnoteItemDto(
+    val chapterIndex: Int,
+    val resourcePath: String? = null,
+    val op: String,
+    val nativeKey: String? = null,
+    val nativeAnchorId: String? = null,
+    val startCharOffset: Int? = null,
+    val quote: String = "",
+    val textPrefix: String = "",
+    val textSuffix: String = "",
+    val content: String = "",
+)
+
+@Serializable
+data class RustExportBookNoteItemDto(
+    val chapterIndex: Int? = null,
+    val resourcePath: String? = null,
+    val title: String = "",
+    val content: String,
+)
+
+@Serializable
+data class RustExportAnnotationsDto(
+    val footnotes: List<RustExportFootnoteItemDto> = emptyList(),
+    val notes: List<RustExportBookNoteItemDto> = emptyList(),
+    val chapterNotesHeading: String = "Notes",
+    val bookNotesHeading: String = "Book Notes",
+    val footnoteMarker: String = "注",
+) {
+    fun isEmpty(): Boolean = footnotes.isEmpty() && notes.isEmpty()
+
+    companion object {
+        fun fromDomain(
+            bookmarks: List<Bookmark>,
+            nativePatches: List<NativeFootnotePatch>,
+            chapters: List<Chapter>,
+            chapterNotesHeading: String = "Notes",
+            bookNotesHeading: String = "Book Notes",
+            footnoteMarker: String = "注",
+        ): RustExportAnnotationsDto? {
+            val activeBookmarks = bookmarks.filterNot { it.isDeleted }
+            val activePatches = nativePatches.filterNot { it.isDeleted }
+            val inlineFootnotes = activeBookmarks.filter { it.isInlineFootnote }
+            val chapterNotes = activeBookmarks.filter { !it.isInlineFootnote && it.hasNote }
+            if (inlineFootnotes.isEmpty() && activePatches.isEmpty() && chapterNotes.isEmpty()) return null
+
+            val pathByIndex = chapters.associate { it.index to it.resourcePath }
+            val footnoteDtos = buildList {
+                inlineFootnotes.forEach { fn ->
+                    add(
+                        RustExportFootnoteItemDto(
+                            chapterIndex = fn.chapterIndex,
+                            resourcePath = pathByIndex[fn.chapterIndex],
+                            op = "CUSTOM",
+                            startCharOffset = fn.charOffset,
+                            quote = fn.quote,
+                            textPrefix = fn.textPrefix,
+                            textSuffix = fn.textSuffix,
+                            content = fn.content,
+                        )
+                    )
+                }
+                activePatches.forEach { patch ->
+                    add(
+                        RustExportFootnoteItemDto(
+                            chapterIndex = patch.chapterIndex,
+                            resourcePath = pathByIndex[patch.chapterIndex],
+                            op = patch.op.name,
+                            nativeKey = patch.nativeKey,
+                            nativeAnchorId = patch.nativeAnchorId,
+                            content = patch.content,
+                        )
+                    )
+                }
+            }
+
+            return RustExportAnnotationsDto(
+                footnotes = footnoteDtos,
+                notes = chapterNotes.map { note ->
+                    RustExportBookNoteItemDto(
+                        chapterIndex = note.chapterIndex,
+                        resourcePath = pathByIndex[note.chapterIndex],
+                        title = note.title,
+                        content = note.content,
+                    )
+                },
+                chapterNotesHeading = chapterNotesHeading,
+                bookNotesHeading = bookNotesHeading,
+                footnoteMarker = footnoteMarker,
+            )
+        }
+    }
+}

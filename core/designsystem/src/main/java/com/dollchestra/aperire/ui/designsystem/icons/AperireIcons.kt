@@ -85,6 +85,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadFo
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragHandle
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragPan
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdit
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEditNote
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolErrorOutline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandMore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExplore
@@ -312,6 +313,7 @@ object AperireIcons {
     val DragHandle: ImageVector get() = getSymbolDragHandle()
     val DragPan: ImageVector get() = getSymbolDragPan()
     val Edit: ImageVector get() = getSymbolEdit()
+    val EditNote: ImageVector get() = getSymbolEditNote()
     val ErrorOutline: ImageVector get() = getSymbolErrorOutline()
     val ExpandMore: ImageVector get() = getSymbolExpandMore()
     val Explore: ImageVector get() = getSymbolExplore()

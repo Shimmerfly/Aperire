@@ -68,6 +68,7 @@ import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.PageTurnAnimation
+import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
@@ -634,6 +635,13 @@ fun ReaderWebCanvas(
             hasDispatchedTtsHighlight = false
             controller.setTtsHighlight(-1, -1, 0, 0, false)
         }
+    }
+
+    val chapterFootnotePatches = state.chapterFootnotePatches
+    val activeChapterIdx = chapter.index
+    LaunchedEffect(controller, activeChapterIdx, chapterFootnotePatches, isCover) {
+        if (isCover || activeChapterIdx < 0) return@LaunchedEffect
+        controller.setChapterFootnotes(activeChapterIdx, chapterFootnotePatches)
     }
 
     val snapshotStyleSignature = remember(visualStyleSignature, settings.eyeCareWarmth) {

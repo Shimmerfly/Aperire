@@ -239,6 +239,9 @@
     "Edit": {
       "symbol": "edit"
     },
+    "EditNote": {
+      "symbol": "edit_note"
+    },
     "ErrorOutline": {
       "symbol": "error"
     },

@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.remote.sync
 
 import com.dollchestra.aperire.domain.book.BookCreator
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
+import com.dollchestra.aperire.domain.book.NativeFootnotePatchOp
 import com.dollchestra.aperire.domain.book.ShelfState
 import com.dollchestra.aperire.domain.library.BookManagementSettings
 import com.dollchestra.aperire.domain.library.BookshelfSettings
@@ -48,7 +49,7 @@ data class AperireBackupManifest(
         bookCount = stats.bookCount,
         onShelfBookCount = stats.onShelfBookCount,
         archivedBookCount = stats.archivedBookCount,
-        coverCount = stats.coverCount
+        coverCount = stats.coverCount,
     )
 }
 
@@ -79,6 +80,7 @@ data class SnapshotPayload(
     val progress: List<SnapshotProgressRecord>? = null,
     val history: List<SnapshotHistoryRecord>? = null,
     val bookmarks: List<SnapshotBookmarkRecord>? = null,
+    val nativeFootnotePatches: List<SnapshotNativeFootnotePatchRecord>? = null,
     val categories: SnapshotCategoriesPayload? = null,
     val settings: SnapshotAppSettingsRecord? = null,
     val tombstones: List<SnapshotTombstone> = emptyList()
@@ -181,10 +183,33 @@ data class SnapshotBookmarkRecord(
     val bookUuid: String,
     val chapterIndex: Int,
     val charOffset: Int,
+    val endCharOffset: Int? = null,
     val chapterTitle: String? = null,
-    val title: String,
+    val title: String = "",
     val snippet: String = "",
-    val createdAt: Long = 0L
+    val quote: String = "",
+    val textPrefix: String = "",
+    val textSuffix: String = "",
+    val isCrossBlock: Boolean = false,
+    val content: String = "",
+    val pinnedAt: Long? = null,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+)
+
+@Serializable
+data class SnapshotNativeFootnotePatchRecord(
+    val patchUuid: String,
+    val bookUuid: String,
+    val chapterIndex: Int,
+    val nativeKey: String,
+    val nativeAnchorId: String? = null,
+    val op: NativeFootnotePatchOp,
+    val content: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
 )
 
 @Serializable

@@ -284,6 +284,9 @@
     <string name="book_export_txt_as_epub_desc">将分章正文、目录与已编辑的书目信息打包为标准 EPUB 3</string>
     <string name="book_export_inject_cover_title">嵌入当前封面</string>
     <string name="book_export_inject_cover_desc">转码为通用 JPEG 写入导出的 EPUB</string>
+    <string name="book_export_inject_notes_title">合并笔记与弹注</string>
+    <string name="book_export_inject_notes_desc">将章节笔记、全书笔记及自定义/修订弹注写入标准 EPUB 3 注释</string>
+    <string name="book_export_inject_notes_desc_with_count">将 %1$d 条笔记与 %2$d 条弹注变更写入标准 EPUB 3 注释</string>
     <string name="book_export_format_unsupported_note">该格式暂不支持写入自定义元数据，将直接导出原始文件</string>
     <string name="book_export_online_note">在线书籍导出为 EPUB 3 时将自动包含最新编辑的书目信息与封面</string>
     <string name="book_export_action_export">导出</string>

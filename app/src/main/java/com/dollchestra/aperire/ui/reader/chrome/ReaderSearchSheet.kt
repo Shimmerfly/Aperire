@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -129,7 +128,6 @@ private object SearchSheetTokens {
     const val CONTENT_TYPE_DIVIDER = "search_reading_divider"
     const val CONTENT_TYPE_HEADER = "search_section_header"
     const val CONTENT_TYPE_MATCH = "search_match"
-    const val CONTENT_TYPE_IME_SPACER = "search_ime_spacer"
 }
 
 private class ProgrammaticScrollGuard {
@@ -329,12 +327,11 @@ fun ReaderSearchSheetContent(
                         onClearHistory = {
                             haptics.click()
                             onClearHistory()
-                        },
-                        modifier = Modifier.imePadding()
+                        }
                     )
                 }
                 searchState.isSearching && !searchState.hasResults -> {
-                    SearchScanningSection(modifier = Modifier.imePadding())
+                    SearchScanningSection()
                 }
                 !searchState.isSearching && !searchState.hasResults -> {
                     SearchEmptyResultsSection(
@@ -342,8 +339,7 @@ fun ReaderSearchSheetContent(
                         onSearchWholeBook = {
                             haptics.click()
                             onUpdateOptions(searchState.options.copy(scope = BookSearchScope.WholeBook))
-                        },
-                        modifier = Modifier.imePadding()
+                        }
                     )
                 }
                 else -> {
@@ -1179,10 +1175,6 @@ private fun SearchResultsList(
                     }
                 }
             }
-
-            item(key = "search_ime_spacer", contentType = SearchSheetTokens.CONTENT_TYPE_IME_SPACER) {
-                Spacer(modifier = Modifier.imePadding())
-            }
         }
 
         AnimatedAperireFab(
@@ -1194,7 +1186,6 @@ private fun SearchResultsList(
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .imePadding()
                 .padding(bottom = 10.dp),
         )
     }

@@ -979,6 +979,10 @@ body.scroll-mode.writing-vertical-rl {
     background-color: rgba(var(--reader-accent-rgb), 0.18) !important;
 }
 
+.mr-footnote-hidden {
+    display: none !important;
+}
+
 ::highlight(mr-read-zone) {
     color: rgba(var(--reader-fg-rgb), 0.35);
 }

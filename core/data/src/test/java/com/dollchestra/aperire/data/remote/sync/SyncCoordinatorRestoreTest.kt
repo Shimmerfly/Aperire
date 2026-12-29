@@ -135,7 +135,7 @@ class SyncCoordinatorRestoreTest {
             ),
             updateLastReads = mapOf(originalBookId to 2_000L)
         )
-        annotationRepository.insertBookmarks(
+        annotationRepository.upsertBookmarks(
             listOf(
                 Bookmark(
                     bookmarkUuid = "bm-earthsea-1",
@@ -477,7 +477,7 @@ class SyncCoordinatorRestoreTest {
                 )
             )
         )
-        annotationRepository.insertBookmarks(
+        annotationRepository.upsertBookmarks(
             listOf(
                 Bookmark(
                     bookmarkUuid = "bm-3body-1",

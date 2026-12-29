@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.parser.epub
 
 import com.dollchestra.aperire.data.parser.ExportFfiJson
+import com.dollchestra.aperire.data.parser.RustExportAnnotationsDto
 import com.dollchestra.aperire.data.parser.RustExportBookMetadataDto
 import com.dollchestra.aperire.data.parser.formatExportModifiedUtc
 import com.dollchestra.aperire.data.parser.translateFfiError
@@ -18,6 +19,7 @@ private data class RustEpubInjectRequestDto(
     val metadata: RustExportBookMetadataDto,
     val dirtyFields: List<String>,
     val modifiedIsoUtc: String,
+    val annotations: RustExportAnnotationsDto? = null,
 )
 
 /**
@@ -31,8 +33,10 @@ object EpubMetadataInjector {
         book: Book,
         dirtyFields: Set<BookMetadataField>,
         coverJpegBytes: ByteArray? = null,
+        annotations: RustExportAnnotationsDto? = null,
     ) {
-        if (dirtyFields.isEmpty() && coverJpegBytes == null) {
+        val activeAnnotations = annotations?.takeUnless { it.isEmpty() }
+        if (dirtyFields.isEmpty() && coverJpegBytes == null && activeAnnotations == null) {
             sourceEpubFile.copyTo(outputFile, overwrite = true)
             return
         }
@@ -45,6 +49,7 @@ object EpubMetadataInjector {
                     metadata = RustExportBookMetadataDto.fromBook(book),
                     dirtyFields = dirtyFields.map { it.storageKey },
                     modifiedIsoUtc = formatExportModifiedUtc(),
+                    annotations = activeAnnotations,
                 )
             )
             translateFfiError {

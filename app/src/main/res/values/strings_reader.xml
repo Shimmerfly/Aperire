@@ -677,4 +677,36 @@
     <string name="reader_online_action_retry">Retry</string>
     <string name="reader_online_action_login">Sign in</string>
     <string name="reader_webview_outdated_toast">System WebView (v%1$d) is outdated; update to v%2$d or newer for full layout support</string>
+
+    <!-- Reader Notes & Editable Footnotes -->
+    <string name="reader_action_note">Note</string>
+    <string name="reader_selection_add_footnote">Add footnote</string>
+    <string name="reader_bookmark_pin">Pin</string>
+    <string name="reader_bookmark_unpin">Unpin</string>
+    <string name="reader_bookmark_pinned">Pinned</string>
+    <string name="reader_bookmark_add_note">Add note</string>
+    <string name="reader_notes_chapter_fallback">Chapter %1$d</string>
+    <string name="reader_notes_editor_title_new">New note</string>
+    <string name="reader_notes_editor_title_edit">Edit note</string>
+    <string name="reader_notes_title_placeholder">Title (optional)</string>
+    <string name="reader_notes_content_placeholder">Write your thoughts…</string>
+    <string name="reader_notes_save">Save</string>
+    <string name="reader_notes_cancel">Cancel</string>
+    <string name="reader_notes_edit">Edit</string>
+    <string name="reader_notes_copy">Copy</string>
+    <string name="reader_notes_export_markdown">Export Markdown</string>
+    <string name="reader_notes_export_markdown_success">Notes exported</string>
+    <string name="reader_notes_export_markdown_failed">Failed to export notes</string>
+    <string name="reader_notes_export_empty_toast">No notes or footnotes to export</string>
+    <string name="reader_footnote_editor_title_new">Add footnote</string>
+    <string name="reader_footnote_editor_title_edit">Edit footnote</string>
+    <string name="reader_footnote_content_placeholder">Write footnote content…</string>
+    <string name="reader_footnote_edit">Edit</string>
+    <string name="reader_footnote_delete">Delete</string>
+    <string name="reader_footnote_hide">Hide</string>
+    <string name="reader_footnote_restore">Restore original</string>
+    <string name="reader_footnote_restored_toast">Original footnote restored</string>
+    <string name="reader_md_author_prefix">Author</string>
+    <string name="reader_md_pinned_heading">Pinned</string>
+    <string name="reader_md_chapter_prefix">Chapter</string>
 </resources>

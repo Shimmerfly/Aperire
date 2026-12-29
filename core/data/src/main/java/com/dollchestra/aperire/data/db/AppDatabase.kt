@@ -9,6 +9,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.dollchestra.aperire.domain.book.NativeFootnotePatchOp
 import com.dollchestra.aperire.domain.extension.WorkSerialStatus
 
 internal class AppDatabaseConverters {
@@ -18,6 +19,13 @@ internal class AppDatabaseConverters {
     @TypeConverter
     fun toWorkSerialStatus(raw: String): WorkSerialStatus =
         runCatching { WorkSerialStatus.valueOf(raw) }.getOrDefault(WorkSerialStatus.Unknown)
+
+    @TypeConverter
+    fun fromNativeFootnotePatchOp(value: NativeFootnotePatchOp): String = value.name
+
+    @TypeConverter
+    fun toNativeFootnotePatchOp(raw: String): NativeFootnotePatchOp =
+        runCatching { NativeFootnotePatchOp.valueOf(raw) }.getOrDefault(NativeFootnotePatchOp.OVERRIDE)
 }
 
 @Database(
@@ -34,10 +42,11 @@ internal class AppDatabaseConverters {
         BookCategoryCrossRef::class,
         BookshelfStateEntity::class,
         BookmarkEntity::class,
+        NativeFootnotePatchEntity::class,
         RemoteBookBindingEntity::class,
         RemoteChapterCacheEntity::class
     ],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -51,6 +60,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun categoryDao(): CategoryDao
     abstract fun bookmarkDao(): BookmarkDao
+    abstract fun nativeFootnotePatchDao(): NativeFootnotePatchDao
     abstract fun readingHistoryDao(): ReadingHistoryDao
     abstract fun remoteBookDao(): RemoteBookDao
 
@@ -62,6 +72,7 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_3_4: Migration = DatabaseMigrations.MIGRATION_3_4
         val MIGRATION_4_5: Migration = DatabaseMigrations.MIGRATION_4_5
         val MIGRATION_5_6: Migration = DatabaseMigrations.MIGRATION_5_6
+        val MIGRATION_7_8: Migration = DatabaseMigrations.MIGRATION_7_8
         val ALL_MIGRATIONS: Array<Migration> = DatabaseMigrations.ALL
 
         private val SQLITE_OPTIMIZATION_CALLBACK = object : Callback() {

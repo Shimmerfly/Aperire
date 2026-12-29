@@ -54,6 +54,11 @@ export interface ReaderOutboundEventMap {
         label?: string;
         anchorId?: string;
         rect?: NormalizedImageRect;
+        footnoteKey?: string;
+        userFootnoteUuid?: string;
+        isNative?: boolean;
+        isOverridden?: boolean;
+        quote?: string;
     };
     PREV_CHAPTER: Record<string, never>;
     NEXT_CHAPTER: Record<string, never>;
@@ -78,6 +83,9 @@ export interface ReaderOutboundEventMap {
             blockIndex: number;
             startOffset: number;
             endOffset: number;
+            chapterStartOffset?: number;
+            chapterEndOffset?: number;
+            isCrossBlock?: boolean;
             textPrefix?: string;
             textExact: string;
             textSuffix?: string;
@@ -201,6 +209,26 @@ export interface InboundClearFootnoteHighlightCommand {
     type: 'CLEAR_FOOTNOTE_HIGHLIGHT';
 }
 
+export interface UserFootnotePatchDto {
+    footnoteUuid: string;
+    op: 'CUSTOM' | 'OVERRIDE' | 'DELETE';
+    nativeKey?: string;
+    nativeAnchorId?: string;
+    startCharOffset?: number;
+    endCharOffset?: number;
+    quote?: string;
+    textPrefix?: string;
+    textSuffix?: string;
+    isCrossBlock?: boolean;
+    content?: string;
+}
+
+export interface InboundApplyChapterFootnotesCommand {
+    type: 'APPLY_CHAPTER_FOOTNOTES';
+    chapterIndex: number;
+    footnotes: UserFootnotePatchDto[];
+}
+
 export interface InboundSetSearchHighlightsCommand {
     type: 'SET_SEARCH_HIGHLIGHTS';
     query: string;
@@ -243,6 +271,7 @@ export type ReaderInboundCommand =
     | InboundSeekInChapterCommand
     | InboundClearSelectionCommand
     | InboundClearFootnoteHighlightCommand
+    | InboundApplyChapterFootnotesCommand
     | InboundSetSearchHighlightsCommand
     | InboundSetTtsHighlightCommand
     | InboundSetAutoScrollCommand;
@@ -388,7 +417,14 @@ export const Bridge = {
         text: string,
         label?: string,
         anchorId?: string,
-        rect?: NormalizedImageRect
+        rect?: NormalizedImageRect,
+        meta?: {
+            footnoteKey?: string;
+            userFootnoteUuid?: string;
+            isNative?: boolean;
+            isOverridden?: boolean;
+            quote?: string;
+        }
     ): void {
         const trimmed = text?.trim();
         if (!trimmed) return;
@@ -396,7 +432,12 @@ export const Bridge = {
             text: trimmed,
             label: label?.trim() || undefined,
             anchorId: anchorId?.trim() || undefined,
-            rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined
+            rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined,
+            ...(meta?.footnoteKey ? { footnoteKey: meta.footnoteKey } : {}),
+            ...(meta?.userFootnoteUuid ? { userFootnoteUuid: meta.userFootnoteUuid } : {}),
+            ...(meta?.isNative !== undefined ? { isNative: meta.isNative } : {}),
+            ...(meta?.isOverridden !== undefined ? { isOverridden: meta.isOverridden } : {}),
+            ...(meta?.quote ? { quote: meta.quote } : {}),
         });
     },
 

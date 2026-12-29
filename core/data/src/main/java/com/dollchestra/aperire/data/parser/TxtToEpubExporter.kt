@@ -23,6 +23,7 @@ private data class RustTxtToEpubRequestDto(
     val modifiedIsoUtc: String,
     val metadata: RustExportBookMetadataDto,
     val chapters: List<RustTxtChapterSpecDto>,
+    val annotations: RustExportAnnotationsDto? = null,
 )
 
 /**
@@ -38,6 +39,7 @@ object TxtToEpubExporter {
         book: Book,
         chapters: List<Chapter>,
         coverJpegBytes: ByteArray? = null,
+        annotations: RustExportAnnotationsDto? = null,
     ) {
         val request = RustTxtToEpubRequestDto(
             bookUuid = book.bookUuid.ifBlank { UUID.randomUUID().toString() },
@@ -52,6 +54,7 @@ object TxtToEpubExporter {
                     byteLength = ch.byteLength,
                 )
             },
+            annotations = annotations?.takeUnless { it.isEmpty() },
         )
         translateFfiError {
             exportTxtToEpubFileFfi(

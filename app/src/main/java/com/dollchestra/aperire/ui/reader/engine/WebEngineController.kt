@@ -16,6 +16,7 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ResolvedWritingLayout
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
+import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.domain.reader.parseReaderTapActionToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -187,6 +188,8 @@ class WebEngineController : ReaderEngineHandle {
         private set
     private var lastSearchLocateEpoch: Long = -1L
     internal var lastTtsHighlightCommand: ReaderInboundCommand.SetTtsHighlight? = null
+        private set
+    internal var lastChapterFootnotesCommand: ReaderInboundCommand.ApplyChapterFootnotes? = null
         private set
 
     var bridgeHandler = WebBridgeHandler(onEvent = ::handleOutboundEvent)
@@ -501,6 +504,22 @@ class WebEngineController : ReaderEngineHandle {
         )
         if (lastTtsHighlightCommand == command) return
         lastTtsHighlightCommand = command
+        refreshVisualStyleSignature()
+        sendCommandOrQueue(command)
+    }
+
+    fun setChapterFootnotes(
+        chapterIndex: Int,
+        footnotes: List<UserFootnotePatchDto>,
+    ) {
+        if (chapterIndex < 0) return
+        if (lastChapterFootnotesCommand == null && footnotes.isEmpty()) return
+        val command = ReaderInboundCommand.ApplyChapterFootnotes(
+            chapterIndex = chapterIndex,
+            footnotes = footnotes,
+        )
+        if (lastChapterFootnotesCommand == command) return
+        lastChapterFootnotesCommand = command
         refreshVisualStyleSignature()
         sendCommandOrQueue(command)
     }
@@ -820,6 +839,9 @@ class WebEngineController : ReaderEngineHandle {
         lastTtsHighlightCommand?.let { cmd ->
             if (none { it is ReaderInboundCommand.SetTtsHighlight }) add(cmd)
         }
+        lastChapterFootnotesCommand?.let { cmd ->
+            if (none { it is ReaderInboundCommand.ApplyChapterFootnotes }) add(cmd)
+        }
     }
 
     private fun dispatchPendingSeek(pending: PendingChapterDispatch) {
@@ -858,6 +880,7 @@ class WebEngineController : ReaderEngineHandle {
         var hash = appliedStyleSnapshot?.visualSignatureHash() ?: 0
         hash = 31 * hash + (lastSearchHighlightsCommand?.hashCode() ?: 0)
         hash = 31 * hash + (lastTtsHighlightCommand?.hashCode() ?: 0)
+        hash = 31 * hash + (lastChapterFootnotesCommand?.hashCode() ?: 0)
         _visualStyleSignature.value = hash
     }
 
@@ -949,6 +972,7 @@ class WebEngineController : ReaderEngineHandle {
         is ReaderInboundCommand.UpdateGestures,
         is ReaderInboundCommand.SetSearchHighlights,
         is ReaderInboundCommand.SetTtsHighlight,
+        is ReaderInboundCommand.ApplyChapterFootnotes,
         is ReaderInboundCommand.ReloadChapter -> 2
         is ReaderInboundCommand.Navigate -> 3
         is ReaderInboundCommand.TurnPage,

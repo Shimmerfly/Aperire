@@ -18,17 +18,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookExportOptions
@@ -85,17 +89,33 @@ private fun buildResolvedExportOptions(
     injectMetadata: Boolean,
     injectCover: Boolean,
     convertTxtToEpub: Boolean,
+    includeNotesAndFootnotes: Boolean,
 ): BookExportOptions = when (kind) {
-    ExportTargetKind.LocalEpub -> BookExportOptions(injectMetadata = injectMetadata, injectCover = injectCover)
+    ExportTargetKind.LocalEpub -> BookExportOptions(
+        injectMetadata = injectMetadata,
+        injectCover = injectCover,
+        includeNotesAndFootnotes = includeNotesAndFootnotes,
+    )
     ExportTargetKind.LocalFb2 -> BookExportOptions(injectMetadata = injectMetadata)
     ExportTargetKind.LocalTxt -> BookExportOptions(
         injectMetadata = convertTxtToEpub,
         injectCover = convertTxtToEpub && injectCover,
         convertTxtToEpub = convertTxtToEpub,
+        includeNotesAndFootnotes = convertTxtToEpub && includeNotesAndFootnotes,
     )
-    ExportTargetKind.OnlineEpub,
+    ExportTargetKind.OnlineEpub -> BookExportOptions(
+        includeNotesAndFootnotes = includeNotesAndFootnotes,
+    )
     ExportTargetKind.OriginalOnly -> BookExportOptions.ORIGINAL
 }
+
+private fun supportsNotesEmbedding(kind: ExportTargetKind, convertTxtToEpub: Boolean): Boolean =
+    kind == ExportTargetKind.LocalEpub ||
+        kind == ExportTargetKind.OnlineEpub ||
+        (kind == ExportTargetKind.LocalTxt && convertTxtToEpub)
+
+private fun supportsCoverEmbedding(kind: ExportTargetKind, hasCover: Boolean, convertTxtToEpub: Boolean): Boolean =
+    hasCover && (kind == ExportTargetKind.LocalEpub || (kind == ExportTargetKind.LocalTxt && convertTxtToEpub))
 
 @Composable
 internal fun BookExportOptionsSheet(
@@ -107,22 +127,35 @@ internal fun BookExportOptionsSheet(
     val kind = remember(book.id, book.format, book.hasLocalSource, book.isOnlineStreamable) {
         resolveExportTargetKind(book)
     }
+    val context = LocalContext.current
+    var noteCount by remember(book.id) { mutableIntStateOf(0) }
+    var footnoteCount by remember(book.id) { mutableIntStateOf(0) }
     val hasCover = !book.coverPath.isNullOrBlank()
-    var injectMetadata by remember(book.id, mode) {
-        mutableStateOf((kind == ExportTargetKind.LocalEpub || kind == ExportTargetKind.LocalFb2) && book.isMetadataUserEdited)
-    }
+    val defaultInjectMetadata = (kind == ExportTargetKind.LocalEpub || kind == ExportTargetKind.LocalFb2) &&
+        book.isMetadataUserEdited
+    var injectMetadata by remember(book.id, mode) { mutableStateOf(defaultInjectMetadata) }
     var convertTxtToEpub by remember(book.id, mode) {
         mutableStateOf(kind == ExportTargetKind.LocalTxt && book.isMetadataUserEdited)
     }
     var injectCover by remember(book.id, mode) {
         mutableStateOf(kind == ExportTargetKind.LocalTxt && book.isMetadataUserEdited && hasCover)
     }
+    var includeNotesAndFootnotes by remember(book.id, mode) { mutableStateOf(false) }
+
+    LaunchedEffect(book.id) {
+        val repo = AppDataRegistry.annotationRepository(context)
+        val (notes, footnotes) = repo.getExportableAnnotationCounts(book.id)
+        noteCount = notes
+        footnoteCount = footnotes
+        if (notes + footnotes > 0) includeNotesAndFootnotes = true
+    }
 
     val previewFileName = remember(book.title, book.originalFileName, kind, injectMetadata, convertTxtToEpub) {
         resolvePreviewFileName(book, kind, injectMetadata, convertTxtToEpub)
     }
-    val showCoverToggle = hasCover &&
-        (kind == ExportTargetKind.LocalEpub || (kind == ExportTargetKind.LocalTxt && convertTxtToEpub))
+    val showCoverToggle = supportsCoverEmbedding(kind, hasCover, convertTxtToEpub)
+    val showNotesToggle = (noteCount + footnoteCount > 0) && supportsNotesEmbedding(kind, convertTxtToEpub)
+    val isExportToUri = mode == BookExportMode.ExportToUri
 
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -137,11 +170,7 @@ internal fun BookExportOptionsSheet(
         ) {
             Text(
                 text = stringResource(
-                    if (mode == BookExportMode.ExportToUri) {
-                        R.string.book_export_sheet_title
-                    } else {
-                        R.string.book_export_share_sheet_title
-                    }
+                    if (isExportToUri) R.string.book_export_sheet_title else R.string.book_export_share_sheet_title
                 ),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -155,12 +184,18 @@ internal fun BookExportOptionsSheet(
                 convertTxtToEpub = convertTxtToEpub,
                 showCoverToggle = showCoverToggle,
                 injectCover = injectCover,
+                showNotesToggle = showNotesToggle,
+                includeNotesAndFootnotes = includeNotesAndFootnotes,
+                noteCount = noteCount,
+                footnoteCount = footnoteCount,
                 onInjectMetadataChange = { injectMetadata = it },
                 onConvertTxtToEpubChange = { next ->
                     convertTxtToEpub = next
                     if (next && hasCover) injectCover = true
+                    if (next && noteCount + footnoteCount > 0) includeNotesAndFootnotes = true
                 },
                 onInjectCoverChange = { injectCover = it },
+                onIncludeNotesChange = { includeNotesAndFootnotes = it },
             )
 
             if (kind == ExportTargetKind.OnlineEpub || kind == ExportTargetKind.OriginalOnly) {
@@ -169,24 +204,28 @@ internal fun BookExportOptionsSheet(
 
             Button(
                 onClick = {
-                    onConfirm(buildResolvedExportOptions(kind, injectMetadata, injectCover, convertTxtToEpub))
+                    onConfirm(
+                        buildResolvedExportOptions(
+                            kind = kind,
+                            injectMetadata = injectMetadata,
+                            injectCover = injectCover,
+                            convertTxtToEpub = convertTxtToEpub,
+                            includeNotesAndFootnotes = includeNotesAndFootnotes,
+                        )
+                    )
                 },
                 shape = PillShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
-                    imageVector = if (mode == BookExportMode.ExportToUri) AperireIcons.Output else AperireIcons.Share,
+                    imageVector = if (isExportToUri) AperireIcons.Output else AperireIcons.Share,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(
-                        if (mode == BookExportMode.ExportToUri) {
-                            R.string.book_export_action_export
-                        } else {
-                            R.string.book_export_action_share
-                        }
+                        if (isExportToUri) R.string.book_export_action_export else R.string.book_export_action_share
                     )
                 )
             }
@@ -202,9 +241,14 @@ private fun ExportOptionsToggleGroup(
     convertTxtToEpub: Boolean,
     showCoverToggle: Boolean,
     injectCover: Boolean,
+    showNotesToggle: Boolean,
+    includeNotesAndFootnotes: Boolean,
+    noteCount: Int,
+    footnoteCount: Int,
     onInjectMetadataChange: (Boolean) -> Unit,
     onConvertTxtToEpubChange: (Boolean) -> Unit,
     onInjectCoverChange: (Boolean) -> Unit,
+    onIncludeNotesChange: (Boolean) -> Unit,
 ) {
     AperireListGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "file_name_preview") {
@@ -264,6 +308,21 @@ private fun ExportOptionsToggleGroup(
                     subtitle = stringResource(R.string.book_export_inject_cover_desc),
                     checked = injectCover,
                     onCheckedChange = onInjectCoverChange,
+                )
+            }
+        }
+
+        if (showNotesToggle) {
+            item(key = "inject_notes_toggle") {
+                ExportSwitchRow(
+                    title = stringResource(R.string.book_export_inject_notes_title),
+                    subtitle = if (noteCount > 0 || footnoteCount > 0) {
+                        stringResource(R.string.book_export_inject_notes_desc_with_count, noteCount, footnoteCount)
+                    } else {
+                        stringResource(R.string.book_export_inject_notes_desc)
+                    },
+                    checked = includeNotesAndFootnotes,
+                    onCheckedChange = onIncludeNotesChange,
                 )
             }
         }

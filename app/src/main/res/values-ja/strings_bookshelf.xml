@@ -284,6 +284,9 @@
     <string name="book_export_txt_as_epub_desc">章立て・目次・編集済み書誌情報を含めて標準 EPUB 3 で書き出します</string>
     <string name="book_export_inject_cover_title">現在の表紙を埋め込む</string>
     <string name="book_export_inject_cover_desc">汎用 JPEG に変換して書き出す EPUB に埋め込みます</string>
+    <string name="book_export_inject_notes_title">ノートと注釈を統合</string>
+    <string name="book_export_inject_notes_desc">章ノート・本全体のノートと追加/編集した注釈を標準 EPUB 3 注釈として埋め込みます</string>
+    <string name="book_export_inject_notes_desc_with_count">%1$d 件のノートと %2$d 件の注釈編集を標準 EPUB 3 注釈として埋め込みます</string>
     <string name="book_export_format_unsupported_note">この形式はメタデータの書き込みに非対応のため、元ファイルを書き出します</string>
     <string name="book_export_online_note">オンライン書籍は最新の編集情報と表紙を含めて EPUB 3 として書き出します</string>
     <string name="book_export_action_export">書き出す</string>

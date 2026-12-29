@@ -1337,7 +1337,11 @@ private fun BookmarkSegmentedRow(
         },
         leadingContent = {
             Icon(
-                imageVector = AperireIcons.Bookmark,
+                imageVector = when {
+                    bookmark.isPinned -> AperireIcons.KeepFilled
+                    bookmark.isInlineFootnote || bookmark.hasNote -> AperireIcons.EditNote
+                    else -> AperireIcons.Bookmark
+                },
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -1352,16 +1356,30 @@ private fun BookmarkSegmentedRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (bookmark.snippet.isNotBlank()) {
+                val primaryPreview = when {
+                    bookmark.isInlineFootnote -> "「${bookmark.quote}」"
+                    bookmark.hasNote -> bookmark.content
+                    else -> bookmark.snippet
+                }
+                if (primaryPreview.isNotBlank()) {
                     Text(
-                        text = bookmark.snippet,
+                        text = primaryPreview,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                val metaSuffix = formatRelativeTime(bookmark.createdAt)
+                if (bookmark.isInlineFootnote && bookmark.hasNote) {
+                    Text(
+                        text = bookmark.content,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val metaSuffix = formatRelativeTime(bookmark.updatedAt.coerceAtLeast(bookmark.createdAt))
                 val metaText = if (chapterTitle.isNotEmpty() && bookmark.title != chapterTitle) {
                     "$chapterTitle · $metaSuffix"
                 } else {

@@ -75,6 +75,7 @@ fun ReaderSelectionToolbar(
     visible: Boolean,
     position: SelectionAnchorMath.ToolbarPosition,
     onCopy: () -> Unit,
+    onAddFootnote: () -> Unit,
     onReadAloud: () -> Unit,
     onSearch: () -> Unit,
     onShare: () -> Unit,
@@ -157,6 +158,12 @@ fun ReaderSelectionToolbar(
                         icon = AperireIcons.ContentCopy,
                         contentDescription = stringResource(R.string.reader_selection_copy),
                         onClick = onCopy
+                    )
+
+                    SelectionToolbarIconButton(
+                        icon = AperireIcons.EditNote,
+                        contentDescription = stringResource(R.string.reader_selection_add_footnote),
+                        onClick = onAddFootnote
                     )
 
                     SelectionToolbarIconButton(

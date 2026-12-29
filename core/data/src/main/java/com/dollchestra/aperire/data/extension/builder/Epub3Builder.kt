@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.data.extension.builder
 
 import com.dollchestra.aperire.data.parser.ExportFfiJson
+import com.dollchestra.aperire.data.parser.RustExportAnnotationsDto
 import com.dollchestra.aperire.data.parser.RustExportBookMetadataDto
 import com.dollchestra.aperire.data.parser.formatExportModifiedUtc
 import com.dollchestra.aperire.data.parser.translateFfiError
@@ -36,6 +37,7 @@ data class Epub3BuildSpec(
     val chapters: List<Epub3ChapterInput>,
     val assets: List<Epub3Asset> = emptyList(),
     val bookMetadata: Book? = null,
+    val annotations: RustExportAnnotationsDto? = null,
 )
 
 @Serializable
@@ -58,6 +60,7 @@ private data class RustEpub3BuildRequestDto(
     val modifiedIsoUtc: String,
     val metadata: RustExportBookMetadataDto,
     val chapters: List<RustEpub3ChapterDto>,
+    val annotations: RustExportAnnotationsDto? = null,
 )
 
 /**
@@ -90,6 +93,7 @@ object Epub3Builder {
                     authorNoteAfter = ch.authorNoteAfter,
                 )
             },
+            annotations = spec.annotations?.takeUnless { it.isEmpty() },
         )
         val ffiAssets = spec.assets.map { a ->
             FfiEpub3Asset(

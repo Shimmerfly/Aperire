@@ -299,6 +299,9 @@
     <string name="book_export_txt_as_epub_desc">Export chapters, edited metadata, and table of contents as standard EPUB 3</string>
     <string name="book_export_inject_cover_title">Embed current cover</string>
     <string name="book_export_inject_cover_desc">Encode cover as standard JPEG inside the exported EPUB</string>
+    <string name="book_export_inject_notes_title">Merge notes &amp; footnotes</string>
+    <string name="book_export_inject_notes_desc">Embed chapter notes and custom/edited footnotes as standard EPUB 3 annotations</string>
+    <string name="book_export_inject_notes_desc_with_count">Embed %1$d notes and %2$d footnote edits as standard EPUB 3 annotations</string>
     <string name="book_export_format_unsupported_note">Metadata injection is not supported for this format; the original file will be exported</string>
     <string name="book_export_online_note">Online books are packaged as EPUB 3 with your latest edited metadata and cover</string>
     <string name="book_export_action_export">Export</string>

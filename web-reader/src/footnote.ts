@@ -6,6 +6,25 @@ export interface FootnotePayload {
     label?: string;
     anchorId?: string;
     rect?: NormalizedImageRect;
+    footnoteKey?: string;
+    userFootnoteUuid?: string;
+    isNative?: boolean;
+    isOverridden?: boolean;
+    quote?: string;
+}
+
+export interface UserFootnotePatch {
+    footnoteUuid: string;
+    op: 'CUSTOM' | 'OVERRIDE' | 'DELETE';
+    nativeKey?: string;
+    nativeAnchorId?: string;
+    startCharOffset?: number;
+    endCharOffset?: number;
+    quote?: string;
+    textPrefix?: string;
+    textSuffix?: string;
+    isCrossBlock?: boolean;
+    content?: string;
 }
 
 export interface ResolvedFootnoteHit {
@@ -17,13 +36,21 @@ const MAX_FOOTNOTE_TEXT_LENGTH = 8000;
 const MAX_LABEL_LENGTH = 16;
 const MAX_BADGE_TEXT_LENGTH = 4;
 const MAX_BACKLINK_TEXT_LENGTH = 16;
+export const CUSTOM_PHRASE_MAX_LENGTH = 16;
 export const DEFAULT_FOOTNOTE_SNAP_RADIUS_PX = 12;
 
 const FOOTNOTE_DECORATED_ATTR = 'data-mr-footnotes-decorated';
 const FOOTNOTE_KIND_ATTR = 'data-mr-footnote';
+const FOOTNOTE_ORIG_KIND_ATTR = 'data-mr-footnote-orig-kind';
+const FOOTNOTE_KEY_ATTR = 'data-mr-footnote-key';
+const FOOTNOTE_OVERRIDE_ATTR = 'data-mr-footnote-override';
+const USER_FOOTNOTE_ID_ATTR = 'data-mr-user-footnote-id';
+const USER_FOOTNOTE_NODE_ATTR = 'data-mr-user-footnote-node';
+const USER_FOOTNOTE_QUOTE_ATTR = 'data-mr-user-footnote-quote';
 const FOOTNOTE_ACTIVE_CLASS = 'mr-footnote-active';
 const FOOTNOTE_WRAP_CLASS = 'mr-footnote-wrap';
 const FOOTNOTE_FALLBACK_CLASS = 'mr-footnote-fallback';
+const FOOTNOTE_HIDDEN_CLASS = 'mr-footnote-hidden';
 
 const INLINE_FOOTNOTE_CLASS_RE = /(?:^|[\s_-])(?:qqreader-footnote|wr-footnote|zhangyue-footnote|epub-footnote|reader_footer_note|js_readerFooterNote)(?:$|[\s_-])/i;
 const FOOTNOTE_ICON_CLASS_RE = /(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|zhangyue-footnote|epub-footnote|reader_footer_note|js_readerFooterNote|footnote-icon|footnote-img|noteref)(?:$|[\s_-])/i;
@@ -97,6 +124,7 @@ function cleanFootnoteText(raw: string): string {
 
 function readInlineFootnoteAttr(el: Element): string | null {
     const candidates = [
+        safeGetAttribute(el, FOOTNOTE_OVERRIDE_ATTR),
         safeGetAttribute(el, 'zy-footnote'),
         safeGetAttribute(el, 'data-wr-footernote'),
         safeGetAttribute(el, 'alt'),
@@ -435,16 +463,29 @@ function resolveAnchorFootnote(anchorEl: Element, section: HTMLElement): Resolve
     const text = extractReadableText(container, triggerId);
     if (text.length === 0 || text.length > MAX_FOOTNOTE_TEXT_LENGTH) return null;
 
+    const overrideText = safeGetAttribute(anchorEl, FOOTNOTE_OVERRIDE_ATTR)?.trim() || null;
+    const effectiveText = overrideText || text;
     const label = extractTriggerLabel(anchorEl);
+    const footnoteKey = safeGetAttribute(anchorEl, FOOTNOTE_KEY_ATTR) || undefined;
+    const userFootnoteUuid = safeGetAttribute(anchorEl, USER_FOOTNOTE_ID_ATTR) || undefined;
     return {
         trigger: anchorEl,
         payload: {
-            text,
+            text: effectiveText,
             ...(label ? { label } : {}),
             anchorId: targetId,
-            rect: toNormalizedRect(anchorEl)
+            rect: toNormalizedRect(anchorEl),
+            ...(footnoteKey ? { footnoteKey } : {}),
+            ...(userFootnoteUuid ? { userFootnoteUuid } : {}),
+            isNative: true,
+            isOverridden: Boolean(overrideText),
         }
     };
+}
+
+function isDeletedNativeTrigger(el: Element): boolean {
+    if (el.classList?.contains(FOOTNOTE_HIDDEN_CLASS)) return true;
+    return Boolean(safeHasAttribute(el, FOOTNOTE_ORIG_KIND_ATTR) && !safeHasAttribute(el, FOOTNOTE_KIND_ATTR));
 }
 
 export function resolveFootnoteHit(
@@ -453,14 +494,45 @@ export function resolveFootnoteHit(
 ): ResolvedFootnoteHit | null {
     if (!target || !(target instanceof Element)) return null;
 
+    const customTrigger = typeof target.closest === 'function'
+        ? target.closest(`[${USER_FOOTNOTE_NODE_ATTR}="1"]`)
+        : (safeGetAttribute(target, USER_FOOTNOTE_NODE_ATTR) === '1' ? target : null);
+    if (customTrigger) {
+        const text = readInlineFootnoteAttr(customTrigger);
+        if (!text) return null;
+        const quote = safeGetAttribute(customTrigger, USER_FOOTNOTE_QUOTE_ATTR)?.trim() || undefined;
+        const userFootnoteUuid = safeGetAttribute(customTrigger, USER_FOOTNOTE_ID_ATTR) || undefined;
+        const label = quote && quote.length <= MAX_LABEL_LENGTH ? quote : undefined;
+        return {
+            trigger: customTrigger,
+            payload: {
+                text,
+                ...(label ? { label } : {}),
+                rect: toNormalizedRect(customTrigger),
+                ...(userFootnoteUuid ? { userFootnoteUuid } : {}),
+                isNative: false,
+                isOverridden: false,
+                ...(quote ? { quote } : {}),
+            }
+        };
+    }
+
     const inlineHit = findInlineFootnoteTrigger(target);
     if (inlineHit) {
+        if (isDeletedNativeTrigger(inlineHit.trigger)) return null;
+        const overrideText = safeGetAttribute(inlineHit.trigger, FOOTNOTE_OVERRIDE_ATTR)?.trim() || null;
+        const footnoteKey = safeGetAttribute(inlineHit.trigger, FOOTNOTE_KEY_ATTR) || undefined;
+        const userFootnoteUuid = safeGetAttribute(inlineHit.trigger, USER_FOOTNOTE_ID_ATTR) || undefined;
         return {
             trigger: inlineHit.trigger,
             payload: {
-                text: inlineHit.text,
+                text: overrideText || inlineHit.text,
                 ...(inlineHit.label ? { label: inlineHit.label } : {}),
-                rect: toNormalizedRect(inlineHit.trigger)
+                rect: toNormalizedRect(inlineHit.trigger),
+                ...(footnoteKey ? { footnoteKey } : {}),
+                ...(userFootnoteUuid ? { userFootnoteUuid } : {}),
+                isNative: true,
+                isOverridden: Boolean(overrideText),
             }
         };
     }
@@ -468,7 +540,7 @@ export function resolveFootnoteHit(
     if (!section) return null;
 
     const anchorEl = typeof target.closest === 'function' ? target.closest('a[href]') : null;
-    if (!anchorEl) return null;
+    if (!anchorEl || isDeletedNativeTrigger(anchorEl)) return null;
     return resolveAnchorFootnote(anchorEl, section);
 }
 
@@ -497,8 +569,23 @@ function bindIconFallbackGuard(host: Element, img: Element): void {
     }
 }
 
+function fnv1a32Hex(input: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < input.length; i++) {
+        hash ^= input.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
+}
+
+function assignNativeFootnoteMeta(el: Element, kind: string, key: string): void {
+    el.setAttribute?.(FOOTNOTE_KIND_ATTR, kind);
+    el.setAttribute?.(FOOTNOTE_ORIG_KIND_ATTR, kind);
+    el.setAttribute?.(FOOTNOTE_KEY_ATTR, key);
+}
+
 /**
- * 为章节内真实可弹注的触发器打上统一语义标记：
+ * 为章节内真实可弹注的触发器打上统一语义标记与确定性原生 Key：
  * - 图标型（多看 `note.gif`、微信读书 `note.png`）完整保留原书图标，并在底部添加极细强调色提示短线；
  *   仅在空 `src` 或图片加载失败时降级显示内置兜底微章；
  * - 短标号型（`[1]`、`①`、`*`）标记为轻柔无边框上标底晕，保留原编号；
@@ -510,26 +597,35 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
     if (safeGetAttribute(section, FOOTNOTE_DECORATED_ATTR) === '1') return;
     section.setAttribute?.(FOOTNOTE_DECORATED_ATTR, '1');
 
+    const anchorKeyCounts = new Map<string, number>();
     const anchors = section.querySelectorAll('a[href]');
     for (let i = 0; i < anchors.length; i++) {
         const anchor = anchors[i];
-        if (!resolveAnchorFootnote(anchor, section)) continue;
+        const hit = resolveAnchorFootnote(anchor, section);
+        if (!hit) continue;
+        const baseKey = `href:#${hit.payload.anchorId || i}`;
+        const occ = anchorKeyCounts.get(baseKey) ?? 0;
+        anchorKeyCounts.set(baseKey, occ + 1);
+        const key = occ === 0 ? baseKey : `${baseKey}@${occ}`;
+
         const text = cleanFootnoteText(anchor.textContent || '');
         const img = typeof anchor.querySelector === 'function' ? anchor.querySelector('img') : null;
         if (img && text.length === 0) {
-            anchor.setAttribute?.(FOOTNOTE_KIND_ATTR, 'icon');
+            assignNativeFootnoteMeta(anchor, 'icon', key);
             bindIconFallbackGuard(anchor, img);
         } else {
-            anchor.setAttribute?.(FOOTNOTE_KIND_ATTR, classifyTextTriggerKind(text));
+            assignNativeFootnoteMeta(anchor, classifyTextTriggerKind(text), key);
         }
     }
 
+    let inlineOcc = 0;
     const inlineCandidates = section.querySelectorAll(
         'img.qqreader-footnote, img.wr-footnote, img.zhangyue-footnote, img.epub-footnote, [zy-footnote], [data-wr-footernote], [class*="qqreader-footnote"], [class*="wr-footnote"], [class*="zhangyue-footnote"], [class*="epub-footnote"], [class*="reader_footer_note"], [class*="js_readerFooterNote"], [data-footnote], [data-note], a.duokan-footnote:not([href])'
     );
     for (let i = 0; i < inlineCandidates.length; i++) {
         const el = inlineCandidates[i];
         if (el.classList?.contains(FOOTNOTE_WRAP_CLASS) || safeHasAttribute(el, FOOTNOTE_KIND_ATTR)) continue;
+        if (safeGetAttribute(el, USER_FOOTNOTE_NODE_ATTR) === '1') continue;
         if (typeof el.closest === 'function' && el.closest(`[${FOOTNOTE_KIND_ATTR}]`)) continue;
 
         const noteText =
@@ -542,6 +638,9 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
                 : null);
         if (!noteText) continue;
 
+        const key = `inline:${inlineOcc}:${fnv1a32Hex(noteText)}`;
+        inlineOcc += 1;
+
         if (el.tagName?.toUpperCase() === 'IMG') {
             if (el.parentElement?.classList?.contains(FOOTNOTE_WRAP_CLASS)) continue;
 
@@ -551,7 +650,7 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
 
             const wrap = ownerDoc.createElement('span');
             wrap.className = FOOTNOTE_WRAP_CLASS;
-            wrap.setAttribute(FOOTNOTE_KIND_ATTR, 'icon');
+            assignNativeFootnoteMeta(wrap, 'icon', key);
             wrap.setAttribute('data-footnote', noteText);
             wrap.setAttribute('role', 'button');
             wrap.setAttribute('aria-label', 'Note');
@@ -562,16 +661,323 @@ export function decorateFootnotesInSection(section: HTMLElement | null | undefin
             const text = cleanFootnoteText(el.textContent || '');
             const img = typeof el.querySelector === 'function' ? el.querySelector('img') : null;
             if (img && text.length === 0) {
-                el.setAttribute?.(FOOTNOTE_KIND_ATTR, 'icon');
+                assignNativeFootnoteMeta(el, 'icon', key);
                 bindIconFallbackGuard(el, img);
             } else if (text.length === 0) {
-                el.setAttribute?.(FOOTNOTE_KIND_ATTR, 'icon');
+                assignNativeFootnoteMeta(el, 'icon', key);
                 el.classList?.add?.(FOOTNOTE_FALLBACK_CLASS);
             } else {
-                el.setAttribute?.(FOOTNOTE_KIND_ATTR, classifyTextTriggerKind(text));
+                assignNativeFootnoteMeta(el, classifyTextTriggerKind(text), key);
             }
         }
     }
+}
+
+const SKIPPED_SCAN_TAGS = new Set(['SCRIPT', 'STYLE', 'RT', 'RP']);
+
+interface SectionTextEntry {
+    node: Node;
+    text: string;
+    start: number;
+    end: number;
+}
+
+function collectSectionTextEntries(section: HTMLElement): SectionTextEntry[] {
+    const entries: SectionTextEntry[] = [];
+    let cursor = 0;
+
+    const walk = (node: Node): void => {
+        if (node.nodeType === 3) {
+            const text = node.nodeValue || '';
+            if (text.length > 0) {
+                entries.push({ node, text, start: cursor, end: cursor + text.length });
+                cursor += text.length;
+            }
+            return;
+        }
+        if (node.nodeType !== 1) return;
+        const el = node as Element;
+        const tag = el.tagName?.toUpperCase();
+        if (tag && SKIPPED_SCAN_TAGS.has(tag)) return;
+        if (el.classList?.contains(FOOTNOTE_HIDDEN_CLASS)) return;
+        if (safeGetAttribute(el, USER_FOOTNOTE_NODE_ATTR) === '1' && safeGetAttribute(el, FOOTNOTE_KIND_ATTR) === 'icon') {
+            return;
+        }
+        for (let child = el.firstChild; child; child = child.nextSibling) {
+            walk(child);
+        }
+    };
+
+    walk(section);
+    return entries;
+}
+
+function locatePatchCharRange(
+    fullText: string,
+    patch: UserFootnotePatch
+): { start: number; end: number } | null {
+    const quote = patch.quote?.trim() || '';
+    const hasOffsets =
+        typeof patch.startCharOffset === 'number' &&
+        typeof patch.endCharOffset === 'number' &&
+        patch.startCharOffset >= 0 &&
+        patch.endCharOffset > patch.startCharOffset &&
+        patch.endCharOffset <= fullText.length;
+
+    if (hasOffsets) {
+        const s = patch.startCharOffset!;
+        const e = patch.endCharOffset!;
+        if (!quote || fullText.slice(s, e) === quote || fullText.slice(s, e).trim() === quote) {
+            return { start: s, end: e };
+        }
+    }
+
+    if (!quote) {
+        return hasOffsets ? { start: patch.startCharOffset!, end: patch.endCharOffset! } : null;
+    }
+
+    const prefix = patch.textPrefix || '';
+    const suffix = patch.textSuffix || '';
+    const hintStart = typeof patch.startCharOffset === 'number' ? patch.startCharOffset : -1;
+
+    let bestStart = -1;
+    let bestScore = -1;
+    let searchFrom = 0;
+
+    while (searchFrom <= fullText.length - quote.length) {
+        const idx = fullText.indexOf(quote, searchFrom);
+        if (idx < 0) break;
+        let score = 1;
+        if (prefix) {
+            const actualPrefix = fullText.slice(Math.max(0, idx - prefix.length), idx);
+            if (actualPrefix === prefix) {
+                score += 100;
+            } else if (prefix.length >= 4 && actualPrefix.endsWith(prefix.slice(-Math.min(8, prefix.length)))) {
+                score += 40;
+            }
+        }
+        if (suffix) {
+            const actualSuffix = fullText.slice(idx + quote.length, idx + quote.length + suffix.length);
+            if (actualSuffix === suffix) {
+                score += 100;
+            } else if (suffix.length >= 4 && actualSuffix.startsWith(suffix.slice(0, Math.min(8, suffix.length)))) {
+                score += 40;
+            }
+        }
+        if (hintStart >= 0) {
+            const dist = Math.abs(idx - hintStart);
+            score += Math.max(0, 20 - Math.floor(dist / 20));
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            bestStart = idx;
+        }
+        searchFrom = idx + 1;
+    }
+
+    if (bestStart >= 0) {
+        return { start: bestStart, end: bestStart + quote.length };
+    }
+
+    // 繁简转换场景下字面不同但偏移守恒，仍可安全回退到原始 charOffset
+    if (hasOffsets) {
+        return { start: patch.startCharOffset!, end: patch.endCharOffset! };
+    }
+    return null;
+}
+
+function findEntryForOffset(entries: SectionTextEntry[], offset: number, preferEnd: boolean): { entry: SectionTextEntry; localOffset: number } | null {
+    for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (preferEnd) {
+            if (offset > entry.start && offset <= entry.end) {
+                return { entry, localOffset: offset - entry.start };
+            }
+        } else if (offset >= entry.start && offset < entry.end) {
+            return { entry, localOffset: offset - entry.start };
+        }
+    }
+    return null;
+}
+
+function unwrapOrRemoveUserFootnoteNodes(section: HTMLElement): void {
+    const injected = section.querySelectorAll(`[${USER_FOOTNOTE_NODE_ATTR}="1"]`);
+    for (let i = injected.length - 1; i >= 0; i--) {
+        const el = injected[i];
+        const parent = el.parentNode;
+        if (!parent) continue;
+        if (safeGetAttribute(el, FOOTNOTE_KIND_ATTR) === 'phrase') {
+            while (el.firstChild) {
+                parent.insertBefore(el.firstChild, el);
+            }
+            parent.removeChild(el);
+            if (typeof (parent as Element).normalize === 'function') {
+                (parent as Element).normalize();
+            }
+        } else {
+            parent.removeChild(el);
+        }
+    }
+}
+
+function resetNativeFootnoteOverrides(section: HTMLElement): void {
+    const natives = section.querySelectorAll(`[${FOOTNOTE_KEY_ATTR}]`);
+    for (let i = 0; i < natives.length; i++) {
+        const el = natives[i];
+        el.removeAttribute?.(FOOTNOTE_OVERRIDE_ATTR);
+        el.removeAttribute?.(USER_FOOTNOTE_ID_ATTR);
+        el.classList?.remove?.(FOOTNOTE_HIDDEN_CLASS);
+        const origKind = safeGetAttribute(el, FOOTNOTE_ORIG_KIND_ATTR);
+        if (origKind) {
+            el.setAttribute?.(FOOTNOTE_KIND_ATTR, origKind);
+        }
+    }
+}
+
+function findNativeTriggerByKey(section: HTMLElement, nativeKey: string): Element | null {
+    const natives = section.querySelectorAll(`[${FOOTNOTE_KEY_ATTR}]`);
+    for (let i = 0; i < natives.length; i++) {
+        if (safeGetAttribute(natives[i], FOOTNOTE_KEY_ATTR) === nativeKey) {
+            return natives[i];
+        }
+    }
+    return null;
+}
+
+/**
+ * 幂等应用某章节的用户弹注覆写（OVERRIDE / DELETE）与划词新建弹注（CUSTOM）。
+ * 短词句（≤16字且未跨块/同节点）复用 `phrase` 柔和点状下划线；长句或跨段自动退化为词尾 `注` 胶囊微标。
+ */
+export function applyChapterFootnotesToSection(
+    section: HTMLElement | null | undefined,
+    patches: readonly UserFootnotePatch[]
+): void {
+    if (!section || typeof section.querySelectorAll !== 'function') return;
+
+    clearActiveFootnoteHighlight();
+    unwrapOrRemoveUserFootnoteNodes(section);
+    resetNativeFootnoteOverrides(section);
+
+    if (!patches || patches.length === 0) return;
+
+    noFootnoteSections.delete(section);
+    decorateFootnotesInSection(section);
+
+    const customPatches: UserFootnotePatch[] = [];
+    for (const patch of patches) {
+        if (patch.op === 'CUSTOM') {
+            customPatches.push(patch);
+            continue;
+        }
+        if (!patch.nativeKey) continue;
+        const nativeEl = findNativeTriggerByKey(section, patch.nativeKey);
+        if (!nativeEl) continue;
+
+        nativeEl.setAttribute?.(USER_FOOTNOTE_ID_ATTR, patch.footnoteUuid);
+        if (patch.op === 'OVERRIDE' && patch.content?.trim()) {
+            nativeEl.setAttribute?.(FOOTNOTE_OVERRIDE_ATTR, patch.content.trim());
+        } else if (patch.op === 'DELETE') {
+            const origKind = safeGetAttribute(nativeEl, FOOTNOTE_ORIG_KIND_ATTR);
+            nativeEl.removeAttribute?.(FOOTNOTE_KIND_ATTR);
+            if (origKind !== 'phrase') {
+                nativeEl.classList?.add?.(FOOTNOTE_HIDDEN_CLASS);
+            }
+        }
+    }
+
+    if (customPatches.length === 0) return;
+
+    const ownerDoc = section.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+    if (!ownerDoc || typeof ownerDoc.createElement !== 'function') return;
+
+    const entries = collectSectionTextEntries(section);
+    if (entries.length === 0) return;
+    const fullText = entries.map((e) => e.text).join('');
+
+    interface ResolvedCustomInsertion {
+        patch: UserFootnotePatch;
+        start: number;
+        end: number;
+    }
+
+    const resolved: ResolvedCustomInsertion[] = [];
+    for (const patch of customPatches) {
+        if (!patch.content?.trim()) continue;
+        const range = locatePatchCharRange(fullText, patch);
+        if (!range) continue;
+        resolved.push({ patch, start: range.start, end: range.end });
+    }
+
+    // 逆序（从章末向章首）插入 DOM，确保较后的文本切分不会影响前面节点的偏移
+    resolved.sort((a, b) => b.end - a.end || b.start - a.start);
+
+    for (const item of resolved) {
+        const currentEntries = collectSectionTextEntries(section);
+        const startLoc = findEntryForOffset(currentEntries, item.start, false);
+        const endLoc = findEntryForOffset(currentEntries, item.end, true);
+        if (!endLoc) continue;
+
+        const quoteText = item.patch.quote?.trim() || fullText.slice(item.start, item.end).trim();
+        const isShortSingleNode =
+            Boolean(startLoc) &&
+            !item.patch.isCrossBlock &&
+            quoteText.length > 0 &&
+            quoteText.length <= CUSTOM_PHRASE_MAX_LENGTH &&
+            startLoc!.entry.node === endLoc.entry.node &&
+            !startLoc!.entry.node.parentElement?.closest?.(`[${FOOTNOTE_KIND_ATTR}]`);
+
+        const textNode = endLoc.entry.node as Text;
+        const parent = textNode.parentNode;
+        if (!parent) continue;
+
+        if (isShortSingleNode && typeof textNode.splitText === 'function') {
+            const startOffset = startLoc!.localOffset;
+            const endOffset = endLoc.localOffset;
+            const middleNode = startOffset > 0 ? textNode.splitText(startOffset) : textNode;
+            const matchLen = endOffset - startOffset;
+            if (matchLen < (middleNode.nodeValue?.length ?? 0)) {
+                middleNode.splitText(matchLen);
+            }
+            const span = ownerDoc.createElement('span');
+            span.setAttribute(FOOTNOTE_KIND_ATTR, 'phrase');
+            span.setAttribute(USER_FOOTNOTE_NODE_ATTR, '1');
+            span.setAttribute(USER_FOOTNOTE_ID_ATTR, item.patch.footnoteUuid);
+            span.setAttribute(USER_FOOTNOTE_QUOTE_ATTR, quoteText);
+            span.setAttribute('data-footnote', item.patch.content!.trim());
+            span.setAttribute('role', 'button');
+            parent.insertBefore(span, middleNode);
+            span.appendChild(middleNode);
+        } else {
+            const tailNode =
+                typeof textNode.splitText === 'function' && endLoc.localOffset < (textNode.nodeValue?.length ?? 0)
+                    ? textNode.splitText(endLoc.localOffset)
+                    : textNode.nextSibling;
+            const badge = ownerDoc.createElement('span');
+            badge.className = `${FOOTNOTE_WRAP_CLASS} ${FOOTNOTE_FALLBACK_CLASS}`;
+            badge.setAttribute(FOOTNOTE_KIND_ATTR, 'icon');
+            badge.setAttribute(USER_FOOTNOTE_NODE_ATTR, '1');
+            badge.setAttribute(USER_FOOTNOTE_ID_ATTR, item.patch.footnoteUuid);
+            if (quoteText) badge.setAttribute(USER_FOOTNOTE_QUOTE_ATTR, quoteText);
+            badge.setAttribute('data-footnote', item.patch.content!.trim());
+            badge.setAttribute('role', 'button');
+            badge.setAttribute('aria-label', 'Note');
+            parent.insertBefore(badge, tailNode);
+        }
+    }
+}
+
+export function findUserFootnoteTriggerByUuid(
+    section: HTMLElement | null | undefined,
+    footnoteUuid: string
+): Element | null {
+    if (!section || !footnoteUuid || typeof section.querySelectorAll !== 'function') return null;
+    const nodes = section.querySelectorAll(`[${USER_FOOTNOTE_ID_ATTR}]`);
+    for (let i = 0; i < nodes.length; i++) {
+        if (safeGetAttribute(nodes[i], USER_FOOTNOTE_ID_ATTR) === footnoteUuid) {
+            return nodes[i];
+        }
+    }
+    return null;
 }
 
 function pointToRectDistance(x: number, y: number, rect: DOMRect): number {

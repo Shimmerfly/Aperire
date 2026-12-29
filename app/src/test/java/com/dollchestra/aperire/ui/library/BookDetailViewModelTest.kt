@@ -276,7 +276,7 @@ class BookDetailViewModelTest {
                     resumeProgressPercent = 0.33f
                 )
             )
-            annotationRepository.insertBookmarks(
+            annotationRepository.upsertBookmarks(
                 listOf(
                     Bookmark(
                         bookId = bookId,
@@ -472,7 +472,7 @@ class BookDetailViewModelTest {
         val bookId = seedBook(title = "交互状态同步书")
         val categoryRepository = CategoryRepository(application)
         runBlocking(Dispatchers.IO) {
-            annotationRepository.insertBookmarks(
+            annotationRepository.upsertBookmarks(
                 listOf(
                     Bookmark(bookId = bookId, chapterIndex = 0, charOffset = 10, title = "书签A"),
                     Bookmark(bookId = bookId, chapterIndex = 1, charOffset = 20, title = "书签B")
@@ -647,7 +647,7 @@ class BookDetailViewModelTest {
         val vol2Id = seedBook(title = "星辰卷 2", totalChapters = 4, series = "星辰系列", seriesPosition = 2f)
         val vol1Id = seedBook(title = "星辰卷 1", totalChapters = 2, series = "星辰系列", seriesPosition = 1f)
         runBlocking(Dispatchers.IO) {
-            annotationRepository.insertBookmarks(
+            annotationRepository.upsertBookmarks(
                 listOf(Bookmark(bookId = vol2Id, chapterIndex = 1, charOffset = 12, title = "卷二书签"))
             )
         }

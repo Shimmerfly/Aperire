@@ -16,7 +16,6 @@ import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.data.repository.CategoryRepository
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
-import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
@@ -28,7 +27,6 @@ import com.dollchestra.aperire.domain.system.DataScopeOptions
 import com.dollchestra.aperire.domain.system.RestoreSnapshotResult
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -44,6 +42,7 @@ class SyncCoordinator(
     private val bookshelfSettingsStore: BookshelfSettingsStore,
     private val bookManagementSettingsStore: BookManagementSettingsStore
 ) {
+    private val annotationSync = AnnotationSnapshotSync(annotationRepository)
     suspend fun resolveSyncScope(useAutoSyncScope: Boolean = false): DataScopeOptions {
         val raw = syncSettingsStore.settingsFlow.first()
         return if (useAutoSyncScope) raw.autoSyncScope else raw.toDataScopeOptions()
@@ -70,7 +69,18 @@ class SyncCoordinator(
         }
 
         val progressRecords = if (scope.readingProgress) buildProgressRecords(allBooks) else null
-        val bookmarkRecords = if (scope.annotations) buildBookmarkRecords(bookIdToUuid) else null
+        val bookmarkRecords = if (scope.annotations) {
+            annotationRepository.pruneDeletedBookmarksBefore(now - TOMBSTONE_RETENTION_MS)
+            annotationSync.buildBookmarkRecords(bookIdToUuid)
+        } else {
+            null
+        }
+        val nativePatchRecords = if (scope.annotations) {
+            annotationRepository.pruneDeletedNativePatchesBefore(now - TOMBSTONE_RETENTION_MS)
+            annotationSync.buildNativePatchRecords(bookIdToUuid)
+        } else {
+            null
+        }
         val categoriesPayload = if (scope.categories) buildCategoriesPayload(bookIdToUuid) else null
         val historyRecords = if (scope.readingHistory) buildHistoryRecords(bookIdToUuid) else null
         val settingsRecord = if (scope.settings) buildAppSettingsRecord() else null
@@ -89,6 +99,7 @@ class SyncCoordinator(
             progress = progressRecords,
             history = historyRecords,
             bookmarks = bookmarkRecords,
+            nativeFootnotePatches = nativePatchRecords,
             categories = categoriesPayload,
             settings = settingsRecord,
             tombstones = tombstones
@@ -123,7 +134,7 @@ class SyncCoordinator(
                 archivedBookCount = archived,
                 progressCount = payload.progress?.size ?: 0,
                 historyCount = payload.history?.size ?: 0,
-                bookmarkCount = payload.bookmarks?.size ?: 0,
+                bookmarkCount = payload.bookmarks?.count { it.deletedAt == null } ?: 0,
                 categoryCount = payload.categories?.categories?.size ?: 0,
                 coverCount = coverCount,
                 hasSettings = payload.settings != null
@@ -184,14 +195,14 @@ class SyncCoordinator(
             deviceName = payload.deviceName.ifBlank { payload.deviceId },
             exportTime = payload.updatedAt,
             progressCount = payload.progress?.size ?: 0,
-            bookmarkCount = payload.bookmarks?.size ?: 0,
+            bookmarkCount = payload.bookmarks?.count { it.deletedAt == null } ?: 0,
             categoryCount = payload.categories?.categories?.size ?: 0,
             historyCount = payload.history?.size ?: 0,
             hasSettings = payload.settings != null,
             bookCount = payload.books.size,
             onShelfBookCount = onShelf,
             archivedBookCount = archived,
-            coverCount = coverCount
+            coverCount = coverCount,
         )
     }
 
@@ -319,8 +330,9 @@ class SyncCoordinator(
                 if (scope.readingProgress && !payload.progress.isNullOrEmpty()) {
                     mergeProgress(payload.progress, booksByUuid)
                 }
-                if (scope.annotations && !payload.bookmarks.isNullOrEmpty()) {
-                    restoredBookmarkCount = mergeBookmarks(payload.bookmarks, booksByUuid)
+                if (scope.annotations) {
+                    val counts = annotationSync.mergeAll(payload, booksByUuid)
+                    restoredBookmarkCount = counts.bookmarks
                 }
                 if (scope.categories && payload.categories != null) {
                     mergeCategories(payload.categories, booksByUuid)
@@ -343,7 +355,7 @@ class SyncCoordinator(
             restoredHistoryCount = restoredHistoryCount,
             restoredBookmarkCount = restoredBookmarkCount,
             restoredCoverCount = bookStats.restoredCoverCount,
-            purgedBookCount = bookStats.purgedBookCount
+            purgedBookCount = bookStats.purgedBookCount,
         )
     }
 
@@ -386,22 +398,6 @@ class SyncCoordinator(
                 readChapterProgress = progress.readChapterProgress,
                 readProgressPercent = progress.readProgressPercent,
                 updatedAt = maxOf(book.lastReadAt, progress.updatedAt)
-            )
-        }
-    }
-
-    private suspend fun buildBookmarkRecords(bookIdToUuid: Map<Long, String>): List<SnapshotBookmarkRecord> {
-        return annotationRepository.getAllBookmarks().mapNotNull { bookmark ->
-            val uuid = bookIdToUuid[bookmark.bookId] ?: return@mapNotNull null
-            SnapshotBookmarkRecord(
-                bookmarkUuid = bookmark.bookmarkUuid.ifBlank { UUID.randomUUID().toString() },
-                bookUuid = uuid,
-                chapterIndex = bookmark.chapterIndex,
-                charOffset = bookmark.charOffset,
-                chapterTitle = bookmark.chapterTitle,
-                title = bookmark.title,
-                snippet = bookmark.snippet,
-                createdAt = bookmark.createdAt
             )
         }
     }
@@ -517,39 +513,6 @@ class SyncCoordinator(
         bookRepository.saveProgressBatch(progressesToSave, lastReadsToUpdate)
     }
 
-    private suspend fun mergeBookmarks(
-        records: List<SnapshotBookmarkRecord>,
-        booksByUuid: Map<String, Book>
-    ): Int {
-        if (records.isEmpty()) return 0
-        val existing = annotationRepository.getAllBookmarks()
-        val existingUuids = existing.mapNotNull { it.bookmarkUuid.takeIf(String::isNotBlank) }.toMutableSet()
-        val existingPositions = existing.map { BookmarkPosKey(it.bookId, it.chapterIndex, it.charOffset) }.toMutableSet()
-
-        val newBookmarks = records.mapNotNull { item ->
-            val book = booksByUuid[item.bookUuid] ?: return@mapNotNull null
-            val posKey = BookmarkPosKey(book.id, item.chapterIndex, item.charOffset)
-            if ((item.bookmarkUuid.isNotBlank() && item.bookmarkUuid in existingUuids) || posKey in existingPositions) {
-                return@mapNotNull null
-            }
-            val uuid = item.bookmarkUuid.ifBlank { UUID.randomUUID().toString() }
-            existingUuids.add(uuid)
-            existingPositions.add(posKey)
-            Bookmark(
-                bookmarkUuid = uuid,
-                bookId = book.id,
-                chapterIndex = item.chapterIndex,
-                charOffset = item.charOffset,
-                chapterTitle = item.chapterTitle,
-                title = item.title,
-                snippet = item.snippet,
-                createdAt = item.createdAt
-            )
-        }
-        annotationRepository.insertBookmarks(newBookmarks)
-        return newBookmarks.size
-    }
-
     private suspend fun mergeCategories(
         payload: SnapshotCategoriesPayload,
         booksByUuid: Map<String, Book>
@@ -625,12 +588,6 @@ class SyncCoordinator(
         const val TOMBSTONE_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L
     }
 }
-
-private data class BookmarkPosKey(
-    val bookId: Long,
-    val chapterIndex: Int,
-    val charOffset: Int
-)
 
 private fun isRemoteReadPositionAhead(
     localProgress: ReadingProgress,

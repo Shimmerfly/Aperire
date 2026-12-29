@@ -31,6 +31,7 @@ import com.dollchestra.aperire.data.parser.BookSession
 import com.dollchestra.aperire.data.parser.BookSessionPool
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.TxtParser
+import com.dollchestra.aperire.data.parser.RustExportAnnotationsDto
 import com.dollchestra.aperire.data.parser.TxtToEpubExporter
 import com.dollchestra.aperire.data.parser.epub.EpubMetadataInjector
 import com.dollchestra.aperire.data.parser.fb2.Fb2MetadataInjector
@@ -834,7 +835,7 @@ class BookRepository internal constructor(
                     }
                 }
                 book.isOnlineStreamable -> AppDataRegistry.extensionDownloadExecutor(context)
-                    .exportBookAsEpub(bookId, destinationUri)
+                    .exportBookAsEpub(bookId, destinationUri, options.includeNotesAndFootnotes)
                 else -> throw BookFileNotFoundException(book.fileUri.ifBlank { "book:$bookId" })
             }
         }
@@ -877,7 +878,7 @@ class BookRepository internal constructor(
                     )
                 }
                 book.isOnlineStreamable -> AppDataRegistry.extensionDownloadExecutor(context)
-                    .prepareShareableOnlineEpub(bookId)
+                    .prepareShareableOnlineEpub(bookId, options.includeNotesAndFootnotes)
                 else -> throw BookFileNotFoundException(book.fileUri.ifBlank { "book:$bookId" })
             }
         }
@@ -908,7 +909,12 @@ class BookRepository internal constructor(
             emptySet()
         }
         val coverJpegBytes = if (options.injectCover) encodeCurrentCoverAsJpeg(book.id) else null
-        if (dirtyFields.isEmpty() && coverJpegBytes == null) return null
+        val annotations = if (options.includeNotesAndFootnotes) {
+            resolveExportAnnotations(book.id, getChapters(book.id))
+        } else {
+            null
+        }
+        if (dirtyFields.isEmpty() && coverJpegBytes == null && annotations == null) return null
 
         val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
         val outputFile = File(stagingDir, "injected_${book.id}_${System.currentTimeMillis()}.epub")
@@ -921,6 +927,7 @@ class BookRepository internal constructor(
                     book = book,
                     dirtyFields = dirtyFields,
                     coverJpegBytes = coverJpegBytes,
+                    annotations = annotations,
                 )
                 succeeded = true
                 outputFile
@@ -961,6 +968,11 @@ class BookRepository internal constructor(
     ): File {
         val chapters = getChapters(book.id)
         val coverJpegBytes = if (options.injectCover) encodeCurrentCoverAsJpeg(book.id) else null
+        val annotations = if (options.includeNotesAndFootnotes) {
+            resolveExportAnnotations(book.id, chapters)
+        } else {
+            null
+        }
         val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
         val outputFile = File(stagingDir, "txt2epub_${book.id}_${System.currentTimeMillis()}.epub")
         return withLocalSourceFile(stagingDir, book, "txt") { sourceFile ->
@@ -972,6 +984,7 @@ class BookRepository internal constructor(
                     book = book,
                     chapters = chapters,
                     coverJpegBytes = coverJpegBytes,
+                    annotations = annotations,
                 )
                 succeeded = true
                 outputFile
@@ -979,6 +992,20 @@ class BookRepository internal constructor(
                 if (!succeeded) outputFile.delete()
             }
         }
+    }
+
+    private suspend fun resolveExportAnnotations(
+        bookId: Long,
+        chapters: List<Chapter>,
+    ): RustExportAnnotationsDto? {
+        val repo = AppDataRegistry.annotationRepository(context)
+        val bookmarks = repo.getActiveBookmarks(bookId)
+        val nativePatches = repo.getActiveNativeFootnotePatches(bookId)
+        return RustExportAnnotationsDto.fromDomain(
+            bookmarks = bookmarks,
+            nativePatches = nativePatches,
+            chapters = chapters,
+        )
     }
 
     private inline fun <T> withLocalSourceFile(

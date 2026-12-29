@@ -303,7 +303,14 @@ function dispatchResolvedFootnote(target: EventTarget | null): boolean {
         hit.payload.text,
         hit.payload.label,
         hit.payload.anchorId,
-        hit.payload.rect
+        hit.payload.rect,
+        {
+            footnoteKey: hit.payload.footnoteKey,
+            userFootnoteUuid: hit.payload.userFootnoteUuid,
+            isNative: hit.payload.isNative,
+            isOverridden: hit.payload.isOverridden,
+            quote: hit.payload.quote,
+        }
     );
     return true;
 }

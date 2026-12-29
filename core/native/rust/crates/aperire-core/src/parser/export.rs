@@ -153,6 +153,77 @@ pub struct ExportBookMetadata {
     pub primary_writing_mode: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFootnoteItem {
+    pub chapter_index: i32,
+    #[serde(default)]
+    pub resource_path: Option<String>,
+    pub op: String,
+    #[serde(default)]
+    pub native_key: Option<String>,
+    #[serde(default)]
+    pub native_anchor_id: Option<String>,
+    #[serde(default)]
+    pub start_char_offset: Option<i32>,
+    #[serde(default)]
+    pub quote: String,
+    #[serde(default)]
+    pub text_prefix: String,
+    #[serde(default)]
+    pub text_suffix: String,
+    #[serde(default)]
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportBookNoteItem {
+    #[serde(default)]
+    pub chapter_index: Option<i32>,
+    #[serde(default)]
+    pub resource_path: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportAnnotationsPayload {
+    #[serde(default)]
+    pub footnotes: Vec<ExportFootnoteItem>,
+    #[serde(default)]
+    pub notes: Vec<ExportBookNoteItem>,
+    #[serde(default)]
+    pub chapter_notes_heading: String,
+    #[serde(default)]
+    pub book_notes_heading: String,
+    #[serde(default)]
+    pub footnote_marker: String,
+}
+
+impl ExportAnnotationsPayload {
+    pub fn is_empty(&self) -> bool {
+        self.footnotes.is_empty() && self.notes.is_empty()
+    }
+
+    fn effective_chapter_notes_heading(&self) -> &str {
+        let trimmed = self.chapter_notes_heading.trim();
+        if trimmed.is_empty() { "Notes" } else { trimmed }
+    }
+
+    fn effective_book_notes_heading(&self) -> &str {
+        let trimmed = self.book_notes_heading.trim();
+        if trimmed.is_empty() { "Book Notes" } else { trimmed }
+    }
+
+    fn effective_footnote_marker(&self) -> &str {
+        let trimmed = self.footnote_marker.trim();
+        if trimmed.is_empty() { "注" } else { trimmed }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EpubInjectRequest {
@@ -160,6 +231,8 @@ pub struct EpubInjectRequest {
     pub dirty_fields: Vec<String>,
     #[serde(default)]
     pub modified_iso_utc: String,
+    #[serde(default)]
+    pub annotations: Option<ExportAnnotationsPayload>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -197,6 +270,8 @@ pub struct Epub3BuildRequest {
     pub modified_iso_utc: String,
     pub metadata: ExportBookMetadata,
     pub chapters: Vec<Epub3ChapterInputDto>,
+    #[serde(default)]
+    pub annotations: Option<ExportAnnotationsPayload>,
 }
 
 #[derive(Debug, Clone)]
@@ -216,6 +291,8 @@ pub struct TxtToEpubRequest {
     pub metadata: ExportBookMetadata,
     #[serde(default)]
     pub chapters: Vec<TxtChapterSpec>,
+    #[serde(default)]
+    pub annotations: Option<ExportAnnotationsPayload>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -879,7 +956,8 @@ pub fn inject_epub_metadata_file(
     req: &EpubInjectRequest,
     cover_jpeg_bytes: Option<&[u8]>,
 ) -> Result<(), AperireError> {
-    if req.dirty_fields.is_empty() && cover_jpeg_bytes.is_none() {
+    let active_annotations = req.annotations.as_ref().filter(|a| !a.is_empty());
+    if req.dirty_fields.is_empty() && cover_jpeg_bytes.is_none() && active_annotations.is_none() {
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent).map_err(|e| AperireError::Io(e.to_string()))?;
         }
@@ -903,17 +981,110 @@ pub fn inject_epub_metadata_file(
         .rfind('/')
         .map_or("", |idx| &opf_entry_name[..=idx]);
     let cover_href = cover_jpeg_bytes.map(|_| INJECTED_COVER_FILENAME);
-    let patched_opf = patch_epub_opf_xml(&raw_opf_xml, req, cover_href)?;
+    let mut patched_opf = if !req.dirty_fields.is_empty() || cover_href.is_some() {
+        patch_epub_opf_xml(&raw_opf_xml, req, cover_href)?
+    } else {
+        raw_opf_xml.into_owned()
+    };
 
-    let additions = if let Some(cover_bytes) = cover_jpeg_bytes {
-        vec![ZipEntryPatch {
+    let mut replacements: Vec<ZipEntryPatch> = Vec::new();
+    let mut additions: Vec<ZipEntryPatch> = Vec::new();
+    if let Some(cover_bytes) = cover_jpeg_bytes {
+        additions.push(ZipEntryPatch {
             name: format!("{opf_dir}{INJECTED_COVER_FILENAME}"),
             data: cover_bytes.to_vec(),
             stored: false,
-        }]
-    } else {
-        Vec::new()
-    };
+        });
+    }
+
+    if let Some(annotations) = active_annotations {
+        let spine_entries = collect_opf_spine_entry_paths(&patched_opf, opf_dir);
+        let mut footnotes_by_entry: HashMap<String, Vec<&ExportFootnoteItem>> = HashMap::new();
+        let mut notes_by_entry: HashMap<String, Vec<&ExportBookNoteItem>> = HashMap::new();
+        let mut book_level_notes: Vec<&ExportBookNoteItem> = Vec::new();
+
+        for fn_item in &annotations.footnotes {
+            if let Some(entry_path) = resolve_annotation_zip_entry(
+                &zip,
+                fn_item.resource_path.as_deref(),
+                Some(fn_item.chapter_index),
+                &spine_entries,
+            ) {
+                footnotes_by_entry.entry(entry_path).or_default().push(fn_item);
+            }
+        }
+        for note in &annotations.notes {
+            if note.chapter_index.is_none() {
+                book_level_notes.push(note);
+            } else if let Some(entry_path) = resolve_annotation_zip_entry(
+                &zip,
+                note.resource_path.as_deref(),
+                note.chapter_index,
+                &spine_entries,
+            ) {
+                notes_by_entry.entry(entry_path).or_default().push(note);
+            }
+        }
+
+        let touched_entries: HashSet<String> = footnotes_by_entry
+            .keys()
+            .chain(notes_by_entry.keys())
+            .cloned()
+            .collect();
+        for entry_name in touched_entries {
+            let Some(entry) = zip.find_entry(&entry_name) else {
+                continue;
+            };
+            let raw_bytes = zip.read_entry_bytes(entry, 32 * 1024 * 1024)?;
+            let raw_xhtml = String::from_utf8_lossy(&raw_bytes);
+            let fns = footnotes_by_entry
+                .get(&entry_name)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let nts = notes_by_entry
+                .get(&entry_name)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if let Ok(patched_xhtml) = patch_chapter_xhtml_with_annotations(&raw_xhtml, fns, nts, annotations) {
+                replacements.push(ZipEntryPatch {
+                    name: entry_name,
+                    data: patched_xhtml.into_bytes(),
+                    stored: false,
+                });
+            }
+        }
+
+        if !book_level_notes.is_empty() {
+            let appendix_href = "aperire-reading-notes.xhtml";
+            let appendix_entry = format!("{opf_dir}{appendix_href}");
+            let lang = req.metadata.language.as_deref().unwrap_or("und");
+            let appendix_xhtml = build_book_notes_appendix_xhtml(
+                annotations.effective_book_notes_heading(),
+                &book_level_notes,
+                lang,
+            );
+            patched_opf = register_appendix_in_opf(&patched_opf, appendix_href)?;
+            if zip.find_entry(&appendix_entry).is_some() {
+                replacements.push(ZipEntryPatch {
+                    name: appendix_entry,
+                    data: appendix_xhtml.into_bytes(),
+                    stored: false,
+                });
+            } else {
+                additions.push(ZipEntryPatch {
+                    name: appendix_entry,
+                    data: appendix_xhtml.into_bytes(),
+                    stored: false,
+                });
+            }
+        }
+    }
+
+    replacements.push(ZipEntryPatch {
+        name: opf_entry_name,
+        data: patched_opf.into_bytes(),
+        stored: false,
+    });
 
     repackage_zip_file(
         source_path,
@@ -924,11 +1095,7 @@ pub fn inject_epub_metadata_file(
             stored: true,
         }),
         &[EPUB_SIGNATURES_PATH.to_owned()],
-        &[ZipEntryPatch {
-            name: opf_entry_name,
-            data: patched_opf.into_bytes(),
-            stored: false,
-        }],
+        &replacements,
         &additions,
     )
 }
@@ -2159,6 +2326,7 @@ pub fn export_txt_to_epub_file(
         modified_iso_utc: req.modified_iso_utc.clone(),
         metadata: req.metadata.clone(),
         chapters: chapter_inputs,
+        annotations: req.annotations.clone(),
     };
 
     write_epub3_with_bodies(output_path, &epub_req, &assets, Some(&bodies))
@@ -2214,16 +2382,50 @@ fn write_epub3_with_bodies(
     assets: &[Epub3BinaryAsset],
     override_bodies: Option<&[String]>,
 ) -> Result<(), AperireError> {
+    let active_annotations = req.annotations.as_ref().filter(|a| !a.is_empty());
+    let book_level_notes: Vec<&ExportBookNoteItem> = active_annotations
+        .map(|a| a.notes.iter().filter(|n| n.chapter_index.is_none()).collect())
+        .unwrap_or_default();
+
+    let mut effective_req_owned: Option<Epub3BuildRequest> = None;
+    let mut extended_bodies: Option<Vec<String>> = None;
+    if let (Some(annotations), false) = (active_annotations, book_level_notes.is_empty()) {
+        let mut cloned = req.clone();
+        let appendix_body = build_book_notes_appendix_body(&book_level_notes);
+        cloned.chapters.push(Epub3ChapterInputDto {
+            chapter_id: "aperire_reading_notes".to_owned(),
+            title: annotations.effective_book_notes_heading().to_owned(),
+            body_html: if override_bodies.is_some() {
+                String::new()
+            } else {
+                appendix_body.clone()
+            },
+            group_id: None,
+            group_title: None,
+            author_note_before: None,
+            author_note_after: None,
+        });
+        if let Some(bodies) = override_bodies {
+            let mut next_bodies = bodies.to_vec();
+            next_bodies.push(appendix_body);
+            extended_bodies = Some(next_bodies);
+        }
+        effective_req_owned = Some(cloned);
+    }
+
+    let eff_req = effective_req_owned.as_ref().unwrap_or(req);
+    let eff_bodies = extended_bodies.as_deref().or(override_bodies);
+
     let file = File::create(path).map_err(|e| AperireError::Io(e.to_string()))?;
     let mut writer = BufWriter::with_capacity(256 * 1024, file);
     let mut written: u64 = 0;
     let mut central_dir: Vec<u8> = Vec::new();
     let mut entry_count: u16 = 0;
 
-    let lang = if req.language.trim().is_empty() {
+    let lang = if eff_req.language.trim().is_empty() {
         "und"
     } else {
-        req.language.trim()
+        eff_req.language.trim()
     };
 
     write_zip_entry(
@@ -2244,7 +2446,7 @@ fn write_epub3_with_bodies(
         EPUB_CONTAINER_XML.as_bytes(),
         true,
     )?;
-    let css = build_epub3_style_css(req.is_vertical);
+    let css = build_epub3_style_css(eff_req.is_vertical);
     write_zip_entry(
         &mut writer,
         &mut written,
@@ -2254,7 +2456,7 @@ fn write_epub3_with_bodies(
         css.as_bytes(),
         true,
     )?;
-    let nav = build_epub3_nav_xhtml(req, lang);
+    let nav = build_epub3_nav_xhtml(eff_req, lang);
     write_zip_entry(
         &mut writer,
         &mut written,
@@ -2264,7 +2466,7 @@ fn write_epub3_with_bodies(
         nav.as_bytes(),
         true,
     )?;
-    let opf = build_epub3_content_opf(req, assets, lang);
+    let opf = build_epub3_content_opf(eff_req, assets, lang);
     write_zip_entry(
         &mut writer,
         &mut written,
@@ -2288,11 +2490,31 @@ fn write_epub3_with_bodies(
         )?;
     }
 
-    for (idx, ch) in req.chapters.iter().enumerate() {
-        let body = override_bodies
+    for (idx, ch) in eff_req.chapters.iter().enumerate() {
+        let body = eff_bodies
             .and_then(|b| b.get(idx))
             .map_or(ch.body_html.as_str(), String::as_str);
-        let mut xhtml = build_epub3_chapter_xhtml(ch, lang, req.is_vertical, body);
+        let mut xhtml = build_epub3_chapter_xhtml(ch, lang, eff_req.is_vertical, body);
+        if let Some(annotations) = active_annotations
+            && ch.chapter_id != "aperire_reading_notes"
+        {
+            let ch_idx = idx as i32;
+            let ch_fns: Vec<&ExportFootnoteItem> = annotations
+                .footnotes
+                .iter()
+                .filter(|f| f.chapter_index == ch_idx)
+                .collect();
+            let ch_notes: Vec<&ExportBookNoteItem> = annotations
+                .notes
+                .iter()
+                .filter(|n| n.chapter_index == Some(ch_idx))
+                .collect();
+            if (!ch_fns.is_empty() || !ch_notes.is_empty())
+                && let Ok(patched) = patch_chapter_xhtml_with_annotations(&xhtml, &ch_fns, &ch_notes, annotations)
+            {
+                xhtml = patched;
+            }
+        }
         let name = format!("OEBPS/{}", epub3_chapter_href(&ch.chapter_id));
         write_zip_entry(
             &mut writer,
@@ -2701,6 +2923,613 @@ fn build_epub3_chapter_xhtml(ch: &Epub3ChapterInputDto, lang: &str, is_vertical:
     s
 }
 
+// ---------------------------------------------------------------------------
+// EPUB Annotation Merging (Unified Footnotes & Reading Notes)
+// ---------------------------------------------------------------------------
+
+const EPUB_OPS_NS: &str = "http://www.idpf.org/2007/ops";
+const EXPORT_NOTES_STYLE_ID: &str = "aperire-export-notes-style";
+const EXPORT_NOTES_CSS: &str = r#"
+a.aperire-noteref { font-size: 0.78em; vertical-align: super; text-decoration: none; margin: 0 0.12em; }
+section.aperire-footnotes { margin-top: 2em; padding-top: 0.8em; border-top: 1px solid rgba(128,128,128,0.3); font-size: 0.9em; }
+section.aperire-footnotes aside { margin: 0.6em 0; }
+section.aperire-chapter-notes { margin-top: 2em; padding: 0.9em 1em; border-top: 1px solid rgba(128,128,128,0.3); }
+section.aperire-chapter-notes article { margin: 0.8em 0; }
+section.aperire-chapter-notes h3, section.aperire-chapter-notes h4 { margin: 0 0 0.4em; }
+"#;
+
+fn collect_opf_spine_entry_paths(raw_opf_xml: &str, opf_dir: &str) -> Vec<String> {
+    let Ok(pkg) = parse_xml_document(raw_opf_xml) else {
+        return Vec::new();
+    };
+    let mut id_to_href: HashMap<String, String> = HashMap::new();
+    if let Some(manifest) = pkg.child_el("manifest") {
+        for node in &manifest.children {
+            if let XmlNodeMut::Element(el) = node
+                && el.local_name().eq_ignore_ascii_case("item")
+                && let (Some(id), Some(href)) = (el.attr("id"), el.attr("href"))
+            {
+                let normalized = normalize_zip_rel_path(opf_dir, href);
+                id_to_href.insert(id.to_owned(), normalized);
+            }
+        }
+    }
+    let mut spine_entries = Vec::new();
+    if let Some(spine) = pkg.child_el("spine") {
+        for node in &spine.children {
+            if let XmlNodeMut::Element(el) = node
+                && el.local_name().eq_ignore_ascii_case("itemref")
+                && let Some(idref) = el.attr("idref")
+                && let Some(path) = id_to_href.get(idref)
+            {
+                spine_entries.push(path.clone());
+            }
+        }
+    }
+    spine_entries
+}
+
+fn normalize_zip_rel_path(base_dir: &str, href: &str) -> String {
+    let clean_href = href.split('#').next().unwrap_or(href).trim();
+    let combined = if clean_href.starts_with('/') {
+        clean_href.trim_start_matches('/').to_owned()
+    } else {
+        format!("{base_dir}{clean_href}")
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in combined.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+fn resolve_annotation_zip_entry(
+    zip: &ZipArchive,
+    resource_path: Option<&str>,
+    chapter_index: Option<i32>,
+    spine_entries: &[String],
+) -> Option<String> {
+    if let Some(raw_path) = resource_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let stripped = raw_path.split('#').next().unwrap_or(raw_path).trim_start_matches('/');
+        if zip.find_entry(stripped).is_some() {
+            return Some(stripped.to_owned());
+        }
+    }
+    let idx = chapter_index.and_then(|i| usize::try_from(i).ok())?;
+    let candidate = spine_entries.get(idx)?;
+    zip.find_entry(candidate).map(|_| candidate.clone())
+}
+
+fn register_appendix_in_opf(raw_opf_xml: &str, appendix_href: &str) -> Result<String, AperireError> {
+    let mut pkg = parse_xml_document(raw_opf_xml)?;
+    let item_id = "aperire-reading-notes";
+    if let Some(manifest) = pkg.child_el_mut("manifest") {
+        let already = manifest.children.iter().any(|n| match n {
+            XmlNodeMut::Element(el) => el.attr("id") == Some(item_id) || el.attr("href") == Some(appendix_href),
+            _ => false,
+        });
+        if !already {
+            let mut item = XmlEl::new("item");
+            item.set_attr("id", item_id);
+            item.set_attr("href", appendix_href);
+            item.set_attr("media-type", "application/xhtml+xml");
+            manifest.children.push(XmlNodeMut::Element(item));
+        }
+    }
+    if let Some(spine) = pkg.child_el_mut("spine") {
+        let already = spine.children.iter().any(|n| match n {
+            XmlNodeMut::Element(el) => el.attr("idref") == Some(item_id),
+            _ => false,
+        });
+        if !already {
+            let mut itemref = XmlEl::new("itemref");
+            itemref.set_attr("idref", item_id);
+            spine.children.push(XmlNodeMut::Element(itemref));
+        }
+    }
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    pkg.write_xml(&mut out, 0);
+    out.push('\n');
+    Ok(out)
+}
+
+fn build_book_notes_appendix_body(notes: &[&ExportBookNoteItem]) -> String {
+    let mut out = String::new();
+    out.push_str("<section class=\"aperire-chapter-notes\">\n");
+    for note in notes {
+        out.push_str("  <article>\n");
+        let title = note.title.trim();
+        if !title.is_empty() {
+            out.push_str("    <h4>");
+            append_xml_escaped(&mut out, title);
+            out.push_str("</h4>\n");
+        }
+        for line in note.content.lines() {
+            let t = line.trim();
+            if !t.is_empty() {
+                out.push_str("    <p>");
+                append_xml_escaped(&mut out, t);
+                out.push_str("</p>\n");
+            }
+        }
+        out.push_str("  </article>\n");
+    }
+    out.push_str("</section>\n");
+    out
+}
+
+fn build_book_notes_appendix_xhtml(heading: &str, notes: &[&ExportBookNoteItem], lang: &str) -> String {
+    let safe_lang = xml_escaped(lang);
+    let safe_heading = xml_escaped(heading);
+    let body = build_book_notes_appendix_body(notes);
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE html>\n\
+         <html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"{EPUB_OPS_NS}\" xml:lang=\"{safe_lang}\" lang=\"{safe_lang}\">\n\
+         <head>\n  <meta charset=\"utf-8\"/>\n  <title>{safe_heading}</title>\n  <style id=\"{EXPORT_NOTES_STYLE_ID}\">{EXPORT_NOTES_CSS}</style>\n</head>\n\
+         <body>\n  <h1>{safe_heading}</h1>\n{body}</body>\n</html>\n"
+    )
+}
+
+fn patch_chapter_xhtml_with_annotations(
+    raw_xhtml: &str,
+    footnotes: &[&ExportFootnoteItem],
+    notes: &[&ExportBookNoteItem],
+    payload: &ExportAnnotationsPayload,
+) -> Result<String, AperireError> {
+    if footnotes.is_empty() && notes.is_empty() {
+        return Ok(raw_xhtml.to_owned());
+    }
+    let mut root = parse_xml_document(raw_xhtml)?;
+    if root.attr("xmlns:epub").is_none() {
+        root.set_attr("xmlns:epub", EPUB_OPS_NS);
+    }
+
+    if let Some(head) = root.child_el_mut("head") {
+        let has_style = head.children.iter().any(|n| match n {
+            XmlNodeMut::Element(el) => el.attr("id") == Some(EXPORT_NOTES_STYLE_ID),
+            _ => false,
+        });
+        if !has_style {
+            let mut style_el = XmlEl::new("style");
+            style_el.set_attr("id", EXPORT_NOTES_STYLE_ID);
+            style_el.set_text(EXPORT_NOTES_CSS);
+            head.children.push(XmlNodeMut::Element(style_el));
+        }
+    }
+
+    let Some(body) = root.child_el_mut("body") else {
+        return Ok(raw_xhtml.to_owned());
+    };
+
+    let mut used_ids = HashSet::new();
+    body.collect_ids(&mut used_ids);
+
+    // 1. Apply native OVERRIDE & DELETE first
+    for fn_item in footnotes {
+        match fn_item.op.as_str() {
+            "OVERRIDE" => {
+                if !fn_item.content.trim().is_empty() {
+                    apply_native_footnote_override(body, fn_item);
+                }
+            }
+            "DELETE" => {
+                apply_native_footnote_delete(body, fn_item);
+            }
+            _ => {}
+        }
+    }
+
+    // 2. Apply CUSTOM footnotes via safe single-point text-node split + end-of-body <aside>
+    let custom_items: Vec<&ExportFootnoteItem> = footnotes
+        .iter()
+        .copied()
+        .filter(|f| f.op == "CUSTOM" && !f.content.trim().is_empty())
+        .collect();
+
+    if !custom_items.is_empty() {
+        let mut aside_nodes: Vec<XmlEl> = Vec::new();
+        let marker = payload.effective_footnote_marker();
+        let mut seq = 1usize;
+
+        for item in custom_items {
+            while used_ids.contains(&format!("aperire-fn-{seq}"))
+                || used_ids.contains(&format!("aperire-ref-{seq}"))
+            {
+                seq += 1;
+            }
+            let fn_id = format!("aperire-fn-{seq}");
+            let ref_id = format!("aperire-ref-{seq}");
+            used_ids.insert(fn_id.clone());
+            used_ids.insert(ref_id.clone());
+            seq += 1;
+
+            let inserted_inline = insert_custom_noteref_in_body(body, item, &ref_id, &fn_id, marker);
+
+            let mut aside = XmlEl::new("aside");
+            aside.set_attr("id", fn_id);
+            aside.set_attr("epub:type", "footnote");
+            aside.set_attr("role", "doc-footnote");
+            if !inserted_inline && !item.quote.trim().is_empty() {
+                let mut bq = XmlEl::new("blockquote");
+                bq.set_text(item.quote.trim());
+                aside.children.push(XmlNodeMut::Element(bq));
+            }
+            append_text_paragraphs(&mut aside, item.content.trim());
+            aside_nodes.push(aside);
+        }
+
+        if !aside_nodes.is_empty() {
+            let mut fn_section = XmlEl::new("section");
+            fn_section.set_attr("class", "aperire-footnotes");
+            fn_section.set_attr("epub:type", "footnotes");
+            for aside in aside_nodes {
+                fn_section.children.push(XmlNodeMut::Element(aside));
+            }
+            body.children.push(XmlNodeMut::Element(fn_section));
+        }
+    }
+
+    // 3. Append chapter notes section
+    if !notes.is_empty() {
+        let mut notes_section = XmlEl::new("section");
+        notes_section.set_attr("class", "aperire-chapter-notes");
+        let mut h3 = XmlEl::new("h3");
+        h3.set_text(payload.effective_chapter_notes_heading());
+        notes_section.children.push(XmlNodeMut::Element(h3));
+        for note in notes {
+            let mut article = XmlEl::new("article");
+            let t = note.title.trim();
+            if !t.is_empty() {
+                let mut h4 = XmlEl::new("h4");
+                h4.set_text(t);
+                article.children.push(XmlNodeMut::Element(h4));
+            }
+            append_text_paragraphs(&mut article, note.content.trim());
+            notes_section.children.push(XmlNodeMut::Element(article));
+        }
+        body.children.push(XmlNodeMut::Element(notes_section));
+    }
+
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    root.write_xml(&mut out, 0);
+    out.push('\n');
+    Ok(out)
+}
+
+fn append_text_paragraphs(parent: &mut XmlEl, text: &str) {
+    let mut added = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut p = XmlEl::new("p");
+        p.set_text(trimmed);
+        parent.children.push(XmlNodeMut::Element(p));
+        added = true;
+    }
+    if !added && !text.trim().is_empty() {
+        let mut p = XmlEl::new("p");
+        p.set_text(text.trim());
+        parent.children.push(XmlNodeMut::Element(p));
+    }
+}
+
+fn extract_target_anchor_id(fn_item: &ExportFootnoteItem) -> Option<String> {
+    if let Some(id) = fn_item.native_anchor_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(id.to_owned());
+    }
+    let key = fn_item.native_key.as_deref()?;
+    let rest = key.strip_prefix("href:#")?;
+    let id = rest.split('@').next().unwrap_or(rest).trim();
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+fn parse_inline_occ(native_key: Option<&str>) -> Option<usize> {
+    let rest = native_key?.strip_prefix("inline:")?;
+    let occ_str = rest.split(':').next()?;
+    occ_str.parse::<usize>().ok()
+}
+
+fn apply_native_footnote_override(body: &mut XmlEl, fn_item: &ExportFootnoteItem) {
+    if let Some(target_id) = extract_target_anchor_id(fn_item)
+        && replace_element_body_by_id(body, &target_id, fn_item.content.trim())
+    {
+        return;
+    }
+    if let Some(target_occ) = parse_inline_occ(fn_item.native_key.as_deref()) {
+        let mut seen = 0usize;
+        let _ = update_inline_footnote_attr_by_occ(body, target_occ, &mut seen, fn_item.content.trim());
+    }
+}
+
+fn replace_element_body_by_id(el: &mut XmlEl, target_id: &str, new_text: &str) -> bool {
+    if el.attr("id") == Some(target_id) {
+        let backlinks: Vec<XmlNodeMut> = el
+            .children
+            .iter()
+            .filter(|n| match n {
+                XmlNodeMut::Element(child) if child.local_name().eq_ignore_ascii_case("a") => {
+                    child.attr_local("type").is_some_and(|t| t.contains("backlink"))
+                        || child.attr("role") == Some("doc-backlink")
+                }
+                _ => false,
+            })
+            .cloned()
+            .collect();
+        el.children.clear();
+        append_text_paragraphs(el, new_text);
+        el.children.extend(backlinks);
+        return true;
+    }
+    for ch in &mut el.children {
+        if let XmlNodeMut::Element(child) = ch
+            && replace_element_body_by_id(child, target_id, new_text)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_inline_footnote_xml_el(el: &XmlEl) -> bool {
+    el.attr("data-footnote").is_some()
+        || el.attr("data-note").is_some()
+        || el.attr("zy-footnote").is_some()
+        || el.attr("data-wr-footernote").is_some()
+}
+
+fn update_inline_footnote_attr_by_occ(
+    el: &mut XmlEl,
+    target_occ: usize,
+    seen: &mut usize,
+    new_text: &str,
+) -> bool {
+    if is_inline_footnote_xml_el(el) {
+        if *seen == target_occ {
+            for attr_name in ["data-footnote", "zy-footnote", "data-wr-footernote", "data-note"] {
+                if el.attr(attr_name).is_some() {
+                    el.set_attr(attr_name, new_text);
+                    return true;
+                }
+            }
+            el.set_attr("data-footnote", new_text);
+            return true;
+        }
+        *seen += 1;
+    }
+    for ch in &mut el.children {
+        if let XmlNodeMut::Element(child) = ch
+            && update_inline_footnote_attr_by_occ(child, target_occ, seen, new_text)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn apply_native_footnote_delete(body: &mut XmlEl, fn_item: &ExportFootnoteItem) {
+    if let Some(target_id) = extract_target_anchor_id(fn_item) {
+        let target_href = format!("#{target_id}");
+        strip_anchor_noteref(body, &target_href);
+    }
+}
+
+fn strip_anchor_noteref(el: &mut XmlEl, target_href: &str) {
+    let mut i = 0;
+    while i < el.children.len() {
+        let action = match &el.children[i] {
+            XmlNodeMut::Element(child)
+                if child.local_name().eq_ignore_ascii_case("a")
+                    && child.attr("href").map(str::trim) == Some(target_href) =>
+            {
+                let text = child.text_content();
+                let trimmed = text.trim();
+                let has_img = child.child_el("img").is_some();
+                if has_img || trimmed.chars().count() <= 4 {
+                    Some(false) // remove entire badge/icon trigger
+                } else {
+                    Some(true) // unwrap phrase anchor, keep text children
+                }
+            }
+            _ => None,
+        };
+        match action {
+            Some(false) => {
+                el.children.remove(i);
+            }
+            Some(true) => {
+                if let XmlNodeMut::Element(removed) = el.children.remove(i) {
+                    let count = removed.children.len();
+                    for (offset, inner) in removed.children.into_iter().enumerate() {
+                        el.children.insert(i + offset, inner);
+                    }
+                    i += count;
+                }
+            }
+            None => {
+                if let XmlNodeMut::Element(child) = &mut el.children[i] {
+                    strip_anchor_noteref(child, target_href);
+                }
+                i += 1;
+            }
+        }
+    }
+}
+
+struct XmlTextSpan {
+    path: Vec<usize>,
+    char_start: usize,
+    char_end: usize,
+}
+
+fn collect_xml_text_spans(
+    el: &XmlEl,
+    path: &mut Vec<usize>,
+    out_spans: &mut Vec<XmlTextSpan>,
+    out_text: &mut String,
+    char_cursor: &mut usize,
+) {
+    let local = el.local_name();
+    if local.eq_ignore_ascii_case("script")
+        || local.eq_ignore_ascii_case("style")
+        || local.eq_ignore_ascii_case("rt")
+        || local.eq_ignore_ascii_case("rp")
+    {
+        return;
+    }
+    for (idx, child) in el.children.iter().enumerate() {
+        path.push(idx);
+        match child {
+            XmlNodeMut::Text(t) if !t.is_empty() => {
+                let len_chars = t.chars().count();
+                out_spans.push(XmlTextSpan {
+                    path: path.clone(),
+                    char_start: *char_cursor,
+                    char_end: *char_cursor + len_chars,
+                });
+                out_text.push_str(t);
+                *char_cursor += len_chars;
+            }
+            XmlNodeMut::Element(child_el) => {
+                collect_xml_text_spans(child_el, path, out_spans, out_text, char_cursor);
+            }
+            _ => {}
+        }
+        path.pop();
+    }
+}
+
+fn char_idx_to_byte_idx(s: &str, char_idx: usize) -> usize {
+    s.char_indices()
+        .nth(char_idx)
+        .map_or(s.len(), |(byte_idx, _)| byte_idx)
+}
+
+fn locate_custom_quote_end_char(full_text: &str, item: &ExportFootnoteItem) -> Option<usize> {
+    let quote = item.quote.trim();
+    if quote.is_empty() {
+        return None;
+    }
+    let prefix = item.text_prefix.as_str();
+    let suffix = item.text_suffix.as_str();
+    let hint_char = item.start_char_offset.and_then(|v| usize::try_from(v).ok());
+
+    let mut best_end_char: Option<usize> = None;
+    let mut best_score: i64 = -1;
+    let mut search_byte = 0usize;
+
+    while search_byte <= full_text.len() {
+        let Some(rel_byte) = full_text[search_byte..].find(quote) else {
+            break;
+        };
+        let match_byte = search_byte + rel_byte;
+        let match_end_byte = match_byte + quote.len();
+        let before = &full_text[..match_byte];
+        let after = &full_text[match_end_byte..];
+
+        let mut score: i64 = 1;
+        if !prefix.is_empty() {
+            if before.ends_with(prefix) {
+                score += 100;
+            } else {
+                let tail: String = prefix.chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();
+                if !tail.is_empty() && before.ends_with(&tail) {
+                    score += 40;
+                }
+            }
+        }
+        if !suffix.is_empty() {
+            if after.starts_with(suffix) {
+                score += 100;
+            } else {
+                let head: String = suffix.chars().take(8).collect();
+                if !head.is_empty() && after.starts_with(&head) {
+                    score += 40;
+                }
+            }
+        }
+        let start_char = before.chars().count();
+        if let Some(hint) = hint_char {
+            let dist = start_char.abs_diff(hint) as i64;
+            score += (20 - dist / 20).max(0);
+        }
+        if score > best_score {
+            best_score = score;
+            best_end_char = Some(start_char + quote.chars().count());
+        }
+        search_byte = match_byte + full_text[match_byte..].chars().next().map_or(1, char::len_utf8);
+    }
+
+    best_end_char
+}
+
+fn insert_custom_noteref_in_body(
+    body: &mut XmlEl,
+    item: &ExportFootnoteItem,
+    ref_id: &str,
+    fn_id: &str,
+    marker: &str,
+) -> bool {
+    let mut path = Vec::new();
+    let mut spans = Vec::new();
+    let mut full_text = String::new();
+    let mut cursor = 0usize;
+    collect_xml_text_spans(body, &mut path, &mut spans, &mut full_text, &mut cursor);
+
+    let Some(end_char) = locate_custom_quote_end_char(&full_text, item) else {
+        return false;
+    };
+    let Some(target_span) = spans
+        .iter()
+        .find(|s| end_char > s.char_start && end_char <= s.char_end)
+    else {
+        return false;
+    };
+    let local_char_offset = end_char - target_span.char_start;
+
+    let Some((&leaf_idx, parent_path)) = target_span.path.split_last() else {
+        return false;
+    };
+    let mut parent = body;
+    for &step in parent_path {
+        match parent.children.get_mut(step) {
+            Some(XmlNodeMut::Element(el)) => parent = el,
+            _ => return false,
+        }
+    }
+
+    let original_text = match parent.children.get(leaf_idx) {
+        Some(XmlNodeMut::Text(t)) => t.clone(),
+        _ => return false,
+    };
+    let split_byte = char_idx_to_byte_idx(&original_text, local_char_offset);
+    let head = original_text[..split_byte].to_owned();
+    let tail = original_text[split_byte..].to_owned();
+
+    let mut noteref = XmlEl::new("a");
+    noteref.set_attr("class", "aperire-noteref");
+    noteref.set_attr("epub:type", "noteref");
+    noteref.set_attr("role", "doc-noteref");
+    noteref.set_attr("id", ref_id);
+    noteref.set_attr("href", format!("#{fn_id}"));
+    noteref.set_text(marker);
+
+    parent.children[leaf_idx] = XmlNodeMut::Text(head);
+    parent.children.insert(leaf_idx + 1, XmlNodeMut::Element(noteref));
+    if !tail.is_empty() {
+        parent.children.insert(leaf_idx + 2, XmlNodeMut::Text(tail));
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2742,6 +3571,7 @@ mod tests {
                 "isbn".to_owned(),
             ],
             modified_iso_utc: "2026-12-28T05:00:00Z".to_owned(),
+            annotations: None,
         };
 
         let patched = patch_epub_opf_xml(raw_opf, &req, Some(INJECTED_COVER_FILENAME)).unwrap();
@@ -2825,6 +3655,7 @@ mod tests {
                 ..Default::default()
             },
             chapters: vec![],
+            annotations: None,
         };
         export_txt_to_epub_file(&txt_file, &epub_file, &req, None).unwrap();
 
@@ -2833,6 +3664,124 @@ mod tests {
         assert_eq!(parsed.title, "星海漫游");
         assert_eq!(parsed.author.as_deref(), Some("测试作者"));
         assert_eq!(parsed.chapters.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn epub_annotation_patch_injects_custom_footnotes_overrides_native_and_appends_notes() {
+        let raw_xhtml = r##"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+  <head><title>Chapter 1</title></head>
+  <body>
+    <p>古老的星象仪指向北方<a epub:type="noteref" href="#fn1">[1]</a>，群星闪烁。</p>
+    <p>另一处原书词注<a epub:type="noteref" href="#fn2">专有名词解释</a>继续前行。</p>
+    <aside id="fn1" epub:type="footnote"><p>旧版原书注释</p></aside>
+    <aside id="fn2" epub:type="footnote"><p>待删除注释</p></aside>
+  </body>
+</html>"##;
+
+        let annotations = ExportAnnotationsPayload {
+            footnotes: vec![
+                ExportFootnoteItem {
+                    chapter_index: 0,
+                    op: "CUSTOM".to_owned(),
+                    quote: "星象仪".to_owned(),
+                    text_prefix: "古老的".to_owned(),
+                    text_suffix: "指向北方".to_owned(),
+                    content: "古代观星仪器".to_owned(),
+                    ..Default::default()
+                },
+                ExportFootnoteItem {
+                    chapter_index: 0,
+                    op: "OVERRIDE".to_owned(),
+                    native_key: Some("href:#fn1".to_owned()),
+                    native_anchor_id: Some("fn1".to_owned()),
+                    content: "修订后的原书注释".to_owned(),
+                    ..Default::default()
+                },
+                ExportFootnoteItem {
+                    chapter_index: 0,
+                    op: "DELETE".to_owned(),
+                    native_key: Some("href:#fn2".to_owned()),
+                    native_anchor_id: Some("fn2".to_owned()),
+                    ..Default::default()
+                },
+            ],
+            notes: vec![ExportBookNoteItem {
+                chapter_index: Some(0),
+                title: "本章小结".to_owned(),
+                content: "伏笔埋得很自然。".to_owned(),
+                ..Default::default()
+            }],
+            chapter_notes_heading: "章节笔记".to_owned(),
+            book_notes_heading: "全书笔记".to_owned(),
+            footnote_marker: "注".to_owned(),
+        };
+
+        let fns: Vec<&ExportFootnoteItem> = annotations.footnotes.iter().collect();
+        let notes: Vec<&ExportBookNoteItem> = annotations.notes.iter().collect();
+        let patched = patch_chapter_xhtml_with_annotations(raw_xhtml, &fns, &notes, &annotations).unwrap();
+
+        // 验证重新解析为严格 XML 无报错
+        let reparsed = parse_xml_document(&patched).unwrap();
+        assert_eq!(reparsed.local_name(), "html");
+        assert!(patched.contains("epub:type=\"noteref\""));
+        assert!(patched.contains("古代观星仪器"));
+        assert!(patched.contains("修订后的原书注释"));
+        assert!(!patched.contains("旧版原书注释"));
+        assert!(patched.contains("专有名词解释"));
+        assert!(!patched.contains("href=\"#fn2\""));
+        assert!(patched.contains("本章小结"));
+        assert!(patched.contains("伏笔埋得很自然。"));
+    }
+
+    #[test]
+    fn txt_to_epub_with_annotations_creates_chapter_footnotes_and_book_notes_appendix() {
+        let dir = std::env::temp_dir().join("aperire_export_txt_notes_test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let txt_file = dir.join("annotated.txt");
+        fs::write(&txt_file, "第一章 初见\n星海在窗外流动。\n").unwrap();
+        let epub_file = dir.join("annotated.epub");
+
+        let req = TxtToEpubRequest {
+            book_uuid: "22345678-1234-1234-1234-1234567890ab".to_owned(),
+            charset: "UTF-8".to_owned(),
+            modified_iso_utc: "2026-12-28T05:00:00Z".to_owned(),
+            metadata: ExportBookMetadata {
+                title: "星海笔记".to_owned(),
+                language: Some("zh-CN".to_owned()),
+                ..Default::default()
+            },
+            chapters: vec![],
+            annotations: Some(ExportAnnotationsPayload {
+                footnotes: vec![ExportFootnoteItem {
+                    chapter_index: 0,
+                    op: "CUSTOM".to_owned(),
+                    quote: "星海".to_owned(),
+                    text_suffix: "在窗外流动。".to_owned(),
+                    content: "象征未知世界".to_owned(),
+                    ..Default::default()
+                }],
+                notes: vec![ExportBookNoteItem {
+                    chapter_index: None,
+                    title: "总评".to_owned(),
+                    content: "节奏克制优美。".to_owned(),
+                    ..Default::default()
+                }],
+                chapter_notes_heading: "章节笔记".to_owned(),
+                book_notes_heading: "全书笔记".to_owned(),
+                footnote_marker: "注".to_owned(),
+            }),
+        };
+
+        export_txt_to_epub_file(&txt_file, &epub_file, &req, None).unwrap();
+        let archive = EpubArchive::open_file(&epub_file).unwrap();
+        let parsed = parse_epub(&archive, "fallback").unwrap();
+        // 原 1 章 + 1 附录全书笔记章
+        assert_eq!(parsed.chapters.len(), 2);
+        assert_eq!(parsed.chapters[1].title, "全书笔记");
 
         let _ = fs::remove_dir_all(&dir);
     }

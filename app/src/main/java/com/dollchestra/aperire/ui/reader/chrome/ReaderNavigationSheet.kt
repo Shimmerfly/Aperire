@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,10 +63,10 @@ import com.dollchestra.aperire.ui.components.book.TopNodeRail
 import com.dollchestra.aperire.ui.components.book.flattenAllNodes
 import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -79,7 +79,7 @@ private val ORBIT_TAB_SHAPE = RoundedCornerShape(6.dp)
 enum class ReaderNavigationTab {
     Toc,
     Bookmarks,
-    Books
+    Books,
 }
 
 @Composable
@@ -95,10 +95,13 @@ fun ReaderNavigationSheet(
     onDeleteBookmark: (Long) -> Unit,
     onDismiss: () -> Unit,
     activeAnchorId: String? = null,
+    onEditBookmark: (Bookmark) -> Unit = {},
+    onTogglePinBookmark: (Bookmark) -> Unit = {},
+    onExportNotesMarkdown: () -> Unit = {},
     relatedBooks: List<Book> = emptyList(),
     currentBookId: Long = 0L,
     progressByBookId: Map<Long, ReadingProgress> = emptyMap(),
-    onSelectBook: ((Long) -> Unit)? = null
+    onSelectBook: ((Long) -> Unit)? = null,
 ) {
     AperireModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -122,7 +125,13 @@ fun ReaderNavigationSheet(
                 onSelectBookmark(bookmark)
                 onDismiss()
             },
+            onEditBookmark = { bookmark ->
+                onDismiss()
+                onEditBookmark(bookmark)
+            },
+            onTogglePinBookmark = onTogglePinBookmark,
             onDeleteBookmark = onDeleteBookmark,
+            onExportNotesMarkdown = onExportNotesMarkdown,
             relatedBooks = relatedBooks,
             currentBookId = currentBookId,
             progressByBookId = progressByBookId,
@@ -152,10 +161,13 @@ fun ReaderNavigationSheetContent(
     onDeleteBookmark: (Long) -> Unit,
     modifier: Modifier = Modifier,
     activeAnchorId: String? = null,
+    onEditBookmark: (Bookmark) -> Unit = {},
+    onTogglePinBookmark: (Bookmark) -> Unit = {},
+    onExportNotesMarkdown: () -> Unit = {},
     relatedBooks: List<Book> = emptyList(),
     currentBookId: Long = 0L,
     progressByBookId: Map<Long, ReadingProgress> = emptyMap(),
-    onSelectBook: (Long) -> Unit = {}
+    onSelectBook: (Long) -> Unit = {},
 ) {
     val hasRelatedBooks = relatedBooks.size > 1
     var currentTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
@@ -172,10 +184,12 @@ fun ReaderNavigationSheetContent(
         currentChapterIndex = currentChapterIndex,
         activeAnchorId = activeAnchorId
     )
-
     val totalChapters = remember(flatItems) {
         val navigableCount = flatItems.count { it.node.targetChapterIndex != null }
         if (navigableCount > 0) navigableCount else flatItems.size
+    }
+    val hasExportableNotes = remember(bookmarks) {
+        bookmarks.any { it.hasNote || it.isInlineFootnote }
     }
 
     Column(
@@ -189,6 +203,8 @@ fun ReaderNavigationSheetContent(
             bookmarksCount = bookmarks.size,
             relatedBooksCount = relatedBooks.size,
             showRelatedBooksTab = hasRelatedBooks,
+            showExportAction = effectiveTab == ReaderNavigationTab.Bookmarks && hasExportableNotes,
+            onExportNotesMarkdown = onExportNotesMarkdown,
             onTabChange = { currentTab = it },
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -252,6 +268,8 @@ fun ReaderNavigationSheetContent(
                         chapterByteOffsets = chapterByteOffsets,
                         totalBytes = totalBytes,
                         onSelectBookmark = onSelectBookmark,
+                        onEditBookmark = onEditBookmark,
+                        onTogglePinBookmark = onTogglePinBookmark,
                         onDeleteBookmark = onDeleteBookmark,
                         modifier = Modifier
                             .fillMaxSize()
@@ -281,8 +299,10 @@ private fun TypographicLiftOrbitHeader(
     bookmarksCount: Int,
     relatedBooksCount: Int,
     showRelatedBooksTab: Boolean,
+    showExportAction: Boolean,
+    onExportNotesMarkdown: () -> Unit,
     onTabChange: (ReaderNavigationTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val availableTabs = remember(showRelatedBooksTab) {
         if (showRelatedBooksTab) {
@@ -329,36 +349,54 @@ private fun TypographicLiftOrbitHeader(
                 )
             }
 
-            AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = {
-                    (slideInVertically(
-                        animationSpec = MotionTokens.smoothPlacement(),
-                        initialOffsetY = { it / 2 }
-                    ) + fadeIn(MotionTokens.SmoothPlacementFloat)).togetherWith(
-                        slideOutVertically(
-                            animationSpec = MotionTokens.smoothPlacement(),
-                            targetOffsetY = { -it / 2 }
-                        ) + fadeOut(MotionTokens.SmoothPlacementFloat)
-                    )
-                },
-                label = "HeaderCountRollingTicker"
-            ) { tab ->
-                val count = when (tab) {
-                    ReaderNavigationTab.Toc -> totalChapters
-                    ReaderNavigationTab.Bookmarks -> bookmarksCount
-                    ReaderNavigationTab.Books -> relatedBooksCount
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (showExportAction) {
+                    IconButton(
+                        onClick = onExportNotesMarkdown,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.Output,
+                            contentDescription = stringResource(R.string.reader_notes_export_markdown),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                AperireTickerText(
-                    text = when (tab) {
-                        ReaderNavigationTab.Toc -> pluralStringResource(R.plurals.book_total_chapters, count, count)
-                        ReaderNavigationTab.Bookmarks -> pluralStringResource(R.plurals.reader_bookmark_count, count, count)
-                        ReaderNavigationTab.Books -> pluralStringResource(R.plurals.reader_related_books_count, count, count)
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = {
+                        (slideInVertically(
+                            animationSpec = MotionTokens.smoothPlacement(),
+                            initialOffsetY = { it / 2 }
+                        ) + fadeIn(MotionTokens.SmoothPlacementFloat)).togetherWith(
+                            slideOutVertically(
+                                animationSpec = MotionTokens.smoothPlacement(),
+                                targetOffsetY = { -it / 2 }
+                            ) + fadeOut(MotionTokens.SmoothPlacementFloat)
+                        )
                     },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    label = "reader_nav_header_count_ticker",
-                )
+                    label = "HeaderCountRollingTicker"
+                ) { tab ->
+                    val count = when (tab) {
+                        ReaderNavigationTab.Toc -> totalChapters
+                        ReaderNavigationTab.Bookmarks -> bookmarksCount
+                        ReaderNavigationTab.Books -> relatedBooksCount
+                    }
+                    AperireTickerText(
+                        text = when (tab) {
+                            ReaderNavigationTab.Toc -> pluralStringResource(R.plurals.book_total_chapters, count, count)
+                            ReaderNavigationTab.Bookmarks -> pluralStringResource(R.plurals.reader_bookmark_count, count, count)
+                            ReaderNavigationTab.Books -> pluralStringResource(R.plurals.reader_related_books_count, count, count)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        label = "reader_nav_header_count_ticker",
+                    )
+                }
             }
         }
 
@@ -389,7 +427,7 @@ private fun tabTitle(tab: ReaderNavigationTab): String = when (tab) {
 @Composable
 private fun OrbitSecondaryTabNode(
     title: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -437,7 +475,7 @@ private fun RelatedBooksPane(
     currentBookId: Long,
     progressByBookId: Map<Long, ReadingProgress>,
     onSelectBook: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val currentIndex = remember(books, currentBookId) {
@@ -473,7 +511,7 @@ private fun RelatedBookRow(
     book: Book,
     isCurrent: Boolean,
     progress: ReadingProgress?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val rowBackground = if (isCurrent) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
@@ -590,9 +628,11 @@ private fun ReaderNavigationSheetContentPreview() {
             bookmarks = listOf(
                 Bookmark(
                     id = 1L,
+                    bookmarkUuid = "preview-1",
                     bookId = 1L,
                     chapterIndex = 0,
                     charOffset = 10,
+                    chapterTitle = "第一章 初始之地",
                     title = "第一章 初始之地",
                     snippet = "少年站在山崖边缘，凝望着被银色迷雾笼罩的远方大地。"
                 )

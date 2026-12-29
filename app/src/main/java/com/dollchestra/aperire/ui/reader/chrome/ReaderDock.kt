@@ -247,6 +247,7 @@ private fun ReaderDockAction.iconMotion(): ReaderIconMotion = when (this) {
     ReaderDockAction.JumpBack -> ReaderIconMotion.RewindNudge
     ReaderDockAction.Toc,
     ReaderDockAction.Gallery,
+    ReaderDockAction.Note,
     ReaderDockAction.Settings,
     ReaderDockAction.Search,
     ReaderDockAction.ReadAloud -> ReaderIconMotion.TapPop

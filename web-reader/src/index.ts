@@ -229,6 +229,9 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
         case 'CLEAR_FOOTNOTE_HIGHLIGHT':
             clearActiveFootnoteHighlight();
             break;
+        case 'APPLY_CHAPTER_FOOTNOTES':
+            stageManager.setChapterFootnotes(cmd.chapterIndex, Array.isArray(cmd.footnotes) ? cmd.footnotes : []);
+            break;
         case 'SET_SEARCH_HIGHLIGHTS':
             stageManager.setSearchHighlights({
                 query: cmd.query,

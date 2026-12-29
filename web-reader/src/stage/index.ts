@@ -5,7 +5,12 @@ import { PagedLayout } from './paged-layout';
 import { ScrollLayout } from './scroll-layout';
 import { ChapterCache, parseChapterSection } from './cache';
 import { annotateSectionIfEnabled } from './blank-lines';
-import { clearActiveFootnoteHighlight, decorateFootnotesInSection } from '../footnote';
+import {
+    applyChapterFootnotesToSection,
+    clearActiveFootnoteHighlight,
+    decorateFootnotesInSection,
+    type UserFootnotePatch
+} from '../footnote';
 import { Bridge } from '../bridge';
 import {
     readerStore,
@@ -147,6 +152,7 @@ export class StageManager {
     private autoScrollSpeedPxPerSec = 0;
     private currentChapterAnchorIds: string[] = [];
     private cachedChapterAnchors: Array<{ id: string; el: HTMLElement }> = [];
+    private chapterFootnotesByIndex = new Map<number, UserFootnotePatch[]>();
 
     readonly pagedLayout = new PagedLayout();
     readonly scrollLayout = new ScrollLayout();
@@ -487,6 +493,10 @@ export class StageManager {
         if (section && styleClasses) {
             annotateSectionIfEnabled(section, styleClasses);
             decorateFootnotesInSection(section);
+            const patches = this.chapterFootnotesByIndex.get(this.currentChapterIndex);
+            if (patches) {
+                applyChapterFootnotesToSection(section, patches);
+            }
         }
         if (!this.hasMountedStage()) return;
         this.pagedLayout.markDirty();
@@ -500,6 +510,20 @@ export class StageManager {
             this.getVisibleBlockIndex();
             this.checkScrollState();
         });
+    }
+
+    setChapterFootnotes(chapterIndex: number, patches: readonly UserFootnotePatch[]): void {
+        if (!Number.isInteger(chapterIndex) || chapterIndex < 0) return;
+        const copy = patches.slice();
+        if (copy.length === 0) {
+            this.chapterFootnotesByIndex.delete(chapterIndex);
+        } else {
+            this.chapterFootnotesByIndex.set(chapterIndex, copy);
+        }
+        const section = this.resolveActiveSection();
+        if (section && this.currentChapterIndex === chapterIndex) {
+            applyChapterFootnotesToSection(section, copy);
+        }
     }
 
     private notifyNavigationComplete(requestId?: number, chapterIndex?: number, success = true, error?: string): void {
@@ -834,6 +858,10 @@ export class StageManager {
             } else {
                 annotateSectionIfEnabled(newSection, readerStore.getState().typography.styleClasses);
                 decorateFootnotesInSection(newSection);
+                const patches = this.chapterFootnotesByIndex.get(chapterIndex);
+                if (patches) {
+                    applyChapterFootnotesToSection(newSection, patches);
+                }
             }
         }
 
@@ -1298,6 +1326,9 @@ export class StageManager {
         this.autoScrollSpeedPxPerSec = 0;
         this.currentChapterAnchorIds = [];
         this.cachedChapterAnchors = [];
+        if (!preserveCache) {
+            this.chapterFootnotesByIndex.clear();
+        }
         this.activeSection = null;
         this.observeActiveSectionResize(null);
         this.stageEpoch += 1;
