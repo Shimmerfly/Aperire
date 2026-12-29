@@ -317,7 +317,7 @@ class EpubBridgeProtocolTest {
     fun testChapterBundleWireCodecDecodesAprbFrame() {
         val metaJson = """{"chapterIndex":4,"externalCssUrls":["/a.css"],"inlineCss":"","bodyClasses":[],""" +
             """"isFixedLayout":false,"viewportWidth":0,"viewportHeight":0,""" +
-            """"preAnnotated":true,"hasInlineColors":false,"hasFootnoteCandidates":false}"""
+            """"preAnnotated":true,"hasInlineColors":false,"hasFootnoteCandidates":false,"hasStylesheetColors":false}"""
         val html = "<section id=\"chapter-4\" class=\"mr-chapter\"><p>\"Quoted\" &amp; 换行\n第二行</p></section>"
         val metaBytes = metaJson.toByteArray(Charsets.UTF_8)
         val htmlBytes = html.toByteArray(Charsets.UTF_8)
@@ -341,6 +341,7 @@ class EpubBridgeProtocolTest {
         assertTrue(decoded.preAnnotated)
         assertFalse(decoded.hasInlineColors)
         assertFalse(decoded.hasFootnoteCandidates)
+        assertFalse(decoded.hasStylesheetColors)
     }
 
     @Test

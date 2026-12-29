@@ -46,6 +46,7 @@ interface BookArchive : AutoCloseable {
 
     fun extractEntryPath(rawPath: String): String
     fun splitHref(href: String): Pair<String, String?>
+    fun probeImageDimensions(path: String): Pair<Int, Int>? = null
     fun processChapterBundle(
         targetPath: String,
         chapters: List<Chapter>,
@@ -215,6 +216,9 @@ internal class RustNativeBookArchive(
         val split = handle.splitHref(href)
         return split.path to split.fragment
     }
+
+    override fun probeImageDimensions(path: String): Pair<Int, Int>? =
+        handle.probeImageDimensions(path)?.let { it.width.toInt() to it.height.toInt() }
 
     override fun processChapterBundle(
         targetPath: String,

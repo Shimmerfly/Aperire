@@ -31,6 +31,23 @@ pub trait BookArchive: Send + Sync {
         self.read_bytes(path).ok()
     }
 
+    fn read_bytes_prefix(&self, path: &str, max_bytes: usize) -> Option<Vec<u8>> {
+        if max_bytes == 0 || !self.has_entry(path) {
+            return None;
+        }
+        let mut stream = self.open_entry_stream(path).ok()?;
+        let mut out = Vec::with_capacity(max_bytes.min(16 * 1024));
+        while out.len() < max_bytes {
+            let remaining = max_bytes - out.len();
+            let chunk = stream.next_chunk(remaining.min(16 * 1024)).ok()?;
+            if chunk.is_empty() {
+                break;
+            }
+            out.extend_from_slice(&chunk);
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
     fn read_text(&self, path: &str) -> Result<String, AperireError> {
         let bytes = self.read_bytes(path)?;
         String::from_utf8(bytes)

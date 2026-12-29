@@ -2,6 +2,8 @@ package com.dollchestra.aperire.data.extension.builder
 
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
+import com.dollchestra.aperire.domain.reader.ChapterBundleWireCodec
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -126,5 +128,31 @@ class OnlineChapterBundleFormatterTest {
         )
         assertEquals(3, matches.size)
         assertEquals(listOf(0, 1, 2), matches.map { it.blockIndex })
+    }
+
+    @Test
+    fun formatWire_emitsPreAnnotatedAprbWithNoStylesheetColorsAndChineseConversion() {
+        val content = RemoteChapterContent(
+            chapterId = "ep-wire",
+            title = "閱讀器測試",
+            bodyHtml = "<p>　　繁體正文</p><p></p><p>第二段</p>",
+        )
+
+        val wire = OnlineChapterBundleFormatter.formatWire(
+            content = content,
+            chapterIndex = 5,
+            resourcePrefix = "/book-w/",
+            conversionMode = ChineseConversionMode.ToSimplified,
+        )
+
+        assertTrue(ChapterBundleWireCodec.isWireFormat(wire.wireBytes))
+        val decoded = ChapterBundleWireCodec.decode(wire.wireBytes)
+        assertEquals(5, decoded.chapterIndex)
+        assertTrue(decoded.preAnnotated)
+        assertFalse(decoded.hasInlineColors)
+        assertFalse(decoded.hasStylesheetColors)
+        assertTrue(decoded.sectionHtml.contains("阅读器测试"))
+        assertTrue(decoded.sectionHtml.contains("mr-blank-line"))
+        assertTrue(decoded.sectionHtml.contains("mr-leading-space"))
     }
 }

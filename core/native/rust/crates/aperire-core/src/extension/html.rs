@@ -10,6 +10,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 use crate::model::{AperireError, ChapterBundlePayload};
+use crate::parser::bundle_wire::{annotate_and_inspect_stage_dom, encode_bundle_wire};
+use crate::parser::chinese::ChineseConversionMode;
 use crate::parser::html_dom::{HtmlDom, NodeId, NodeKind};
 use crate::parser::path_math::normalize_language_tag;
 use crate::parser::xml_tree::parse_xml;
@@ -293,6 +295,34 @@ pub struct OnlineChapterInput {
 pub struct FormattedOnlineChapter {
     pub payload: ChapterBundlePayload,
     pub image_url_map: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FormattedOnlineChapterWire {
+    pub wire_bytes: Vec<u8>,
+    pub image_url_map: Vec<(String, String)>,
+}
+
+pub fn format_online_chapter_wire(
+    input: &OnlineChapterInput,
+    chapter_index: i32,
+    resource_prefix: &str,
+    conversion_mode: ChineseConversionMode,
+) -> FormattedOnlineChapterWire {
+    let mut formatted = format_online_chapter(input, chapter_index, resource_prefix);
+    let mut dom = HtmlDom::parse_fragment(&formatted.payload.section_html);
+    let caps = if let Some(section_id) = dom.find_first_tag(dom.document, "section") {
+        let caps = annotate_and_inspect_stage_dom(&mut dom, section_id, false);
+        formatted.payload.section_html = dom.serialize_node(section_id);
+        caps
+    } else {
+        crate::parser::bundle_wire::BundleCapabilities::default()
+    };
+    let wire_bytes = encode_bundle_wire(&formatted.payload, caps, conversion_mode);
+    FormattedOnlineChapterWire {
+        wire_bytes,
+        image_url_map: formatted.image_url_map,
+    }
 }
 
 pub fn build_proxy_relative_path(remote_url: &str) -> String {
@@ -916,6 +946,17 @@ mod tests {
         assert!(formatted.image_url_map[0].0.starts_with("ext-img/"));
         assert!(formatted.image_url_map[0].0.ends_with(".png"));
         assert_eq!(count_online_readable_chars(&input), ("第一話".chars().count() + "前書き".chars().count() + "星屑".chars().count()) as i64);
+
+        let wire = format_online_chapter_wire(&input, 2, "/uuid/", ChineseConversionMode::ToSimplified);
+        assert!(wire.wire_bytes.starts_with(b"APRB"));
+        let meta_len = u32::from_le_bytes(wire.wire_bytes[4..8].try_into().unwrap()) as usize;
+        let meta: serde_json::Value = serde_json::from_slice(&wire.wire_bytes[8..8 + meta_len]).unwrap();
+        let html = String::from_utf8(wire.wire_bytes[8 + meta_len..].to_vec()).unwrap();
+        assert_eq!(meta["preAnnotated"], true);
+        assert_eq!(meta["hasStylesheetColors"], false);
+        assert_eq!(meta["hasInlineColors"], false);
+        assert!(html.contains(r#"data-mr-blocks="1""#));
+        assert_eq!(wire.image_url_map.len(), 1);
     }
 
     #[test]

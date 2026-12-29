@@ -2,7 +2,7 @@ import type { ChapterBundlePayload, ReaderMemoryBudget, ReaderPreloadScope } fro
 import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore, resolveChapterUrl } from '../store';
 import { annotateSectionIfEnabled, markSectionPreAnnotated } from './blank-lines';
 import { decorateFootnotesInSection, markSectionNoFootnotes } from '../footnote';
-import { markSectionNoInlineColors } from '../adaptive-color';
+import { markSectionNoInlineColors, markSectionNoStylesheetColors } from '../adaptive-color';
 
 const IMG_SRC_GLOBAL_REGEX = /<img\b[^>]*?\bsrc=["']([^"']+)["']/gi;
 const APRB_HEADER_BYTES = 8;
@@ -112,6 +112,9 @@ export function parseChapterSection(bundle: ChapterBundlePayload, chapterIndex: 
         }
         if (bundle.hasInlineColors === false) {
             markSectionNoInlineColors(section);
+        }
+        if (bundle.hasStylesheetColors === false) {
+            markSectionNoStylesheetColors(section);
         }
         if (bundle.hasFootnoteCandidates === false) {
             markSectionNoFootnotes(section);

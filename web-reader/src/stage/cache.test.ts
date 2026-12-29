@@ -249,6 +249,7 @@ describe('ChapterCache Architecture', () => {
             preAnnotated: true,
             hasInlineColors: false,
             hasFootnoteCandidates: false,
+            hasStylesheetColors: false,
         };
         const html = '<section class="mr-chapter" id="chapter-7"><p>"引号"与\n换行</p></section>';
         const metaBytes = encoder.encode(JSON.stringify(meta));
@@ -266,6 +267,7 @@ describe('ChapterCache Architecture', () => {
         expect(decoded?.preAnnotated).toBe(true);
         expect(decoded?.hasInlineColors).toBe(false);
         expect(decoded?.hasFootnoteCandidates).toBe(false);
+        expect(decoded?.hasStylesheetColors).toBe(false);
 
         const originalFetch = globalThis.fetch;
         globalThis.fetch = (async () => ({

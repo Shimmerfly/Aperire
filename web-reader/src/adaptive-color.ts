@@ -37,9 +37,14 @@ const ORIG_BG_PRIO_ATTR = 'data-mr-orig-bg-prio';
 const ADAPTED_INLINE_ATTR = 'data-mr-adaptive-inline';
 
 const noInlineColorSections = new WeakSet<HTMLElement>();
+const noStylesheetColorSections = new WeakSet<HTMLElement>();
 
 export function markSectionNoInlineColors(section: HTMLElement | null | undefined): void {
     if (section) noInlineColorSections.add(section);
+}
+
+export function markSectionNoStylesheetColors(section: HTMLElement | null | undefined): void {
+    if (section) noStylesheetColorSections.add(section);
 }
 
 const NAMED_COLORS: Record<string, string> = {
@@ -966,6 +971,11 @@ export function refreshAdaptiveColors(
     }
 
     const isDark = Boolean(palette.isDark ?? (rgbToOklch(themeBg).l < DARK_THEME_MAX_L));
+    if (section && noStylesheetColorSections.has(section)) {
+        setAdaptiveCss('');
+        adaptInlineElements(section, themeBg, themeFg, isDark);
+        return;
+    }
     const sheets = collectChapterSheets();
     const sheetKey = buildSheetCacheKey(palette, isDark, sheets);
 

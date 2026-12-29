@@ -656,6 +656,16 @@ impl RustBookArchive {
         FfiSplitHref { path, fragment }
     }
 
+    pub fn probe_image_dimensions(&self, path: String) -> Option<FfiImageDimensions> {
+        catch_unwind(AssertUnwindSafe(|| {
+            self.pipeline
+                .resolve_archive_image_dimensions(self.inner.as_book_archive(), &path)
+                .map(|(width, height)| FfiImageDimensions { width, height })
+        }))
+        .ok()
+        .flatten()
+    }
+
     pub fn open_entry_stream(
         &self,
         path: String,
@@ -1603,6 +1613,12 @@ pub struct FfiFormattedOnlineChapter {
     pub image_url_map: Vec<FfiKeyValue>,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiFormattedOnlineChapterWire {
+    pub wire_bytes: Vec<u8>,
+    pub image_url_map: Vec<FfiKeyValue>,
+}
+
 #[uniffi::export]
 pub fn extension_html_select_all(
     html: String,
@@ -1648,6 +1664,32 @@ pub fn extension_format_online_chapter(
         );
         Ok(FfiFormattedOnlineChapter {
             payload: res.payload.into(),
+            image_url_map: res
+                .image_url_map
+                .into_iter()
+                .map(|(key, value)| FfiKeyValue { key, value })
+                .collect(),
+        })
+    })
+}
+
+#[uniffi::export]
+pub fn extension_format_online_chapter_wire(
+    input: FfiOnlineChapterInput,
+    chapter_index: i32,
+    resource_prefix: String,
+    conversion_mode: FfiChineseConversionMode,
+) -> Result<FfiFormattedOnlineChapterWire, AperireFfiError> {
+    guard_ffi(|| {
+        let domain_in: crate::extension::html::OnlineChapterInput = input.into();
+        let res = crate::extension::html::format_online_chapter_wire(
+            &domain_in,
+            chapter_index,
+            &resource_prefix,
+            conversion_mode.into(),
+        );
+        Ok(FfiFormattedOnlineChapterWire {
+            wire_bytes: res.wire_bytes,
             image_url_map: res
                 .image_url_map
                 .into_iter()

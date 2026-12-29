@@ -970,20 +970,38 @@ impl ChapterPipeline {
         (wi, hi)
     }
 
-    fn resolve_archive_image_dimensions(
+    pub(crate) fn resolve_archive_image_dimensions(
         &self,
         archive: &dyn BookArchive,
         image_path: &str,
     ) -> Option<(u32, u32)> {
         let norm = normalize_path(image_path);
+        if norm.is_empty() {
+            return None;
+        }
         if let Ok(cache) = self.dims_cache.lock()
             && let Some(&hit) = cache.get(&norm)
         {
             return Some(hit);
         }
-        let bytes = archive.read_bytes_or_none(&norm)?;
         let ext = norm.rsplit_once('.').map_or("", |(_, e)| e);
-        let dims = parse_image_dimensions(&bytes, ext)?;
+        let fast_limit = if ext.eq_ignore_ascii_case("png")
+            || ext.eq_ignore_ascii_case("gif")
+            || ext.eq_ignore_ascii_case("webp")
+            || ext.eq_ignore_ascii_case("svg")
+        {
+            4 * 1024
+        } else {
+            64 * 1024
+        };
+        let first_prefix = archive.read_bytes_prefix(&norm, fast_limit)?;
+        let dims = parse_image_dimensions(&first_prefix, ext).or_else(|| {
+            if first_prefix.len() < fast_limit || fast_limit >= 256 * 1024 {
+                return None;
+            }
+            let extended = archive.read_bytes_prefix(&norm, 256 * 1024)?;
+            parse_image_dimensions(&extended, ext)
+        })?;
         if dims.0 > 0 && dims.1 > 0
             && let Ok(mut cache) = self.dims_cache.lock()
         {

@@ -5,6 +5,7 @@ import {
     adaptForegroundColor,
     contrastRatio,
     markSectionNoInlineColors,
+    markSectionNoStylesheetColors,
     parseCssColor,
     refreshAdaptiveColors,
     rgbToOklch,
@@ -410,5 +411,17 @@ describe('refreshAdaptiveColors DOM & CSSOM integration', () => {
 
         expect(querySelectorCalls).toBe(0);
         expect(querySelectorAllCalls).toBe(0);
+    });
+
+    it('short-circuits stylesheet scanning when section is marked no-stylesheet-colors', () => {
+        const { doc, section, inlineEls } = setupDom({
+            chapterRules: [{ selectorText: 'p', style: { color: '#000000', backgroundColor: '' } }],
+            inlineElements: [{ tagName: 'P', color: '#111111' }],
+        });
+
+        markSectionNoStylesheetColors(section as unknown as HTMLElement);
+        refreshAdaptiveColors(darkPalette, section as unknown as HTMLElement);
+        expect(doc.getElementById(ADAPTIVE_COLOR_STYLE_ID)?.textContent ?? '').toBe('');
+        expect(inlineEls[0].style.getPropertyValue('color')).toBe('var(--reader-fg)');
     });
 });

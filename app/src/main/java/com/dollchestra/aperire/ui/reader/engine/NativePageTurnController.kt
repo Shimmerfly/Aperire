@@ -583,7 +583,7 @@ internal class NativePageTurnController(
         }
         paintGate.postVisualFrames(
             webView = webView,
-            extraVsyncFrames = 1,
+            extraVsyncFrames = 0,
             isValid = { !isDisposed && snapshots.currentGeneration == reqGen },
             onReady = { executeProgrammaticCapture(anim, forward, tapFractionY, isChapterTurn, reqGen) },
             onFailure = {

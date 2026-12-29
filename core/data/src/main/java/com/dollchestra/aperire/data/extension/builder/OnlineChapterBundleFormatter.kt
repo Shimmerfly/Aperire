@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.extension.builder
 
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.toDomain
+import com.dollchestra.aperire.data.parser.toFfi
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
@@ -15,12 +16,18 @@ import uniffi.aperire_core.extensionBuildProxyRelativePath
 import uniffi.aperire_core.extensionCountOnlineReadableChars
 import uniffi.aperire_core.extensionExtractRemoteImageUrls
 import uniffi.aperire_core.extensionFormatOnlineChapter
+import uniffi.aperire_core.extensionFormatOnlineChapterWire
 import uniffi.aperire_core.extensionRewriteHtmlImagesForEpub
 import uniffi.aperire_core.extractHtmlBlocks
 import uniffi.aperire_core.extractHtmlVisibleSnippet
 
 data class FormattedOnlineChapter(
     val payload: ChapterBundlePayload,
+    val imageUrlMap: Map<String, String>,
+)
+
+data class FormattedOnlineChapterWire(
+    val wireBytes: ByteArray,
     val imageUrlMap: Map<String, String>,
 )
 
@@ -50,6 +57,29 @@ object OnlineChapterBundleFormatter {
         }
         return FormattedOnlineChapter(
             payload = ffi.payload.toDomain(),
+            imageUrlMap = imageMap,
+        )
+    }
+
+    fun formatWire(
+        content: RemoteChapterContent,
+        chapterIndex: Int,
+        resourcePrefix: String = "/",
+        groupTitle: String? = content.groupTitle,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): FormattedOnlineChapterWire {
+        val ffi = extensionFormatOnlineChapterWire(
+            input = content.toFfiInput(groupTitle),
+            chapterIndex = chapterIndex,
+            resourcePrefix = resourcePrefix,
+            conversionMode = conversionMode.toFfi(),
+        )
+        val imageMap = LinkedHashMap<String, String>(ffi.imageUrlMap.size)
+        for (kv in ffi.imageUrlMap) {
+            imageMap[kv.key] = kv.value
+        }
+        return FormattedOnlineChapterWire(
+            wireBytes = ffi.wireBytes,
             imageUrlMap = imageMap,
         )
     }

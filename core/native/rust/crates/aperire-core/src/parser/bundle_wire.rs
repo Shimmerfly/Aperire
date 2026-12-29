@@ -27,6 +27,19 @@ struct WireBundleMeta<'a> {
     pre_annotated: bool,
     has_inline_colors: bool,
     has_footnote_candidates: bool,
+    has_stylesheet_colors: bool,
+}
+
+#[inline]
+pub fn detect_stylesheet_colors(external_css_urls: &[String], inline_css: &str) -> bool {
+    if !external_css_urls.is_empty() {
+        return true;
+    }
+    if inline_css.is_empty() {
+        return false;
+    }
+    let bytes = inline_css.as_bytes();
+    contains_ascii_ci(bytes, b"color") || contains_ascii_ci(bytes, b"background")
 }
 
 pub fn encode_bundle_wire(
@@ -41,6 +54,9 @@ pub fn encode_bundle_wire(
             Cow::Owned(convert_chinese_html(&payload.section_html, conversion_mode))
         };
 
+    let has_stylesheet_colors =
+        detect_stylesheet_colors(&payload.external_css_urls, &payload.inline_css);
+
     let meta = WireBundleMeta {
         chapter_index: payload.chapter_index,
         external_css_urls: &payload.external_css_urls,
@@ -52,6 +68,7 @@ pub fn encode_bundle_wire(
         pre_annotated: caps.pre_annotated,
         has_inline_colors: caps.has_inline_colors,
         has_footnote_candidates: caps.has_footnote_candidates,
+        has_stylesheet_colors,
     };
 
     let meta_bytes = serde_json::to_vec(&meta).unwrap_or_default();
@@ -215,6 +232,7 @@ fn annotate_blank_and_leading_spaces(dom: &mut HtmlDom, section_id: NodeId) {
     let mut blank_targets: Vec<NodeId> = Vec::new();
     let mut leading_targets: Vec<NodeId> = Vec::new();
     let mut br_candidates: Vec<(NodeId, NodeId)> = Vec::new();
+    let mut pre_blank_targets: Vec<NodeId> = Vec::new();
 
     // (node_id, in_protected_container, in_pre_or_code, in_blank_line)
     let mut stack: Vec<(NodeId, bool, bool, bool)> = Vec::with_capacity(64);
@@ -261,8 +279,27 @@ fn annotate_blank_and_leading_spaces(dom: &mut HtmlDom, section_id: NodeId) {
         }
     }
 
-    for id in blank_targets {
+    for &id in &blank_targets {
         dom.add_class(id, "mr-blank-line");
+    }
+
+    for &blank_id in &blank_targets {
+        let Some(parent_id) = dom.nodes[blank_id].parent else {
+            continue;
+        };
+        let siblings = &dom.nodes[parent_id].children;
+        let Some(pos) = siblings.iter().position(|&c| c == blank_id) else {
+            continue;
+        };
+        if let Some(prev) = find_significant_sibling(dom, siblings, pos, false)
+            && matches!(dom.tag_name(prev), Some("p" | "div"))
+            && !dom.has_class(prev, "mr-blank-line")
+        {
+            pre_blank_targets.push(prev);
+        }
+    }
+    for id in pre_blank_targets {
+        dom.add_class(id, "mr-pre-blank");
     }
 
     for (br_id, parent_id) in br_candidates {
@@ -386,11 +423,75 @@ fn wrap_leading_whitespace_in_block(dom: &mut HtmlDom, container: NodeId) -> boo
     false
 }
 
+fn has_non_block_mr_class(dom: &HtmlDom, id: NodeId) -> bool {
+    let Some(class_attr) = dom.attr(id, "class") else {
+        return false;
+    };
+    class_attr.split_whitespace().any(|tok| {
+        tok.starts_with("mr-")
+            && tok != "mr-b"
+            && tok != "mr-pre-blank"
+            && tok != "mr-leaf-div"
+            && tok != "mr-img-only"
+    })
+}
+
+fn is_leaf_div_forbidden_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "p" | "div"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "ul"
+            | "ol"
+            | "table"
+            | "blockquote"
+            | "pre"
+            | "figure"
+            | "section"
+            | "article"
+            | "img"
+    )
+}
+
+fn single_significant_element_child(dom: &HtmlDom, id: NodeId) -> Option<NodeId> {
+    let mut found: Option<NodeId> = None;
+    for &c in &dom.nodes[id].children {
+        if is_insignificant_node(dom, c) {
+            continue;
+        }
+        if matches!(dom.nodes[c].kind, NodeKind::Element { .. }) && found.is_none() {
+            found = Some(c);
+        } else {
+            return None;
+        }
+    }
+    found
+}
+
+fn is_img_only_container(dom: &HtmlDom, id: NodeId) -> bool {
+    let Some(sole) = single_significant_element_child(dom, id) else {
+        return false;
+    };
+    match dom.tag_name(sole) {
+        Some("img") => true,
+        Some("a") => single_significant_element_child(dom, sole)
+            .is_some_and(|inner| dom.tag_name(inner) == Some("img")),
+        _ => false,
+    }
+}
+
 fn inspect_and_decorate_stage_dom(dom: &mut HtmlDom, section_id: NodeId) -> (bool, bool) {
     let mut has_inline_colors = false;
     let mut has_footnote_candidates = false;
     let mut media_links: Vec<NodeId> = Vec::new();
     let mut async_imgs: Vec<NodeId> = Vec::new();
+    let mut leaf_divs: Vec<NodeId> = Vec::new();
+    let mut img_only_containers: Vec<NodeId> = Vec::new();
 
     let mut stack: Vec<(NodeId, bool)> = vec![(section_id, false)];
     while let Some((id, in_svg)) = stack.pop() {
@@ -414,12 +515,23 @@ fn inspect_and_decorate_stage_dom(dom: &mut HtmlDom, section_id: NodeId) -> (boo
             has_footnote_candidates = true;
         }
 
-        if tag == "img" && !dom.has_attr(id, "decoding") {
-            async_imgs.push(id);
-        } else if tag == "a"
-            && has_descendant_matching(dom, id, |t| t == "img" || t == "svg")
-        {
-            media_links.push(id);
+        if !next_in_svg {
+            if tag == "img" && !dom.has_attr(id, "decoding") {
+                async_imgs.push(id);
+            } else if tag == "a"
+                && has_descendant_matching(dom, id, |t| t == "img" || t == "svg")
+            {
+                media_links.push(id);
+            } else if matches!(tag, "p" | "div") {
+                if is_img_only_container(dom, id) {
+                    img_only_containers.push(id);
+                } else if tag == "div"
+                    && !has_non_block_mr_class(dom, id)
+                    && !has_descendant_matching(dom, id, is_leaf_div_forbidden_tag)
+                {
+                    leaf_divs.push(id);
+                }
+            }
         }
 
         for &c in &dom.nodes[id].children {
@@ -432,6 +544,12 @@ fn inspect_and_decorate_stage_dom(dom: &mut HtmlDom, section_id: NodeId) -> (boo
     }
     for id in media_links {
         dom.add_class(id, "mr-media-link");
+    }
+    for id in leaf_divs {
+        dom.add_class(id, "mr-leaf-div");
+    }
+    for id in img_only_containers {
+        dom.add_class(id, "mr-img-only");
     }
 
     (has_inline_colors, has_footnote_candidates)
@@ -505,7 +623,26 @@ mod tests {
         assert_eq!(meta["preAnnotated"], true);
         assert_eq!(meta["hasInlineColors"], false);
         assert_eq!(meta["hasFootnoteCandidates"], true);
+        assert_eq!(meta["hasStylesheetColors"], true);
         assert_eq!(html, payload.section_html);
+
+        let no_color_payload = ChapterBundlePayload {
+            external_css_urls: Vec::new(),
+            inline_css: "p { margin: 0; line-height: 1.6; }".to_owned(),
+            ..payload.clone()
+        };
+        let (no_color_meta, _) =
+            decode_wire_for_test(&encode_bundle_wire(&no_color_payload, caps, ChineseConversionMode::None));
+        assert_eq!(no_color_meta["hasStylesheetColors"], false);
+
+        let inline_color_payload = ChapterBundlePayload {
+            external_css_urls: Vec::new(),
+            inline_css: ".note { COLOR: #333; }".to_owned(),
+            ..payload.clone()
+        };
+        let (inline_color_meta, _) =
+            decode_wire_for_test(&encode_bundle_wire(&inline_color_payload, caps, ChineseConversionMode::None));
+        assert_eq!(inline_color_meta["hasStylesheetColors"], true);
 
         let simp_wire = encode_bundle_wire(&payload, caps, ChineseConversionMode::ToSimplified);
         let (_, simp_html) = decode_wire_for_test(&simp_wire);
@@ -540,8 +677,30 @@ mod tests {
         assert!(serialized.contains(r#"<p class="mr-b"><span class="mr-leading-space">　　</span><span>正文</span></p>"#));
         assert!(serialized.contains(r#"<br><br class="mr-redundant-br">第二行<br class="mr-redundant-br">"#));
         assert!(serialized.contains(r#"decoding="async""#));
+        assert!(
+            serialized.contains(r#"<p class="mr-b mr-img-only"><img src="b.jpg" class="mr-b" decoding="async"></p>"#)
+                || serialized.contains(r#"<p class="mr-img-only"><img src="b.jpg" class="mr-b" decoding="async"></p>"#),
+            "unexpected serialized html: {serialized}"
+        );
         assert!(!serialized.contains(r#"mr-image-container mr-blank-line"#));
         assert!(!serialized.contains(r#"<pre class="mr-b"><p class="mr-blank-line">"#));
+    }
+
+    #[test]
+    fn tags_leaf_div_and_pre_blank_classes_for_css_has_free_matching() {
+        let html = r#"<html><body><section class="mr-chapter">
+            <p>第一段</p>
+            <p></p>
+            <div>纯文本块</div>
+            <div><p>容器块</p></div>
+        </section></body></html>"#;
+        let mut dom = HtmlDom::parse_document(html);
+        let sec = dom.find_first_tag(dom.document, "section").unwrap();
+        annotate_and_inspect_stage_dom(&mut dom, sec, false);
+        let serialized = dom.serialize_node(sec);
+        assert!(serialized.contains(r#"<p class="mr-pre-blank mr-b">第一段</p>"#));
+        assert!(serialized.contains(r#"<div class="mr-b mr-leaf-div">纯文本块</div>"#));
+        assert!(!serialized.contains(r#"<div class="mr-leaf-div"><p>"#));
     }
 
     #[test]

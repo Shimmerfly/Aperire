@@ -144,4 +144,5 @@ export interface ChapterBundlePayload {
     preAnnotated?: boolean;
     hasInlineColors?: boolean;
     hasFootnoteCandidates?: boolean;
+    hasStylesheetColors?: boolean;
 }

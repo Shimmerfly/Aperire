@@ -40,16 +40,6 @@ object ChineseScriptConverter {
         return if (convertedHtml == payload.sectionHtml) payload else payload.copy(sectionHtml = convertedHtml)
     }
 
-    fun convertBundleJson(bundleJson: String, mode: ChineseConversionMode): String {
-        if (mode == ChineseConversionMode.None || bundleJson.isEmpty()) return bundleJson
-        val payload = runCatching {
-            ReaderJson.decodeFromString<ChapterBundlePayload>(bundleJson)
-        }.getOrNull() ?: return bundleJson
-        val convertedPayload = convertBundlePayload(payload, mode)
-        if (convertedPayload === payload) return bundleJson
-        return ReaderJson.encodeToString(ChapterBundlePayload.serializer(), convertedPayload)
-    }
-
     internal fun containsCjkIdeograph(text: String): Boolean {
         for (i in 0 until text.length) {
             val code = text[i].code

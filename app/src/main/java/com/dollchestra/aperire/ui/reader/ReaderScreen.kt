@@ -203,7 +203,6 @@ fun ReaderScreen(
     onInitialContentReady: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val adjacentBooksState by viewModel.adjacentBooksState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val ttsState by viewModel.ttsState.collectAsState()
     val autoTurnState by viewModel.autoTurnState.collectAsState()
@@ -255,6 +254,14 @@ fun ReaderScreen(
 
     var chromeMode by rememberSaveable(stateSaver = ReaderChromeModeSaver) {
         mutableStateOf<ReaderChromeMode>(ReaderChromeMode.Immersive)
+    }
+    var hasInitialContentPainted by remember(viewModel) { mutableStateOf(false) }
+    val shouldObserveAdjacentBooks = (hasInitialContentPainted && settings.pullToSwitchBook) ||
+        chromeMode is ReaderChromeMode.Modal.Navigation
+    val adjacentBooksState = if (shouldObserveAdjacentBooks) {
+        viewModel.adjacentBooksState.collectAsState().value
+    } else {
+        remember { ReaderAdjacentBooksState() }
     }
     var engineController by remember { mutableStateOf<ReaderEngineHandle?>(null) }
     var canvasBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
@@ -590,9 +597,13 @@ fun ReaderScreen(
         LaunchedEffect(isCoverChapter) { latestOnCoverChapterChanged(isCoverChapter) }
 
         val latestOnInitialContentReady by rememberUpdatedState(onInitialContentReady)
+        val notifyInitialContentReady: () -> Unit = {
+            hasInitialContentPainted = true
+            latestOnInitialContentReady()
+        }
         LaunchedEffect(isTerminalFailure, isContentReady, isCoverChapter) {
             if (isTerminalFailure || (isContentReady && isCoverChapter)) {
-                latestOnInitialContentReady()
+                notifyInitialContentReady()
             }
         }
 
@@ -847,7 +858,7 @@ fun ReaderScreen(
                     coverBlurAlphaProvider = coverBlurAlphaProvider,
                     isCoverFlightActive = isCoverFlightActive,
                     isSideEdgeDragging = activeSideEdgeDragSide != null,
-                    onWebEngineReady = latestOnInitialContentReady,
+                    onWebEngineReady = notifyInitialContentReady,
                 ) { pageContent ->
                     val isImmersiveReading = chromeMode is ReaderChromeMode.Immersive &&
                         isContentReady &&

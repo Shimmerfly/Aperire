@@ -3,6 +3,7 @@ package com.dollchestra.aperire.ui.reader.engine
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -14,7 +15,6 @@ import com.dollchestra.aperire.data.extension.repo.OnlineChapterBundleResult
 import com.dollchestra.aperire.data.parser.BookArchive
 import com.dollchestra.aperire.data.parser.BookSession
 import com.dollchestra.aperire.data.parser.BookSessionPool
-import com.dollchestra.aperire.data.parser.ChineseScriptConverter
 import com.dollchestra.aperire.data.parser.epub.EpubChapterPipeline
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
@@ -31,6 +31,7 @@ import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -139,6 +140,7 @@ class BookAssetProvider(
                 chapter = nextChapter,
                 resourcePrefix = resourcePrefix,
                 isEphemeral = ephemeralOnlineFlag,
+                conversionMode = chineseConversionProvider(),
             )
         }
     }
@@ -494,12 +496,13 @@ class BookAssetProvider(
                 chapter = matchedChapter,
                 resourcePrefix = resourcePrefix,
                 isEphemeral = ephemeralOnlineFlag,
+                conversionMode = chineseConversionProvider(),
             )
         }
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
 
         return when (result) {
-            is OnlineChapterBundleResult.Success -> buildJsonResponse(result.bundleJson)
+            is OnlineChapterBundleResult.Success -> buildWireBundleResponse(result.wireBytes)
             is OnlineChapterBundleResult.Failure -> {
                 val payload = """{"error":"${result.kind.name}","message":${org.json.JSONObject.quote(result.message)}}"""
                 val bytes = payload.toByteArray(Charsets.UTF_8)
@@ -526,17 +529,6 @@ class BookAssetProvider(
             bytes = bytes,
             cacheControl = "no-cache"
         )
-
-    private fun buildJsonResponse(json: String): WebResourceResponse {
-        val converted = ChineseScriptConverter.convertBundleJson(json, chineseConversionProvider())
-        val bytes = converted.toByteArray(Charsets.UTF_8)
-        return ReaderAssetCache.createBytesResponse(
-            mimeType = "application/json",
-            encoding = "UTF-8",
-            bytes = bytes,
-            cacheControl = "no-cache"
-        )
-    }
 
     companion object {
         @Volatile
@@ -701,6 +693,13 @@ private class ArchiveImageDownsampler(
         cache.evictAll()
     }
 
+    private fun isOversizedDimensions(srcW: Int, srcH: Int): Boolean =
+        srcW > 0 && srcH > 0 && (
+            srcW > maxEdgePx ||
+                srcH > maxEdgePx ||
+                srcW.toLong() * srcH.toLong() > maxPixels
+            )
+
     fun provideImageAsset(
         archive: BookArchive,
         targetPath: String,
@@ -715,6 +714,17 @@ private class ArchiveImageDownsampler(
                 cacheControl = BookAssetProvider.MEDIA_CACHE_CONTROL,
                 extraHeaders = extraHeaders,
             )
+        }
+
+        // 优先复用 Rust dims_cache 或前缀头探测，未超限图零双开流直通流式供给。
+        val nativeDims = runCatching {
+            archive.withForegroundPriority { archive.probeImageDimensions(targetPath) }
+        }.getOrNull()
+        if (nativeDims != null) {
+            if (!isOversizedDimensions(nativeDims.first, nativeDims.second)) {
+                return null
+            }
+            return downsampleAndBuildResponse(archive, targetPath, nativeDims.first, nativeDims.second, extraHeaders)
         }
 
         val rawStream = runCatching {
@@ -737,13 +747,7 @@ private class ArchiveImageDownsampler(
 
         val srcW = bounds.outWidth
         val srcH = bounds.outHeight
-        val isOversized = srcW > 0 && srcH > 0 && (
-            srcW > maxEdgePx ||
-                srcH > maxEdgePx ||
-                srcW.toLong() * srcH.toLong() > maxPixels
-            )
-
-        if (!isOversized) {
+        if (!isOversizedDimensions(srcW, srcH)) {
             val resetOk = runCatching {
                 buffered.reset()
                 true
@@ -762,6 +766,16 @@ private class ArchiveImageDownsampler(
         }
 
         buffered.closeQuietly()
+        return downsampleAndBuildResponse(archive, targetPath, srcW, srcH, extraHeaders)
+    }
+
+    private fun downsampleAndBuildResponse(
+        archive: BookArchive,
+        targetPath: String,
+        srcW: Int,
+        srcH: Int,
+        extraHeaders: Map<String, String>,
+    ): WebResourceResponse? {
         val downsampled = runCatching { downsample(archive, targetPath, srcW, srcH) }.getOrNull()
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
         if (downsampled != null) {
@@ -777,7 +791,54 @@ private class ArchiveImageDownsampler(
         return null
     }
 
+    private fun computeTargetDimensions(srcW: Int, srcH: Int): Pair<Int, Int> {
+        val edgeScale = minOf(
+            maxEdgePx.toFloat() / srcW.coerceAtLeast(1),
+            maxEdgePx.toFloat() / srcH.coerceAtLeast(1),
+            1f,
+        )
+        val pixelScale = kotlin.math.sqrt(
+            maxPixels.toDouble() / (srcW.toLong() * srcH.toLong()).coerceAtLeast(1L).toDouble()
+        ).toFloat().coerceAtMost(1f)
+        val scale = minOf(edgeScale, pixelScale)
+        return (srcW * scale).toInt().coerceAtLeast(1) to (srcH * scale).toInt().coerceAtLeast(1)
+    }
+
     private fun downsample(
+        archive: BookArchive,
+        targetPath: String,
+        srcW: Int,
+        srcH: Int,
+    ): DownsampledImage? {
+        downsampleWithImageDecoder(archive, targetPath, srcW, srcH)?.let { return it }
+        return downsampleWithBitmapFactory(archive, targetPath, srcW, srcH)
+    }
+
+    private fun downsampleWithImageDecoder(
+        archive: BookArchive,
+        targetPath: String,
+        srcW: Int,
+        srcH: Int,
+    ): DownsampledImage? {
+        val rawBytes = archive.withForegroundPriority { archive.readBytesOrNull(targetPath) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val (dstW, dstH) = computeTargetDimensions(srcW, srcH)
+        val decoded = runCatching {
+            val source = ImageDecoder.createSource(ByteBuffer.wrap(rawBytes))
+            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSize(dstW, dstH)
+            }
+        }.getOrNull() ?: return null
+        return try {
+            encodeBitmap(decoded)
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+    }
+
+    private fun downsampleWithBitmapFactory(
         archive: BookArchive,
         targetPath: String,
         srcW: Int,
@@ -806,14 +867,8 @@ private class ArchiveImageDownsampler(
 
         var scaled: Bitmap? = null
         return try {
-            val scale = minOf(
-                maxEdgePx.toFloat() / decoded.width.coerceAtLeast(1),
-                maxEdgePx.toFloat() / decoded.height.coerceAtLeast(1),
-                1f,
-            )
-            val targetBitmap = if (scale < 0.95f) {
-                val dstW = (decoded.width * scale).toInt().coerceAtLeast(1)
-                val dstH = (decoded.height * scale).toInt().coerceAtLeast(1)
+            val (dstW, dstH) = computeTargetDimensions(decoded.width, decoded.height)
+            val targetBitmap = if (dstW < decoded.width || dstH < decoded.height) {
                 Bitmap.createScaledBitmap(decoded, dstW, dstH, true).also { scaled = it }
             } else {
                 decoded

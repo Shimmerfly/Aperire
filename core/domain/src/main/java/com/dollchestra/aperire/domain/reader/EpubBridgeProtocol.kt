@@ -217,6 +217,7 @@ data class ChapterBundlePayload(
     val preAnnotated: Boolean = false,
     val hasInlineColors: Boolean = true,
     val hasFootnoteCandidates: Boolean = true,
+    val hasStylesheetColors: Boolean = true,
 )
 
 /**
