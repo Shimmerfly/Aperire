@@ -268,7 +268,6 @@ private fun PercentDisplayText(
         numberStyle = numberStyle,
         numberColor = numberColor,
         numberFontWeight = FontWeight.Bold,
-        alignByBaseline = true,
         label = "book_detail_progress_percent_ticker",
     )
 }

@@ -305,7 +305,6 @@ private fun HeroEditorialHeader(
             numberStyle = numberStyle,
             numberColor = colorScheme.onSurface,
             numberFontWeight = FontWeight.Bold,
-            alignByBaseline = true,
             label = "history_hero_today_duration_ticker",
         )
     }
