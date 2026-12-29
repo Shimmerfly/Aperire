@@ -485,7 +485,7 @@ tasks.register<Exec>("runDebug") {
     group = "install"
     description = "Build web-reader and debug APK, then delta-install and launch via Android CLI."
     dependsOn("assembleDebug")
-    val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-arm64-v8a-debug.apk")
     val debugAppId = android.defaultConfig.applicationId + ".debug"
     val fallbackActivity = "com.dollchestra.aperire.MainActivity"
     doFirst {

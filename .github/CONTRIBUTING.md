@@ -140,7 +140,8 @@ For maintainers producing local release artifacts:
 # Build signed Release APK (automatically runs buildWebReader; requires keystore.properties or SIGNING_* env vars,
 # otherwise the release APK is produced unsigned)
 ./scripts/gradlew-serial.sh assembleRelease
-# Output: app/build/outputs/apk/release/app-release.apk
+# Output: app/build/outputs/apk/release/app-{arm64-v8a,armeabi-v7a,x86_64,universal}-release.apk
+# (ABI splits are enabled for release; unsigned builds append -unsigned before .apk)
 ```
 
 Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `app/build.gradle.kts` `versionName` and `CHANGELOG.md` in a `chore(release): vX.Y.Z` commit pushed to `main` triggers (after main CI succeeds) Android Lint, signed APK build with GitHub Repository Secrets, tag creation, and publication with `SHA256SUMS.txt` and build provenance attestation.

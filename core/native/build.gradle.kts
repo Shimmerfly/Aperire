@@ -227,15 +227,21 @@ android {
     }
 
     sourceSets {
-        named("main") {
-            kotlin.directories.add(generatedUniffiDir.get().asFile.absolutePath)
-        }
         named("debug") {
             jniLibs.directories.add(layout.buildDirectory.dir("generated/rustJniLibs/debug").get().asFile.absolutePath)
         }
         named("release") {
             jniLibs.directories.add(layout.buildDirectory.dir("generated/rustJniLibs/release").get().asFile.absolutePath)
         }
+    }
+}
+
+val uniffiBindingsDirProperty = objects.directoryProperty().apply {
+    fileProvider(generateUniffiBindings.map { generatedUniffiDir.get().asFile })
+}
+androidComponents.onVariants { variant ->
+    variant.sources.kotlin?.addGeneratedSourceDirectory(generateUniffiBindings) {
+        uniffiBindingsDirProperty
     }
 }
 
