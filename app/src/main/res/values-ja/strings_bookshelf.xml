@@ -9,6 +9,17 @@
     <string name="book_series_volume_format">第%1$s巻</string>
     <string name="bookshelf_empty_title">本がありません</string>
     <string name="bookshelf_empty_desc">ローカルの TXT、EPUB、MOBI、AZW3、AZW、FB2 ファイルをインポートして始めましょう</string>
+    <string name="bookshelf_category_empty_title">このカテゴリに本がありません</string>
+    <string name="bookshelf_category_empty_desc">ライブラリから本を選ぶか、自動分類ルールを設定してください</string>
+    <string name="bookshelf_category_empty_rule_desc">現在の自動ルールに一致する本がまだありません</string>
+    <string name="bookshelf_category_empty_action_add_books">本を追加</string>
+    <string name="bookshelf_category_empty_action_set_rule">自動ルールを設定</string>
+    <string name="bookshelf_category_empty_action_edit_rule">自動ルールを編集</string>
+    <string name="bookshelf_category_pick_books_title">「%1$s」に追加</string>
+    <string name="bookshelf_category_pick_books_search_hint">本棚から検索</string>
+    <plurals name="bookshelf_category_pick_books_confirm">
+        <item quantity="other">%1$d 冊を追加</item>
+    </plurals>
 
     <!-- 一括操作と選択 (Batch Actions & Selection) -->
     <string name="bookshelf_action_sort">並び替えとグループ化</string>
@@ -17,6 +28,7 @@
     <string name="bookshelf_group_by_none">なし</string>
     <string name="bookshelf_group_by_author">著者別</string>
     <string name="bookshelf_group_by_series">シリーズ別</string>
+    <string name="bookshelf_group_by_subject">タグ別</string>
     <string name="bookshelf_group_by_directory">フォルダ別</string>
     <string name="bookshelf_group_by_origin">保存先別</string>
     <string name="bookshelf_subgroup_by_title">サブグループ</string>
@@ -25,6 +37,7 @@
     <string name="bookshelf_subgroup_style_folder">フォルダ</string>
     <string name="bookshelf_subgroup_ungrouped_series">シリーズなし</string>
     <string name="bookshelf_subgroup_ungrouped_author">著者不明</string>
+    <string name="bookshelf_subgroup_ungrouped_subject">タグなし</string>
     <string name="bookshelf_subgroup_ungrouped_other">その他</string>
     <string name="bookshelf_subgroup_header_subtitle">%1$s・%2$s</string>
     <string name="bookshelf_view_options_remember_per_category">カテゴリ別に表示と並び替えを記憶</string>
@@ -364,6 +377,8 @@
     <string name="bookshelf_roam_arrangement">配置</string>
     <string name="bookshelf_roam_arrangement_random">ランダム</string>
     <string name="bookshelf_roam_arrangement_random_desc">すべての蔵書を漏れなく無限キャンバスに配置</string>
+    <string name="bookshelf_roam_arrangement_cover_hue">色相ウォール</string>
+    <string name="bookshelf_roam_arrangement_cover_hue_desc">表紙の代表色と明度に合わせてグラデーション配置</string>
     <string name="bookshelf_roam_shuffle">本をシャッフル</string>
     <string name="bookshelf_roam_serendipity">ランダムに選ぶ</string>
     <string name="bookshelf_roam_hint">自由にドラッグやピンチで拡大縮小、余白タップでUIを表示切替</string>
@@ -419,6 +434,8 @@
     <string name="bookshelf_settings_sort_publish_date">出版日</string>
     <string name="bookshelf_settings_sort_last_read">最終読書日時</string>
     <string name="bookshelf_settings_sort_reading_progress">読書進捗</string>
+    <string name="bookshelf_settings_sort_word_count">推定文字数</string>
+    <string name="bookshelf_settings_sort_file_size">ファイルサイズ</string>
     <string name="bookshelf_settings_category_title">カテゴリ管理</string>
     <string name="bookshelf_settings_show_category_bar">カテゴリバーを表示</string>
     <string name="bookshelf_settings_show_category_bar_desc">オフにするとバーを非表示にし、上部タイトルからカテゴリを切り替え</string>

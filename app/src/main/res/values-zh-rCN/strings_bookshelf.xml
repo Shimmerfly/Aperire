@@ -9,6 +9,17 @@
     <string name="book_series_volume_format">第%1$s卷</string>
     <string name="bookshelf_empty_title">暂无书籍</string>
     <string name="bookshelf_empty_desc">导入本地 TXT、EPUB、MOBI、AZW3、AZW 或 FB2 书籍开始阅读</string>
+    <string name="bookshelf_category_empty_title">此分类暂无书籍</string>
+    <string name="bookshelf_category_empty_desc">从书库挑选书籍加入，或设置自动归类规则</string>
+    <string name="bookshelf_category_empty_rule_desc">暂无符合当前自动规则的书籍，可调整规则或手动添加</string>
+    <string name="bookshelf_category_empty_action_add_books">添加书籍</string>
+    <string name="bookshelf_category_empty_action_set_rule">设置自动规则</string>
+    <string name="bookshelf_category_empty_action_edit_rule">编辑自动规则</string>
+    <string name="bookshelf_category_pick_books_title">添加至「%1$s」</string>
+    <string name="bookshelf_category_pick_books_search_hint">搜索书库书籍</string>
+    <plurals name="bookshelf_category_pick_books_confirm">
+        <item quantity="other">添加 %1$d 本书籍</item>
+    </plurals>
 
     <!-- 书架操作与批量管理 (Batch Actions & Selection) -->
     <string name="bookshelf_action_sort">排序与分组</string>
@@ -17,6 +28,7 @@
     <string name="bookshelf_group_by_none">不分组</string>
     <string name="bookshelf_group_by_author">按作者</string>
     <string name="bookshelf_group_by_series">按系列</string>
+    <string name="bookshelf_group_by_subject">按标签</string>
     <string name="bookshelf_group_by_directory">按目录</string>
     <string name="bookshelf_group_by_origin">按来源</string>
     <string name="bookshelf_subgroup_by_title">二级分组</string>
@@ -25,6 +37,7 @@
     <string name="bookshelf_subgroup_style_folder">文件夹</string>
     <string name="bookshelf_subgroup_ungrouped_series">独立作品</string>
     <string name="bookshelf_subgroup_ungrouped_author">未知作者</string>
+    <string name="bookshelf_subgroup_ungrouped_subject">无标签</string>
     <string name="bookshelf_subgroup_ungrouped_other">其他</string>
     <string name="bookshelf_subgroup_header_subtitle">%1$s · %2$s</string>
     <string name="bookshelf_view_options_remember_per_category">按分类记住视图与排序</string>
@@ -364,6 +377,8 @@
     <string name="bookshelf_roam_arrangement">漫游排布</string>
     <string name="bookshelf_roam_arrangement_random">随机</string>
     <string name="bookshelf_roam_arrangement_random_desc">将全部藏书错落铺满无限画布，确保每本书都会出现</string>
+    <string name="bookshelf_roam_arrangement_cover_hue">色相书墙</string>
+    <string name="bookshelf_roam_arrangement_cover_hue_desc">按封面主色调与明暗层次渐变排布藏书</string>
     <string name="bookshelf_roam_shuffle">随机重排</string>
     <string name="bookshelf_roam_serendipity">随机选书</string>
     <string name="bookshelf_roam_hint">自由拖动与双指缩放漫游，轻点空白处切换界面显隐</string>
@@ -419,6 +434,8 @@
     <string name="bookshelf_settings_sort_publish_date">出版日期</string>
     <string name="bookshelf_settings_sort_last_read">最近阅读</string>
     <string name="bookshelf_settings_sort_reading_progress">阅读进度</string>
+    <string name="bookshelf_settings_sort_word_count">预估字数</string>
+    <string name="bookshelf_settings_sort_file_size">文件大小</string>
     <string name="bookshelf_settings_category_title">分类管理</string>
     <string name="bookshelf_settings_show_category_bar">显示分类栏</string>
     <string name="bookshelf_settings_show_category_bar_desc">关闭后仅隐藏分类栏，可通过顶部标题切换分类</string>

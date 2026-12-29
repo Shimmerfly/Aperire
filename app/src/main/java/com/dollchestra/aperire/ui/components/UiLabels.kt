@@ -154,12 +154,20 @@ val BookshelfRoamCanvasMode.icon: ImageVector
 val BookshelfRoamArrangement.labelRes: Int
     get() = when (this) {
         BookshelfRoamArrangement.PseudoRandom -> R.string.bookshelf_roam_arrangement_random
+        BookshelfRoamArrangement.CoverHue -> R.string.bookshelf_roam_arrangement_cover_hue
     }
 
 @get:StringRes
 val BookshelfRoamArrangement.descRes: Int
     get() = when (this) {
         BookshelfRoamArrangement.PseudoRandom -> R.string.bookshelf_roam_arrangement_random_desc
+        BookshelfRoamArrangement.CoverHue -> R.string.bookshelf_roam_arrangement_cover_hue_desc
+    }
+
+val BookshelfRoamArrangement.icon: ImageVector
+    get() = when (this) {
+        BookshelfRoamArrangement.PseudoRandom -> AperireIcons.Shuffle
+        BookshelfRoamArrangement.CoverHue -> AperireIcons.Palette
     }
 
 @get:StringRes
@@ -208,6 +216,7 @@ val BookshelfGroupBy.labelRes: Int
         BookshelfGroupBy.None -> R.string.bookshelf_group_by_none
         BookshelfGroupBy.Author -> R.string.bookshelf_group_by_author
         BookshelfGroupBy.Series -> R.string.bookshelf_group_by_series
+        BookshelfGroupBy.Subject -> R.string.bookshelf_group_by_subject
         BookshelfGroupBy.Directory -> R.string.bookshelf_group_by_directory
         BookshelfGroupBy.Origin -> R.string.bookshelf_group_by_origin
     }
@@ -224,6 +233,7 @@ val BookshelfGroupBy.ungroupedSectionLabelRes: Int
     get() = when (this) {
         BookshelfGroupBy.Series -> R.string.bookshelf_subgroup_ungrouped_series
         BookshelfGroupBy.Author -> R.string.bookshelf_subgroup_ungrouped_author
+        BookshelfGroupBy.Subject -> R.string.bookshelf_subgroup_ungrouped_subject
         BookshelfGroupBy.Directory,
         BookshelfGroupBy.Origin,
         BookshelfGroupBy.None -> R.string.bookshelf_subgroup_ungrouped_other
@@ -240,6 +250,8 @@ val BookshelfSortBy.labelRes: Int
         BookshelfSortBy.PublishDate -> R.string.bookshelf_settings_sort_publish_date
         BookshelfSortBy.LastRead -> R.string.bookshelf_settings_sort_last_read
         BookshelfSortBy.ReadingProgress -> R.string.bookshelf_settings_sort_reading_progress
+        BookshelfSortBy.WordCount -> R.string.bookshelf_settings_sort_word_count
+        BookshelfSortBy.FileSize -> R.string.bookshelf_settings_sort_file_size
     }
 
 @get:StringRes

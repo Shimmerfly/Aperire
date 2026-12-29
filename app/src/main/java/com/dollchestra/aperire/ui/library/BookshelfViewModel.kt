@@ -1055,9 +1055,10 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setRoamArrangement(arrangement: BookshelfRoamArrangement) {
-        viewModelScope.launch {
-            settingsStore.updateRoamArrangement(arrangement)
-        }
+        updateActiveViewOption(
+            updateGlobal = { settingsStore.updateRoamArrangement(arrangement) },
+            updateCategory = { it.copy(roamArrangement = arrangement) }
+        )
     }
 
     fun setGroupBy(groupBy: BookshelfGroupBy) {
@@ -1154,6 +1155,24 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                     name = sanitized,
                     autoRule = autoRule,
                     selectAfterCreate = selectAfterCreate
+                )
+            }
+        }
+    }
+
+    fun updateCategory(
+        categoryId: Long,
+        name: String,
+        autoRule: CategoryAutoRule? = null,
+    ) {
+        val sanitized = Category.sanitizeName(name)
+        if (sanitized.isEmpty()) return
+        viewModelScope.launch {
+            categoryPersistMutex.withLock {
+                categoryRepository.updateCategory(
+                    categoryId = categoryId,
+                    newName = sanitized,
+                    autoRule = autoRule,
                 )
             }
         }
@@ -1301,6 +1320,7 @@ private fun buildRoamBandsForPage(
     if (settings.groupBy == BookshelfGroupBy.None || displayItems.isEmpty()) return emptyList()
     val bands = ArrayList<RoamBookBand>()
     val looseBooks = ArrayList<Book>()
+    val seenBookIds = HashSet<Long>()
     for (item in displayItems) {
         when (item) {
             is BookshelfDisplayItem.Group -> {
@@ -1312,7 +1332,7 @@ private fun buildRoamBandsForPage(
                     indexLocale = indexLocale,
                     textBucketResolver = textBucketResolver,
                     randomSeed = randomSeed,
-                )
+                ).filter { seenBookIds.add(it.id) }
                 if (orderedBooks.isNotEmpty()) {
                     bands.add(
                         RoamBookBand(
@@ -1323,7 +1343,11 @@ private fun buildRoamBandsForPage(
                     )
                 }
             }
-            is BookshelfDisplayItem.SingleBook -> looseBooks.add(item.book)
+            is BookshelfDisplayItem.SingleBook -> {
+                if (seenBookIds.add(item.book.id)) {
+                    looseBooks.add(item.book)
+                }
+            }
             is BookshelfDisplayItem.SectionHeader -> Unit
         }
     }

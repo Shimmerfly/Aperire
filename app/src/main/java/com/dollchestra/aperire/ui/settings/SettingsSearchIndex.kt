@@ -297,8 +297,8 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         icon = AperireIcons.GridView,
         target = SettingsSearchTarget.OpenCategory(SettingsCategory.Bookshelf),
         extraKeywords = listOf(
-            "grid", "list", "roam", "canvas", "infinite", "finite", "columns", "density", "compact",
-            "网格", "列表", "漫游", "画布", "无限", "有限", "列数", "密度", "紧凑", "散策", "コンパクト",
+            "grid", "list", "roam", "canvas", "infinite", "finite", "hue", "color", "columns", "density", "compact",
+            "网格", "列表", "漫游", "画布", "无限", "有限", "色相", "主色调", "色相书墙", "列数", "密度", "紧凑", "散策", "カラー", "コンパクト",
         ),
     ),
     SettingsSearchEntry(

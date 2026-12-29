@@ -54,6 +54,7 @@ import com.dollchestra.aperire.domain.library.BookshelfGridTitleDisplay
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
@@ -109,6 +110,7 @@ private val PREVIEW_LIST_DESC_FRACTIONS = floatArrayOf(0.78f, 0.66f, 0.72f, 0.56
 
 sealed interface BookshelfSettingsAction {
     data class SelectViewMode(val mode: BookshelfViewMode) : BookshelfSettingsAction
+    data class SelectRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfSettingsAction
     data class SelectRoamCanvasMode(val mode: BookshelfRoamCanvasMode) : BookshelfSettingsAction
     data class SelectListDensity(val density: BookshelfListDensity) : BookshelfSettingsAction
     data class SelectListStyle(val style: BookshelfListStyle) : BookshelfSettingsAction
@@ -163,6 +165,7 @@ private fun dispatchBookshelfSettingChange(
 ) {
     when (action) {
         is BookshelfSettingsAction.SelectViewMode -> viewModel.setViewMode(action.mode)
+        is BookshelfSettingsAction.SelectRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
         is BookshelfSettingsAction.SelectRoamCanvasMode -> viewModel.setRoamCanvasMode(action.mode)
         is BookshelfSettingsAction.SelectListDensity -> viewModel.setListDensity(action.density)
         is BookshelfSettingsAction.SelectListStyle -> viewModel.setListStyle(action.style)
@@ -406,6 +409,25 @@ fun BookshelfSettingsContent(
                                         }
 
                                         BookshelfViewMode.Roam -> {
+                                            item(key = "roamArrangement") {
+                                                AperireDropdownItem(
+                                                    title = stringResource(R.string.bookshelf_roam_arrangement),
+                                                    subtitle = stringResource(settings.roamArrangement.descRes),
+                                                    selectedValue = settings.roamArrangement,
+                                                    options = BookshelfRoamArrangement.entries,
+                                                    onSelectOption = {
+                                                        onAction(BookshelfSettingsAction.SelectRoamArrangement(it))
+                                                    },
+                                                    labelProvider = { stringResource(it.labelRes) },
+                                                    itemLeadingContent = { arrangement ->
+                                                        Icon(
+                                                            imageVector = arrangement.icon,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
                                             item(key = "roamCanvasMode") {
                                                 AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_roam_canvas),

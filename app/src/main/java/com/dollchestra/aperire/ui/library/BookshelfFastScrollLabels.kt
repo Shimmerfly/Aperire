@@ -13,6 +13,8 @@ import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfTextBucketResolver
 import com.dollchestra.aperire.domain.library.bookshelfTextBucketResolver
 import com.dollchestra.aperire.domain.library.groupAverageReadingProgress
+import com.dollchestra.aperire.domain.library.groupTotalFileSize
+import com.dollchestra.aperire.domain.library.groupTotalWordCount
 import com.dollchestra.aperire.domain.library.parsePublishDateSortKey
 import com.dollchestra.aperire.domain.library.resolveBookSortText
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
@@ -434,6 +436,8 @@ private fun resolveSingleBookLabel(
             }
         }
         BookshelfSortBy.ReadingProgress -> formatProgressBucketLabel(readingProgressByBookId[book.id] ?: 0f)
+        BookshelfSortBy.WordCount -> formatWordCountBucketLabel(book.wordCount)
+        BookshelfSortBy.FileSize -> formatFileSizeBucketLabel(book.fileSize)
     }
 }
 
@@ -482,6 +486,8 @@ private fun resolveGroupLabel(
         }
         BookshelfSortBy.ReadingProgress ->
             formatProgressBucketLabel(groupAverageReadingProgress(group.books, readingProgressByBookId))
+        BookshelfSortBy.WordCount -> formatWordCountBucketLabel(groupTotalWordCount(group.books))
+        BookshelfSortBy.FileSize -> formatFileSizeBucketLabel(groupTotalFileSize(group.books))
     }
 }
 
@@ -489,6 +495,32 @@ private fun formatProgressBucketLabel(progress: Float): String {
     val clampedPercent = ((progress.takeIf { it.isFinite() } ?: 0f).coerceIn(0f, 1f) * 100f).toInt()
     val bucket = (clampedPercent / 10) * 10
     return "$bucket%"
+}
+
+internal fun formatWordCountBucketLabel(wordCount: Long): String {
+    if (wordCount <= 0L) return MISSING_DATE_BUCKET
+    return when {
+        wordCount >= 1_000_000L -> "${wordCount / 1_000_000L}M"
+        wordCount >= 100_000L -> "${(wordCount / 100_000L) * 100}k"
+        wordCount >= 10_000L -> "${(wordCount / 10_000L) * 10}k"
+        wordCount >= 1_000L -> "${wordCount / 1_000L}k"
+        else -> "<1k"
+    }
+}
+
+internal fun formatFileSizeBucketLabel(fileSizeBytes: Long): String {
+    if (fileSizeBytes <= 0L) return MISSING_DATE_BUCKET
+    val kb = 1024L
+    val mb = kb * 1024L
+    val gb = mb * 1024L
+    return when {
+        fileSizeBytes >= gb -> "${fileSizeBytes / gb} GB"
+        fileSizeBytes >= 100L * mb -> "${(fileSizeBytes / (100L * mb)) * 100} MB"
+        fileSizeBytes >= 10L * mb -> "${(fileSizeBytes / (10L * mb)) * 10} MB"
+        fileSizeBytes >= mb -> "${fileSizeBytes / mb} MB"
+        fileSizeBytes >= 100L * kb -> "${(fileSizeBytes / (100L * kb)) * 100} KB"
+        else -> "<100 KB"
+    }
 }
 
 private fun formatSeriesVolumeLabel(position: Float?): String? {
@@ -515,6 +547,7 @@ internal fun rememberBookshelfFastScrollLabels(
     val monthDayFormatter = rememberDateFormatter(DATE_SKELETON_MONTH_DAY)
     val ungroupedAuthor = stringResource(BookshelfGroupBy.Author.ungroupedSectionLabelRes)
     val ungroupedSeries = stringResource(BookshelfGroupBy.Series.ungroupedSectionLabelRes)
+    val ungroupedSubject = stringResource(BookshelfGroupBy.Subject.ungroupedSectionLabelRes)
     val ungroupedDirectory = stringResource(BookshelfGroupBy.Directory.ungroupedSectionLabelRes)
     val ungroupedOrigin = stringResource(BookshelfGroupBy.Origin.ungroupedSectionLabelRes)
     val ungroupedDefault = stringResource(BookshelfGroupBy.None.ungroupedSectionLabelRes)
@@ -535,6 +568,7 @@ internal fun rememberBookshelfFastScrollLabels(
         monthDayFormatter,
         ungroupedAuthor,
         ungroupedSeries,
+        ungroupedSubject,
         ungroupedDirectory,
         ungroupedOrigin,
         ungroupedDefault,
@@ -553,6 +587,7 @@ internal fun rememberBookshelfFastScrollLabels(
                 when (type) {
                     BookshelfGroupBy.Author -> ungroupedAuthor
                     BookshelfGroupBy.Series -> ungroupedSeries
+                    BookshelfGroupBy.Subject -> ungroupedSubject
                     BookshelfGroupBy.Directory -> ungroupedDirectory
                     BookshelfGroupBy.Origin -> ungroupedOrigin
                     BookshelfGroupBy.None -> ungroupedDefault

@@ -751,6 +751,7 @@ enum class BookshelfGroupBy {
     None,
     Author,
     Series,
+    Subject,
     Directory,
     Origin;
 
@@ -787,11 +788,12 @@ enum class BookshelfViewMode {
 }
 
 /**
- * 漫游视图空间排布策略，预留未来语义偏好扩展位。
+ * 漫游视图空间排布策略。
  */
 @Serializable
 enum class BookshelfRoamArrangement {
-    PseudoRandom
+    PseudoRandom,
+    CoverHue
 }
 
 /**
@@ -871,7 +873,9 @@ enum class BookshelfSortBy {
     DateAdded,
     PublishDate,
     LastRead,
-    ReadingProgress
+    ReadingProgress,
+    WordCount,
+    FileSize
 }
 
 /**
@@ -890,6 +894,7 @@ enum class BookshelfSortOrder {
 @Serializable
 data class BookshelfCategoryViewConfig(
     val viewMode: BookshelfViewMode = BookshelfViewMode.Grid,
+    val roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     val subGroupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     val subGroupStyle: BookshelfSubGroupStyle = BookshelfSubGroupStyle.Section,
@@ -950,6 +955,7 @@ data class BookshelfSettings(
 
     fun currentViewConfig(): BookshelfCategoryViewConfig = BookshelfCategoryViewConfig(
         viewMode = viewMode,
+        roamArrangement = roamArrangement,
         groupBy = groupBy,
         subGroupBy = effectiveSubGroupBy,
         subGroupStyle = subGroupStyle,
@@ -965,6 +971,7 @@ data class BookshelfSettings(
         val override = categoryViewConfigs[categoryKey] ?: return this
         return copy(
             viewMode = override.viewMode,
+            roamArrangement = override.roamArrangement,
             groupBy = override.groupBy,
             subGroupBy = override.effectiveSubGroupBy,
             subGroupStyle = override.subGroupStyle,
@@ -1353,6 +1360,45 @@ private fun partitionBooksByAuthor(
     return groups to noAuthor
 }
 
+private fun partitionBooksBySubject(
+    books: List<Book>,
+    preferSimplifiedDisplay: Boolean,
+): Pair<List<BookGroup>, List<Book>> {
+    if (books.isEmpty()) return emptyList<BookGroup>() to emptyList()
+    val rawNamesByKey = LinkedHashMap<String, MutableList<String>>()
+    val booksByKey = LinkedHashMap<String, MutableList<Book>>()
+    val ungrouped = ArrayList<Book>()
+
+    for (book in books) {
+        val seenBookKeys = HashSet<String>(book.subjectList.size)
+        for (rawTag in book.subjectList) {
+            val trimmed = rawTag.trim()
+            if (trimmed.isEmpty()) continue
+            val key = normalizeSearchField(trimmed, mergeCjkVariants = true)
+            if (key.isEmpty() || !seenBookKeys.add(key)) continue
+            rawNamesByKey.getOrPut(key) { ArrayList() }.add(trimmed)
+            booksByKey.getOrPut(key) { ArrayList() }.add(book)
+        }
+        if (seenBookKeys.isEmpty()) {
+            ungrouped.add(book)
+        }
+    }
+
+    val groups = booksByKey.entries.map { (key, groupBooks) ->
+        val displayName = resolveCanonicalGroupName(
+            rawValues = rawNamesByKey[key].orEmpty(),
+            preferSimplifiedScript = preferSimplifiedDisplay,
+        )
+        BookGroup(
+            type = BookshelfGroupBy.Subject,
+            name = displayName,
+            books = groupBooks,
+            key = key,
+        )
+    }
+    return groups to ungrouped
+}
+
 private fun partitionBooksByGroup(
     books: List<Book>,
     groupBy: BookshelfGroupBy,
@@ -1389,6 +1435,10 @@ private fun partitionBooksByGroup(
         }
         groups to noSeries
     }
+    BookshelfGroupBy.Subject -> partitionBooksBySubject(
+        books = books,
+        preferSimplifiedDisplay = preferSimplifiedDisplay,
+    )
     BookshelfGroupBy.Directory -> {
         val (withDir, noDir) = books.partition { !it.extractOriginalDirectoryName().isNullOrBlank() }
         val groups = withDir.groupBy { it.extractOriginalDirectoryName()!!.trim() }.map { (dir, groupBooks) ->
@@ -1959,7 +2009,9 @@ fun resolveBookSortText(
     BookshelfSortBy.DateAdded,
     BookshelfSortBy.PublishDate,
     BookshelfSortBy.LastRead,
-    BookshelfSortBy.ReadingProgress -> book.title
+    BookshelfSortBy.ReadingProgress,
+    BookshelfSortBy.WordCount,
+    BookshelfSortBy.FileSize -> book.title
 }
 
 /**
@@ -1986,7 +2038,9 @@ fun resolveGroupSortText(
     BookshelfSortBy.DateAdded,
     BookshelfSortBy.PublishDate,
     BookshelfSortBy.LastRead,
-    BookshelfSortBy.ReadingProgress -> group.name
+    BookshelfSortBy.ReadingProgress,
+    BookshelfSortBy.WordCount,
+    BookshelfSortBy.FileSize -> group.name
 }
 
 private const val RANDOM_SORT_MIX_SALT_BOOK: Long = 0x9E3779B97F4A7C15UL.toLong()
@@ -2077,6 +2131,8 @@ fun bookshelfBookComparator(
                 b = readingProgressByBookId[b.id],
                 descending = descending,
             )
+            BookshelfSortBy.WordCount -> comparePositiveMetric(a.wordCount, b.wordCount, descending = descending)
+            BookshelfSortBy.FileSize -> comparePositiveMetric(a.fileSize, b.fileSize, descending = descending)
         }
         if (primary != 0) {
             primary
@@ -2249,6 +2305,8 @@ fun sortBookshelfBooks(
             epochMillis = when (sortBy) {
                 BookshelfSortBy.DateAdded -> book.createdAt
                 BookshelfSortBy.LastRead -> book.lastReadAt
+                BookshelfSortBy.WordCount -> book.wordCount
+                BookshelfSortBy.FileSize -> book.fileSize
                 else -> 0L
             },
             progress = if (sortBy == BookshelfSortBy.ReadingProgress) readingProgressByBookId[book.id] else null,
@@ -2291,6 +2349,8 @@ private fun compareBookSortEntries(
         BookshelfSortBy.Series -> compareSeriesSortEntries(a, b, indexLocale, descending)
         BookshelfSortBy.DateAdded,
         BookshelfSortBy.LastRead -> compareEpochMillis(a.epochMillis, b.epochMillis, descending = descending)
+        BookshelfSortBy.WordCount,
+        BookshelfSortBy.FileSize -> comparePositiveMetric(a.epochMillis, b.epochMillis, descending = descending)
         BookshelfSortBy.PublishDate -> comparePublishDateKeys(a.publishDateKey, b.publishDateKey, descending = descending)
         BookshelfSortBy.ReadingProgress -> compareReadingProgress(a.progress, b.progress, descending = descending)
     }
@@ -2354,59 +2414,91 @@ private fun sortBookGroups(
     val descending = settings.sortOrder == BookshelfSortOrder.Descending
     val sortBy = settings.sortBy
     val entries = Array(groups.size) { index ->
-        val group = groups[index]
-        val nameKey = precomputeTextSortKey(group.name, textBucketResolver)
-        val primaryText = when (sortBy) {
-            BookshelfSortBy.Title, BookshelfSortBy.FileName -> nameKey
-            BookshelfSortBy.Author, BookshelfSortBy.Series ->
-                precomputeTextSortKey(resolveGroupSortText(group, sortBy, indexLocale), textBucketResolver)
-            else -> null
-        }
-        GroupSortEntry(
-            group = group,
-            primaryText = primaryText,
-            nameText = nameKey,
-            epochMillis = when (sortBy) {
-                BookshelfSortBy.DateAdded -> group.books.maxOfOrNull { it.createdAt } ?: 0L
-                BookshelfSortBy.LastRead -> group.books.maxOfOrNull { it.lastReadAt } ?: 0L
-                else -> 0L
-            },
-            publishDateKey = if (sortBy == BookshelfSortBy.PublishDate) {
-                group.books.mapNotNull { parsePublishDateSortKey(it.publishDate) }.maxOrNull()
-            } else {
-                null
-            },
-            avgProgress = if (sortBy == BookshelfSortBy.ReadingProgress) {
-                groupAverageReadingProgress(group.books, readingProgressByBookId)
-            } else {
-                0f
-            },
+        buildGroupSortEntry(
+            group = groups[index],
+            sortBy = sortBy,
+            readingProgressByBookId = readingProgressByBookId,
+            indexLocale = indexLocale,
+            textBucketResolver = textBucketResolver,
         )
     }
     entries.sortWith { a, b ->
-        val primary = when (sortBy) {
-            BookshelfSortBy.Title, BookshelfSortBy.FileName -> comparePrecomputedTextKeys(
-                a = a.primaryText!!,
-                b = b.primaryText!!,
-                indexLocale = indexLocale,
-                descending = descending,
-                blankLast = false,
-            )
-            BookshelfSortBy.Author, BookshelfSortBy.Series -> comparePrecomputedTextKeys(
-                a = a.primaryText!!,
-                b = b.primaryText!!,
-                indexLocale = indexLocale,
-                descending = descending,
-                blankLast = true,
-            )
-            BookshelfSortBy.DateAdded,
-            BookshelfSortBy.LastRead -> compareEpochMillis(a.epochMillis, b.epochMillis, descending = descending)
-            BookshelfSortBy.PublishDate -> comparePublishDateKeys(a.publishDateKey, b.publishDateKey, descending = descending)
-            BookshelfSortBy.ReadingProgress -> compareReadingProgress(a.avgProgress, b.avgProgress, descending = descending)
-        }
-        if (primary != 0) primary else comparePrecomputedTextKeys(a.nameText, b.nameText, indexLocale)
+        compareGroupSortEntries(a, b, sortBy, descending, indexLocale)
     }
     return List(entries.size) { entries[it].group }
+}
+
+private fun buildGroupSortEntry(
+    group: BookGroup,
+    sortBy: BookshelfSortBy,
+    readingProgressByBookId: Map<Long, Float>,
+    indexLocale: BookshelfIndexLocale,
+    textBucketResolver: BookshelfTextBucketResolver,
+): GroupSortEntry {
+    val nameKey = precomputeTextSortKey(group.name, textBucketResolver)
+    val primaryText = when (sortBy) {
+        BookshelfSortBy.Title, BookshelfSortBy.FileName -> nameKey
+        BookshelfSortBy.Author, BookshelfSortBy.Series ->
+            precomputeTextSortKey(resolveGroupSortText(group, sortBy, indexLocale), textBucketResolver)
+        else -> null
+    }
+    val epochMillis = when (sortBy) {
+        BookshelfSortBy.DateAdded -> group.books.maxOfOrNull { it.createdAt } ?: 0L
+        BookshelfSortBy.LastRead -> group.books.maxOfOrNull { it.lastReadAt } ?: 0L
+        BookshelfSortBy.WordCount -> groupTotalWordCount(group.books)
+        BookshelfSortBy.FileSize -> groupTotalFileSize(group.books)
+        else -> 0L
+    }
+    val publishDateKey = if (sortBy == BookshelfSortBy.PublishDate) {
+        group.books.mapNotNull { parsePublishDateSortKey(it.publishDate) }.maxOrNull()
+    } else {
+        null
+    }
+    val avgProgress = if (sortBy == BookshelfSortBy.ReadingProgress) {
+        groupAverageReadingProgress(group.books, readingProgressByBookId)
+    } else {
+        0f
+    }
+    return GroupSortEntry(
+        group = group,
+        primaryText = primaryText,
+        nameText = nameKey,
+        epochMillis = epochMillis,
+        publishDateKey = publishDateKey,
+        avgProgress = avgProgress,
+    )
+}
+
+private fun compareGroupSortEntries(
+    a: GroupSortEntry,
+    b: GroupSortEntry,
+    sortBy: BookshelfSortBy,
+    descending: Boolean,
+    indexLocale: BookshelfIndexLocale,
+): Int {
+    val primary = when (sortBy) {
+        BookshelfSortBy.Title, BookshelfSortBy.FileName -> comparePrecomputedTextKeys(
+            a = a.primaryText!!,
+            b = b.primaryText!!,
+            indexLocale = indexLocale,
+            descending = descending,
+            blankLast = false,
+        )
+        BookshelfSortBy.Author, BookshelfSortBy.Series -> comparePrecomputedTextKeys(
+            a = a.primaryText!!,
+            b = b.primaryText!!,
+            indexLocale = indexLocale,
+            descending = descending,
+            blankLast = true,
+        )
+        BookshelfSortBy.DateAdded,
+        BookshelfSortBy.LastRead -> compareEpochMillis(a.epochMillis, b.epochMillis, descending = descending)
+        BookshelfSortBy.WordCount,
+        BookshelfSortBy.FileSize -> comparePositiveMetric(a.epochMillis, b.epochMillis, descending = descending)
+        BookshelfSortBy.PublishDate -> comparePublishDateKeys(a.publishDateKey, b.publishDateKey, descending = descending)
+        BookshelfSortBy.ReadingProgress -> compareReadingProgress(a.avgProgress, b.avgProgress, descending = descending)
+    }
+    return if (primary != 0) primary else comparePrecomputedTextKeys(a.nameText, b.nameText, indexLocale)
 }
 
 fun groupAverageReadingProgress(
@@ -2428,6 +2520,31 @@ fun compareReadingProgress(a: Float?, b: Float?, descending: Boolean): Int {
     val normA = a?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     val normB = b?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     return if (descending) normB.compareTo(normA) else normA.compareTo(normB)
+}
+
+fun groupTotalWordCount(books: List<Book>): Long {
+    var total = 0L
+    for (book in books) {
+        if (book.wordCount > 0L) total += book.wordCount
+    }
+    return total
+}
+
+fun groupTotalFileSize(books: List<Book>): Long {
+    var total = 0L
+    for (book in books) {
+        if (book.fileSize > 0L) total += book.fileSize
+    }
+    return total
+}
+
+fun comparePositiveMetric(a: Long, b: Long, descending: Boolean): Int {
+    val validA = a > 0L
+    val validB = b > 0L
+    if (!validA && !validB) return 0
+    if (!validA) return 1
+    if (!validB) return -1
+    return if (descending) b.compareTo(a) else a.compareTo(b)
 }
 
 fun compareEpochMillis(a: Long, b: Long, descending: Boolean): Int {

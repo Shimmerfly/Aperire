@@ -10,6 +10,18 @@
     <string name="book_series_volume_format">Vol. %1$s</string>
     <string name="bookshelf_empty_title">No books yet</string>
     <string name="bookshelf_empty_desc">Import local TXT, EPUB, MOBI, AZW3, AZW, or FB2 books to get started</string>
+    <string name="bookshelf_category_empty_title">No books in this category</string>
+    <string name="bookshelf_category_empty_desc">Pick books from your library or set an auto-classify rule</string>
+    <string name="bookshelf_category_empty_rule_desc">No books match the current auto-classify rule yet</string>
+    <string name="bookshelf_category_empty_action_add_books">Add books</string>
+    <string name="bookshelf_category_empty_action_set_rule">Set auto rule</string>
+    <string name="bookshelf_category_empty_action_edit_rule">Edit auto rule</string>
+    <string name="bookshelf_category_pick_books_title">Add to %1$s</string>
+    <string name="bookshelf_category_pick_books_search_hint">Search library books</string>
+    <plurals name="bookshelf_category_pick_books_confirm">
+        <item quantity="one">Add %1$d book</item>
+        <item quantity="other">Add %1$d books</item>
+    </plurals>
 
     <!-- Batch Actions & Selection -->
     <string name="bookshelf_action_sort">Sort &amp; group</string>
@@ -18,6 +30,7 @@
     <string name="bookshelf_group_by_none">None</string>
     <string name="bookshelf_group_by_author">Author</string>
     <string name="bookshelf_group_by_series">Series</string>
+    <string name="bookshelf_group_by_subject">Tag</string>
     <string name="bookshelf_group_by_directory">Folder</string>
     <string name="bookshelf_group_by_origin">Source</string>
     <string name="bookshelf_subgroup_by_title">Subgroup by</string>
@@ -26,6 +39,7 @@
     <string name="bookshelf_subgroup_style_folder">Folders</string>
     <string name="bookshelf_subgroup_ungrouped_series">Standalone</string>
     <string name="bookshelf_subgroup_ungrouped_author">Unknown author</string>
+    <string name="bookshelf_subgroup_ungrouped_subject">Untagged</string>
     <string name="bookshelf_subgroup_ungrouped_other">Other</string>
     <string name="bookshelf_subgroup_header_subtitle">%1$s · %2$s</string>
     <string name="bookshelf_view_options_remember_per_category">Remember per category</string>
@@ -383,6 +397,8 @@
     <string name="bookshelf_roam_arrangement">Arrangement</string>
     <string name="bookshelf_roam_arrangement_random">Random</string>
     <string name="bookshelf_roam_arrangement_random_desc">Spread every book across the infinite desk without omissions</string>
+    <string name="bookshelf_roam_arrangement_cover_hue">Cover hue</string>
+    <string name="bookshelf_roam_arrangement_cover_hue_desc">Arrange covers into a continuous spectrum by dominant color and brightness</string>
     <string name="bookshelf_roam_shuffle">Shuffle books</string>
     <string name="bookshelf_roam_serendipity">Random book</string>
     <string name="bookshelf_roam_hint">Drag in any direction, pinch to zoom, or tap empty space to toggle controls</string>
@@ -439,6 +455,8 @@
     <string name="bookshelf_settings_sort_publish_date">Publication date</string>
     <string name="bookshelf_settings_sort_last_read">Last read</string>
     <string name="bookshelf_settings_sort_reading_progress">Reading progress</string>
+    <string name="bookshelf_settings_sort_word_count">Word count</string>
+    <string name="bookshelf_settings_sort_file_size">File size</string>
     <string name="bookshelf_settings_category_title">Category management</string>
     <string name="bookshelf_settings_show_category_bar">Show category bar</string>
     <string name="bookshelf_settings_show_category_bar_desc">Hide the bar and switch categories from the top title when off</string>
