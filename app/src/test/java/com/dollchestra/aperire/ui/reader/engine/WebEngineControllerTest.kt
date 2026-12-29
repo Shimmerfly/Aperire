@@ -365,7 +365,7 @@ class WebEngineControllerTest {
         val nav = transport.sentCommands[navIdx] as ReaderInboundCommand.Navigate
         assertEquals(10L, nav.requestId)
         assertEquals(1, nav.chapterIndex)
-        assertEquals(BookAssetProvider.buildChapterUrl(BOOK_UUID, chapters[1]), nav.url)
+        assertEquals(BookAssetProvider.buildCanonicalChapterUrl(BOOK_UUID, chapters[1].index), nav.url)
     }
 
     @Test

@@ -75,7 +75,10 @@ class RustBookArchiveBridgeTest {
             assertFalse(decoded.inlineCss.contains("evil.example"))
             assertFalse(decoded.sectionHtml.contains("<iframe"))
             assertFalse(decoded.sectionHtml.contains("javascript:", ignoreCase = true))
-            assertTrue(decoded.externalCssUrls.contains("/books/uuid-7/OEBPS/Styles/local.css"))
+            // Local safe external CSS is sanitized, rebased, and inlined on the wire to avoid async double layout
+            assertTrue(decoded.externalCssUrls.isEmpty())
+            assertTrue(decoded.inlineCss.contains("/books/uuid-7/OEBPS/Images/ill.png"))
+            assertTrue(decoded.sectionHtml.contains("data-mr-blocks=\"1\""))
             assertTrue(decoded.sectionHtml.contains("/books/uuid-7/OEBPS/Images/ill.png"))
             assertTrue(decoded.sectionHtml.contains("#fn1"))
             // Single-image SVG wrapper unwrapped to <img>

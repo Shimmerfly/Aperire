@@ -4,7 +4,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.WebMessage
 import android.webkit.WebView
+import androidx.core.net.toUri
+import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderInboundCommand
 import com.dollchestra.aperire.domain.reader.ReaderJson
 import com.dollchestra.aperire.domain.reader.ReaderOutboundEvent
@@ -32,11 +35,33 @@ internal object EngineMainLooper {
 /**
  * 原生向 Web Reader 下发控制指令的执行器（Inbound Bridge Commander）。
  *
- * 将领域层强类型入站指令直接序列化为 JavaScript 对象字面量注入 `window.onReaderCommand`，
- * 自动路由至主线程执行。
+ * 优先走常驻 `WebMessagePort` 直接投递 JSON（零 V8 脚本编译），端口尚未握手或需同步 eval 回调时回退 `evaluateJavascript`。
  */
 object WebBridgeCommander {
     private const val TAG = "WebBridgeCommander"
+    private const val PORT_HANDSHAKE_TOKEN = "__aperire_port__"
+    private val VIRTUAL_ORIGIN_URI = READER_VIRTUAL_ORIGIN.toUri()
+
+    fun attachMessagePort(webView: WebView?) {
+        val readerWebView = webView as? ReaderWebView ?: return
+        EngineMainLooper.runOnMain {
+            runCatching {
+                val currentUrl = readerWebView.url
+                if (currentUrl == null || !ReaderAssetCache.isReaderVirtualOrigin(currentUrl)) return@runCatching
+                if (readerWebView.inboundMessagePort != null) return@runCatching
+                val channel = readerWebView.createWebMessageChannel()
+                if (channel.size < 2) return@runCatching
+                readerWebView.attachInboundMessagePort(channel[0])
+                readerWebView.postWebMessage(
+                    WebMessage(PORT_HANDSHAKE_TOKEN, arrayOf(channel[1])),
+                    VIRTUAL_ORIGIN_URI,
+                )
+            }.onFailure { e ->
+                readerWebView.closeInboundMessagePort()
+                runCatching { Log.w(TAG, "Failed to attach WebMessagePort: ${e.message}") }
+            }
+        }
+    }
 
     fun sendCommand(
         webView: WebView?,
@@ -56,6 +81,20 @@ object WebBridgeCommander {
                     return@runCatching
                 }
                 val json = ReaderJson.encodeToString(ReaderInboundCommand.serializer(), command)
+                if (onEvaluated == null) {
+                    val readerWebView = webView as? ReaderWebView
+                    val port = readerWebView?.inboundMessagePort
+                    if (port != null) {
+                        val posted = runCatching {
+                            port.postMessage(WebMessage(json))
+                            true
+                        }.getOrElse {
+                            readerWebView.closeInboundMessagePort()
+                            false
+                        }
+                        if (posted) return@runCatching
+                    }
+                }
                 val script = "if (typeof window !== 'undefined' && window.onReaderCommand) { window.onReaderCommand($json); }"
                 webView.evaluateJavascript(script, onEvaluated?.let { cb -> { _ -> cb() } })
             }.onFailure { e ->

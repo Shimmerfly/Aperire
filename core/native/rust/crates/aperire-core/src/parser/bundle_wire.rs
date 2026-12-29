@@ -1,7 +1,7 @@
 use crate::model::ChapterBundlePayload;
 use crate::parser::chinese::{ChineseConversionMode, convert_chinese_html};
 use crate::parser::contains_ascii_ci;
-use crate::parser::html_dom::{HtmlDom, NodeId, NodeKind};
+use crate::parser::html_dom::{HtmlDom, NodeId, NodeKind, collect_dom_blocks};
 use serde::Serialize;
 use std::borrow::Cow;
 
@@ -77,7 +77,14 @@ pub fn annotate_and_inspect_stage_dom(
         annotate_blank_and_leading_spaces(dom, section_id);
         true
     };
-    let (has_inline_colors, has_footnote_candidates) = inspect_stage_capabilities(dom, section_id);
+    let blocks = collect_dom_blocks(dom, section_id);
+    for block_id in blocks {
+        dom.add_class(block_id, "mr-b");
+    }
+    dom.set_attr(section_id, "data-mr-blocks", "1".to_owned());
+
+    let (has_inline_colors, has_footnote_candidates) =
+        inspect_and_decorate_stage_dom(dom, section_id);
     BundleCapabilities {
         pre_annotated,
         has_inline_colors,
@@ -379,15 +386,14 @@ fn wrap_leading_whitespace_in_block(dom: &mut HtmlDom, container: NodeId) -> boo
     false
 }
 
-fn inspect_stage_capabilities(dom: &HtmlDom, section_id: NodeId) -> (bool, bool) {
+fn inspect_and_decorate_stage_dom(dom: &mut HtmlDom, section_id: NodeId) -> (bool, bool) {
     let mut has_inline_colors = false;
     let mut has_footnote_candidates = false;
+    let mut media_links: Vec<NodeId> = Vec::new();
+    let mut async_imgs: Vec<NodeId> = Vec::new();
 
     let mut stack: Vec<(NodeId, bool)> = vec![(section_id, false)];
     while let Some((id, in_svg)) = stack.pop() {
-        if has_inline_colors && has_footnote_candidates {
-            break;
-        }
         let Some(tag) = dom.tag_name(id) else {
             continue;
         };
@@ -408,9 +414,24 @@ fn inspect_stage_capabilities(dom: &HtmlDom, section_id: NodeId) -> (bool, bool)
             has_footnote_candidates = true;
         }
 
+        if tag == "img" && !dom.has_attr(id, "decoding") {
+            async_imgs.push(id);
+        } else if tag == "a"
+            && has_descendant_matching(dom, id, |t| t == "img" || t == "svg")
+        {
+            media_links.push(id);
+        }
+
         for &c in &dom.nodes[id].children {
             stack.push((c, next_in_svg));
         }
+    }
+
+    for id in async_imgs {
+        dom.set_attr(id, "decoding", "async".to_owned());
+    }
+    for id in media_links {
+        dom.add_class(id, "mr-media-link");
     }
 
     (has_inline_colors, has_footnote_candidates)
@@ -513,12 +534,25 @@ mod tests {
         assert!(!caps.has_footnote_candidates);
 
         let serialized = dom.serialize_node(sec);
-        assert!(serialized.contains(r#"<p class="mr-blank-line"></p>"#));
-        assert!(serialized.contains(r#"<p class="mr-blank-line">&nbsp;　</p>"#));
-        assert!(serialized.contains(r#"<p><span class="mr-leading-space">　　</span><span>正文</span></p>"#));
+        assert!(serialized.contains(r#"data-mr-blocks="1""#));
+        assert!(serialized.contains(r#"<p class="mr-blank-line mr-b"></p>"#));
+        assert!(serialized.contains(r#"<p class="mr-blank-line mr-b">&nbsp;　</p>"#));
+        assert!(serialized.contains(r#"<p class="mr-b"><span class="mr-leading-space">　　</span><span>正文</span></p>"#));
         assert!(serialized.contains(r#"<br><br class="mr-redundant-br">第二行<br class="mr-redundant-br">"#));
+        assert!(serialized.contains(r#"decoding="async""#));
         assert!(!serialized.contains(r#"mr-image-container mr-blank-line"#));
-        assert!(!serialized.contains(r#"<pre><p class="mr-blank-line">"#));
+        assert!(!serialized.contains(r#"<pre class="mr-b"><p class="mr-blank-line">"#));
+    }
+
+    #[test]
+    fn tags_media_links_and_async_images_for_css_has_free_rendering() {
+        let html = r##"<html><body><section class="mr-chapter"><p><a href="#big"><img src="a.jpg"></a><a href="#note">[1]</a></p></section></body></html>"##;
+        let mut dom = HtmlDom::parse_document(html);
+        let sec = dom.find_first_tag(dom.document, "section").unwrap();
+        annotate_and_inspect_stage_dom(&mut dom, sec, false);
+        let serialized = dom.serialize_node(sec);
+        assert!(serialized.contains(r##"<a href="#big" class="mr-media-link"><img src="a.jpg" class="mr-b" decoding="async"></a>"##));
+        assert!(serialized.contains(r##"<a href="#note">[1]</a>"##));
     }
 
     #[test]

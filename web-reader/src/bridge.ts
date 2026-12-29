@@ -93,7 +93,7 @@ export interface InboundConfigureBookCommand {
     bookUuid: string;
     totalChapters: number;
     minChapterIndex: number;
-    chapterUrls: (string | null)[];
+    chapterUrlPrefix: string;
     memoryBudget?: Partial<ReaderMemoryBudget>;
     conservativePreload?: boolean;
     language?: string | null;
@@ -526,7 +526,7 @@ export function validateInboundCommand(cmd: any): boolean {
                 typeof cmd.bookUuid === 'string' &&
                 typeof cmd.totalChapters === 'number' &&
                 typeof cmd.minChapterIndex === 'number' &&
-                Array.isArray(cmd.chapterUrls)
+                typeof cmd.chapterUrlPrefix === 'string'
             );
         case 'RESET_STAGE':
         case 'TRIM_MEMORY':
@@ -591,11 +591,34 @@ export function markInboundReady(): void {
     drainPendingCommands();
 }
 
+const PORT_HANDSHAKE_TOKEN = '__aperire_port__';
+let activeMessagePort: MessagePort | null = null;
+
+function handleWindowPortMessage(event: MessageEvent): void {
+    if (event.data !== PORT_HANDSHAKE_TOKEN) return;
+    const port = event.ports?.[0];
+    if (!port) return;
+    if (activeMessagePort && activeMessagePort !== port) {
+        try { activeMessagePort.close(); } catch {}
+    }
+    activeMessagePort = port;
+    port.onmessage = (msgEvent: MessageEvent) => {
+        handleReaderCommand(msgEvent.data);
+    };
+    if (typeof port.start === 'function') {
+        port.start();
+    }
+}
+
 export function _resetInboundBridgeForTesting(): void {
     commandDispatcher = null;
     isClientReady = false;
     isReplaying = false;
     pendingCommands.length = 0;
+    if (activeMessagePort) {
+        try { activeMessagePort.close(); } catch {}
+        activeMessagePort = null;
+    }
     clearScheduledProgressFlush();
     lastProgressDispatchTime = 0;
     pendingProgressPayload = null;
@@ -629,4 +652,7 @@ export function handleReaderCommand(cmd: string | ReaderInboundCommand): void {
 
 if (typeof window !== 'undefined') {
     window.onReaderCommand = handleReaderCommand;
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('message', handleWindowPortMessage);
+    }
 }

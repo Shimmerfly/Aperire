@@ -459,6 +459,7 @@ fun ReaderWebCanvas(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     isLifecycleStarted = false
+                    pageTurnController.trimIdleSnapshots(clearCurrent = true)
                     activeWebViewHolder.value
                         ?.takeUnless { it.isDestroyed }
                         ?.webView
@@ -469,20 +470,6 @@ fun ReaderWebCanvas(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    DisposableEffect(controller, activeWebViewHolder) {
-        val trimHandler: (Int) -> Unit = {
-            controller.trimMemory()
-            if (ReaderEngineWarmup.currentMemoryConfig().aggressiveTrim) {
-                activeWebViewHolder.value
-                    ?.takeUnless { it.isDestroyed }
-                    ?.webView
-                    ?.let(ReaderEngineWarmup::clearWebViewRamCache)
-            }
-        }
-        ReaderEngineWarmup.registerActiveTrimHandler(trimHandler)
-        onDispose { ReaderEngineWarmup.unregisterActiveTrimHandler(trimHandler) }
     }
 
     val engineHandle = remember(controller, pageTurnController) {
@@ -525,6 +512,22 @@ fun ReaderWebCanvas(
     }
     DisposableEffect(assetProvider) {
         onDispose { assetProvider.close() }
+    }
+
+    DisposableEffect(controller, pageTurnController, activeWebViewHolder) {
+        val trimHandler: (Int) -> Unit = {
+            controller.trimMemory()
+            pageTurnController.trimIdleSnapshots(clearCurrent = true)
+            latestAssetProviderRef.value.trimMemory()
+            if (ReaderEngineWarmup.currentMemoryConfig().aggressiveTrim) {
+                activeWebViewHolder.value
+                    ?.takeUnless { it.isDestroyed }
+                    ?.webView
+                    ?.let(ReaderEngineWarmup::clearWebViewRamCache)
+            }
+        }
+        ReaderEngineWarmup.registerActiveTrimHandler(trimHandler)
+        onDispose { ReaderEngineWarmup.unregisterActiveTrimHandler(trimHandler) }
     }
 
     SideEffect {

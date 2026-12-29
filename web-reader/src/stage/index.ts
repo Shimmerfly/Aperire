@@ -10,6 +10,7 @@ import { Bridge } from '../bridge';
 import {
     readerStore,
     getMetadata,
+    resolveChapterUrl,
     getPageTurnAnimation,
     isPaged,
     isVerticalWriting,
@@ -952,9 +953,7 @@ export class StageManager {
         const resolvedChapter = Math.max(meta.minChapterIndex, chapterIndex);
         const currentHref = typeof window !== 'undefined' ? (window.location?.href || '') : '';
         const isSameChapter = this.hasMountedStage() && this.currentChapterIndex === resolvedChapter;
-        const validUrl = (resolvedChapter >= 0 && resolvedChapter < meta.chapterUrls.length)
-            ? meta.chapterUrls[resolvedChapter]
-            : null;
+        const validUrl = resolveChapterUrl(resolvedChapter, meta);
         const effectiveUrl = url || validUrl || currentHref;
 
         if (isSameChapter && !toEnd && (effectiveUrl === currentHref || !url)) {
@@ -1031,9 +1030,7 @@ export class StageManager {
         const targetChapter = this.currentChapterIndex;
         const anchorBlockIndex = Math.max(0, this.getVisibleBlockIndex());
         const meta = getMetadata();
-        const effectiveUrl = (targetChapter >= 0 && targetChapter < meta.chapterUrls.length)
-            ? (meta.chapterUrls[targetChapter] || '')
-            : '';
+        const effectiveUrl = resolveChapterUrl(targetChapter, meta) || '';
 
         const epoch = this.beginTransition(undefined, true);
         try {

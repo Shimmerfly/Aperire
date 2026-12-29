@@ -116,12 +116,11 @@ describe('ChapterCache Architecture', () => {
         };
 
         try {
-            const urls = Array.from({ length: 10 }, (_, i) => `https://reader.aperire.local/ch/${i}`);
             setMetadata({
                 bookUuid: 'local-book',
                 totalChapters: 10,
                 minChapterIndex: 0,
-                chapterUrls: urls,
+                chapterUrlPrefix: 'https://reader.aperire.local/ch/',
                 memoryBudget: makeBudget({ preloadScope: 'off', maxPreparedSections: 0, prewarmImages: false }),
                 conservativePreload: false,
             });
@@ -135,7 +134,7 @@ describe('ChapterCache Architecture', () => {
             cache.scheduleWindowPreload(3);
             await new Promise((resolve) => setTimeout(resolve, 40));
 
-            expect(fetchedUrls).toEqual(['https://reader.aperire.local/ch/4']);
+            expect(fetchedUrls).toEqual(['https://reader.aperire.local/ch/4?__chapter=4']);
             expect(decodedImages).toEqual([]);
 
             const smallSection = {
@@ -176,7 +175,7 @@ describe('ChapterCache Architecture', () => {
         globalThis.fetch = (async (input: RequestInfo | URL) => {
             const url = String(input);
             fetchedUrls.push(url);
-            const idx = Number(url.split('/').pop());
+            const idx = Number(url.split('?')[0].split('/').pop());
             return {
                 ok: true,
                 status: 200,
@@ -190,14 +189,14 @@ describe('ChapterCache Architecture', () => {
                 bookUuid: 'online-book',
                 totalChapters: 10,
                 minChapterIndex: 0,
-                chapterUrls: Array.from({ length: 10 }, (_, i) => `https://reader.aperire.local/ch/${i}`),
+                chapterUrlPrefix: 'https://reader.aperire.local/ch/',
                 memoryBudget: makeBudget({ preloadScope: 'expanded' }),
                 conservativePreload: true,
             });
             cache.scheduleWindowPreload(3);
             await new Promise((resolve) => setTimeout(resolve, 40));
 
-            expect(fetchedUrls).toEqual(['https://reader.aperire.local/ch/4']);
+            expect(fetchedUrls).toEqual(['https://reader.aperire.local/ch/4?__chapter=4']);
         } finally {
             globalThis.fetch = originalFetch;
             cache.clear();
@@ -281,7 +280,7 @@ describe('ChapterCache Architecture', () => {
                 bookUuid: 'wire-book',
                 totalChapters: 10,
                 minChapterIndex: 0,
-                chapterUrls: Array.from({ length: 10 }, (_, i) => `https://reader.aperire.local/ch/${i}`),
+                chapterUrlPrefix: 'https://reader.aperire.local/ch/',
             });
             const loaded = await cache.loadChapter(7);
             expect(loaded?.sectionHtml).toBe(html);

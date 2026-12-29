@@ -61,7 +61,7 @@ data class PendingChapterDispatch(
         return ReaderInboundCommand.Navigate(
             requestId = seekRequestId,
             chapterIndex = chapter.index,
-            url = BookAssetProvider.buildChapterUrl(bookUuid, chapter),
+            url = BookAssetProvider.buildCanonicalChapterUrl(bookUuid, chapter.index),
             direction = direction,
             toEnd = toEnd,
             initialProgress = initialProgress,
@@ -108,6 +108,7 @@ sealed interface WebEnginePhase {
 internal interface WebViewTransport {
     fun loadUrl(url: String)
     fun sendCommand(command: ReaderInboundCommand)
+    fun onShellPageFinished() {}
     var isSelectionActive: Boolean
     fun updateBoundaryState(isAtFirstPage: Boolean, isAtLastPage: Boolean)
 }
@@ -119,6 +120,10 @@ private class AndroidWebViewTransport(
 
     override fun sendCommand(command: ReaderInboundCommand) =
         WebBridgeCommander.sendCommand(webView, command)
+
+    override fun onShellPageFinished() {
+        WebBridgeCommander.attachMessagePort(webView)
+    }
 
     override var isSelectionActive: Boolean
         get() = (webView as? ReaderWebView)?.isSelectionActive == true
@@ -383,6 +388,7 @@ class WebEngineController : ReaderEngineHandle {
         if (url == null || !url.startsWith(virtualOrigin, ignoreCase = true) ||
             url.substringBefore('#') != ReaderAssetCache.SHELL_URL
         ) return
+        transport?.onShellPageFinished()
         val updated = current.copy(isPageFinished = true)
         _phase.value = updated
         completeLoadingIfReady(updated)
@@ -880,7 +886,7 @@ class WebEngineController : ReaderEngineHandle {
             bookUuid = bookUuid,
             totalChapters = chapters.size,
             minChapterIndex = minIdx,
-            chapterUrls = BookAssetProvider.resolveChapterUrls(bookUuid, chapters),
+            chapterUrlPrefix = BookAssetProvider.buildChapterUrlPrefix(bookUuid),
             memoryBudget = ReaderMemoryBudgetPayload.from(memoryConfig),
             conservativePreload = conservativePreload,
             language = normalizedLanguage,

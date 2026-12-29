@@ -761,6 +761,7 @@ object ReaderEngineWarmup {
 
     private fun destroyWebView(webView: ReaderWebView, bridgeRouter: ReaderBridgeRouter) {
         bridgeRouter.delegate = null
+        webView.closeInboundMessagePort()
         runWebViewOp("destroyWebView") {
             webView.stopLoading()
             webView.webChromeClient = null
@@ -862,6 +863,7 @@ object ReaderEngineWarmup {
         override fun onPageFinished(view: WebView?, url: String?) {
             if (url?.substringBefore('#') == ReaderAssetCache.SHELL_URL) {
                 entry.isPageFinished = true
+                WebBridgeCommander.attachMessagePort(view)
             }
         }
 
@@ -871,6 +873,7 @@ object ReaderEngineWarmup {
             if (pooledShell === entry) pooledShell = null
             entry.poolBridgeHandler.deactivate()
             entry.bridgeRouter.delegate = null
+            (view as? ReaderWebView)?.closeInboundMessagePort()
             (view?.parent as? ViewGroup)?.removeView(view)
             view?.destroy()
             EngineMainLooper.post { schedulePooledWebViewCreation(appContext) }

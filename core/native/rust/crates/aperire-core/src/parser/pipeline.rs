@@ -18,6 +18,8 @@ const MIN_ILLUSTRATION_DIMENSION: i32 = 120;
 const MIN_ILLUSTRATION_AREA: i64 = 36_000;
 const MAX_ILLUSTRATION_ASPECT_RATIO: f32 = 5.5;
 const MAX_REPEATED_CHAPTER_OCCURRENCES: usize = 3;
+const MAX_INLINED_CSS_BYTES: usize = 64 * 1024;
+const MAX_CSS_CACHE_ENTRIES: usize = 32;
 
 const DISALLOWED_TAGS: &[&str] = &[
     "script", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "meta", "form",
@@ -80,6 +82,7 @@ static FOOTNOTE_ICON_CLASS_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 pub struct ChapterPipeline {
     dims_cache: Mutex<HashMap<String, (u32, u32)>>,
+    css_cache: Mutex<HashMap<String, Option<String>>>,
 }
 
 impl Default for ChapterPipeline {
@@ -92,11 +95,15 @@ impl ChapterPipeline {
     pub fn new() -> Self {
         Self {
             dims_cache: Mutex::new(HashMap::new()),
+            css_cache: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn clear_cache(&self) {
         if let Ok(mut g) = self.dims_cache.lock() {
+            g.clear();
+        }
+        if let Ok(mut g) = self.css_cache.lock() {
             g.clear();
         }
     }
@@ -139,8 +146,94 @@ impl ChapterPipeline {
             .fixed_viewport
             .is_some_and(|(vp_w, vp_h)| vp_w > 0 && vp_h > 0);
         let caps = annotate_and_inspect_stage_dom(&mut dom, section_id, is_fixed_layout);
-        let payload = build_bundle_payload(&dom, section_id, chapter_index, &pass);
+        let mut payload = build_bundle_payload(&dom, section_id, chapter_index, &pass);
+        self.try_inline_external_stylesheets(archive, resource_prefix, &mut payload);
         Ok(encode_bundle_wire(&payload, caps, conversion_mode))
+    }
+
+    fn try_inline_external_stylesheets(
+        &self,
+        archive: &dyn BookArchive,
+        resource_prefix: &str,
+        payload: &mut ChapterBundlePayload,
+    ) {
+        if payload.external_css_urls.is_empty() {
+            return;
+        }
+        let norm_prefix = normalize_resource_prefix(resource_prefix);
+        let mut inlined_chunks: Vec<String> = Vec::with_capacity(payload.external_css_urls.len());
+
+        for url in &payload.external_css_urls {
+            let Some(css) = self.resolve_inlinable_stylesheet(archive, url, &norm_prefix) else {
+                // Keep all external CSS links intact if any stylesheet cannot be safely inlined,
+                // preserving exact multi-stylesheet cascade order.
+                return;
+            };
+            if !css.is_empty() {
+                inlined_chunks.push(css);
+            }
+        }
+
+        if !payload.inline_css.is_empty() {
+            inlined_chunks.push(std::mem::take(&mut payload.inline_css));
+        }
+        payload.inline_css = inlined_chunks.join("\n");
+        payload.external_css_urls.clear();
+    }
+
+    fn resolve_inlinable_stylesheet(
+        &self,
+        archive: &dyn BookArchive,
+        url: &str,
+        norm_prefix: &str,
+    ) -> Option<String> {
+        let stripped = if norm_prefix != "/" {
+            url.strip_prefix(norm_prefix)?
+        } else {
+            url.strip_prefix('/').unwrap_or(url)
+        };
+        let path_part = stripped.split(['#', '?']).next().unwrap_or("");
+        let entry_path = normalize_path(&safe_decode_url(path_part));
+        if entry_path.is_empty() || !archive.has_entry(&entry_path) {
+            return None;
+        }
+
+        let cache_key = format!("{norm_prefix}|{entry_path}");
+        if let Ok(cache) = self.css_cache.lock()
+            && let Some(cached) = cache.get(&cache_key)
+        {
+            return cached.clone();
+        }
+
+        let raw_css = archive.read_text_lenient(&entry_path).ok()?;
+        let computed = if raw_css.len() > MAX_INLINED_CSS_BYTES {
+            None
+        } else {
+            let sanitized = sanitize_css(&raw_css);
+            if contains_ascii_ci(sanitized.as_bytes(), b"@import") {
+                None
+            } else {
+                let css_base_dir = entry_path.rsplit_once('/').map_or("", |(dir, _)| dir);
+                let mut rebased = if contains_ascii_ci(sanitized.as_bytes(), b"url(") {
+                    rebase_css_urls(&sanitized, css_base_dir, norm_prefix)
+                } else {
+                    sanitized
+                };
+                if norm_prefix != "/" && contains_ascii_ci(rebased.as_bytes(), b"url(") {
+                    rebased = rebase_root_absolute_css_urls(&rebased, norm_prefix);
+                }
+                let cleaned = CHARSET_DIRECTIVE_RE.replace_all(&rebased, "");
+                Some(cleaned.trim().to_owned())
+            }
+        };
+
+        if let Ok(mut cache) = self.css_cache.lock() {
+            if cache.len() >= MAX_CSS_CACHE_ENTRIES {
+                cache.clear();
+            }
+            cache.insert(cache_key, computed.clone());
+        }
+        computed
     }
 
     fn build_stage_dom(

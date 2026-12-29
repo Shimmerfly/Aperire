@@ -57,7 +57,7 @@ describe('WebReader Bridge & Inbound Validation', () => {
                 bookUuid: 'uuid-1',
                 totalChapters: 10,
                 minChapterIndex: 0,
-                chapterUrls: ['https://reader.aperire.local/books/uuid-1/ch0.xhtml?__chapter=0']
+                chapterUrlPrefix: 'https://reader.aperire.local/books/uuid-1/__chapter/'
             })).toBe(true);
             expect(validateInboundCommand({ type: 'CONFIGURE_BOOK', bookUuid: 'uuid-1' })).toBe(false);
             expect(validateInboundCommand({ type: 'RESET_STAGE' })).toBe(true);

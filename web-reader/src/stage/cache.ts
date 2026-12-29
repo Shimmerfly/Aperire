@@ -1,5 +1,5 @@
 import type { ChapterBundlePayload, ReaderMemoryBudget, ReaderPreloadScope } from '../types';
-import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore } from '../store';
+import { DEFAULT_MEMORY_BUDGET, getMetadata, readerStore, resolveChapterUrl } from '../store';
 import { annotateSectionIfEnabled, markSectionPreAnnotated } from './blank-lines';
 import { decorateFootnotesInSection, markSectionNoFootnotes } from '../footnote';
 import { markSectionNoInlineColors } from '../adaptive-color';
@@ -180,10 +180,7 @@ export class ChapterCache {
         const inFlight = this.loadingPromises.get(chapterIndex);
         if (inFlight) return inFlight;
 
-        const meta = getMetadata();
-        const url = ((chapterIndex >= 0 && chapterIndex < meta.chapterUrls.length)
-            ? meta.chapterUrls[chapterIndex]
-            : null) || fallbackUrl || null;
+        const url = resolveChapterUrl(chapterIndex) || fallbackUrl || null;
         if (!url) return null;
 
         let promise: Promise<ChapterBundlePayload | null>;

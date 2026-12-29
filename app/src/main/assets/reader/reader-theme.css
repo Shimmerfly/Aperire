@@ -252,7 +252,7 @@
 
     /* Keep empty pause paragraphs compact instead of double-spacing */
     p:empty,
-    p:has(> br:only-child) {
+    p.mr-blank-line {
         min-block-size: 0.7em;
         line-height: 0.7em;
         margin-block-end: 0;
@@ -464,7 +464,7 @@
         text-decoration: none;
     }
 
-    a:not(:has(img, svg)):not([role="doc-noteref"]):not([role="doc-biblioref"]):not([role="doc-glossref"]):not([epub\:type~="noteref"]):not([epub\:type~="biblioref"]):not([epub\:type~="glossref"]):not(.duokan-footnote):not(.noteref):not(.footnote):not(.zhangyue-footnote):not(.epub-footnote) {
+    a:not(.mr-media-link):not([role="doc-noteref"]):not([role="doc-biblioref"]):not([role="doc-glossref"]):not([epub\:type~="noteref"]):not([epub\:type~="biblioref"]):not([epub\:type~="glossref"]):not(.duokan-footnote):not(.noteref):not(.footnote):not(.zhangyue-footnote):not(.epub-footnote) {
         text-decoration: underline dotted;
         text-decoration-color: rgba(var(--reader-fg-rgb), 0.42);
         text-underline-offset: 0.22em;
@@ -472,11 +472,11 @@
         border-radius: 2px;
     }
 
-    a:not(:has(img, svg)):active {
+    a:not(.mr-media-link):active {
         background-color: rgba(var(--reader-fg-rgb), 0.1);
     }
 
-    :is(sup > a, a[role="doc-noteref"], a[role="doc-biblioref"], a[role="doc-glossref"], a[epub\:type~="noteref"], a[epub\:type~="biblioref"], a[epub\:type~="glossref"], a.duokan-footnote, a.noteref, a.footnote, a.zhangyue-footnote, a.epub-footnote):not(:has(img, svg)) {
+    :is(sup > a, a[role="doc-noteref"], a[role="doc-biblioref"], a[role="doc-glossref"], a[epub\:type~="noteref"], a[epub\:type~="biblioref"], a[epub\:type~="glossref"], a.duokan-footnote, a.noteref, a.footnote, a.zhangyue-footnote, a.epub-footnote):not(.mr-media-link) {
         text-decoration: none;
         padding: 0 0.28em;
         margin: 0 0.08em;
@@ -575,9 +575,7 @@
 
     /* Block-level images & single-image containers */
     .mr-image-container,
-    figure,
-    :is(p, div):has(> img:only-child),
-    :is(p, div):has(> a:only-child > img:only-child) {
+    figure {
         text-indent: 0;
         text-align: center;
     }

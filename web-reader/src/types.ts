@@ -118,7 +118,7 @@ export interface MetadataState {
     bookUuid: string;
     totalChapters: number;
     minChapterIndex: number;
-    chapterUrls: (string | null)[];
+    chapterUrlPrefix: string;
     memoryBudget?: ReaderMemoryBudget;
     conservativePreload?: boolean;
     language?: string;

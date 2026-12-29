@@ -545,14 +545,19 @@ pub fn load_chapter_bundle_wire(
     byte_length: i64,
     conversion_mode: ChineseConversionMode,
 ) -> Result<Vec<u8>, AperireError> {
-    let payload = load_chapter_bundle(
-        source,
-        charset_name,
+    let raw = load_chapter_text(source, charset_name, start_byte_offset, byte_length)?;
+    let section_html =
+        parse_content_to_html_with_block_hint(&raw, chapter_index, Some(chapter_title), true);
+    let payload = ChapterBundlePayload {
         chapter_index,
-        chapter_title,
-        start_byte_offset,
-        byte_length,
-    )?;
+        external_css_urls: Vec::new(),
+        inline_css: String::new(),
+        body_classes: Vec::new(),
+        section_html,
+        is_fixed_layout: false,
+        viewport_width: 0,
+        viewport_height: 0,
+    };
     let caps = BundleCapabilities {
         pre_annotated: true,
         has_inline_colors: false,
@@ -603,13 +608,26 @@ pub fn parse_content_to_html(
     chapter_index: i32,
     expected_title: Option<&str>,
 ) -> String {
+    parse_content_to_html_with_block_hint(raw_content, chapter_index, expected_title, false)
+}
+
+fn parse_content_to_html_with_block_hint(
+    raw_content: &str,
+    chapter_index: i32,
+    expected_title: Option<&str>,
+    mark_flat_blocks: bool,
+) -> String {
     let content = raw_content.strip_prefix('\u{FEFF}').unwrap_or(raw_content);
     let mut out = String::with_capacity((content.len() + 64).max(128));
     out.push_str("<section class=\"mr-chapter\" id=\"chapter-");
     out.push_str(&chapter_index.to_string());
     out.push_str("\" data-chapter-index=\"");
     out.push_str(&chapter_index.to_string());
-    out.push_str("\">");
+    if mark_flat_blocks {
+        out.push_str("\" data-mr-blocks=\"children\">");
+    } else {
+        out.push_str("\">");
+    }
 
     let mut is_first_non_blank = true;
     for line in content.split('\n') {

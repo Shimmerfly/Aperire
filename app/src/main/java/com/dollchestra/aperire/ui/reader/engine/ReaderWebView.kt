@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.webkit.WebMessagePort
 import android.webkit.WebView
 import android.widget.EdgeEffect
 import androidx.core.graphics.withTranslation
@@ -55,6 +56,20 @@ open class ReaderWebView(context: Context) : WebView(context) {
 
     var touchPhase: TouchPipelinePhase = TouchPipelinePhase.Idle
         private set
+
+    internal var inboundMessagePort: WebMessagePort? = null
+        private set
+
+    internal fun attachInboundMessagePort(port: WebMessagePort) {
+        closeInboundMessagePort()
+        inboundMessagePort = port
+    }
+
+    internal fun closeInboundMessagePort() {
+        val port = inboundMessagePort ?: return
+        inboundMessagePort = null
+        runCatching { port.close() }
+    }
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? = null
     override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? = null

@@ -291,7 +291,7 @@ sealed class ReaderInboundCommand {
         val bookUuid: String,
         val totalChapters: Int,
         val minChapterIndex: Int,
-        val chapterUrls: List<String?>,
+        val chapterUrlPrefix: String,
         val memoryBudget: ReaderMemoryBudgetPayload = ReaderMemoryBudgetPayload.STANDARD,
         val conservativePreload: Boolean = false,
         val language: String? = null,

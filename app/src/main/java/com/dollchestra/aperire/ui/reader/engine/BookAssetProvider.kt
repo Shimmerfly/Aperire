@@ -1,9 +1,13 @@
 package com.dollchestra.aperire.ui.reader.engine
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.webkit.WebResourceResponse
+import androidx.collection.LruCache
 import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatter
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterAssetLoader
 import com.dollchestra.aperire.data.extension.repo.OnlineChapterBundleResult
@@ -24,7 +28,9 @@ import com.dollchestra.aperire.domain.reader.READER_INTERNAL_PREFIX
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderPathMath
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
+import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -72,9 +78,14 @@ class BookAssetProvider(
     }
 
     private val isClosed = AtomicBoolean(false)
+    private val imageDownsampler = ArchiveImageDownsampler(context, isClosed)
 
     val closed: Boolean
         get() = isClosed.get()
+
+    fun trimMemory() {
+        imageDownsampler.clear()
+    }
 
     val virtualDomain: String = getVirtualDomain(book.bookUuid)
     val resourcePrefix: String = getResourcePrefix(book.bookUuid)
@@ -243,6 +254,7 @@ class BookAssetProvider(
 
     override fun close() {
         if (!isClosed.compareAndSet(false, true)) return
+        imageDownsampler.clear()
         if (isPooledSession) {
             BookSessionPool.release(session)
         } else {
@@ -270,13 +282,14 @@ class BookAssetProvider(
         val rawRelPath = reqUrl.substring(virtualDomain.length).substringBefore('?').substringBefore('#')
         val relPath = Uri.decode(rawRelPath) ?: rawRelPath
         val chapterParam = extractChapterQueryParam(reqUrl)
+        val bypassDownsample = hasRawQueryParam(reqUrl)
         val targetPath = ReaderPathMath.normalizePath(relPath)
 
         if (isOnlineStreamingBook) {
             return provideOnlineAsset(targetPath, chapterParam)
         }
         if (BookFormat.isArchiveFormat(book.format)) {
-            return provideArchiveAsset(targetPath, chapterParam, requestHeaders)
+            return provideArchiveAsset(targetPath, chapterParam, requestHeaders, bypassDownsample)
         }
         if (book.format.equals("txt", ignoreCase = true)) {
             return provideTxtAsset(targetPath, chapterParam)
@@ -288,6 +301,7 @@ class BookAssetProvider(
         targetPath: String,
         chapterParam: Int?,
         requestHeaders: Map<String, String>?,
+        bypassDownsample: Boolean = false,
     ): WebResourceResponse {
         val archive = session.resolveArchive() ?: return ReaderAssetCache.createNotFoundResponse()
         if (isChapterRequestPath(targetPath, chapterParam, allowXhtml = true)) {
@@ -305,7 +319,12 @@ class BookAssetProvider(
         val extraHeaders = if (ext == "svg") ACCEPT_RANGES_HEADER + SVG_SANDBOX_CSP_HEADER else ACCEPT_RANGES_HEADER
 
         return if (!hasRangeRequest) {
-            provideArchiveStreamAsset(archive, targetPath, ext, mimeType, encoding, extraHeaders)
+            if (!bypassDownsample && ext in DOWNSAMPLE_CANDIDATE_EXTS) {
+                imageDownsampler.provideImageAsset(archive, targetPath, mimeType, extraHeaders)
+                    ?: provideArchiveStreamAsset(archive, targetPath, "", mimeType, null, extraHeaders)
+            } else {
+                provideArchiveStreamAsset(archive, targetPath, ext, mimeType, encoding, extraHeaders)
+            }
         } else {
             provideArchiveRangeAsset(archive, targetPath, ext, mimeType, encoding, extraHeaders, requestHeaders)
         }
@@ -316,16 +335,21 @@ class BookAssetProvider(
         targetPath: String,
         chapterParam: Int?,
     ): WebResourceResponse {
-        if (!archive.hasEntry(targetPath)) return ReaderAssetCache.createNotFoundResponse()
         val chapters = chaptersProvider()
-        val resolvedChapter = chapterParam?.let { chapters.getOrNull(it) }
+        val resolvedChapter = chapterParam?.let { findMatchedChapter(chapters, it, targetPath) }
+        val effectiveTargetPath = if (resolvedChapter != null && !archive.hasEntry(targetPath)) {
+            archive.extractEntryPath(resolvedChapter.primaryResourcePath)
+        } else {
+            targetPath
+        }
+        if (!archive.hasEntry(effectiveTargetPath)) return ReaderAssetCache.createNotFoundResponse()
         val conversionMode = chineseConversionProvider()
         val wireBytes = try {
             archive.withForegroundPriority {
                 session.pipeline.processChapterBundleWire(
                     archive = archive,
                     bookId = book.id,
-                    targetPath = targetPath,
+                    targetPath = effectiveTargetPath,
                     chapters = chapters,
                     resourcePrefix = resourcePrefix,
                     resolvedChapter = resolvedChapter,
@@ -334,7 +358,7 @@ class BookAssetProvider(
             }
         } catch (e: Exception) {
             if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
-            Log.w(TAG, "Failed to process archive chapter '$targetPath': ${e.message}", e)
+            Log.w(TAG, "Failed to process archive chapter '$effectiveTargetPath': ${e.message}", e)
             return createChapterErrorResponse(500, "Internal Server Error", e.message ?: "Chapter parse failed")
         }
         if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
@@ -426,53 +450,6 @@ class BookAssetProvider(
         return buildWireBundleResponse(wireBytes)
     }
 
-    private fun buildRangeResponse(
-        mimeType: String,
-        bytes: ByteArray,
-        requestHeaders: Map<String, String>?,
-    ): WebResourceResponse? {
-        val rangeHeader = requestHeaders?.entries?.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
-        if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || bytes.isEmpty()) return null
-        val parts = rangeHeader.removePrefix("bytes=").trim().split('-')
-        val start = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-        val end = parts.getOrNull(1)?.toLongOrNull() ?: (bytes.size - 1L)
-        val safeStart = start.coerceIn(0L, bytes.size - 1L).toInt()
-        val safeEnd = end.coerceIn(safeStart.toLong(), bytes.size - 1L).toInt()
-        val chunkLen = safeEnd - safeStart + 1
-        return WebResourceResponse(mimeType, null, ByteArrayInputStream(bytes, safeStart, chunkLen)).apply {
-            setStatusCodeAndReasonPhrase(206, "Partial Content")
-            responseHeaders = mapOf(
-                "Content-Range" to "bytes $safeStart-$safeEnd/${bytes.size}",
-                "Content-Length" to chunkLen.toString(),
-                "Accept-Ranges" to "bytes",
-                "Cache-Control" to MEDIA_CACHE_CONTROL
-            )
-        }
-    }
-
-    private fun isChapterRequestPath(targetPath: String, chapterParam: Int?, allowXhtml: Boolean): Boolean =
-        chapterParam != null ||
-            (allowXhtml && (targetPath.endsWith(".xhtml", ignoreCase = true) || targetPath.endsWith(".xml", ignoreCase = true))) ||
-            targetPath.endsWith(".html", ignoreCase = true) ||
-            targetPath.endsWith(".htm", ignoreCase = true)
-
-    private fun createChapterErrorResponse(statusCode: Int, reason: String, message: String): WebResourceResponse {
-        val payload = """{"error":"CHAPTER_PARSE_ERROR","message":${org.json.JSONObject.quote(message)}}"""
-        val bytes = payload.toByteArray(Charsets.UTF_8)
-        return WebResourceResponse("application/json", "UTF-8", ByteArrayInputStream(bytes)).apply {
-            setStatusCodeAndReasonPhrase(statusCode, reason)
-            responseHeaders = mapOf(
-                "Cache-Control" to "no-store",
-                "Content-Length" to bytes.size.toString()
-            )
-        }
-    }
-
-    private fun findMatchedChapter(chapters: List<Chapter>, chapterParam: Int?, targetPath: String): Chapter? =
-        chapterParam?.let { idx ->
-            chapters.getOrNull(idx)?.takeIf { it.index == idx } ?: chapters.find { it.index == idx }
-        } ?: chapters.find { it.primaryResourcePath.equals(targetPath, ignoreCase = true) }
-
     private fun provideOnlineAsset(
         targetPath: String,
         chapterParam: Int?
@@ -561,32 +538,26 @@ class BookAssetProvider(
         )
     }
 
-    private fun extractChapterQueryParam(url: String): Int? {
-        val query = url.substringAfter('?', "").substringBefore('#')
-        if (query.isEmpty()) return null
-        val prefix = "$READER_CHAPTER_QUERY_PARAM="
-        for (part in query.split('&')) {
-            if (part.startsWith(prefix)) {
-                return part.substring(prefix.length).toIntOrNull()
-            }
-        }
-        return null
-    }
-
     companion object {
         @Volatile
         var memoryConfig: ReaderMemoryConfig = ReaderMemoryConfig.STANDARD
 
-        private const val MEDIA_CACHE_CONTROL = "public, max-age=86400, immutable"
+        internal const val MEDIA_CACHE_CONTROL = "public, max-age=86400, immutable"
         private const val DEFAULT_HARVEST_START_DELAY_MS = 1_500L
         private const val FOREGROUND_YIELD_WINDOW_MS = 16L
         private const val FOREGROUND_YIELD_HARVEST_MS = 25L
+        private val DOWNSAMPLE_CANDIDATE_EXTS = setOf("jpg", "jpeg", "png", "webp", "bmp")
         private val ACCEPT_RANGES_HEADER = mapOf("Accept-Ranges" to "bytes")
         private val SVG_SANDBOX_CSP_HEADER = mapOf("Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'")
 
         fun getResourcePrefix(bookUuid: String): String = "/books/${bookUuid.lowercase()}/"
 
         fun getVirtualDomain(bookUuid: String): String = "${READER_VIRTUAL_ORIGIN}books/${bookUuid.lowercase()}/"
+
+        fun buildChapterUrlPrefix(bookUuid: String): String = "${getVirtualDomain(bookUuid)}__chapter/"
+
+        fun buildCanonicalChapterUrl(bookUuid: String, chapterIndex: Int): String =
+            "${buildChapterUrlPrefix(bookUuid)}$chapterIndex?$READER_CHAPTER_QUERY_PARAM=$chapterIndex"
 
         fun buildChapterUrl(bookUuid: String, chapter: Chapter): String {
             val base = getVirtualDomain(bookUuid)
@@ -602,10 +573,6 @@ class BookAssetProvider(
                 .removePrefix("/")
             val encodedPath = ReaderPathMath.encodePathSegments(rawEntryPath)
             return "$base$encodedPath?$READER_CHAPTER_QUERY_PARAM=${chapter.index}"
-        }
-
-        fun resolveChapterUrls(bookUuid: String, chapters: List<Chapter>): List<String?> {
-            return chapters.map { ch -> buildChapterUrl(bookUuid, ch) }
         }
 
         fun getMimeType(path: String): String {
@@ -637,5 +604,254 @@ class BookAssetProvider(
                 else -> "application/octet-stream"
             }
         }
+    }
+}
+
+private fun buildRangeResponse(
+    mimeType: String,
+    bytes: ByteArray,
+    requestHeaders: Map<String, String>?,
+): WebResourceResponse? {
+    val rangeHeader = requestHeaders?.entries?.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
+    if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || bytes.isEmpty()) return null
+    val parts = rangeHeader.removePrefix("bytes=").trim().split('-')
+    val start = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+    val end = parts.getOrNull(1)?.toLongOrNull() ?: (bytes.size - 1L)
+    val safeStart = start.coerceIn(0L, bytes.size - 1L).toInt()
+    val safeEnd = end.coerceIn(safeStart.toLong(), bytes.size - 1L).toInt()
+    val chunkLen = safeEnd - safeStart + 1
+    return WebResourceResponse(mimeType, null, ByteArrayInputStream(bytes, safeStart, chunkLen)).apply {
+        setStatusCodeAndReasonPhrase(206, "Partial Content")
+        responseHeaders = mapOf(
+            "Content-Range" to "bytes $safeStart-$safeEnd/${bytes.size}",
+            "Content-Length" to chunkLen.toString(),
+            "Accept-Ranges" to "bytes",
+            "Cache-Control" to BookAssetProvider.MEDIA_CACHE_CONTROL
+        )
+    }
+}
+
+private fun isChapterRequestPath(targetPath: String, chapterParam: Int?, allowXhtml: Boolean): Boolean =
+    chapterParam != null ||
+        (allowXhtml && (targetPath.endsWith(".xhtml", ignoreCase = true) || targetPath.endsWith(".xml", ignoreCase = true))) ||
+        targetPath.endsWith(".html", ignoreCase = true) ||
+        targetPath.endsWith(".htm", ignoreCase = true)
+
+private fun createChapterErrorResponse(statusCode: Int, reason: String, message: String): WebResourceResponse {
+    val payload = """{"error":"CHAPTER_PARSE_ERROR","message":${org.json.JSONObject.quote(message)}}"""
+    val bytes = payload.toByteArray(Charsets.UTF_8)
+    return WebResourceResponse("application/json", "UTF-8", ByteArrayInputStream(bytes)).apply {
+        setStatusCodeAndReasonPhrase(statusCode, reason)
+        responseHeaders = mapOf(
+            "Cache-Control" to "no-store",
+            "Content-Length" to bytes.size.toString()
+        )
+    }
+}
+
+private fun findMatchedChapter(chapters: List<Chapter>, chapterParam: Int?, targetPath: String): Chapter? =
+    chapterParam?.let { idx ->
+        chapters.getOrNull(idx)?.takeIf { it.index == idx } ?: chapters.find { it.index == idx }
+    } ?: chapters.find { it.primaryResourcePath.equals(targetPath, ignoreCase = true) }
+
+private fun extractChapterQueryParam(url: String): Int? {
+    val query = url.substringAfter('?', "").substringBefore('#')
+    if (query.isEmpty()) return null
+    val prefix = "$READER_CHAPTER_QUERY_PARAM="
+    for (part in query.split('&')) {
+        if (part.startsWith(prefix)) {
+            return part.substring(prefix.length).toIntOrNull()
+        }
+    }
+    return null
+}
+
+private fun hasRawQueryParam(url: String): Boolean {
+    val query = url.substringAfter('?', "").substringBefore('#')
+    if (query.isEmpty()) return false
+    for (part in query.split('&')) {
+        if (part == "raw=1" || part.equals("raw=true", ignoreCase = true)) return true
+    }
+    return false
+}
+
+private class ArchiveImageDownsampler(
+    context: Context,
+    private val isClosed: AtomicBoolean,
+) {
+    private data class DownsampledImage(
+        val mimeType: String,
+        val bytes: ByteArray,
+    )
+
+    private val cache = object : LruCache<String, DownsampledImage>(CACHE_BYTES) {
+        override fun sizeOf(key: String, value: DownsampledImage): Int = value.bytes.size
+    }
+    private val maxEdgePx: Int = run {
+        val dm = context.resources.displayMetrics
+        val maxDisplay = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1080)
+        (maxDisplay * 1.25f).toInt().coerceIn(MIN_EDGE_PX, MAX_EDGE_PX)
+    }
+    private val maxPixels: Long = maxOf(
+        MIN_PIXELS,
+        maxEdgePx.toLong() * (maxEdgePx.toLong() * 3L / 4L),
+    )
+
+    fun clear() {
+        cache.evictAll()
+    }
+
+    fun provideImageAsset(
+        archive: BookArchive,
+        targetPath: String,
+        mimeType: String,
+        extraHeaders: Map<String, String>,
+    ): WebResourceResponse? {
+        cache.get(targetPath)?.let { cached ->
+            return ReaderAssetCache.createBytesResponse(
+                mimeType = cached.mimeType,
+                encoding = null,
+                bytes = cached.bytes,
+                cacheControl = BookAssetProvider.MEDIA_CACHE_CONTROL,
+                extraHeaders = extraHeaders,
+            )
+        }
+
+        val rawStream = runCatching {
+            archive.withForegroundPriority { archive.openAssetInputStream(path = targetPath) }
+        }.onFailure { e ->
+            if (!isClosed.get()) {
+                Log.w(TAG, "Failed to open archive image stream '$targetPath': ${e.message}", e)
+            }
+        }.getOrNull() ?: return ReaderAssetCache.createNotFoundResponse()
+
+        if (isClosed.get()) {
+            rawStream.closeQuietly()
+            return ReaderAssetCache.createNotFoundResponse()
+        }
+
+        val buffered = BufferedInputStream(rawStream, HEADER_MARK_BYTES)
+        buffered.mark(HEADER_MARK_BYTES)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeStream(buffered, null, bounds) }.getOrNull()
+
+        val srcW = bounds.outWidth
+        val srcH = bounds.outHeight
+        val isOversized = srcW > 0 && srcH > 0 && (
+            srcW > maxEdgePx ||
+                srcH > maxEdgePx ||
+                srcW.toLong() * srcH.toLong() > maxPixels
+            )
+
+        if (!isOversized) {
+            val resetOk = runCatching {
+                buffered.reset()
+                true
+            }.getOrDefault(false)
+            if (resetOk) {
+                return WebResourceResponse(mimeType, null, buffered).apply {
+                    setStatusCodeAndReasonPhrase(200, "OK")
+                    responseHeaders = buildMap {
+                        put("Cache-Control", BookAssetProvider.MEDIA_CACHE_CONTROL)
+                        putAll(extraHeaders)
+                    }
+                }
+            }
+            buffered.closeQuietly()
+            return null
+        }
+
+        buffered.closeQuietly()
+        val downsampled = runCatching { downsample(archive, targetPath, srcW, srcH) }.getOrNull()
+        if (isClosed.get()) return ReaderAssetCache.createNotFoundResponse()
+        if (downsampled != null) {
+            cache.put(targetPath, downsampled)
+            return ReaderAssetCache.createBytesResponse(
+                mimeType = downsampled.mimeType,
+                encoding = null,
+                bytes = downsampled.bytes,
+                cacheControl = BookAssetProvider.MEDIA_CACHE_CONTROL,
+                extraHeaders = extraHeaders,
+            )
+        }
+        return null
+    }
+
+    private fun downsample(
+        archive: BookArchive,
+        targetPath: String,
+        srcW: Int,
+        srcH: Int,
+    ): DownsampledImage? {
+        var sampleSize = 1
+        while (
+            (srcW / (sampleSize * 2)) >= maxEdgePx ||
+            (srcH / (sampleSize * 2)) >= maxEdgePx ||
+            ((srcW / (sampleSize * 2)).toLong() * (srcH / (sampleSize * 2)).toLong()) > maxPixels
+        ) {
+            sampleSize *= 2
+        }
+        val decodeStream = archive.withForegroundPriority { archive.openAssetInputStream(path = targetPath) }
+            ?: return null
+        val decoded = decodeStream.use { input ->
+            BitmapFactory.decodeStream(
+                input,
+                null,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                },
+            )
+        } ?: return null
+
+        var scaled: Bitmap? = null
+        return try {
+            val scale = minOf(
+                maxEdgePx.toFloat() / decoded.width.coerceAtLeast(1),
+                maxEdgePx.toFloat() / decoded.height.coerceAtLeast(1),
+                1f,
+            )
+            val targetBitmap = if (scale < 0.95f) {
+                val dstW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val dstH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, dstW, dstH, true).also { scaled = it }
+            } else {
+                decoded
+            }
+            encodeBitmap(targetBitmap)
+        } finally {
+            scaled?.takeIf { it !== decoded && !it.isRecycled }?.recycle()
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+    }
+
+    private fun encodeBitmap(bitmap: Bitmap): DownsampledImage? {
+        val out = ByteArrayOutputStream(64 * 1024)
+        val (format, outMime) = if (bitmap.hasAlpha()) {
+            @Suppress("DEPRECATION")
+            val webpFmt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                Bitmap.CompressFormat.WEBP
+            }
+            webpFmt to "image/webp"
+        } else {
+            Bitmap.CompressFormat.JPEG to "image/jpeg"
+        }
+        if (!bitmap.compress(format, ENCODE_QUALITY, out)) return null
+        return DownsampledImage(mimeType = outMime, bytes = out.toByteArray())
+    }
+
+    private fun java.io.Closeable.closeQuietly() {
+        runCatching { close() }.getOrNull()
+    }
+
+    companion object {
+        private const val CACHE_BYTES = 4 * 1024 * 1024
+        private const val HEADER_MARK_BYTES = 64 * 1024
+        private const val MIN_EDGE_PX = 1440
+        private const val MAX_EDGE_PX = 2400
+        private const val MIN_PIXELS = 3_600_000L
+        private const val ENCODE_QUALITY = 86
     }
 }

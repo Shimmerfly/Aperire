@@ -405,11 +405,7 @@ describe('StageManager.destroy() Layout Engine Cleanup Integration Specification
         setMetadata({
             totalChapters: 3,
             minChapterIndex: 0,
-            chapterUrls: [
-                'https://book.epub.local/ch0.xhtml',
-                'https://book.epub.local/ch1.xhtml',
-                'https://book.epub.local/ch2.xhtml',
-            ],
+            chapterUrlPrefix: 'https://book.epub.local/__chapter/',
         });
 
         manager = new StageManager();
