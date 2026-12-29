@@ -50,9 +50,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedAccordion
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.accordionChildShape
+import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
@@ -302,39 +303,32 @@ private fun GroupRankList(
         return
     }
 
-    AperireSegmentedAccordion(
-        items = groups,
-        key = { it.key },
-        isExpanded = { it.key == expandedGroupKey },
-        canExpand = { it.books.isNotEmpty() },
+    AperireSegmentedGroup(
         outerCorner = StatsTopRankDefaults.OuterCorner,
         innerCorner = StatsTopRankDefaults.InnerCorner,
-        itemSpacing = ListItemDefaults.SegmentedGap,
-        headerContent = { group, isExpanded, headerShape ->
-            GroupRankHeaderRow(
-                group = group,
-                isSeries = isSeries,
-                isExpanded = isExpanded,
-                shape = headerShape,
-                skeuomorphicCover = skeuomorphicCover,
-                onClick = { onToggleGroup(group.key) },
-            )
-        },
-        expandedContent = { group ->
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        groups.forEach { group ->
+            val isExpanded = group.key == expandedGroupKey && group.books.isNotEmpty()
+            accordionItem(
+                key = group.key,
+                expanded = isExpanded,
+                header = {
+                    GroupRankHeaderRow(
+                        group = group,
+                        isSeries = isSeries,
+                        isExpanded = isExpanded,
+                        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
+                        skeuomorphicCover = skeuomorphicCover,
+                        onClick = { onToggleGroup(group.key) },
+                    )
+                },
             ) {
-                group.books.forEachIndexed { subIndex, subBook ->
+                items(group.books, key = { it.book.id }) { subBook ->
                     GroupExpandedBookRow(
                         item = subBook,
                         isSeries = isSeries,
-                        shape = accordionChildShape(
-                            childIndex = subIndex,
-                            childCount = group.books.size,
-                            outerCorner = StatsTopRankDefaults.OuterCorner,
-                            innerCorner = StatsTopRankDefaults.InnerCorner,
-                        ),
+                        shape = LocalSegmentedShape.current ?: StandaloneSegmentShape,
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(subBook.book.id) },
                         onRequestPurge = if (subBook.book.isArchived) {
@@ -345,8 +339,8 @@ private fun GroupRankList(
                     )
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 // endregion

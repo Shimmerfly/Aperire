@@ -11,16 +11,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +43,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,7 +54,15 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 
-// region 1. 常量与纯函数位置解析
+/*
+ * Expandable pattern contract:
+ * 1. In-group conditional rows (no split): `segmentedGroup { conditionalItem / conditionalItems }`
+ * 2. In-group split-on-expand island: `segmentedGroup { accordionItem }` (or `resolveAccordionSegmentPositions` for virtualized LazyColumn)
+ * 3. Single-card inline details (no child rows): `AperireSegmentedExpandableItem`
+ * 4. Standalone section block collapse: `settingsSections { expandableBlock }` / `AperireExpandableBlock`
+ */
+
+// region 1. 常量与纯函数拓扑求解
 
 private const val EXPANDED_CHEVRON_ROTATION = 180f
 private const val EXPANDABLE_DIVIDER_ALPHA = 0.45f
@@ -63,42 +77,103 @@ data class AccordionSegmentPosition(
 )
 
 /**
- * Resolves top/bottom outer corner positions for a multi-header segmented accordion list where
- * each expanded item splits into an independent rounded island together with its child rows.
+ * Resolves outer top/bottom corner flags for virtualized `LazyColumn` accordion lists where each
+ * expanded item splits into an independent rounded island together with its child rows.
  */
 fun resolveAccordionSegmentPositions(
     count: Int,
     isExpanded: (Int) -> Boolean,
-    attachedToTop: Boolean = false,
-    attachedToBottom: Boolean = false,
 ): List<AccordionSegmentPosition> {
     if (count <= 0) return emptyList()
     val expandedFlags = BooleanArray(count, isExpanded)
     val lastIndex = count - 1
     return List(count) { index ->
         val expanded = expandedFlags[index]
-        val isTop = expanded ||
-            (index == 0 && !attachedToTop) ||
-            (index > 0 && expandedFlags[index - 1])
-        val isBottom = !expanded && (
-            (index == lastIndex && !attachedToBottom) ||
-                (index < lastIndex && expandedFlags[index + 1])
-            )
+        val isTop = expanded || index == 0 || expandedFlags[index - 1]
+        val isBottom = !expanded && (index == lastIndex || expandedFlags[index + 1])
         AccordionSegmentPosition(isTop = isTop, isBottom = isBottom)
     }
 }
 
-fun accordionChildShape(
-    childIndex: Int,
-    childCount: Int,
-    outerCorner: Dp = DefaultSegmentOuterCorner,
-    innerCorner: Dp = DefaultSegmentInnerCorner,
-): CornerBasedShape = segmentedShape(
-    index = childIndex + 1,
-    count = childCount + 1,
-    outerCorner = outerCorner,
-    innerCorner = innerCorner,
+@Immutable
+internal data class SegmentedElementTopology(
+    val isTop: Boolean,
+    val isBottom: Boolean,
+    val topGap: Boolean,
+    val bottomGap: Boolean,
 )
+
+/**
+ * Computes outer corner and animated gap ownership for mounted `AperireSegmentedGroup` elements.
+ * Collapsible containers own the gap facing adjacent stable rows so collapse animations shrink
+ * row height and gap together without a frame-0 jump on neighboring rows.
+ */
+internal fun resolveSegmentedGroupTopology(
+    elements: List<SegmentedGroupElement>,
+): List<SegmentedElementTopology> {
+    val count = elements.size
+    if (count == 0) return emptyList()
+
+    val active = BooleanArray(count) { elements[it].hasVisibleItems() }
+    val island = BooleanArray(count) { elements[it].isSplitIsland() }
+    val stable = BooleanArray(count) { !elements[it].staysMountedWhenEmpty() }
+
+    val prevActive = IntArray(count) { -1 }
+    val hasPriorStable = BooleanArray(count)
+    var lastActiveIdx = -1
+    var seenStable = false
+    for (i in 0 until count) {
+        prevActive[i] = lastActiveIdx
+        hasPriorStable[i] = seenStable
+        if (active[i]) {
+            lastActiveIdx = i
+            if (stable[i]) seenStable = true
+        }
+    }
+
+    val nextActive = IntArray(count) { -1 }
+    val hasSubsequentStable = BooleanArray(count)
+    var nextActiveIdx = -1
+    var seenSubsequentStable = false
+    for (i in count - 1 downTo 0) {
+        nextActive[i] = nextActiveIdx
+        hasSubsequentStable[i] = seenSubsequentStable
+        if (active[i]) {
+            nextActiveIdx = i
+            if (stable[i]) seenSubsequentStable = true
+        }
+    }
+
+    return List(count) { i ->
+        val isTop = if (island[i]) {
+            true
+        } else {
+            val prev = prevActive[i]
+            prev == -1 || island[prev]
+        }
+        val isBottom = if (island[i]) {
+            false
+        } else {
+            val next = nextActive[i]
+            next == -1 || island[next]
+        }
+        val topGap: Boolean
+        val bottomGap: Boolean
+        if (stable[i]) {
+            topGap = hasPriorStable[i]
+            bottomGap = false
+        } else {
+            topGap = hasPriorStable[i] || (!hasSubsequentStable[i] && prevActive[i] != -1)
+            bottomGap = !hasPriorStable[i] && hasSubsequentStable[i]
+        }
+        SegmentedElementTopology(
+            isTop = isTop,
+            isBottom = isBottom,
+            topGap = topGap,
+            bottomGap = bottomGap,
+        )
+    }
+}
 
 // endregion
 
@@ -160,6 +235,19 @@ fun AperireCollapsibleSectionHeader(
         modifier = modifier
             .fillMaxWidth()
             .clip(ExpressiveShapes.medium)
+            .semantics {
+                if (expanded) {
+                    collapse {
+                        onToggle()
+                        true
+                    }
+                } else {
+                    expand {
+                        onToggle()
+                        true
+                    }
+                }
+            }
             .clickable(
                 role = Role.Button,
                 onClick = {
@@ -189,7 +277,7 @@ fun AperireCollapsibleSectionHeader(
 fun AperireSegmentedExpandableItem(
     expanded: Boolean,
     onToggle: () -> Unit,
-    headerContent: @Composable RowScope.() -> Unit,
+    headerContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showDivider: Boolean = true,
@@ -204,12 +292,33 @@ fun AperireSegmentedExpandableItem(
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val shapes = currentSegmentedShapes()
-    val cardShape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val pressFeedback = rememberSegmentedPressFeedback(
-        interactionSource = interactionSource,
-        shapes = shapes,
-        enabled = enabled,
-        animatePressProgress = false,
+    val restShape = LocalSegmentedShape.current ?: StandaloneSegmentShape
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressCornerProgress = animateFloatAsState(
+        targetValue = if (isPressed && enabled && !expanded) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "expandable_item_press_corner",
+    )
+    val cardShape = rememberMorphingCornerShape(
+        restShape = restShape,
+        pressedShape = shapes.pressedShape,
+        progress = pressCornerProgress,
+    )
+    val headerRippleShape = remember(cardShape, restShape, expanded) {
+        if (expanded) {
+            RoundedCornerShape(
+                topStart = restShape.topStart,
+                topEnd = restShape.topEnd,
+                bottomStart = CornerSize(0.dp),
+                bottomEnd = CornerSize(0.dp),
+            )
+        } else {
+            cardShape
+        }
+    }
+    val headerRipple = rememberLuminousRipple(
+        shape = headerRippleShape,
+        color = colorScheme.primary,
     )
     val parentRippleConfig = LocalRippleConfiguration.current
 
@@ -218,8 +327,7 @@ fun AperireSegmentedExpandableItem(
         color = containerColor,
         modifier = modifier
             .fadeDuringSliderPeek()
-            .fillMaxWidth()
-            .clip(cardShape),
+            .fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             CompositionLocalProvider(LocalRippleConfiguration provides null) {
@@ -228,7 +336,22 @@ fun AperireSegmentedExpandableItem(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .indication(interactionSource, pressFeedback.ripple)
+                        .indication(interactionSource, headerRipple)
+                        .semantics {
+                            if (enabled) {
+                                if (expanded) {
+                                    collapse {
+                                        onToggle()
+                                        true
+                                    }
+                                } else {
+                                    expand {
+                                        onToggle()
+                                        true
+                                    }
+                                }
+                            }
+                        }
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -242,7 +365,9 @@ fun AperireSegmentedExpandableItem(
                         .padding(headerPadding),
                 ) {
                     CompositionLocalProvider(LocalRippleConfiguration provides parentRippleConfig) {
-                        headerContent()
+                        Box(modifier = Modifier.weight(1f)) {
+                            headerContent()
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -281,76 +406,7 @@ fun AperireSegmentedExpandableItem(
 
 // endregion
 
-// region 4. 手风琴分段裂变列表
-
-@Composable
-fun <T> AperireSegmentedAccordion(
-    items: List<T>,
-    isExpanded: (T) -> Boolean,
-    headerContent: @Composable (item: T, expanded: Boolean, headerShape: CornerBasedShape) -> Unit,
-    modifier: Modifier = Modifier,
-    key: ((T) -> Any)? = null,
-    canExpand: (T) -> Boolean = { true },
-    attachedToTop: Boolean = false,
-    attachedToBottom: Boolean = false,
-    outerCorner: Dp = DefaultSegmentOuterCorner,
-    innerCorner: Dp = DefaultSegmentInnerCorner,
-    itemSpacing: Dp = AperireListSpacing.SegmentedItemGap,
-    expandedContent: @Composable (item: T) -> Unit,
-) {
-    if (items.isEmpty()) return
-
-    val positions = resolveAccordionSegmentPositions(
-        count = items.size,
-        isExpanded = { index ->
-            val item = items[index]
-            canExpand(item) && isExpanded(item)
-        },
-        attachedToTop = attachedToTop,
-        attachedToBottom = attachedToBottom,
-    )
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(itemSpacing),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        items.forEachIndexed { index, item ->
-            key(key?.invoke(item) ?: index) {
-                val expandable = canExpand(item)
-                val expanded = expandable && isExpanded(item)
-                val position = positions[index]
-                val headerShape = rememberAnimatedVerticalCornersShape(
-                    topCorner = if (position.isTop) outerCorner else innerCorner,
-                    bottomCorner = if (position.isBottom) outerCorner else innerCorner,
-                    labelPrefix = "accordion_header_$index",
-                )
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    headerContent(item, expanded, headerShape)
-
-                    if (expandable) {
-                        AperireExpandableBlock(
-                            expanded = expanded,
-                            label = "accordion_body_$index",
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = itemSpacing),
-                            ) {
-                                expandedContent(item)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// endregion
-
-// region 5. 分段组内动态显隐与切换渲染
+// region 4. 分段组内动态显隐、手风琴裂变与切换渲染
 
 internal class ConditionalSegmentedGroupItems(
     val visible: Boolean,
@@ -362,6 +418,27 @@ internal class ConditionalSegmentedGroupItems(
         cachedItems ?: SegmentedItemsScope().apply(content).visibleItems().also { cachedItems = it }
 
     override fun hasVisibleItems(): Boolean = visible && getItems().isNotEmpty()
+    override fun isDynamicElement(): Boolean = true
+    override fun staysMountedWhenEmpty(): Boolean = true
+}
+
+internal class AccordionSegmentedGroupItem(
+    val key: Any?,
+    val expanded: Boolean,
+    val visible: Boolean,
+    val headerData: SegmentedGroupItemData,
+    val expandedContent: SegmentedItemsScope.() -> Unit,
+) : SegmentedGroupElement {
+    private var cachedExpandedItems: List<SegmentedGroupItemData>? = null
+
+    fun getExpandedItems(): List<SegmentedGroupItemData> =
+        cachedExpandedItems ?: SegmentedItemsScope().apply(expandedContent).visibleItems().also { cachedExpandedItems = it }
+
+    fun isExpandedWithChildren(): Boolean = visible && expanded && getExpandedItems().isNotEmpty()
+
+    override fun hasVisibleItems(): Boolean = visible
+    override fun isDynamicElement(): Boolean = true
+    override fun isSplitIsland(): Boolean = isExpandedWithChildren()
 }
 
 internal class AnimatedSegmentedGroupItems<S>(
@@ -379,21 +456,75 @@ internal class AnimatedSegmentedGroupItems<S>(
     fun build(state: S): SegmentedItemsScope = SegmentedItemsScope().apply { content(this, state) }
 
     override fun hasVisibleItems(): Boolean = getTargetItems().isNotEmpty()
+    override fun isDynamicElement(): Boolean = true
+    override fun staysMountedWhenEmpty(): Boolean = true
+}
+
+@Composable
+internal fun RenderAccordionSegmentedItem(
+    element: AccordionSegmentedGroupItem,
+    topology: SegmentedElementTopology,
+    outerCorner: Dp,
+    innerCorner: Dp,
+    containerColor: Color,
+) {
+    val subItems = element.getExpandedItems()
+    val isExpandedWithChildren = element.visible && element.expanded && subItems.isNotEmpty()
+    val slotModifier = if (topology.topGap) {
+        Modifier.padding(top = AperireListSpacing.SegmentedItemGap)
+    } else {
+        Modifier
+    }
+    val bodyClipShape = remember(outerCorner) {
+        RoundedCornerShape(
+            topStart = 0.dp,
+            topEnd = 0.dp,
+            bottomStart = outerCorner,
+            bottomEnd = outerCorner,
+        )
+    }
+
+    Column(modifier = slotModifier.fillMaxWidth()) {
+        SegmentedItemHost(
+            itemData = element.headerData,
+            isTop = topology.isTop,
+            isBottom = topology.isBottom,
+            outerCorner = outerCorner,
+            innerCorner = innerCorner,
+            groupContainerColor = containerColor,
+            animateCorners = true,
+        )
+
+        AperireExpandableBlock(
+            expanded = isExpandedWithChildren,
+            label = "segmented_accordion_body",
+            modifier = Modifier.clip(bodyClipShape),
+        ) {
+            DynamicSegmentedItemsColumn(
+                subItems = subItems,
+                isTop = false,
+                isBottom = true,
+                topGap = true,
+                bottomGap = false,
+                outerCorner = outerCorner,
+                innerCorner = innerCorner,
+                containerColor = containerColor,
+            )
+        }
+    }
 }
 
 @Composable
 internal fun <S> RenderAnimatedSegmentedItems(
     element: AnimatedSegmentedGroupItems<S>,
-    hasActivePrior: Boolean,
-    hasActiveSubsequent: Boolean,
+    topology: SegmentedElementTopology,
     outerCorner: Dp,
     innerCorner: Dp,
     containerColor: Color,
 ) {
-    // Follow dynamic height with animated corner clipping so collapsing content keeps rounded outer corners.
     val blockClipShape = rememberAnimatedVerticalCornersShape(
-        topCorner = if (hasActivePrior) 0.dp else outerCorner,
-        bottomCorner = if (hasActiveSubsequent) innerCorner else outerCorner,
+        topCorner = if (topology.topGap) 0.dp else if (topology.isTop) outerCorner else innerCorner,
+        bottomCorner = if (topology.bottomGap) 0.dp else if (topology.isBottom) outerCorner else innerCorner,
         labelPrefix = "segmented_animated_clip",
     )
 
@@ -415,8 +546,10 @@ internal fun <S> RenderAnimatedSegmentedItems(
 
         DynamicSegmentedItemsColumn(
             subItems = subItems,
-            hasActivePrior = hasActivePrior,
-            hasActiveSubsequent = hasActiveSubsequent,
+            isTop = topology.isTop,
+            isBottom = topology.isBottom,
+            topGap = topology.topGap,
+            bottomGap = topology.bottomGap,
             outerCorner = outerCorner,
             innerCorner = innerCorner,
             containerColor = containerColor,
@@ -427,8 +560,7 @@ internal fun <S> RenderAnimatedSegmentedItems(
 @Composable
 internal fun RenderConditionalSegmentedItems(
     element: ConditionalSegmentedGroupItems,
-    hasActivePrior: Boolean,
-    hasActiveSubsequent: Boolean,
+    topology: SegmentedElementTopology,
     outerCorner: Dp,
     innerCorner: Dp,
     containerColor: Color,
@@ -436,8 +568,8 @@ internal fun RenderConditionalSegmentedItems(
     val subItems = element.getItems()
     val isVisible = element.visible && subItems.isNotEmpty()
     val blockClipShape = rememberAnimatedVerticalCornersShape(
-        topCorner = if (hasActivePrior) 0.dp else outerCorner,
-        bottomCorner = if (hasActiveSubsequent) innerCorner else outerCorner,
+        topCorner = if (topology.topGap) 0.dp else if (topology.isTop) outerCorner else innerCorner,
+        bottomCorner = if (topology.bottomGap) 0.dp else if (topology.isBottom) outerCorner else innerCorner,
         labelPrefix = "segmented_conditional_clip",
     )
 
@@ -448,8 +580,10 @@ internal fun RenderConditionalSegmentedItems(
     ) {
         DynamicSegmentedItemsColumn(
             subItems = subItems,
-            hasActivePrior = hasActivePrior,
-            hasActiveSubsequent = hasActiveSubsequent,
+            isTop = topology.isTop,
+            isBottom = topology.isBottom,
+            topGap = topology.topGap,
+            bottomGap = topology.bottomGap,
             outerCorner = outerCorner,
             innerCorner = innerCorner,
             containerColor = containerColor,
@@ -460,20 +594,24 @@ internal fun RenderConditionalSegmentedItems(
 @Composable
 private fun DynamicSegmentedItemsColumn(
     subItems: List<SegmentedGroupItemData>,
-    hasActivePrior: Boolean,
-    hasActiveSubsequent: Boolean,
+    isTop: Boolean,
+    isBottom: Boolean,
+    topGap: Boolean,
+    bottomGap: Boolean,
     outerCorner: Dp,
     innerCorner: Dp,
     containerColor: Color,
 ) {
     if (subItems.isEmpty()) return
+    val topPadding = if (topGap) AperireListSpacing.SegmentedItemGap else 0.dp
+    val bottomPadding = if (bottomGap) AperireListSpacing.SegmentedItemGap else 0.dp
     Column(
         verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SegmentedItemGap),
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (hasActivePrior) {
-                    Modifier.padding(top = AperireListSpacing.SegmentedItemGap)
+                if (topPadding > 0.dp || bottomPadding > 0.dp) {
+                    Modifier.padding(top = topPadding, bottom = bottomPadding)
                 } else {
                     Modifier
                 }
@@ -484,8 +622,8 @@ private fun DynamicSegmentedItemsColumn(
             key(itemData.key ?: subIndex) {
                 SegmentedItemHost(
                     itemData = itemData,
-                    isTop = !hasActivePrior && subIndex == 0,
-                    isBottom = !hasActiveSubsequent && subIndex == lastIndex,
+                    isTop = isTop && subIndex == 0,
+                    isBottom = isBottom && subIndex == lastIndex,
                     outerCorner = outerCorner,
                     innerCorner = innerCorner,
                     groupContainerColor = containerColor,

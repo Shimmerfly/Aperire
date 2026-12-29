@@ -404,7 +404,6 @@ private fun ExpandableLibrarySegmentItem(
         headerContent = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.weight(1f),
             ) {
                 Text(
                     text = library.name,
@@ -514,7 +513,6 @@ private fun ExpandableLicenseReferenceItem(
                 color = colorScheme.onSurface,
                 maxLines = if (expanded) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
         },
     ) {

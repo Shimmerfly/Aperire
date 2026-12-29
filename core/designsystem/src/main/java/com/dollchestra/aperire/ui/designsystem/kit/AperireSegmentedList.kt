@@ -689,9 +689,9 @@ private fun RenderSegmentedGroupElements(
     containerColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    // 动态块即便当前目标态为空也必须保持挂载，避免直接卸载丢失退场收缩动画；保留声明序索引作为无 key 项的稳定兜底键
+    // Keep collapsible blocks mounted when empty so exit animations complete; retain original index as fallback key.
     val mountedElements = elements.mapIndexedNotNull { originalIndex, element ->
-        if (element.isDynamicElement() || element.hasVisibleItems()) {
+        if (element.staysMountedWhenEmpty() || element.hasVisibleItems()) {
             originalIndex to element
         } else {
             null
@@ -700,31 +700,23 @@ private fun RenderSegmentedGroupElements(
     if (mountedElements.isEmpty()) return
 
     val hasAnimatedBlocks = mountedElements.any { it.second.isDynamicElement() }
-    var firstActiveIndex = -1
-    var lastActiveIndex = -1
-    mountedElements.forEachIndexed { index, (_, element) ->
-        if (element.hasVisibleItems()) {
-            if (firstActiveIndex == -1) firstActiveIndex = index
-            lastActiveIndex = index
-        }
-    }
+    val topologies = resolveSegmentedGroupTopology(mountedElements.map { it.second })
 
     Column(modifier = modifier) {
         mountedElements.forEachIndexed { elemIndex, (originalIndex, element) ->
-            val hasActivePrior = firstActiveIndex != -1 && firstActiveIndex < elemIndex
-            val hasActiveSubsequent = lastActiveIndex > elemIndex
+            val topology = topologies[elemIndex]
 
             when (element) {
                 is SingleSegmentedGroupItem -> key(element.data.key ?: originalIndex) {
-                    val slotModifier = if (hasActivePrior) {
+                    val slotModifier = if (topology.topGap) {
                         Modifier.padding(top = AperireListSpacing.SegmentedItemGap)
                     } else {
                         Modifier
                     }
                     SegmentedItemHost(
                         itemData = element.data,
-                        isTop = !hasActivePrior,
-                        isBottom = !hasActiveSubsequent,
+                        isTop = topology.isTop,
+                        isBottom = topology.isBottom,
                         outerCorner = outerCorner,
                         innerCorner = innerCorner,
                         groupContainerColor = containerColor,
@@ -733,23 +725,35 @@ private fun RenderSegmentedGroupElements(
                     )
                 }
 
-                is AnimatedSegmentedGroupItems<*> -> RenderAnimatedSegmentedItems(
-                    element = element,
-                    hasActivePrior = hasActivePrior,
-                    hasActiveSubsequent = hasActiveSubsequent,
-                    outerCorner = outerCorner,
-                    innerCorner = innerCorner,
-                    containerColor = containerColor,
-                )
+                is AccordionSegmentedGroupItem -> key(element.key ?: originalIndex) {
+                    RenderAccordionSegmentedItem(
+                        element = element,
+                        topology = topology,
+                        outerCorner = outerCorner,
+                        innerCorner = innerCorner,
+                        containerColor = containerColor,
+                    )
+                }
 
-                is ConditionalSegmentedGroupItems -> RenderConditionalSegmentedItems(
-                    element = element,
-                    hasActivePrior = hasActivePrior,
-                    hasActiveSubsequent = hasActiveSubsequent,
-                    outerCorner = outerCorner,
-                    innerCorner = innerCorner,
-                    containerColor = containerColor,
-                )
+                is AnimatedSegmentedGroupItems<*> -> key(originalIndex) {
+                    RenderAnimatedSegmentedItems(
+                        element = element,
+                        topology = topology,
+                        outerCorner = outerCorner,
+                        innerCorner = innerCorner,
+                        containerColor = containerColor,
+                    )
+                }
+
+                is ConditionalSegmentedGroupItems -> key(originalIndex) {
+                    RenderConditionalSegmentedItems(
+                        element = element,
+                        topology = topology,
+                        outerCorner = outerCorner,
+                        innerCorner = innerCorner,
+                        containerColor = containerColor,
+                    )
+                }
             }
         }
     }
@@ -989,14 +993,25 @@ private fun LazyListScope.emitSegmentedGroupInLazyList(
     animateItems: Boolean = false,
 ) {
     if (elements.any { it.isDynamicElement() }) {
+        val hasStaticVisible = elements.any { !it.staysMountedWhenEmpty() && it.hasVisibleItems() }
+        val hasAnyVisible = hasStaticVisible || elements.any { it.hasVisibleItems() }
         item(
             key = "${keyPrefix}_group",
             contentType = "dynamic_segmented_group",
         ) {
-            val groupModifier = (if (bottomSpacing > 0.dp) {
+            val effectiveBottomSpacing = if (bottomSpacing > 0.dp && !hasStaticVisible) {
+                animateDpAsState(
+                    targetValue = if (hasAnyVisible) bottomSpacing else 0.dp,
+                    animationSpec = MotionTokens.expressiveCorner(),
+                    label = "dynamic_segmented_group_bottom_spacing",
+                ).value
+            } else {
+                bottomSpacing
+            }
+            val groupModifier = (if (effectiveBottomSpacing > 0.dp) {
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = bottomSpacing)
+                    .padding(bottom = effectiveBottomSpacing)
             } else {
                 Modifier.fillMaxWidth()
             }).then(if (animateItems) Modifier.aperireAnimateItem(this) else Modifier)
@@ -1230,7 +1245,7 @@ internal sealed interface SettingsSectionBlock {
 }
 
 private fun List<SegmentedGroupElement>.hasMountedElements(): Boolean =
-    any { it.isDynamicElement() || it.hasVisibleItems() }
+    any { it.staysMountedWhenEmpty() || it.hasVisibleItems() }
 
 @LazyScopeMarker
 open class SegmentedItemsScope {
@@ -1327,14 +1342,42 @@ class AperireSegmentedGroupScope : SegmentedItemsScope() {
             )
         }
     }
+
+    /**
+     * Split-on-expand accordion row: joins adjacent rows as one group when collapsed, and splits
+     * together with its [expandedContent] into an independent rounded island when expanded.
+     */
+    fun accordionItem(
+        expanded: Boolean,
+        key: Any? = null,
+        visible: Boolean = true,
+        headerContainerColor: Color? = null,
+        header: @Composable () -> Unit,
+        expandedContent: SegmentedItemsScope.() -> Unit,
+    ) {
+        elements.add(
+            AccordionSegmentedGroupItem(
+                key = key,
+                expanded = expanded,
+                visible = visible,
+                headerData = SegmentedGroupItemData(
+                    key = key,
+                    visible = visible,
+                    containerColor = headerContainerColor,
+                    content = header,
+                ),
+                expandedContent = expandedContent,
+            )
+        )
+    }
 }
 
 internal sealed interface SegmentedGroupElement {
     fun hasVisibleItems(): Boolean
+    fun isDynamicElement(): Boolean = false
+    fun staysMountedWhenEmpty(): Boolean = false
+    fun isSplitIsland(): Boolean = false
 }
-
-private fun SegmentedGroupElement.isDynamicElement(): Boolean =
-    this is AnimatedSegmentedGroupItems<*> || this is ConditionalSegmentedGroupItems
 
 internal data class SingleSegmentedGroupItem(
     val data: SegmentedGroupItemData
