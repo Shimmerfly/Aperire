@@ -631,6 +631,14 @@
     <string name="reader_cover_customizer_title">書籍封面</string>
     <string name="reader_cover_action_local">從本機檔案匯入</string>
     <string name="reader_cover_action_restore">恢復預設</string>
+    <string name="reader_cover_applying">正在套用封面…</string>
+    <string name="reader_cover_preview_mode_hd">高畫質預覽</string>
+    <string name="reader_cover_preview_mode_compare">與目前對比</string>
+    <string name="reader_cover_compare_current">目前封面</string>
+    <string name="reader_cover_compare_new">新封面</string>
+    <string name="reader_cover_resolution_format">%1$d × %2$d</string>
+    <string name="reader_cover_switch_source_action">試試 %1$s</string>
+    <string name="reader_cover_preview_loading_hd">正在載入原圖…</string>
     <string name="reader_cover_search_placeholder">搜尋書籍封面…</string>
     <string name="reader_cover_search_action">搜尋</string>
     <string name="reader_cover_search_loading">正在搜尋封面…</string>

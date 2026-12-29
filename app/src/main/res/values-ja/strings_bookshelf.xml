@@ -249,8 +249,30 @@
     <string name="book_metadata_lookup_current_empty">未設定</string>
     <string name="book_metadata_lookup_also_apply_cover">表紙も同時に置き換える</string>
     <string name="book_metadata_lookup_no_changes">取得した項目は現在と一致しています</string>
+    <string name="book_metadata_lookup_loading">書誌情報を検索中…</string>
+    <string name="book_metadata_lookup_retry">再試行</string>
+    <string name="book_metadata_lookup_empty_desc">別のキーワードやデータソースをお試しください</string>
+    <string name="book_metadata_lookup_switch_source">%1$sで検索</string>
+    <string name="book_metadata_lookup_tag_cover">表紙</string>
+    <string name="book_metadata_lookup_tag_description">あらすじ</string>
+    <string name="book_metadata_lookup_tag_isbn">ISBN</string>
+    <string name="book_metadata_lookup_clear_selection">解除</string>
+    <string name="book_metadata_lookup_section_additions">未入力を補完 (%1$d)</string>
+    <string name="book_metadata_lookup_section_overwrites">既存を上書き (%1$d)</string>
+    <string name="book_metadata_lookup_badge_overwrite">上書き</string>
+    <string name="book_metadata_lookup_cover_hint_missing">現在表紙がありません</string>
+    <string name="book_metadata_lookup_cover_hint_replace">現在の表紙を置き換えます</string>
+    <string name="book_metadata_lookup_expand">展開</string>
+    <string name="book_metadata_lookup_collapse">折りたたむ</string>
+    <string name="book_metadata_lookup_apply_cover_only">表紙を置き換え</string>
     <plurals name="book_metadata_lookup_fields_count">
         <item quantity="other">%1$d 項目</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields">
+        <item quantity="other">%1$d 件の変更を適用</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields_and_cover">
+        <item quantity="other">%1$d 件の変更と表紙を適用</item>
     </plurals>
     <string name="book_export_sheet_title">ファイルを書き出す</string>
     <string name="book_export_share_sheet_title">ファイルを共有</string>

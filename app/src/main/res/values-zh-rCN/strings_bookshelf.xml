@@ -249,8 +249,30 @@
     <string name="book_metadata_lookup_current_empty">空</string>
     <string name="book_metadata_lookup_also_apply_cover">同时替换封面</string>
     <string name="book_metadata_lookup_no_changes">获取到的字段与当前完全一致</string>
+    <string name="book_metadata_lookup_loading">正在检索书目…</string>
+    <string name="book_metadata_lookup_retry">重试</string>
+    <string name="book_metadata_lookup_empty_desc">试试其他关键词或切换数据源</string>
+    <string name="book_metadata_lookup_switch_source">试试 %1$s</string>
+    <string name="book_metadata_lookup_tag_cover">封面</string>
+    <string name="book_metadata_lookup_tag_description">简介</string>
+    <string name="book_metadata_lookup_tag_isbn">ISBN</string>
+    <string name="book_metadata_lookup_clear_selection">清空</string>
+    <string name="book_metadata_lookup_section_additions">补全缺失 (%1$d)</string>
+    <string name="book_metadata_lookup_section_overwrites">覆盖已有 (%1$d)</string>
+    <string name="book_metadata_lookup_badge_overwrite">覆盖</string>
+    <string name="book_metadata_lookup_cover_hint_missing">当前暂无封面</string>
+    <string name="book_metadata_lookup_cover_hint_replace">将替换当前封面</string>
+    <string name="book_metadata_lookup_expand">展开</string>
+    <string name="book_metadata_lookup_collapse">收起</string>
+    <string name="book_metadata_lookup_apply_cover_only">替换封面</string>
     <plurals name="book_metadata_lookup_fields_count">
         <item quantity="other">%1$d 项字段</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields">
+        <item quantity="other">应用 %1$d 项修改</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields_and_cover">
+        <item quantity="other">应用 %1$d 项修改与封面</item>
     </plurals>
     <string name="book_export_sheet_title">导出电子书</string>
     <string name="book_export_share_sheet_title">分享电子书</string>

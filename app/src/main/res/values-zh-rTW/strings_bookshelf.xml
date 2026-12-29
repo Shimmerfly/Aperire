@@ -249,8 +249,30 @@
     <string name="book_metadata_lookup_current_empty">空</string>
     <string name="book_metadata_lookup_also_apply_cover">同時替換封面</string>
     <string name="book_metadata_lookup_no_changes">取得的欄位與目前完全一致</string>
+    <string name="book_metadata_lookup_loading">正在檢索書目…</string>
+    <string name="book_metadata_lookup_retry">重試</string>
+    <string name="book_metadata_lookup_empty_desc">試試其他關鍵字或切換資料來源</string>
+    <string name="book_metadata_lookup_switch_source">試試 %1$s</string>
+    <string name="book_metadata_lookup_tag_cover">封面</string>
+    <string name="book_metadata_lookup_tag_description">簡介</string>
+    <string name="book_metadata_lookup_tag_isbn">ISBN</string>
+    <string name="book_metadata_lookup_clear_selection">清除</string>
+    <string name="book_metadata_lookup_section_additions">補全缺失 (%1$d)</string>
+    <string name="book_metadata_lookup_section_overwrites">覆蓋現有 (%1$d)</string>
+    <string name="book_metadata_lookup_badge_overwrite">覆蓋</string>
+    <string name="book_metadata_lookup_cover_hint_missing">目前暫無封面</string>
+    <string name="book_metadata_lookup_cover_hint_replace">將替換目前封面</string>
+    <string name="book_metadata_lookup_expand">展開</string>
+    <string name="book_metadata_lookup_collapse">收合</string>
+    <string name="book_metadata_lookup_apply_cover_only">替換封面</string>
     <plurals name="book_metadata_lookup_fields_count">
         <item quantity="other">%1$d 項欄位</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields">
+        <item quantity="other">套用 %1$d 項修改</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields_and_cover">
+        <item quantity="other">套用 %1$d 項修改與封面</item>
     </plurals>
     <string name="book_export_sheet_title">匯出電子書</string>
     <string name="book_export_share_sheet_title">分享電子書</string>

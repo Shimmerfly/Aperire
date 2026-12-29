@@ -261,9 +261,33 @@
     <string name="book_metadata_lookup_current_empty">Empty</string>
     <string name="book_metadata_lookup_also_apply_cover">Also replace cover</string>
     <string name="book_metadata_lookup_no_changes">All fetched fields match current values</string>
+    <string name="book_metadata_lookup_loading">Searching records…</string>
+    <string name="book_metadata_lookup_retry">Retry</string>
+    <string name="book_metadata_lookup_empty_desc">Try another keyword or switch data source</string>
+    <string name="book_metadata_lookup_switch_source">Try %1$s</string>
+    <string name="book_metadata_lookup_tag_cover">Cover</string>
+    <string name="book_metadata_lookup_tag_description">Synopsis</string>
+    <string name="book_metadata_lookup_tag_isbn">ISBN</string>
+    <string name="book_metadata_lookup_clear_selection">Clear</string>
+    <string name="book_metadata_lookup_section_additions">Fill missing (%1$d)</string>
+    <string name="book_metadata_lookup_section_overwrites">Overwrite existing (%1$d)</string>
+    <string name="book_metadata_lookup_badge_overwrite">Overwrite</string>
+    <string name="book_metadata_lookup_cover_hint_missing">Current book has no cover</string>
+    <string name="book_metadata_lookup_cover_hint_replace">Replaces the current cover</string>
+    <string name="book_metadata_lookup_expand">Expand</string>
+    <string name="book_metadata_lookup_collapse">Collapse</string>
+    <string name="book_metadata_lookup_apply_cover_only">Replace cover</string>
     <plurals name="book_metadata_lookup_fields_count">
         <item quantity="one">%1$d field</item>
         <item quantity="other">%1$d fields</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields">
+        <item quantity="one">Apply %1$d change</item>
+        <item quantity="other">Apply %1$d changes</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields_and_cover">
+        <item quantity="one">Apply %1$d change &amp; cover</item>
+        <item quantity="other">Apply %1$d changes &amp; cover</item>
     </plurals>
     <string name="book_export_sheet_title">Export file</string>
     <string name="book_export_share_sheet_title">Share file</string>

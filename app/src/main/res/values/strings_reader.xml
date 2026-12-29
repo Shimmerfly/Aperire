@@ -640,6 +640,14 @@
     <string name="reader_cover_customizer_title">Book cover</string>
     <string name="reader_cover_action_local">Import from local files</string>
     <string name="reader_cover_action_restore">Restore default</string>
+    <string name="reader_cover_applying">Applying cover…</string>
+    <string name="reader_cover_preview_mode_hd">Preview</string>
+    <string name="reader_cover_preview_mode_compare">Compare</string>
+    <string name="reader_cover_compare_current">Current</string>
+    <string name="reader_cover_compare_new">New</string>
+    <string name="reader_cover_resolution_format">%1$d × %2$d</string>
+    <string name="reader_cover_switch_source_action">Try %1$s</string>
+    <string name="reader_cover_preview_loading_hd">Loading full size…</string>
     <string name="reader_cover_search_placeholder">Search book cover…</string>
     <string name="reader_cover_search_action">Search</string>
     <string name="reader_cover_search_loading">Searching covers…</string>

@@ -631,6 +631,14 @@
     <string name="reader_cover_customizer_title">书籍封面</string>
     <string name="reader_cover_action_local">从本地文件导入图片</string>
     <string name="reader_cover_action_restore">恢复默认</string>
+    <string name="reader_cover_applying">正在应用封面…</string>
+    <string name="reader_cover_preview_mode_hd">高清预览</string>
+    <string name="reader_cover_preview_mode_compare">与当前对比</string>
+    <string name="reader_cover_compare_current">当前封面</string>
+    <string name="reader_cover_compare_new">新封面</string>
+    <string name="reader_cover_resolution_format">%1$d × %2$d</string>
+    <string name="reader_cover_switch_source_action">试试 %1$s</string>
+    <string name="reader_cover_preview_loading_hd">正在加载原图…</string>
     <string name="reader_cover_search_placeholder">搜索书籍封面…</string>
     <string name="reader_cover_search_action">搜索</string>
     <string name="reader_cover_search_loading">正在搜索封面…</string>
