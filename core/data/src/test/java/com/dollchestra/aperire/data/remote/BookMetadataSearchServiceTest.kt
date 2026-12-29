@@ -2,9 +2,12 @@ package com.dollchestra.aperire.data.remote
 
 import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.MetadataSearchSource
+import java.net.InetAddress
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,5 +126,14 @@ class BookMetadataSearchServiceTest {
         assertEquals("ASCII Media Works", candidate.fields[BookMetadataField.Publisher])
         assertEquals("9784048677608", candidate.fields[BookMetadataField.Isbn])
         assertEquals("轻小说, 科幻", candidate.fields[BookMetadataField.Subjects])
+    }
+
+    @Test
+    fun httpClient_preservesBaseClientDnsForProxyCompatibility() {
+        val fakeIpDns = Dns { listOf(InetAddress.getByName("198.18.0.1")) }
+        val baseClient = OkHttpClient.Builder().dns(fakeIpDns).build()
+        val customService = BookMetadataSearchService(baseClient)
+
+        assertSame(fakeIpDns, customService.httpClient.dns)
     }
 }

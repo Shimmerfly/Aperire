@@ -30,7 +30,7 @@ core/data/
 │   ├── extension/           # 扩展运行时门面（Rust rquickjs）、域名白名单 HTTP 桥（OkHttp）、加密 Cookie、仓库管理与离线下载
 │   ├── parser/              # Rust 解析/清洗/导出 UniFFI 薄门面（BookArchive / TxtParser 等）、BookSessionPool、字体与简繁桥接
 │   ├── preferences/         # DataStore Preferences 与 SharedPreferences 偏好存储（外观/阅读/交互/桌面图标）及硬件加密
-│   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、云端子树扫描（data/remote/transfer/ 下扫描器）、封面与元数据检索（BookMetadataSearchService / CoverSearchService / SafePublicDns）
+│   ├── remote/              # Google Drive / OneDrive / WebDAV / S3 云端同步、云端子树扫描（data/remote/transfer/ 下扫描器）、封面与元数据检索（BookMetadataSearchService / CoverSearchService）
 │   ├── transfer/            # TransferManager 与持久化传输队列存储（TransferQueueStore）
 │   ├── repository/          # 面向 UI 供给的业务仓储（聚合 Room/DataStore 暴露只读 Flow）
 │   ├── storage/             # SAF 目录扫描（BookScanner）、沙盒文件与 BookStorageHelper、内容寻址封面库、定时备份与空间统计
@@ -143,7 +143,7 @@ extensions/                  # 中立扩展协议 SDK（零内置站点解析代
   - 解析管道（Rust `parser/pipeline.rs` 的 `ChapterPipeline` 与 `txt.rs` 的 `parse_content_to_html`，经 Kotlin `BookArchive` / `EpubChapterPipeline` / `TxtParser` 门面暴露）必须直接产出开箱即用的终端结构（变基绝对路径、DOM 碎片合并、语言与书写方向标注、包装规范 `<section class="mr-chapter">` 节点），严禁向 UI 输出半成品结构迫使视图层做二次 DOM 处理。
 - **Rust / Kotlin 职责切分（ROI 边界）**：
   - **放 Rust（`core/native/rust/crates/aperire-core`）**：多格式二进制解码、HTML5 解析清洗、字节级/全书并行搜索、TXT 编码嗅探与流式分章、字体二进制解析、简繁大表映射、非破坏性导出/重打包、`.aperire` ZIP 流式编解码、QuickJS 执行与 `html5ever`/`scraper` 扩展 HTML 处理——共性是 CPU 密集、大内存拷贝敏感或需要零拷贝流式 `pread`。
-  - **留 Kotlin（`:core:data` / `:core:domain`）**：Room/DAO 事务、DataStore、Android Keystore 与 SAF `Context`/`ContentResolver` 交互、OkHttp 网络传输与重定向/白名单校验、云同步 LWW 合并（`SnapshotMergeEngine`/`SyncCoordinator`）、S3 SigV4 / WebDAV XML（`S3Signer`/`WebDavClient`）、元数据站点响应 JSON/HTML 解析（`BookMetadataResponseParsers`）、`SafePublicDns` 防重绑定、目录扫描与 WorkManager 调度。不要为解析器或同步算法另建 Kotlin/Rust 平行实现或绕开 `:core:native` 边界。
+  - **留 Kotlin（`:core:data` / `:core:domain`）**：Room/DAO 事务、DataStore、Android Keystore 与 SAF `Context`/`ContentResolver` 交互、OkHttp 网络传输与重定向/白名单校验、云同步 LWW 合并（`SnapshotMergeEngine`/`SyncCoordinator`）、S3 SigV4 / WebDAV XML（`S3Signer`/`WebDavClient`）、元数据站点响应 JSON/HTML 解析（`BookMetadataResponseParsers`）、目录扫描与 WorkManager 调度。不要为解析器或同步算法另建 Kotlin/Rust 平行实现或绕开 `:core:native` 边界。
 - **DAO 返回约定**：
   - Room DAO 的 `suspend` 写操作可按需返回 `Int`（受影响行数）/`Long`（新 Row ID）或 `Unit`（当前仓库大量 `upsert*`/`delete*` DAO 正常返回 `Unit`，批量插入可返回 `List<Long>`，如 `insertBookmarks`）；调用方在只需确认成功语义时不要对返回值做强假设。
 
