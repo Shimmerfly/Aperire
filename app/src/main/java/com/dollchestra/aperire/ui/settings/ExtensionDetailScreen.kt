@@ -554,7 +554,7 @@ fun ExtensionDetailContent(
                     titleRes = R.string.extensions_detail_section_general,
                 ) {
                     segmentedGroup {
-                        expandableItem(
+                        conditionalItem(
                             key = "signed_in_account",
                             visible = isSignedIn && record.enabled,
                         ) {

@@ -6,7 +6,6 @@
 package com.dollchestra.aperire.ui.components.category
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +69,7 @@ import com.dollchestra.aperire.domain.library.parseReadingStatusRuleValues
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
@@ -276,7 +276,7 @@ fun CategoryEditorSheet(
                         )
                     }
 
-                    expandableItems(expanded = ruleEnabled) {
+                    conditionalItems(visible = ruleEnabled) {
                         item(key = "match_mode") {
                             AperireSegmentedDropdownItem(
                                 title = stringResource(R.string.bookshelf_category_rule_match_title),
@@ -332,10 +332,9 @@ fun CategoryEditorSheet(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = ruleEnabled && normalizedRule != null,
-                    enter = MotionTokens.verticalExpandEnter(),
-                    exit = MotionTokens.verticalExpandExit(),
+                AperireExpandableBlock(
+                    expanded = ruleEnabled && normalizedRule != null,
+                    label = "category_rule_match_preview",
                 ) {
                     RuleMatchPreviewSection(matchedBookCount = matchedBookCount)
                 }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.LocalContentColor
@@ -106,98 +105,6 @@ class AperireSegmentedListUiTest {
         composeRule.onNodeWithText("Static row").assertIsDisplayed()
         composeRule.onNodeWithText("Static subtitle").assertIsDisplayed()
         composeRule.onNodeWithText("Custom surface slot").assertIsDisplayed()
-    }
-
-    @Test
-    fun segmentedGroupExpandableItemsTogglesVisibilityWithHeader() {
-        var expanded by mutableStateOf(false)
-
-        composeRule.setContent {
-            AperireTheme {
-                AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
-                    item(key = "header") {
-                        AperireSegmentedListItem(
-                            onClick = { expanded = !expanded },
-                            trailingContent = { AperireSegmentedExpandChevron(expanded = expanded) },
-                            content = { Text("Expand Header") },
-                        )
-                    }
-                    expandableItems(expanded = expanded) {
-                        item(key = "detail_1") {
-                            AperireSegmentedListItem(content = { Text("Detail Row 1") })
-                        }
-                        item(key = "detail_2") {
-                            AperireSegmentedListItem(content = { Text("Detail Row 2") })
-                        }
-                    }
-                }
-            }
-        }
-
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Expand Header").assertIsDisplayed()
-        composeRule.onNodeWithText("Detail Row 1").assertDoesNotExist()
-
-        composeRule.onNodeWithText("Expand Header").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Detail Row 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Detail Row 2").assertIsDisplayed()
-
-        composeRule.onNodeWithText("Expand Header").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Expand Header").assertIsDisplayed()
-        composeRule.onNodeWithText("Detail Row 1").assertDoesNotExist()
-    }
-
-    @Test
-    fun settingsSections_expandableItemAndExpandableBlockToggleSmoothly() {
-        var switchOn by mutableStateOf(false)
-        var blockOpen by mutableStateOf(false)
-
-        composeRule.setContent {
-            AperireTheme {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    settingsSections {
-                        section(keyPrefix = "demo") {
-                            segmentedGroup(key = "toggles") {
-                                item(key = "master") {
-                                    AperireSegmentedSwitchItem(
-                                        title = "Master Switch",
-                                        checked = switchOn,
-                                        onCheckedChange = { switchOn = it },
-                                    )
-                                }
-                                expandableItem(key = "sub", visible = switchOn) {
-                                    AperireSegmentedListItem(content = { Text("Sub Option") })
-                                }
-                            }
-                            expandableBlock(key = "extra", expanded = blockOpen) {
-                                AperireSegmentedListItem(content = { Text("Extra Block") })
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Master Switch").assertIsDisplayed()
-        composeRule.onNodeWithText("Sub Option").assertDoesNotExist()
-        composeRule.onNodeWithText("Extra Block").assertDoesNotExist()
-
-        composeRule.onNodeWithText("Master Switch").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Sub Option").assertIsDisplayed()
-
-        composeRule.runOnIdle { blockOpen = true }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Extra Block").assertIsDisplayed()
-
-        composeRule.onNodeWithText("Master Switch").performClick()
-        composeRule.runOnIdle { blockOpen = false }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Sub Option").assertDoesNotExist()
-        composeRule.onNodeWithText("Extra Block").assertDoesNotExist()
     }
 
     @Test

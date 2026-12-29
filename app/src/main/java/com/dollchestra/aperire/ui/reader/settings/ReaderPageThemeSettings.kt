@@ -112,7 +112,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopControl
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
@@ -483,7 +483,7 @@ internal fun PageThemeSettingsContent(
                                                     )
                                                 }
                                             }
-                                            AperireSegmentedExpandChevron(
+                                            AperireExpandChevron(
                                                 expanded = isThemeDetailsExpanded,
                                                 size = 22.dp,
                                             )
@@ -494,7 +494,7 @@ internal fun PageThemeSettingsContent(
                             )
                         }
 
-                        expandableItems(expanded = isThemeDetailsExpanded) {
+                        conditionalItems(visible = isThemeDetailsExpanded) {
                             item(key = "lightBg") {
                                 val currentTheme = rememberSetting(settingsProvider) {
                                     resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
@@ -1031,7 +1031,7 @@ internal fun PageThemeSettingsContent(
                         )
                     }
 
-                    expandableItem(key = "standardPageChars", visible = isStandardPagesProgress) {
+                    conditionalItem(key = "standardPageChars", visible = isStandardPagesProgress) {
                         val standardPageCharCount = rememberSetting(settingsProvider) { it.standardPageCharCount }
                         AperireSegmentedSliderItem(
                             title = stringResource(R.string.status_bar_standard_page_chars),

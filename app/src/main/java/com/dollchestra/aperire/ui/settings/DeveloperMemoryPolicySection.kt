@@ -2,7 +2,6 @@ package com.dollchestra.aperire.ui.settings
 
 import android.content.res.Configuration
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -51,6 +50,7 @@ import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.domain.system.ReaderPreloadScope
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSliderItem
@@ -144,10 +144,9 @@ internal fun DeveloperMemoryPolicySection(
             }
         }
 
-        AnimatedVisibility(
-            visible = selectedPolicy == ReaderMemoryPolicy.Custom,
-            enter = MotionTokens.verticalExpandEnter(),
-            exit = MotionTokens.verticalExpandExit(),
+        AperireExpandableBlock(
+            expanded = selectedPolicy == ReaderMemoryPolicy.Custom,
+            label = "developer_custom_memory_tuning",
         ) {
             CustomMemoryTuningPanel(
                 config = customConfig.normalized(),

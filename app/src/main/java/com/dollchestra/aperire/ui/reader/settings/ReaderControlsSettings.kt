@@ -439,7 +439,7 @@ internal fun ControlsSettingsContent(
                         )
 
                         AperireSegmentedGroup(modifier = Modifier.fillMaxWidth()) {
-                            expandableItem(
+                            conditionalItem(
                                 key = "editCustomTapGrid",
                                 visible = tapZoneLayout == TapZoneLayout.Custom,
                             ) {
@@ -557,7 +557,7 @@ internal fun ControlsSettingsContent(
                         )
                     }
 
-                    expandableItem(key = "reverseVolumeKeys", visible = volumeKeyTurn) {
+                    conditionalItem(key = "reverseVolumeKeys", visible = volumeKeyTurn) {
                         val reverseVolumeKeys = rememberSetting(settingsProvider) { it.reverseVolumeKeys }
                         AperireSegmentedSwitchItem(
                             title = stringResource(R.string.reader_settings_reverse_volume_keys),
@@ -578,7 +578,7 @@ internal fun ControlsSettingsContent(
                         )
                     }
 
-                    expandableItem(key = "reverseMouseWheel", visible = mouseWheelTurn) {
+                    conditionalItem(key = "reverseMouseWheel", visible = mouseWheelTurn) {
                         val reverseMouseWheel = rememberSetting(settingsProvider) { it.reverseMouseWheel }
                         AperireSegmentedSwitchItem(
                             title = stringResource(R.string.reader_settings_reverse_mouse_wheel),

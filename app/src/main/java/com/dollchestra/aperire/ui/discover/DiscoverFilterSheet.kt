@@ -1,7 +1,6 @@
 package com.dollchestra.aperire.ui.discover
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,15 +66,15 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCollapsibleSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.time.Instant
 import java.time.LocalDate
@@ -273,20 +272,23 @@ private fun DiscoverFilterRootPage(
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (group.collapsed) {
-                        CollapsibleFilterGroupHeader(
+                        AperireCollapsibleSectionHeader(
                             title = group.label,
-                            activeCount = groupActiveCount,
                             expanded = isExpanded,
                             onToggle = { onToggleGroup(group.id, !isExpanded) },
+                            trailingBadge = if (groupActiveCount > 0) {
+                                { FilterGroupActiveCountBadge(activeCount = groupActiveCount) }
+                            } else {
+                                null
+                            },
                         )
                     } else {
                         AperireSectionHeader(title = group.label)
                     }
 
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = MotionTokens.verticalExpandEnter(),
-                        exit = MotionTokens.verticalExpandExit(),
+                    AperireExpandableBlock(
+                        expanded = isExpanded,
+                        label = "discover_filter_group_${group.id}",
                     ) {
                         FilterFieldsCluster(
                             specs = groupSpecs,
@@ -321,45 +323,22 @@ private fun DiscoverFilterRootPage(
 }
 
 @Composable
-private fun CollapsibleFilterGroupHeader(
-    title: String,
+private fun FilterGroupActiveCountBadge(
     activeCount: Int,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(ExpressiveShapes.medium)
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .background(colors.primaryContainer, PillShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
+        AperireNumberTicker(
+            value = activeCount,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = colors.primary,
-            modifier = Modifier.weight(1f),
+            color = colors.onPrimaryContainer,
         )
-        if (activeCount > 0) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .background(colors.primaryContainer, PillShape)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                AperireNumberTicker(
-                    value = activeCount,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onPrimaryContainer,
-                )
-            }
-        }
-        AperireSegmentedExpandChevron(expanded = expanded)
     }
 }
 

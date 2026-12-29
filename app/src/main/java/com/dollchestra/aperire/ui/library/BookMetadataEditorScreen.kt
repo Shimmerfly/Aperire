@@ -112,8 +112,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
@@ -997,11 +998,11 @@ private fun MetadataMoreSection(
                     )
                 },
                 trailingContent = {
-                    AperireSegmentedExpandChevron(expanded = expanded)
+                    AperireExpandChevron(expanded = expanded)
                 },
             )
         }
-        expandableItems(expanded = expanded) {
+        conditionalItems(visible = expanded) {
             item(key = "subtitle") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_metadata_field_subtitle),
@@ -1735,10 +1736,9 @@ private fun SegmentedTagFieldRow(
                 }
             }
 
-            AnimatedVisibility(
-                visible = isFocused && availableSuggestions.isNotEmpty(),
-                enter = MotionTokens.verticalExpandEnter(),
-                exit = MotionTokens.verticalExpandExit(),
+            AperireExpandableBlock(
+                expanded = isFocused && availableSuggestions.isNotEmpty(),
+                label = "metadata_tag_suggestions",
             ) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2158,10 +2158,9 @@ private fun FocusFilteredSuggestionRow(
         }
     }
 
-    AnimatedVisibility(
-        visible = visible && filtered.isNotEmpty(),
-        enter = MotionTokens.verticalExpandEnter(),
-        exit = MotionTokens.verticalExpandExit(),
+    AperireExpandableBlock(
+        expanded = visible && filtered.isNotEmpty(),
+        label = "metadata_focus_suggestions",
     ) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -404,7 +404,7 @@ fun AppearanceSettingsContent(
                 onStyleSelected = { onAction(AppearanceAction.SelectPaletteStyle(it)) },
                 onContrastSelected = { onAction(AppearanceAction.SelectContrastLevel(it)) },
                 extraItemsAfterStyle = {
-                    expandableItem(
+                    conditionalItem(
                         key = "cmfTertiarySeed",
                         visible = cmfTertiaryDisplayColor != null,
                     ) {

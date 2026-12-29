@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -16,9 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,16 +51,17 @@ import com.dollchestra.aperire.domain.stats.ReadingDistributionSlice
 import com.dollchestra.aperire.domain.stats.StatsDistributionDimension
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGauge
-import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupSwitcher
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedAccordion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.accordionChildShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -209,60 +209,55 @@ private fun StatsDistributionDimensionContent(
 
         Spacer(modifier = Modifier.height(ListItemDefaults.SegmentedGap))
 
-        val lastSliceIndex = slices.lastIndex
-        Column(
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            slices.forEachIndexed { index, slice ->
+        val indexedSlices = remember(slices, resolvedNames) {
+            slices.mapIndexed { index, slice -> index to slice }
+        }
+        AperireSegmentedAccordion(
+            items = indexedSlices,
+            key = { (_, slice) -> slice.key },
+            isExpanded = { (_, slice) -> focusedKey == slice.key },
+            canExpand = { (_, slice) -> slice.books.isNotEmpty() },
+            attachedToTop = true,
+            outerCorner = StatsDistributionDefaults.OuterCorner,
+            innerCorner = StatsDistributionDefaults.InnerCorner,
+            itemSpacing = ListItemDefaults.SegmentedGap,
+            headerContent = { (index, slice), isExpanded, headerShape ->
                 val isSelected = focusedKey == slice.key
-                val isExpanded = index == expandedIndex
                 val isDimmed = focusedKey != null && !isSelected
-                val isSegmentTop = isExpanded || (expandedIndex != -1 && index - 1 == expandedIndex)
-                val isSegmentBottom = !isExpanded &&
-                    (index == lastSliceIndex || (expandedIndex != -1 && index + 1 == expandedIndex))
                 val sliceLabel = resolvedNames[index]
                 val slicePct = (slice.shareRatio * StatsDistributionDefaults.PercentScale).roundToInt()
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    DistributionLegendRow(
-                        label = sliceLabel,
-                        dotColor = sliceColors[index],
-                        percent = slicePct,
-                        durationMs = slice.durationMs,
-                        hasExpandableBooks = slice.books.isNotEmpty(),
-                        isExpanded = isExpanded,
-                        isDimmed = isDimmed,
-                        isSegmentTop = isSegmentTop,
-                        isSegmentBottom = isSegmentBottom,
-                        onClick = { toggleFocus(slice.key) },
-                    )
-
-                    if (slice.books.isNotEmpty()) {
-                        AnimatedVisibility(
-                            visible = isExpanded,
-                            enter = MotionTokens.verticalExpandEnter(),
-                            exit = MotionTokens.verticalExpandExit(),
-                        ) {
-                            val sliceSubtitle = stringResource(
-                                R.string.stats_dist_summary_top,
-                                sliceLabel,
-                                slicePct,
-                            )
-                            DistributionSliceExpandedBooks(
-                                books = slice.books,
-                                skeuomorphicCover = skeuomorphicCover,
-                                onOpenBookDetail = onOpenBookDetail,
-                                onRequestPurgeBook = onRequestPurgeBook,
-                                onOpenAllBooks = {
-                                    onOpenAllSliceBooks(sliceLabel, sliceSubtitle, slice.books)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
+                DistributionLegendRow(
+                    label = sliceLabel,
+                    dotColor = sliceColors[index],
+                    percent = slicePct,
+                    durationMs = slice.durationMs,
+                    hasExpandableBooks = slice.books.isNotEmpty(),
+                    isExpanded = isExpanded,
+                    isDimmed = isDimmed,
+                    shape = headerShape,
+                    onClick = { toggleFocus(slice.key) },
+                )
+            },
+            expandedContent = { (index, slice) ->
+                val sliceLabel = resolvedNames[index]
+                val slicePct = (slice.shareRatio * StatsDistributionDefaults.PercentScale).roundToInt()
+                val sliceSubtitle = stringResource(
+                    R.string.stats_dist_summary_top,
+                    sliceLabel,
+                    slicePct,
+                )
+                DistributionSliceExpandedBooks(
+                    books = slice.books,
+                    skeuomorphicCover = skeuomorphicCover,
+                    onOpenBookDetail = onOpenBookDetail,
+                    onRequestPurgeBook = onRequestPurgeBook,
+                    onOpenAllBooks = {
+                        onOpenAllSliceBooks(sliceLabel, sliceSubtitle, slice.books)
+                    },
+                )
+            },
+        )
     }
 }
 
@@ -457,22 +452,20 @@ private fun DistributionSliceExpandedBooks(
         books.take(StatsDistributionDefaults.MaxInlineBooks)
     }
     val hasOverflow = books.size > inlineBooks.size
-    val segmentCount = 1 + inlineBooks.size + if (hasOverflow) 1 else 0
+    val childCount = inlineBooks.size + if (hasOverflow) 1 else 0
 
     Column(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = ListItemDefaults.SegmentedGap),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         inlineBooks.forEachIndexed { subIndex, item ->
             StatsCompactBookRow(
                 book = item.book,
                 title = item.book.title,
                 meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-                shape = segmentedShape(
-                    index = subIndex + 1,
-                    count = segmentCount,
+                shape = accordionChildShape(
+                    childIndex = subIndex,
+                    childCount = childCount,
                     outerCorner = StatsDistributionDefaults.OuterCorner,
                     innerCorner = StatsDistributionDefaults.InnerCorner,
                 ),
@@ -491,9 +484,9 @@ private fun DistributionSliceExpandedBooks(
         if (hasOverflow) {
             StatsViewAllBooksRow(
                 totalCount = books.size,
-                shape = segmentedShape(
-                    index = segmentCount - 1,
-                    count = segmentCount,
+                shape = accordionChildShape(
+                    childIndex = childCount - 1,
+                    childCount = childCount,
                     outerCorner = StatsDistributionDefaults.OuterCorner,
                     innerCorner = StatsDistributionDefaults.InnerCorner,
                 ),
@@ -561,53 +554,25 @@ private fun DistributionLegendRow(
     hasExpandableBooks: Boolean,
     isExpanded: Boolean,
     isDimmed: Boolean,
-    isSegmentTop: Boolean,
-    isSegmentBottom: Boolean,
+    shape: CornerBasedShape,
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val contentAlpha = animateFloatAsState(
         targetValue = if (isDimmed) 0.45f else 1f,
         animationSpec = MotionTokens.SmoothPlacementFloat,
         label = "dist_legend_alpha",
     )
-    val topCornerDp by animateDpAsState(
-        targetValue = if (isSegmentTop) StatsDistributionDefaults.OuterCorner else StatsDistributionDefaults.InnerCorner,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "dist_legend_top_corner",
-    )
-    val bottomCornerDp by animateDpAsState(
-        targetValue = if (isSegmentBottom) StatsDistributionDefaults.OuterCorner else StatsDistributionDefaults.InnerCorner,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "dist_legend_bottom_corner",
-    )
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "dist_legend_arrow_rotation",
-    )
 
     Surface(
         onClick = onClick,
-        shape = RectangleShape,
+        shape = shape,
         color = defaultSegmentedContainerColor(),
         contentColor = colorScheme.onSurface,
         // 显式满足 48dp 最小触控高度，避免 Surface(onClick) 在容器外追加透明外边距拉宽分段缝隙
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = StatsDistributionDefaults.LegendMinHeight)
-            .graphicsLayer {
-                val topPx = with(density) { topCornerDp.toPx().coerceAtLeast(0f) }
-                val bottomPx = with(density) { bottomCornerDp.toPx().coerceAtLeast(0f) }
-                shape = RoundedCornerShape(
-                    topStart = topPx,
-                    topEnd = topPx,
-                    bottomStart = bottomPx,
-                    bottomEnd = bottomPx,
-                )
-                clip = true
-            },
+            .heightIn(min = StatsDistributionDefaults.LegendMinHeight),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -650,13 +615,10 @@ private fun DistributionLegendRow(
                     color = colorScheme.onSurfaceVariant,
                 )
                 if (hasExpandableBooks) {
-                    Icon(
-                        imageVector = AperireIcons.KeyboardArrowDown,
-                        contentDescription = null,
+                    AperireExpandChevron(
+                        expanded = isExpanded,
                         tint = colorScheme.outline,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .graphicsLayer { rotationZ = arrowRotation },
+                        size = 18.dp,
                     )
                 }
             }

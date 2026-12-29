@@ -136,8 +136,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
@@ -1408,7 +1408,7 @@ private fun ImportFolderHeaderItem(
                 totalBookCount = totalBookCount
             )
 
-            AperireSegmentedExpandChevron(
+            AperireExpandChevron(
                 expanded = isExpanded,
                 tint = colors.outline,
             )

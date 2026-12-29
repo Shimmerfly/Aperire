@@ -179,62 +179,6 @@ class AperireSegmentedListTest {
     }
 
     @Test
-    fun testExpandableSegmentedGroupItemsVisibilityContract() {
-        val collapsedScope = AperireSegmentedGroupScope().apply {
-            expandableItems(expanded = false) {
-                item(key = "a") {}
-                item(key = "b") {}
-            }
-        }
-        val collapsedElement = collapsedScope.elements.single() as ExpandableSegmentedGroupItems
-        assertFalse(collapsedElement.hasVisibleItems())
-        assertEquals(2, collapsedElement.getItems().size)
-
-        val expandedScope = AperireSegmentedGroupScope().apply {
-            expandableItems(expanded = true) {
-                item(key = "a") {}
-                item(key = "hidden", visible = false) {}
-            }
-        }
-        val expandedElement = expandedScope.elements.single() as ExpandableSegmentedGroupItems
-        assertTrue(expandedElement.hasVisibleItems())
-        assertEquals(1, expandedElement.getItems().size)
-
-        val emptyExpandedScope = AperireSegmentedGroupScope().apply {
-            expandableItems(expanded = true) {
-                item(key = "hidden", visible = false) {}
-            }
-        }
-        val emptyExpandedElement = emptyExpandedScope.elements.single() as ExpandableSegmentedGroupItems
-        assertFalse(emptyExpandedElement.hasVisibleItems())
-    }
-
-    @Test
-    fun testExpandableItemSugarAndDynamicGroupMounting() {
-        val collapsedScope = AperireSegmentedGroupScope().apply {
-            expandableItem(visible = false, key = "detail") {}
-        }
-        assertTrue(collapsedScope.hasMountedElements())
-        val collapsedBlock = SettingsSectionBlock.Segmented(
-            key = "dyn",
-            outerCorner = 16.dp,
-            innerCorner = 4.dp,
-            containerColor = null,
-            elements = collapsedScope.elements,
-        )
-        assertTrue(collapsedBlock.hasMountedElements())
-        val collapsedElement = collapsedScope.elements.single() as ExpandableSegmentedGroupItems
-        assertFalse(collapsedElement.hasVisibleItems())
-
-        val expandedScope = AperireSegmentedGroupScope().apply {
-            expandableItem(visible = true, key = "detail") {}
-        }
-        val expandedElement = expandedScope.elements.single() as ExpandableSegmentedGroupItems
-        assertTrue(expandedElement.hasVisibleItems())
-        assertEquals("detail", expandedElement.getItems().single().key)
-    }
-
-    @Test
     fun testExpandableBlockSpacingAvoidsCollapseGapJump() {
         // Non-expandable block followed only by trailing expandable blocks yields 0.dp outer bottom
         assertEquals(

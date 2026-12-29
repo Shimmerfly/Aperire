@@ -495,7 +495,7 @@ fun BookshelfSettingsContent(
                             )
                         }
 
-                        expandableItem(key = "clearCategoryViews", visible = savedCategoryViewCount > 0) {
+                        conditionalItem(key = "clearCategoryViews", visible = savedCategoryViewCount > 0) {
                             AperireSegmentedNavigationItem(
                                 title = stringResource(R.string.bookshelf_settings_clear_category_views),
                                 subtitle = pluralStringResource(

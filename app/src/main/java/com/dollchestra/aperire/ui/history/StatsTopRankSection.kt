@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,15 +48,15 @@ import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayou
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedAccordion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.accordionChildShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
 import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
 // region 1. 排行区块入口
@@ -303,69 +302,51 @@ private fun GroupRankList(
         return
     }
 
-    val expandedIndex = groups.indexOfFirst { it.key == expandedGroupKey && it.books.isNotEmpty() }
-    val lastGroupIndex = groups.lastIndex
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        groups.forEachIndexed { index, group ->
-            val isExpanded = index == expandedIndex
-            val isSegmentTop = isExpanded || index == 0 || (expandedIndex != -1 && index - 1 == expandedIndex)
-            val isSegmentBottom = !isExpanded &&
-                (index == lastGroupIndex || (expandedIndex != -1 && index + 1 == expandedIndex))
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GroupRankHeaderRow(
-                    group = group,
-                    isSeries = isSeries,
-                    isExpanded = isExpanded,
-                    isSegmentTop = isSegmentTop,
-                    isSegmentBottom = isSegmentBottom,
-                    skeuomorphicCover = skeuomorphicCover,
-                    onClick = { onToggleGroup(group.key) },
-                )
-
-                if (group.books.isNotEmpty()) {
-                    // 由 AnimatedVisibility 在父级 Column 内逐帧收缩真实高度，避免 LazyColumn 增删项引发的滚回与图层遮盖
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = MotionTokens.verticalExpandEnter(),
-                        exit = MotionTokens.verticalExpandExit(),
-                    ) {
-                        val segmentCount = 1 + group.books.size
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = ListItemDefaults.SegmentedGap),
-                        ) {
-                            group.books.forEachIndexed { subIndex, subBook ->
-                                GroupExpandedBookRow(
-                                    item = subBook,
-                                    isSeries = isSeries,
-                                    shape = segmentedShape(
-                                        index = subIndex + 1,
-                                        count = segmentCount,
-                                        outerCorner = StatsTopRankDefaults.OuterCorner,
-                                        innerCorner = StatsTopRankDefaults.InnerCorner,
-                                    ),
-                                    skeuomorphicCover = skeuomorphicCover,
-                                    onClick = { onOpenBookDetail(subBook.book.id) },
-                                    onRequestPurge = if (subBook.book.isArchived) {
-                                        { onRequestPurgeBook(subBook.book) }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        }
-                    }
+    AperireSegmentedAccordion(
+        items = groups,
+        key = { it.key },
+        isExpanded = { it.key == expandedGroupKey },
+        canExpand = { it.books.isNotEmpty() },
+        outerCorner = StatsTopRankDefaults.OuterCorner,
+        innerCorner = StatsTopRankDefaults.InnerCorner,
+        itemSpacing = ListItemDefaults.SegmentedGap,
+        headerContent = { group, isExpanded, headerShape ->
+            GroupRankHeaderRow(
+                group = group,
+                isSeries = isSeries,
+                isExpanded = isExpanded,
+                shape = headerShape,
+                skeuomorphicCover = skeuomorphicCover,
+                onClick = { onToggleGroup(group.key) },
+            )
+        },
+        expandedContent = { group ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                group.books.forEachIndexed { subIndex, subBook ->
+                    GroupExpandedBookRow(
+                        item = subBook,
+                        isSeries = isSeries,
+                        shape = accordionChildShape(
+                            childIndex = subIndex,
+                            childCount = group.books.size,
+                            outerCorner = StatsTopRankDefaults.OuterCorner,
+                            innerCorner = StatsTopRankDefaults.InnerCorner,
+                        ),
+                        skeuomorphicCover = skeuomorphicCover,
+                        onClick = { onOpenBookDetail(subBook.book.id) },
+                        onRequestPurge = if (subBook.book.isArchived) {
+                            { onRequestPurgeBook(subBook.book) }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 // endregion
@@ -413,26 +394,20 @@ private fun GroupRankHeaderRow(
     group: GroupReadingRankItem,
     isSeries: Boolean,
     isExpanded: Boolean,
-    isSegmentTop: Boolean,
-    isSegmentBottom: Boolean,
+    shape: Shape,
     skeuomorphicCover: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val coverBooks = remember(group.books) { group.books.map { it.book } }
-    val headerShape = rememberAnimatedVerticalCornersShape(
-        topCorner = if (isSegmentTop) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
-        bottomCorner = if (isSegmentBottom) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
-        labelPrefix = "group_rank_header",
-    )
 
     val allSeriesCompleted = isSeries &&
         group.libraryBookCount > 0 &&
         group.completedBookCount >= group.libraryBookCount
 
     RankRowSurface(
-        shape = headerShape,
+        shape = shape,
         contentPadding = StatsTopRankDefaults.MainRowPadding,
         onClick = onClick,
         leading = {
@@ -485,7 +460,7 @@ private fun GroupRankHeaderRow(
                     )
                 }
 
-                AperireSegmentedExpandChevron(
+                AperireExpandChevron(
                     expanded = isExpanded,
                     tint = colorScheme.outline,
                 )

@@ -122,7 +122,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedListItem
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSegmentedGroup
 import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
@@ -687,7 +687,7 @@ internal fun BookDetailSheet(
                                                             color = MaterialTheme.colorScheme.primary,
                                                             fontWeight = FontWeight.SemiBold
                                                         )
-                                                        AperireSegmentedExpandChevron(
+                                                        AperireExpandChevron(
                                                             expanded = paneDescExpanded,
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             size = 16.dp,
@@ -862,7 +862,7 @@ internal fun BookDetailSheet(
                                     }
 
                                     if (overflowBookmarks.isNotEmpty()) {
-                                        expandableItems(expanded = paneBookmarksExpanded) {
+                                        conditionalItems(visible = paneBookmarksExpanded) {
                                             items(overflowBookmarks, key = { it.id }) { bookmark ->
                                                 val chapterTitle = animatedLoadState.chapters
                                                     .getOrNull(bookmark.chapterIndex)
@@ -904,7 +904,7 @@ internal fun BookDetailSheet(
                                                             fontWeight = FontWeight.SemiBold
                                                         )
                                                         Spacer(modifier = Modifier.width(4.dp))
-                                                        AperireSegmentedExpandChevron(
+                                                        AperireExpandChevron(
                                                             expanded = paneBookmarksExpanded,
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             size = 18.dp,

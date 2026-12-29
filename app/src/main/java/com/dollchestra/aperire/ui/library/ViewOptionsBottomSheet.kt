@@ -99,7 +99,7 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                expandableItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty()) {
+                conditionalItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty()) {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_by_title),
                         selectedValue = effectiveSubGroupBy,
@@ -108,7 +108,7 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                expandableItem(
+                conditionalItem(
                     key = "sub_group_style",
                     visible = effectiveSubGroupBy != BookshelfGroupBy.None,
                 ) {
