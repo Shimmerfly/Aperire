@@ -30,7 +30,11 @@ pub fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
     let last = haystack.len() - needle.len();
     while pos <= last {
         let found = if b0.is_ascii_alphabetic() {
-            memchr::memchr2(b0.to_ascii_lowercase(), b0.to_ascii_uppercase(), &haystack[pos..=last])
+            memchr::memchr2(
+                b0.to_ascii_lowercase(),
+                b0.to_ascii_uppercase(),
+                &haystack[pos..=last],
+            )
         } else {
             memchr::memchr(b0, &haystack[pos..=last])
         };
@@ -289,7 +293,8 @@ impl DeflateAssetStream {
         if self.eof {
             0
         } else {
-            self.declared_uncompressed.saturating_sub(self.produced_bytes)
+            self.declared_uncompressed
+                .saturating_sub(self.produced_bytes)
         }
     }
 
@@ -301,10 +306,9 @@ impl DeflateAssetStream {
         let mut out = vec![0u8; cap];
         let mut filled = 0usize;
         while filled < cap {
-            let n = self
-                .decoder
-                .read(&mut out[filled..])
-                .map_err(|e| AperireError::CorruptedContent(format!("deflate stream error: {e}")))?;
+            let n = self.decoder.read(&mut out[filled..]).map_err(|e| {
+                AperireError::CorruptedContent(format!("deflate stream error: {e}"))
+            })?;
             if n == 0 {
                 self.eof = true;
                 break;
@@ -377,7 +381,8 @@ mod tests {
 
     #[test]
     fn chunked_stream_reads_bounded_window_without_overrun() {
-        let src: Arc<dyn RandomAccessSource> = Arc::new(MemorySource::new(b"0123456789abcdef".as_slice()));
+        let src: Arc<dyn RandomAccessSource> =
+            Arc::new(MemorySource::new(b"0123456789abcdef".as_slice()));
         let mut stream = ChunkedAssetStream::new(src, 4, 7);
         assert_eq!(stream.remaining_bytes(), 7);
         assert_eq!(stream.next_chunk(3).unwrap(), b"456");

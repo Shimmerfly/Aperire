@@ -1,11 +1,11 @@
+use crate::model::{AperireError, BookFormat, Chapter, ChapterBundlePayload, ParsedBook, TocNode};
+use crate::parser::bundle_wire::{BundleCapabilities, encode_bundle_wire};
 use crate::parser::charset::{
     canonical_charset_name, decode_lenient, detect_txt_charset, resolve_encoding,
 };
 use crate::parser::chinese::{ChineseConversionMode, convert_chinese_text};
 use crate::parser::word_counter::{count_utf8_bytes, count_words};
 use crate::parser::{FileSource, RandomAccessSource};
-use crate::model::{AperireError, BookFormat, Chapter, ChapterBundlePayload, ParsedBook, TocNode};
-use crate::parser::bundle_wire::{BundleCapabilities, encode_bundle_wire};
 use encoding_rs::Encoding;
 use rayon::prelude::*;
 use regex::Regex;
@@ -41,45 +41,48 @@ static CHINESE_CHAPTER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^(?:[☆★●◆◇■□※·•=*─—\-【\[（(]+[\s、.]*|(?:正文|VIP|免费)?卷?\s+)?(第\s*([0-9０-９零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+)\s*[章节節回卷巻折篇編集幕部话話讲講])(.*)$",
     )
-    .unwrap()
+    .expect("valid Chinese chapter regex")
 });
 
 static ENGLISH_CHAPTER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^(?:[☆★●◆◇■□=*【\[（(]+\s*)?((?:Chapter|Part|Book|Section|Act|Episode|Volume)\s+([0-9]+|[IVXLCDM]+)(?:$|[\s:：.\-—].{0,40})|(?:Prologue|Epilogue)(?:$|[\s:：\-—].{0,40}))$",
     )
-    .unwrap()
+    .expect("valid English chapter regex")
 });
 
 static RUSSIAN_CHAPTER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^(?:[☆★●◆◇■□=*【\[（(]+\s*)?((?:Глава|Часть|Книга|Раздел|Том|Акт|Действие|Эпизод|Песнь)\s+([0-9]+|[IVXLCDM]+)(?:$|[\s:：.\-—].{0,40})|(?:Пролог|Эпилог|Предисловие|Послесловие|Введение|Заключение)(?:$|[\s:：\-—].{0,40}))$",
     )
-    .unwrap()
+    .expect("valid Russian chapter regex")
 });
 
 static SPECIAL_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^(?:[☆★●◆◇■□※·•=*【\[（(]+[\s、.]*)?((?:楔子|序章|序幕|前言|引子|尾声|终章|終章|后记|後記|あとがき|まえがき|プロローグ|エピローグ|幕間|番外編|番外|外传|外伝|完本感言|大结局)(?:\s*([0-9０-９零〇一二两三四五六七八九十百]+))?|序言)(.*)$",
     )
-    .unwrap()
+    .expect("valid special section regex")
 });
 
 static TIER2_NUMERIC_DELIM_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(?:[☆★●◆◇■□※·•]+[\s、.]*)?([0-9０-９]{1,4})\s*([.、:：\s])\s*(.*)$").unwrap()
+    Regex::new(r"^(?:[☆★●◆◇■□※·•]+[\s、.]*)?([0-9０-９]{1,4})\s*([.、:：\s])\s*(.*)$")
+        .expect("valid numeric delim regex")
 });
 
 static TIER2_NUMERIC_BARE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^([0-9０-９]{1,4})$").unwrap());
+    LazyLock::new(|| Regex::new(r"^([0-9０-９]{1,4})$").expect("valid numeric bare regex"));
 
-static TIER2_NUMERIC_BRACKET_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[（(【\[]\s*([0-9０-９]{1,4})\s*[）)】\]](.*)$").unwrap());
+static TIER2_NUMERIC_BRACKET_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[（(【\[]\s*([0-9０-９]{1,4})\s*[）)】\]](.*)$")
+        .expect("valid numeric bracket regex")
+});
 
 static TIER2_CHINESE_NUM_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^(?:[（(【\[]\s*([零〇一二两三四五六七八九十百千]+)\s*[）)】\]](.*)|([零〇一二两三四五六七八九十百千]+)\s*[、.．:：\s](.*))$",
     )
-    .unwrap()
+    .expect("valid Chinese num regex")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -113,7 +116,12 @@ impl BoundaryCheckpoints {
         self.cum_words.push(words);
     }
 
-    fn find_split_index(&self, start_exclusive: i64, target_offset: i64, end_exclusive: i64) -> Option<usize> {
+    fn find_split_index(
+        &self,
+        start_exclusive: i64,
+        target_offset: i64,
+        end_exclusive: i64,
+    ) -> Option<usize> {
         if self.offsets.is_empty() {
             return None;
         }
@@ -219,7 +227,10 @@ pub fn extract_chapters_from_bytes(
     bytes: &[u8],
     charset_name: &str,
 ) -> Result<TxtChaptersResult, AperireError> {
-    extract_chapters_from_source(&crate::parser::SliceSource::new(bytes), resolve_encoding(charset_name))
+    extract_chapters_from_source(
+        &crate::parser::SliceSource::new(bytes),
+        resolve_encoding(charset_name),
+    )
 }
 
 const PARALLEL_TXT_MIN_BYTES: u64 = 512 * 1024;
@@ -242,7 +253,11 @@ struct ChunkScanResult {
     ends_with_blank: bool,
 }
 
-fn snap_split_offset_to_newline(source: &dyn RandomAccessSource, target: u64, total_len: u64) -> Result<u64, AperireError> {
+fn snap_split_offset_to_newline(
+    source: &dyn RandomAccessSource,
+    target: u64,
+    total_len: u64,
+) -> Result<u64, AperireError> {
     let mut pos = target.min(total_len);
     let mut probe = [0u8; 4096];
     while pos < total_len {
@@ -280,7 +295,8 @@ fn scan_txt_range(
     let mut first_content_offset = -1i64;
     let mut decode_scratch = String::with_capacity(if is_utf8 { 0 } else { 512 });
 
-    let mut reader = SourceLineReader::new_range(source, start_offset, end_offset, is_utf16_le, is_utf16_be);
+    let mut reader =
+        SourceLineReader::new_range(source, start_offset, end_offset, is_utf16_le, is_utf16_be);
     while let Some((line_slice, line_byte_count)) = reader.read_next_line()? {
         let line_start_offset = total_bytes_read;
         let line_words_before = chunk_word_count;
@@ -306,13 +322,12 @@ fn scan_txt_range(
             }
         } else {
             decode_into_scratch(line_slice, encoding, &mut decode_scratch);
-            let decoded = decode_scratch.strip_prefix('\u{FEFF}').unwrap_or(&decode_scratch);
+            let decoded = decode_scratch
+                .strip_prefix('\u{FEFF}')
+                .unwrap_or(&decode_scratch);
             let words = count_words(decoded);
             let trimmed = decoded.trim_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}');
-            if trimmed.is_empty() {
-                (words, true, None)
-            } else {
-                let first_char = trimmed.chars().next().unwrap();
+            if let Some(first_char) = trimmed.chars().next() {
                 let cand = if is_possible_chapter_start(first_char)
                     && trimmed.chars().count() <= MAX_TITLE_LENGTH
                 {
@@ -321,6 +336,8 @@ fn scan_txt_range(
                     None
                 };
                 (words, false, cand)
+            } else {
+                (words, true, None)
             }
         };
 
@@ -377,7 +394,8 @@ fn decode_into_scratch(bytes: &[u8], encoding: &'static Encoding, out: &mut Stri
 pub fn extract_chapters_from_source(
     source: &dyn RandomAccessSource,
     encoding: &'static Encoding,
-) -> Result<TxtChaptersResult, AperireError> {    let total_len = source.len();
+) -> Result<TxtChaptersResult, AperireError> {
+    let total_len = source.len();
     if total_len >= PARALLEL_TXT_MIN_BYTES && is_lf_parallel_safe(encoding) {
         let threads = rayon::current_num_threads().clamp(1, 16) as u64;
         let chunk_size = (total_len / threads).max(PARALLEL_CHUNK_MIN_BYTES);
@@ -386,7 +404,7 @@ pub fn extract_chapters_from_source(
         let mut cursor = chunk_size;
         while cursor < total_len {
             let snapped = snap_split_offset_to_newline(source, cursor, total_len)?;
-            if snapped > *boundaries.last().unwrap() && snapped < total_len {
+            if boundaries.last().is_some_and(|&last| snapped > last) && snapped < total_len {
                 boundaries.push(snapped);
             }
             if snapped >= total_len {
@@ -397,10 +415,7 @@ pub fn extract_chapters_from_source(
         boundaries.push(total_len);
 
         if boundaries.len() > 2 {
-            let ranges: Vec<(u64, u64)> = boundaries
-                .windows(2)
-                .map(|w| (w[0], w[1]))
-                .collect();
+            let ranges: Vec<(u64, u64)> = boundaries.windows(2).map(|w| (w[0], w[1])).collect();
             let chunk_results: Result<Vec<ChunkScanResult>, AperireError> = ranges
                 .into_par_iter()
                 .map(|(s, e)| scan_txt_range(source, encoding, s, e))
@@ -505,7 +520,11 @@ pub fn load_chapter_html(
     byte_length: i64,
 ) -> Result<String, AperireError> {
     let raw = load_chapter_text(source, charset_name, start_byte_offset, byte_length)?;
-    Ok(parse_content_to_html(&raw, chapter_index, Some(chapter_title)))
+    Ok(parse_content_to_html(
+        &raw,
+        chapter_index,
+        Some(chapter_title),
+    ))
 }
 
 pub fn load_chapter_bundle(
@@ -652,7 +671,11 @@ fn parse_content_to_html_with_block_hint(
     out
 }
 
-pub fn extract_snippet(raw_content: &str, max_length: usize, expected_title: Option<&str>) -> String {
+pub fn extract_snippet(
+    raw_content: &str,
+    max_length: usize,
+    expected_title: Option<&str>,
+) -> String {
     let content = raw_content.strip_prefix('\u{FEFF}').unwrap_or(raw_content);
     let mut is_first_non_blank = true;
     for raw_line in content.lines() {
@@ -660,9 +683,7 @@ pub fn extract_snippet(raw_content: &str, max_length: usize, expected_title: Opt
         if line.is_empty() {
             continue;
         }
-        if is_first_non_blank
-            && resolve_heading_for_first_line(line, expected_title).is_some()
-        {
+        if is_first_non_blank && resolve_heading_for_first_line(line, expected_title).is_some() {
             is_first_non_blank = false;
             continue;
         }
@@ -758,17 +779,28 @@ pub fn is_possible_utf8_chapter_start(bytes: &[u8]) -> bool {
         let seq2 = (u16::from(b0) << 8) | u16::from(bytes[1]);
         return matches!(
             seq2,
-            0xD090 | 0xD0B0
-                | 0xD092 | 0xD0B2
-                | 0xD093 | 0xD0B3
-                | 0xD094 | 0xD0B4
-                | 0xD097 | 0xD0B7
-                | 0xD09A | 0xD0BA
-                | 0xD09F | 0xD0BF
-                | 0xD0A0 | 0xD180
-                | 0xD0A2 | 0xD182
-                | 0xD0A7 | 0xD187
-                | 0xD0AD | 0xD18D
+            0xD090
+                | 0xD0B0
+                | 0xD092
+                | 0xD0B2
+                | 0xD093
+                | 0xD0B3
+                | 0xD094
+                | 0xD0B4
+                | 0xD097
+                | 0xD0B7
+                | 0xD09A
+                | 0xD0BA
+                | 0xD09F
+                | 0xD0BF
+                | 0xD0A0
+                | 0xD180
+                | 0xD0A2
+                | 0xD182
+                | 0xD0A7
+                | 0xD187
+                | 0xD0AD
+                | 0xD18D
         );
     }
     if bytes.len() < 3 {
@@ -780,13 +812,56 @@ pub fn is_possible_utf8_chapter_start(bytes: &[u8]) -> bool {
     }
     matches!(
         seq,
-        0xE7ACAC | 0xE795AA | 0xE5BA8F | 0xE5B0BE | 0xE5908E | 0xE5BE8C | 0xE5898D | 0xE5BC95 | 0xE6A594
-            | 0xE7BB88 | 0xE7B582 | 0xE5A496 | 0xE5AE8C | 0xE5A4A7 | 0xE6ADA3 | 0xE58DB7 | 0xE5858D | 0xE5B995
-            | 0xE38182 | 0xE381BE | 0xE38397 | 0xE382A8
-            | 0xE99BB6 | 0xE38087 | 0xE4B880 | 0xE4BA8C | 0xE4B8A4 | 0xE4B889 | 0xE59B9B
-            | 0xE4BA94 | 0xE585AD | 0xE4B883 | 0xE585AB | 0xE4B99D | 0xE58D81 | 0xE799BE | 0xE58D83
-            | 0xE29886 | 0xE29885 | 0xE2978F | 0xE29786 | 0xE29787 | 0xE296A0 | 0xE296A1
-            | 0xE280BB | 0xE280A2 | 0xE29480 | 0xE28094 | 0xE38090 | 0xEFBC88
+        0xE7ACAC
+            | 0xE795AA
+            | 0xE5BA8F
+            | 0xE5B0BE
+            | 0xE5908E
+            | 0xE5BE8C
+            | 0xE5898D
+            | 0xE5BC95
+            | 0xE6A594
+            | 0xE7BB88
+            | 0xE7B582
+            | 0xE5A496
+            | 0xE5AE8C
+            | 0xE5A4A7
+            | 0xE6ADA3
+            | 0xE58DB7
+            | 0xE5858D
+            | 0xE5B995
+            | 0xE38182
+            | 0xE381BE
+            | 0xE38397
+            | 0xE382A8
+            | 0xE99BB6
+            | 0xE38087
+            | 0xE4B880
+            | 0xE4BA8C
+            | 0xE4B8A4
+            | 0xE4B889
+            | 0xE59B9B
+            | 0xE4BA94
+            | 0xE585AD
+            | 0xE4B883
+            | 0xE585AB
+            | 0xE4B99D
+            | 0xE58D81
+            | 0xE799BE
+            | 0xE58D83
+            | 0xE29886
+            | 0xE29885
+            | 0xE2978F
+            | 0xE29786
+            | 0xE29787
+            | 0xE296A0
+            | 0xE296A1
+            | 0xE280BB
+            | 0xE280A2
+            | 0xE29480
+            | 0xE28094
+            | 0xE38090
+            | 0xEFBC88
     )
 }
 
@@ -842,7 +917,9 @@ fn match_chinese_chapter(trimmed: &str) -> Option<CandidateMatch> {
     if !is_valid_heading_tail(tail) {
         return None;
     }
-    let seq = caps.get(2).and_then(|m| parse_chinese_or_arabic_number(m.as_str()));
+    let seq = caps
+        .get(2)
+        .and_then(|m| parse_chinese_or_arabic_number(m.as_str()));
     Some(CandidateMatch {
         family: CandidateFamily::Primary,
         title: clean_title(trimmed),
@@ -859,7 +936,9 @@ fn match_english_chapter(trimmed: &str) -> Option<CandidateMatch> {
     if ends_with_prose_sentence_punctuation(&title) {
         return None;
     }
-    let seq = caps.get(2).and_then(|m| parse_arabic_or_roman_number(m.as_str()));
+    let seq = caps
+        .get(2)
+        .and_then(|m| parse_arabic_or_roman_number(m.as_str()));
     Some(CandidateMatch {
         family: CandidateFamily::Primary,
         title,
@@ -876,7 +955,9 @@ fn match_russian_chapter(trimmed: &str) -> Option<CandidateMatch> {
     if ends_with_prose_sentence_punctuation(&title) {
         return None;
     }
-    let seq = caps.get(2).and_then(|m| parse_arabic_or_roman_number(m.as_str()));
+    let seq = caps
+        .get(2)
+        .and_then(|m| parse_arabic_or_roman_number(m.as_str()));
     Some(CandidateMatch {
         family: CandidateFamily::Primary,
         title,
@@ -892,14 +973,17 @@ fn match_special_section(trimmed: &str) -> Option<CandidateMatch> {
     let head = caps.get(1).map_or("", |m| m.as_str());
     let tail = caps.get(3).map_or("", |m| m.as_str());
     let valid_tail = if head == "序言" {
-        tail.trim_end_matches(|c| TRAILING_DECORATORS.contains(c)).is_empty()
+        tail.trim_end_matches(|c| TRAILING_DECORATORS.contains(c))
+            .is_empty()
     } else {
         is_valid_special_tail(tail)
     };
     if !valid_tail {
         return None;
     }
-    let seq = caps.get(2).and_then(|m| parse_chinese_or_arabic_number(m.as_str()));
+    let seq = caps
+        .get(2)
+        .and_then(|m| parse_chinese_or_arabic_number(m.as_str()));
     Some(CandidateMatch {
         family: CandidateFamily::Primary,
         title: clean_title(trimmed),
@@ -962,7 +1046,11 @@ fn match_numeric_bracketed(trimmed: &str) -> Option<CandidateMatch> {
 fn match_chinese_numeric(trimmed: &str) -> Option<CandidateMatch> {
     let caps = TIER2_CHINESE_NUM_RE.captures(trimmed)?;
     let num_token = caps.get(1).or_else(|| caps.get(3))?.as_str();
-    let tail = caps.get(2).or_else(|| caps.get(4)).map_or("", |m| m.as_str()).trim();
+    let tail = caps
+        .get(2)
+        .or_else(|| caps.get(4))
+        .map_or("", |m| m.as_str())
+        .trim();
     if tail.chars().count() > 36 || ends_with_prose_sentence_punctuation(tail) {
         return None;
     }
@@ -986,7 +1074,9 @@ fn is_valid_heading_tail(raw_tail: &str) -> bool {
     if char_len > 40 {
         return false;
     }
-    let first = cleaned.chars().next().unwrap();
+    let Some(first) = cleaned.chars().next() else {
+        return true;
+    };
     if VALID_TAIL_SEPARATORS.contains(first) {
         return !ends_with_strict_prose_break(cleaned);
     }
@@ -1000,7 +1090,9 @@ fn is_valid_special_tail(raw_tail: &str) -> bool {
     if cleaned.is_empty() {
         return true;
     }
-    let first = cleaned.chars().next().unwrap();
+    let Some(first) = cleaned.chars().next() else {
+        return true;
+    };
     cleaned.chars().count() <= 36
         && VALID_TAIL_SEPARATORS.contains(first)
         && !ends_with_strict_prose_break(cleaned)
@@ -1032,7 +1124,12 @@ fn build_chapters(
 ) -> (Vec<Chapter>, Vec<TocNode>) {
     let resolved_headings = resolve_winning_headings(primary_raw, fallback_raw, total_bytes);
     let has_detected = !resolved_headings.is_empty();
-    let raw_chapters = build_raw_chapters(&resolved_headings, first_content_offset, total_bytes, total_words);
+    let raw_chapters = build_raw_chapters(
+        &resolved_headings,
+        first_content_offset,
+        total_bytes,
+        total_words,
+    );
     split_oversized_chapters(raw_chapters, has_detected, checkpoints)
 }
 
@@ -1044,7 +1141,8 @@ fn resolve_winning_headings(
     let primary = filter_embedded_toc_blocks(primary_raw, total_bytes);
     let primary_largest_gap = compute_largest_gap(&primary, total_bytes);
     let primary_covers_book = primary.len() >= 2
-        && (total_bytes <= MAX_CHAPTER_BYTES || (primary_largest_gap as f64) < (total_bytes as f64) * 0.65);
+        && (total_bytes <= MAX_CHAPTER_BYTES
+            || (primary_largest_gap as f64) < (total_bytes as f64) * 0.65);
     if primary_covers_book || (primary.len() == 1 && total_bytes <= MAX_CHAPTER_BYTES) {
         return primary;
     }
@@ -1106,7 +1204,9 @@ fn compute_largest_gap(headings: &[CandidateMatch], total_bytes: i64) -> i64 {
             max_gap = gap;
         }
     }
-    max_gap.max(total_bytes - headings.last().unwrap().byte_offset)
+    headings
+        .last()
+        .map_or(total_bytes, |h| max_gap.max(total_bytes - h.byte_offset))
 }
 
 fn select_best_tier2_family(
@@ -1146,12 +1246,17 @@ fn score_tier2_family(list: &[CandidateMatch], total_bytes: i64) -> f64 {
     if list.len() < TIER2_MIN_CANDIDATES {
         return 0.0;
     }
-    let coverage =
-        (list.last().unwrap().byte_offset - list[0].byte_offset) as f64 / total_bytes as f64;
+    let (Some(first), Some(last)) = (list.first(), list.last()) else {
+        return 0.0;
+    };
+    let coverage = (last.byte_offset - first.byte_offset) as f64 / total_bytes as f64;
     if coverage < TIER2_MIN_COVERAGE_RATIO {
         return 0.0;
     }
-    let mut gaps: Vec<i64> = list.windows(2).map(|w| w[1].byte_offset - w[0].byte_offset).collect();
+    let mut gaps: Vec<i64> = list
+        .windows(2)
+        .map(|w| w[1].byte_offset - w[0].byte_offset)
+        .collect();
     gaps.sort_unstable();
     let median_gap = gaps[gaps.len() / 2];
     if median_gap < TIER2_MIN_MEDIAN_GAP_BYTES {
@@ -1228,7 +1333,9 @@ fn build_raw_chapters(
             h.cum_words_before
         };
         let end_offset = headings.get(i + 1).map_or(total_bytes, |n| n.byte_offset);
-        let end_words = headings.get(i + 1).map_or(total_words, |n| n.cum_words_before);
+        let end_words = headings
+            .get(i + 1)
+            .map_or(total_words, |n| n.cum_words_before);
         let byte_len = (end_offset - start_offset).max(0);
         if byte_len == 0 {
             continue;
@@ -1253,7 +1360,10 @@ fn split_oversized_chapters(
     has_detected_headings: bool,
     checkpoints: &BoundaryCheckpoints,
 ) -> (Vec<Chapter>, Vec<TocNode>) {
-    if raw_chapters.iter().all(|c| c.byte_length <= MAX_CHAPTER_BYTES) {
+    if raw_chapters
+        .iter()
+        .all(|c| c.byte_length <= MAX_CHAPTER_BYTES)
+    {
         let toc = raw_chapters
             .iter()
             .map(|ch| TocNode {
@@ -1272,7 +1382,11 @@ fn split_oversized_chapters(
     let mut toc_nodes = Vec::with_capacity(raw_chapters.len());
     for ch in raw_chapters {
         let split_points = if ch.byte_length > MAX_CHAPTER_BYTES {
-            collect_chunk_split_points(ch.start_byte_offset, ch.start_byte_offset + ch.byte_length, checkpoints)
+            collect_chunk_split_points(
+                ch.start_byte_offset,
+                ch.start_byte_offset + ch.byte_length,
+                checkpoints,
+            )
         } else {
             Vec::new()
         };
@@ -1293,7 +1407,13 @@ fn split_oversized_chapters(
                 children: Vec::new(),
             });
         } else {
-            append_split_chunks(&mut result, &mut toc_nodes, &ch, &split_points, has_detected_headings);
+            append_split_chunks(
+                &mut result,
+                &mut toc_nodes,
+                &ch,
+                &split_points,
+                has_detected_headings,
+            );
         }
     }
     (result, toc_nodes)
@@ -1528,7 +1648,9 @@ impl<'a> SourceLineReader<'a> {
         }
         let remaining = (self.source_end - self.source_offset) as usize;
         let to_read = remaining.min(self.buf.len());
-        let n = self.source.read_at(self.source_offset, &mut self.buf[..to_read])?;
+        let n = self
+            .source
+            .read_at(self.source_offset, &mut self.buf[..to_read])?;
         self.source_offset += n as u64;
         self.buf_pos = 0;
         self.buf_len = n;
@@ -1603,7 +1725,8 @@ impl<'a> SourceLineReader<'a> {
 
         // Slow path: line spans across chunk boundary or ends at EOF without '\n'.
         self.line_buf.clear();
-        self.line_buf.extend_from_slice(&self.buf[self.buf_pos..self.buf_len]);
+        self.line_buf
+            .extend_from_slice(&self.buf[self.buf_pos..self.buf_len]);
         let mut byte_count = (self.buf_len - self.buf_pos) as i64;
         self.buf_pos = self.buf_len;
 

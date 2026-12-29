@@ -1,8 +1,8 @@
+use crate::model::{AperireError, Chapter};
 use crate::parser::charset::{decode_lenient, is_valid_utf8};
 use crate::parser::txt;
 use crate::parser::zip_reader::{ZipArchive, ZipEntryPatch, repackage_zip_file};
 use crate::parser::{FileSource, RandomAccessSource};
-use crate::model::{AperireError, Chapter};
 use crc32fast::Hasher as Crc32Hasher;
 use encoding_rs::Encoding;
 use flate2::Compression;
@@ -33,16 +33,19 @@ const INJECTED_COVER_FILENAME: &str = "aperire-cover.jpg";
 const INJECTED_COVER_ITEM_ID: &str = "aperire-cover-img";
 const FB2_DEFAULT_NS: &str = "http://www.gribuser.ru/xml/fictionbook/2.0";
 
-static XML_ENCODING_CAPTURE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)encoding\s*=\s*["']([^"']+)["']"#).unwrap());
-static XML_ENCODING_ATTR_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)encoding\s*=\s*["'][^"']+["']"#).unwrap());
-static CJK_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[\u{4e00}-\u{9fff}\u{3040}-\u{30ff}\u{ac00}-\u{d7af}]").unwrap());
+static XML_ENCODING_CAPTURE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)encoding\s*=\s*["']([^"']+)["']"#).expect("valid XML encoding capture regex")
+});
+static XML_ENCODING_ATTR_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)encoding\s*=\s*["'][^"']+["']"#).expect("valid XML encoding attr regex")
+});
+static CJK_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\u{4e00}-\u{9fff}\u{3040}-\u{30ff}\u{ac00}-\u{d7af}]").expect("valid CJK regex")
+});
 static ISBN_PREFIX_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(?:urn:)?isbn\s*:?\s*").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)^(?:urn:)?isbn\s*:?\s*").expect("valid ISBN prefix regex"));
 static SAFE_CHAPTER_ID_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[^a-zA-Z0-9._-]").unwrap());
+    LazyLock::new(|| Regex::new(r"[^a-zA-Z0-9._-]").expect("valid safe chapter ID regex"));
 
 const TITLE_META_NAMES: &[&str] = &[
     "subtitle",
@@ -85,14 +88,8 @@ const FB2_TITLE_INFO_ORDER: &[&str] = &[
     "translator",
     "sequence",
 ];
-const FB2_PUBLISH_INFO_ORDER: &[&str] = &[
-    "book-name",
-    "publisher",
-    "city",
-    "year",
-    "isbn",
-    "sequence",
-];
+const FB2_PUBLISH_INFO_ORDER: &[&str] =
+    &["book-name", "publisher", "city", "year", "isbn", "sequence"];
 
 // ---------------------------------------------------------------------------
 // Shared Export Metadata DTOs
@@ -215,7 +212,11 @@ impl ExportAnnotationsPayload {
 
     fn effective_book_notes_heading(&self) -> &str {
         let trimmed = self.book_notes_heading.trim();
-        if trimmed.is_empty() { "Book Notes" } else { trimmed }
+        if trimmed.is_empty() {
+            "Book Notes"
+        } else {
+            trimmed
+        }
     }
 
     fn effective_footnote_marker(&self) -> &str {
@@ -334,7 +335,9 @@ impl XmlEl {
     }
 
     fn local_name(&self) -> &str {
-        self.tag.rsplit_once(':').map_or(self.tag.as_str(), |(_, l)| l)
+        self.tag
+            .rsplit_once(':')
+            .map_or(self.tag.as_str(), |(_, l)| l)
     }
 
     fn attr(&self, name: &str) -> Option<&str> {
@@ -586,7 +589,9 @@ fn parse_xml_document(xml: &str) -> Result<XmlEl, AperireError> {
         }
     }
 
-    root.ok_or_else(|| AperireError::CorruptedContent("XML document has no root element".to_owned()))
+    root.ok_or_else(|| {
+        AperireError::CorruptedContent("XML document has no root element".to_owned())
+    })
 }
 
 fn xml_el_from_bytes_start(e: &quick_xml::events::BytesStart<'_>) -> Result<XmlEl, AperireError> {
@@ -830,12 +835,10 @@ pub fn patch_epub_opf_xml(
     let dirty: HashSet<&str> = req.dirty_fields.iter().map(String::as_str).collect();
     let meta = &req.metadata;
 
-    if dirty.iter().any(|f| {
-        matches!(
-            *f,
-            "title" | "subtitle" | "originalTitle" | "titleSort"
-        )
-    }) {
+    if dirty
+        .iter()
+        .any(|f| matches!(*f, "title" | "subtitle" | "originalTitle" | "titleSort"))
+    {
         patch_opf_title_group(metadata_el, &mut ctx, meta);
     }
     if dirty.iter().any(|f| {
@@ -851,7 +854,12 @@ pub fn patch_epub_opf_xml(
     }
 
     if dirty.contains("description") {
-        patch_single_dc_text(metadata_el, &ctx, "description", meta.description.as_deref());
+        patch_single_dc_text(
+            metadata_el,
+            &ctx,
+            "description",
+            meta.description.as_deref(),
+        );
     }
     if dirty.contains("publisher") {
         remove_metas_where(metadata_el, |el| {
@@ -875,7 +883,11 @@ pub fn patch_epub_opf_xml(
         );
     }
     if dirty.contains("language")
-        && let Some(lang) = meta.language.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        && let Some(lang) = meta
+            .language
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
     {
         patch_opf_language(metadata_el, &ctx, lang);
     }
@@ -886,12 +898,7 @@ pub fn patch_epub_opf_xml(
         patch_single_dc_text(metadata_el, &ctx, "rights", meta.rights.as_deref());
     }
     if dirty.contains("publicationType") {
-        patch_single_dc_text(
-            metadata_el,
-            &ctx,
-            "type",
-            meta.publication_type.as_deref(),
-        );
+        patch_single_dc_text(metadata_el, &ctx, "type", meta.publication_type.as_deref());
     }
     if dirty.contains("extent") {
         patch_single_dc_text(metadata_el, &ctx, "extent", meta.extent.as_deref());
@@ -907,9 +914,9 @@ pub fn patch_epub_opf_xml(
             el.attr("name")
                 .is_some_and(|n| n.eq_ignore_ascii_case("cover"))
         });
-        metadata_el
-            .children
-            .push(XmlNodeMut::Element(ctx.make_legacy_meta("cover", &cover_id)));
+        metadata_el.children.push(XmlNodeMut::Element(
+            ctx.make_legacy_meta("cover", &cover_id),
+        ));
         pending_cover_id = Some(cover_id);
     }
 
@@ -1010,7 +1017,10 @@ pub fn inject_epub_metadata_file(
                 Some(fn_item.chapter_index),
                 &spine_entries,
             ) {
-                footnotes_by_entry.entry(entry_path).or_default().push(fn_item);
+                footnotes_by_entry
+                    .entry(entry_path)
+                    .or_default()
+                    .push(fn_item);
             }
         }
         for note in &annotations.notes {
@@ -1045,7 +1055,9 @@ pub fn inject_epub_metadata_file(
                 .get(&entry_name)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            if let Ok(patched_xhtml) = patch_chapter_xhtml_with_annotations(&raw_xhtml, fns, nts, annotations) {
+            if let Ok(patched_xhtml) =
+                patch_chapter_xhtml_with_annotations(&raw_xhtml, fns, nts, annotations)
+            {
                 replacements.push(ZipEntryPatch {
                     name: entry_name,
                     data: patched_xhtml.into_bytes(),
@@ -1226,7 +1238,11 @@ fn patch_opf_title_group(
     });
 
     let main_title = meta.title.trim();
-    let subtitle = meta.subtitle.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let subtitle = meta
+        .subtitle
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let original_title = meta
         .original_title
         .as_deref()
@@ -1260,17 +1276,12 @@ fn patch_opf_title_group(
                 None,
             )));
         if let Some(ts) = title_sort {
-            metadata_el
-                .children
-                .push(XmlNodeMut::Element(ctx.make_refining_meta(
-                    &main_id, "file-as", ts, None,
-                )));
-            metadata_el
-                .children
-                .push(XmlNodeMut::Element(ctx.make_legacy_meta(
-                    "calibre:title_sort",
-                    ts,
-                )));
+            metadata_el.children.push(XmlNodeMut::Element(
+                ctx.make_refining_meta(&main_id, "file-as", ts, None),
+            ));
+            metadata_el.children.push(XmlNodeMut::Element(
+                ctx.make_legacy_meta("calibre:title_sort", ts),
+            ));
         }
         let mut seq = 2u32;
         if let Some(sub) = subtitle {
@@ -1325,12 +1336,9 @@ fn patch_opf_title_group(
         }
         metadata_el.children.push(XmlNodeMut::Element(main_el));
         if let Some(ts) = title_sort {
-            metadata_el
-                .children
-                .push(XmlNodeMut::Element(ctx.make_legacy_meta(
-                    "calibre:title_sort",
-                    ts,
-                )));
+            metadata_el.children.push(XmlNodeMut::Element(
+                ctx.make_legacy_meta("calibre:title_sort", ts),
+            ));
         }
         if let Some(sub) = subtitle {
             metadata_el
@@ -1338,12 +1346,9 @@ fn patch_opf_title_group(
                 .push(XmlNodeMut::Element(ctx.make_legacy_meta("subtitle", sub)));
         }
         if let Some(orig) = original_title {
-            metadata_el
-                .children
-                .push(XmlNodeMut::Element(ctx.make_legacy_meta(
-                    "calibre:original_title",
-                    orig,
-                )));
+            metadata_el.children.push(XmlNodeMut::Element(
+                ctx.make_legacy_meta("calibre:original_title", orig),
+            ));
         }
     }
 }
@@ -1428,11 +1433,9 @@ fn patch_opf_creator_group(
                     )));
                 seq += 1;
                 if let Some(fa) = effective_file_as {
-                    metadata_el
-                        .children
-                        .push(XmlNodeMut::Element(ctx.make_refining_meta(
-                            &id, "file-as", fa, None,
-                        )));
+                    metadata_el.children.push(XmlNodeMut::Element(
+                        ctx.make_refining_meta(&id, "file-as", fa, None),
+                    ));
                 }
             } else {
                 ctx.set_opf_attr(&mut el, "role", marc_role);
@@ -1483,12 +1486,9 @@ fn patch_opf_creator_group(
     }
 
     if let Some(asort) = author_sort {
-        metadata_el
-            .children
-            .push(XmlNodeMut::Element(ctx.make_legacy_meta(
-                "calibre:author_sort",
-                asort,
-            )));
+        metadata_el.children.push(XmlNodeMut::Element(
+            ctx.make_legacy_meta("calibre:author_sort", asort),
+        ));
     }
 }
 
@@ -1537,7 +1537,12 @@ fn patch_opf_series_group(
     });
     remove_refining_metas(metadata_el, &removed_ids);
 
-    let Some(series) = meta.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+    let Some(series) = meta
+        .series
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return;
     };
     let pos_text = meta.series_position.map(format_series_position);
@@ -1566,19 +1571,13 @@ fn patch_opf_series_group(
                 )));
         }
     }
-    metadata_el
-        .children
-        .push(XmlNodeMut::Element(ctx.make_legacy_meta(
-            "calibre:series",
-            series,
-        )));
+    metadata_el.children.push(XmlNodeMut::Element(
+        ctx.make_legacy_meta("calibre:series", series),
+    ));
     if let Some(pos) = pos_text.as_deref() {
-        metadata_el
-            .children
-            .push(XmlNodeMut::Element(ctx.make_legacy_meta(
-                "calibre:series_index",
-                pos,
-            )));
+        metadata_el.children.push(XmlNodeMut::Element(
+            ctx.make_legacy_meta("calibre:series_index", pos),
+        ));
     }
 }
 
@@ -1597,11 +1596,7 @@ fn patch_single_dc_text(
     }
 }
 
-fn patch_opf_publish_date(
-    metadata_el: &mut XmlEl,
-    ctx: &OpfPatchCtx,
-    publish_date: Option<&str>,
-) {
+fn patch_opf_publish_date(metadata_el: &mut XmlEl, ctx: &OpfPatchCtx, publish_date: Option<&str>) {
     let mut removed_ids = HashSet::new();
     metadata_el.children.retain(|node| match node {
         XmlNodeMut::Element(el) if el.local_name().eq_ignore_ascii_case("date") => {
@@ -1751,7 +1746,11 @@ fn patch_opf_source_url(metadata_el: &mut XmlEl, ctx: &OpfPatchCtx, source_url: 
 }
 
 fn strip_cover_image_property(item: &mut XmlEl) {
-    let Some(props) = item.attr("properties").map(str::trim).filter(|s| !s.is_empty()) else {
+    let Some(props) = item
+        .attr("properties")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return;
     };
     let filtered: Vec<&str> = props
@@ -1787,12 +1786,9 @@ fn upsert_dcterms_modified(metadata_el: &mut XmlEl, ctx: &OpfPatchCtx, iso_times
         _ => true,
     });
     if !updated {
-        metadata_el
-            .children
-            .push(XmlNodeMut::Element(ctx.make_property_meta(
-                "dcterms:modified",
-                iso_timestamp,
-            )));
+        metadata_el.children.push(XmlNodeMut::Element(
+            ctx.make_property_meta("dcterms:modified", iso_timestamp),
+        ));
     }
 }
 
@@ -1803,17 +1799,20 @@ fn upsert_dcterms_modified(metadata_el: &mut XmlEl, ctx: &OpfPatchCtx, iso_times
 pub fn patch_fb2_bytes(raw_bytes: &[u8], req: &Fb2InjectRequest) -> Result<Vec<u8>, AperireError> {
     let decoded = decode_fb2_bytes_to_utf8(raw_bytes);
     let header_limit = decoded.len().min(2048);
-    let normalized_decl: std::borrow::Cow<'_, str> = if decoded.as_bytes().starts_with(b"\xEF\xBB\xBF") {
-        normalize_fb2_decl(&decoded[3..header_limit], &decoded[..3], &decoded)
-    } else {
-        normalize_fb2_decl(&decoded[..header_limit], "", &decoded)
-    };
+    let normalized_decl: std::borrow::Cow<'_, str> =
+        if decoded.as_bytes().starts_with(b"\xEF\xBB\xBF") {
+            normalize_fb2_decl(&decoded[3..header_limit], &decoded[..3], &decoded)
+        } else {
+            normalize_fb2_decl(&decoded[..header_limit], "", &decoded)
+        };
 
     let dirty: HashSet<&str> = req.dirty_fields.iter().map(String::as_str).collect();
     let meta = &req.metadata;
 
     // Locate <description ...>...</description> slice without touching <body> or huge <binary> blocks.
-    if let Some((desc_start, desc_end)) = find_xml_element_byte_span(&normalized_decl, "description") {
+    if let Some((desc_start, desc_end)) =
+        find_xml_element_byte_span(&normalized_decl, "description")
+    {
         let desc_slice = &normalized_decl[desc_start..desc_end];
         let mut desc_el = parse_xml_document(desc_slice)?;
         patch_fb2_description_el(&mut desc_el, meta, &dirty);
@@ -1924,11 +1923,7 @@ pub fn inject_fb2_metadata_file(
     }
 }
 
-fn patch_fb2_description_el(
-    desc_el: &mut XmlEl,
-    meta: &ExportBookMetadata,
-    dirty: &HashSet<&str>,
-) {
+fn patch_fb2_description_el(desc_el: &mut XmlEl, meta: &ExportBookMetadata, dirty: &HashSet<&str>) {
     if desc_el.child_el("title-info").is_none() {
         desc_el
             .children
@@ -1974,7 +1969,11 @@ fn patch_fb2_description_el(
             }
         }
         if dirty.contains("language")
-            && let Some(lang) = meta.language.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            && let Some(lang) = meta
+                .language
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
         {
             remove_children_by_local(title_info, "lang");
             let mut el = XmlEl::new("lang");
@@ -1983,7 +1982,12 @@ fn patch_fb2_description_el(
         }
         if dirty.contains("series") || dirty.contains("seriesPosition") {
             remove_children_by_local(title_info, "sequence");
-            if let Some(series) = meta.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(series) = meta
+                .series
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 let mut seq = XmlEl::new("sequence");
                 seq.set_attr("name", series);
                 if let Some(pos) = meta.series_position {
@@ -2384,7 +2388,12 @@ fn write_epub3_with_bodies(
 ) -> Result<(), AperireError> {
     let active_annotations = req.annotations.as_ref().filter(|a| !a.is_empty());
     let book_level_notes: Vec<&ExportBookNoteItem> = active_annotations
-        .map(|a| a.notes.iter().filter(|n| n.chapter_index.is_none()).collect())
+        .map(|a| {
+            a.notes
+                .iter()
+                .filter(|n| n.chapter_index.is_none())
+                .collect()
+        })
         .unwrap_or_default();
 
     let mut effective_req_owned: Option<Epub3BuildRequest> = None;
@@ -2510,7 +2519,8 @@ fn write_epub3_with_bodies(
                 .filter(|n| n.chapter_index == Some(ch_idx))
                 .collect();
             if (!ch_fns.is_empty() || !ch_notes.is_empty())
-                && let Ok(patched) = patch_chapter_xhtml_with_annotations(&xhtml, &ch_fns, &ch_notes, annotations)
+                && let Ok(patched) =
+                    patch_chapter_xhtml_with_annotations(&xhtml, &ch_fns, &ch_notes, annotations)
             {
                 xhtml = patched;
             }
@@ -2668,7 +2678,12 @@ fn build_epub3_content_opf(
         xml_escaped(main_title)
     ));
     s.push_str("    <meta refines=\"#title-main\" property=\"title-type\">main</meta>\n");
-    if let Some(ts) = meta.title_sort.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(ts) = meta
+        .title_sort
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         s.push_str(&format!(
             "    <meta refines=\"#title-main\" property=\"file-as\">{}</meta>\n",
             xml_escaped(ts)
@@ -2678,7 +2693,12 @@ fn build_epub3_content_opf(
             xml_escaped(ts)
         ));
     }
-    if let Some(sub) = meta.subtitle.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(sub) = meta
+        .subtitle
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         s.push_str(&format!(
             "    <dc:title id=\"title-sub\">{}</dc:title>\n",
             xml_escaped(sub)
@@ -2745,13 +2765,20 @@ fn build_epub3_content_opf(
     emit_role(&mut s, &mut seq, &meta.illustrators, "ill", None);
     emit_role(&mut s, &mut seq, &meta.translators, "trl", None);
 
-    if let Some(series) = meta.series.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(series) = meta
+        .series
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         let pos = meta.series_position.map(format_series_position);
         s.push_str(&format!(
             "    <meta property=\"belongs-to-collection\" id=\"series-main\">{}</meta>\n",
             xml_escaped(series)
         ));
-        s.push_str("    <meta refines=\"#series-main\" property=\"collection-type\">series</meta>\n");
+        s.push_str(
+            "    <meta refines=\"#series-main\" property=\"collection-type\">series</meta>\n",
+        );
         if let Some(p) = pos.as_deref() {
             s.push_str(&format!(
                 "    <meta refines=\"#series-main\" property=\"group-position\">{}</meta>\n",
@@ -2774,13 +2801,34 @@ fn build_epub3_content_opf(
         "    <dc:language>{}</dc:language>\n",
         xml_escaped(lang)
     ));
-    if let Some(v) = meta.description.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
-        s.push_str(&format!("    <dc:description>{}</dc:description>\n", xml_escaped(v)));
+    if let Some(v) = meta
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        s.push_str(&format!(
+            "    <dc:description>{}</dc:description>\n",
+            xml_escaped(v)
+        ));
     }
-    if let Some(v) = meta.publisher.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
-        s.push_str(&format!("    <dc:publisher>{}</dc:publisher>\n", xml_escaped(v)));
+    if let Some(v) = meta
+        .publisher
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        s.push_str(&format!(
+            "    <dc:publisher>{}</dc:publisher>\n",
+            xml_escaped(v)
+        ));
     }
-    if let Some(v) = meta.publish_date.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(v) = meta
+        .publish_date
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         s.push_str(&format!("    <dc:date>{}</dc:date>\n", xml_escaped(v)));
     }
     if let Some(v) = meta
@@ -2791,17 +2839,38 @@ fn build_epub3_content_opf(
     {
         s.push_str(&format!("    <dc:type>{}</dc:type>\n", xml_escaped(v)));
     }
-    if let Some(v) = meta.extent.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(v) = meta
+        .extent
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         s.push_str(&format!("    <dc:extent>{}</dc:extent>\n", xml_escaped(v)));
     }
-    if let Some(v) = meta.rights.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(v) = meta
+        .rights
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         s.push_str(&format!("    <dc:rights>{}</dc:rights>\n", xml_escaped(v)));
     }
-    if let Some(v) = meta.source_url.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
-        s.push_str(&format!("    <link rel=\"related\" href=\"{}\"/>\n", xml_escaped(v)));
+    if let Some(v) = meta
+        .source_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        s.push_str(&format!(
+            "    <link rel=\"related\" href=\"{}\"/>\n",
+            xml_escaped(v)
+        ));
     }
     for tag in normalize_name_list(&meta.subject_list) {
-        s.push_str(&format!("    <dc:subject>{}</dc:subject>\n", xml_escaped(&tag)));
+        s.push_str(&format!(
+            "    <dc:subject>{}</dc:subject>\n",
+            xml_escaped(&tag)
+        ));
     }
     s.push_str(&format!(
         "    <meta property=\"dcterms:modified\">{}</meta>\n",
@@ -2859,11 +2928,9 @@ fn build_epub3_nav_xhtml(req: &Epub3BuildRequest, lang: &str) -> String {
     for ch in &req.chapters {
         let href = xml_escaped(&epub3_chapter_href(&ch.chapter_id));
         let title = xml_escaped(&ch.title);
-        let group_title = ch
-            .group_title
-            .as_deref()
-            .filter(|g| !g.trim().is_empty());
-        let group_key = group_title.map(|g| format!("{}|{g}", ch.group_id.as_deref().unwrap_or("")));
+        let group_title = ch.group_title.as_deref().filter(|g| !g.trim().is_empty());
+        let group_key =
+            group_title.map(|g| format!("{}|{g}", ch.group_id.as_deref().unwrap_or("")));
 
         if group_key != open_group_key {
             if open_group_key.is_some() {
@@ -2871,7 +2938,10 @@ fn build_epub3_nav_xhtml(req: &Epub3BuildRequest, lang: &str) -> String {
             }
             if let Some(gt) = group_title {
                 s.push_str("      <li>\n");
-                s.push_str(&format!("        <a href=\"{href}\">{}</a>\n", xml_escaped(gt)));
+                s.push_str(&format!(
+                    "        <a href=\"{href}\">{}</a>\n",
+                    xml_escaped(gt)
+                ));
                 s.push_str("        <ol>\n");
             }
             open_group_key = group_key;
@@ -2881,7 +2951,9 @@ fn build_epub3_nav_xhtml(req: &Epub3BuildRequest, lang: &str) -> String {
         } else {
             "      "
         };
-        s.push_str(&format!("{indent}<li><a href=\"{href}\">{title}</a></li>\n"));
+        s.push_str(&format!(
+            "{indent}<li><a href=\"{href}\">{title}</a></li>\n"
+        ));
     }
     if open_group_key.is_some() {
         s.push_str("        </ol>\n      </li>\n");
@@ -2890,7 +2962,12 @@ fn build_epub3_nav_xhtml(req: &Epub3BuildRequest, lang: &str) -> String {
     s
 }
 
-fn build_epub3_chapter_xhtml(ch: &Epub3ChapterInputDto, lang: &str, is_vertical: bool, body_html: &str) -> String {
+fn build_epub3_chapter_xhtml(
+    ch: &Epub3ChapterInputDto,
+    lang: &str,
+    is_vertical: bool,
+    body_html: &str,
+) -> String {
     let escaped_lang = xml_escaped(lang);
     let html_class = if is_vertical {
         " class=\"aperire-vertical\""
@@ -2907,16 +2984,30 @@ fn build_epub3_chapter_xhtml(ch: &Epub3ChapterInputDto, lang: &str, is_vertical:
     s.push_str("  <link rel=\"stylesheet\" type=\"text/css\" href=\"../Styles/style.css\"/>\n");
     s.push_str("</head>\n<body>\n");
     if let Some(g) = ch.group_title.as_deref().filter(|v| !v.trim().is_empty()) {
-        s.push_str(&format!("  <p class=\"chapter-group\">{}</p>\n", xml_escaped(g)));
+        s.push_str(&format!(
+            "  <p class=\"chapter-group\">{}</p>\n",
+            xml_escaped(g)
+        ));
     }
-    s.push_str(&format!("  <h1 class=\"chapter-title\">{}</h1>\n", xml_escaped(&ch.title)));
-    if let Some(note) = ch.author_note_before.as_deref().filter(|v| !v.trim().is_empty()) {
+    s.push_str(&format!(
+        "  <h1 class=\"chapter-title\">{}</h1>\n",
+        xml_escaped(&ch.title)
+    ));
+    if let Some(note) = ch
+        .author_note_before
+        .as_deref()
+        .filter(|v| !v.trim().is_empty())
+    {
         s.push_str(&format!("  <aside class=\"author-note\">{note}</aside>\n"));
     }
     s.push_str("  <div class=\"chapter-body\">");
     s.push_str(body_html);
     s.push_str("</div>\n");
-    if let Some(note) = ch.author_note_after.as_deref().filter(|v| !v.trim().is_empty()) {
+    if let Some(note) = ch
+        .author_note_after
+        .as_deref()
+        .filter(|v| !v.trim().is_empty())
+    {
         s.push_str(&format!("  <aside class=\"author-note\">{note}</aside>\n"));
     }
     s.push_str("</body>\n</html>\n");
@@ -2996,7 +3087,11 @@ fn resolve_annotation_zip_entry(
     spine_entries: &[String],
 ) -> Option<String> {
     if let Some(raw_path) = resource_path.map(str::trim).filter(|s| !s.is_empty()) {
-        let stripped = raw_path.split('#').next().unwrap_or(raw_path).trim_start_matches('/');
+        let stripped = raw_path
+            .split('#')
+            .next()
+            .unwrap_or(raw_path)
+            .trim_start_matches('/');
         if zip.find_entry(stripped).is_some() {
             return Some(stripped.to_owned());
         }
@@ -3006,12 +3101,17 @@ fn resolve_annotation_zip_entry(
     zip.find_entry(candidate).map(|_| candidate.clone())
 }
 
-fn register_appendix_in_opf(raw_opf_xml: &str, appendix_href: &str) -> Result<String, AperireError> {
+fn register_appendix_in_opf(
+    raw_opf_xml: &str,
+    appendix_href: &str,
+) -> Result<String, AperireError> {
     let mut pkg = parse_xml_document(raw_opf_xml)?;
     let item_id = "aperire-reading-notes";
     if let Some(manifest) = pkg.child_el_mut("manifest") {
         let already = manifest.children.iter().any(|n| match n {
-            XmlNodeMut::Element(el) => el.attr("id") == Some(item_id) || el.attr("href") == Some(appendix_href),
+            XmlNodeMut::Element(el) => {
+                el.attr("id") == Some(item_id) || el.attr("href") == Some(appendix_href)
+            }
             _ => false,
         });
         if !already {
@@ -3064,7 +3164,11 @@ fn build_book_notes_appendix_body(notes: &[&ExportBookNoteItem]) -> String {
     out
 }
 
-fn build_book_notes_appendix_xhtml(heading: &str, notes: &[&ExportBookNoteItem], lang: &str) -> String {
+fn build_book_notes_appendix_xhtml(
+    heading: &str,
+    notes: &[&ExportBookNoteItem],
+    lang: &str,
+) -> String {
     let safe_lang = xml_escaped(lang);
     let safe_heading = xml_escaped(heading);
     let body = build_book_notes_appendix_body(notes);
@@ -3150,7 +3254,8 @@ fn patch_chapter_xhtml_with_annotations(
             used_ids.insert(ref_id.clone());
             seq += 1;
 
-            let inserted_inline = insert_custom_noteref_in_body(body, item, &ref_id, &fn_id, marker);
+            let inserted_inline =
+                insert_custom_noteref_in_body(body, item, &ref_id, &fn_id, marker);
 
             let mut aside = XmlEl::new("aside");
             aside.set_attr("id", fn_id);
@@ -3223,7 +3328,12 @@ fn append_text_paragraphs(parent: &mut XmlEl, text: &str) {
 }
 
 fn extract_target_anchor_id(fn_item: &ExportFootnoteItem) -> Option<String> {
-    if let Some(id) = fn_item.native_anchor_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(id) = fn_item
+        .native_anchor_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return Some(id.to_owned());
     }
     let key = fn_item.native_key.as_deref()?;
@@ -3246,7 +3356,8 @@ fn apply_native_footnote_override(body: &mut XmlEl, fn_item: &ExportFootnoteItem
     }
     if let Some(target_occ) = parse_inline_occ(fn_item.native_key.as_deref()) {
         let mut seen = 0usize;
-        let _ = update_inline_footnote_attr_by_occ(body, target_occ, &mut seen, fn_item.content.trim());
+        let _ =
+            update_inline_footnote_attr_by_occ(body, target_occ, &mut seen, fn_item.content.trim());
     }
 }
 
@@ -3257,7 +3368,9 @@ fn replace_element_body_by_id(el: &mut XmlEl, target_id: &str, new_text: &str) -
             .iter()
             .filter(|n| match n {
                 XmlNodeMut::Element(child) if child.local_name().eq_ignore_ascii_case("a") => {
-                    child.attr_local("type").is_some_and(|t| t.contains("backlink"))
+                    child
+                        .attr_local("type")
+                        .is_some_and(|t| t.contains("backlink"))
                         || child.attr("role") == Some("doc-backlink")
                 }
                 _ => false,
@@ -3294,7 +3407,12 @@ fn update_inline_footnote_attr_by_occ(
 ) -> bool {
     if is_inline_footnote_xml_el(el) {
         if *seen == target_occ {
-            for attr_name in ["data-footnote", "zy-footnote", "data-wr-footernote", "data-note"] {
+            for attr_name in [
+                "data-footnote",
+                "zy-footnote",
+                "data-wr-footernote",
+                "data-note",
+            ] {
                 if el.attr(attr_name).is_some() {
                     el.set_attr(attr_name, new_text);
                     return true;
@@ -3440,7 +3558,14 @@ fn locate_custom_quote_end_char(full_text: &str, item: &ExportFootnoteItem) -> O
             if before.ends_with(prefix) {
                 score += 100;
             } else {
-                let tail: String = prefix.chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();
+                let tail: String = prefix
+                    .chars()
+                    .rev()
+                    .take(8)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
                 if !tail.is_empty() && before.ends_with(&tail) {
                     score += 40;
                 }
@@ -3465,7 +3590,11 @@ fn locate_custom_quote_end_char(full_text: &str, item: &ExportFootnoteItem) -> O
             best_score = score;
             best_end_char = Some(start_char + quote.chars().count());
         }
-        search_byte = match_byte + full_text[match_byte..].chars().next().map_or(1, char::len_utf8);
+        search_byte = match_byte
+            + full_text[match_byte..]
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
     }
 
     best_end_char
@@ -3523,7 +3652,9 @@ fn insert_custom_noteref_in_body(
     noteref.set_text(marker);
 
     parent.children[leaf_idx] = XmlNodeMut::Text(head);
-    parent.children.insert(leaf_idx + 1, XmlNodeMut::Element(noteref));
+    parent
+        .children
+        .insert(leaf_idx + 1, XmlNodeMut::Element(noteref));
     if !tail.is_empty() {
         parent.children.insert(leaf_idx + 2, XmlNodeMut::Text(tail));
     }
@@ -3582,7 +3713,9 @@ mod tests {
         assert!(patched.contains("belongs-to-collection"));
         assert!(patched.contains("aperire-cover.jpg"));
         assert!(patched.contains("2026-12-28T05:00:00Z"));
-        assert!(!patched.contains(r#"href="old.jpg" media-type="image/jpeg" properties="cover-image""#));
+        assert!(
+            !patched.contains(r#"href="old.jpg" media-type="image/jpeg" properties="cover-image""#)
+        );
     }
 
     #[test]
@@ -3721,7 +3854,8 @@ mod tests {
 
         let fns: Vec<&ExportFootnoteItem> = annotations.footnotes.iter().collect();
         let notes: Vec<&ExportBookNoteItem> = annotations.notes.iter().collect();
-        let patched = patch_chapter_xhtml_with_annotations(raw_xhtml, &fns, &notes, &annotations).unwrap();
+        let patched =
+            patch_chapter_xhtml_with_annotations(raw_xhtml, &fns, &notes, &annotations).unwrap();
 
         // 验证重新解析为严格 XML 无报错
         let reparsed = parse_xml_document(&patched).unwrap();

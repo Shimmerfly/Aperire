@@ -15,5 +15,9 @@ class RustDomainParityTest {
         assertEquals(ParserVersions.MOBI.toUInt(), versions.mobiParserVersion)
         assertEquals(ParserVersions.FB2.toUInt(), versions.fb2ParserVersion)
         assertEquals(ParserVersions.TXT.toUInt(), versions.txtParserVersion)
+        assertEquals(
+            ParserVersions.REMOTE_CHAPTER_SANITIZER.toUInt(),
+            versions.remoteChapterSanitizerVersion,
+        )
     }
 }

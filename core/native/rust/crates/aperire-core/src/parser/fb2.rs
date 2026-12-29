@@ -1,3 +1,4 @@
+use crate::model::{AperireError, BookFormat, Chapter, ParsedBook, TocNode};
 use crate::parser::archive::BookArchive;
 use crate::parser::charset::{
     canonical_charset_name, decode_lenient, detect_xml_declared_encoding, has_utf8_bom,
@@ -8,7 +9,6 @@ use crate::parser::word_counter::count_html;
 use crate::parser::xml_tree::{XmlChild, XmlNode, decode_html_entities, parse_xml};
 use crate::parser::zip_reader::ZipArchive;
 use crate::parser::{FileSource, MemorySource, RandomAccessSource};
-use crate::model::{AperireError, BookFormat, Chapter, ParsedBook, TocNode};
 use base64::Engine;
 use encoding_rs::Encoding;
 use regex::{Captures, Regex};
@@ -26,7 +26,7 @@ const DEFAULT_COVER_TITLE: &str = "封面";
 const DEFAULT_NOTES_TITLE: &str = "注释";
 
 static HREF_HASH_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r##"href="#([^"]+)""##).unwrap());
+    LazyLock::new(|| Regex::new(r##"href="#([^"]+)""##).expect("valid href hash regex"));
 
 const FB2_CSS: &str = "body { margin: 0; padding: 0; }
 .fb2-chapter { display: block; }
@@ -120,7 +120,9 @@ impl Fb2Archive {
             .or_else(|| parsed.element_children().next())
             .cloned()
             .ok_or_else(|| {
-                AperireError::CorruptedContent("Failed to parse FB2 XML: FictionBook root missing".to_owned())
+                AperireError::CorruptedContent(
+                    "Failed to parse FB2 XML: FictionBook root missing".to_owned(),
+                )
             })?;
         drop(parsed);
 
@@ -200,8 +202,9 @@ impl Fb2Archive {
     }
 
     fn ensure_converted(&self) -> &Fb2Converted {
-        self.converted
-            .get_or_init(|| convert_document(&self.root, &self.binaries_by_id, self.cover_path.clone()))
+        self.converted.get_or_init(|| {
+            convert_document(&self.root, &self.binaries_by_id, self.cover_path.clone())
+        })
     }
 
     fn read_image_by_key(&self, key: &str) -> Option<Vec<u8>> {
@@ -343,17 +346,44 @@ fn extract_fb2_from_zip(source: Arc<dyn RandomAccessSource>) -> Result<Vec<u8>, 
         .copied()
         .filter(|e| is_likely_text_entry(&e.name))
         .max_by_key(|e| e.uncompressed_size)
-        .or_else(|| candidates.iter().copied().max_by_key(|e| e.uncompressed_size))
-        .ok_or_else(|| AperireError::CorruptedContent("FB2 zip has no usable entries".to_owned()))?;
+        .or_else(|| {
+            candidates
+                .iter()
+                .copied()
+                .max_by_key(|e| e.uncompressed_size)
+        })
+        .ok_or_else(|| {
+            AperireError::CorruptedContent("FB2 zip has no usable entries".to_owned())
+        })?;
     zip.read_entry_bytes(largest, MAX_CONTAINER_BYTES)
 }
 
 fn is_likely_text_entry(name: &str) -> bool {
-    let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+    let ext = name
+        .rsplit_once('.')
+        .map_or("", |(_, e)| e)
+        .to_ascii_lowercase();
     !matches!(
         ext.as_str(),
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "avif" | "ico" | "mp3" | "m4a"
-            | "ogg" | "wav" | "mp4" | "ttf" | "otf" | "woff" | "woff2" | "zip"
+        "jpg"
+            | "jpeg"
+            | "png"
+            | "gif"
+            | "webp"
+            | "bmp"
+            | "svg"
+            | "avif"
+            | "ico"
+            | "mp3"
+            | "m4a"
+            | "ogg"
+            | "wav"
+            | "mp4"
+            | "ttf"
+            | "otf"
+            | "woff"
+            | "woff2"
+            | "zip"
     )
 }
 
@@ -458,13 +488,14 @@ fn index_binaries(root: &XmlNode) -> (HashMap<String, Fb2BinaryEntry>, HashMap<S
         if b64.trim().is_empty() {
             continue;
         }
-        let ct = bin.attr("content-type").map(str::trim).unwrap_or("").to_owned();
+        let ct = bin
+            .attr("content-type")
+            .map(str::trim)
+            .unwrap_or("")
+            .to_owned();
         let ext = binary_extension(&ct, &norm_id);
         let base_name = sanitize_binary_filename(&norm_id);
-        let preferred = if base_name
-            .to_ascii_lowercase()
-            .ends_with(&format!(".{ext}"))
-        {
+        let preferred = if base_name.to_ascii_lowercase().ends_with(&format!(".{ext}")) {
             base_name
         } else {
             format!("{base_name}.{ext}")
@@ -562,7 +593,10 @@ fn resolve_binary_path<'a>(
     binaries.get(last).map(|e| e.path.as_str())
 }
 
-fn resolve_cover_path(root: &XmlNode, binaries: &HashMap<String, Fb2BinaryEntry>) -> Option<String> {
+fn resolve_cover_path(
+    root: &XmlNode,
+    binaries: &HashMap<String, Fb2BinaryEntry>,
+) -> Option<String> {
     if let Some(img) = root
         .first_child_local("description")
         .and_then(|d| d.first_child_local("title-info"))
@@ -576,9 +610,15 @@ fn resolve_cover_path(root: &XmlNode, binaries: &HashMap<String, Fb2BinaryEntry>
         .iter()
         .find(|(id, entry)| {
             id.to_ascii_lowercase().contains("cover")
-                && (entry.content_type.to_ascii_lowercase().starts_with("image/")
+                && (entry
+                    .content_type
+                    .to_ascii_lowercase()
+                    .starts_with("image/")
                     || matches!(
-                        id.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase().as_str(),
+                        id.rsplit_once('.')
+                            .map_or("", |(_, e)| e)
+                            .to_ascii_lowercase()
+                            .as_str(),
                         "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "avif" | "ico"
                     ))
         })
@@ -586,7 +626,10 @@ fn resolve_cover_path(root: &XmlNode, binaries: &HashMap<String, Fb2BinaryEntry>
 }
 
 fn image_href(node: &XmlNode) -> String {
-    node.attr_by_local("href").map(str::trim).unwrap_or("").to_owned()
+    node.attr_by_local("href")
+        .map(str::trim)
+        .unwrap_or("")
+        .to_owned()
 }
 
 struct Draft {
@@ -670,7 +713,11 @@ fn convert_document(
         .filter(|s| !s.is_empty());
 
     let bodies: Vec<&XmlNode> = root.children_by_local("body").collect();
-    let notes_bodies: Vec<&XmlNode> = bodies.iter().copied().filter(|b| is_notes_body(b)).collect();
+    let notes_bodies: Vec<&XmlNode> = bodies
+        .iter()
+        .copied()
+        .filter(|b| is_notes_body(b))
+        .collect();
     let main_body = bodies
         .iter()
         .copied()
@@ -902,7 +949,8 @@ fn has_meaningful_content(node: &XmlNode) -> bool {
     if has_rendered_content(node) {
         return true;
     }
-    node.children_by_local("section").any(has_meaningful_content)
+    node.children_by_local("section")
+        .any(has_meaningful_content)
 }
 
 fn has_rendered_content(node: &XmlNode) -> bool {
@@ -1000,7 +1048,10 @@ fn convert_section(sec: &XmlNode, ctx: &mut RenderCtx<'_>, include_root_title: b
                     ctx.depth -= 1;
                 } else if el.local_name() == "title" && !include_root_title {
                     continue;
-                } else if el.local_name() == "title" && !rendered_first_title && render_title_with_anchor {
+                } else if el.local_name() == "title"
+                    && !rendered_first_title
+                    && render_title_with_anchor
+                {
                     rendered_first_title = true;
                     out.push_str(&render_title(el, ctx.depth, anchor_id));
                 } else {
@@ -1195,7 +1246,10 @@ fn append_poem_child(out: &mut String, child: &XmlChild, ctx: &mut RenderCtx<'_>
     }
 }
 
-fn render_block_image(node: &XmlNode, binaries: &HashMap<String, Fb2BinaryEntry>) -> Option<String> {
+fn render_block_image(
+    node: &XmlNode,
+    binaries: &HashMap<String, Fb2BinaryEntry>,
+) -> Option<String> {
     let path = resolve_binary_path(&image_href(node), binaries)?;
     let alt = node
         .attr("alt")
@@ -1312,7 +1366,9 @@ fn render_inline_children_into(out: &mut String, node: &XmlNode, ctx: &mut Rende
 fn append_inline_text_escaped(t: &str, out: &mut String) {
     let unescaped = decode_html_entities(t);
     let s = unescaped.as_ref();
-    if s.chars().any(|c| c.is_whitespace() && !matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{00A0}')) {
+    if s.chars()
+        .any(|c| c.is_whitespace() && !matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{00A0}'))
+    {
         escape_xml_into(&normalize_inline_text(t), out);
         return;
     }
@@ -1433,10 +1489,7 @@ fn render_anchor_into(out: &mut String, node: &XmlNode, ctx: &mut RenderCtx<'_>)
         out.push_str(&inner);
         return;
     }
-    let scheme = raw_href
-        .split_once(':')
-        .map(|(s, _)| s)
-        .unwrap_or("");
+    let scheme = raw_href.split_once(':').map(|(s, _)| s).unwrap_or("");
     if !scheme.eq_ignore_ascii_case("http")
         && !scheme.eq_ignore_ascii_case("https")
         && !scheme.eq_ignore_ascii_case("mailto")
@@ -1451,11 +1504,7 @@ fn render_anchor_into(out: &mut String, node: &XmlNode, ctx: &mut RenderCtx<'_>)
     out.push_str("</a>");
 }
 
-fn rewrite_anchors(
-    html: &mut String,
-    id_to_path: &HashMap<String, String>,
-    current_path: &str,
-) {
+fn rewrite_anchors(html: &mut String, id_to_path: &HashMap<String, String>, current_path: &str) {
     if !html.contains(r##"href="#"##) {
         return;
     }

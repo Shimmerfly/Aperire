@@ -85,9 +85,12 @@ pub fn write_aperire_archive_file(
         true,
     )?;
 
-    let mut written_hashes: HashSet<&str> = HashSet::with_capacity(cover_files.len() + inline_covers.len());
+    let mut written_hashes: HashSet<&str> =
+        HashSet::with_capacity(cover_files.len() + inline_covers.len());
     for cover in cover_files {
-        if !is_valid_cover_hash(&cover.cover_hash) || !written_hashes.insert(cover.cover_hash.as_str()) {
+        if !is_valid_cover_hash(&cover.cover_hash)
+            || !written_hashes.insert(cover.cover_hash.as_str())
+        {
             continue;
         }
         let Ok(bytes) = fs::read(&cover.file_path) else {
@@ -111,6 +114,7 @@ pub fn write_aperire_archive_file(
     for cover in inline_covers {
         if !is_valid_cover_hash(&cover.cover_hash)
             || cover.bytes.is_empty()
+            || cover.bytes.len() > MAX_COVER_ENTRY_BYTES
             || !written_hashes.insert(cover.cover_hash.as_str())
         {
             continue;
@@ -167,7 +171,10 @@ pub fn write_aperire_archive_bytes(
     )?;
 
     for cover in covers {
-        if !is_valid_cover_hash(&cover.cover_hash) || cover.bytes.is_empty() {
+        if !is_valid_cover_hash(&cover.cover_hash)
+            || cover.bytes.is_empty()
+            || cover.bytes.len() > MAX_COVER_ENTRY_BYTES
+        {
             continue;
         }
         let name = format!("{COVERS_PREFIX}{}.webp", cover.cover_hash);
@@ -238,9 +245,18 @@ fn write_zip_entry_to<W: Write>(
         AperireError::CorruptedContent("Archive exceeds 4GB standard ZIP limit".to_owned())
     })?;
     let name_bytes = name.as_bytes();
-    let name_len = name_bytes.len() as u16;
-    let comp_len = payload.len() as u32;
-    let raw_len = raw.len() as u32;
+    let name_len = u16::try_from(name_bytes.len()).map_err(|_| {
+        AperireError::CorruptedContent("ZIP entry name exceeds 64KB limit".to_owned())
+    })?;
+    let comp_len = u32::try_from(payload.len()).map_err(|_| {
+        AperireError::CorruptedContent("ZIP compressed entry exceeds 4GB limit".to_owned())
+    })?;
+    let raw_len = u32::try_from(raw.len()).map_err(|_| {
+        AperireError::CorruptedContent("ZIP uncompressed entry exceeds 4GB limit".to_owned())
+    })?;
+    let next_entry_count = entry_count.checked_add(1).ok_or_else(|| {
+        AperireError::CorruptedContent("Archive exceeds 65535 standard ZIP entry limit".to_owned())
+    })?;
     let flags: u16 = 0x0800; // UTF-8 filename
 
     let mut lfh = [0u8; 30];
@@ -279,7 +295,7 @@ fn write_zip_entry_to<W: Write>(
     central_dir.extend_from_slice(&local_offset.to_le_bytes());
     central_dir.extend_from_slice(name_bytes);
 
-    *entry_count = entry_count.saturating_add(1);
+    *entry_count = next_entry_count;
     Ok(())
 }
 
@@ -310,8 +326,9 @@ pub fn read_aperire_manifest_source(
             "Archive entry exceeds maximum allowed size ({MAX_JSON_ENTRY_BYTES} bytes)"
         )));
     }
-    let text = String::from_utf8(bytes)
-        .map_err(|e| AperireError::CorruptedContent(format!("Invalid UTF-8 in manifest.json: {e}")))?;
+    let text = String::from_utf8(bytes).map_err(|e| {
+        AperireError::CorruptedContent(format!("Invalid UTF-8 in manifest.json: {e}"))
+    })?;
     Ok(Some(text))
 }
 
@@ -426,7 +443,9 @@ pub fn read_aperire_archive_source(
     }
 
     let snapshot_json = snapshot_json.ok_or_else(|| {
-        AperireError::CorruptedContent(format!("Invalid .aperire archive: missing {SNAPSHOT_ENTRY}"))
+        AperireError::CorruptedContent(format!(
+            "Invalid .aperire archive: missing {SNAPSHOT_ENTRY}"
+        ))
     })?;
 
     Ok(ReadAperireArchive {
@@ -441,7 +460,11 @@ pub fn read_aperire_archive_bytes(
     extract_covers: bool,
     covers_dir: &Path,
 ) -> Result<ReadAperireArchive, AperireError> {
-    read_aperire_archive_source(Arc::new(MemorySource::new(archive_bytes)), extract_covers, covers_dir)
+    read_aperire_archive_source(
+        Arc::new(MemorySource::new(archive_bytes)),
+        extract_covers,
+        covers_dir,
+    )
 }
 
 pub fn read_aperire_archive_file(
@@ -450,7 +473,11 @@ pub fn read_aperire_archive_file(
     covers_dir: &Path,
 ) -> Result<ReadAperireArchive, AperireError> {
     let file = File::open(path).map_err(|e| AperireError::Io(e.to_string()))?;
-    read_aperire_archive_source(Arc::new(FileSource::from_file(file)?), extract_covers, covers_dir)
+    read_aperire_archive_source(
+        Arc::new(FileSource::from_file(file)?),
+        extract_covers,
+        covers_dir,
+    )
 }
 
 #[cfg(unix)]
@@ -459,7 +486,11 @@ pub fn read_aperire_archive_fd(
     extract_covers: bool,
     covers_dir: &Path,
 ) -> Result<ReadAperireArchive, AperireError> {
-    read_aperire_archive_source(Arc::new(FileSource::from_raw_fd(fd)?), extract_covers, covers_dir)
+    read_aperire_archive_source(
+        Arc::new(FileSource::from_raw_fd(fd)?),
+        extract_covers,
+        covers_dir,
+    )
 }
 
 #[cfg(test)]
@@ -495,7 +526,10 @@ mod tests {
         let read = read_aperire_archive_bytes(bytes, true, &dir).unwrap();
         assert_eq!(read.snapshot_json, r#"{"books":[{"title":"Dune"}]}"#);
         assert_eq!(read.extracted_cover_hashes, vec!["abcdef0123456789"]);
-        assert_eq!(fs::read(dir.join("abcdef0123456789.webp")).unwrap(), cover_bytes);
+        assert_eq!(
+            fs::read(dir.join("abcdef0123456789.webp")).unwrap(),
+            cover_bytes
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -41,7 +41,11 @@ fn lookup_direct(map: &[u16], cp: u32) -> Option<char> {
         return None;
     }
     let v = map[(cp - 0x3400) as usize];
-    if v == 0 { None } else { char::from_u32(u32::from(v)) }
+    if v == 0 {
+        None
+    } else {
+        char::from_u32(u32::from(v))
+    }
 }
 
 fn convert_chinese_into(out: &mut String, text: &str, map: &[u16]) {
@@ -106,7 +110,8 @@ where
 
     while i < len {
         if let Some(end_tag) = raw_text_end_tag {
-            let Some(close_rel) = find_ascii_case_insensitive(&bytes[i..], end_tag.as_bytes()) else {
+            let Some(close_rel) = find_ascii_case_insensitive(&bytes[i..], end_tag.as_bytes())
+            else {
                 out.push_str(&html[i..]);
                 return out;
             };
@@ -131,14 +136,14 @@ where
                 transform(&mut out, &html[text_start..i]);
             }
             if bytes[i..].starts_with(b"<!--") {
-                let next_idx = find_bytes(&bytes[i + 4..], b"-->")
-                    .map_or(len, |rel_end| i + 4 + rel_end + 3);
+                let next_idx =
+                    find_bytes(&bytes[i + 4..], b"-->").map_or(len, |rel_end| i + 4 + rel_end + 3);
                 out.push_str(&html[i..next_idx]);
                 i = next_idx;
                 text_start = next_idx;
             } else if bytes[i..].starts_with(b"<![CDATA[") {
-                let next_idx = find_bytes(&bytes[i + 9..], b"]]>")
-                    .map_or(len, |rel_end| i + 9 + rel_end + 3);
+                let next_idx =
+                    find_bytes(&bytes[i + 9..], b"]]>").map_or(len, |rel_end| i + 9 + rel_end + 3);
                 out.push_str(&html[i..next_idx]);
                 i = next_idx;
                 text_start = next_idx;
@@ -197,7 +202,11 @@ fn find_ascii_case_insensitive(haystack: &[u8], needle: &[u8]) -> Option<usize> 
     let b0 = needle[0];
     while offset <= last {
         let rel = if b0.is_ascii_alphabetic() {
-            memchr::memchr2(b0.to_ascii_lowercase(), b0.to_ascii_uppercase(), &haystack[offset..=last])
+            memchr::memchr2(
+                b0.to_ascii_lowercase(),
+                b0.to_ascii_uppercase(),
+                &haystack[offset..=last],
+            )
         } else {
             memchr::memchr(b0, &haystack[offset..=last])
         }?;
@@ -229,7 +238,11 @@ fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
     None
 }
 
-fn detect_raw_text_end_tag(bytes: &[u8], tag_start: usize, tag_end_exclusive: usize) -> Option<&'static str> {
+fn detect_raw_text_end_tag(
+    bytes: &[u8],
+    tag_start: usize,
+    tag_end_exclusive: usize,
+) -> Option<&'static str> {
     if tag_end_exclusive - tag_start < 7 || bytes[tag_start + 1] == b'/' {
         return None;
     }

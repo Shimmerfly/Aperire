@@ -24,6 +24,7 @@ jobs:
       android: ${{ steps.classify.outputs.android }}
       icons: ${{ steps.classify.outputs.icons }}
       run_lint: ${{ steps.classify.outputs.run_lint }}
+      run_release: ${{ steps.classify.outputs.run_release }}
       test_args_json: ${{ steps.classify.outputs.test_args_json }}
     steps:
       - name: Checkout shadow commit and parent
@@ -111,11 +112,14 @@ jobs:
               ):
                   android = True
 
-          # 1. Explicit Verify-Lint / Verify-Tests commit trailers take precedence.
+          # 1. Explicit Verify-Lint / Verify-Release / Verify-Tests commit trailers take precedence.
           lint_trailer = run_git("log", "-1", "--format=%(trailers:key=Verify-Lint,valueonly)", "HEAD").strip().lower()
           run_lint = lint_trailer in ("true", "1", "yes", "debug")
           if run_lint:
               android = True
+
+          release_trailer = run_git("log", "-1", "--format=%(trailers:key=Verify-Release,valueonly)", "HEAD").strip().lower()
+          run_release = release_trailer in ("true", "1", "yes", "release")
 
           trailer = run_git("log", "-1", "--format=%(trailers:key=Verify-Tests,valueonly)", "HEAD").strip()
           filter_re = re.compile(r"^[A-Za-z0-9._*$]+$")
@@ -200,6 +204,19 @@ jobs:
                               c_stem = candidate.stem
                               if any(c_stem == f"{s}Test" or c_stem == f"{s}UiTest" or c_stem.startswith(s) for s in stems_to_try):
                                   add_filter(candidate_mod["test_task"], to_fqcn(candidate, candidate_mod["test_root"]))
+              if rust_core:
+                  add_filter(
+                      ":core:native:testDebugUnitTest",
+                      "com.dollchestra.aperire.core.nativecore.AperireNativeSmokeTest",
+                  )
+                  add_filter(
+                      ":core:data:testDebugUnitTest",
+                      "com.dollchestra.aperire.data.parser.RustDomainParityTest",
+                  )
+                  add_filter(
+                      ":core:data:testDebugUnitTest",
+                      "com.dollchestra.aperire.data.parser.RustBookArchiveBridgeTest",
+                  )
 
           test_args: list[str] = []
           if run_all_tests:
@@ -212,7 +229,7 @@ jobs:
 
           test_args_json = json.dumps(test_args)
           print(f"Changed files ({len(changed)}): {', '.join(changed) or '(none)'}")
-          print(f"Plan: web_reader={web_reader} extensions={extensions} rust_core={rust_core} android={android} icons={icons} run_lint={run_lint} test_args={test_args or '(compile-only)'}")
+          print(f"Plan: web_reader={web_reader} extensions={extensions} rust_core={rust_core} android={android} icons={icons} run_lint={run_lint} run_release={run_release} test_args={test_args or '(compile-only)'}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"web_reader={'true' if web_reader else 'false'}\n")
@@ -221,6 +238,7 @@ jobs:
               out.write(f"android={'true' if android else 'false'}\n")
               out.write(f"icons={'true' if icons else 'false'}\n")
               out.write(f"run_lint={'true' if run_lint else 'false'}\n")
+              out.write(f"run_release={'true' if run_release else 'false'}\n")
               out.write(f"test_args_json={test_args_json}\n")
           PY
 
@@ -274,11 +292,16 @@ jobs:
           bun test --cwd extensions
 
   rust-core:
-    name: Rust Core (Cargo Test)
+    name: Rust Core (Fmt, Clippy, Audit & Tests)
     needs: plan
     if: needs.plan.outputs.rust_core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      CARGO_NET_RETRY: "3"
+      RUST_BACKTRACE: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -288,26 +311,44 @@ jobs:
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: clippy
+          components: clippy, rustfmt
+
+      - name: Check formatting (fail-fast)
+        working-directory: core/native/rust
+        run: cargo fmt --all -- --check
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         with:
           tool: cargo-audit
 
+      - name: Restore RustSec advisory DB (read-only)
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cargo/advisory-db
+          key: rust-audit-db-v1-${{ runner.os }}-${{ hashFiles('core/native/rust/Cargo.lock') }}
+          restore-keys: |
+            rust-audit-db-v1-${{ runner.os }}-
+
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "core/native/rust -> target"
-          shared-key: rust-host
+          shared-key: rust-core-ci
           save-if: "false"
 
-      - name: Run Clippy, cargo audit & cargo test
+      - name: Run Clippy, Audit & Tests (overlapped)
         working-directory: core/native/rust
+        shell: bash
         run: |
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo audit
-          cargo test --workspace
+          cargo audit > "${RUNNER_TEMP}/cargo-audit.log" 2>&1 &
+          AUDIT_PID=$!
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          AUDIT_STATUS=0
+          wait "$AUDIT_PID" || AUDIT_STATUS=$?
+          cat "${RUNNER_TEMP}/cargo-audit.log"
+          exit "$AUDIT_STATUS"
 
   android-targeted:
     name: Android (Targeted Detekt & Unit Tests)
@@ -363,3 +404,35 @@ jobs:
             app/build/reports/lint-results-debug.txt
           retention-days: 3
           if-no-files-found: ignore
+
+  android-release:
+    name: Android (Release Multi-ABI R8 & 16KB Check)
+    needs: plan
+    if: needs.plan.outputs.run_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout shadow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Android & Gradle environment
+        uses: ./.github/actions/setup-android-env
+        with:
+          setup-bun: "true"
+          setup-rust-android: "true"
+          cache-read-only: "true"
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Build unsigned Release APKs (R8, multi-ABI)
+        run: |
+          bun install --cwd web-reader --frozen-lockfile
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Report APK size breakdown & verify 16KB page alignment
+        shell: bash
+        run: |
+          find app/build/outputs/apk/release -maxdepth 1 -name '*-unsigned.apk' | sort | while read -r APK_PATH; do
+            python3 scripts/apk-size-report.py "$APK_PATH" --title "Shadow Release ($(basename "$APK_PATH"))" --require-16kb | tee -a "$GITHUB_STEP_SUMMARY"
+          done

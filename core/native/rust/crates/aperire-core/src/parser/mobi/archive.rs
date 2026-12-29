@@ -1,3 +1,4 @@
+use crate::model::{AperireError, BookFormat, Chapter, ParsedBook, TocNode};
 use crate::parser::archive::BookArchive;
 use crate::parser::charset::{decode_lenient, trim_incomplete_utf8_trailing_bytes};
 use crate::parser::epub::toc::sniff_html_heading;
@@ -9,7 +10,6 @@ use crate::parser::mobi::binary::{
 use crate::parser::path_math::normalize_path;
 use crate::parser::word_counter::{count_html, count_html_utf8_bytes};
 use crate::parser::{FileSource, RandomAccessSource};
-use crate::model::{AperireError, BookFormat, Chapter, ParsedBook, TocNode};
 use base64::Engine;
 use flate2::read::ZlibDecoder;
 use memchr::{memchr, memchr2};
@@ -20,7 +20,7 @@ use std::fs::File;
 use std::hash::Hash;
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 const MAX_MOBI6_SECTION_BYTES: u64 = 200 * 1024;
 const RESOURCE_SNIFF_BYTES: usize = 32;
@@ -40,38 +40,53 @@ const IMAGE_SLICE_VISIBLE_TEXT_LIMIT: usize = 40;
 const HEADING_SNIFF_MAX_BYTES: usize = 8192;
 const BYTE_CACHE_BUDGET_BYTES: usize = 32 * 1024 * 1024;
 
-static RESOURCE_PATH_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(images|fonts)/res(\d{1,7})\.([a-z0-9]+)$").unwrap());
-static FLOW_PATH_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:styles|flows)/flow(\d+)\.(css|svg|xhtml|html|xml)$").unwrap());
-static KINDLE_FLOW_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)kindle:flow:([0-9A-Za-z]+)(?:\?[^"'\s)]*mime=([^&"'\s)]+)[^"'\s)]*|\?[^"'\s)]*)?"#)
-        .unwrap()
+static RESOURCE_PATH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(images|fonts)/res(\d{1,7})\.([a-z0-9]+)$").expect("valid resource path regex")
 });
-static KINDLE_EMBED_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)kindle:embed:([0-9A-Za-z]+)(?:\?[^"'\s)]*)?"#).unwrap());
-static KINDLE_POS_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)kindle:pos:fid:([0-9A-Za-z]+):off:([0-9A-Za-z]+)").unwrap());
+static FLOW_PATH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:styles|flows)/flow(\d+)\.(css|svg|xhtml|html|xml)$")
+        .expect("valid flow path regex")
+});
+static KINDLE_FLOW_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)kindle:flow:([0-9A-Za-z]+)(?:\?[^"'\s)]*mime=([^&"'\s)]+)[^"'\s)]*|\?[^"'\s)]*)?"#,
+    )
+    .expect("valid kindle flow regex")
+});
+static KINDLE_EMBED_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)kindle:embed:([0-9A-Za-z]+)(?:\?[^"'\s)]*)?"#)
+        .expect("valid kindle embed regex")
+});
+static KINDLE_POS_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)kindle:pos:fid:([0-9A-Za-z]+):off:([0-9A-Za-z]+)")
+        .expect("valid kindle pos regex")
+});
 static SVG_ROOT_OPEN_TAG_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)<svg\b[^>]*>").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)<svg\b[^>]*>").expect("valid SVG open tag regex"));
 static SVG_VIEWBOX_ATTR_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\bviewBox\s*=\s*["']\s*[-+]?\d*\.?\d+[\s,]+[-+]?\d*\.?\d+[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)\s*["']"#)
-        .unwrap()
+        .expect("valid SVG viewBox attr regex")
 });
-static SVG_WIDTH_ATTR_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\bwidth\s*=\s*["']([^"']*)["']"#).unwrap());
-static SVG_HEIGHT_ATTR_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\bheight\s*=\s*["']([^"']*)["']"#).unwrap());
+static SVG_WIDTH_ATTR_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\bwidth\s*=\s*["']([^"']*)["']"#).expect("valid SVG width regex")
+});
+static SVG_HEIGHT_ATTR_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\bheight\s*=\s*["']([^"']*)["']"#).expect("valid SVG height regex")
+});
 static MBP_PAGEBREAK_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)<mbp:pagebreak\b[^>]*/?>").unwrap());
-static MOBI6_HEAD_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<head\b[^>]*>[\s\S]*?</head>").unwrap());
-static MOBI6_WRAPPER_TAG_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)</?(?:html|body|mbp:frameset)\b[^>]*>").unwrap());
-static MOBI6_RECINDEX_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)(?:media)?recindex\s*=\s*["']?(\d+)["']?"#).unwrap());
-static MOBI6_FILEPOS_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)filepos\s*=\s*["']?(\d+)["']?"#).unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)<mbp:pagebreak\b[^>]*/?>").expect("valid pagebreak regex"));
+static MOBI6_HEAD_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?is)<head\b[^>]*>[\s\S]*?</head>").expect("valid mobi6 head regex")
+});
+static MOBI6_WRAPPER_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)</?(?:html|body|mbp:frameset)\b[^>]*>").expect("valid mobi6 wrapper regex")
+});
+static MOBI6_RECINDEX_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(?:media)?recindex\s*=\s*["']?(\d+)["']?"#).expect("valid recindex regex")
+});
+static MOBI6_FILEPOS_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)filepos\s*=\s*["']?(\d+)["']?"#).expect("valid filepos regex")
+});
 
 #[derive(Debug, Clone)]
 struct ResourceSlot {
@@ -229,7 +244,9 @@ impl MobiArchive {
         let resource_start = headers.resource_start;
         let resource_end_exclusive = if resource_start >= 1 && resource_start < pdb.record_count {
             if headers.is_combo && resource_start < active.header_record_index {
-                active.header_record_index.clamp(resource_start, pdb.record_count)
+                active
+                    .header_record_index
+                    .clamp(resource_start, pdb.record_count)
             } else {
                 pdb.record_count
             }
@@ -360,7 +377,10 @@ impl MobiArchive {
 
     fn ensure_text_indexed_up_to(&self, target_offset: u64) -> u64 {
         let mut idx = {
-            let state = self.text_state.lock().unwrap();
+            let state = self
+                .text_state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if state.indexed_record_count < self.text_record_count
                 && state.record_start_offsets[state.indexed_record_count] < target_offset
             {
@@ -375,7 +395,10 @@ impl MobiArchive {
                 .read_decompressed_text_record(idx)
                 .map(|v| v.len() as u64)
                 .unwrap_or(0);
-            let mut state = self.text_state.lock().unwrap();
+            let mut state = self
+                .text_state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if idx == state.indexed_record_count {
                 let next_off = state.record_start_offsets[idx] + decoded_len;
                 state.record_start_offsets[idx + 1] = next_off;
@@ -391,7 +414,10 @@ impl MobiArchive {
                 }
             }
         }
-        let state = self.text_state.lock().unwrap();
+        let state = self
+            .text_state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         state.record_start_offsets[state.indexed_record_count]
     }
 
@@ -409,17 +435,27 @@ impl MobiArchive {
         let mut out = Vec::with_capacity(out_len);
 
         let mut rec_idx = {
-            let st = self.text_state.lock().unwrap();
+            let st = self
+                .text_state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if st.indexed_record_count == 0 {
                 return out;
             }
-            find_record_containing(&st.record_start_offsets, st.indexed_record_count, start_offset)
+            find_record_containing(
+                &st.record_start_offsets,
+                st.indexed_record_count,
+                start_offset,
+            )
         };
         let mut cursor = start_offset;
 
         while out.len() < out_len {
             let rec_start = {
-                let st = self.text_state.lock().unwrap();
+                let st = self
+                    .text_state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 if rec_idx >= st.indexed_record_count {
                     break;
                 }
@@ -428,7 +464,8 @@ impl MobiArchive {
             let Ok(rec_bytes) = self.read_decompressed_text_record(rec_idx) else {
                 break;
             };
-            let in_rec_start = cursor.saturating_sub(rec_start).min(rec_bytes.len() as u64) as usize;
+            let in_rec_start =
+                cursor.saturating_sub(rec_start).min(rec_bytes.len() as u64) as usize;
             let avail = rec_bytes.len().saturating_sub(in_rec_start);
             if avail > 0 {
                 let copy_len = avail.min(out_len - out.len());
@@ -488,7 +525,9 @@ impl MobiArchive {
         let caps = RESOURCE_PATH_RE.captures(norm_lower_key)?;
         let res_id = caps[2].parse::<usize>().ok()?;
         let slot = self.resolve_resource_slot(res_id)?;
-        slot.path.eq_ignore_ascii_case(norm_lower_key).then_some(slot)
+        slot.path
+            .eq_ignore_ascii_case(norm_lower_key)
+            .then_some(slot)
     }
 
     fn resolve_cover_path(&self) -> Option<String> {
@@ -556,7 +595,8 @@ impl MobiArchive {
                 let mut frag_cursor = 0usize;
                 for (sec_idx, skel) in skels.entries.iter().enumerate() {
                     let raw_chunks = skel.tag_first(1).unwrap_or(0) as usize;
-                    let chunk_count = raw_chunks.min(frags.entries.len().saturating_sub(frag_cursor));
+                    let chunk_count =
+                        raw_chunks.min(frags.entries.len().saturating_sub(frag_cursor));
                     let skel_pos = skel.tag_first(6).unwrap_or(0) as u64;
                     let skel_len = skel.tag(6).and_then(|v| v.get(1)).copied().unwrap_or(0) as u64;
                     let skel_end = skel_pos + skel_len;
@@ -571,9 +611,9 @@ impl MobiArchive {
                     for _ in 0..chunk_count {
                         let frag = &frags.entries[frag_cursor];
                         let insert_pos = frag.name.parse::<u64>().unwrap_or(skel_pos);
-                        let frag_pos =
-                            skel_end + u64::from(frag.tag_first(6).unwrap_or(0));
-                        let frag_len = u64::from(frag.tag(6).and_then(|v| v.get(1)).copied().unwrap_or(0));
+                        let frag_pos = skel_end + u64::from(frag.tag_first(6).unwrap_or(0));
+                        let frag_len =
+                            u64::from(frag.tag(6).and_then(|v| v.get(1)).copied().unwrap_or(0));
                         sec_frags.push(Kf8FragSpec {
                             insert_offset: insert_pos,
                             start_offset: frag_pos,
@@ -665,7 +705,9 @@ impl MobiArchive {
                         entry
                             .tag(1)
                             .and_then(|v| v.first())
-                            .and_then(|&off| resolve_kf8_section_by_offset(&kf8_intervals, u64::from(off)))
+                            .and_then(|&off| {
+                                resolve_kf8_section_by_offset(&kf8_intervals, u64::from(off))
+                            })
                             .map(|s| s as i32)
                     })
                 })
@@ -675,7 +717,8 @@ impl MobiArchive {
                 .map(|s| MobiChapterDescriptor {
                     index: s.index,
                     path: s.path.clone(),
-                    byte_length: (s.skel_length + s.fragments.iter().map(|f| f.length).sum::<u64>()) as i64,
+                    byte_length: (s.skel_length + s.fragments.iter().map(|f| f.length).sum::<u64>())
+                        as i64,
                 })
                 .collect();
             (descs, toc)
@@ -685,10 +728,9 @@ impl MobiArchive {
                 .filter(|n| !n.entries.is_empty())
                 .map(|ncx| {
                     build_toc_from_ncx(ncx, |entry| {
-                        entry
-                            .tag(1)
-                            .and_then(|v| v.first())
-                            .map(|&off| find_mobi6_section_for_offset(&mobi6_sections, u64::from(off)) as i32)
+                        entry.tag(1).and_then(|v| v.first()).map(|&off| {
+                            find_mobi6_section_for_offset(&mobi6_sections, u64::from(off)) as i32
+                        })
                     })
                 })
                 .unwrap_or_default();
@@ -722,10 +764,15 @@ impl MobiArchive {
         let mut total_len = 0u64;
 
         for rec_idx in 0..self.text_record_count {
-            let rec_bytes = self.read_decompressed_text_record(rec_idx).unwrap_or_else(|_| Arc::new(Vec::new()));
+            let rec_bytes = self
+                .read_decompressed_text_record(rec_idx)
+                .unwrap_or_else(|_| Arc::new(Vec::new()));
             let rec_start = total_len;
             {
-                let mut st = self.text_state.lock().unwrap();
+                let mut st = self
+                    .text_state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 if rec_idx >= st.indexed_record_count {
                     st.record_start_offsets[rec_idx + 1] = rec_start + rec_bytes.len() as u64;
                     st.indexed_record_count = rec_idx + 1;
@@ -734,7 +781,8 @@ impl MobiArchive {
             if !rec_bytes.is_empty() {
                 if tail_len > 0 {
                     let head_take = (marker_len - 1).min(rec_bytes.len());
-                    bridge_buf[tail_len..tail_len + head_take].copy_from_slice(&rec_bytes[..head_take]);
+                    bridge_buf[tail_len..tail_len + head_take]
+                        .copy_from_slice(&rec_bytes[..head_take]);
                     let bridge_total = tail_len + head_take;
                     let bridge_base = rec_start - tail_len as u64;
                     let mut j = 0;
@@ -846,16 +894,17 @@ impl MobiArchive {
                 self.read_text_slice(s, l)
             });
             let html = decode_lenient(&raw, enc);
-            let rewritten = rewrite_kf8_html_links(
-                &html,
-                &secs.flow_slots,
-                &secs.kf8_frag_to_section,
-                |id| self.resolve_resource_path(id),
-            );
+            let rewritten =
+                rewrite_kf8_html_links(&html, &secs.flow_slots, &secs.kf8_frag_to_section, |id| {
+                    self.resolve_resource_path(id)
+                });
             ensure_html_document(&rewritten).into_bytes()
         } else {
             let spec = &secs.mobi6_sections[sec_idx];
-            let raw = self.read_text_slice(spec.start_offset, spec.end_offset.saturating_sub(spec.start_offset));
+            let raw = self.read_text_slice(
+                spec.start_offset,
+                spec.end_offset.saturating_sub(spec.start_offset),
+            );
             let html = decode_lenient(&raw, enc);
             rewrite_mobi6_html(
                 &html,
@@ -876,14 +925,15 @@ impl MobiArchive {
 
     fn render_flow_bytes(&self, flow: FlowSlot, ext: &str) -> Vec<u8> {
         let secs = self.ensure_sections();
-        let raw = self.read_text_slice(flow.start_offset, flow.end_offset.saturating_sub(flow.start_offset));
+        let raw = self.read_text_slice(
+            flow.start_offset,
+            flow.end_offset.saturating_sub(flow.start_offset),
+        );
         let enc = self.headers.active.encoding;
         match ext {
-            "css" => rewrite_kf8_css_links(
-                &decode_lenient(&raw, enc),
-                &secs.flow_slots,
-                |id| self.resolve_resource_path(id),
-            )
+            "css" => rewrite_kf8_css_links(&decode_lenient(&raw, enc), &secs.flow_slots, |id| {
+                self.resolve_resource_path(id)
+            })
             .into_bytes(),
             "svg" => rewrite_kf8_svg_flow(
                 &decode_lenient(&raw, enc),
@@ -989,13 +1039,13 @@ impl MobiArchive {
                             || (d.paths.len() < MAX_MERGED_SLICE_COUNT
                                 && d.byte_len + sec.byte_length <= MAX_MERGED_CHAPTER_BYTES)
                     });
-                    if can_merge {
-                        let d = current_draft.as_mut().unwrap();
+                    if can_merge && let Some(d) = current_draft.as_mut() {
                         d.paths.push(sec.path.clone());
                         d.phys_indices.push(sec.index);
                         d.byte_len += sec.byte_length;
                         d.word_count += sec_words;
-                    } else if let Some(prev_title) = current_draft.as_ref().map(|d| d.title.clone()) {
+                    } else if let Some(prev_title) = current_draft.as_ref().map(|d| d.title.clone())
+                    {
                         flush(&mut current_draft, &mut chapters, &mut phys_to_logical);
                         current_draft = Some(Draft {
                             title: prev_title,
@@ -1022,7 +1072,10 @@ impl MobiArchive {
         } else {
             for sec in &physical[start_idx..] {
                 let sec_words = self.count_section_words(sec.index);
-                if let Some(d) = current_draft.as_mut().filter(|_| self.is_standalone_image_slice(sec)) {
+                if let Some(d) = current_draft
+                    .as_mut()
+                    .filter(|_| self.is_standalone_image_slice(sec))
+                {
                     d.paths.push(sec.path.clone());
                     d.phys_indices.push(sec.index);
                     d.byte_len += sec.byte_length;
@@ -1087,7 +1140,9 @@ impl MobiArchive {
             return false;
         };
         let bytes = prefix.as_bytes();
-        let fname = cover_path.rsplit_once('/').map_or(cover_path.as_str(), |(_, f)| f);
+        let fname = cover_path
+            .rsplit_once('/')
+            .map_or(cover_path.as_str(), |(_, f)| f);
         if !fname.is_empty() && contains_ascii_ci(bytes, fname.as_bytes()) {
             return true;
         }
@@ -1117,11 +1172,18 @@ impl MobiArchive {
         };
         let bytes = prefix.as_bytes();
         (contains_ascii_ci(bytes, b"<img") || contains_ascii_ci(bytes, b"<svg"))
-            && visible_text_length(&prefix, IMAGE_SLICE_VISIBLE_TEXT_LIMIT) < IMAGE_SLICE_VISIBLE_TEXT_LIMIT
+            && visible_text_length(&prefix, IMAGE_SLICE_VISIBLE_TEXT_LIMIT)
+                < IMAGE_SLICE_VISIBLE_TEXT_LIMIT
     }
 
-    fn sniff_section_heading(&self, sec: &MobiChapterDescriptor, book_title: &str) -> Option<String> {
-        let html = self.read_text_prefix(&sec.path, HEADING_SNIFF_MAX_BYTES).ok()?;
+    fn sniff_section_heading(
+        &self,
+        sec: &MobiChapterDescriptor,
+        book_title: &str,
+    ) -> Option<String> {
+        let html = self
+            .read_text_prefix(&sec.path, HEADING_SNIFF_MAX_BYTES)
+            .ok()?;
         sniff_html_heading(&html, book_title)
     }
 }
@@ -1129,7 +1191,9 @@ impl MobiArchive {
 impl BookArchive for MobiArchive {
     fn has_entry(&self, path: &str) -> bool {
         let key = entry_key(path);
-        self.ensure_sections().chapter_index_by_path.contains_key(&key)
+        self.ensure_sections()
+            .chapter_index_by_path
+            .contains_key(&key)
             || self.resolve_flow_entry(&key).is_some()
             || self.resolve_resource_by_key(&key).is_some()
     }
@@ -1262,14 +1326,21 @@ fn entry_key(path: &str) -> String {
     normalize_path(path).to_lowercase()
 }
 
-fn build_decompressor(pdb: &PdbReader, header: &MobiSectionHeader) -> Result<MobiDecompressor, AperireError> {
+fn build_decompressor(
+    pdb: &PdbReader,
+    header: &MobiSectionHeader,
+) -> Result<MobiDecompressor, AperireError> {
     match header.compression {
         COMPRESSION_NONE => Ok(MobiDecompressor::None),
         COMPRESSION_PALMDOC => Ok(MobiDecompressor::PalmDoc),
         COMPRESSION_HUFFCDIC => {
-            let huff_idx = header.resolve_record_index(header.huff_record_offset).ok_or_else(|| {
-                AperireError::CorruptedContent("HUFF/CDIC missing HUFF record offset".to_owned())
-            })?;
+            let huff_idx = header
+                .resolve_record_index(header.huff_record_offset)
+                .ok_or_else(|| {
+                    AperireError::CorruptedContent(
+                        "HUFF/CDIC missing HUFF record offset".to_owned(),
+                    )
+                })?;
             let huff = pdb.read_record(huff_idx)?;
             let max_cdics = pdb.record_count.saturating_sub(huff_idx + 1);
             let cdic_count = header
@@ -1281,7 +1352,9 @@ fn build_decompressor(pdb: &PdbReader, header: &MobiSectionHeader) -> Result<Mob
             for i in 1..=cdic_count {
                 cdics.push(pdb.read_record(huff_idx + i)?);
             }
-            Ok(MobiDecompressor::HuffCdic(Box::new(HuffCdicDecoder::new(&huff, &cdics)?)))
+            Ok(MobiDecompressor::HuffCdic(Box::new(HuffCdicDecoder::new(
+                &huff, &cdics,
+            )?)))
         }
         other => Err(AperireError::UnsupportedFormat(format!(
             "Unsupported MOBI compression type: {other}"
@@ -1307,7 +1380,10 @@ fn parse_fdst_flows(pdb: &PdbReader, header: &MobiSectionHeader) -> Vec<(u64, u6
     (0..count)
         .map(|i| {
             let pos = sec_off + i * 8;
-            (u64::from(read_u32_be(&rec, pos)), u64::from(read_u32_be(&rec, pos + 4)))
+            (
+                u64::from(read_u32_be(&rec, pos)),
+                u64::from(read_u32_be(&rec, pos + 4)),
+            )
         })
         .collect()
 }
@@ -1388,8 +1464,13 @@ where
     if spec.fragments.is_empty() {
         return skel;
     }
-    let est = (skel.len() + spec.fragments.iter().map(|f| f.length as usize).sum::<usize>())
-        .clamp(1024, 512 * 1024);
+    let est = (skel.len()
+        + spec
+            .fragments
+            .iter()
+            .map(|f| f.length as usize)
+            .sum::<usize>())
+    .clamp(1024, 512 * 1024);
     let mut out = Vec::with_capacity(est);
     let mut skel_cursor = 0usize;
     let mut inserted = 0u64;
@@ -1472,7 +1553,9 @@ where
         if let Some(fid) = parse_base32(&caps[1])
             && flow_slots.contains_key(&fid)
         {
-            let ext = caps.get(2).map_or("css", |m| flow_mime_ext(m.as_str().as_bytes()));
+            let ext = caps
+                .get(2)
+                .map_or("css", |m| flow_mime_ext(m.as_str().as_bytes()));
             let dir = if ext == "css" { "styles" } else { "flows" };
             return format!("../{dir}/flow{fid:04}.{ext}");
         }
@@ -1509,7 +1592,9 @@ where
         if let Some(fid) = parse_base32(&caps[1])
             && flow_slots.contains_key(&fid)
         {
-            let ext = caps.get(2).map_or("css", |m| flow_mime_ext(m.as_str().as_bytes()));
+            let ext = caps
+                .get(2)
+                .map_or("css", |m| flow_mime_ext(m.as_str().as_bytes()));
             let fname = format!("flow{fid:04}.{ext}");
             return if ext == "css" {
                 fname
@@ -1579,8 +1664,9 @@ fn normalize_svg_intrinsic_dimensions(svg: &str) -> String {
 fn normalize_svg_axis_attr(tag: &str, re: &Regex, attr_name: &str, fallback: &str) -> String {
     if let Some(caps) = re.captures(tag) {
         let cur = caps[1].trim();
-        if cur.is_empty() || cur.ends_with('%') {
-            let m = caps.get(0).unwrap();
+        if (cur.is_empty() || cur.ends_with('%'))
+            && let Some(m) = caps.get(0)
+        {
             return format!(
                 r#"{}{attr_name}="{fallback}"{}"#,
                 &tag[..m.start()],
@@ -1658,7 +1744,9 @@ fn ensure_html_document(raw: &str) -> String {
     if contains_ascii_ci(raw.as_bytes(), b"<html") && contains_ascii_ci(raw.as_bytes(), b"<body") {
         raw.to_owned()
     } else {
-        format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"/></head><body>{raw}</body></html>")
+        format!(
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"/></head><body>{raw}</body></html>"
+        )
     }
 }
 
@@ -1676,7 +1764,7 @@ where
     let mut bounds = Vec::with_capacity(split_points.len() + 2);
     bounds.push(0u64);
     for &pt in split_points {
-        if pt > *bounds.last().unwrap() && pt < total_len {
+        if bounds.last().is_some_and(|&last| pt > last) && pt < total_len {
             bounds.push(pt);
         }
     }
@@ -1731,10 +1819,7 @@ where
                 }
             });
         let depth = entry.tag_first(4).unwrap_or(0) as i32;
-        let parent_idx = entry
-            .tag_first(21)
-            .map(|p| p as usize)
-            .filter(|&p| p < idx);
+        let parent_idx = entry.tag_first(21).map(|p| p as usize).filter(|&p| p < idx);
         nodes.push(MutNode {
             id: format!("mobi_toc_{idx}"),
             title,
@@ -1788,7 +1873,8 @@ fn collect_first_toc_titles(nodes: &[TocNode], out: &mut HashMap<usize, String>)
         if let Some(t) = n.target_chapter_index
             && t >= 0
         {
-            out.entry(t as usize).or_insert_with(|| n.title.trim().to_owned());
+            out.entry(t as usize)
+                .or_insert_with(|| n.title.trim().to_owned());
         }
         if !n.children.is_empty() {
             collect_first_toc_titles(&n.children, out);
@@ -1826,7 +1912,11 @@ fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
         let found = if first == upper {
             memchr(first, &haystack[pos..haystack.len() - needle.len() + 1])
         } else {
-            memchr2(first, upper, &haystack[pos..haystack.len() - needle.len() + 1])
+            memchr2(
+                first,
+                upper,
+                &haystack[pos..haystack.len() - needle.len() + 1],
+            )
         };
         let Some(rel) = found else {
             return false;
@@ -1851,7 +1941,11 @@ fn find_ascii_ci(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         let found = if first == upper {
             memchr(first, &haystack[pos..haystack.len() - needle.len() + 1])
         } else {
-            memchr2(first, upper, &haystack[pos..haystack.len() - needle.len() + 1])
+            memchr2(
+                first,
+                upper,
+                &haystack[pos..haystack.len() - needle.len() + 1],
+            )
         };
         let rel = found?;
         let idx = pos + rel;
@@ -1977,8 +2071,19 @@ fn is_sentinel_record(prefix: &[u8]) -> bool {
     }
     matches!(
         &prefix[0..4],
-        b"FLIS" | b"FCIS" | b"FDST" | b"DATP" | b"SRSC" | b"RESC" | b"INDX" | b"HUFF" | b"CDIC"
-            | b"BOUN" | b"AUDI" | b"VIDE" | [0xE9, 0x8E, 0x0D, 0x0A]
+        b"FLIS"
+            | b"FCIS"
+            | b"FDST"
+            | b"DATP"
+            | b"SRSC"
+            | b"RESC"
+            | b"INDX"
+            | b"HUFF"
+            | b"CDIC"
+            | b"BOUN"
+            | b"AUDI"
+            | b"VIDE"
+            | [0xE9, 0x8E, 0x0D, 0x0A]
     )
 }
 
@@ -2029,7 +2134,8 @@ fn to_base32_padded4(mut val: u32) -> String {
     format!("{s:0>4}")
 }
 
-fn flow_mime_ext(mime: &[u8]) -> &'static str {    if contains_ascii_ci(mime, b"svg") {
+fn flow_mime_ext(mime: &[u8]) -> &'static str {
+    if contains_ascii_ci(mime, b"svg") {
         "svg"
     } else if contains_ascii_ci(mime, b"html") {
         "xhtml"

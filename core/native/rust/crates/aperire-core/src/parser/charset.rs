@@ -5,7 +5,8 @@ const SCORE_WINDOW_BYTES: usize = 8192;
 const MIN_PLAUSIBLE_SCORE_PER_BYTE: f64 = 1.2;
 
 static XML_ENCODING_DECL_REGEX: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
-    regex::bytes::Regex::new(r#"(?i)<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']"#).unwrap()
+    regex::bytes::Regex::new(r#"(?i)<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']"#)
+        .expect("valid XML encoding regex")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,12 +246,7 @@ pub fn detect_txt_charset(sample_bytes: &[u8]) -> CharsetKind {
     detect_legacy_charset(sample_bytes, true, false).unwrap_or(CharsetKind::Gb18030)
 }
 
-fn score_candidate(
-    kind: CharsetKind,
-    window: &[u8],
-    decoded: &str,
-    non_ascii_bytes: usize,
-) -> f64 {
+fn score_candidate(kind: CharsetKind, window: &[u8], decoded: &str, non_ascii_bytes: usize) -> f64 {
     match kind {
         CharsetKind::Gb18030 => score_gb18030(window, non_ascii_bytes),
         CharsetKind::Big5 => score_big5(window, non_ascii_bytes),
@@ -385,8 +381,7 @@ fn score_korean(decoded: &str, non_ascii_bytes: usize) -> f64 {
 const COMMON_RUSSIAN_LOWER: &str = "оеаинтсрвлкм";
 const RUSSIAN_PUNCTUATION: &str = "«»—–…№\u{00A0}“”„";
 const CP1252_TYPOGRAPHIC_PUNCT: &str = "‘’“”–—…«»\u{00A0}°€£¥©®±·";
-const CP1252_COMMON_LETTERS: &str =
-    "éèêëàâäáãåçíìîïñóòôöõúùûüýÿßœæÉÈÊËÀÂÄÁÃÅÇÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝŸŒÆ";
+const CP1252_COMMON_LETTERS: &str = "éèêëàâäáãåçíìîïñóòôöõúùûüýÿßœæÉÈÊËÀÂÄÁÃÅÇÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝŸŒÆ";
 
 fn score_cyrillic(decoded: &str, non_ascii_bytes: usize) -> f64 {
     let mut prev: Option<char> = None;
@@ -460,7 +455,11 @@ fn score_windows1252(decoded: &str, non_ascii_bytes: usize) -> f64 {
             };
         } else if c.is_alphabetic() {
             non_ascii_letter_run += 1;
-            points += if non_ascii_letter_run >= 2 { -4.0 } else { -0.5 };
+            points += if non_ascii_letter_run >= 2 {
+                -4.0
+            } else {
+                -0.5
+            };
         } else {
             non_ascii_letter_run = 0;
             points -= 3.0;
@@ -469,4 +468,30 @@ fn score_windows1252(decoded: &str, non_ascii_bytes: usize) -> f64 {
         cur = next;
     }
     points / non_ascii_bytes as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_utf8_trims_incomplete_tail_and_detects_xml_encoding() {
+        assert!(is_valid_utf8("你好".as_bytes()));
+        assert!(!is_valid_utf8(&[0xED, 0xA0, 0x80]));
+
+        let partial = "a你".as_bytes();
+        assert_eq!(
+            trim_incomplete_utf8_trailing_bytes(&partial[..partial.len() - 1]),
+            1
+        );
+
+        let xml_gb = br#"<?xml version="1.0" encoding="GBK"?><FictionBook/>"#;
+        assert_eq!(
+            detect_xml_declared_encoding(xml_gb, 128),
+            Some(encoding_rs::GBK)
+        );
+
+        let (gb_text, _, _) = encoding_rs::GB18030.encode("第一章 初见星海，微风拂过书页。");
+        assert_eq!(detect_txt_charset(gb_text.as_ref()), CharsetKind::Gb18030);
+    }
 }

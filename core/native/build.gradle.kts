@@ -52,8 +52,16 @@ val extraCargoArgs = providers.gradleProperty("aperireCargoArgs")
     .map { raw -> raw.split(" ").map { it.trim() }.filter { it.isNotEmpty() } }
 
 fun resolveAndroidNdkHome(): String? {
-    val envNdk = System.getenv("ANDROID_NDK_HOME") ?: System.getenv("ANDROID_NDK_ROOT")
-    if (!envNdk.isNullOrBlank() && File(envNdk).isDirectory) return envNdk
+    val envNdk = listOf(
+        "ANDROID_NDK_HOME",
+        "ANDROID_NDK_ROOT",
+        "ANDROID_NDK_LATEST_HOME",
+        "ANDROID_NDK",
+        "NDK_HOME",
+    ).firstNotNullOfOrNull { key ->
+        System.getenv(key)?.takeIf { it.isNotBlank() && File(it).isDirectory }
+    }
+    if (envNdk != null) return envNdk
 
     val localPropsFile = rootProject.file("local.properties")
     val props = Properties()
@@ -72,21 +80,54 @@ fun resolveAndroidNdkHome(): String? {
             ?.filter { it.isDirectory && File(it, "source.properties").isFile }
             ?.maxByOrNull { it.name }
         if (latest != null) return latest.absolutePath
+        val ndkBundle = File(sdkDir, "ndk-bundle")
+        if (ndkBundle.isDirectory && File(ndkBundle, "source.properties").isFile) {
+            return ndkBundle.absolutePath
+        }
     }
     return null
 }
 
+fun hasLibclangBinary(dir: File): Boolean {
+    if (!dir.isDirectory) return false
+    val files = dir.listFiles() ?: return false
+    return files.any { file ->
+        val name = file.name
+        when {
+            hostOs.isMacOsX -> name == "libclang.dylib" || (name.startsWith("libclang") && name.endsWith(".dylib"))
+            hostOs.isWindows -> name == "libclang.dll" || (name.startsWith("libclang") && name.endsWith(".dll"))
+            else -> name == "libclang.so" || name.startsWith("libclang.so.") || (name.startsWith("libclang-") && name.contains(".so"))
+        }
+    }
+}
+
 fun resolveLibclangPath(ndkHome: String?): String? {
     val existing = System.getenv("LIBCLANG_PATH")
-    if (!existing.isNullOrBlank() && File(existing).isDirectory) return existing
-    if (ndkHome.isNullOrBlank()) return null
-    val prebuilt = when {
-        hostOs.isMacOsX -> "darwin-x86_64"
-        hostOs.isWindows -> "windows-x86_64"
-        else -> "linux-x86_64"
+    if (!existing.isNullOrBlank() && hasLibclangBinary(File(existing))) return existing
+    if (!ndkHome.isNullOrBlank()) {
+        val prebuilt = when {
+            hostOs.isMacOsX -> "darwin-x86_64"
+            hostOs.isWindows -> "windows-x86_64"
+            else -> "linux-x86_64"
+        }
+        val candidates = listOf(
+            File(ndkHome, "toolchains/llvm/prebuilt/$prebuilt/lib"),
+            File(ndkHome, "toolchains/llvm/prebuilt/$prebuilt/lib64"),
+        )
+        candidates.firstOrNull(::hasLibclangBinary)?.let { return it.absolutePath }
     }
-    val dir = File(ndkHome, "toolchains/llvm/prebuilt/$prebuilt/lib")
-    return dir.takeIf { it.isDirectory }?.absolutePath
+    if (hostOs.isLinux) {
+        val systemLlvm = File("/usr/lib")
+            .listFiles { f -> f.isDirectory && f.name.startsWith("llvm-") }
+            ?.sortedByDescending { it.name }
+            ?.flatMap { listOf(File(it, "lib"), File(it, "lib64")) }
+            ?.firstOrNull(::hasLibclangBinary)
+        if (systemLlvm != null) return systemLlvm.absolutePath
+        val usrLib64 = listOf(File("/usr/lib/x86_64-linux-gnu"), File("/usr/lib64"), File("/usr/lib"))
+            .firstOrNull(::hasLibclangBinary)
+        if (usrLib64 != null) return usrLib64.absolutePath
+    }
+    return null
 }
 
 val rustSourceInputs = files(
@@ -111,6 +152,9 @@ val buildRustHostLib = tasks.register<Exec>("buildRustHostLib") {
         add(cargoExecutable)
         addAll(extraCargoArgs.get())
         addAll(listOf("build", "-p", "aperire-core"))
+        if (isCi.get()) {
+            add("--locked")
+        }
     })
 }
 
@@ -135,6 +179,13 @@ val generateUniffiBindings = tasks.register<Exec>("generateUniffiBindings") {
                 "run",
                 "-p",
                 "uniffi-bindgen",
+            )
+        )
+        if (isCi.get()) {
+            add("--locked")
+        }
+        addAll(
+            listOf(
                 "--",
                 "generate",
                 "--library",
@@ -158,6 +209,7 @@ fun registerBuildRustAndroidLibs(variantName: String, defaultProfile: String) {
     val task = tasks.register<Exec>("buildRustAndroid${variantCap}Libs") {
         group = "build"
         description = "Cross-compile libaperire_core.so ($profile) for Android $variantName via cargo-ndk."
+        mustRunAfter(buildRustHostLib)
         workingDir = coreRustDir
         inputs.files(rustSourceInputs).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.property("rustAbis", rustAbis)
@@ -187,6 +239,9 @@ fun registerBuildRustAndroidLibs(variantName: String, defaultProfile: String) {
             add("-o")
             add(outDir.absolutePath)
             add("build")
+            if (isCi.get()) {
+                add("--locked")
+            }
             if (releaseMode) {
                 add("--release")
             }
@@ -194,6 +249,7 @@ fun registerBuildRustAndroidLibs(variantName: String, defaultProfile: String) {
             add("aperire-core")
         }
         doFirst {
+            outDir.deleteRecursively()
             outDir.mkdirs()
         }
         commandLine(ndkArgs)

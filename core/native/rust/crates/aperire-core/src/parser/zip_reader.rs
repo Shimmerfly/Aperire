@@ -1,5 +1,5 @@
-use crate::parser::{AssetStream, RandomAccessSource};
 use crate::model::AperireError;
+use crate::parser::{AssetStream, RandomAccessSource};
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
@@ -53,7 +53,9 @@ impl ZipArchive {
         let tail = source.read_range(scan_start, scan_len)?;
 
         let eocd_rel = find_eocd(&tail).ok_or_else(|| {
-            AperireError::CorruptedContent("ZIP end-of-central-directory record not found".to_owned())
+            AperireError::CorruptedContent(
+                "ZIP end-of-central-directory record not found".to_owned(),
+            )
         })?;
         let eocd_abs = scan_start + eocd_rel as u64;
 
@@ -157,10 +159,11 @@ impl ZipArchive {
     }
 
     pub fn find_entry(&self, name: &str) -> Option<&ZipEntryMeta> {
-        self.entries
-            .iter()
-            .find(|e| e.name == name)
-            .or_else(|| self.entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)))
+        self.entries.iter().find(|e| e.name == name).or_else(|| {
+            self.entries
+                .iter()
+                .find(|e| e.name.eq_ignore_ascii_case(name))
+        })
     }
 
     pub fn locate_epub_opf_entry_name(&self) -> Option<String> {
@@ -181,7 +184,11 @@ impl ZipArchive {
                     }
                 });
                 for rf in rootfiles {
-                    if let Some(raw_path) = rf.attr("full-path").map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(raw_path) = rf
+                        .attr("full-path")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         let decoded = crate::parser::path_math::safe_decode_url(
                             raw_path.replace('\\', "/").trim_start_matches('/'),
                         );
@@ -290,13 +297,18 @@ impl ZipArchive {
                 Ok(compressed)
             }
             METHOD_DEFLATE => {
-                let cap = (entry.uncompressed_size as usize).min(max_bytes as usize).min(64 * 1024 * 1024);
+                let cap = (entry.uncompressed_size as usize)
+                    .min(max_bytes as usize)
+                    .min(64 * 1024 * 1024);
                 let reader = flate2::bufread::DeflateDecoder::new(compressed.as_slice());
                 let mut limited = reader.take(max_bytes.saturating_add(1));
                 let mut out = Vec::with_capacity(cap);
-                limited
-                    .read_to_end(&mut out)
-                    .map_err(|e| AperireError::CorruptedContent(format!("deflate error in '{}': {e}", entry.name)))?;
+                limited.read_to_end(&mut out).map_err(|e| {
+                    AperireError::CorruptedContent(format!(
+                        "deflate error in '{}': {e}",
+                        entry.name
+                    ))
+                })?;
                 if out.len() as u64 > max_bytes {
                     return Err(AperireError::CorruptedContent(format!(
                         "ZIP entry '{}' decompressed output exceeds limit ({max_bytes})",
@@ -327,7 +339,8 @@ impl ZipArchive {
                 self.source.read_range(data_offset, to_read)
             }
             METHOD_DEFLATE => {
-                let comp_cap = (entry.compressed_size as usize).min(max_bytes.saturating_mul(2).max(64 * 1024));
+                let comp_cap = (entry.compressed_size as usize)
+                    .min(max_bytes.saturating_mul(2).max(64 * 1024));
                 let compressed = self.source.read_range(data_offset, comp_cap)?;
                 let mut decoder = DeflateDecoder::new(compressed.as_slice());
                 let mut out = vec![0u8; max_bytes];
@@ -370,9 +383,10 @@ impl ZipArchive {
         let mut lfh = [0u8; 30];
         let mut filled = 0usize;
         while filled < 30 {
-            let n = self
-                .source
-                .read_at(entry.local_header_offset + filled as u64, &mut lfh[filled..])?;
+            let n = self.source.read_at(
+                entry.local_header_offset + filled as u64,
+                &mut lfh[filled..],
+            )?;
             if n == 0 {
                 break;
             }
@@ -423,7 +437,8 @@ impl<W: Write> ZipWriter<W> {
     pub fn write_deflated(&mut self, name: &str, data: &[u8]) -> Result<(), AperireError> {
         let crc = crc32fast::hash(data);
         let mut enc = DeflateEncoder::new(Vec::new(), Compression::default());
-        enc.write_all(data).map_err(|e| AperireError::Io(e.to_string()))?;
+        enc.write_all(data)
+            .map_err(|e| AperireError::Io(e.to_string()))?;
         let compressed = enc.finish().map_err(|e| AperireError::Io(e.to_string()))?;
         self.write_raw_entry(name, METHOD_DEFLATE, crc, &compressed, data.len() as u32)
     }
@@ -454,7 +469,9 @@ impl<W: Write> ZipWriter<W> {
         hdr.extend_from_slice(&0u16.to_le_bytes()); // extra len
         hdr.extend_from_slice(name_bytes);
 
-        self.out.write_all(&hdr).map_err(|e| AperireError::Io(e.to_string()))?;
+        self.out
+            .write_all(&hdr)
+            .map_err(|e| AperireError::Io(e.to_string()))?;
         self.out
             .write_all(compressed_data)
             .map_err(|e| AperireError::Io(e.to_string()))?;
@@ -494,7 +511,9 @@ impl<W: Write> ZipWriter<W> {
             hdr.extend_from_slice(&0u32.to_le_bytes()); // external attr
             hdr.extend_from_slice(&rec.local_header_offset.to_le_bytes());
             hdr.extend_from_slice(&rec.name);
-            self.out.write_all(&hdr).map_err(|e| AperireError::Io(e.to_string()))?;
+            self.out
+                .write_all(&hdr)
+                .map_err(|e| AperireError::Io(e.to_string()))?;
             cd_size += hdr.len() as u32;
         }
         let count = self.records.len() as u16;
@@ -507,8 +526,12 @@ impl<W: Write> ZipWriter<W> {
         eocd.extend_from_slice(&cd_size.to_le_bytes());
         eocd.extend_from_slice(&cd_offset.to_le_bytes());
         eocd.extend_from_slice(&0u16.to_le_bytes());
-        self.out.write_all(&eocd).map_err(|e| AperireError::Io(e.to_string()))?;
-        self.out.flush().map_err(|e| AperireError::Io(e.to_string()))?;
+        self.out
+            .write_all(&eocd)
+            .map_err(|e| AperireError::Io(e.to_string()))?;
+        self.out
+            .flush()
+            .map_err(|e| AperireError::Io(e.to_string()))?;
         Ok(self.out)
     }
 }

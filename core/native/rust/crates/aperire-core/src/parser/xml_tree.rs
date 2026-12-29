@@ -192,11 +192,15 @@ pub fn parse_xml(xml: &str) -> XmlNode {
                     } else {
                         stack[1..]
                             .iter()
-                            .rposition(|n| n.local_name().as_bytes().eq_ignore_ascii_case(end_local))
+                            .rposition(|n| {
+                                n.local_name().as_bytes().eq_ignore_ascii_case(end_local)
+                            })
                             .map_or(stack.len(), |p| p + 1)
                     };
                     while stack.len() > target_len {
-                        let finished = stack.pop().unwrap();
+                        let Some(finished) = stack.pop() else {
+                            break;
+                        };
                         if let Some(parent) = stack.last_mut() {
                             parent.children.push(XmlChild::Element(finished));
                         }
@@ -210,9 +214,9 @@ pub fn parse_xml(xml: &str) -> XmlNode {
                 {
                     match e.unescape() {
                         Ok(c) => parent.children.push(XmlChild::Text(c.into_owned())),
-                        Err(_) => parent
-                            .children
-                            .push(XmlChild::Text(decode_html_entities(&String::from_utf8_lossy(raw)).into_owned())),
+                        Err(_) => parent.children.push(XmlChild::Text(
+                            decode_html_entities(&String::from_utf8_lossy(raw)).into_owned(),
+                        )),
                     }
                 }
             }
@@ -234,12 +238,18 @@ pub fn parse_xml(xml: &str) -> XmlNode {
     }
 
     while stack.len() > 1 {
-        let finished = stack.pop().unwrap();
+        let Some(finished) = stack.pop() else {
+            break;
+        };
         if let Some(parent) = stack.last_mut() {
             parent.children.push(XmlChild::Element(finished));
         }
     }
-    stack.pop().unwrap()
+    stack.pop().unwrap_or_else(|| XmlNode {
+        raw_name: String::new(),
+        attrs: Vec::new(),
+        children: Vec::new(),
+    })
 }
 
 fn build_xml_node(e: &quick_xml::events::BytesStart<'_>) -> XmlNode {
@@ -323,4 +333,27 @@ fn resolve_entity_ref<'a>(entity: &str, buf: &'a mut [u8; 4]) -> Option<&'a str>
         "trade" => "\u{2122}",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_namespaces_attributes_cdata_and_unclosed_tags() {
+        let xml = r#"<?xml version="1.0"?>
+            <opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="3.0">
+                <opf:metadata>
+                    <dc:description><![CDATA[<p>Hello</p>]]></dc:description>
+                    <dc:title>Book &amp; Title
+                </opf:metadata>
+            </opf:package>"#;
+        let doc = parse_xml(xml);
+        let root = doc.find_first_local("package").expect("root package");
+        assert_eq!(root.attr_by_local("version"), Some("3.0"));
+        let title = root.find_first_local("title").expect("title");
+        assert_eq!(title.text().trim(), "Book & Title");
+        let desc = root.find_first_local("description").expect("desc");
+        assert_eq!(desc.text(), "<p>Hello</p>");
+    }
 }

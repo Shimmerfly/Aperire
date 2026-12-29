@@ -560,10 +560,29 @@ fn parse_numeric_entity(buf: &[u8]) -> Option<u32> {
             b'A'..=b'F' if is_hex => u32::from(b - b'A' + 10),
             _ => return None,
         };
-        value = value.checked_mul(if is_hex { 16 } else { 10 })?.checked_add(digit)?;
+        value = value
+            .checked_mul(if is_hex { 16 } else { 10 })?
+            .checked_add(digit)?;
         if value > 0x10_FFFF {
             return None;
         }
     }
     Some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_cjk_latin_and_html_words_excluding_scripts() {
+        assert_eq!(count_words("Hello, world! 你好世界"), 6);
+        assert_eq!(
+            count_html(
+                "<html><head><style>body{color:red}</style><script>alert(1)</script></head><body><p>测试 <b>one-two</b></p></body></html>"
+            ),
+            3
+        );
+        assert_eq!(count_words(""), 0);
+    }
 }

@@ -1,3 +1,4 @@
+use crate::model::{AperireError, Chapter, ChapterBundlePayload};
 use crate::parser::archive::{BookArchive, BookIllustration};
 use crate::parser::bundle_wire::{annotate_and_inspect_stage_dom, encode_bundle_wire};
 use crate::parser::chinese::ChineseConversionMode;
@@ -7,7 +8,6 @@ use crate::parser::image_header::parse_image_dimensions;
 use crate::parser::path_math::{
     encode_path_segments, normalize_language_tag, normalize_path, resolve_relative, safe_decode_url,
 };
-use crate::model::{AperireError, Chapter, ChapterBundlePayload};
 use rayon::prelude::*;
 use regex::{Captures, Regex};
 use std::borrow::Cow;
@@ -22,9 +22,25 @@ const MAX_INLINED_CSS_BYTES: usize = 64 * 1024;
 const MAX_CSS_CACHE_ENTRIES: usize = 32;
 
 const DISALLOWED_TAGS: &[&str] = &[
-    "script", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "meta", "form",
-    "input", "button", "textarea", "select", "foreignobject", "animate", "animatemotion",
-    "animatetransform", "set",
+    "script",
+    "iframe",
+    "frame",
+    "frameset",
+    "object",
+    "embed",
+    "applet",
+    "base",
+    "meta",
+    "form",
+    "input",
+    "button",
+    "textarea",
+    "select",
+    "foreignobject",
+    "animate",
+    "animatemotion",
+    "animatetransform",
+    "set",
 ];
 const RESERVED_BODY_CLASSES: &[&str] = &[
     "paged-mode",
@@ -37,47 +53,105 @@ const RESERVED_BODY_CLASSES: &[&str] = &[
     "hide-scrollbar",
 ];
 const NON_VOID_HTML_TAGS: &[&str] = &[
-    "title", "script", "style", "div", "p", "span", "a", "section", "article", "aside", "header",
-    "footer", "nav", "main", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt",
-    "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "blockquote", "pre", "code", "em",
-    "strong", "b", "i", "u", "s", "sub", "sup", "ruby", "rt", "rp", "figure", "figcaption",
-    "iframe", "object", "textarea", "select", "button", "label", "canvas", "video", "audio",
+    "title",
+    "script",
+    "style",
+    "div",
+    "p",
+    "span",
+    "a",
+    "section",
+    "article",
+    "aside",
+    "header",
+    "footer",
+    "nav",
+    "main",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "ul",
+    "ol",
+    "li",
+    "dl",
+    "dt",
+    "dd",
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "td",
+    "th",
+    "blockquote",
+    "pre",
+    "code",
+    "em",
+    "strong",
+    "b",
+    "i",
+    "u",
+    "s",
+    "sub",
+    "sup",
+    "ruby",
+    "rt",
+    "rp",
+    "figure",
+    "figcaption",
+    "iframe",
+    "object",
+    "textarea",
+    "select",
+    "button",
+    "label",
+    "canvas",
+    "video",
+    "audio",
 ];
 
 static SAFE_DATA_IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^data:image/(png|jpeg|jpg|gif|webp|avif|bmp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$")
-        .unwrap()
+    Regex::new(
+        r"(?i)^data:image/(png|jpeg|jpg|gif|webp|avif|bmp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$",
+    )
+    .expect("valid data image regex")
 });
 static SAFE_DATA_FONT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^data:(font/(woff2?|ttf|otf)|application/(font-woff2?|x-font-ttf|vnd\.ms-opentype));base64,[A-Za-z0-9+/=\s]+$")
-        .unwrap()
+        .expect("valid data font regex")
 });
 static CSS_IMPORT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)@import\s+(?:url\(\s*['"]?([^'")]+)['"]?\s*\)|['"]([^'"]+)['"])[^;]*;?"#)
-        .unwrap()
+        .expect("valid CSS import regex")
 });
-static CSS_URL_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)url\(\s*(['"]?)([^'")]+?)['"]?\s*\)"#).unwrap());
-static CHARSET_DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)@charset\s+["'][^"']*["'];?"#).unwrap());
+static CSS_URL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)url\(\s*(['"]?)([^'")]+?)['"]?\s*\)"#).expect("valid CSS URL regex")
+});
+static CHARSET_DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)@charset\s+["'][^"']*["'];?"#).expect("valid charset directive regex")
+});
 static VIEWPORT_W_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\bwidth\s*=\s*(\d+)").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)\bwidth\s*=\s*(\d+)").expect("valid viewport width regex"));
 static VIEWPORT_H_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\bheight\s*=\s*(\d+)").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)\bheight\s*=\s*(\d+)").expect("valid viewport height regex"));
 static SVG_IMAGE_WRAPPER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"(?is)<svg\b[^>]*>\s*(?:<(?:title|desc)\b[^>]*>[\s\S]*?</(?:title|desc)>\s*)*(?:<g\b[^>]*>\s*)?<image\b[^>]*?(?:xlink:href|href)=(["'][^"']+?["'])[^>]*?/?>\s*(?:</image>\s*)?(?:</g>\s*)?</svg>"#,
     )
-    .unwrap()
+    .expect("valid SVG image wrapper regex")
 });
 static DECORATIVE_TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(gaiji|emoji|ornament|divider|icon|line|logo|badge|bullet)\b").unwrap()
+    Regex::new(r"(?i)\b(gaiji|emoji|ornament|divider|icon|line|logo|badge|bullet)\b")
+        .expect("valid decorative token regex")
 });
 static FOOTNOTE_ICON_CLASS_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?:^|[\s_-])(?:duokan-footnote|qqreader-footnote|wr-footnote|zhangyue-footnote|epub-footnote|reader_footer_note|js_readerFooterNote|footnote-icon|footnote-img|noteref|biblioref|glossref)(?:$|[\s_-])",
     )
-    .unwrap()
+    .expect("valid footnote icon class regex")
 });
 
 pub struct ChapterPipeline {
@@ -246,8 +320,8 @@ impl ChapterPipeline {
     ) -> Result<(HtmlDom, NodeId, i32, SinglePassResult), AperireError> {
         let norm_prefix = normalize_resource_prefix(resource_prefix);
         let normalized_target = archive.extract_entry_path(target_path);
-        let target_chapter =
-            resolved_chapter.or_else(|| find_matching_chapter(target_path, &normalized_target, chapters));
+        let target_chapter = resolved_chapter
+            .or_else(|| find_matching_chapter(target_path, &normalized_target, chapters));
         let chapter_index = target_chapter.map_or(0, |c| c.index);
         let chapter_title = target_chapter.map_or("", |c| c.title.as_str());
 
@@ -408,8 +482,7 @@ impl ChapterPipeline {
     ) -> Result<(HtmlDom, SinglePassResult), AperireError> {
         let first_path = &split_paths[0];
         let first_raw = archive.read_text_lenient(first_path)?;
-        let mut primary_dom =
-            HtmlDom::parse_document(&normalize_raw_chapter_html_cow(&first_raw));
+        let mut primary_dom = HtmlDom::parse_document(&normalize_raw_chapter_html_cow(&first_raw));
         let first_pass = self.process_single_pass(
             &mut primary_dom,
             first_path,
@@ -561,7 +634,8 @@ impl ChapterPipeline {
         while let Some((id, in_body)) = stack.pop() {
             let action = match &dom.nodes[id].kind {
                 NodeKind::Text(t) => {
-                    if collect_illustrations && !has_visible_text && in_body && !t.trim().is_empty() {
+                    if collect_illustrations && !has_visible_text && in_body && !t.trim().is_empty()
+                    {
                         has_visible_text = true;
                     }
                     continue;
@@ -764,7 +838,9 @@ impl ChapterPipeline {
 
         let needs_blocks = !collected_illusts.is_empty() || compute_dom_block_count;
         let dom_blocks = if needs_blocks {
-            dom.body().map(|b| collect_dom_blocks(dom, b)).unwrap_or_default()
+            dom.body()
+                .map(|b| collect_dom_blocks(dom, b))
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -840,7 +916,16 @@ impl ChapterPipeline {
             && let Some(ref rp) = resolved_path
             && !rp.is_empty()
         {
-            maybe_collect_img_illustration(dom, id, rp, w, h, chapter_index, chapter_title, out_illusts);
+            maybe_collect_img_illustration(
+                dom,
+                id,
+                rp,
+                w,
+                h,
+                chapter_index,
+                chapter_title,
+                out_illusts,
+            );
         }
         classify_image_container(dom, id, w, h);
     }
@@ -862,15 +947,16 @@ impl ChapterPipeline {
             .attr(id, "href")
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .or_else(|| dom.attr(id, "xlink:href").map(str::trim).filter(|s| !s.is_empty()))
+            .or_else(|| {
+                dom.attr(id, "xlink:href")
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            })
             .unwrap_or("")
             .to_owned();
 
         let resolved_path = if let Some(rest) = raw_href.strip_prefix(norm_prefix) {
-            let tail = rest
-                .split(['#', '?'])
-                .next()
-                .unwrap_or("");
+            let tail = rest.split(['#', '?']).next().unwrap_or("");
             Some(normalize_path(&safe_decode_url(tail)))
         } else if !raw_href.is_empty() && is_relative_resource_url(&raw_href) {
             let base = raw_href.split(['#', '?']).next().unwrap_or("");
@@ -941,8 +1027,16 @@ impl ChapterPipeline {
         archive: Option<&dyn BookArchive>,
         resolved_path: Option<&str>,
     ) -> (i32, i32) {
-        let raw_w = dom.attr(id, "width").map(str::trim).unwrap_or("").to_owned();
-        let raw_h = dom.attr(id, "height").map(str::trim).unwrap_or("").to_owned();
+        let raw_w = dom
+            .attr(id, "width")
+            .map(str::trim)
+            .unwrap_or("")
+            .to_owned();
+        let raw_h = dom
+            .attr(id, "height")
+            .map(str::trim)
+            .unwrap_or("")
+            .to_owned();
         let attr_w = raw_w.parse::<i32>().unwrap_or(0);
         let attr_h = raw_h.parse::<i32>().unwrap_or(0);
         if attr_w > 0 && attr_h > 0 {
@@ -1002,7 +1096,8 @@ impl ChapterPipeline {
             let extended = archive.read_bytes_prefix(&norm, 256 * 1024)?;
             parse_image_dimensions(&extended, ext)
         })?;
-        if dims.0 > 0 && dims.1 > 0
+        if dims.0 > 0
+            && dims.1 > 0
             && let Ok(mut cache) = self.dims_cache.lock()
         {
             if cache.len() >= 512 {
@@ -1030,7 +1125,8 @@ pub fn normalize_raw_chapter_html(html: &str) -> String {
 pub(crate) fn normalize_raw_chapter_html_cow(html: &str) -> Cow<'_, str> {
     let mut s = html.strip_prefix('\u{FEFF}').unwrap_or(html);
     let trimmed_start = s.trim_start();
-    if trimmed_start.len() >= 5 && trimmed_start.as_bytes()[..5].eq_ignore_ascii_case(b"<?xml")
+    if trimmed_start.len() >= 5
+        && trimmed_start.as_bytes()[..5].eq_ignore_ascii_case(b"<?xml")
         && let Some(end_idx) = s.find("?>")
     {
         s = &s[end_idx + 2..];
@@ -1078,7 +1174,11 @@ fn expand_self_closing_non_void_tags_cow(html: &str) -> Cow<'_, str> {
         let sep = bytes.get(name_end).copied().unwrap_or(0);
         let is_boundary = sep.is_ascii_whitespace() || sep == b'/' || sep == b'>';
         let tag_name = &html[lt + 1..name_end];
-        if !is_boundary || !NON_VOID_HTML_TAGS.iter().any(|t| t.eq_ignore_ascii_case(tag_name)) {
+        if !is_boundary
+            || !NON_VOID_HTML_TAGS
+                .iter()
+                .any(|t| t.eq_ignore_ascii_case(tag_name))
+        {
             i = name_end;
             continue;
         }
@@ -1233,8 +1333,8 @@ pub fn aggregate_book_illustrations(
         for illust in ch_list {
             let key = illust.path.to_lowercase();
             let is_cover = norm_cover.as_deref() == Some(key.as_str());
-            let is_repeated =
-                !is_cover && occurrences.get(&key).copied().unwrap_or(0) >= MAX_REPEATED_CHAPTER_OCCURRENCES;
+            let is_repeated = !is_cover
+                && occurrences.get(&key).copied().unwrap_or(0) >= MAX_REPEATED_CHAPTER_OCCURRENCES;
             if added.insert(key) && !is_repeated {
                 result.push(illust.clone());
             }
@@ -1325,11 +1425,7 @@ pub fn extract_html_blocks(raw_html: &str, is_fragment: bool) -> Vec<String> {
     out
 }
 
-pub fn extract_html_visible_snippet(
-    raw_html: &str,
-    max_chars: usize,
-    is_fragment: bool,
-) -> String {
+pub fn extract_html_visible_snippet(raw_html: &str, max_chars: usize, is_fragment: bool) -> String {
     if raw_html.trim().is_empty() || max_chars == 0 {
         return String::new();
     }
@@ -1423,13 +1519,20 @@ pub fn extract_archive_chapter_snippet(
             out.push_str(&piece);
         }
     }
-    out.chars().take(max_chars).collect::<String>().trim().to_owned()
+    out.chars()
+        .take(max_chars)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 fn normalize_url_for_scheme_check(raw_url: &str) -> std::borrow::Cow<'_, str> {
     let bytes = raw_url.as_bytes();
     let has_junk = raw_url.is_ascii() && bytes.iter().any(|&b| b <= 0x20)
-        || !raw_url.is_ascii() && raw_url.chars().any(|c| c.is_whitespace() || (c as u32) < 0x20);
+        || !raw_url.is_ascii()
+            && raw_url
+                .chars()
+                .any(|c| c.is_whitespace() || (c as u32) < 0x20);
     if !has_junk {
         return std::borrow::Cow::Borrowed(raw_url);
     }
@@ -1488,7 +1591,8 @@ fn find_matching_chapter<'a>(
         let prim_base = prim_base.split('#').next().unwrap_or(&prim_base);
         normalize_path(prim_base).eq_ignore_ascii_case(normalized_target)
             || ch.resource_paths().into_iter().any(|p| {
-                normalize_path(p.split('#').next().unwrap_or(p)).eq_ignore_ascii_case(normalized_target)
+                normalize_path(p.split('#').next().unwrap_or(p))
+                    .eq_ignore_ascii_case(normalized_target)
             })
     })
 }
@@ -1650,7 +1754,10 @@ fn sanitize_and_rebase_attrs(
         let norm = dom
             .attr(id, "lang")
             .and_then(|s| normalize_language_tag(Some(s)))
-            .or_else(|| dom.attr(id, "xml:lang").and_then(|s| normalize_language_tag(Some(s))));
+            .or_else(|| {
+                dom.attr(id, "xml:lang")
+                    .and_then(|s| normalize_language_tag(Some(s)))
+            });
         if let Some(n) = norm {
             if dom.attr(id, "lang") != Some(n.as_str()) {
                 dom.set_attr(id, "lang", n);
@@ -1803,7 +1910,11 @@ fn resolve_and_rebase_img_src(
 }
 
 fn append_aspect_ratio_style(dom: &mut HtmlDom, id: NodeId, w: i32, h: i32) {
-    let existing = dom.attr(id, "style").map(str::trim).unwrap_or("").to_owned();
+    let existing = dom
+        .attr(id, "style")
+        .map(str::trim)
+        .unwrap_or("")
+        .to_owned();
     if existing.to_ascii_lowercase().contains("aspect-ratio") {
         return;
     }
@@ -1836,7 +1947,10 @@ fn is_footnote_icon_element(dom: &HtmlDom, id: NodeId) -> bool {
         return true;
     }
     if dom.tag_name(parent) == Some("a") {
-        let et = dom.attr(parent, "epub:type").unwrap_or("").to_ascii_lowercase();
+        let et = dom
+            .attr(parent, "epub:type")
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let role = dom.attr(parent, "role").unwrap_or("");
         if et.contains("noteref")
             || et.contains("biblioref")
@@ -1935,8 +2049,7 @@ fn classify_image_container(dom: &mut HtmlDom, id: NodeId, w: i32, h: i32) {
         dom.add_class(id, "mr-block-img");
     } else if parent_tag == "a" && is_single_child {
         if let Some(gp) = dom.nodes[parent].parent {
-            let gp_single =
-                dom.element_children_count(gp) == 1 && !dom.has_non_ws_own_text(gp);
+            let gp_single = dom.element_children_count(gp) == 1 && !dom.has_non_ws_own_text(gp);
             if gp_single && matches!(dom.tag_name(gp), Some("p" | "div" | "figure")) {
                 dom.add_class(gp, "mr-image-container");
                 dom.add_class(id, "mr-block-img");
@@ -1990,7 +2103,11 @@ fn scope_split_part_ids(dom: &mut HtmlDom, prefix: &str) {
             {
                 let target_id = rest.split(')').next().unwrap_or("");
                 if local_ids.contains(target_id) {
-                    dom.set_attr(id, attr, val.replacen("url(#", &format!("url(#{prefix}"), 1));
+                    dom.set_attr(
+                        id,
+                        attr,
+                        val.replacen("url(#", &format!("url(#{prefix}"), 1),
+                    );
                 }
             }
         }
@@ -2034,7 +2151,11 @@ fn ensure_stage_section(dom: &mut HtmlDom, chapter_index: i32, is_single_illust:
     }
 
     let sec = dom.create_element("section");
-    let body_class = dom.attr(body, "class").map(str::trim).unwrap_or("").to_owned();
+    let body_class = dom
+        .attr(body, "class")
+        .map(str::trim)
+        .unwrap_or("")
+        .to_owned();
     let single_cls = if is_single_illust {
         " mr-single-illustration-chapter"
     } else {
@@ -2077,8 +2198,7 @@ fn find_mr_chapter_section(dom: &HtmlDom, root: NodeId) -> Option<NodeId> {
 }
 
 fn resolve_document_language(dom: &HtmlDom, body: NodeId) -> Option<String> {
-    extract_norm_lang(dom, body)
-        .or_else(|| dom.html_el().and_then(|h| extract_norm_lang(dom, h)))
+    extract_norm_lang(dom, body).or_else(|| dom.html_el().and_then(|h| extract_norm_lang(dom, h)))
 }
 
 fn extract_norm_lang(dom: &HtmlDom, id: NodeId) -> Option<String> {

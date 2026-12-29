@@ -18,6 +18,10 @@ inputs:
     description: "Whether to install Android Rust targets and cargo-ndk for .so cross-compilation"
     required: false
     default: "false"
+  rust-components:
+    description: "Optional comma-separated Rustup components (e.g. clippy, rustfmt)"
+    required: false
+    default: ""
   cache-read-only:
     description: "Force Gradle caches into read-only mode (non-default branches are always read-only)"
     required: false
@@ -59,12 +63,64 @@ runs:
     - name: Set up Rust toolchain (host)
       if: inputs.setup-rust == 'true' && inputs.setup-rust-android != 'true'
       uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        components: ${{ inputs.rust-components }}
 
     - name: Set up Rust toolchain (Android targets)
       if: inputs.setup-rust == 'true' && inputs.setup-rust-android == 'true'
       uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       with:
+        components: ${{ inputs.rust-components }}
         targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+    - name: Configure Cargo CI environment & NDK libclang
+      if: inputs.setup-rust == 'true'
+      shell: bash
+      env:
+        SETUP_RUST_ANDROID: ${{ inputs.setup-rust-android }}
+      run: |
+        {
+          echo "CARGO_INCREMENTAL=0"
+          echo "CARGO_TERM_COLOR=always"
+          echo "CARGO_NET_RETRY=3"
+        } >> "$GITHUB_ENV"
+        if [ "$SETUP_RUST_ANDROID" = "true" ]; then
+          NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK:-}}}}"
+          if [ -z "$NDK_DIR" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "${ANDROID_HOME}/ndk" ]; then
+            NDK_DIR="$(find "${ANDROID_HOME}/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          if [ -n "$NDK_DIR" ] && [ -d "$NDK_DIR" ]; then
+            echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          fi
+          find_libclang() {
+            for dir in \
+              "${NDK_DIR}/toolchains/llvm/prebuilt/linux-x86_64/lib" \
+              "${NDK_DIR}/toolchains/llvm/prebuilt/linux-x86_64/lib64" \
+              /usr/lib/llvm-*/lib \
+              /usr/lib/llvm-*/lib64 \
+              /usr/lib/x86_64-linux-gnu \
+              /usr/lib64; do
+              [ -d "$dir" ] || continue
+              if compgen -G "${dir}/libclang*.so*" >/dev/null; then
+                echo "$dir"
+                return 0
+              fi
+            done
+            return 1
+          }
+          CLANG_DIR="$(find_libclang || true)"
+          if [ -z "$CLANG_DIR" ] && command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libclang-dev
+            CLANG_DIR="$(find_libclang || true)"
+          fi
+          if [ -n "$CLANG_DIR" ]; then
+            echo "LIBCLANG_PATH=${CLANG_DIR}" >> "$GITHUB_ENV"
+            echo "Resolved LIBCLANG_PATH=${CLANG_DIR} (NDK=${NDK_DIR:-unset})"
+          else
+            echo "::warning::libclang shared library not found for bindgen (NDK=${NDK_DIR:-unset})"
+          fi
+        fi
 
     - name: Install cargo-ndk
       if: inputs.setup-rust == 'true' && inputs.setup-rust-android == 'true'

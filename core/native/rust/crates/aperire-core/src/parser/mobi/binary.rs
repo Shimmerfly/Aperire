@@ -1,7 +1,7 @@
+use crate::model::AperireError;
 use crate::parser::RandomAccessSource;
 use crate::parser::charset::decode_lenient;
 use crate::parser::path_math::{normalize_language_tag, normalize_name_list};
-use crate::model::AperireError;
 use encoding_rs::Encoding;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -43,9 +43,9 @@ impl PdbReader {
                 "PalmDB contains no records".to_owned(),
             ));
         }
-        let table_size = record_count
-            .checked_mul(RECORD_ENTRY_SIZE)
-            .ok_or_else(|| AperireError::CorruptedContent("PalmDB record table overflow".to_owned()))?;
+        let table_size = record_count.checked_mul(RECORD_ENTRY_SIZE).ok_or_else(|| {
+            AperireError::CorruptedContent("PalmDB record table overflow".to_owned())
+        })?;
         if PDB_HEADER_SIZE as u64 + table_size as u64 > file_length {
             return Err(AperireError::CorruptedContent(
                 "PalmDB record table exceeds file length".to_owned(),
@@ -96,7 +96,11 @@ impl PdbReader {
         self.source.read_range(start, len as usize)
     }
 
-    pub fn read_record_prefix(&self, index: usize, max_bytes: usize) -> Result<Vec<u8>, AperireError> {
+    pub fn read_record_prefix(
+        &self,
+        index: usize,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, AperireError> {
         if index >= self.record_count || max_bytes == 0 {
             return Ok(Vec::new());
         }
@@ -241,12 +245,16 @@ pub struct HuffCdicDecoder {
 impl HuffCdicDecoder {
     pub fn new(huff: &[u8], cdics: &[Vec<u8>]) -> Result<Self, AperireError> {
         if huff.len() < 24 || &huff[0..4] != b"HUFF" {
-            return Err(AperireError::CorruptedContent("Invalid HUFF record header".to_owned()));
+            return Err(AperireError::CorruptedContent(
+                "Invalid HUFF record header".to_owned(),
+            ));
         }
         let off1 = read_u32_be(huff, 8) as usize;
         let off2 = read_u32_be(huff, 12) as usize;
         if off1 + 256 * 4 > huff.len() || off2 + 64 * 4 > huff.len() {
-            return Err(AperireError::CorruptedContent("HUFF lookup tables truncated".to_owned()));
+            return Err(AperireError::CorruptedContent(
+                "HUFF lookup tables truncated".to_owned(),
+            ));
         }
 
         let mut dict1_codelen = [0u8; 256];
@@ -271,7 +279,9 @@ impl HuffCdicDecoder {
             AperireError::CorruptedContent("HUFF/CDIC missing CDIC dictionary records".to_owned())
         })?;
         if first_cdic.len() < 16 || &first_cdic[0..4] != b"CDIC" {
-            return Err(AperireError::CorruptedContent("Invalid CDIC record header".to_owned()));
+            return Err(AperireError::CorruptedContent(
+                "Invalid CDIC record header".to_owned(),
+            ));
         }
         let total_phrases = read_u32_be(first_cdic, 8) as usize;
         let code_bits = read_u32_be(first_cdic, 12).clamp(1, 20);
@@ -406,7 +416,11 @@ impl HuffCdicDecoder {
         Ok(())
     }
 
-    fn resolve_nonleaf_phrase(&self, idx: usize, depth: usize) -> Result<Option<Arc<[u8]>>, AperireError> {
+    fn resolve_nonleaf_phrase(
+        &self,
+        idx: usize,
+        depth: usize,
+    ) -> Result<Option<Arc<[u8]>>, AperireError> {
         if idx >= self.raw_entries.len() || self.is_leaf[idx] {
             return Ok(None);
         }
@@ -510,7 +524,10 @@ pub fn parse_mobi_headers(pdb: &PdbReader) -> Result<MobiBookHeaders, AperireErr
                 let resource_start = primary
                     .first_image_index
                     .filter(|&i| i >= 1 && i < pdb.record_count)
-                    .or_else(|| kf8.first_image_index.filter(|&i| i >= 1 && i < pdb.record_count))
+                    .or_else(|| {
+                        kf8.first_image_index
+                            .filter(|&i| i >= 1 && i < pdb.record_count)
+                    })
                     .unwrap_or(pdb.record_count);
                 let merged = merge_metadata(&kf8.metadata, &primary.metadata);
                 return Ok(MobiBookHeaders {
@@ -610,13 +627,14 @@ fn parse_section_header(
     let huff_record_count = read_u32_be(rec, 116) as usize;
     let exth_flags = read_u32_be(rec, 128);
 
-    let full_name = if full_name_off > 0 && full_name_len > 0 && full_name_off + full_name_len <= rec.len() {
-        decode_lenient(&rec[full_name_off..full_name_off + full_name_len], encoding)
-            .trim()
-            .to_owned()
-    } else {
-        pdb_name.trim().to_owned()
-    };
+    let full_name =
+        if full_name_off > 0 && full_name_len > 0 && full_name_off + full_name_len <= rec.len() {
+            decode_lenient(&rec[full_name_off..full_name_off + full_name_len], encoding)
+                .trim()
+                .to_owned()
+        } else {
+            pdb_name.trim().to_owned()
+        };
 
     let is_kf8 = file_version >= 8;
     let fdst_index = if is_kf8 && header_len >= 180 {
@@ -839,17 +857,41 @@ fn merge_metadata(primary: &MobiMetadata, fallback: &MobiMetadata) -> MobiMetada
         },
         author: primary.author.clone().or_else(|| fallback.author.clone()),
         authors,
-        title_sort: primary.title_sort.clone().or_else(|| fallback.title_sort.clone()),
-        author_sort: primary.author_sort.clone().or_else(|| fallback.author_sort.clone()),
-        publisher: primary.publisher.clone().or_else(|| fallback.publisher.clone()),
-        publish_date: primary.publish_date.clone().or_else(|| fallback.publish_date.clone()),
-        description: primary.description.clone().or_else(|| fallback.description.clone()),
+        title_sort: primary
+            .title_sort
+            .clone()
+            .or_else(|| fallback.title_sort.clone()),
+        author_sort: primary
+            .author_sort
+            .clone()
+            .or_else(|| fallback.author_sort.clone()),
+        publisher: primary
+            .publisher
+            .clone()
+            .or_else(|| fallback.publisher.clone()),
+        publish_date: primary
+            .publish_date
+            .clone()
+            .or_else(|| fallback.publish_date.clone()),
+        description: primary
+            .description
+            .clone()
+            .or_else(|| fallback.description.clone()),
         isbn: primary.isbn.clone().or_else(|| fallback.isbn.clone()),
-        language: primary.language.clone().or_else(|| fallback.language.clone()),
-        subjects: primary.subjects.clone().or_else(|| fallback.subjects.clone()),
+        language: primary
+            .language
+            .clone()
+            .or_else(|| fallback.language.clone()),
+        subjects: primary
+            .subjects
+            .clone()
+            .or_else(|| fallback.subjects.clone()),
         subject_list,
         rights: primary.rights.clone().or_else(|| fallback.rights.clone()),
-        source_url: primary.source_url.clone().or_else(|| fallback.source_url.clone()),
+        source_url: primary
+            .source_url
+            .clone()
+            .or_else(|| fallback.source_url.clone()),
         cover_offset: primary.cover_offset.or(fallback.cover_offset),
         thumbnail_offset: primary.thumbnail_offset.or(fallback.thumbnail_offset),
         has_fake_cover: primary.has_fake_cover && fallback.has_fake_cover,
@@ -992,7 +1034,10 @@ pub struct IndxEntry {
 
 impl IndxEntry {
     pub fn tag(&self, id: u8) -> Option<&[u32]> {
-        self.tags.iter().find(|(k, _)| *k == id).map(|(_, v)| v.as_slice())
+        self.tags
+            .iter()
+            .find(|(k, _)| *k == id)
+            .map(|(_, v)| v.as_slice())
     }
 
     pub fn tag_first(&self, id: u8) -> Option<u32> {
@@ -1041,7 +1086,14 @@ pub fn parse_indx(
             break;
         }
         if let Ok(rec) = pdb.read_record(rec_idx) {
-            parse_indx_data_record(&rec, num_ctrl_bytes, &tag_defs, enc, &mut entry_offsets, &mut entries);
+            parse_indx_data_record(
+                &rec,
+                num_ctrl_bytes,
+                &tag_defs,
+                enc,
+                &mut entry_offsets,
+                &mut entries,
+            );
         }
     }
 
@@ -1207,7 +1259,10 @@ fn parse_cncx_record(
         if consumed == 0 || pos + len > rec.len() {
             break;
         }
-        out.insert(base_key + start as u32, decode_lenient(&rec[pos..pos + len], enc));
+        out.insert(
+            base_key + start as u32,
+            decode_lenient(&rec[pos..pos + len], enc),
+        );
         pos += len;
     }
 }
@@ -1276,4 +1331,3 @@ pub fn read_null_terminated_ascii(data: &[u8], off: usize, max_len: usize) -> St
     let nul = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
     slice[..nul].iter().map(|&b| char::from(b)).collect()
 }
-

@@ -1,5 +1,5 @@
-use crate::parser::{FileSource, RandomAccessSource, SliceSource};
 use crate::model::{FontClassification, ParsedFontMetadata};
+use crate::parser::{FileSource, RandomAccessSource, SliceSource};
 use std::fs::File;
 use std::path::Path;
 
@@ -144,9 +144,8 @@ fn parse_fvar_weight_axis(
             let min_fixed = slice_i32_be(&rec, 4)?;
             let max_fixed = slice_i32_be(&rec, 12)?;
             let min_w = ((f64::from(min_fixed) / 65536.0).round() as i64).clamp(1, 1000) as u32;
-            let max_w =
-                ((f64::from(max_fixed) / 65536.0).round() as i64).clamp(i64::from(min_w), 1000)
-                    as u32;
+            let max_w = ((f64::from(max_fixed) / 65536.0).round() as i64)
+                .clamp(i64::from(min_w), 1000) as u32;
             return Some((min_w, max_w));
         }
     }
@@ -223,15 +222,14 @@ fn parse_name_table(
             continue;
         }
         let raw = &table[str_start..str_end];
-        let decoded = if (platform_id == 3 && (encoding_id == 1 || encoding_id == 10))
-            || platform_id == 0
-        {
-            decode_utf16be(raw)
-        } else if platform_id == 1 && encoding_id == 0 {
-            Some(raw.iter().map(|&b| char::from(b)).collect::<String>())
-        } else {
-            None
-        };
+        let decoded =
+            if (platform_id == 3 && (encoding_id == 1 || encoding_id == 10)) || platform_id == 0 {
+                decode_utf16be(raw)
+            } else if platform_id == 1 && encoding_id == 0 {
+                Some(raw.iter().map(|&b| char::from(b)).collect::<String>())
+            } else {
+                None
+            };
 
         let Some(cleaned) = decoded
             .map(|s| s.trim().to_owned())
@@ -286,7 +284,9 @@ fn score_record(platform_id: u16, language_id: u16, name_id: u16) -> i32 {
 fn read_into(source: &dyn RandomAccessSource, offset: u64, buf: &mut [u8]) -> Option<()> {
     let mut filled = 0usize;
     while filled < buf.len() {
-        let n = source.read_at(offset + filled as u64, &mut buf[filled..]).ok()?;
+        let n = source
+            .read_at(offset + filled as u64, &mut buf[filled..])
+            .ok()?;
         if n == 0 {
             return None;
         }

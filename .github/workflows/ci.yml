@@ -267,11 +267,16 @@ jobs:
           bun test --cwd extensions
 
   rust-core:
-    name: Rust Core (Cargo Test)
+    name: Rust Core (Fmt, Clippy, Audit & Tests)
     needs: changes
     if: needs.changes.outputs.rust_core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      CARGO_NET_RETRY: "3"
+      RUST_BACKTRACE: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -281,26 +286,54 @@ jobs:
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: clippy
+          components: clippy, rustfmt
+
+      - name: Check formatting (fail-fast)
+        working-directory: core/native/rust
+        run: cargo fmt --all -- --check
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         with:
           tool: cargo-audit
 
+      - name: Restore RustSec advisory DB (read-only)
+        if: github.event_name != 'push' || github.ref_name != github.event.repository.default_branch
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cargo/advisory-db
+          key: rust-audit-db-v1-${{ runner.os }}-${{ hashFiles('core/native/rust/Cargo.lock') }}
+          restore-keys: |
+            rust-audit-db-v1-${{ runner.os }}-
+
+      - name: Cache RustSec advisory DB (writer)
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cargo/advisory-db
+          key: rust-audit-db-v1-${{ runner.os }}-${{ hashFiles('core/native/rust/Cargo.lock') }}
+          restore-keys: |
+            rust-audit-db-v1-${{ runner.os }}-
+
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "core/native/rust -> target"
-          shared-key: rust-host
-          save-if: "false"
+          shared-key: rust-core-ci
+          save-if: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
 
-      - name: Run Clippy, cargo audit & cargo test
+      - name: Run Clippy, Audit & Tests (overlapped)
         working-directory: core/native/rust
+        shell: bash
         run: |
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo audit
-          cargo test --workspace
+          cargo audit > "${RUNNER_TEMP}/cargo-audit.log" 2>&1 &
+          AUDIT_PID=$!
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          AUDIT_STATUS=0
+          wait "$AUDIT_PID" || AUDIT_STATUS=$?
+          cat "${RUNNER_TEMP}/cargo-audit.log"
+          exit "$AUDIT_STATUS"
 
   android-tests:
     name: Android (Detekt & Unit Tests)

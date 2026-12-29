@@ -1,9 +1,9 @@
 use crate::extension::html::{clean_chapter_html, select_all_json, select_first_json};
+use crate::ffi::log_native_error;
 use crate::model::AperireError;
-use rquickjs::{Context, Ctx, Function, Object, Promise, Runtime, Value};
-use std::collections::HashMap;
+use rquickjs::{Context, Ctx, Function, Object, Runtime, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 const SANDBOX_MEMORY_LIMIT_BYTES: usize = 64 * 1024 * 1024;
@@ -50,7 +50,14 @@ impl ExtensionJsEngine {
             .name(format!("aperire-qjs-{extension_id}"))
             .stack_size(4 * 1024 * 1024)
             .spawn(move || {
-                run_worker_thread(extension_id, script_source, init_timeout_ms, host, init_tx, cmd_rx);
+                run_worker_thread(
+                    extension_id,
+                    script_source,
+                    init_timeout_ms,
+                    host,
+                    init_tx,
+                    cmd_rx,
+                );
             })
             .map_err(|e| AperireError::Io(format!("Failed to spawn QuickJS worker: {e}")))?;
 
@@ -72,17 +79,22 @@ impl ExtensionJsEngine {
         timeout_ms: u64,
     ) -> Result<String, AperireError> {
         if self.closed.load(Ordering::Acquire) {
-            return Err(AperireError::Io("ExtensionJsEngine is already closed".to_owned()));
+            return Err(AperireError::Io(
+                "ExtensionJsEngine is already closed".to_owned(),
+            ));
         }
         let cancel_flag = Arc::new(AtomicBool::new(false));
         {
-            let mut guard = self.active_cancel.lock().unwrap();
+            let mut guard = self
+                .active_cancel
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             *guard = Some(Arc::clone(&cancel_flag));
         }
 
         let (reply_tx, reply_rx) = mpsc::channel();
         let send_res = {
-            let guard = self.tx.lock().unwrap();
+            let guard = self.tx.lock().unwrap_or_else(PoisonError::into_inner);
             match guard.as_ref() {
                 Some(tx) => tx
                     .send(WorkerCmd::Dispatch {
@@ -93,18 +105,23 @@ impl ExtensionJsEngine {
                         reply: reply_tx,
                     })
                     .map_err(|_| AperireError::Io("QuickJS worker channel closed".to_owned())),
-                None => Err(AperireError::Io("ExtensionJsEngine is already closed".to_owned())),
+                None => Err(AperireError::Io(
+                    "ExtensionJsEngine is already closed".to_owned(),
+                )),
             }
         };
 
         let result = match send_res {
-            Ok(()) => reply_rx
-                .recv()
-                .map_err(|_| AperireError::Io("QuickJS worker terminated unexpectedly".to_owned()))?,
+            Ok(()) => reply_rx.recv().map_err(|_| {
+                AperireError::Io("QuickJS worker terminated unexpectedly".to_owned())
+            })?,
             Err(e) => Err(e),
         };
 
-        let mut guard = self.active_cancel.lock().unwrap();
+        let mut guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         *guard = None;
         result
     }
@@ -205,7 +222,9 @@ fn run_worker_thread(
     let runtime = match Runtime::new() {
         Ok(rt) => rt,
         Err(e) => {
-            let _ = init_tx.send(Err(AperireError::Io(format!("QuickJS Runtime::new failed: {e}"))));
+            let _ = init_tx.send(Err(AperireError::Io(format!(
+                "QuickJS Runtime::new failed: {e}"
+            ))));
             return;
         }
     };
@@ -223,7 +242,9 @@ fn run_worker_thread(
     let context = match Context::full(&runtime) {
         Ok(ctx) => ctx,
         Err(e) => {
-            let _ = init_tx.send(Err(AperireError::Io(format!("QuickJS Context::full failed: {e}"))));
+            let _ = init_tx.send(Err(AperireError::Io(format!(
+                "QuickJS Context::full failed: {e}"
+            ))));
             return;
         }
     };
@@ -278,7 +299,9 @@ fn run_worker_thread(
                 while fetch_rx.try_recv().is_ok() {}
                 pending_fetch_count.store(0, Ordering::Release);
                 {
-                    let mut out = dispatch_outcome.lock().unwrap();
+                    let mut out = dispatch_outcome
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
                     out.done = false;
                     out.value = None;
                 }
@@ -390,7 +413,9 @@ fn execute_dispatch(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(AperireError::Io("Host fetch channel disconnected".to_owned()));
+                return Err(AperireError::Io(
+                    "Host fetch channel disconnected".to_owned(),
+                ));
             }
         }
     }
@@ -399,12 +424,10 @@ fn execute_dispatch(
 fn take_dispatch_outcome(
     dispatch_outcome: &Mutex<PendingDispatchOutcome>,
 ) -> Option<Result<String, String>> {
-    let mut guard = dispatch_outcome.lock().unwrap();
-    if guard.done {
-        guard.value.take()
-    } else {
-        None
-    }
+    let mut guard = dispatch_outcome
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if guard.done { guard.value.take() } else { None }
 }
 
 fn pump_jobs(runtime: &Runtime) {
@@ -516,7 +539,7 @@ fn install_bridge<'js>(
         bridge.set(
             "__onResult",
             Function::new(ctx.clone(), move |payload: String| {
-                let mut guard = out.lock().unwrap();
+                let mut guard = out.lock().unwrap_or_else(PoisonError::into_inner);
                 guard.done = true;
                 guard.value = Some(Ok(payload));
             })?,
@@ -527,7 +550,7 @@ fn install_bridge<'js>(
         bridge.set(
             "__onError",
             Function::new(ctx.clone(), move |message: String| {
-                let mut guard = out.lock().unwrap();
+                let mut guard = out.lock().unwrap_or_else(PoisonError::into_inner);
                 guard.done = true;
                 guard.value = Some(Err(if message.trim().is_empty() {
                     "Unknown JS error".to_owned()
@@ -609,8 +632,6 @@ fn install_bridge<'js>(
 }})();"#
     );
     ctx.eval::<Value, _>(bootstrap.as_bytes())?;
-    let _ = Promise::new;
-    let _ = HashMap::<u64, ()>::new;
     Ok(())
 }
 
@@ -655,14 +676,19 @@ fn shared_fetch_pool() -> &'static mpsc::Sender<SharedFetchTask> {
                     }
                 })
             {
-                eprintln!("Failed to spawn fetch worker {i}: {e}");
+                log_native_error(&format!("Failed to spawn fetch worker {i}: {e}"));
             }
         }
         job_tx
     })
 }
 
-fn format_js_error(ctx: &Ctx<'_>, err: rquickjs::Error, extension_id: &str, stage: &str) -> AperireError {
+fn format_js_error(
+    ctx: &Ctx<'_>,
+    err: rquickjs::Error,
+    extension_id: &str,
+    stage: &str,
+) -> AperireError {
     if matches!(err, rquickjs::Error::Exception) {
         let caught = ctx.catch();
         if let Some(obj) = caught.as_object() {

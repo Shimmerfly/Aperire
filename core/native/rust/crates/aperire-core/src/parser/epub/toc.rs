@@ -1,3 +1,4 @@
+use crate::model::{AperireError, BookFormat, Chapter, ParsedBook, TocNode};
 use crate::parser::archive::BookArchive;
 use crate::parser::epub::archive::EpubArchive;
 use crate::parser::epub::metadata::{EpubManifestItem, EpubPackageInfo, parse_package};
@@ -6,7 +7,6 @@ use crate::parser::path_math::{normalize_path, resolve_relative, safe_decode_url
 use crate::parser::pipeline::normalize_raw_chapter_html;
 use crate::parser::word_counter::{count_html, count_html_utf8_bytes};
 use crate::parser::xml_tree::{XmlNode, decode_html_entities, parse_xml};
-use crate::model::{AperireError, BookFormat, Chapter, ParsedBook, TocNode};
 use rayon::prelude::*;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -19,8 +19,9 @@ const MAX_MERGED_CHAPTER_BYTES: i64 = 96 * 1024;
 const MAX_HEADING_LENGTH: usize = 60;
 
 static HEADING_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<h[12]\b[^>]*>(.*?)</h[12]>").unwrap());
-static HTML_TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").unwrap());
+    LazyLock::new(|| Regex::new(r"(?is)<h[12]\b[^>]*>(.*?)</h[12]>").expect("valid heading regex"));
+static HTML_TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<[^>]+>").expect("valid HTML tag regex"));
 
 #[derive(Debug, Clone)]
 pub struct EpubTocItem {
@@ -45,7 +46,11 @@ pub fn read_epub_cover_bytes(
         .or_else(|| {
             archive
                 .cover_path_cache
-                .get_or_init(|| parse_package(archive, "").ok().and_then(|pkg| pkg.cover_path))
+                .get_or_init(|| {
+                    parse_package(archive, "")
+                        .ok()
+                        .and_then(|pkg| pkg.cover_path)
+                })
                 .clone()
         })?;
     let bytes = archive.read_bytes_or_none(&path)?;
@@ -134,9 +139,11 @@ fn parse_toc(archive: &EpubArchive, pkg: &EpubPackageInfo) -> Vec<EpubTocItem> {
         .and_then(|id| pkg.find_manifest_by_id(id))
         .or_else(|| {
             pkg.manifest.iter().find(|it| {
-                it.media_type.eq_ignore_ascii_case("application/x-dtbncx+xml")
+                it.media_type
+                    .eq_ignore_ascii_case("application/x-dtbncx+xml")
                     || it.id.eq_ignore_ascii_case("ncx")
-                    || it.full_path
+                    || it
+                        .full_path
                         .rsplit_once('.')
                         .is_some_and(|(_, e)| e.eq_ignore_ascii_case("ncx"))
             })
@@ -173,7 +180,8 @@ fn flatten_toc(items: &[EpubTocItem]) -> Vec<EpubTocItem> {
                     && (ph.eq_ignore_ascii_case(&item.href)
                         || (!ph.contains('#')
                             && !item.href.contains('#')
-                            && normalize_path(ph).eq_ignore_ascii_case(&normalize_path(&item.href))))
+                            && normalize_path(ph)
+                                .eq_ignore_ascii_case(&normalize_path(&item.href))))
             });
         if has_href && !is_dup {
             out.push(item.clone());
@@ -229,7 +237,10 @@ impl ChapterDraft {
     }
 }
 
-fn build_chapters(pkg: &EpubPackageInfo, archive: &EpubArchive) -> (Vec<Chapter>, i64, Vec<TocNode>) {
+fn build_chapters(
+    pkg: &EpubPackageInfo,
+    archive: &EpubArchive,
+) -> (Vec<Chapter>, i64, Vec<TocNode>) {
     let toc_tree = parse_toc(archive, pkg);
     let flat_toc = flatten_toc(&toc_tree);
     let book_title = pkg.title.trim();
@@ -281,12 +292,16 @@ fn build_chapters(pkg: &EpubPackageInfo, archive: &EpubArchive) -> (Vec<Chapter>
                 exact_words = count;
                 if needs_heading && !raw_bytes.is_empty() {
                     let lim = raw_bytes.len().min(HEADING_SNIFF_MAX_BYTES);
-                    let valid = crate::parser::charset::trim_incomplete_utf8_trailing_bytes(&raw_bytes[..lim]);
+                    let valid = crate::parser::charset::trim_incomplete_utf8_trailing_bytes(
+                        &raw_bytes[..lim],
+                    );
                     if let Ok(snippet) = std::str::from_utf8(&raw_bytes[..valid]) {
                         heading = sniff_html_heading(snippet, book_title);
                     }
                 }
-            } else if let Ok(decoded) = crate::parser::epub::archive::decode_epub_bytes_pub(&norm_path, &raw_bytes) {
+            } else if let Ok(decoded) =
+                crate::parser::epub::archive::decode_epub_bytes_pub(&norm_path, &raw_bytes)
+            {
                 exact_words = count_html(&decoded);
                 if needs_heading {
                     let snippet: String = decoded.chars().take(HEADING_SNIFF_MAX_BYTES).collect();
@@ -341,7 +356,10 @@ fn build_chapters(pkg: &EpubPackageInfo, archive: &EpubArchive) -> (Vec<Chapter>
     (chapters, total_word_count, final_toc)
 }
 
-fn assemble_logical_chapters(spine_metas: &[SpineItemMeta], flat_toc: &[EpubTocItem]) -> Vec<Chapter> {
+fn assemble_logical_chapters(
+    spine_metas: &[SpineItemMeta],
+    flat_toc: &[EpubTocItem],
+) -> Vec<Chapter> {
     let mut chapters = Vec::new();
     if flat_toc.is_empty() {
         for meta in spine_metas {
@@ -418,8 +436,7 @@ fn assemble_logical_chapters(spine_metas: &[SpineItemMeta], flat_toc: &[EpubTocI
                     d.spine_paths.len() < MAX_MERGED_SLICE_COUNT
                         && (d.byte_length + meta.byte_size) <= MAX_MERGED_CHAPTER_BYTES
                 });
-                if can_merge {
-                    let d = current_draft.as_mut().unwrap();
+                if can_merge && let Some(d) = current_draft.as_mut() {
                     d.spine_paths.push(meta.path.clone());
                     d.byte_length += meta.byte_size;
                     d.word_count += meta.word_count;
@@ -455,7 +472,8 @@ fn assemble_logical_chapters(spine_metas: &[SpineItemMeta], flat_toc: &[EpubTocI
     if chapters.is_empty() && !flat_toc.is_empty() {
         let mut base_counts: HashMap<String, usize> = HashMap::new();
         for item in flat_toc {
-            let base = normalize_path(item.href.split(['|', '#']).next().unwrap_or("")).to_lowercase();
+            let base =
+                normalize_path(item.href.split(['|', '#']).next().unwrap_or("")).to_lowercase();
             if !base.is_empty() {
                 *base_counts.entry(base).or_insert(0) += 1;
             }
@@ -562,7 +580,10 @@ impl ChapterIndexLookup {
                 }
             }
         }
-        Self { exact_map, base_map }
+        Self {
+            exact_map,
+            base_map,
+        }
     }
 
     fn find(&self, href: &str) -> Option<usize> {
@@ -673,10 +694,9 @@ fn extract_toc_from_nav(archive: &EpubArchive, nav_item: &EpubManifestItem) -> V
                     .is_some_and(|i| i.eq_ignore_ascii_case("toc"))
         })
         .or_else(|| {
-            nav_nodes
-                .iter()
-                .copied()
-                .find(|&id| dom.find_first_tag(id, "ol").is_some() || dom.find_first_tag(id, "ul").is_some())
+            nav_nodes.iter().copied().find(|&id| {
+                dom.find_first_tag(id, "ol").is_some() || dom.find_first_tag(id, "ul").is_some()
+            })
         })
         .or_else(|| nav_nodes.first().copied());
 
@@ -824,7 +844,12 @@ fn extract_toc_from_ncx(archive: &EpubArchive, ncx_path: &str) -> Vec<EpubTocIte
         .collect()
 }
 
-fn resolve_toc_href(archive: &EpubArchive, doc_path: &str, base_dir: &str, raw_href: &str) -> String {
+fn resolve_toc_href(
+    archive: &EpubArchive,
+    doc_path: &str,
+    base_dir: &str,
+    raw_href: &str,
+) -> String {
     let full_href = if raw_href.starts_with('#') {
         format!("{doc_path}{raw_href}")
     } else {
@@ -848,8 +873,12 @@ fn discover_fallback_html_spine(archive: &EpubArchive, pkg: &EpubPackageInfo) ->
         .list_entries()
         .iter()
         .filter(|p| {
-            let ext = p.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
-            matches!(ext.as_str(), "xhtml" | "html" | "htm") && !nav_paths.contains(&p.to_lowercase())
+            let ext = p
+                .rsplit_once('.')
+                .map_or("", |(_, e)| e)
+                .to_ascii_lowercase();
+            matches!(ext.as_str(), "xhtml" | "html" | "htm")
+                && !nav_paths.contains(&p.to_lowercase())
         })
         .cloned()
         .collect();

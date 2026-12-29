@@ -1,5 +1,5 @@
-use crate::parser::AssetStream;
 use crate::model::AperireError;
+use crate::parser::AssetStream;
 
 pub const DEFAULT_PREFIX_READ_BYTES: usize = 64 * 1024;
 

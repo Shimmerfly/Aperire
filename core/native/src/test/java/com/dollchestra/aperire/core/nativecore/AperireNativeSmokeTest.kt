@@ -15,6 +15,7 @@ class AperireNativeSmokeTest {
         assertTrue(versions.coreVersion.isNotBlank())
         assertTrue(versions.epubParserVersion >= 1u)
         assertTrue(versions.txtParserVersion >= 1u)
+        assertTrue(versions.remoteChapterSanitizerVersion >= 1u)
 
         val payload = "aperire-rust-native-stream".encodeToByteArray()
         AssetStreamHandle.fromBytes(payload).use { handle ->

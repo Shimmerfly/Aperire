@@ -4,6 +4,10 @@ use html5ever::{Attribute, LocalName, Namespace, QualName, namespace_url, ns};
 use markup5ever::interface::ElemName;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
+use std::sync::LazyLock;
+
+static FALLBACK_ELEM_NAME: LazyLock<QualName> =
+    LazyLock::new(|| QualName::new(None, ns!(html), LocalName::from("div")));
 
 pub type NodeId = usize;
 
@@ -41,12 +45,7 @@ impl HtmlDom {
     pub fn parse_fragment(html: &str) -> Self {
         let sink = ArenaSink::with_capacity((html.len() / 24).clamp(32, 8_192));
         let ctx_name = QualName::new(None, ns!(html), LocalName::from("body"));
-        let parser = html5ever::parse_fragment(
-            sink,
-            Default::default(),
-            ctx_name,
-            Vec::new(),
-        );
+        let parser = html5ever::parse_fragment(sink, Default::default(), ctx_name, Vec::new());
         parser.one(html)
     }
 
@@ -222,9 +221,10 @@ impl HtmlDom {
     }
 
     pub fn has_non_ws_own_text(&self, id: NodeId) -> bool {
-        self.nodes[id].children.iter().any(|&c| {
-            matches!(&self.nodes[c].kind, NodeKind::Text(t) if !t.trim().is_empty())
-        })
+        self.nodes[id]
+            .children
+            .iter()
+            .any(|&c| matches!(&self.nodes[c].kind, NodeKind::Text(t) if !t.trim().is_empty()))
     }
 
     pub fn element_children_count(&self, id: NodeId) -> usize {
@@ -282,7 +282,9 @@ impl HtmlDom {
                 let raw_parent = self.nodes[id]
                     .parent
                     .and_then(|p| self.tag_name(p))
-                    .is_some_and(|tag| matches!(tag, "style" | "script" | "xmp" | "noembed" | "noframes"));
+                    .is_some_and(|tag| {
+                        matches!(tag, "style" | "script" | "xmp" | "noembed" | "noframes")
+                    });
                 if raw_parent {
                     out.push_str(t);
                 } else {
@@ -317,8 +319,20 @@ impl HtmlDom {
 fn is_void_html_tag(tag: &str) -> bool {
     matches!(
         tag,
-        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input"
-            | "link" | "meta" | "param" | "source" | "track" | "wbr"
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
     )
 }
 
@@ -442,7 +456,10 @@ impl ElemName for OwnedElemName {
 impl TreeSink for ArenaSink {
     type Handle = NodeId;
     type Output = HtmlDom;
-    type ElemName<'a> = OwnedElemName where Self: 'a;
+    type ElemName<'a>
+        = OwnedElemName
+    where
+        Self: 'a;
 
     fn finish(self) -> Self::Output {
         HtmlDom {
@@ -459,9 +476,9 @@ impl TreeSink for ArenaSink {
 
     fn elem_name<'a>(&'a self, target: &'a Self::Handle) -> Self::ElemName<'a> {
         let nodes = self.nodes.borrow();
-        match &nodes[*target].kind {
-            NodeKind::Element { name, .. } => OwnedElemName(name.clone()),
-            _ => panic!("elem_name called on non-element"),
+        match nodes.get(*target).map(|n| &n.kind) {
+            Some(NodeKind::Element { name, .. }) => OwnedElemName(name.clone()),
+            _ => OwnedElemName(FALLBACK_ELEM_NAME.clone()),
         }
     }
 
@@ -481,7 +498,10 @@ impl TreeSink for ArenaSink {
                 (key, a.value.to_string())
             })
             .collect();
-        self.push_node(NodeKind::Element { name, attrs: mapped })
+        self.push_node(NodeKind::Element {
+            name,
+            attrs: mapped,
+        })
     }
 
     fn create_comment(&self, text: StrTendril) -> Self::Handle {
@@ -598,7 +618,10 @@ impl TreeSink for ArenaSink {
 
     fn add_attrs_if_missing(&self, target: &Self::Handle, attrs: Vec<Attribute>) {
         let mut nodes = self.nodes.borrow_mut();
-        if let NodeKind::Element { attrs: existing, .. } = &mut nodes[*target].kind {
+        if let NodeKind::Element {
+            attrs: existing, ..
+        } = &mut nodes[*target].kind
+        {
             for a in attrs {
                 let key = match a.name.prefix {
                     Some(ref p) => format!("{}:{}", p.as_ref(), a.name.local.as_ref()),
@@ -667,10 +690,46 @@ fn is_div_block_class(cls: &str) -> bool {
 
 const SKIP_TEXT_TAGS: &[&str] = &["script", "style", "rt", "rp"];
 const HTML_BLOCK_BREAK_TAGS: &[&str] = &[
-    "address", "article", "aside", "blockquote", "br", "dd", "details", "dialog", "div", "dl",
-    "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
-    "header", "hgroup", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "table", "tbody",
-    "td", "tfoot", "th", "thead", "tr", "ul",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "br",
+    "dd",
+    "details",
+    "dialog",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hgroup",
+    "hr",
+    "li",
+    "main",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "ul",
 ];
 
 /// Collects all DOM block nodes in document order matching `HtmlBlockExtractor.BLOCK_SELECTOR`.

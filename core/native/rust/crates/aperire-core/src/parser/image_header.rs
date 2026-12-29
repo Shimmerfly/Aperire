@@ -5,12 +5,16 @@ const MAX_JPEG_SCAN_BYTES: usize = 256 * 1024;
 
 static SVG_VIEWBOX_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)viewBox\s*=\s*["'][^"']*?\b0\s+0\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)["']"#)
-        .unwrap()
+        .expect("valid SVG viewBox regex")
 });
-static SVG_WIDTH_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\bwidth\s*=\s*["'](\d+(?:\.\d+)?)(?:px)?["']"#).unwrap());
-static SVG_HEIGHT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\bheight\s*=\s*["'](\d+(?:\.\d+)?)(?:px)?["']"#).unwrap());
+static SVG_WIDTH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\bwidth\s*=\s*["'](\d+(?:\.\d+)?)(?:px)?["']"#)
+        .expect("valid SVG width regex")
+});
+static SVG_HEIGHT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\bheight\s*=\s*["'](\d+(?:\.\d+)?)(?:px)?["']"#)
+        .expect("valid SVG height regex")
+});
 
 pub fn parse_image_dimensions(bytes: &[u8], ext_hint: &str) -> Option<(u32, u32)> {
     if ext_hint.eq_ignore_ascii_case("svg") {
@@ -29,7 +33,10 @@ pub fn parse_svg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             return Some((w, h));
         }
     }
-    if let (Some(wc), Some(hc)) = (SVG_WIDTH_RE.captures(&header), SVG_HEIGHT_RE.captures(&header)) {
+    if let (Some(wc), Some(hc)) = (
+        SVG_WIDTH_RE.captures(&header),
+        SVG_HEIGHT_RE.captures(&header),
+    ) {
         let w = wc.get(1)?.as_str().parse::<f32>().ok()? as u32;
         let h = hc.get(1)?.as_str().parse::<f32>().ok()? as u32;
         if w > 0 && h > 0 {
@@ -82,8 +89,10 @@ pub fn parse_raster_dimensions(data: &[u8]) -> Option<(u32, u32)> {
                 return Some((w, h));
             }
         } else if &data[12..16] == b"VP8X" {
-            let w = 1 + u32::from(data[24]) + (u32::from(data[25]) << 8) + (u32::from(data[26]) << 16);
-            let h = 1 + u32::from(data[27]) + (u32::from(data[28]) << 8) + (u32::from(data[29]) << 16);
+            let w =
+                1 + u32::from(data[24]) + (u32::from(data[25]) << 8) + (u32::from(data[26]) << 16);
+            let h =
+                1 + u32::from(data[27]) + (u32::from(data[28]) << 8) + (u32::from(data[29]) << 16);
             if w > 0 && h > 0 {
                 return Some((w, h));
             }
@@ -132,4 +141,30 @@ fn parse_jpeg_dimensions(data: &[u8]) -> Option<(u32, u32)> {
         pos = pos.checked_add(seg_len)?;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_png_gif_webp_and_svg_dimensions_without_panicking() {
+        let mut png = vec![
+            0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R',
+        ];
+        png.extend_from_slice(&800u32.to_be_bytes());
+        png.extend_from_slice(&1200u32.to_be_bytes());
+        assert_eq!(parse_image_dimensions(&png, "png"), Some((800, 1200)));
+
+        let gif = [b'G', b'I', b'F', b'8', b'9', b'a', 0x40, 0x01, 0xE0, 0x00];
+        assert_eq!(parse_image_dimensions(&gif, "gif"), Some((320, 224)));
+
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900"></svg>"#;
+        assert_eq!(parse_image_dimensions(svg, "svg"), Some((600, 900)));
+
+        assert_eq!(
+            parse_image_dimensions(&[0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x02], "jpg"),
+            None
+        );
+    }
 }

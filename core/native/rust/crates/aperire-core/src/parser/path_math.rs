@@ -78,7 +78,9 @@ pub fn safe_decode_url(path: &str) -> String {
             out.push_str(&String::from_utf8_lossy(&buf));
             continue;
         }
-        let ch = path[i..].chars().next().unwrap();
+        let Some(ch) = path[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -283,4 +285,36 @@ pub fn clean_single_line(raw: &str) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" ");
     (!cleaned.is_empty()).then_some(cleaned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_and_resolves_archive_paths_safely() {
+        assert_eq!(
+            normalize_path("OEBPS\\Text/../Images//cover.png"),
+            "OEBPS/Images/cover.png"
+        );
+        assert_eq!(normalize_path("../../etc/passwd"), "etc/passwd");
+        assert_eq!(
+            resolve_relative("OEBPS/Text", "../Styles/main.css"),
+            "OEBPS/Styles/main.css"
+        );
+        assert_eq!(
+            safe_decode_url("OEBPS/%E4%B8%AD%E6%96%87%201.xhtml"),
+            "OEBPS/中文 1.xhtml"
+        );
+        assert_eq!(
+            encode_path_segments("OEBPS/中文 1.xhtml"),
+            "OEBPS/%E4%B8%AD%E6%96%87%201.xhtml"
+        );
+        assert_eq!(
+            normalize_language_tag(Some("zh_hant_tw")).as_deref(),
+            Some("zh-Hant-TW")
+        );
+        assert_eq!(normalize_language_tag(Some("eng")).as_deref(), Some("en"));
+        assert_eq!(normalize_language_tag(Some("und")), None);
+    }
 }

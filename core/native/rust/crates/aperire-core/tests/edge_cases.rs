@@ -145,18 +145,28 @@ fn epub_deobfuscates_idpf_and_adobe_fonts() {
     {
         let mut w = ZipWriter::new(Cursor::new(&mut zip_buf));
         w.write_stored("mimetype", b"application/epub+zip").unwrap();
-        w.write_deflated("META-INF/container.xml", container.as_bytes()).unwrap();
-        w.write_deflated("META-INF/encryption.xml", encryption.as_bytes()).unwrap();
-        w.write_deflated("OEBPS/content.opf", opf.as_bytes()).unwrap();
+        w.write_deflated("META-INF/container.xml", container.as_bytes())
+            .unwrap();
+        w.write_deflated("META-INF/encryption.xml", encryption.as_bytes())
+            .unwrap();
+        w.write_deflated("OEBPS/content.opf", opf.as_bytes())
+            .unwrap();
         w.write_deflated("OEBPS/fonts/idpf.otf", &idpf_obf).unwrap();
-        w.write_deflated("OEBPS/fonts/adobe.otf", &adobe_obf).unwrap();
+        w.write_deflated("OEBPS/fonts/adobe.otf", &adobe_obf)
+            .unwrap();
         w.finish().unwrap();
     }
 
     let source: Arc<dyn RandomAccessSource> = Arc::new(MemorySource::new(zip_buf));
     let archive = EpubArchive::open_source(source).expect("open epub");
-    assert_eq!(archive.read_bytes("OEBPS/fonts/idpf.otf").unwrap(), orig_font);
-    assert_eq!(archive.read_bytes("OEBPS/fonts/adobe.otf").unwrap(), orig_font);
+    assert_eq!(
+        archive.read_bytes("OEBPS/fonts/idpf.otf").unwrap(),
+        orig_font
+    );
+    assert_eq!(
+        archive.read_bytes("OEBPS/fonts/adobe.otf").unwrap(),
+        orig_font
+    );
 }
 
 #[test]
@@ -170,8 +180,10 @@ fn repackage_zip_preserves_untouched_entries_and_applies_patches() {
     {
         let mut w = ZipWriter::new(Cursor::new(&mut buf));
         w.write_stored("mimetype", b"application/epub+zip").unwrap();
-        w.write_deflated("META-INF/signatures.xml", b"<sig/>").unwrap();
-        w.write_deflated("OEBPS/content.opf", b"<package>old</package>").unwrap();
+        w.write_deflated("META-INF/signatures.xml", b"<sig/>")
+            .unwrap();
+        w.write_deflated("OEBPS/content.opf", b"<package>old</package>")
+            .unwrap();
         w.write_deflated("OEBPS/img.bin", &[42u8; 4096]).unwrap();
         w.finish().unwrap();
     }
@@ -209,15 +221,18 @@ fn repackage_zip_preserves_untouched_entries_and_applies_patches() {
     assert_eq!(zip.entries()[0].compression_method, 0);
     assert!(zip.find_entry("META-INF/signatures.xml").is_none());
     assert_eq!(
-        zip.read_entry_bytes(zip.find_entry("OEBPS/content.opf").unwrap(), 1024).unwrap(),
+        zip.read_entry_bytes(zip.find_entry("OEBPS/content.opf").unwrap(), 1024)
+            .unwrap(),
         b"<package>new</package>"
     );
     assert_eq!(
-        zip.read_entry_bytes(zip.find_entry("OEBPS/img.bin").unwrap(), 8192).unwrap(),
+        zip.read_entry_bytes(zip.find_entry("OEBPS/img.bin").unwrap(), 8192)
+            .unwrap(),
         vec![42u8; 4096]
     );
     assert_eq!(
-        zip.read_entry_bytes(zip.find_entry("OEBPS/cover.jpg").unwrap(), 1024).unwrap(),
+        zip.read_entry_bytes(zip.find_entry("OEBPS/cover.jpg").unwrap(), 1024)
+            .unwrap(),
         vec![0xFF, 0xD8, 0xFF]
     );
 

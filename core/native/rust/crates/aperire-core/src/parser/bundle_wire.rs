@@ -114,15 +114,14 @@ fn is_blank_or_zero_width_char(c: char) -> bool {
     c.is_whitespace()
         || matches!(
             c,
-            '\u{00A0}'
-                | '\u{1680}'
-                | '\u{2000}'..='\u{200D}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
+            '\u{00A0}' | '\u{1680}' | '\u{2000}'
+                ..='\u{200D}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{202F}'
+                    | '\u{205F}'
+                    | '\u{3000}'
+                    | '\u{FEFF}'
         )
 }
 
@@ -131,13 +130,8 @@ fn is_leading_ws_char(c: char) -> bool {
     c.is_whitespace()
         || matches!(
             c,
-            '\u{00A0}'
-                | '\u{1680}'
-                | '\u{2000}'..='\u{200B}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
+            '\u{00A0}' | '\u{1680}' | '\u{2000}'
+                ..='\u{200B}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}'
         )
 }
 
@@ -518,9 +512,7 @@ fn inspect_and_decorate_stage_dom(dom: &mut HtmlDom, section_id: NodeId) -> (boo
         if !next_in_svg {
             if tag == "img" && !dom.has_attr(id, "decoding") {
                 async_imgs.push(id);
-            } else if tag == "a"
-                && has_descendant_matching(dom, id, |t| t == "img" || t == "svg")
-            {
+            } else if tag == "a" && has_descendant_matching(dom, id, |t| t == "img" || t == "svg") {
                 media_links.push(id);
             } else if matches!(tag, "p" | "div") {
                 if is_img_only_container(dom, id) {
@@ -631,8 +623,11 @@ mod tests {
             inline_css: "p { margin: 0; line-height: 1.6; }".to_owned(),
             ..payload.clone()
         };
-        let (no_color_meta, _) =
-            decode_wire_for_test(&encode_bundle_wire(&no_color_payload, caps, ChineseConversionMode::None));
+        let (no_color_meta, _) = decode_wire_for_test(&encode_bundle_wire(
+            &no_color_payload,
+            caps,
+            ChineseConversionMode::None,
+        ));
         assert_eq!(no_color_meta["hasStylesheetColors"], false);
 
         let inline_color_payload = ChapterBundlePayload {
@@ -640,8 +635,11 @@ mod tests {
             inline_css: ".note { COLOR: #333; }".to_owned(),
             ..payload.clone()
         };
-        let (inline_color_meta, _) =
-            decode_wire_for_test(&encode_bundle_wire(&inline_color_payload, caps, ChineseConversionMode::None));
+        let (inline_color_meta, _) = decode_wire_for_test(&encode_bundle_wire(
+            &inline_color_payload,
+            caps,
+            ChineseConversionMode::None,
+        ));
         assert_eq!(inline_color_meta["hasStylesheetColors"], true);
 
         let simp_wire = encode_bundle_wire(&payload, caps, ChineseConversionMode::ToSimplified);
@@ -674,12 +672,20 @@ mod tests {
         assert!(serialized.contains(r#"data-mr-blocks="1""#));
         assert!(serialized.contains(r#"<p class="mr-blank-line mr-b"></p>"#));
         assert!(serialized.contains(r#"<p class="mr-blank-line mr-b">&nbsp;　</p>"#));
-        assert!(serialized.contains(r#"<p class="mr-b"><span class="mr-leading-space">　　</span><span>正文</span></p>"#));
-        assert!(serialized.contains(r#"<br><br class="mr-redundant-br">第二行<br class="mr-redundant-br">"#));
+        assert!(serialized.contains(
+            r#"<p class="mr-b"><span class="mr-leading-space">　　</span><span>正文</span></p>"#
+        ));
+        assert!(
+            serialized
+                .contains(r#"<br><br class="mr-redundant-br">第二行<br class="mr-redundant-br">"#)
+        );
         assert!(serialized.contains(r#"decoding="async""#));
         assert!(
-            serialized.contains(r#"<p class="mr-b mr-img-only"><img src="b.jpg" class="mr-b" decoding="async"></p>"#)
-                || serialized.contains(r#"<p class="mr-img-only"><img src="b.jpg" class="mr-b" decoding="async"></p>"#),
+            serialized.contains(
+                r#"<p class="mr-b mr-img-only"><img src="b.jpg" class="mr-b" decoding="async"></p>"#
+            ) || serialized.contains(
+                r#"<p class="mr-img-only"><img src="b.jpg" class="mr-b" decoding="async"></p>"#
+            ),
             "unexpected serialized html: {serialized}"
         );
         assert!(!serialized.contains(r#"mr-image-container mr-blank-line"#));

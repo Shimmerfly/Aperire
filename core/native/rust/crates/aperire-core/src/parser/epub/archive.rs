@@ -1,13 +1,13 @@
+use crate::model::AperireError;
 use crate::parser::archive::BookArchive;
 use crate::parser::charset::{
-    decode_lenient, decode_strict, detect_legacy_charset, has_utf8_bom, is_valid_utf8,
+    decode_lenient, decode_strict, detect_legacy_charset, has_utf8_bom,
     trim_incomplete_utf8_trailing_bytes,
 };
 use crate::parser::path_math::{normalize_path, safe_decode_url};
 use crate::parser::xml_tree::parse_xml;
 use crate::parser::zip_reader::ZipArchive;
 use crate::parser::{FileSource, RandomAccessSource};
-use crate::model::AperireError;
 use encoding_rs::Encoding;
 use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
@@ -26,12 +26,17 @@ const ADOBE_OBFUSCATION_URI: &str = "http://ns.adobe.com/pdf/enc#RC";
 const IDPF_OBFUSCATION_BYTES: usize = 1040;
 const ADOBE_OBFUSCATION_BYTES: usize = 1024;
 
-static XML_ENCODING_RE: LazyLock<regex::bytes::Regex> =
-    LazyLock::new(|| regex::bytes::Regex::new(r#"(?i)<\?xml[^>]+encoding=["']([^"']+)["']"#).unwrap());
-static HTML_META_CHARSET_RE: LazyLock<regex::bytes::Regex> =
-    LazyLock::new(|| regex::bytes::Regex::new(r#"(?i)<meta[^>]+charset=["']?([^"'>\s/]+)"#).unwrap());
+static XML_ENCODING_RE: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
+    regex::bytes::Regex::new(r#"(?i)<\?xml[^>]+encoding=["']([^"']+)["']"#)
+        .expect("valid XML encoding regex")
+});
+static HTML_META_CHARSET_RE: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
+    regex::bytes::Regex::new(r#"(?i)<meta[^>]+charset=["']?([^"'>\s/]+)"#)
+        .expect("valid HTML meta charset regex")
+});
 static HTML_META_CONTENT_TYPE_RE: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
-    regex::bytes::Regex::new(r#"(?i)<meta[^>]+content=["'][^"']*charset=([^"';\s]+)"#).unwrap()
+    regex::bytes::Regex::new(r#"(?i)<meta[^>]+content=["'][^"']*charset=([^"';\s]+)"#)
+        .expect("valid HTML content-type regex")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +100,10 @@ impl SimpleByteCache {
             let Some((oldest_key, entry_gen)) = self.order.pop_front() else {
                 break;
             };
-            if self.map.get(&oldest_key).is_some_and(|entry| entry.1 == entry_gen)
+            if self
+                .map
+                .get(&oldest_key)
+                .is_some_and(|entry| entry.1 == entry_gen)
                 && let Some((removed, _)) = self.map.remove(&oldest_key)
             {
                 self.total_bytes = self.total_bytes.saturating_sub(removed.len());
@@ -138,7 +146,8 @@ impl EpubArchive {
                 continue;
             }
             let primary_key = to_index_key(&normalized);
-            if let std::collections::hash_map::Entry::Vacant(slot) = entry_index.entry(primary_key) {
+            if let std::collections::hash_map::Entry::Vacant(slot) = entry_index.entry(primary_key)
+            {
                 slot.insert(IndexedEntry {
                     path: normalized.clone(),
                     zip_index: idx,
@@ -150,10 +159,12 @@ impl EpubArchive {
                     if let Some(decoded) = decode_strict(&ze.raw_name, enc, false) {
                         let alt = normalize_path(&decoded);
                         if !alt.is_empty() && !is_system_noise_entry(&alt) {
-                            entry_index.entry(to_index_key(&alt)).or_insert(IndexedEntry {
-                                path: alt,
-                                zip_index: idx,
-                            });
+                            entry_index
+                                .entry(to_index_key(&alt))
+                                .or_insert(IndexedEntry {
+                                    path: alt,
+                                    zip_index: idx,
+                                });
                         }
                     }
                 }
@@ -218,13 +229,21 @@ impl EpubArchive {
         self.read_bytes_vec(path, false)
     }
 
-    pub(crate) fn read_bytes_vec(&self, path: &str, allow_cache: bool) -> Result<Vec<u8>, AperireError> {
+    pub(crate) fn read_bytes_vec(
+        &self,
+        path: &str,
+        allow_cache: bool,
+    ) -> Result<Vec<u8>, AperireError> {
         let key = entry_key(path);
-        if allow_cache && let Ok(cache) = self.cache.lock() && let Some(hit) = cache.get(&key) {
+        if allow_cache
+            && let Ok(cache) = self.cache.lock()
+            && let Some(hit) = cache.get(&key)
+        {
             return Ok(Arc::try_unwrap(hit).unwrap_or_else(|shared| shared.as_ref().clone()));
         }
         let bytes = self.read_bytes_fresh(path)?;
-        if allow_cache && bytes.len() <= MAX_ENTRY_CACHE_SIZE
+        if allow_cache
+            && bytes.len() <= MAX_ENTRY_CACHE_SIZE
             && let Ok(mut cache) = self.cache.lock()
         {
             cache.put(key, Arc::new(bytes.clone()));
@@ -235,7 +254,10 @@ impl EpubArchive {
     pub(crate) fn read_bytes_arc(&self, path: &str) -> Result<Arc<Vec<u8>>, AperireError> {
         let allow_cache = should_cache_static_entry(path);
         let key = entry_key(path);
-        if allow_cache && let Ok(cache) = self.cache.lock() && let Some(hit) = cache.get(&key) {
+        if allow_cache
+            && let Ok(cache) = self.cache.lock()
+            && let Some(hit) = cache.get(&key)
+        {
             return Ok(hit);
         }
         let bytes = self.read_bytes_fresh(path)?;
@@ -257,13 +279,18 @@ impl EpubArchive {
             .ok_or_else(|| AperireError::EntryNotFound(path.to_owned()))?;
         if self.has_encryption_xml
             && key != ENCRYPTION_XML_KEY
-            && self.resolve_encryption_manifest().drm_entries.contains(&key)
+            && self
+                .resolve_encryption_manifest()
+                .drm_entries
+                .contains(&key)
         {
             return Err(AperireError::DrmProtected(path.to_owned()));
         }
         let zip_entry = &self.zip.entries()[indexed.zip_index];
         let obfuscation = self.resolve_obfuscation_algorithm(&key);
-        let raw = self.zip.read_entry_bytes(zip_entry, MAX_READABLE_ENTRY_SIZE)?;
+        let raw = self
+            .zip
+            .read_entry_bytes(zip_entry, MAX_READABLE_ENTRY_SIZE)?;
         match obfuscation {
             Some(algo) => Ok(self.deobfuscate_font_bytes(&raw, algo)),
             None => Ok(raw),
@@ -314,7 +341,8 @@ impl EpubArchive {
                 if cipher_uri.is_empty() {
                     continue;
                 }
-                let cleaned = safe_decode_url(cipher_uri.replace('\\', "/").trim_start_matches('/'));
+                let cleaned =
+                    safe_decode_url(cipher_uri.replace('\\', "/").trim_start_matches('/'));
                 let target_key = entry_key(&cleaned);
                 if !self.entry_index.contains_key(&target_key) {
                     continue;
@@ -338,7 +366,10 @@ impl EpubArchive {
         let indexed = self.entry_index.get(key)?;
         let raw = self
             .zip
-            .read_entry_bytes(&self.zip.entries()[indexed.zip_index], MAX_READABLE_ENTRY_SIZE)
+            .read_entry_bytes(
+                &self.zip.entries()[indexed.zip_index],
+                MAX_READABLE_ENTRY_SIZE,
+            )
             .ok()?;
         let text = decode_lenient(&raw, encoding_rs::UTF_8);
         Some(text.strip_prefix('\u{FEFF}').unwrap_or(&text).to_owned())
@@ -385,7 +416,8 @@ impl EpubArchive {
             }
             FontObfuscationAlgorithm::Adobe => {
                 let stripped = unique_id.trim();
-                let body = if stripped.len() >= 9 && stripped[..9].eq_ignore_ascii_case("urn:uuid:") {
+                let body = if stripped.len() >= 9 && stripped[..9].eq_ignore_ascii_case("urn:uuid:")
+                {
                     &stripped[9..]
                 } else {
                     stripped
@@ -428,7 +460,9 @@ impl BookArchive for EpubArchive {
         if let Ok(cache) = self.cache.lock()
             && let Some(hit) = cache.get(&key)
         {
-            return Ok(crate::parser::AssetStream::from_bytes(Arc::try_unwrap(hit).unwrap_or_else(|shared| shared.as_ref().clone())));
+            return Ok(crate::parser::AssetStream::from_bytes(
+                Arc::try_unwrap(hit).unwrap_or_else(|shared| shared.as_ref().clone()),
+            ));
         }
         let indexed = self
             .entry_index
@@ -436,7 +470,10 @@ impl BookArchive for EpubArchive {
             .ok_or_else(|| AperireError::EntryNotFound(path.to_owned()))?;
         if self.has_encryption_xml
             && key != ENCRYPTION_XML_KEY
-            && self.resolve_encryption_manifest().drm_entries.contains(&key)
+            && self
+                .resolve_encryption_manifest()
+                .drm_entries
+                .contains(&key)
         {
             return Err(AperireError::DrmProtected(path.to_owned()));
         }
@@ -446,7 +483,8 @@ impl BookArchive for EpubArchive {
             ));
         }
         let zip_entry = &self.zip.entries()[indexed.zip_index];
-        self.zip.open_entry_stream(zip_entry, MAX_READABLE_ENTRY_SIZE)
+        self.zip
+            .open_entry_stream(zip_entry, MAX_READABLE_ENTRY_SIZE)
     }
 
     fn read_text(&self, path: &str) -> Result<String, AperireError> {
@@ -562,11 +600,11 @@ fn decode_epub_bytes(
     } else {
         raw.len()
     };
-    if is_valid_utf8(&raw[..utf8_len]) {
-        let start = if has_utf8_bom(&raw[..utf8_len]) { 3 } else { 0 };
-        return Ok(std::str::from_utf8(&raw[start..utf8_len])
-            .unwrap()
-            .to_owned());
+    if let Ok(decoded_utf8) = std::str::from_utf8(&raw[..utf8_len]) {
+        let stripped = decoded_utf8
+            .strip_prefix('\u{FEFF}')
+            .unwrap_or(decoded_utf8);
+        return Ok(stripped.to_owned());
     }
 
     let bom: Option<(&'static Encoding, usize)> = if has_utf8_bom(raw) {
@@ -628,7 +666,10 @@ fn decode_epub_bytes(
             .unwrap_or(encoding_rs::UTF_8);
         let offset = bom.filter(|(b, _)| *b == enc).map_or(0, |(_, l)| l);
         let decoded = decode_lenient(&raw[offset..], enc);
-        return Ok(decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).to_owned());
+        return Ok(decoded
+            .strip_prefix('\u{FEFF}')
+            .unwrap_or(&decoded)
+            .to_owned());
     }
 
     Err(AperireError::CorruptedContent(format!(

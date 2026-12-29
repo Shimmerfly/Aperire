@@ -537,7 +537,7 @@ def cmd_render_nightly_notes(_args: argparse.Namespace) -> None:
 
 def cmd_prune_caches(args: argparse.Namespace) -> None:
     repo = os.environ["REPO"]
-    prefix_re = re.compile(r"^((?:gradle|bun)-[a-z0-9-]+-v\d+)")
+    prefix_re = re.compile(r"^((?:gradle|bun|rust)-[a-z0-9-]+-v\d+)")
     raw = run_cmd(["gh", "api", "--paginate", f"repos/{repo}/actions/caches?per_page=100", "--jq", ".actions_caches[]"])
     caches = [json.loads(line) for line in raw.splitlines() if line.strip()]
     now = datetime.now(timezone.utc)

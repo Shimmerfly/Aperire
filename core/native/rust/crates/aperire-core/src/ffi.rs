@@ -5,9 +5,7 @@ use crate::model::{
 use crate::parser::archive::{BookArchive, BookIllustration};
 use crate::parser::bundle_wire::{BundleCapabilities, encode_bundle_wire};
 use crate::parser::charset::is_valid_utf8;
-use crate::parser::chinese::{
-    ChineseConversionMode, convert_chinese_html, convert_chinese_text,
-};
+use crate::parser::chinese::{ChineseConversionMode, convert_chinese_html, convert_chinese_text};
 use crate::parser::epub::archive::EpubArchive;
 use crate::parser::epub::metadata::{clean_description, extract_creators_from_names};
 use crate::parser::epub::toc::{parse_epub, read_epub_cover_bytes};
@@ -45,6 +43,7 @@ mod android_log {
     pub const INFO: c_int = 4;
     pub const ERROR: c_int = 6;
 
+    // SAFETY: Android's liblog is linked natively via NDK and always present at runtime.
     #[link(name = "log")]
     unsafe extern "C" {
         fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
@@ -53,6 +52,7 @@ mod android_log {
     pub fn write(prio: c_int, message: &str) {
         let sanitized = message.replace('\0', " ");
         if let Ok(c_msg) = CString::new(sanitized) {
+            // SAFETY: `c"AperireCore"` and `c_msg` are valid NUL-terminated C strings alive for the call.
             unsafe {
                 __android_log_write(prio, c"AperireCore".as_ptr(), c_msg.as_ptr());
             }
@@ -67,11 +67,16 @@ fn log_native_info(message: &str) {
     let _ = message;
 }
 
-fn log_native_error(message: &str) {
+pub(crate) fn log_native_error(message: &str) {
     #[cfg(target_os = "android")]
     android_log::write(android_log::ERROR, message);
     #[cfg(not(target_os = "android"))]
-    eprintln!("[AperireCore] {message}");
+    {
+        #[allow(clippy::print_stderr)]
+        {
+            eprintln!("[AperireCore] {message}");
+        }
+    }
 }
 
 #[derive(Debug, Error, uniffi::Error)]
@@ -133,6 +138,7 @@ pub struct CoreVersions {
     pub mobi_parser_version: u32,
     pub fb2_parser_version: u32,
     pub txt_parser_version: u32,
+    pub remote_chapter_sanitizer_version: u32,
 }
 
 #[uniffi::export]
@@ -144,6 +150,7 @@ pub fn get_core_versions() -> CoreVersions {
         mobi_parser_version: ParserVersions::MOBI,
         fb2_parser_version: ParserVersions::FB2,
         txt_parser_version: ParserVersions::TXT,
+        remote_chapter_sanitizer_version: ParserVersions::REMOTE_CHAPTER_SANITIZER,
     }
 }
 
@@ -526,7 +533,9 @@ impl RustBookArchive {
         let lower = format.trim().to_ascii_lowercase();
         let inner = match lower.as_str() {
             "epub" => ArchiveInner::Epub(Box::new(EpubArchive::open_source(source)?)),
-            "mobi" | "azw3" | "azw" => ArchiveInner::Mobi(Box::new(MobiArchive::open_source(source)?)),
+            "mobi" | "azw3" | "azw" => {
+                ArchiveInner::Mobi(Box::new(MobiArchive::open_source(source)?))
+            }
             "fb2" | "fb2.zip" => ArchiveInner::Fb2(Box::new(Fb2Archive::open_source(source)?)),
             _ => {
                 return Err(AperireError::UnsupportedFormat(format!(
@@ -618,8 +627,10 @@ impl RustBookArchive {
     }
 
     pub fn has_entry(&self, path: String) -> bool {
-        catch_unwind(AssertUnwindSafe(|| self.inner.as_book_archive().has_entry(&path)))
-            .unwrap_or(false)
+        catch_unwind(AssertUnwindSafe(|| {
+            self.inner.as_book_archive().has_entry(&path)
+        }))
+        .unwrap_or(false)
     }
 
     pub fn read_bytes(&self, path: String) -> Result<Vec<u8>, AperireFfiError> {
@@ -642,7 +653,11 @@ impl RustBookArchive {
         guard_ffi(|| Ok(self.inner.as_book_archive().read_text_lenient(&path)?))
     }
 
-    pub fn read_text_prefix(&self, path: String, max_bytes: u32) -> Result<String, AperireFfiError> {
+    pub fn read_text_prefix(
+        &self,
+        path: String,
+        max_bytes: u32,
+    ) -> Result<String, AperireFfiError> {
         guard_ffi(|| {
             Ok(self
                 .inner
@@ -1101,15 +1116,25 @@ pub fn clean_metadata_description(raw_html: String) -> Option<String> {
 
 #[uniffi::export]
 pub fn extract_creators_from_names_ffi(raw_names: Vec<String>) -> FfiExtractedCreators {
-    let extracted = extract_creators_from_names(&raw_names);
-    FfiExtractedCreators {
-        author: extracted.author,
-        authors: extracted.authors,
-        illustrator: extracted.illustrator,
-        illustrators: extracted.illustrators,
-        translator: extracted.translator,
-        translators: extracted.translators,
-    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let extracted = extract_creators_from_names(&raw_names);
+        FfiExtractedCreators {
+            author: extracted.author,
+            authors: extracted.authors,
+            illustrator: extracted.illustrator,
+            illustrators: extracted.illustrators,
+            translator: extracted.translator,
+            translators: extracted.translators,
+        }
+    }))
+    .unwrap_or(FfiExtractedCreators {
+        author: None,
+        authors: Vec::new(),
+        illustrator: None,
+        illustrators: Vec::new(),
+        translator: None,
+        translators: Vec::new(),
+    })
 }
 
 #[uniffi::export]
@@ -1156,8 +1181,8 @@ pub fn patch_epub_opf_xml_ffi(
     cover_manifest_href: Option<String>,
 ) -> Result<String, AperireFfiError> {
     guard_ffi(|| {
-        let req: crate::parser::export::EpubInjectRequest =
-            serde_json::from_str(&request_json).map_err(|e| {
+        let req: crate::parser::export::EpubInjectRequest = serde_json::from_str(&request_json)
+            .map_err(|e| {
                 AperireError::CorruptedContent(format!("invalid EPUB inject request: {e}"))
             })?;
         crate::parser::export::patch_epub_opf_xml(
@@ -1177,8 +1202,8 @@ pub fn inject_epub_metadata_file_ffi(
     cover_jpeg_bytes: Option<Vec<u8>>,
 ) -> Result<(), AperireFfiError> {
     guard_ffi(|| {
-        let req: crate::parser::export::EpubInjectRequest =
-            serde_json::from_str(&request_json).map_err(|e| {
+        let req: crate::parser::export::EpubInjectRequest = serde_json::from_str(&request_json)
+            .map_err(|e| {
                 AperireError::CorruptedContent(format!("invalid EPUB inject request: {e}"))
             })?;
         crate::parser::export::inject_epub_metadata_file(
@@ -1197,8 +1222,8 @@ pub fn patch_fb2_bytes_ffi(
     request_json: String,
 ) -> Result<Vec<u8>, AperireFfiError> {
     guard_ffi(|| {
-        let req: crate::parser::export::Fb2InjectRequest =
-            serde_json::from_str(&request_json).map_err(|e| {
+        let req: crate::parser::export::Fb2InjectRequest = serde_json::from_str(&request_json)
+            .map_err(|e| {
                 AperireError::CorruptedContent(format!("invalid FB2 inject request: {e}"))
             })?;
         crate::parser::export::patch_fb2_bytes(&raw_bytes, &req).map_err(Into::into)
@@ -1212,8 +1237,8 @@ pub fn inject_fb2_metadata_file_ffi(
     request_json: String,
 ) -> Result<(), AperireFfiError> {
     guard_ffi(|| {
-        let req: crate::parser::export::Fb2InjectRequest =
-            serde_json::from_str(&request_json).map_err(|e| {
+        let req: crate::parser::export::Fb2InjectRequest = serde_json::from_str(&request_json)
+            .map_err(|e| {
                 AperireError::CorruptedContent(format!("invalid FB2 inject request: {e}"))
             })?;
         crate::parser::export::inject_fb2_metadata_file(
@@ -1232,8 +1257,8 @@ pub fn build_epub3_file_ffi(
     output_path: String,
 ) -> Result<(), AperireFfiError> {
     guard_ffi(|| {
-        let req: crate::parser::export::Epub3BuildRequest =
-            serde_json::from_str(&request_json).map_err(|e| {
+        let req: crate::parser::export::Epub3BuildRequest = serde_json::from_str(&request_json)
+            .map_err(|e| {
                 AperireError::CorruptedContent(format!("invalid EPUB3 build request: {e}"))
             })?;
         let bin_assets: Vec<crate::parser::export::Epub3BinaryAsset> = assets
@@ -1258,8 +1283,8 @@ pub fn export_txt_to_epub_file_ffi(
     cover_jpeg_bytes: Option<Vec<u8>>,
 ) -> Result<(), AperireFfiError> {
     guard_ffi(|| {
-        let req: crate::parser::export::TxtToEpubRequest =
-            serde_json::from_str(&request_json).map_err(|e| {
+        let req: crate::parser::export::TxtToEpubRequest = serde_json::from_str(&request_json)
+            .map_err(|e| {
                 AperireError::CorruptedContent(format!("invalid TXT->EPUB request: {e}"))
             })?;
         crate::parser::export::export_txt_to_epub_file(
@@ -1322,12 +1347,18 @@ pub fn extract_txt_chapters_bytes(
 }
 
 #[uniffi::export]
-pub fn parse_txt_file(path: String, fallback_title: String) -> Result<FfiParsedBook, AperireFfiError> {
+pub fn parse_txt_file(
+    path: String,
+    fallback_title: String,
+) -> Result<FfiParsedBook, AperireFfiError> {
     guard_ffi(|| Ok(txt::parse_txt_file(Path::new(&path), &fallback_title)?.into()))
 }
 
 #[uniffi::export]
-pub fn parse_txt_bytes(bytes: Vec<u8>, fallback_title: String) -> Result<FfiParsedBook, AperireFfiError> {
+pub fn parse_txt_bytes(
+    bytes: Vec<u8>,
+    fallback_title: String,
+) -> Result<FfiParsedBook, AperireFfiError> {
     guard_ffi(|| {
         let src = MemorySource::new(bytes);
         Ok(txt::parse_txt_source(&src, &fallback_title)?.into())
@@ -1548,18 +1579,24 @@ impl AssetStreamHandle {
 
     pub fn remaining_bytes(&self) -> Result<u64, AperireFfiError> {
         guard_ffi(|| {
-            let guard = self.inner.lock().map_err(|_| AperireFfiError::InternalPanic {
-                detail: "asset stream lock poisoned".to_owned(),
-            })?;
+            let guard = self
+                .inner
+                .lock()
+                .map_err(|_| AperireFfiError::InternalPanic {
+                    detail: "asset stream lock poisoned".to_owned(),
+                })?;
             Ok(guard.as_ref().map_or(0, AssetStream::remaining_bytes))
         })
     }
 
     pub fn next_chunk(&self, max_bytes: u32) -> Result<Vec<u8>, AperireFfiError> {
         guard_ffi(|| {
-            let mut guard = self.inner.lock().map_err(|_| AperireFfiError::InternalPanic {
-                detail: "asset stream lock poisoned".to_owned(),
-            })?;
+            let mut guard = self
+                .inner
+                .lock()
+                .map_err(|_| AperireFfiError::InternalPanic {
+                    detail: "asset stream lock poisoned".to_owned(),
+                })?;
             let Some(stream) = guard.as_mut() else {
                 return Ok(Vec::new());
             };
@@ -1624,9 +1661,7 @@ pub fn extension_html_select_all(
     html: String,
     css_selector: String,
 ) -> Result<String, AperireFfiError> {
-    guard_ffi(|| {
-        crate::extension::html::select_all_json(&html, &css_selector).map_err(Into::into)
-    })
+    guard_ffi(|| crate::extension::html::select_all_json(&html, &css_selector).map_err(Into::into))
 }
 
 #[uniffi::export]
@@ -1646,7 +1681,11 @@ pub fn extension_html_clean_chapter(html: String) -> Result<String, AperireFfiEr
 
 #[uniffi::export]
 pub fn extension_build_proxy_relative_path(remote_url: String) -> Result<String, AperireFfiError> {
-    guard_ffi(|| Ok(crate::extension::html::build_proxy_relative_path(&remote_url)))
+    guard_ffi(|| {
+        Ok(crate::extension::html::build_proxy_relative_path(
+            &remote_url,
+        ))
+    })
 }
 
 #[uniffi::export]
@@ -1705,7 +1744,9 @@ pub fn extension_count_online_readable_chars(
 ) -> Result<i64, AperireFfiError> {
     guard_ffi(|| {
         let domain_in: crate::extension::html::OnlineChapterInput = input.into();
-        Ok(crate::extension::html::count_online_readable_chars(&domain_in))
+        Ok(crate::extension::html::count_online_readable_chars(
+            &domain_in,
+        ))
     })
 }
 
@@ -1715,8 +1756,10 @@ pub fn extension_rewrite_html_images_for_epub(
     url_to_href: Vec<FfiKeyValue>,
 ) -> Result<String, AperireFfiError> {
     guard_ffi(|| {
-        let map: std::collections::HashMap<String, String> =
-            url_to_href.into_iter().map(|kv| (kv.key, kv.value)).collect();
+        let map: std::collections::HashMap<String, String> = url_to_href
+            .into_iter()
+            .map(|kv| (kv.key, kv.value))
+            .collect();
         Ok(crate::extension::html::rewrite_html_images_for_epub(
             &raw_html, &map,
         ))
@@ -1729,7 +1772,9 @@ pub fn extension_extract_remote_image_urls(
 ) -> Result<Vec<String>, AperireFfiError> {
     guard_ffi(|| {
         let domain_in: crate::extension::html::OnlineChapterInput = input.into();
-        Ok(crate::extension::html::extract_remote_image_urls(&domain_in))
+        Ok(crate::extension::html::extract_remote_image_urls(
+            &domain_in,
+        ))
     })
 }
 
@@ -1882,7 +1927,9 @@ pub fn write_aperire_archive_file_ffi(
 
 #[uniffi::export]
 pub fn read_aperire_manifest_file_ffi(path: String) -> Result<Option<String>, AperireFfiError> {
-    guard_ffi(|| crate::backup_archive::read_aperire_manifest_file(Path::new(&path)).map_err(Into::into))
+    guard_ffi(|| {
+        crate::backup_archive::read_aperire_manifest_file(Path::new(&path)).map_err(Into::into)
+    })
 }
 
 #[uniffi::export]
@@ -1966,12 +2013,8 @@ pub fn write_aperire_archive_bytes_ffi(
                 bytes: c.bytes,
             })
             .collect();
-        crate::backup_archive::write_aperire_archive_bytes(
-            &manifest_json,
-            &snapshot_json,
-            &entries,
-        )
-        .map_err(Into::into)
+        crate::backup_archive::write_aperire_archive_bytes(&manifest_json, &snapshot_json, &entries)
+            .map_err(Into::into)
     })
 }
 
@@ -1992,22 +2035,25 @@ pub fn encode_chapter_bundle_wire(
     has_footnote_candidates: bool,
     conversion_mode: FfiChineseConversionMode,
 ) -> Vec<u8> {
-    let payload = ChapterBundlePayload {
-        chapter_index: bundle.chapter_index,
-        external_css_urls: bundle.external_css_urls,
-        inline_css: bundle.inline_css,
-        body_classes: bundle.body_classes,
-        section_html: bundle.section_html,
-        is_fixed_layout: bundle.is_fixed_layout,
-        viewport_width: bundle.viewport_width,
-        viewport_height: bundle.viewport_height,
-    };
-    let caps = BundleCapabilities {
-        pre_annotated,
-        has_inline_colors,
-        has_footnote_candidates,
-    };
-    encode_bundle_wire(&payload, caps, conversion_mode.into())
+    catch_unwind(AssertUnwindSafe(|| {
+        let payload = ChapterBundlePayload {
+            chapter_index: bundle.chapter_index,
+            external_css_urls: bundle.external_css_urls,
+            inline_css: bundle.inline_css,
+            body_classes: bundle.body_classes,
+            section_html: bundle.section_html,
+            is_fixed_layout: bundle.is_fixed_layout,
+            viewport_width: bundle.viewport_width,
+            viewport_height: bundle.viewport_height,
+        };
+        let caps = BundleCapabilities {
+            pre_annotated,
+            has_inline_colors,
+            has_footnote_candidates,
+        };
+        encode_bundle_wire(&payload, caps, conversion_mode.into())
+    }))
+    .unwrap_or_default()
 }
 
 #[uniffi::export]

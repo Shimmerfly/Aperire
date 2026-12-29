@@ -25,10 +25,12 @@ pub const PROXY_IMAGE_PREFIX: &str = "ext-img/";
 
 pub const SEMANTIC_INLINE_CSS: &str = ".emphasisDots {\n  font-style: normal;\n  text-emphasis-style: filled dot;\n  -webkit-text-emphasis-style: filled dot;\n}\nruby rt { font-size: 0.55em; }\n.chapter-group { opacity: 0.72; margin-block-end: 0.4em; }\n.chapter-title { margin-block-end: 1.4em; }\n.author-note { opacity: 0.85; margin-block: 1.2em; padding: 0.8em; }";
 
-static DANGEROUS_CSS_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)url\s*\(|expression\s*\(|@import").unwrap());
-static DANGEROUS_HREF_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^\s*(?:javascript|vbscript|data):").unwrap());
+static DANGEROUS_CSS_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)url\s*\(|expression\s*\(|@import").expect("valid dangerous CSS regex")
+});
+static DANGEROUS_HREF_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\s*(?:javascript|vbscript|data):").expect("valid dangerous href regex")
+});
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,10 +92,8 @@ pub fn select_all_json(html: &str, css_selector: &str) -> Result<String, Aperire
         AperireError::CorruptedContent(format!("Invalid CSS selector '{css_selector}': {e:?}"))
     })?;
     let doc = Html::parse_document(html);
-    let snapshots: Vec<HtmlElementSnapshot> = doc
-        .select(&selector)
-        .map(element_to_snapshot)
-        .collect();
+    let snapshots: Vec<HtmlElementSnapshot> =
+        doc.select(&selector).map(element_to_snapshot).collect();
     serde_json::to_string(&snapshots)
         .map_err(|e| AperireError::CorruptedContent(format!("JSON serialization error: {e}")))
 }
@@ -173,7 +173,15 @@ fn is_safelist_tag(tag: &str) -> bool {
 fn is_drop_subtree_tag(tag: &str) -> bool {
     matches!(
         tag,
-        "script" | "style" | "noscript" | "iframe" | "object" | "embed" | "applet" | "template" | "head"
+        "script"
+            | "style"
+            | "noscript"
+            | "iframe"
+            | "object"
+            | "embed"
+            | "applet"
+            | "template"
+            | "head"
     )
 }
 
@@ -347,7 +355,12 @@ pub fn format_online_chapter(
     out.push_str(&chapter_index.to_string());
     out.push_str("\">");
 
-    if let Some(group) = input.group_title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(group) = input
+        .group_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         out.push_str("<p class=\"chapter-group\">");
         escape_html_text_fast(group, &mut out);
         out.push_str("</p>");
@@ -360,7 +373,11 @@ pub fn format_online_chapter(
         out.push_str("</h1>");
     }
 
-    if let Some(note) = input.author_note_before.as_deref().filter(|s| !s.trim().is_empty()) {
+    if let Some(note) = input
+        .author_note_before
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
         out.push_str("<aside class=\"author-note\">");
         append_sanitized_fragment(note, &mut out, &mut |dom, img_id, url| {
             let rel = build_proxy_relative_path(url);
@@ -390,7 +407,11 @@ pub fn format_online_chapter(
     });
     out.push_str("</div>");
 
-    if let Some(note) = input.author_note_after.as_deref().filter(|s| !s.trim().is_empty()) {
+    if let Some(note) = input
+        .author_note_after
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
         out.push_str("<aside class=\"author-note\">");
         append_sanitized_fragment(note, &mut out, &mut |dom, img_id, url| {
             let rel = build_proxy_relative_path(url);
@@ -477,7 +498,11 @@ pub fn rewrite_html_images_for_epub(
     let mut out = String::with_capacity(raw_html.len());
     append_sanitized_fragment(raw_html, &mut out, &mut |dom, img_id, url| {
         if let Some(href) = url_to_href.get(url) {
-            dom.set_attr(img_id, "src", format!("../{}", href.trim_start_matches('/')));
+            dom.set_attr(
+                img_id,
+                "src",
+                format!("../{}", href.trim_start_matches('/')),
+            );
         } else {
             dom.detach(img_id);
         }
@@ -513,7 +538,11 @@ pub fn extract_remote_image_urls(input: &OnlineChapterInput) -> Vec<String> {
                     .attr(id, "src")
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
-                    .or_else(|| dom.attr(id, "data-src").map(str::trim).filter(|s| !s.is_empty()))
+                    .or_else(|| {
+                        dom.attr(id, "data-src")
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                    })
                     .or_else(|| {
                         dom.attr(id, "data-original")
                             .map(str::trim)
@@ -566,7 +595,9 @@ where
             let raw_parent = dom.nodes[id]
                 .parent
                 .and_then(|p| dom.tag_name(p))
-                .is_some_and(|tag| matches!(tag, "style" | "script" | "xmp" | "noembed" | "noframes"));
+                .is_some_and(|tag| {
+                    matches!(tag, "style" | "script" | "xmp" | "noembed" | "noframes")
+                });
             if raw_parent {
                 out.push_str(t);
             } else {
@@ -681,8 +712,20 @@ fn find_img_raw_src(dom: &HtmlDom, id: NodeId) -> Option<String> {
 fn is_sanitized_void_tag(tag: &str) -> bool {
     matches!(
         tag,
-        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input"
-            | "link" | "meta" | "param" | "source" | "track" | "wbr"
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
     )
 }
 
@@ -923,7 +966,10 @@ mod tests {
         )
         .unwrap();
         assert!(next_data.contains(r#"\"props\":{\"ok\":true}"#));
-        assert_eq!(select_first_json("<div></div>", ".missing").unwrap(), "null");
+        assert_eq!(
+            select_first_json("<div></div>", ".missing").unwrap(),
+            "null"
+        );
     }
 
     #[test]
@@ -938,19 +984,29 @@ mod tests {
         };
         let formatted = format_online_chapter(&input, 2, "/uuid/");
         assert!(formatted.payload.section_html.contains(r#"id="chapter-2""#));
-        assert!(formatted.payload.section_html.contains("<ruby>星屑<rt>ほしくず</rt></ruby>"));
+        assert!(
+            formatted
+                .payload
+                .section_html
+                .contains("<ruby>星屑<rt>ほしくず</rt></ruby>")
+        );
         assert!(!formatted.payload.section_html.contains("script"));
         assert!(!formatted.payload.section_html.contains("onclick"));
         assert!(!formatted.payload.section_html.contains("srcset"));
         assert_eq!(formatted.image_url_map.len(), 1);
         assert!(formatted.image_url_map[0].0.starts_with("ext-img/"));
         assert!(formatted.image_url_map[0].0.ends_with(".png"));
-        assert_eq!(count_online_readable_chars(&input), ("第一話".chars().count() + "前書き".chars().count() + "星屑".chars().count()) as i64);
+        assert_eq!(
+            count_online_readable_chars(&input),
+            ("第一話".chars().count() + "前書き".chars().count() + "星屑".chars().count()) as i64
+        );
 
-        let wire = format_online_chapter_wire(&input, 2, "/uuid/", ChineseConversionMode::ToSimplified);
+        let wire =
+            format_online_chapter_wire(&input, 2, "/uuid/", ChineseConversionMode::ToSimplified);
         assert!(wire.wire_bytes.starts_with(b"APRB"));
         let meta_len = u32::from_le_bytes(wire.wire_bytes[4..8].try_into().unwrap()) as usize;
-        let meta: serde_json::Value = serde_json::from_slice(&wire.wire_bytes[8..8 + meta_len]).unwrap();
+        let meta: serde_json::Value =
+            serde_json::from_slice(&wire.wire_bytes[8..8 + meta_len]).unwrap();
         let html = String::from_utf8(wire.wire_bytes[8 + meta_len..].to_vec()).unwrap();
         assert_eq!(meta["preAnnotated"], true);
         assert_eq!(meta["hasStylesheetColors"], false);
@@ -975,7 +1031,8 @@ mod tests {
         assert_eq!(items[0].volume.as_deref(), Some("1"));
         assert_eq!(items[0].isbn_candidates, vec!["978-4-10-109205-8"]);
 
-        let bing = r#"<html><body><a class="iusc" m='{"murl":"https://a.com/1.jpg"}'></a></body></html>"#;
+        let bing =
+            r#"<html><body><a class="iusc" m='{"murl":"https://a.com/1.jpg"}'></a></body></html>"#;
         let metas = extract_bing_cover_meta_json(bing);
         assert_eq!(metas, vec![r#"{"murl":"https://a.com/1.jpg"}"#]);
     }
@@ -1000,13 +1057,19 @@ mod tests {
         assert!(!html.contains("ghost.example"));
         assert!(!html.contains("inner"));
         assert!(!html.contains("<form"));
-        assert!(html.contains(r#"<p lang="zh-Hans-CN">A&nbsp;B<!--c--><br><span>ok</span></p>"#), "{html}");
+        assert!(
+            html.contains(r#"<p lang="zh-Hans-CN">A&nbsp;B<!--c--><br><span>ok</span></p>"#),
+            "{html}"
+        );
         assert_eq!(formatted.image_url_map.len(), 1);
         assert_eq!(formatted.image_url_map[0].1, "https://ok.example/c.png");
 
         let rewritten = rewrite_html_images_for_epub(
             r#"<div><img src="https://keep.example/1.png"><img src="https://drop.example/2.png"></div>"#,
-            &HashMap::from([("https://keep.example/1.png".to_owned(), "img/1.png".to_owned())]),
+            &HashMap::from([(
+                "https://keep.example/1.png".to_owned(),
+                "img/1.png".to_owned(),
+            )]),
         );
         assert_eq!(rewritten, r#"<div><img src="../img/1.png"></div>"#);
     }

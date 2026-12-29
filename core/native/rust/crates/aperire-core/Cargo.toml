@@ -32,3 +32,6 @@ uuid.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 rquickjs = { workspace = true, features = ["array-buffer", "bindgen"] }
+
+[lints]
+workspace = true
