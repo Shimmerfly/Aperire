@@ -1,5 +1,12 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -206,5 +213,112 @@ class AperireNumberTickerTest {
         assertEquals(1f, drumGlyphAlpha(0f), 1e-4f)
         assertTrue("Expected midpoint alpha > 0.7 for crisp spinning legibility", drumGlyphAlpha(0.5f) > 0.7f)
         assertEquals(0f, drumGlyphAlpha(1f), 1e-4f)
+    }
+
+    @Test
+    fun computeSegmentedRowLayout_handlesCenterStartEndRtlSpacedByAndEmpty() {
+        val density = Density(density = 2f)
+        val advances = floatArrayOf(40f, 20f)
+        val heights = intArrayOf(30, 30)
+        val baselines = intArrayOf(24, 24)
+
+        val centerTight = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = Constraints(minWidth = 0, maxWidth = 200),
+            horizontalArrangement = Arrangement.Center,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertEquals(60, centerTight.width)
+        assertArrayEquals(intArrayOf(0, 40), centerTight.placeXs)
+
+        val centerWide = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = Constraints(minWidth = 100, maxWidth = 100),
+            horizontalArrangement = Arrangement.Center,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertEquals(100, centerWide.width)
+        assertArrayEquals(intArrayOf(20, 60), centerWide.placeXs)
+
+        val startWide = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = Constraints(minWidth = 100, maxWidth = 100),
+            horizontalArrangement = Arrangement.Start,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertArrayEquals(intArrayOf(0, 40), startWide.placeXs)
+
+        val endWideLtr = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = Constraints(minWidth = 100, maxWidth = 100),
+            horizontalArrangement = Arrangement.End,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertArrayEquals(intArrayOf(40, 80), endWideLtr.placeXs)
+
+        val startWideRtl = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = Constraints(minWidth = 100, maxWidth = 100),
+            horizontalArrangement = Arrangement.Start,
+            layoutDirection = LayoutDirection.Rtl,
+            density = density,
+        )
+        assertArrayEquals(intArrayOf(60, 40), startWideRtl.placeXs)
+
+        val spaced = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = Constraints(minWidth = 0, maxWidth = 200),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertEquals(68, spaced.width)
+        assertArrayEquals(intArrayOf(0, 48), spaced.placeXs)
+
+        val empty = computeSegmentedRowLayout(
+            advances = FloatArray(0),
+            heights = IntArray(0),
+            baselines = IntArray(0),
+            constraints = Constraints(minWidth = 12, maxWidth = 100, minHeight = 16, maxHeight = 100),
+            horizontalArrangement = Arrangement.Center,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertEquals(12, empty.width)
+        assertEquals(16, empty.height)
+        assertEquals(AlignmentLine.Unspecified, empty.baseline)
+    }
+
+    @Test
+    fun computeSegmentedRowLayout_alignsBaselinesAndCentersWithinMinHeight() {
+        val density = Density(density = 1f)
+        val layout = computeSegmentedRowLayout(
+            advances = floatArrayOf(80f, 24f),
+            heights = intArrayOf(60, 24),
+            baselines = intArrayOf(48, 18),
+            constraints = Constraints(minHeight = 80, maxHeight = 80),
+            horizontalArrangement = Arrangement.Start,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        assertEquals(80, layout.height)
+        assertEquals(58, layout.baseline)
+        assertArrayEquals(intArrayOf(10, 40), layout.placeYs)
     }
 }

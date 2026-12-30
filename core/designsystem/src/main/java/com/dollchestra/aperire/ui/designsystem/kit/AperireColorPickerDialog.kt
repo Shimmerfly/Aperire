@@ -455,6 +455,7 @@ private fun SliderRowLayout(
                 AperireTickerText(
                     text = badgeText,
                     numericAnchor = numericAnchor,
+                    tabularFigures = true,
                     motion = AperireTickerMotion.Snappy,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,

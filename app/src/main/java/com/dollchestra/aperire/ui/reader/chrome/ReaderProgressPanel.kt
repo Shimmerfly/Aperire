@@ -684,6 +684,7 @@ private fun ProgressInfoIsland(
                     AperireTickerText(
                         text = formattedPercent,
                         numericAnchor = displayProgress.toDouble(),
+                        tabularFigures = true,
                         motion = AperireTickerMotion.Snappy,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,

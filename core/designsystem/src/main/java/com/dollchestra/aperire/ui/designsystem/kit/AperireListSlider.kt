@@ -554,6 +554,7 @@ private fun SliderValuePillCluster(
             AperireTickerText(
                 text = valueBadgeText,
                 numericAnchor = value.toDouble(),
+                tabularFigures = true,
                 motion = AperireTickerMotion.Snappy,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
