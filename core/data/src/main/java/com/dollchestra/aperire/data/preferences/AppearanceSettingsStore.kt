@@ -52,6 +52,7 @@ class AppearanceSettingsStore(context: Context) {
         val PALETTE_STYLE = stringPreferencesKey(KEY_PALETTE_STYLE)
         val SPEC_VERSION = stringPreferencesKey(KEY_SPEC_VERSION)
         val CONTRAST_LEVEL = stringPreferencesKey(KEY_CONTRAST_LEVEL)
+        val BOOK_DYNAMIC_COLOR = booleanPreferencesKey(KEY_BOOK_DYNAMIC_COLOR)
     }
 
     val settingsFlow: Flow<AppearanceSettings> = context.appearanceDataStore.data
@@ -106,6 +107,8 @@ class AppearanceSettingsStore(context: Context) {
     }
 
     suspend fun updateContrastLevel(level: ContrastLevelPreference) = mutate { it.copy(contrastLevel = level) }
+
+    suspend fun updateBookDynamicColor(enabled: Boolean) = mutate { it.copy(bookDynamicColor = enabled) }
 
     suspend fun resetToDefaults() = mutate(forceClear = true) { AppearanceSettings.DEFAULT }
 
@@ -163,6 +166,7 @@ class AppearanceSettingsStore(context: Context) {
         paletteStyleName = this[Keys.PALETTE_STYLE],
         specVersionName = this[Keys.SPEC_VERSION],
         contrastLevelName = this[Keys.CONTRAST_LEVEL],
+        bookDynamicColor = this[Keys.BOOK_DYNAMIC_COLOR] ?: AppearanceSettings.DEFAULT.bookDynamicColor,
     )
 
     private fun MutablePreferences.writeAppearanceSettings(settings: AppearanceSettings) {
@@ -178,6 +182,7 @@ class AppearanceSettingsStore(context: Context) {
         this[Keys.PALETTE_STYLE] = settings.paletteStyle.name
         this[Keys.SPEC_VERSION] = settings.specVersion.name
         this[Keys.CONTRAST_LEVEL] = settings.contrastLevel.name
+        this[Keys.BOOK_DYNAMIC_COLOR] = settings.bookDynamicColor
     }
 
     companion object {
@@ -191,6 +196,7 @@ class AppearanceSettingsStore(context: Context) {
         private const val KEY_PALETTE_STYLE = "palette_style"
         private const val KEY_SPEC_VERSION = "spec_version"
         private const val KEY_CONTRAST_LEVEL = "contrast_level"
+        private const val KEY_BOOK_DYNAMIC_COLOR = "book_dynamic_color"
 
         /**
          * 触发 Android SharedPreferences 底层异步磁盘读取，抢占 Application 到首帧的间隔窗口。
@@ -212,6 +218,10 @@ class AppearanceSettingsStore(context: Context) {
                 paletteStyleName = prefs.getString(KEY_PALETTE_STYLE, null),
                 specVersionName = prefs.getString(KEY_SPEC_VERSION, null),
                 contrastLevelName = prefs.getString(KEY_CONTRAST_LEVEL, null),
+                bookDynamicColor = prefs.getBoolean(
+                    KEY_BOOK_DYNAMIC_COLOR,
+                    AppearanceSettings.DEFAULT.bookDynamicColor,
+                ),
             )
         }
 
@@ -223,6 +233,7 @@ class AppearanceSettingsStore(context: Context) {
             paletteStyleName: String?,
             specVersionName: String?,
             contrastLevelName: String?,
+            bookDynamicColor: Boolean,
         ): AppearanceSettings {
             val default = AppearanceSettings.DEFAULT
             return AppearanceSettings(
@@ -233,6 +244,7 @@ class AppearanceSettingsStore(context: Context) {
                 paletteStyle = paletteStyleName.toEnumOrDefault(default.paletteStyle),
                 specVersion = specVersionName.toEnumOrDefault(default.specVersion),
                 contrastLevel = contrastLevelName.toEnumOrDefault(default.contrastLevel),
+                bookDynamicColor = bookDynamicColor,
             ).normalized()
         }
 
@@ -245,6 +257,7 @@ class AppearanceSettingsStore(context: Context) {
                 .putString(KEY_PALETTE_STYLE, settings.paletteStyle.name)
                 .putString(KEY_SPEC_VERSION, settings.specVersion.name)
                 .putString(KEY_CONTRAST_LEVEL, settings.contrastLevel.name)
+                .putBoolean(KEY_BOOK_DYNAMIC_COLOR, settings.bookDynamicColor)
             val tertiary = settings.tertiarySeedColorHex
             if (tertiary == null) {
                 editor.remove(KEY_TERTIARY_SEED_COLOR_HEX)

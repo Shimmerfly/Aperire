@@ -110,8 +110,12 @@ import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
 import com.dollchestra.aperire.ui.components.book.BookImagePreview
 import com.dollchestra.aperire.ui.components.book.BookImageViewer
+import com.dollchestra.aperire.ui.components.book.rememberBookThemeSeed
+import com.dollchestra.aperire.ui.components.book.resolveBookThemeSeed
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
+import com.dollchestra.aperire.ui.designsystem.theme.AperireColorSchemeOverride
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
@@ -378,6 +382,21 @@ fun BookDetailContent(
         }
     }
 
+    val readyState = uiState.loadState as? BookDetailLoadState.Ready
+    var activeThemeBook by remember(
+        readyState?.book?.id,
+        readyState?.book?.coverPath,
+        readyState?.book?.coverHash,
+    ) {
+        mutableStateOf(readyState?.book)
+    }
+    val bookDynamicColorEnabled = LocalAppearanceSettings.current.bookDynamicColor
+    val bookThemeSeed = rememberBookThemeSeed(
+        book = activeThemeBook,
+        enabled = bookDynamicColorEnabled,
+    )
+
+    AperireColorSchemeOverride(bookThemeSeed = bookThemeSeed) {
     if (showResetDialog) {
         AperireConfirmDialog(
             title = stringResource(R.string.book_detail_reset_confirm_title),
@@ -392,7 +411,6 @@ fun BookDetailContent(
         )
     }
 
-    val readyState = uiState.loadState as? BookDetailLoadState.Ready
     if (showRemoveDialog && readyState != null) {
         BookDetailRemoveDialog(
             book = readyState.book,
@@ -568,6 +586,9 @@ fun BookDetailContent(
                     }
                 }
             }
+            LaunchedEffect(displayBook) {
+                activeThemeBook = displayBook
+            }
             val scrubPageChannel = remember(seriesIds) { Channel<Float>(Channel.CONFLATED) }
             val latestCommittedBookId by rememberUpdatedState(book.id)
             val latestOnAction by rememberUpdatedState(onAction)
@@ -618,6 +639,7 @@ fun BookDetailContent(
                     snapshotFlow { isEnteringTransitionProvider() }.first { !it }
                     val idx = seriesIds.indexOf(displayBook.id)
                     if (idx >= 0) {
+                        val seriesBooksById = effectiveSeriesBooks.associateBy { it.id }
                         val neighbors = listOfNotNull(
                             seriesIds.getOrNull(idx - 1),
                             seriesIds.getOrNull(idx + 1),
@@ -627,6 +649,13 @@ fun BookDetailContent(
                         neighbors.forEach { neighborId ->
                             launch {
                                 latestResolveBackdrop?.invoke(neighborId)
+                            }
+                            if (bookDynamicColorEnabled) {
+                                seriesBooksById[neighborId]?.let { neighborBook ->
+                                    launch {
+                                        resolveBookThemeSeed(contentContext, neighborBook)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1487,6 +1516,7 @@ fun BookDetailContent(
                 }
             }
         }
+    }
     }
 }
 

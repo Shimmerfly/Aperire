@@ -30,6 +30,8 @@
     <string name="appearance_theme_mode_toggle">テーマ (%1$s)</string>
     <string name="appearance_amoled_black">ピュアブラック</string>
     <string name="appearance_amoled_black_desc">ダークモード時に純黒の背景を使用し、OLED 画面の電力を節約します</string>
+    <string name="appearance_book_dynamic_color">表紙テーマカラー</string>
+    <string name="appearance_book_dynamic_color_desc">書籍詳細とリーダーの操作UIに表紙の配色を適用します</string>
     <string name="appearance_language_title">アプリの言語</string>
     <string name="appearance_language_system">システムデフォルト</string>
     <string name="appearance_language_en">English</string>

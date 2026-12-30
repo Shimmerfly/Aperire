@@ -131,6 +131,7 @@ data class AppearanceSettings(
     val paletteStyle: PaletteStylePreference = PaletteStylePreference.TonalSpot,
     val specVersion: ColorSpecVersion = ColorSpecVersion.Spec2025,
     val contrastLevel: ContrastLevelPreference = ContrastLevelPreference.Default,
+    val bookDynamicColor: Boolean = false,
 ) {
     fun isDark(systemDark: Boolean): Boolean = darkMode.isDark(systemDark)
 

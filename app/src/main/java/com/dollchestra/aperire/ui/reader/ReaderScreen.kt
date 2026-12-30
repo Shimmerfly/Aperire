@@ -133,12 +133,14 @@ import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchor
 import com.dollchestra.aperire.ui.components.book.BookImagePreview
 import com.dollchestra.aperire.ui.components.book.BookImageViewer
+import com.dollchestra.aperire.ui.components.book.rememberBookThemeSeed
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
 import com.dollchestra.aperire.ui.navigation.findActivity
 import com.dollchestra.aperire.ui.reader.chrome.BookmarkNoteEditorSheet
 import com.dollchestra.aperire.ui.reader.chrome.DockActionItem
@@ -503,8 +505,16 @@ fun ReaderScreen(
         },
     )
     val latestChromeMode by rememberUpdatedState(chromeMode)
+    val bookDynamicColorEnabled = LocalAppearanceSettings.current.bookDynamicColor
+    val bookThemeSeed = rememberBookThemeSeed(
+        book = uiState.book,
+        enabled = bookDynamicColorEnabled,
+    )
 
-    ReadingThemeProvider(settings = settings) {
+    ReadingThemeProvider(
+        settings = settings,
+        bookThemeSeed = bookThemeSeed,
+    ) {
         val readingColors = LocalReadingColors.current
         val clipboardManager = LocalClipboardManager.current
         val resources = LocalResources.current

@@ -90,6 +90,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     fun setContrastLevel(level: ContrastLevelPreference) =
         updateAppearance("contrastLevel") { appearanceStore.updateContrastLevel(level) }
 
+    fun setBookDynamicColor(enabled: Boolean) =
+        updateAppearance("bookDynamicColor") { appearanceStore.updateBookDynamicColor(enabled) }
+
     fun resetToDefaults() =
         updateAppearance("reset") { appearanceStore.resetToDefaults() }
 

@@ -465,21 +465,98 @@ private fun ColorScheme.withPureDarkOledSurfaces(neutral: TonalPalette): ColorSc
     surfaceContainerHighest = Color(neutral.tone(PURE_DARK_CONTAINER_HIGHEST_TONE)),
 )
 
+private val ACHROMATIC_BOOK_SEED_COLOR = Color(0xFF76777A)
+
+internal data class ResolvedBookThemeParams(
+    val seedColor: Color,
+    val style: PaletteStylePreference,
+    val specVersion: ColorSpecVersion,
+    val tertiarySeedColor: Color?,
+)
+
+internal fun resolveBookThemeParams(
+    settings: AppearanceSettings,
+    fallbackSeedColor: Color,
+    bookThemeSeed: BookThemeSeed?,
+): ResolvedBookThemeParams {
+    val normalized = settings.normalized()
+    if (bookThemeSeed == null) {
+        return ResolvedBookThemeParams(
+            seedColor = fallbackSeedColor,
+            style = normalized.paletteStyle,
+            specVersion = normalized.specVersion,
+            tertiarySeedColor = parseOptionalHexColor(normalized.tertiarySeedColorHex),
+        )
+    }
+    if (normalized.paletteStyle == PaletteStylePreference.Monochrome) {
+        val monochromeSeed = when (bookThemeSeed) {
+            is BookThemeSeed.Chromatic -> bookThemeSeed.primary
+            BookThemeSeed.Achromatic -> ACHROMATIC_BOOK_SEED_COLOR
+        }
+        return ResolvedBookThemeParams(
+            seedColor = monochromeSeed,
+            style = PaletteStylePreference.Monochrome,
+            specVersion = PaletteStylePreference.Monochrome.resolveSpecVersion(normalized.specVersion),
+            tertiarySeedColor = null,
+        )
+    }
+    return when (bookThemeSeed) {
+        BookThemeSeed.Achromatic -> {
+            val style = PaletteStylePreference.Neutral
+            ResolvedBookThemeParams(
+                seedColor = ACHROMATIC_BOOK_SEED_COLOR,
+                style = style,
+                specVersion = style.resolveSpecVersion(normalized.specVersion),
+                tertiarySeedColor = null,
+            )
+        }
+        is BookThemeSeed.Chromatic -> {
+            val style = normalized.paletteStyle
+            ResolvedBookThemeParams(
+                seedColor = bookThemeSeed.primary,
+                style = style,
+                specVersion = style.resolveSpecVersion(normalized.specVersion),
+                tertiarySeedColor = if (style == PaletteStylePreference.Cmf) bookThemeSeed.tertiary else null,
+            )
+        }
+    }
+}
+
+fun buildBookColorScheme(
+    settings: AppearanceSettings,
+    fallbackSeedColor: Color,
+    isDark: Boolean,
+    bookThemeSeed: BookThemeSeed?,
+): ColorScheme {
+    val normalized = settings.normalized()
+    val params = resolveBookThemeParams(
+        settings = normalized,
+        fallbackSeedColor = fallbackSeedColor,
+        bookThemeSeed = bookThemeSeed,
+    )
+    return buildAppColorScheme(
+        seedColor = params.seedColor,
+        isDark = isDark,
+        isAmoled = normalized.amoledDark,
+        style = params.style,
+        specVersion = params.specVersion,
+        contrastLevel = normalized.contrastLevel,
+        tertiarySeedColor = params.tertiarySeedColor,
+    )
+}
+
 @Composable
 internal fun rememberAppColorScheme(
     settings: AppearanceSettings,
     isDark: Boolean,
     seedColor: Color,
-): ColorScheme = remember(settings, isDark, seedColor) {
-    val normalized = settings.normalized()
-    buildAppColorScheme(
-        seedColor = seedColor,
+    bookThemeSeed: BookThemeSeed? = null,
+): ColorScheme = remember(settings, isDark, seedColor, bookThemeSeed) {
+    buildBookColorScheme(
+        settings = settings,
+        fallbackSeedColor = seedColor,
         isDark = isDark,
-        isAmoled = normalized.amoledDark,
-        style = normalized.paletteStyle,
-        specVersion = normalized.specVersion,
-        contrastLevel = normalized.contrastLevel,
-        tertiarySeedColor = parseOptionalHexColor(normalized.tertiarySeedColorHex),
+        bookThemeSeed = bookThemeSeed,
     )
 }
 
