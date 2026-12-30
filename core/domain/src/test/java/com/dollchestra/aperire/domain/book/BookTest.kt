@@ -124,4 +124,36 @@ class BookTest {
         assertEquals("Novels", localBook.extractOriginalDirectoryName())
         assertNull(localBook.extractCloudDirectoryPath())
     }
+
+    @Test
+    fun validCoverColorProfile_requiresMatchingHashVersionAndCoverPath() {
+        val hash = "0123456789abcdef0123456789abcdef"
+        val validProfile = CoverColorProfile(
+            version = CoverColorProfile.CURRENT_VERSION,
+            coverHash = hash,
+            isThemeChromatic = true,
+            themePrimaryArgb = 0xFF2B5B9E.toInt(),
+            themeTertiaryArgb = null,
+            roamHueDegrees = 215f,
+            roamSaturation = 0.56f,
+            roamLightness = 0.39f,
+        )
+        val readyBook = Book(
+            id = 1L,
+            bookUuid = "uuid-color",
+            title = "Color Book",
+            coverPath = "covers/$hash.webp",
+            coverHash = hash,
+            coverProbeState = CoverProbeState.READY,
+            coverColorProfile = validProfile,
+        )
+        assertEquals(validProfile, readyBook.validCoverColorProfile())
+        assertNull(readyBook.copy(coverHash = "fedcba9876543210fedcba9876543210").validCoverColorProfile())
+        assertNull(readyBook.copy(coverPath = null).validCoverColorProfile())
+        assertNull(
+            readyBook.copy(
+                coverColorProfile = validProfile.copy(version = CoverColorProfile.CURRENT_VERSION + 1)
+            ).validCoverColorProfile()
+        )
+    }
 }

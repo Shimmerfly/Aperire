@@ -4,12 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import com.dollchestra.aperire.domain.library.RoamCoverColor
 import com.materialkolor.dislike.DislikeAnalyzer
 import com.materialkolor.hct.Hct
 import com.materialkolor.quantize.QuantizerCelebi
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -28,7 +31,6 @@ private const val DEG_TO_RAD = (PI / 180.0).toFloat()
 private const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
 // Roam 色相书墙 HSL 主色直方图参数
-private const val ROAM_SAMPLE_TARGET_EDGE_PX = 24
 private const val ROAM_HUE_BIN_COUNT = 36
 private const val ROAM_HUE_BIN_DEGREES = 360f / ROAM_HUE_BIN_COUNT
 private const val ROAM_PIXEL_CHROMA_MIN_SAT = 0.14f
@@ -184,8 +186,7 @@ private val GAMUT_MAX_CHROMA_TABLE: DoubleArray by lazy(LazyThreadSafetyMode.PUB
 }
 
 private const val MAX_CONCURRENT_COLOR_DECODES = 4
-private const val MAX_ROAM_CACHE_ENTRIES = 4096
-private const val MAX_THEME_CACHE_ENTRIES = 2048
+private const val MAX_PROFILE_CACHE_ENTRIES = 4096
 
 /**
  * 封面解析出的书籍主题色种子模型。
@@ -203,6 +204,48 @@ sealed interface BookThemeSeed {
     data object Achromatic : BookThemeSeed
 }
 
+fun CoverColorProfile.toBookThemeSeed(): BookThemeSeed =
+    if (isThemeChromatic && themePrimaryArgb != null) {
+        BookThemeSeed.Chromatic(
+            primary = Color(themePrimaryArgb!!),
+            tertiary = themeTertiaryArgb?.let(::Color),
+        )
+    } else {
+        BookThemeSeed.Achromatic
+    }
+
+fun extractCoverColorProfile(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    coverHash: String,
+): CoverColorProfile {
+    val themeSeed = extractBookThemeSeed(pixels, width, height)
+    val roamColor = extractDominantCoverColor(pixels, width, height)
+    return when (themeSeed) {
+        is BookThemeSeed.Chromatic -> CoverColorProfile(
+            version = CoverColorProfile.CURRENT_VERSION,
+            coverHash = coverHash,
+            isThemeChromatic = true,
+            themePrimaryArgb = themeSeed.primary.toArgb(),
+            themeTertiaryArgb = themeSeed.tertiary?.toArgb(),
+            roamHueDegrees = roamColor.hueDegrees,
+            roamSaturation = roamColor.saturation,
+            roamLightness = roamColor.lightness,
+        )
+        BookThemeSeed.Achromatic -> CoverColorProfile(
+            version = CoverColorProfile.CURRENT_VERSION,
+            coverHash = coverHash,
+            isThemeChromatic = false,
+            themePrimaryArgb = null,
+            themeTertiaryArgb = null,
+            roamHueDegrees = roamColor.hueDegrees,
+            roamSaturation = roamColor.saturation,
+            roamLightness = roamColor.lightness,
+        )
+    }
+}
+
 class DecodedCoverPixels(
     val pixels: IntArray,
     val width: Int,
@@ -210,65 +253,79 @@ class DecodedCoverPixels(
 )
 
 /**
- * 跨页面共享的封面色彩提取与进程内缓存引擎（服务书籍动态主题色与漫游色相书墙）。
+ * 跨页面共享的封面色彩单次解码提取与按 `coverHash` 索引的进程内缓存（服务书籍动态主题色与漫游色相书墙）。
  */
 object CoverColorCache {
 
-    private val roamColorCache = ConcurrentHashMap<String, RoamCoverColor>()
-    private val themeSeedCache = ConcurrentHashMap<String, BookThemeSeed>()
+    private val profileCache = ConcurrentHashMap<String, CoverColorProfile>()
+    private val proceduralRoamCache = ConcurrentHashMap<String, RoamCoverColor>()
+    private val inFlightProfiles = ConcurrentHashMap<String, CompletableDeferred<CoverColorProfile?>>()
     private val decodeSemaphore = Semaphore(MAX_CONCURRENT_COLOR_DECODES)
 
-    fun peekRoamColor(cacheKey: String): RoamCoverColor? = roamColorCache[cacheKey]
+    fun peekProfile(coverHash: String): CoverColorProfile? =
+        profileCache[coverHash]?.takeIf { it.version == CoverColorProfile.CURRENT_VERSION }
 
-    fun putRoamColor(cacheKey: String, color: RoamCoverColor) {
-        if (roamColorCache.size >= MAX_ROAM_CACHE_ENTRIES) {
-            roamColorCache.clear()
+    fun putProfile(profile: CoverColorProfile) {
+        if (profile.coverHash.isBlank()) return
+        if (profileCache.size >= MAX_PROFILE_CACHE_ENTRIES) {
+            profileCache.clear()
         }
-        roamColorCache[cacheKey] = color
+        profileCache[profile.coverHash] = profile
     }
 
-    suspend fun resolveRoamColorFromFile(
-        file: File,
-        cacheKey: String,
-    ): RoamCoverColor? {
-        roamColorCache[cacheKey]?.let { return it }
-        val extracted = withContext(Dispatchers.IO) {
-            decodeSemaphore.withPermit {
-                val decoded = decodeCoverSamplePixels(file, ROAM_SAMPLE_TARGET_EDGE_PX) ?: return@withPermit null
-                extractDominantCoverColor(decoded.pixels, decoded.width, decoded.height)
-            }
-        } ?: return null
-        putRoamColor(cacheKey, extracted)
-        return extracted
-    }
+    fun peekProceduralRoamColor(cacheKey: String): RoamCoverColor? = proceduralRoamCache[cacheKey]
 
-    fun peekThemeSeed(cacheKey: String): BookThemeSeed? = themeSeedCache[cacheKey]
-
-    fun putThemeSeed(cacheKey: String, seed: BookThemeSeed) {
-        if (themeSeedCache.size >= MAX_THEME_CACHE_ENTRIES) {
-            themeSeedCache.clear()
+    fun putProceduralRoamColor(cacheKey: String, color: RoamCoverColor) {
+        if (proceduralRoamCache.size >= MAX_PROFILE_CACHE_ENTRIES) {
+            proceduralRoamCache.clear()
         }
-        themeSeedCache[cacheKey] = seed
+        proceduralRoamCache[cacheKey] = color
     }
 
-    suspend fun resolveThemeSeedFromFile(
+    /**
+     * 在调用方后台 IO 线程同步解码提取并写入内存缓存（供封面入库与更换时原子计算）。
+     */
+    fun resolveProfileSync(file: File, coverHash: String): CoverColorProfile? {
+        if (coverHash.isBlank()) return null
+        peekProfile(coverHash)?.let { return it }
+        val decoded = decodeCoverSamplePixels(file, THEME_SAMPLE_TARGET_EDGE_PX) ?: return null
+        val profile = extractCoverColorProfile(decoded.pixels, decoded.width, decoded.height, coverHash)
+        putProfile(profile)
+        return profile
+    }
+
+    suspend fun resolveProfileFromFile(
         file: File,
-        cacheKey: String,
-    ): BookThemeSeed? {
-        themeSeedCache[cacheKey]?.let { return it }
-        val extracted = withContext(Dispatchers.IO) {
-            decodeSemaphore.withPermit {
-                val decoded = decodeCoverSamplePixels(file, THEME_SAMPLE_TARGET_EDGE_PX) ?: return@withPermit null
-                extractBookThemeSeed(decoded.pixels, decoded.width, decoded.height)
+        coverHash: String,
+    ): CoverColorProfile? {
+        if (coverHash.isBlank()) return null
+        peekProfile(coverHash)?.let { return it }
+
+        val ownedDeferred = CompletableDeferred<CoverColorProfile?>()
+        val existingDeferred = inFlightProfiles.putIfAbsent(coverHash, ownedDeferred)
+        if (existingDeferred != null) {
+            return existingDeferred.await()
+        }
+
+        return try {
+            val extracted = withContext(Dispatchers.IO) {
+                decodeSemaphore.withPermit {
+                    resolveProfileSync(file, coverHash)
+                }
             }
-        } ?: return null
-        putThemeSeed(cacheKey, extracted)
-        return extracted
+            ownedDeferred.complete(extracted)
+            extracted
+        } finally {
+            if (!ownedDeferred.isCompleted) {
+                ownedDeferred.complete(null)
+            }
+            inFlightProfiles.remove(coverHash, ownedDeferred)
+        }
     }
 
     fun clear() {
-        roamColorCache.clear()
-        themeSeedCache.clear()
+        profileCache.clear()
+        proceduralRoamCache.clear()
     }
 }
 

@@ -191,7 +191,9 @@ object AppWarmupCoordinator {
                     if (AppDataRegistry.appearanceSettingsStore(appContext).settingsState.value.bookDynamicColor) {
                         launch {
                             val book = repository.getBook(bookId)
-                            resolveBookThemeSeed(appContext, book)
+                            if (book != null && book.validCoverColorProfile() == null) {
+                                resolveBookThemeSeed(appContext, book)
+                            }
                         }
                     }
                     launch {

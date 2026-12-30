@@ -16,6 +16,7 @@ import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
 import com.dollchestra.aperire.data.tts.TtsPlaybackService
+import com.dollchestra.aperire.ui.designsystem.theme.CoverColorCache
 
 class AperireApplication : Application(), SingletonImageLoader.Factory {
 
@@ -36,6 +37,7 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
                 googleDriveReadOnlyEnabled = BuildConfig.GOOGLE_DRIVE_READONLY_ENABLED,
                 updateGithubRepo = BuildConfig.UPDATE_GITHUB_REPO,
                 updateGithubToken = BuildConfig.UPDATE_GITHUB_TOKEN,
+                analyzeCoverColor = CoverColorCache::resolveProfileSync,
                 onClearImageDiskCache = { appCtx ->
                     runCatching {
                         val diskCache = SingletonImageLoader.get(appCtx).diskCache

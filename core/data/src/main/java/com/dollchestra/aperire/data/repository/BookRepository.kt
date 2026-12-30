@@ -52,6 +52,7 @@ import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.BookTombstone
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
@@ -107,6 +108,7 @@ class BookRepository internal constructor(
     private val readingHistoryDao: ReadingHistoryDao = db.readingHistoryDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val coverColorAnalyzer: ((File, String) -> CoverColorProfile?)? = null,
 ) {
 
     fun observeUnreadRemoteUpdateBookUuids(): Flow<Set<String>> =
@@ -1141,13 +1143,16 @@ class BookRepository internal constructor(
             if (recordedFile.isFile && recordedFile.length() > 0L) {
                 val resolvedHash = book.coverHash?.takeIf(BookStorageHelper::isValidCoverHash)
                     ?: BookStorageHelper.computeCoverHash(recordedFile)
-                if (book.coverProbeState != CoverProbeState.READY || book.coverHash != resolvedHash) {
+                val existingProfile = validCoverProfileForEntity(book.coverColorJson, resolvedHash)
+                if (book.coverProbeState != CoverProbeState.READY || book.coverHash != resolvedHash || existingProfile == null) {
+                    val profile = existingProfile ?: analyzeCoverProfileIfPossible(recordedFile, resolvedHash)
                     updateCoverState(
                         bookId = book.id,
                         coverPath = recordedPath,
                         coverHash = resolvedHash,
                         coverUpdatedAt = book.coverUpdatedAt.takeIf { it > 0L } ?: clock(),
-                        coverProbeState = CoverProbeState.READY
+                        coverProbeState = CoverProbeState.READY,
+                        coverColorProfile = profile,
                     )
                 }
                 return@withContext recordedFile
@@ -1159,12 +1164,15 @@ class BookRepository internal constructor(
             val hashPath = BookStorageHelper.resolveCoverRelativePathByHash(recordedHash)
             val hashFile = File(context.filesDir, hashPath)
             if (hashFile.isFile && hashFile.length() > 0L) {
+                val profile = validCoverProfileForEntity(book.coverColorJson, recordedHash)
+                    ?: analyzeCoverProfileIfPossible(hashFile, recordedHash)
                 updateCoverState(
                     bookId = book.id,
                     coverPath = hashPath,
                     coverHash = recordedHash,
                     coverUpdatedAt = book.coverUpdatedAt.takeIf { it > 0L } ?: clock(),
-                    coverProbeState = CoverProbeState.READY
+                    coverProbeState = CoverProbeState.READY,
+                    coverColorProfile = profile,
                 )
                 return@withContext hashFile
             }
@@ -1211,12 +1219,14 @@ class BookRepository internal constructor(
                     if (committed != null) {
                         val (coverHash, relativePath) = committed
                         val coverFile = File(context.filesDir, relativePath)
+                        val profile = analyzeCoverProfileIfPossible(coverFile, coverHash)
                         updateCoverState(
                             bookId = book.id,
                             coverPath = relativePath,
                             coverHash = coverHash,
                             coverUpdatedAt = clock(),
-                            coverProbeState = CoverProbeState.READY
+                            coverProbeState = CoverProbeState.READY,
+                            coverColorProfile = profile,
                         )
                         return@withContext coverFile
                     }
@@ -1238,21 +1248,76 @@ class BookRepository internal constructor(
         coverPath: String?,
         coverHash: String?,
         coverUpdatedAt: Long = clock(),
-        coverProbeState: CoverProbeState
+        coverProbeState: CoverProbeState,
+        coverColorProfile: CoverColorProfile? = null,
     ) = withContext(ioDispatcher) {
-        val updatedRows = bookDao.updateCoverState(bookId, coverPath, coverHash, coverUpdatedAt, coverProbeState)
+        val encodedProfile = coverColorProfile?.takeIf {
+            !coverPath.isNullOrBlank() && !coverHash.isNullOrBlank() && it.coverHash == coverHash
+        }
+        val updatedRows = bookDao.updateCoverState(
+            id = bookId,
+            coverPath = coverPath,
+            coverHash = coverHash,
+            coverUpdatedAt = coverUpdatedAt,
+            coverProbeState = coverProbeState,
+            coverColorJson = encodedProfile?.encode(),
+        )
         if (updatedRows > 0) {
             cache.updateBookIfPresent(bookId) { cached ->
                 cached.copy(
                     coverPath = coverPath,
                     coverHash = coverHash,
                     coverUpdatedAt = coverUpdatedAt,
-                    coverProbeState = coverProbeState
+                    coverProbeState = coverProbeState,
+                    coverColorProfile = encodedProfile,
                 )
             }
             coverBitmapCache.remove(bookId)
             backdropBitmapCache.remove(bookId)
         }
+    }
+
+    suspend fun persistCoverColorProfile(bookId: Long, profile: CoverColorProfile) {
+        persistCoverColorProfiles(mapOf(bookId to profile))
+    }
+
+    suspend fun persistCoverColorProfiles(profilesByBookId: Map<Long, CoverColorProfile>) = withContext(ioDispatcher) {
+        if (profilesByBookId.isEmpty()) return@withContext
+        val updatedEntries = ArrayList<Pair<Long, CoverColorProfile>>(profilesByBookId.size)
+        db.withTransaction {
+            for ((bookId, profile) in profilesByBookId) {
+                if (bookId <= 0L || profile.coverHash.isBlank()) continue
+                val rows = bookDao.updateCoverColorIfHashMatches(
+                    id = bookId,
+                    coverHash = profile.coverHash,
+                    coverColorJson = profile.encode(),
+                )
+                if (rows > 0) {
+                    updatedEntries.add(bookId to profile)
+                }
+            }
+        }
+        for ((bookId, profile) in updatedEntries) {
+            cache.updateBookIfPresent(bookId) { cached ->
+                if (cached.coverHash == profile.coverHash) {
+                    cached.copy(coverColorProfile = profile)
+                } else {
+                    cached
+                }
+            }
+        }
+    }
+
+    private fun validCoverProfileForEntity(rawJson: String?, coverHash: String): CoverColorProfile? =
+        CoverColorProfile.decode(rawJson)?.takeIf {
+            it.version == CoverColorProfile.CURRENT_VERSION && it.coverHash == coverHash
+        }
+
+    private fun analyzeCoverProfileIfPossible(coverFile: File?, coverHash: String?): CoverColorProfile? {
+        if (coverFile == null || coverHash.isNullOrBlank()) return null
+        if (!coverFile.isFile || coverFile.length() <= 0L) return null
+        val analyzer = coverColorAnalyzer ?: AppDataRegistry.config.analyzeCoverColor ?: return null
+        return runCatching { analyzer(coverFile, coverHash) }.getOrNull()
     }
 
     suspend fun readCoverBytes(bookId: Long): ByteArray? = withContext(ioDispatcher) {
@@ -1300,7 +1365,8 @@ class BookRepository internal constructor(
                     coverPath = null,
                     coverHash = null,
                     coverUpdatedAt = now,
-                    coverProbeState = CoverProbeState.MISSING
+                    coverProbeState = CoverProbeState.MISSING,
+                    coverColorProfile = null,
                 )
             }
 
@@ -1314,7 +1380,9 @@ class BookRepository internal constructor(
                     BookStorageHelper.writeNormalizedCover(rawCoverBytes, stagingFile)
                     val (nextHash, nextRelativePath) = BookStorageHelper.commitContentAddressedCover(context, stagingFile)
                         ?: throw IOException("Failed to commit restored cover file")
-                    updateCoverState(bookId, nextRelativePath, nextHash, now, CoverProbeState.READY)
+                    val nextCoverFile = File(context.filesDir, nextRelativePath)
+                    val nextProfile = analyzeCoverProfileIfPossible(nextCoverFile, nextHash)
+                    updateCoverState(bookId, nextRelativePath, nextHash, now, CoverProbeState.READY, nextProfile)
                     if (previousHash != nextHash) {
                         cleanupCoverIfUnused(previousHash, previousPath)
                     }
@@ -1322,7 +1390,8 @@ class BookRepository internal constructor(
                         coverPath = nextRelativePath,
                         coverHash = nextHash,
                         coverUpdatedAt = now,
-                        coverProbeState = CoverProbeState.READY
+                        coverProbeState = CoverProbeState.READY,
+                        coverColorProfile = nextProfile,
                     )
                 } else {
                     updateCoverState(bookId, null, null, now, CoverProbeState.MISSING)
@@ -1331,7 +1400,8 @@ class BookRepository internal constructor(
                         coverPath = null,
                         coverHash = null,
                         coverUpdatedAt = now,
-                        coverProbeState = CoverProbeState.MISSING
+                        coverProbeState = CoverProbeState.MISSING,
+                        coverColorProfile = null,
                     )
                 }
             } finally {
@@ -1362,8 +1432,10 @@ class BookRepository internal constructor(
             }
         }
         val (nextHash, nextRelativePath) = committed
+        val nextCoverFile = File(context.filesDir, nextRelativePath)
+        val nextProfile = analyzeCoverProfileIfPossible(nextCoverFile, nextHash)
         val now = clock()
-        updateCoverState(bookId, nextRelativePath, nextHash, now, CoverProbeState.READY)
+        updateCoverState(bookId, nextRelativePath, nextHash, now, CoverProbeState.READY, nextProfile)
         if (previousHash != nextHash) {
             cleanupCoverIfUnused(previousHash, previousPath)
         }
@@ -1371,7 +1443,8 @@ class BookRepository internal constructor(
             coverPath = nextRelativePath,
             coverHash = nextHash,
             coverUpdatedAt = now,
-            coverProbeState = CoverProbeState.READY
+            coverProbeState = CoverProbeState.READY,
+            coverColorProfile = nextProfile,
         )
     }
 

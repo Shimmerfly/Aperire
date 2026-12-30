@@ -1,7 +1,10 @@
 package com.dollchestra.aperire.ui.library
 
 import android.content.Context
+import com.dollchestra.aperire.data.AppDataRegistry
+import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import com.dollchestra.aperire.domain.library.RoamCoverColor
 import com.dollchestra.aperire.ui.components.book.procedural.resolveProceduralCoverSpec
 import com.dollchestra.aperire.ui.components.book.resolveCoverFileHandle
@@ -13,7 +16,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /**
- * 漫游色相书墙封面主色适配层：将书籍封面文件或程序化封面委托给 designsystem 的 [CoverColorCache]。
+ * 漫游色相书墙封面主色适配层：优先同步读取已持久化的 [CoverColorProfile]，缺失的真实封面并发提取后批量写穿入库。
  */
 internal object RoamCoverColorExtractor {
 
@@ -24,7 +27,7 @@ internal object RoamCoverColorExtractor {
         if (books.isEmpty()) return emptyMap()
         val result = HashMap<Long, RoamCoverColor>(books.size)
         for (book in books) {
-            CoverColorCache.peekRoamColor(cacheKey(book, isDarkSurface))?.let { result[book.id] = it }
+            resolveSyncColor(book, isDarkSurface)?.let { result[book.id] = it }
         }
         return result
     }
@@ -40,8 +43,7 @@ internal object RoamCoverColorExtractor {
         val missing = ArrayList<Book>()
 
         for (book in books) {
-            val key = cacheKey(book, isDarkSurface)
-            val cached = CoverColorCache.peekRoamColor(key)
+            val cached = resolveSyncColor(book, isDarkSurface)
             if (cached != null) {
                 result[book.id] = cached
             } else {
@@ -53,40 +55,55 @@ internal object RoamCoverColorExtractor {
         val extracted = coroutineScope {
             missing.map { book ->
                 async {
-                    book.id to extractSingleBookColor(appContext, book, isDarkSurface)
+                    extractSingleBookProfile(appContext, book, isDarkSurface)
                 }
             }.awaitAll()
         }
 
-        for ((bookId, color) in extracted) {
-            result[bookId] = color
+        val profilesToPersist = HashMap<Long, CoverColorProfile>()
+        for ((book, profile) in extracted) {
+            if (profile != null) {
+                result[book.id] = profile.toRoamCoverColor()
+                if (book.id > 0L && book.coverHash == profile.coverHash) {
+                    profilesToPersist[book.id] = profile
+                }
+            } else {
+                result[book.id] = resolveProceduralRoamColor(book.title, isDarkSurface)
+            }
+        }
+        if (profilesToPersist.isNotEmpty()) {
+            AppDataRegistry.bookRepository(appContext).persistCoverColorProfiles(profilesToPersist)
         }
         return result
     }
 
-    private fun cacheKey(book: Book, isDarkSurface: Boolean): String {
-        val coverPath = book.coverPath
-        return if (!coverPath.isNullOrBlank()) {
-            "img|$coverPath|${book.coverHash.orEmpty()}"
-        } else {
-            "proc|${book.title}|${if (isDarkSurface) 1 else 0}"
+    private fun resolveSyncColor(book: Book, isDarkSurface: Boolean): RoamCoverColor? {
+        if (book.coverPath.isNullOrBlank()) {
+            return resolveProceduralRoamColor(book.title, isDarkSurface)
         }
+        book.validCoverColorProfile()?.let { return it.toRoamCoverColor() }
+        val hash = book.coverHash?.takeIf { it.isNotBlank() } ?: return null
+        return CoverColorCache.peekProfile(hash)?.toRoamCoverColor()
     }
 
-    private suspend fun extractSingleBookColor(
+    private fun resolveProceduralRoamColor(title: String, isDarkSurface: Boolean): RoamCoverColor {
+        val key = "$title|${if (isDarkSurface) 1 else 0}"
+        CoverColorCache.peekProceduralRoamColor(key)?.let { return it }
+        val spec = resolveProceduralCoverSpec(title, isDarkSurface)
+        val color = composeColorToRoamCoverColor(spec.palette.background)
+        CoverColorCache.putProceduralRoamColor(key, color)
+        return color
+    }
+
+    private suspend fun extractSingleBookProfile(
         context: Context,
         book: Book,
         isDarkSurface: Boolean,
-    ): RoamCoverColor {
-        val key = cacheKey(book, isDarkSurface)
-        val coverFile = resolveCoverFileHandle(context, book.coverPath)
-        if (coverFile != null) {
-            CoverColorCache.resolveRoamColorFromFile(coverFile, key)?.let { return it }
-        }
-        val spec = resolveProceduralCoverSpec(book.title, isDarkSurface)
-        val fallback = composeColorToRoamCoverColor(spec.palette.background)
-        CoverColorCache.putRoamColor(key, fallback)
-        return fallback
+    ): Pair<Book, CoverColorProfile?> {
+        val coverFile = resolveCoverFileHandle(context, book.coverPath) ?: return book to null
+        val hash = book.coverHash?.takeIf { it.isNotBlank() } ?: BookStorageHelper.computeCoverHash(coverFile)
+        val profile = CoverColorCache.resolveProfileFromFile(coverFile, hash)
+        return book to profile
     }
 }
 

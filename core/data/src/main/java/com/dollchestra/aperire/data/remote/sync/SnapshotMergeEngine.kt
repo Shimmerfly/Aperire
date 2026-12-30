@@ -237,6 +237,7 @@ internal class SnapshotMergeEngine(
             coverPath = cover.coverPath,
             coverUpdatedAt = cover.coverUpdatedAt,
             coverProbeState = cover.coverProbeState,
+            coverColorJson = if (cover.coverHash == localBook.coverHash) localBook.coverColorJson else null,
             lastReadAt = maxOf(localBook.lastReadAt, remote.lastReadAt)
         )
         if (mergedEntity != localBook) {

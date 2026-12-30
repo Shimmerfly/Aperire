@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
 import com.dollchestra.aperire.domain.system.PaletteStylePreference
@@ -298,5 +299,24 @@ class CoverColorExtractorTest {
         val monochromeSettings = tonalSpotSettings.copy(paletteStyle = PaletteStylePreference.Monochrome)
         val monochromeBookScheme = buildBookColorScheme(monochromeSettings, fallbackSeed, isDark = false, bookThemeSeed = cmfDual)
         assertTrue(monochromeBookScheme.primary.toHct().chroma < 2.0)
+    }
+
+    @Test
+    fun extractCoverColorProfile_roundTripsChromaticAndAchromaticSeedsWithRoamHue() {
+        val hash = "aabbccddeeff0011"
+        val chromaticPixels = IntArray(40 * 40) { 0xFF2B6CB0.toInt() }
+        val chromaticProfile = extractCoverColorProfile(chromaticPixels, width = 40, height = 40, coverHash = hash)
+        val decodedChromatic = CoverColorProfile.decode(chromaticProfile.encode())
+        assertNotNull(decodedChromatic)
+        assertTrue(decodedChromatic!!.isThemeChromatic)
+        val chromaticSeed = decodedChromatic.toBookThemeSeed() as BookThemeSeed.Chromatic
+        assertTrue(chromaticSeed.primary.toHct().hue in 220.0..270.0)
+        assertTrue(decodedChromatic.toRoamCoverColor().isChromatic)
+
+        val grayPixels = IntArray(40 * 40) { 0xFFF5EFE2.toInt() }
+        val achromaticProfile = extractCoverColorProfile(grayPixels, width = 40, height = 40, coverHash = hash)
+        val decodedAchromatic = CoverColorProfile.decode(achromaticProfile.encode())
+        assertNotNull(decodedAchromatic)
+        assertEquals(BookThemeSeed.Achromatic, decodedAchromatic!!.toBookThemeSeed())
     }
 }

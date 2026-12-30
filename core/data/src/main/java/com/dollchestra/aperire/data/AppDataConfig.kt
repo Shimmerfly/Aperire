@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data
 
 import android.content.Context
 import com.dollchestra.aperire.data.tts.TtsBackendRegistry
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import java.io.File
 
 data class AppDataConfig(
@@ -17,6 +18,7 @@ data class AppDataConfig(
     val googleDriveReadOnlyEnabled: Boolean = false,
     val updateGithubRepo: String = "sayakaho/Aperire",
     val updateGithubToken: String = "",
+    val analyzeCoverColor: ((File, String) -> CoverColorProfile?)? = null,
     val onClearImageDiskCache: (Context) -> File? = { null },
     val onTransferForegroundChanged: (Context, Boolean) -> Unit = { _, _ -> },
     val onTtsServiceStateChanged: (Context, Boolean) -> Unit = { _, _ -> },
