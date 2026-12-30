@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +46,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.AlignmentLine
@@ -62,6 +69,7 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -82,11 +90,15 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 private const val LeadingIconPressScaleDelta = 0.08f
 private const val DropdownPillPressScaleDelta = 0.05f
 private const val RadioPressScaleDelta = 0.06f
+private const val CheckboxPressScaleDelta = 0.06f
 private const val ExpandedChevronRotation = 180f
 private const val ExpandableDividerAlpha = 0.45f
 private val NavigationArrowPressNudge = 2.5.dp
 private val LeadingIconContainerSize = 38.dp
 private val LeadingIconSize = 20.dp
+private val CheckboxMarkSize = 20.dp
+private val CheckboxMarkCorner = 4.dp
+private val CheckboxMarkStroke = 2.dp
 private val ListItemHorizontalPadding = 16.dp
 private val ListItemVerticalPadding = 10.dp
 private val ListItemSlotSpacing = 12.dp
@@ -94,6 +106,7 @@ private val ListItemTextLineGap = 2.dp
 private val ListItemOneLineMinHeight = 60.dp
 private val ListItemTwoLineMinHeight = 72.dp
 private val ListItemThreeLineMinHeight = 88.dp
+private val ListItemMultiLineBaselineDelta = 10.dp
 private val DefaultDropdownMenuWidth = 200.dp
 private val DefaultExpandChevronSize = 20.dp
 private val DefaultExpandableItemHeaderPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -460,6 +473,8 @@ fun AperireRadioItem(
 ) {
     val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
     val contentAlpha = if (enabled) 1f else ListDisabledAlpha
+    val baseShapes = currentListItemShapes()
+    val radioShapes = remember(baseShapes) { baseShapes.copy(selectedShape = PillShape) }
 
     AperireListItemSurface(
         interaction = ListItemInteraction.Selectable(
@@ -467,7 +482,7 @@ fun AperireRadioItem(
             onClick = onClick,
             role = Role.RadioButton,
         ),
-        shapes = currentListItemShapes(),
+        shapes = radioShapes,
         colors = aperireListColors(),
         enabled = enabled,
         selected = selected,
@@ -522,6 +537,291 @@ fun AperireRadioItem(
     }
 }
 
+enum class AperireCheckboxPosition {
+    Leading,
+    Trailing,
+}
+
+/**
+ * Zero-coroutine static checkbox mark drawn in the Draw phase so high-speed scrolling
+ * and recycling across large selectable lists stay free of Material transition allocations.
+ */
+@Composable
+fun AperireCheckboxMark(
+    state: ToggleableState,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    val isFilled = state != ToggleableState.Off
+    val boxColor = when {
+        !enabled -> colors.onSurface.copy(alpha = ListDisabledAlpha)
+        isFilled -> colors.primary
+        else -> colors.onSurfaceVariant
+    }
+    val glyphColor = if (enabled) colors.onPrimary else colors.surface
+
+    Spacer(
+        modifier = modifier
+            .size(CheckboxMarkSize)
+            .drawBehind {
+                val strokePx = CheckboxMarkStroke.toPx()
+                val cornerPx = CheckboxMarkCorner.toPx()
+                val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                if (isFilled) {
+                    drawRoundRect(
+                        color = boxColor,
+                        cornerRadius = cornerRadius,
+                    )
+                    if (state == ToggleableState.On) {
+                        val w = size.width
+                        val h = size.height
+                        val p1 = Offset(w * 0.22f, h * 0.52f)
+                        val p2 = Offset(w * 0.42f, h * 0.72f)
+                        val p3 = Offset(w * 0.78f, h * 0.30f)
+                        drawLine(
+                            color = glyphColor,
+                            start = p1,
+                            end = p2,
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = glyphColor,
+                            start = p2,
+                            end = p3,
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+                    } else {
+                        val y = size.height * 0.5f
+                        drawLine(
+                            color = glyphColor,
+                            start = Offset(size.width * 0.24f, y),
+                            end = Offset(size.width * 0.76f, y),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                } else {
+                    val halfStroke = strokePx * 0.5f
+                    drawRoundRect(
+                        color = boxColor,
+                        topLeft = Offset(halfStroke, halfStroke),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = cornerRadius,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+            },
+    )
+}
+
+@Composable
+fun AperireCheckboxMark(
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    AperireCheckboxMark(
+        state = if (checked) ToggleableState.On else ToggleableState.Off,
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+@Composable
+fun AperireCheckboxItem(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    checkboxPosition: AperireCheckboxPosition = AperireCheckboxPosition.Leading,
+    shapes: AperireListItemShapes = currentListItemShapes(),
+    colors: AperireListItemColors? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    AperireCheckboxItem(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        checkboxPosition = checkboxPosition,
+        shapes = shapes,
+        colors = colors,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        supportingContent = subtitle?.let { { AperireListItemSubtitle(it, enabled) } },
+    ) {
+        AperireListItemTitle(title, enabled)
+    }
+}
+
+@Composable
+fun AperireCheckboxItem(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    checkboxPosition: AperireCheckboxPosition = AperireCheckboxPosition.Leading,
+    shapes: AperireListItemShapes = currentListItemShapes(),
+    colors: AperireListItemColors? = null,
+    compact: Boolean = false,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    supportingContent: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val haptics = AperireHaptics.current
+    AperireCheckboxListItemSurface(
+        state = if (checked) ToggleableState.On else ToggleableState.Off,
+        interaction = ListItemInteraction.Toggleable(
+            checked = checked,
+            onCheckedChange = { next ->
+                haptics.toggle(next)
+                onCheckedChange(next)
+            },
+            role = Role.Checkbox,
+        ),
+        shapes = shapes,
+        colors = colors,
+        enabled = enabled,
+        checkboxPosition = checkboxPosition,
+        compact = compact,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        supportingContent = supportingContent,
+        modifier = modifier,
+        content = content,
+    )
+}
+
+@Composable
+fun AperireTriStateCheckboxItem(
+    title: String,
+    state: ToggleableState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    checkboxPosition: AperireCheckboxPosition = AperireCheckboxPosition.Leading,
+    shapes: AperireListItemShapes = currentListItemShapes(),
+    colors: AperireListItemColors? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    val haptics = AperireHaptics.current
+    AperireCheckboxListItemSurface(
+        state = state,
+        interaction = ListItemInteraction.TriStateToggleable(
+            state = state,
+            onClick = {
+                haptics.toggle(state != ToggleableState.On)
+                onClick()
+            },
+            role = Role.Checkbox,
+        ),
+        shapes = shapes,
+        colors = colors,
+        enabled = enabled,
+        checkboxPosition = checkboxPosition,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        supportingContent = subtitle?.let { { AperireListItemSubtitle(it, enabled) } },
+        modifier = modifier,
+    ) {
+        AperireListItemTitle(title, enabled)
+    }
+}
+
+@Composable
+private fun AperireCheckboxListItemSurface(
+    state: ToggleableState,
+    interaction: ListItemInteraction,
+    shapes: AperireListItemShapes,
+    colors: AperireListItemColors?,
+    enabled: Boolean,
+    checkboxPosition: AperireCheckboxPosition,
+    leadingContent: (@Composable () -> Unit)?,
+    trailingContent: (@Composable () -> Unit)?,
+    supportingContent: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val resolvedColors = colors ?: aperireListColors()
+    val checkboxSlot: @Composable (pressProgress: () -> Float) -> Unit = { pressProgress ->
+        AperireCheckboxMark(
+            state = state,
+            enabled = enabled,
+            modifier = Modifier
+                .clearAndSetSemantics {}
+                .graphicsLayer {
+                    val scale = 1f - CheckboxPressScaleDelta * pressProgress()
+                    scaleX = scale
+                    scaleY = scale
+                },
+        )
+    }
+
+    val resolvedLeading: (@Composable (pressProgress: () -> Float) -> Unit)? = when (checkboxPosition) {
+        AperireCheckboxPosition.Leading -> {
+            if (leadingContent != null) {
+                { pressProgress ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ListItemSlotSpacing),
+                    ) {
+                        checkboxSlot(pressProgress)
+                        leadingContent()
+                    }
+                }
+            } else {
+                checkboxSlot
+            }
+        }
+        AperireCheckboxPosition.Trailing -> leadingContent?.let { slot -> { _ -> slot() } }
+    }
+
+    val resolvedTrailing: (@Composable (pressProgress: () -> Float) -> Unit)? = when (checkboxPosition) {
+        AperireCheckboxPosition.Leading -> trailingContent?.let { slot -> { _ -> slot() } }
+        AperireCheckboxPosition.Trailing -> {
+            if (trailingContent != null) {
+                { pressProgress ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ListItemSlotSpacing),
+                    ) {
+                        trailingContent()
+                        checkboxSlot(pressProgress)
+                    }
+                }
+            } else {
+                checkboxSlot
+            }
+        }
+    }
+
+    AperireListItemSurface(
+        interaction = interaction,
+        shapes = shapes,
+        colors = resolvedColors,
+        enabled = enabled,
+        selected = false,
+        rippleColor = MaterialTheme.colorScheme.primary,
+        animatePressProgress = true,
+        compact = compact,
+        leadingContent = resolvedLeading,
+        trailingContent = resolvedTrailing,
+        supportingContent = supportingContent,
+        modifier = modifier,
+        content = content,
+    )
+}
+
 @Composable
 fun AperireListItem(
     modifier: Modifier = Modifier,
@@ -531,6 +831,7 @@ fun AperireListItem(
     shapes: AperireListItemShapes = currentListItemShapes(),
     selected: Boolean = false,
     colors: AperireListItemColors? = null,
+    compact: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
@@ -556,6 +857,7 @@ fun AperireListItem(
         selected = selected,
         rippleColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
         animatePressProgress = false,
+        compact = compact,
         interactionSource = interactionSource,
         leadingContent = leadingContent?.let { slot -> { _ -> slot() } },
         trailingContent = trailingContent?.let { slot -> { _ -> slot() } },
@@ -672,6 +974,7 @@ fun AperireExpandableItem(
     headerPadding: PaddingValues = DefaultExpandableItemHeaderPadding,
     contentPadding: PaddingValues = DefaultExpandableItemContentPadding,
     chevronTint: Color = MaterialTheme.colorScheme.outline,
+    headerLeadingContent: (@Composable () -> Unit)? = null,
     headerTrailingContent: (@Composable () -> Unit)? = null,
     expandedContent: @Composable ColumnScope.() -> Unit,
 ) {
@@ -744,6 +1047,7 @@ fun AperireExpandableItem(
                 .heightIn(min = ListItemOneLineMinHeight)
                 .padding(headerPadding),
         ) {
+            headerLeadingContent?.invoke()
             Box(modifier = Modifier.weight(1f)) {
                 headerContent()
             }
@@ -804,6 +1108,12 @@ internal sealed interface ListItemInteraction {
         val onCheckedChange: (Boolean) -> Unit,
         val role: Role = Role.Switch,
     ) : ListItemInteraction
+
+    data class TriStateToggleable(
+        val state: ToggleableState,
+        val onClick: () -> Unit,
+        val role: Role = Role.Checkbox,
+    ) : ListItemInteraction
 }
 
 @Composable
@@ -816,6 +1126,7 @@ internal fun AperireListItemSurface(
     selected: Boolean = false,
     rippleColor: Color = MaterialTheme.colorScheme.primary,
     animatePressProgress: Boolean = false,
+    compact: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
     leadingContent: (@Composable (pressProgress: () -> Float) -> Unit)? = null,
     trailingContent: (@Composable (pressProgress: () -> Float) -> Unit)? = null,
@@ -829,7 +1140,11 @@ internal fun AperireListItemSurface(
     val trailingColor = colors.resolveTrailingColor(enabled, selected)
 
     val restShape = if (selected) shapes.selectedShape else shapes.shape
-    val pressedShape = if (selected) shapes.selectedShape else shapes.pressedShape
+    val pressedShape = if (selected && shapes.selectedShape != shapes.shape) {
+        shapes.selectedShape
+    } else {
+        shapes.pressedShape
+    }
 
     val activeShape: androidx.compose.ui.graphics.Shape
     val pressProgressProvider: () -> Float
@@ -858,6 +1173,8 @@ internal fun AperireListItemSurface(
             selected = selected,
         ).indication(resolvedSource, pressState.ripple)
     }
+
+    val measurePolicy = if (compact) CompactListItemMeasurePolicy else DefaultListItemMeasurePolicy
 
     Box(
         modifier = modifier
@@ -900,7 +1217,7 @@ internal fun AperireListItemSurface(
                     }
                 }
             },
-            measurePolicy = ListItemMeasurePolicy,
+            measurePolicy = measurePolicy,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -913,13 +1230,17 @@ private enum class ListItemSlot {
     Trailing,
 }
 
+private val DefaultListItemMeasurePolicy = createListItemMeasurePolicy(compact = false)
+private val CompactListItemMeasurePolicy = createListItemMeasurePolicy(compact = true)
+
 // MeasurePolicy applies vertical padding only to the text block so 48dp interactive slots (Switch/IconButton)
 // fit inside the 60dp single-line tier without inflating row height, while baseline checks drive 60/72/88dp tiers.
-private val ListItemMeasurePolicy = MeasurePolicy { measurables, constraints ->
+private fun createListItemMeasurePolicy(compact: Boolean): MeasurePolicy = MeasurePolicy { measurables, constraints ->
     val horizontalPaddingPx = ListItemHorizontalPadding.roundToPx()
     val verticalPaddingPx = ListItemVerticalPadding.roundToPx()
     val slotSpacingPx = ListItemSlotSpacing.roundToPx()
     val textLineGapPx = ListItemTextLineGap.roundToPx()
+    val multiLineDeltaPx = ListItemMultiLineBaselineDelta.roundToPx()
 
     val innerMaxWidth = if (constraints.hasBoundedWidth) {
         (constraints.maxWidth - horizontalPaddingPx * 2).coerceAtLeast(0)
@@ -956,12 +1277,16 @@ private val ListItemMeasurePolicy = MeasurePolicy { measurables, constraints ->
     val textWidth = maxOf(content.width, supporting?.width ?: 0)
     val textHeight = content.height + (supporting?.let { textLineGapPx + it.height } ?: 0)
 
-    val contentMultiLine = content.isMultiLineText()
-    val supportingMultiLine = supporting?.isMultiLineText() == true
-    val tierMinHeightPx = when {
-        supporting != null && (contentMultiLine || supportingMultiLine) -> ListItemThreeLineMinHeight.roundToPx()
-        supporting != null || contentMultiLine -> ListItemTwoLineMinHeight.roundToPx()
-        else -> ListItemOneLineMinHeight.roundToPx()
+    val tierMinHeightPx = if (compact) {
+        ListItemOneLineMinHeight.roundToPx()
+    } else {
+        val contentMultiLine = content.isMultiLineText(multiLineDeltaPx)
+        val supportingMultiLine = supporting?.isMultiLineText(multiLineDeltaPx) == true
+        when {
+            supporting != null && (contentMultiLine || supportingMultiLine) -> ListItemThreeLineMinHeight.roundToPx()
+            supporting != null || contentMultiLine -> ListItemTwoLineMinHeight.roundToPx()
+            else -> ListItemOneLineMinHeight.roundToPx()
+        }
     }
 
     val maxSlotHeight = maxOf(leading?.height ?: 0, trailing?.height ?: 0)
@@ -991,10 +1316,12 @@ private val ListItemMeasurePolicy = MeasurePolicy { measurables, constraints ->
     }
 }
 
-private fun Placeable.isMultiLineText(): Boolean {
+private fun Placeable.isMultiLineText(minLineDeltaPx: Int): Boolean {
     val first = this[FirstBaseline]
     val last = this[LastBaseline]
-    return first != AlignmentLine.Unspecified && last != AlignmentLine.Unspecified && first != last
+    return first != AlignmentLine.Unspecified &&
+        last != AlignmentLine.Unspecified &&
+        (last - first) >= minLineDeltaPx
 }
 
 private fun AperireListItemColors.resolveContainerColor(enabled: Boolean, selected: Boolean): Color = when {
@@ -1072,6 +1399,15 @@ private fun buildListItemInteractionModifier(
         enabled = enabled,
         role = interaction.role,
         onValueChange = interaction.onCheckedChange,
+    )
+
+    is ListItemInteraction.TriStateToggleable -> Modifier.triStateToggleable(
+        state = interaction.state,
+        interactionSource = interactionSource,
+        indication = null,
+        enabled = enabled,
+        role = interaction.role,
+        onClick = interaction.onClick,
     )
 
     ListItemInteraction.Static -> Modifier

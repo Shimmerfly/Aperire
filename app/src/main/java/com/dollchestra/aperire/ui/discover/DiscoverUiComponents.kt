@@ -427,7 +427,6 @@ fun SemanticMetricItem(
     }
 }
 
-private val RemoteWorkSelectedShape = RoundedCornerShape(16.dp)
 private const val RemoteWorkSelectedTintAlpha = 0.35f
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -443,10 +442,6 @@ fun RemoteWorkSegmentedRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val statusRes = work.status.labelResOrNull()
-    val baseShapes = currentListItemShapes()
-    val rowShapes = remember(baseShapes) {
-        baseShapes.copy(selectedShape = RemoteWorkSelectedShape)
-    }
     val baseContainerColor = defaultListContainerColor()
     val selectedContainerColor = remember(colors.primaryContainer, baseContainerColor) {
         colors.primaryContainer.copy(alpha = RemoteWorkSelectedTintAlpha).compositeOver(baseContainerColor)
@@ -462,7 +457,6 @@ fun RemoteWorkSegmentedRow(
     AperireListItem(
         onClick = onClick,
         onLongClick = onLongClick,
-        shapes = rowShapes,
         selected = selected,
         colors = rowColors,
         modifier = modifier,

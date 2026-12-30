@@ -1,7 +1,9 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,12 +22,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -33,10 +38,17 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
@@ -297,5 +309,185 @@ class AperireListItemsUiTest {
         assertEquals(72.dp, heights["two_line"])
         assertEquals(88.dp, heights["three_line"])
         assertEquals(60.dp, heights["expandable_collapsed"])
+    }
+
+    @Test
+    fun checkboxItem_deduplicatesSemanticsAndSupportsLeadingAndTrailingPositions() {
+        var leadingChecked by mutableStateOf(false)
+        var trailingChecked by mutableStateOf(true)
+
+        composeRule.setContent {
+            AperireTheme {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "leading_cb") {
+                        AperireCheckboxItem(
+                            title = "Leading Option",
+                            checked = leadingChecked,
+                            onCheckedChange = { leadingChecked = it },
+                            checkboxPosition = AperireCheckboxPosition.Leading,
+                        )
+                    }
+                    item(key = "trailing_cb") {
+                        AperireCheckboxItem(
+                            title = "Trailing Option",
+                            checked = trailingChecked,
+                            onCheckedChange = { trailingChecked = it },
+                            checkboxPosition = AperireCheckboxPosition.Trailing,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isToggleable()).assertCountEquals(2)
+        composeRule.onNodeWithText("Leading Option").assertIsOff()
+        composeRule.onNodeWithText("Trailing Option").assertIsOn()
+
+        composeRule.onNodeWithText("Leading Option").performClick()
+        composeRule.onNodeWithText("Trailing Option").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Leading Option").assertIsOn()
+        composeRule.onNodeWithText("Trailing Option").assertIsOff()
+    }
+
+    @Test
+    fun triStateCheckboxItem_cyclesIndeterminateStateSemantics() {
+        var state by mutableStateOf(ToggleableState.Indeterminate)
+
+        composeRule.setContent {
+            AperireTheme {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "tri") {
+                        AperireTriStateCheckboxItem(
+                            title = "Category A",
+                            state = state,
+                            onClick = {
+                                state = when (state) {
+                                    ToggleableState.Indeterminate -> ToggleableState.On
+                                    ToggleableState.On -> ToggleableState.Off
+                                    ToggleableState.Off -> ToggleableState.Indeterminate
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Category A")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Indeterminate))
+
+        composeRule.onNodeWithText("Category A").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Category A").assertIsOn()
+
+        composeRule.onNodeWithText("Category A").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Category A").assertIsOff()
+    }
+
+    @Test
+    fun expandableItem_composesHeaderLeadingCheckboxIndependentlyFromExpandToggle() {
+        var expanded by mutableStateOf(false)
+        var groupChecked by mutableStateOf(false)
+
+        composeRule.setContent {
+            AperireTheme {
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "expand_with_checkbox") {
+                        AperireExpandableItem(
+                            expanded = expanded,
+                            onToggle = { expanded = !expanded },
+                            headerLeadingContent = {
+                                AperireCheckboxMark(
+                                    checked = groupChecked,
+                                    modifier = Modifier
+                                        .semantics { contentDescription = "Toggle Folder" }
+                                        .clickable(role = Role.Checkbox) { groupChecked = !groupChecked },
+                                )
+                            },
+                            headerContent = { AperireListItemTitle("Folder Row", enabled = true) },
+                        ) {
+                            Text("Child Book")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Child Book").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Toggle Folder").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, groupChecked)
+        composeRule.onNodeWithText("Child Book").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Folder Row").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Child Book").assertIsDisplayed()
+    }
+
+    @Test
+    fun listItem_inlineStyledRowAndCompactMinHeightAvoidInflation() {
+        val heights = mutableMapOf<String, Dp>()
+
+        composeRule.setContent {
+            AperireTheme {
+                val density = LocalDensity.current
+                fun Modifier.captureHeight(key: String): Modifier = onSizeChanged { size ->
+                    heights[key] = with(density) { size.height.toDp() }
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AperireListItem(
+                        supportingContent = { Text("Single-line subtitle") },
+                        modifier = Modifier.captureHeight("inline_styled_two_line"),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Folder",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "/",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    AperireListItem(
+                        compact = true,
+                        modifier = Modifier.captureHeight("compact_one_line"),
+                    ) {
+                        Text(
+                            text = "Books/",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    AperireListItem(
+                        compact = true,
+                        supportingContent = { Text("Compact subtitle") },
+                        modifier = Modifier.captureHeight("compact_two_line"),
+                    ) {
+                        Text(
+                            text = "Books/",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        assertEquals(72.dp, heights["inline_styled_two_line"])
+        assertEquals(60.dp, heights["compact_one_line"])
+        assertEquals(true, (heights["compact_two_line"] ?: 999.dp) in 60.dp..70.dp)
     }
 }

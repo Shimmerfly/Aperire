@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -76,6 +75,8 @@ import com.dollchestra.aperire.ui.components.book.RemoteLookupSuggestedQueriesRo
 import com.dollchestra.aperire.ui.components.book.rememberDecodedRemoteImageState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxPosition
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
@@ -733,7 +734,6 @@ private fun MetadataLookupDiffPage(
                                 thumbCache = session.thumbCache,
                                 onLoadPreviewBytes = onLoadPreviewBytes,
                                 onToggleApplyCover = { checked ->
-                                    haptics.toggle(checked)
                                     session.updateApplyRemoteCover(checked)
                                 },
                             )
@@ -756,10 +756,7 @@ private fun MetadataLookupDiffPage(
                                         diff = diff,
                                         checked = diff.field in session.selectedFields,
                                         isOverwrite = false,
-                                        onToggle = {
-                                            haptics.toggle(diff.field !in session.selectedFields)
-                                            session.toggleField(diff.field)
-                                        },
+                                        onToggle = { session.toggleField(diff.field) },
                                     )
                                 }
                             }
@@ -782,10 +779,7 @@ private fun MetadataLookupDiffPage(
                                         diff = diff,
                                         checked = diff.field in session.selectedFields,
                                         isOverwrite = true,
-                                        onToggle = {
-                                            haptics.toggle(diff.field !in session.selectedFields)
-                                            session.toggleField(diff.field)
-                                        },
+                                        onToggle = { session.toggleField(diff.field) },
                                     )
                                 }
                             }
@@ -1010,9 +1004,10 @@ private fun MetadataCoverMergeCard(
 
     AperireListGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "apply_cover_preview") {
-            AperireListItem(
-                selected = applyRemoteCover,
-                onClick = { onToggleApplyCover(!applyRemoteCover) },
+            AperireCheckboxItem(
+                checked = applyRemoteCover,
+                onCheckedChange = onToggleApplyCover,
+                checkboxPosition = AperireCheckboxPosition.Trailing,
                 leadingContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1062,12 +1057,6 @@ private fun MetadataCoverMergeCard(
                         )
                     }
                 },
-                trailingContent = {
-                    Checkbox(
-                        checked = applyRemoteCover,
-                        onCheckedChange = onToggleApplyCover,
-                    )
-                },
             )
         }
     }
@@ -1090,15 +1079,9 @@ private fun MetadataDiffRow(
         DIFF_COLLAPSED_LINES
     }
 
-    AperireListItem(
-        selected = checked,
-        onClick = onToggle,
-        leadingContent = {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = { onToggle() },
-            )
-        },
+    AperireCheckboxItem(
+        checked = checked,
+        onCheckedChange = { onToggle() },
         content = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
