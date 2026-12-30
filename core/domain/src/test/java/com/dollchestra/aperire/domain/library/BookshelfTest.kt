@@ -1985,4 +1985,79 @@ class BookshelfTest {
         ).filterIsInstance<BookshelfDisplayItem.Group>().map { it.group.name }
         assertEquals(listOf("AuthorA", "AuthorB", "AuthorC"), sizeGrouped)
     }
+
+    @Test
+    fun roamGroupingAndPerFieldNullableOverrides_inheritUntilExplicitlyChanged() {
+        assertFalse(BookshelfGroupBy.CoverHue in BookshelfGroupBy.availableFor(BookshelfViewMode.Grid))
+        assertFalse(BookshelfGroupBy.CoverHue in BookshelfGroupBy.availableFor(BookshelfViewMode.List))
+        assertTrue(BookshelfGroupBy.CoverHue in BookshelfGroupBy.availableFor(BookshelfViewMode.Roam))
+        assertTrue(BookshelfGroupBy.CoverHue.availableSubGroups().isEmpty())
+        assertEquals(BookshelfGroupBy.None, sanitizeSubGroupBy(BookshelfGroupBy.Author, BookshelfGroupBy.CoverHue))
+
+        var settings = BookshelfSettings(
+            viewMode = BookshelfViewMode.Grid,
+            groupBy = BookshelfGroupBy.Author,
+            subGroupBy = BookshelfGroupBy.Series,
+            sortBy = BookshelfSortBy.Title,
+            sortOrder = BookshelfSortOrder.Ascending,
+        )
+
+        // Switching to Roam without overrides inherits Grid/List settings.
+        settings = settings.copy(viewMode = BookshelfViewMode.Roam)
+        assertEquals(BookshelfGroupBy.Author, settings.effectiveGroupBy)
+        assertEquals(BookshelfGroupBy.Series, settings.effectiveSubGroupBy)
+        assertEquals(BookshelfSortBy.Title, settings.effectiveSortBy)
+        assertEquals(BookshelfSortOrder.Ascending, settings.effectiveSortOrder)
+
+        // Changing groupBy in Roam fixes roamGroupBy only; sortBy/sortOrder keep inheriting Grid/List.
+        settings = settings.withGroupByForActiveView(BookshelfGroupBy.CoverHue)
+        assertEquals(BookshelfGroupBy.CoverHue, settings.effectiveGroupBy)
+        assertEquals(BookshelfGroupBy.None, settings.effectiveSubGroupBy)
+        assertEquals(BookshelfGroupBy.Author, settings.groupBy)
+
+        // Switching back to Grid preserves Grid's groupBy and keeps following Grid's sort edits.
+        settings = settings.copy(viewMode = BookshelfViewMode.Grid)
+        assertEquals(BookshelfGroupBy.Author, settings.effectiveGroupBy)
+        settings = settings.withSortByForActiveView(BookshelfSortBy.WordCount)
+        assertEquals(BookshelfSortBy.WordCount, settings.sortBy)
+
+        // Returning to Roam retains CoverHue while un-overridden sortBy follows Grid's WordCount.
+        settings = settings.copy(viewMode = BookshelfViewMode.Roam)
+        assertEquals(BookshelfGroupBy.CoverHue, settings.effectiveGroupBy)
+        assertEquals(BookshelfSortBy.WordCount, settings.effectiveSortBy)
+
+        // Fixing sortOrder in Roam does not affect Grid/List, and Grid changes no longer override Roam.
+        settings = settings.withSortOrderForActiveView(BookshelfSortOrder.Random)
+        assertEquals(BookshelfSortOrder.Random, settings.effectiveSortOrder)
+        assertEquals(BookshelfSortOrder.Ascending, settings.sortOrder)
+
+        settings = settings.copy(viewMode = BookshelfViewMode.Grid)
+            .withSortOrderForActiveView(BookshelfSortOrder.Descending)
+            .withGroupByForActiveView(BookshelfGroupBy.Directory)
+        assertEquals(BookshelfGroupBy.Directory, settings.effectiveGroupBy)
+        assertEquals(BookshelfSortOrder.Descending, settings.effectiveSortOrder)
+
+        val backInRoam = settings.copy(viewMode = BookshelfViewMode.Roam)
+        assertEquals(BookshelfGroupBy.CoverHue, backInRoam.effectiveGroupBy)
+        assertEquals(BookshelfSortOrder.Random, backInRoam.effectiveSortOrder)
+        assertEquals(BookshelfSortBy.WordCount, backInRoam.effectiveSortBy)
+
+        // Per-category config mirrors the exact same nullable override semantics.
+        val categoryKey = "${BookshelfCategory.Custom.PREFIX}99"
+        val catConfig = BookshelfCategoryViewConfig(
+            viewMode = BookshelfViewMode.Roam,
+            groupBy = BookshelfGroupBy.Author,
+            sortBy = BookshelfSortBy.DateAdded,
+            sortOrder = BookshelfSortOrder.Descending,
+        ).withGroupByForActiveView(BookshelfGroupBy.CoverHue)
+            .withSortOrderForActiveView(BookshelfSortOrder.Random)
+        val resolvedCat = BookshelfSettings(
+            rememberCategoryView = true,
+            categoryViewConfigs = mapOf(categoryKey to catConfig),
+        ).resolveForCategoryKey(categoryKey)
+        assertEquals(BookshelfGroupBy.CoverHue, resolvedCat.effectiveGroupBy)
+        assertEquals(BookshelfSortOrder.Random, resolvedCat.effectiveSortOrder)
+        assertEquals(BookshelfSortBy.DateAdded, resolvedCat.effectiveSortBy)
+        assertEquals(BookshelfGroupBy.Author, resolvedCat.groupBy)
+    }
 }

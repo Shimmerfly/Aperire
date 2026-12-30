@@ -22,7 +22,8 @@ fun BookshelfGroupBy.toAliasScope(): GroupAliasScope? = when (this) {
     BookshelfGroupBy.None,
     BookshelfGroupBy.Subject,
     BookshelfGroupBy.Directory,
-    BookshelfGroupBy.Origin -> null
+    BookshelfGroupBy.Origin,
+    BookshelfGroupBy.CoverHue -> null
 }
 
 fun GroupAliasScope.toGroupBy(): BookshelfGroupBy = when (this) {

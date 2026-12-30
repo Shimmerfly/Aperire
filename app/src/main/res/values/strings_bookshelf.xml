@@ -33,6 +33,7 @@
     <string name="bookshelf_group_by_subject">Tag</string>
     <string name="bookshelf_group_by_directory">Folder</string>
     <string name="bookshelf_group_by_origin">Source</string>
+    <string name="bookshelf_group_by_cover_hue">Cover hue</string>
     <string name="bookshelf_subgroup_by_title">Subgroup by</string>
     <string name="bookshelf_subgroup_style_title">Subgroup layout</string>
     <string name="bookshelf_subgroup_style_section">Sections</string>
@@ -394,11 +395,6 @@
     <string name="bookshelf_settings_view_grid">Grid</string>
     <string name="bookshelf_settings_view_list">List</string>
     <string name="bookshelf_settings_view_roam">Roam</string>
-    <string name="bookshelf_roam_arrangement">Arrangement</string>
-    <string name="bookshelf_roam_arrangement_random">Random</string>
-    <string name="bookshelf_roam_arrangement_random_desc">Spread every book across the infinite desk without omissions</string>
-    <string name="bookshelf_roam_arrangement_cover_hue">Cover hue</string>
-    <string name="bookshelf_roam_arrangement_cover_hue_desc">Arrange covers into a continuous spectrum by dominant color and brightness</string>
     <string name="bookshelf_roam_shuffle">Shuffle books</string>
     <string name="bookshelf_roam_serendipity">Random book</string>
     <string name="bookshelf_roam_hint">Drag in any direction, pinch to zoom, or tap empty space to toggle controls</string>

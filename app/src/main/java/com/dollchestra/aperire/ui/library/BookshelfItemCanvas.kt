@@ -110,7 +110,6 @@ import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -173,7 +172,7 @@ private class RoamSpatialFieldCache {
     var books: List<Book>? = null
     var bands: List<RoamBookBand>? = null
     var sortOrder: BookshelfSortOrder? = null
-    var arrangement: BookshelfRoamArrangement? = null
+    var groupBy: BookshelfGroupBy? = null
     var canvasMode: BookshelfRoamCanvasMode? = null
     var seed: Long = Long.MIN_VALUE
     var coverColors: Map<Long, RoamCoverColor>? = null
@@ -183,7 +182,7 @@ private class RoamSpatialFieldCache {
         targetBooks: List<Book>,
         targetBands: List<RoamBookBand>,
         targetSortOrder: BookshelfSortOrder,
-        targetArrangement: BookshelfRoamArrangement,
+        targetGroupBy: BookshelfGroupBy,
         targetCanvasMode: BookshelfRoamCanvasMode,
         targetSeed: Long,
         targetCoverColors: Map<Long, RoamCoverColor> = emptyMap(),
@@ -194,7 +193,7 @@ private class RoamSpatialFieldCache {
                 targetBooks = targetBooks,
                 targetBands = targetBands,
                 targetSortOrder = targetSortOrder,
-                targetArrangement = targetArrangement,
+                targetGroupBy = targetGroupBy,
                 targetCanvasMode = targetCanvasMode,
                 targetSeed = targetSeed,
                 targetCoverColors = targetCoverColors,
@@ -208,7 +207,7 @@ private class RoamSpatialFieldCache {
                 bands = targetBands,
                 sortOrder = targetSortOrder,
                 seed = targetSeed,
-                arrangement = targetArrangement,
+                groupBy = targetGroupBy,
                 canvasMode = targetCanvasMode,
                 coverColors = targetCoverColors,
             )
@@ -216,7 +215,7 @@ private class RoamSpatialFieldCache {
             books = targetBooks
             bands = targetBands
             sortOrder = targetSortOrder
-            arrangement = targetArrangement
+            groupBy = targetGroupBy
             canvasMode = targetCanvasMode
             seed = targetSeed
             coverColors = targetCoverColors
@@ -228,16 +227,16 @@ private class RoamSpatialFieldCache {
         targetBooks: List<Book>,
         targetBands: List<RoamBookBand>,
         targetSortOrder: BookshelfSortOrder,
-        targetArrangement: BookshelfRoamArrangement,
+        targetGroupBy: BookshelfGroupBy,
         targetCanvasMode: BookshelfRoamCanvasMode,
         targetSeed: Long,
         targetCoverColors: Map<Long, RoamCoverColor>,
     ): Boolean {
         if (books !== targetBooks || bands !== targetBands) return false
-        if (sortOrder != targetSortOrder || arrangement != targetArrangement || canvasMode != targetCanvasMode) {
+        if (sortOrder != targetSortOrder || groupBy != targetGroupBy || canvasMode != targetCanvasMode) {
             return false
         }
-        if (targetArrangement == BookshelfRoamArrangement.CoverHue && coverColors !== targetCoverColors) {
+        if (targetGroupBy == BookshelfGroupBy.CoverHue && coverColors !== targetCoverColors) {
             return false
         }
         return seed == targetSeed
@@ -564,12 +563,15 @@ internal fun BookshelfCategoryPage(
                         gridColumns = pageColumnCount,
                         listColumns = listColumns,
                         cardStyle = pageCardStyle,
-                        fastScrollMode = if (trimmedSearchQuery.isNotEmpty() || pageSettings.sortOrder == BookshelfSortOrder.Random) {
+                        fastScrollMode = if (
+                            trimmedSearchQuery.isNotEmpty() ||
+                            pageSettings.effectiveSortOrder == BookshelfSortOrder.Random
+                        ) {
                             BookshelfFastScrollMode.SearchRelevance
                         } else {
                             BookshelfFastScrollMode.Sorted(
-                                sortBy = pageSettings.sortBy,
-                                groupBy = pageSettings.groupBy,
+                                sortBy = pageSettings.effectiveSortBy,
+                                groupBy = pageSettings.effectiveGroupBy,
                             )
                         },
                         isPageActive = isMasterActive && isCurrentPage,
@@ -659,7 +661,8 @@ private fun BookshelfCategoryRoamStage(
     val density = LocalDensity.current
     val context = LocalContext.current
     val isDarkSurface = MaterialTheme.colorScheme.isDark
-    val usesCoverHue = pageSettings.roamArrangement == BookshelfRoamArrangement.CoverHue
+    val activeGroupBy = pageSettings.effectiveGroupBy
+    val usesCoverHue = activeGroupBy == BookshelfGroupBy.CoverHue
 
     var extractedCoverColors by remember(isDarkSurface) {
         mutableStateOf<Map<Long, RoamCoverColor>>(
@@ -694,8 +697,8 @@ private fun BookshelfCategoryRoamStage(
     val spatialField = roamFieldCache.resolve(
         targetBooks = pageData.books,
         targetBands = pageData.roamBands,
-        targetSortOrder = pageSettings.sortOrder,
-        targetArrangement = pageSettings.roamArrangement,
+        targetSortOrder = pageSettings.effectiveSortOrder,
+        targetGroupBy = activeGroupBy,
         targetCanvasMode = pageSettings.roamCanvasMode,
         targetSeed = randomSortSeed xor roamState.shuffleSeed,
         targetCoverColors = if (usesCoverHue) extractedCoverColors else emptyMap(),
@@ -703,7 +706,7 @@ private fun BookshelfCategoryRoamStage(
     BookshelfRoamCanvas(
         books = pageData.books,
         readingProgressMap = readingProgressMap,
-        arrangement = pageSettings.roamArrangement,
+        groupBy = activeGroupBy,
         canvasMode = pageSettings.roamCanvasMode,
         topInsetPx = roamTopInsetPx,
         bottomInsetPx = roamBottomInsetPx,
@@ -1501,6 +1504,7 @@ private fun sectionHeaderIcon(subGroupType: BookshelfGroupBy) = when (subGroupTy
     BookshelfGroupBy.Subject -> AperireIcons.Tag
     BookshelfGroupBy.Directory -> AperireIcons.Folder
     BookshelfGroupBy.Origin -> AperireIcons.Cloud
+    BookshelfGroupBy.CoverHue,
     BookshelfGroupBy.None -> null
 }
 

@@ -20,13 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.sanitizeSubGroupBy
-import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -59,16 +57,15 @@ fun ViewOptionsBottomSheet(
     modifier: Modifier = Modifier,
     subGroupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     subGroupStyle: BookshelfSubGroupStyle = BookshelfSubGroupStyle.Section,
-    roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
-    onRoamArrangementChange: (BookshelfRoamArrangement) -> Unit = {},
     onSubGroupByChange: (BookshelfGroupBy) -> Unit = {},
     onSubGroupStyleChange: (BookshelfSubGroupStyle) -> Unit = {},
     onReshuffleRandom: () -> Unit = {},
 ) {
-    val effectiveSubGroupBy = sanitizeSubGroupBy(groupBy, subGroupBy)
-    val subGroupOptions = groupBy.availableSubGroups()
     val isRoamMode = viewMode == BookshelfViewMode.Roam
-    val isCoverHueRoam = isRoamMode && roamArrangement == BookshelfRoamArrangement.CoverHue
+    val groupByOptions = BookshelfGroupBy.availableFor(viewMode)
+    val effectiveGroupBy = if (groupBy in groupByOptions) groupBy else BookshelfGroupBy.None
+    val effectiveSubGroupBy = sanitizeSubGroupBy(effectiveGroupBy, subGroupBy)
+    val subGroupOptions = effectiveGroupBy.availableSubGroups()
 
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -98,37 +95,16 @@ fun ViewOptionsBottomSheet(
             AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                conditionalItem(key = "roam_arrangement", visible = isRoamMode) {
-                    AperireDropdownItem(
-                        title = stringResource(R.string.bookshelf_roam_arrangement),
-                        subtitle = stringResource(roamArrangement.descRes),
-                        selectedValue = roamArrangement,
-                        options = BookshelfRoamArrangement.entries,
-                        onSelectOption = onRoamArrangementChange,
-                        icon = roamArrangement.icon,
-                        labelProvider = { stringResource(it.labelRes) },
-                        itemLeadingContent = { option ->
-                            Icon(
-                                imageVector = option.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        modifier = Modifier.heightIn(min = 68.dp),
-                    )
-                }
-
                 item(key = "group_by") {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_group_by_title),
-                        selectedValue = groupBy,
-                        options = BookshelfGroupBy.entries,
-                        enabled = !isCoverHueRoam,
+                        selectedValue = effectiveGroupBy,
+                        options = groupByOptions,
                         onSelect = onGroupByChange,
                     )
                 }
 
-                conditionalItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty() && !isCoverHueRoam) {
+                conditionalItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty()) {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_by_title),
                         selectedValue = effectiveSubGroupBy,
@@ -139,7 +115,7 @@ fun ViewOptionsBottomSheet(
 
                 conditionalItem(
                     key = "sub_group_style",
-                    visible = effectiveSubGroupBy != BookshelfGroupBy.None && !isCoverHueRoam,
+                    visible = effectiveSubGroupBy != BookshelfGroupBy.None,
                 ) {
                     AperireDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_style_title),
@@ -260,6 +236,7 @@ private fun groupByIcon(groupBy: BookshelfGroupBy): ImageVector = when (groupBy)
     BookshelfGroupBy.Subject -> AperireIcons.Tag
     BookshelfGroupBy.Directory -> AperireIcons.Folder
     BookshelfGroupBy.Origin -> AperireIcons.Cloud
+    BookshelfGroupBy.CoverHue -> AperireIcons.Palette
 }
 
 private fun subGroupStyleIcon(style: BookshelfSubGroupStyle): ImageVector = when (style) {

@@ -506,7 +506,7 @@ class BookshelfRoamFieldTest {
                 books = books,
                 sortOrder = BookshelfSortOrder.Ascending,
                 seed = 7L,
-                arrangement = BookshelfRoamArrangement.CoverHue,
+                groupBy = BookshelfGroupBy.CoverHue,
                 canvasMode = BookshelfRoamCanvasMode.Finite,
                 coverColors = coverColors,
             )
@@ -540,7 +540,7 @@ class BookshelfRoamFieldTest {
                 books = books,
                 sortOrder = BookshelfSortOrder.Random,
                 seed = 1L,
-                arrangement = BookshelfRoamArrangement.CoverHue,
+                groupBy = BookshelfGroupBy.CoverHue,
                 canvasMode = BookshelfRoamCanvasMode.Infinite,
                 coverColors = coverColors,
             )
@@ -550,7 +550,7 @@ class BookshelfRoamFieldTest {
                 books = books,
                 sortOrder = BookshelfSortOrder.Random,
                 seed = 99L,
-                arrangement = BookshelfRoamArrangement.CoverHue,
+                groupBy = BookshelfGroupBy.CoverHue,
                 canvasMode = BookshelfRoamCanvasMode.Infinite,
                 coverColors = coverColors,
             )

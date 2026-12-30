@@ -31,6 +31,7 @@
     <string name="bookshelf_group_by_subject">按标签</string>
     <string name="bookshelf_group_by_directory">按目录</string>
     <string name="bookshelf_group_by_origin">按来源</string>
+    <string name="bookshelf_group_by_cover_hue">色相书墙</string>
     <string name="bookshelf_subgroup_by_title">二级分组</string>
     <string name="bookshelf_subgroup_style_title">二级展示</string>
     <string name="bookshelf_subgroup_style_section">分区</string>
@@ -374,11 +375,6 @@
     <string name="bookshelf_settings_view_grid">网格</string>
     <string name="bookshelf_settings_view_list">列表</string>
     <string name="bookshelf_settings_view_roam">漫游</string>
-    <string name="bookshelf_roam_arrangement">漫游排布</string>
-    <string name="bookshelf_roam_arrangement_random">随机</string>
-    <string name="bookshelf_roam_arrangement_random_desc">将全部藏书错落铺满无限画布，确保每本书都会出现</string>
-    <string name="bookshelf_roam_arrangement_cover_hue">色相书墙</string>
-    <string name="bookshelf_roam_arrangement_cover_hue_desc">按封面主色调与明暗层次渐变排布藏书</string>
     <string name="bookshelf_roam_shuffle">随机重排</string>
     <string name="bookshelf_roam_serendipity">随机选书</string>
     <string name="bookshelf_roam_hint">自由拖动与双指缩放漫游，轻点空白处切换界面显隐</string>
