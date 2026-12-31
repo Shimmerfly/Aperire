@@ -2014,9 +2014,6 @@ class ReaderViewModel(
         return service.search(query, source)
     }
 
-    suspend fun fetchRemoteCoverPreviewBytes(url: String, referer: String? = null): ByteArray? =
-        coverSearchService?.fetchImageBytes(url, referer)?.getOrNull()
-
     suspend fun applyCoverFromUri(sourceUri: Uri): Result<Book> =
         updateCurrentBookCover { repository.replaceBookCoverFromUri(it, sourceUri) }
 

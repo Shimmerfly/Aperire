@@ -3,10 +3,7 @@
 package com.dollchestra.aperire.ui.components.book
 
 import androidx.annotation.StringRes
-import androidx.collection.LruCache
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +41,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
-import com.dollchestra.aperire.data.storage.BitmapScaleMode
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.CoverSearchQueryBuilder
@@ -75,8 +71,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSkeletonBox
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireShimmerPhase
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -84,12 +81,6 @@ import kotlinx.coroutines.launch
 
 // region 1. 入口与会话状态
 
-private const val COVER_THUMB_CACHE_SIZE = 64
-private const val COVER_FULL_CACHE_SIZE = 12
-private const val COVER_THUMB_REQ_W = 280
-private const val COVER_THUMB_REQ_H = 400
-private const val COVER_FULL_REQ_W = 1080
-private const val COVER_FULL_REQ_H = 1540
 private const val SKELETON_ITEM_COUNT = 6
 
 private val COVER_GRID_MIN_CELL_SIZE = 104.dp
@@ -124,7 +115,6 @@ internal fun BookCoverCustomizerSheet(
     onPickLocalImage: () -> Unit,
     onRestoreOriginalCover: () -> Unit,
     onSearchRemoteCovers: suspend (query: String, source: CoverSearchSource) -> Result<List<RemoteCoverCandidate>>,
-    onLoadRemotePreviewBytes: suspend (url: String, referer: String?) -> ByteArray?,
     onSelectRemoteCandidate: (RemoteCoverCandidate) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -173,7 +163,6 @@ internal fun BookCoverCustomizerSheet(
                     isApplyingCover = isApplyingCover,
                     onPickLocalImage = onPickLocalImage,
                     onRestoreOriginalCover = onRestoreOriginalCover,
-                    onLoadRemotePreviewBytes = onLoadRemotePreviewBytes,
                     onInspectCandidate = { candidate ->
                         keyboardController?.hide()
                         session.openCandidatePreview(candidate)
@@ -189,7 +178,6 @@ internal fun BookCoverCustomizerSheet(
                     session = session,
                     isApplyingCover = isApplyingCover,
                     applyingCandidateId = applyingCandidateId,
-                    onLoadRemotePreviewBytes = onLoadRemotePreviewBytes,
                     onBack = ::popToGallery,
                     onConfirmApply = onSelectRemoteCandidate,
                     modifier = Modifier.fillMaxSize(),
@@ -218,8 +206,6 @@ private class CoverCustomizerSessionState(
         private set
 
     private val resultCache = mutableStateMapOf<Pair<CoverSearchSource, String>, List<RemoteCoverCandidate>>()
-    val thumbCache = LruCache<String, DecodedRemoteImage>(COVER_THUMB_CACHE_SIZE)
-    val fullImageCache = LruCache<String, DecodedRemoteImage>(COVER_FULL_CACHE_SIZE)
 
     fun ensureInitialSearch() {
         if (searchQuery.isNotBlank() && searchState is CoverSearchUiState.Idle) {
@@ -285,8 +271,6 @@ private class CoverCustomizerSessionState(
 
     fun dispose() {
         activeSearchJob?.cancel()
-        thumbCache.evictAll()
-        fullImageCache.evictAll()
     }
 }
 
@@ -321,7 +305,6 @@ private fun CoverGalleryPage(
     isApplyingCover: Boolean,
     onPickLocalImage: () -> Unit,
     onRestoreOriginalCover: () -> Unit,
-    onLoadRemotePreviewBytes: suspend (url: String, referer: String?) -> ByteArray?,
     onInspectCandidate: (RemoteCoverCandidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -391,8 +374,6 @@ private fun CoverGalleryPage(
                 searchState = session.searchState,
                 nextSource = session.nextSource(),
                 enabled = !isApplyingCover,
-                thumbCache = session.thumbCache,
-                onLoadPreviewBytes = onLoadRemotePreviewBytes,
                 onRetry = {
                     session.triggerSearch(session.searchQuery, session.selectedSource, forceRefresh = true)
                 },
@@ -473,8 +454,6 @@ private fun CoverGalleryResultsBody(
     searchState: CoverSearchUiState,
     nextSource: CoverSearchSource,
     enabled: Boolean,
-    thumbCache: LruCache<String, DecodedRemoteImage>,
-    onLoadPreviewBytes: suspend (url: String, referer: String?) -> ByteArray?,
     onRetry: () -> Unit,
     onSwitchToNextSource: (CoverSearchSource) -> Unit,
     onInspectCandidate: (RemoteCoverCandidate) -> Unit,
@@ -518,8 +497,6 @@ private fun CoverGalleryResultsBody(
                         CoverGalleryCandidateTile(
                             candidate = candidate,
                             enabled = enabled,
-                            thumbCache = thumbCache,
-                            onLoadPreviewBytes = onLoadPreviewBytes,
                             onClick = { onInspectCandidate(candidate) },
                         )
                     }
@@ -531,7 +508,7 @@ private fun CoverGalleryResultsBody(
 
 @Composable
 private fun CoverGallerySkeletonGrid(modifier: Modifier = Modifier) {
-    val shimmerPhaseProvider = rememberRemoteShimmerPhaseProvider()
+    val shimmerPhaseProvider = rememberAperireShimmerPhase()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = COVER_GRID_MIN_CELL_SIZE),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -542,19 +519,19 @@ private fun CoverGallerySkeletonGrid(modifier: Modifier = Modifier) {
     ) {
         items(SKELETON_ITEM_COUNT) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
+                AperireSkeletonBox(
+                    shape = COVER_CARD_SHAPE,
+                    phaseProvider = shimmerPhaseProvider,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(BUNKOBON_ASPECT_RATIO)
-                        .clip(COVER_CARD_SHAPE)
-                        .remoteSkeletonShimmer(phaseProvider = shimmerPhaseProvider),
+                        .aspectRatio(BUNKOBON_ASPECT_RATIO),
                 )
-                Box(
+                AperireSkeletonBox(
+                    shape = PillShape,
+                    phaseProvider = shimmerPhaseProvider,
                     modifier = Modifier
                         .fillMaxWidth(0.76f)
-                        .height(10.dp)
-                        .clip(PillShape)
-                        .remoteSkeletonShimmer(phaseProvider = shimmerPhaseProvider),
+                        .height(10.dp),
                 )
             }
         }
@@ -565,21 +542,10 @@ private fun CoverGallerySkeletonGrid(modifier: Modifier = Modifier) {
 private fun CoverGalleryCandidateTile(
     candidate: RemoteCoverCandidate,
     enabled: Boolean,
-    thumbCache: LruCache<String, DecodedRemoteImage>,
-    onLoadPreviewBytes: suspend (url: String, referer: String?) -> ByteArray?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = AperireHaptics.current
-    val loadState = rememberDecodedRemoteImageState(
-        url = candidate.thumbnailUrl,
-        referer = candidate.referer,
-        cache = thumbCache,
-        reqWidth = COVER_THUMB_REQ_W,
-        reqHeight = COVER_THUMB_REQ_H,
-        scaleMode = BitmapScaleMode.FILL,
-        onLoadPreviewBytes = onLoadPreviewBytes,
-    )
 
     Column(
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -596,11 +562,13 @@ private fun CoverGalleryCandidateTile(
                 .fillMaxWidth()
                 .aspectRatio(BUNKOBON_ASPECT_RATIO),
         ) {
-            RemoteLookupImageBox(
-                loadState = loadState,
+            RemotePreviewImage(
+                url = candidate.thumbnailUrl,
+                referer = candidate.referer,
                 contentDescription = candidate.title,
                 shape = COVER_CARD_SHAPE,
                 fallbackIcon = AperireIcons.BrokenImage,
+                targetSizePx = 280 to 400,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -648,32 +616,20 @@ private fun CoverPreviewPage(
     session: CoverCustomizerSessionState,
     isApplyingCover: Boolean,
     applyingCandidateId: String?,
-    onLoadRemotePreviewBytes: suspend (url: String, referer: String?) -> ByteArray?,
     onBack: () -> Unit,
     onConfirmApply: (RemoteCoverCandidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val candidate = session.inspectingCandidate ?: return
     val haptics = AperireHaptics.current
-    val thumbFallback = remember(candidate.thumbnailUrl) {
-        session.thumbCache[candidate.thumbnailUrl]
+    var intrinsicDimensions by remember(candidate.fullImageUrl) {
+        mutableStateOf<Pair<Int, Int>?>(null)
     }
-    val fullImageState = rememberDecodedRemoteImageState(
-        url = candidate.fullImageUrl,
-        referer = candidate.referer,
-        cache = session.fullImageCache,
-        reqWidth = COVER_FULL_REQ_W,
-        reqHeight = COVER_FULL_REQ_H,
-        scaleMode = BitmapScaleMode.FIT,
-        onLoadPreviewBytes = onLoadRemotePreviewBytes,
-    )
-    val resolvedImage = when (fullImageState) {
-        is RemoteImageLoadState.Loaded -> fullImageState.image
-        RemoteImageLoadState.Loading -> thumbFallback
-        RemoteImageLoadState.Failed -> thumbFallback
+    val resolutionPair = intrinsicDimensions ?: if (candidate.width > 0 && candidate.height > 0) {
+        candidate.width to candidate.height
+    } else {
+        null
     }
-    val isLoadingFull = fullImageState is RemoteImageLoadState.Loading
-    val resolutionPair = resolveCoverDimensions(candidate, fullImageState)
     val isApplyingThis = isApplyingCover && (applyingCandidateId == null || applyingCandidateId == candidate.id)
 
     Column(
@@ -715,18 +671,13 @@ private fun CoverPreviewPage(
             ) { mode ->
                 when (mode) {
                     CoverPreviewMode.Full -> CoverFullPreviewStage(
-                        image = resolvedImage,
-                        contentDescription = candidate.title,
-                        isLoadingFull = isLoadingFull,
-                        failed = fullImageState is RemoteImageLoadState.Failed && thumbFallback == null,
+                        candidate = candidate,
+                        onIntrinsicSizeChange = { intrinsicDimensions = it },
                         modifier = Modifier.fillMaxSize(),
                     )
                     CoverPreviewMode.Compare -> CoverComparePreviewStage(
                         book = book,
-                        newImage = resolvedImage,
-                        newTitle = candidate.title,
-                        isLoadingFull = isLoadingFull,
-                        failed = fullImageState is RemoteImageLoadState.Failed && thumbFallback == null,
+                        candidate = candidate,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -790,10 +741,8 @@ private fun CoverPreviewHeader(
 
 @Composable
 private fun CoverFullPreviewStage(
-    image: DecodedRemoteImage?,
-    contentDescription: String,
-    isLoadingFull: Boolean,
-    failed: Boolean,
+    candidate: RemoteCoverCandidate,
+    onIntrinsicSizeChange: (Pair<Int, Int>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -808,47 +757,24 @@ private fun CoverFullPreviewStage(
                 .clip(COVER_PREVIEW_SHAPE)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            CoverDecodedImageCanvas(
-                image = image,
-                contentDescription = contentDescription,
-                failed = failed,
+            RemotePreviewImage(
+                url = candidate.fullImageUrl,
+                referer = candidate.referer,
+                placeholderUrl = candidate.thumbnailUrl,
+                contentDescription = candidate.title,
+                shape = COVER_PREVIEW_SHAPE,
+                fallbackIcon = AperireIcons.BrokenImage,
+                fallbackIconSize = 32.dp,
                 contentScale = ContentScale.Crop,
+                onIntrinsicSizeChange = onIntrinsicSizeChange,
                 modifier = Modifier.fillMaxSize(),
             )
-
             Surface(
                 shape = COVER_PREVIEW_SHAPE,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxSize(),
             ) {}
-
-            if (isLoadingFull && image != null) {
-                Surface(
-                    shape = PillShape,
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(10.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.reader_cover_preview_loading_hd),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -856,10 +782,7 @@ private fun CoverFullPreviewStage(
 @Composable
 private fun CoverComparePreviewStage(
     book: Book,
-    newImage: DecodedRemoteImage?,
-    newTitle: String,
-    isLoadingFull: Boolean,
-    failed: Boolean,
+    candidate: RemoteCoverCandidate,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -908,10 +831,14 @@ private fun CoverComparePreviewStage(
                     .clip(COVER_CARD_SHAPE)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             ) {
-                CoverDecodedImageCanvas(
-                    image = newImage,
-                    contentDescription = newTitle,
-                    failed = failed,
+                RemotePreviewImage(
+                    url = candidate.fullImageUrl,
+                    referer = candidate.referer,
+                    placeholderUrl = candidate.thumbnailUrl,
+                    contentDescription = candidate.title,
+                    shape = COVER_CARD_SHAPE,
+                    fallbackIcon = AperireIcons.BrokenImage,
+                    fallbackIconSize = 32.dp,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -921,16 +848,6 @@ private fun CoverComparePreviewStage(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxSize(),
                 ) {}
-                if (isLoadingFull && newImage != null) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(16.dp),
-                    )
-                }
             }
             Text(
                 text = stringResource(R.string.reader_cover_compare_new),
@@ -938,56 +855,6 @@ private fun CoverComparePreviewStage(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
-        }
-    }
-}
-
-@Composable
-private fun CoverDecodedImageCanvas(
-    image: DecodedRemoteImage?,
-    contentDescription: String,
-    failed: Boolean,
-    contentScale: ContentScale,
-    modifier: Modifier = Modifier,
-) {
-    val shimmerPhaseProvider = if (image == null && !failed) rememberRemoteShimmerPhaseProvider() else null
-    AnimatedContent(
-        targetState = image,
-        transitionSpec = { MotionTokens.crossfadeTransition() },
-        contentKey = { it?.bitmap },
-        label = "cover_preview_image_canvas",
-        modifier = modifier,
-    ) { current ->
-        when {
-            current != null -> {
-                Image(
-                    bitmap = current.bitmap,
-                    contentDescription = contentDescription,
-                    contentScale = contentScale,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            failed -> {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.BrokenImage,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-            }
-            else -> {
-                val phaseProvider = shimmerPhaseProvider ?: rememberRemoteShimmerPhaseProvider()
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .remoteSkeletonShimmer(phaseProvider = phaseProvider),
-                )
-            }
         }
     }
 }
@@ -1074,22 +941,6 @@ private fun CoverPreviewStickyActionBar(
 // endregion
 
 // region 4. 辅助映射
-
-private fun resolveCoverDimensions(
-    candidate: RemoteCoverCandidate,
-    fullImageState: RemoteImageLoadState,
-): Pair<Int, Int>? {
-    if (fullImageState is RemoteImageLoadState.Loaded &&
-        fullImageState.image.sourceWidth > 0 &&
-        fullImageState.image.sourceHeight > 0
-    ) {
-        return fullImageState.image.sourceWidth to fullImageState.image.sourceHeight
-    }
-    if (candidate.width > 0 && candidate.height > 0) {
-        return candidate.width to candidate.height
-    }
-    return null
-}
 
 @StringRes
 private fun CoverSearchSource.labelRes(): Int = when (this) {

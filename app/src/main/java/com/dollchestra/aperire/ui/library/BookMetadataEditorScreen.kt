@@ -477,7 +477,6 @@ fun BookMetadataEditorScreen(
         onRestoreOriginal = if (activeBook.hasLocalSource) viewModel::restoreOriginalMetadata else null,
         onSearchRemoteMetadata = if (viewModel.canSearchRemoteMetadata) viewModel::searchRemoteMetadata else null,
         onEnrichRemoteCandidate = if (viewModel.canSearchRemoteMetadata) viewModel::enrichRemoteMetadataCandidate else null,
-        onLoadRemotePreviewBytes = viewModel::fetchRemotePreviewBytes,
         onApplyRemoteCoverUrl = viewModel::applyCoverFromRemoteUrl,
         onBack = onBack,
     )
@@ -510,7 +509,6 @@ internal fun BookMetadataEditorContent(
     onRestoreOriginal: (suspend () -> Result<Book>)?,
     onSearchRemoteMetadata: (suspend (query: String, source: MetadataSearchSource) -> Result<List<RemoteMetadataCandidate>>)?,
     onEnrichRemoteCandidate: (suspend (RemoteMetadataCandidate) -> RemoteMetadataCandidate)?,
-    onLoadRemotePreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onApplyRemoteCoverUrl: (suspend (url: String, referer: String?) -> Result<Book>)?,
     onBack: () -> Unit,
 ) {
@@ -617,7 +615,6 @@ internal fun BookMetadataEditorContent(
         onConfirmRestore = ::handleRestore,
         onSearchRemoteMetadata = onSearchRemoteMetadata,
         onEnrichRemoteCandidate = onEnrichRemoteCandidate,
-        onLoadRemotePreviewBytes = onLoadRemotePreviewBytes,
         onAppliedLookupWithMoreFields = { showMoreFields = true },
         onDismissLookup = { showLookupSheet = false },
     )
@@ -707,7 +704,6 @@ private fun MetadataEditorOverlays(
     onConfirmRestore: () -> Unit,
     onSearchRemoteMetadata: (suspend (query: String, source: MetadataSearchSource) -> Result<List<RemoteMetadataCandidate>>)?,
     onEnrichRemoteCandidate: (suspend (RemoteMetadataCandidate) -> RemoteMetadataCandidate)?,
-    onLoadRemotePreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onAppliedLookupWithMoreFields: () -> Unit,
     onDismissLookup: () -> Unit,
 ) {
@@ -725,7 +721,6 @@ private fun MetadataEditorOverlays(
             currentDraft = form.buildDraft(),
             onSearchMetadata = onSearchRemoteMetadata,
             onEnrichCandidate = onEnrichRemoteCandidate,
-            onLoadPreviewBytes = onLoadRemotePreviewBytes,
             onApplyResult = { applied ->
                 val moreFieldsUpdated = form.applyDraft(applied.updatedDraft)
                 if (moreFieldsUpdated) {

@@ -203,7 +203,6 @@ fun BookDetailScreen(
         onPeekBackdropBitmap = viewModel::peekBackdropBitmap,
         onResolveBackdropBitmap = viewModel::loadBackdropBitmap,
         onSearchRemoteCovers = viewModel::searchRemoteCovers,
-        onLoadRemotePreviewBytes = viewModel::fetchRemoteCoverPreviewBytes,
         onApplyCoverFromUri = viewModel::applyCoverFromUri,
         onApplyCoverFromBytes = viewModel::applyCoverFromBytes,
         onApplyCoverFromRemoteCandidate = viewModel::applyCoverFromRemoteCandidate,
@@ -307,7 +306,6 @@ fun BookDetailContent(
     onPeekBackdropBitmap: ((bookId: Long) -> ImageBitmap?)? = null,
     onResolveBackdropBitmap: (suspend (bookId: Long) -> ImageBitmap?)? = null,
     onSearchRemoteCovers: (suspend (query: String, source: CoverSearchSource) -> Result<List<RemoteCoverCandidate>>)? = null,
-    onLoadRemotePreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)? = null,
     onApplyCoverFromUri: (suspend (Uri) -> Result<Book>)? = null,
     onApplyCoverFromBytes: (suspend (ByteArray) -> Result<Book>)? = null,
     onApplyCoverFromRemoteCandidate: (suspend (RemoteCoverCandidate) -> Result<Book>)? = null,
@@ -1494,7 +1492,6 @@ fun BookDetailContent(
                                 null
                             },
                             onSearchRemoteCovers = if (allowArchiveActions) onSearchRemoteCovers else null,
-                            onLoadRemotePreviewBytes = if (allowArchiveActions) onLoadRemotePreviewBytes else null,
                             onApplyCoverFromUri = if (allowArchiveActions) onApplyCoverFromUri else null,
                             onApplyCoverFromBytes = if (allowArchiveActions) onApplyCoverFromBytes else null,
                             onApplyCoverFromRemoteCandidate = if (allowArchiveActions) onApplyCoverFromRemoteCandidate else null,

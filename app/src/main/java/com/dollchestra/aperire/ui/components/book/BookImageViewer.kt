@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Outline
@@ -151,6 +152,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
+import com.dollchestra.aperire.ui.designsystem.kit.aperireSkeletonShimmer
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireShimmerPhase
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -194,6 +197,7 @@ private val ViewerAltTagBackground = Color.Black.copy(alpha = 0.62f)
 private val ViewerThumbnailBorderColor = Color.White.copy(alpha = 0.28f)
 private val ViewerPageCounterTextColor = Color.White.copy(alpha = 0.90f)
 private val ViewerContentColor = Color.White
+private const val DEFAULT_UNKNOWN_IMAGE_ASPECT_RATIO = 1f
 private val ViewerMenuWidth = 224.dp
 private val ViewerMenuSurfaceColor = Color(0xFF1E1F22)
 private val ViewerMenuOutlineColor = Color.White.copy(alpha = 0.45f)
@@ -461,7 +465,6 @@ fun BookImageViewer(
     currentChapterTitle: String = "",
     onJumpToLocation: ((chapterIndex: Int, blockIndex: Int, imagePath: String) -> Unit)? = null,
     onSearchRemoteCovers: (suspend (query: String, source: CoverSearchSource) -> Result<List<RemoteCoverCandidate>>)? = null,
-    onLoadRemotePreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)? = null,
     onApplyCoverFromUri: (suspend (Uri) -> Result<Book>)? = null,
     onApplyCoverFromBytes: (suspend (ByteArray) -> Result<Book>)? = null,
     onApplyCoverFromRemoteCandidate: (suspend (RemoteCoverCandidate) -> Result<Book>)? = null,
@@ -890,6 +893,10 @@ fun BookImageViewer(
         }
     }
 
+    val hasCoverCustomizerActions = onSearchRemoteCovers != null &&
+        onApplyCoverFromRemoteCandidate != null &&
+        onRestoreOriginalCover != null
+
     val isFlightActive = phase == ViewerTransitionPhase.Entering || phase == ViewerTransitionPhase.Exiting
 
     Box(
@@ -1054,7 +1061,6 @@ fun BookImageViewer(
                 book != null &&
                 onApplyCoverFromUri != null &&
                 onSearchRemoteCovers != null &&
-                onLoadRemotePreviewBytes != null &&
                 onApplyCoverFromRemoteCandidate != null &&
                 onRestoreOriginalCover != null
             val canSetAsCover = currentItem != null && !currentItem.isCover && onApplyCoverFromBytes != null
@@ -1231,12 +1237,7 @@ fun BookImageViewer(
             }
         }
 
-        if (book != null &&
-            onSearchRemoteCovers != null &&
-            onLoadRemotePreviewBytes != null &&
-            onApplyCoverFromRemoteCandidate != null &&
-            onRestoreOriginalCover != null
-        ) {
+        if (book != null && hasCoverCustomizerActions) {
             BookCoverCustomizerSheet(
                 visible = showCoverCustomizer,
                 book = book,
@@ -1251,7 +1252,6 @@ fun BookImageViewer(
                     }
                 },
                 onSearchRemoteCovers = onSearchRemoteCovers,
-                onLoadRemotePreviewBytes = onLoadRemotePreviewBytes,
                 onSelectRemoteCandidate = { candidate ->
                     runCoverAction(candidateId = candidate.id) {
                         onApplyCoverFromRemoteCandidate(candidate).isSuccess
@@ -1817,8 +1817,13 @@ private fun BookImageFlightOverlay(
                 }
             } else {
                 GalleryLoadingShimmer(
-                    item = flight.item,
-                    fallbackRect = anchorLocalRect,
+                    baseColor = GalleryArtboardTokens.DarkMatteSurface,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = if (morphingShape != null) {
+                        RectangleShape
+                    } else {
+                        RoundedCornerShape(GalleryArtboardTokens.FullscreenCornerRadius)
+                    },
                 )
             }
         }
@@ -1827,26 +1832,21 @@ private fun BookImageFlightOverlay(
 
 @Composable
 private fun GalleryLoadingShimmer(
-    item: GalleryImageItem,
+    baseColor: Color,
     modifier: Modifier = Modifier,
-    fallbackRect: Rect? = null,
+    shape: Shape = RectangleShape,
 ) {
-    val phaseProvider = rememberRemoteShimmerPhaseProvider()
-    val aspectRatio = remember(item, fallbackRect) {
-        resolveItemAspectRatio(item, null, fallbackRect).coerceIn(0.2f, 5f)
-    }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier,
     ) {
-        Spacer(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspectRatio)
-                .clip(RoundedCornerShape(GalleryArtboardTokens.FullscreenCornerRadius))
-                .remoteSkeletonShimmer(
-                    phaseProvider = phaseProvider,
-                    baseColor = GalleryArtboardTokens.DarkMatteSurface,
+                .fillMaxSize()
+                .clip(shape)
+                .aperireSkeletonShimmer(
+                    phaseProvider = rememberAperireShimmerPhase(),
+                    baseColor = baseColor,
                     sheenColor = ViewerContentColor,
                 ),
         )
@@ -2021,10 +2021,26 @@ private fun GalleryZoomablePage(
                 }
             }
         } else if (isLoading) {
-            GalleryLoadingShimmer(
-                item = item,
-                modifier = Modifier.align(Alignment.Center),
-            )
+            val placeholderAspectRatio = resolveGalleryPlaceholderAspectRatio(item)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 48.dp),
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(placeholderAspectRatio)
+                        .clip(RoundedCornerShape(GalleryArtboardTokens.FullscreenCornerRadius))
+                        .aperireSkeletonShimmer(
+                            phaseProvider = rememberAperireShimmerPhase(),
+                            baseColor = GalleryArtboardTokens.DarkMatteSurface,
+                            sheenColor = ViewerContentColor,
+                        ),
+                )
+            }
         } else if (item.isCover) {
             Column(
                 modifier = Modifier
@@ -2313,6 +2329,12 @@ internal fun extractNormalizedArchivePath(urlOrPath: String): String {
         urlOrPath
     }
     return ReaderPathMath.extractBookArchivePath(clean)
+}
+
+internal fun resolveGalleryPlaceholderAspectRatio(item: GalleryImageItem): Float = when {
+    item.width > 0 && item.height > 0 -> item.width.toFloat() / item.height.toFloat()
+    item.isCover -> BUNKOBON_ASPECT_RATIO
+    else -> DEFAULT_UNKNOWN_IMAGE_ASPECT_RATIO
 }
 
 internal fun computeCenteredImageRect(

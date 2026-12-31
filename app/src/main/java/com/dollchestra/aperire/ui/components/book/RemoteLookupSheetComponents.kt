@@ -1,17 +1,7 @@
 package com.dollchestra.aperire.ui.components.book
 
-import android.graphics.BitmapFactory
 import androidx.collection.LruCache
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,34 +29,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import com.dollchestra.aperire.data.storage.BitmapScaleMode
-import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
@@ -75,35 +50,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.designsystem.theme.isDark
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal const val REMOTE_LOOKUP_SHEET_HEIGHT_FRACTION = 0.85f
 private val SEARCH_BAR_HEIGHT = 46.dp
 private val SUGGESTION_CHIP_HEIGHT = 30.dp
 private val SUGGESTION_CHIP_MAX_WIDTH = 180.dp
-private const val SHIMMER_DURATION_MS = 1200
-private const val SHIMMER_COS = 0.88f
-private const val SHIMMER_SIN = 0.47f
-private const val SHIMMER_BAND_RATIO = 0.48f
-private const val SHIMMER_DARK_ALPHA = 0.12f
-private const val SHIMMER_LIGHT_ALPHA = 0.36f
-
-@Immutable
-internal data class DecodedRemoteImage(
-    val bitmap: ImageBitmap,
-    val sourceWidth: Int,
-    val sourceHeight: Int,
-)
-
-internal sealed interface RemoteImageLoadState {
-    data object Loading : RemoteImageLoadState
-    data class Loaded(val image: DecodedRemoteImage) : RemoteImageLoadState
-    data object Failed : RemoteImageLoadState
-}
 
 @Composable
 internal fun RemoteLookupSearchBar(
@@ -376,191 +328,4 @@ internal fun RemoteLookupSourceBadge(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
-}
-
-@Composable
-internal fun rememberRemoteShimmerPhaseProvider(): () -> Float {
-    val transition = rememberInfiniteTransition(label = "remote_lookup_shimmer")
-    val phaseState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = SHIMMER_DURATION_MS,
-                easing = LinearEasing,
-            ),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "remote_lookup_shimmer_phase",
-    )
-    return remember(phaseState) { { phaseState.value } }
-}
-
-@Composable
-internal fun Modifier.remoteSkeletonShimmer(
-    phaseProvider: () -> Float,
-    baseColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    sheenColor: Color? = null,
-): Modifier {
-    val isDark = MaterialTheme.colorScheme.isDark
-    val sheenBase = sheenColor ?: if (isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceBright
-    val sheenAlpha = if (isDark) SHIMMER_DARK_ALPHA else SHIMMER_LIGHT_ALPHA
-    val shimmerColors = remember(sheenBase, sheenAlpha) {
-        listOf(Color.Transparent, sheenBase.copy(alpha = sheenAlpha), Color.Transparent)
-    }
-    return this.drawWithCache {
-        val totalSpan = size.width * SHIMMER_COS + size.height * SHIMMER_SIN
-        val band = (totalSpan * SHIMMER_BAND_RATIO).coerceAtLeast(1f)
-        onDrawBehind {
-            drawRect(color = baseColor)
-            val phase = phaseProvider()
-            val bandStart = lerp(-band, totalSpan, phase)
-            val bandEnd = bandStart + band
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = shimmerColors,
-                    start = Offset(SHIMMER_COS * bandStart, SHIMMER_SIN * bandStart),
-                    end = Offset(SHIMMER_COS * bandEnd, SHIMMER_SIN * bandEnd),
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun rememberDecodedRemoteImageState(
-    url: String?,
-    referer: String?,
-    cache: LruCache<String, DecodedRemoteImage>,
-    reqWidth: Int,
-    reqHeight: Int,
-    scaleMode: BitmapScaleMode,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
-): RemoteImageLoadState {
-    val loadState by produceState<RemoteImageLoadState>(
-        initialValue = when {
-            url.isNullOrBlank() || onLoadPreviewBytes == null -> RemoteImageLoadState.Failed
-            else -> cache[url]?.let { RemoteImageLoadState.Loaded(it) } ?: RemoteImageLoadState.Loading
-        },
-        key1 = url,
-        key2 = onLoadPreviewBytes,
-    ) {
-        if (value is RemoteImageLoadState.Loaded || url.isNullOrBlank() || onLoadPreviewBytes == null) {
-            return@produceState
-        }
-        val decoded = withContext(Dispatchers.IO) {
-            val bytes = onLoadPreviewBytes(url, referer) ?: return@withContext null
-            decodeRemoteImageWithBounds(
-                bytes = bytes,
-                reqWidth = reqWidth,
-                reqHeight = reqHeight,
-                scaleMode = scaleMode,
-            )?.also { cache.put(url, it) }
-        }
-        value = if (decoded != null) {
-            RemoteImageLoadState.Loaded(decoded)
-        } else {
-            RemoteImageLoadState.Failed
-        }
-    }
-    return loadState
-}
-
-@Composable
-internal fun RemoteLookupImageBox(
-    loadState: RemoteImageLoadState,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(10.dp),
-    fallbackIcon: ImageVector = AperireIcons.Book,
-    fallbackIconSize: Dp = 20.dp,
-    borderWidth: Dp = 0.5.dp,
-    contentScale: ContentScale = ContentScale.Crop,
-    shimmerPhaseProvider: (() -> Float)? = null,
-) {
-    val resolvedPhaseProvider = when {
-        loadState !is RemoteImageLoadState.Loading -> null
-        shimmerPhaseProvider != null -> shimmerPhaseProvider
-        else -> rememberRemoteShimmerPhaseProvider()
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-        AnimatedContent(
-            targetState = loadState,
-            transitionSpec = { MotionTokens.crossfadeTransition() },
-            contentKey = { state -> state::class },
-            label = "remote_lookup_image_fade",
-            modifier = Modifier.fillMaxSize(),
-        ) { state ->
-            when (state) {
-                is RemoteImageLoadState.Loaded -> {
-                    Image(
-                        bitmap = state.image.bitmap,
-                        contentDescription = contentDescription,
-                        contentScale = contentScale,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                RemoteImageLoadState.Loading -> {
-                    val phaseProvider = resolvedPhaseProvider ?: rememberRemoteShimmerPhaseProvider()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .remoteSkeletonShimmer(phaseProvider = phaseProvider),
-                    )
-                }
-                RemoteImageLoadState.Failed -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        Icon(
-                            imageVector = fallbackIcon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            modifier = Modifier.size(fallbackIconSize),
-                        )
-                    }
-                }
-            }
-        }
-        if (borderWidth > 0.dp) {
-            Surface(
-                shape = shape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                border = BorderStroke(
-                    width = borderWidth,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                ),
-                modifier = Modifier.fillMaxSize(),
-            ) {}
-        }
-    }
-}
-
-internal fun decodeRemoteImageWithBounds(
-    bytes: ByteArray,
-    reqWidth: Int,
-    reqHeight: Int,
-    scaleMode: BitmapScaleMode = BitmapScaleMode.FILL,
-): DecodedRemoteImage? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val bitmap = BookStorageHelper.decodeSampledBitmap(
-        bytes = bytes,
-        reqWidth = reqWidth,
-        reqHeight = reqHeight,
-        scaleMode = scaleMode,
-    )?.asImageBitmap() ?: return null
-    val rawWidth = bounds.outWidth.takeIf { it > 0 } ?: bitmap.width
-    val rawHeight = bounds.outHeight.takeIf { it > 0 } ?: bitmap.height
-    return DecodedRemoteImage(
-        bitmap = bitmap,
-        sourceWidth = rawWidth,
-        sourceHeight = rawHeight,
-    )
 }

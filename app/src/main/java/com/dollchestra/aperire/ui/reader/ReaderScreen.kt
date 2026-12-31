@@ -451,7 +451,6 @@ fun ReaderScreen(
                 )
             },
             onSearchRemoteCovers = viewModel::searchRemoteCovers,
-            onLoadRemotePreviewBytes = viewModel::fetchRemoteCoverPreviewBytes,
             onApplyCoverFromUri = viewModel::applyCoverFromUri,
             onApplyCoverFromBytes = viewModel::applyCoverFromBytes,
             onApplyCoverFromRemoteCandidate = viewModel::applyCoverFromRemoteCandidate,
@@ -1406,7 +1405,6 @@ private data class ReaderModalsActions(
     val onResolveImageBytes: suspend (String) -> ByteArray?,
     val onJumpToImageLocation: (chapterIndex: Int, blockIndex: Int, imagePath: String) -> Unit,
     val onSearchRemoteCovers: suspend (String, CoverSearchSource) -> Result<List<RemoteCoverCandidate>>,
-    val onLoadRemotePreviewBytes: suspend (String, String?) -> ByteArray?,
     val onApplyCoverFromUri: suspend (Uri) -> Result<Book>,
     val onApplyCoverFromBytes: suspend (ByteArray) -> Result<Book>,
     val onApplyCoverFromRemoteCandidate: suspend (RemoteCoverCandidate) -> Result<Book>,
@@ -2769,7 +2767,6 @@ private fun ReaderModalsHost(
             actions.onJumpToImageLocation(chapterIndex, blockIndex, imagePath)
         },
         onSearchRemoteCovers = actions.onSearchRemoteCovers,
-        onLoadRemotePreviewBytes = actions.onLoadRemotePreviewBytes,
         onApplyCoverFromUri = actions.onApplyCoverFromUri,
         onApplyCoverFromBytes = actions.onApplyCoverFromBytes,
         onApplyCoverFromRemoteCandidate = actions.onApplyCoverFromRemoteCandidate,
