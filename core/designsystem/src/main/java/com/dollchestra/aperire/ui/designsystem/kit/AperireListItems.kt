@@ -101,11 +101,12 @@ private val CheckboxMarkCorner = 4.dp
 private val CheckboxMarkStroke = 2.dp
 private val ListItemHorizontalPadding = 16.dp
 private val ListItemVerticalPadding = 10.dp
+private val ListItemSlotVerticalMargin = 6.dp
 private val ListItemSlotSpacing = 12.dp
 private val ListItemTextLineGap = 2.dp
-private val ListItemOneLineMinHeight = 60.dp
-private val ListItemTwoLineMinHeight = 72.dp
-private val ListItemThreeLineMinHeight = 88.dp
+val ListItemDefaultMinHeight: Dp = 60.dp
+private val ListItemTwoLineMinHeightOffset = 12.dp
+private val ListItemThreeLineMinHeightOffset = 28.dp
 private val ListItemMultiLineBaselineDelta = 10.dp
 private val DefaultDropdownMenuWidth = 200.dp
 private val DefaultExpandChevronSize = 20.dp
@@ -669,7 +670,7 @@ fun AperireCheckboxItem(
     checkboxPosition: AperireCheckboxPosition = AperireCheckboxPosition.Leading,
     shapes: AperireListItemShapes = currentListItemShapes(),
     colors: AperireListItemColors? = null,
-    compact: Boolean = false,
+    minHeight: Dp = ListItemDefaultMinHeight,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
@@ -690,7 +691,7 @@ fun AperireCheckboxItem(
         colors = colors,
         enabled = enabled,
         checkboxPosition = checkboxPosition,
-        compact = compact,
+        minHeight = minHeight,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
         supportingContent = supportingContent,
@@ -749,7 +750,7 @@ private fun AperireCheckboxListItemSurface(
     trailingContent: (@Composable () -> Unit)?,
     supportingContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
+    minHeight: Dp = ListItemDefaultMinHeight,
     content: @Composable () -> Unit,
 ) {
     val resolvedColors = colors ?: aperireListColors()
@@ -813,7 +814,7 @@ private fun AperireCheckboxListItemSurface(
         selected = false,
         rippleColor = MaterialTheme.colorScheme.primary,
         animatePressProgress = true,
-        compact = compact,
+        minHeight = minHeight,
         leadingContent = resolvedLeading,
         trailingContent = resolvedTrailing,
         supportingContent = supportingContent,
@@ -831,7 +832,7 @@ fun AperireListItem(
     shapes: AperireListItemShapes = currentListItemShapes(),
     selected: Boolean = false,
     colors: AperireListItemColors? = null,
-    compact: Boolean = false,
+    minHeight: Dp = ListItemDefaultMinHeight,
     interactionSource: MutableInteractionSource? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
@@ -857,7 +858,7 @@ fun AperireListItem(
         selected = selected,
         rippleColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
         animatePressProgress = false,
-        compact = compact,
+        minHeight = minHeight,
         interactionSource = interactionSource,
         leadingContent = leadingContent?.let { slot -> { _ -> slot() } },
         trailingContent = trailingContent?.let { slot -> { _ -> slot() } },
@@ -1044,7 +1045,7 @@ fun AperireExpandableItem(
                     },
                 )
                 .indication(interactionSource, headerRipple)
-                .heightIn(min = ListItemOneLineMinHeight)
+                .heightIn(min = ListItemDefaultMinHeight)
                 .padding(headerPadding),
         ) {
             headerLeadingContent?.invoke()
@@ -1126,7 +1127,7 @@ internal fun AperireListItemSurface(
     selected: Boolean = false,
     rippleColor: Color = MaterialTheme.colorScheme.primary,
     animatePressProgress: Boolean = false,
-    compact: Boolean = false,
+    minHeight: Dp = ListItemDefaultMinHeight,
     interactionSource: MutableInteractionSource? = null,
     leadingContent: (@Composable (pressProgress: () -> Float) -> Unit)? = null,
     trailingContent: (@Composable (pressProgress: () -> Float) -> Unit)? = null,
@@ -1174,7 +1175,7 @@ internal fun AperireListItemSurface(
         ).indication(resolvedSource, pressState.ripple)
     }
 
-    val measurePolicy = if (compact) CompactListItemMeasurePolicy else DefaultListItemMeasurePolicy
+    val measurePolicy = remember(minHeight) { createListItemMeasurePolicy(minHeight) }
 
     Box(
         modifier = modifier
@@ -1230,12 +1231,9 @@ private enum class ListItemSlot {
     Trailing,
 }
 
-private val DefaultListItemMeasurePolicy = createListItemMeasurePolicy(compact = false)
-private val CompactListItemMeasurePolicy = createListItemMeasurePolicy(compact = true)
-
 // MeasurePolicy applies vertical padding only to the text block so 48dp interactive slots (Switch/IconButton)
-// fit inside the 60dp single-line tier without inflating row height, while baseline checks drive 60/72/88dp tiers.
-private fun createListItemMeasurePolicy(compact: Boolean): MeasurePolicy = MeasurePolicy { measurables, constraints ->
+// fit inside the single-line tier without inflating row height; two-/three-line tiers offset from minHeight.
+private fun createListItemMeasurePolicy(minHeight: Dp): MeasurePolicy = MeasurePolicy { measurables, constraints ->
     val horizontalPaddingPx = ListItemHorizontalPadding.roundToPx()
     val verticalPaddingPx = ListItemVerticalPadding.roundToPx()
     val slotSpacingPx = ListItemSlotSpacing.roundToPx()
@@ -1277,24 +1275,24 @@ private fun createListItemMeasurePolicy(compact: Boolean): MeasurePolicy = Measu
     val textWidth = maxOf(content.width, supporting?.width ?: 0)
     val textHeight = content.height + (supporting?.let { textLineGapPx + it.height } ?: 0)
 
-    val tierMinHeightPx = if (compact) {
-        ListItemOneLineMinHeight.roundToPx()
-    } else {
-        val contentMultiLine = content.isMultiLineText(multiLineDeltaPx)
-        val supportingMultiLine = supporting?.isMultiLineText(multiLineDeltaPx) == true
-        when {
-            supporting != null && (contentMultiLine || supportingMultiLine) -> ListItemThreeLineMinHeight.roundToPx()
-            supporting != null || contentMultiLine -> ListItemTwoLineMinHeight.roundToPx()
-            else -> ListItemOneLineMinHeight.roundToPx()
-        }
+    val baseMinHeightPx = minHeight.roundToPx()
+    val contentMultiLine = content.isMultiLineText(multiLineDeltaPx)
+    val supportingMultiLine = supporting?.isMultiLineText(multiLineDeltaPx) == true
+    val tierMinHeightPx = when {
+        supporting != null && (contentMultiLine || supportingMultiLine) ->
+            baseMinHeightPx + ListItemThreeLineMinHeightOffset.roundToPx()
+        supporting != null || contentMultiLine ->
+            baseMinHeightPx + ListItemTwoLineMinHeightOffset.roundToPx()
+        else -> baseMinHeightPx
     }
 
-    val maxSlotHeight = maxOf(leading?.height ?: 0, trailing?.height ?: 0)
+    val slotVerticalMarginPx = ListItemSlotVerticalMargin.roundToPx()
+    val maxSlotHeightWithMargin = maxOf(leading?.height ?: 0, trailing?.height ?: 0) + slotVerticalMarginPx * 2
     val containerWidth = constraints.constrainWidth(
         horizontalPaddingPx * 2 + leadingOccupied + textWidth + trailingOccupied,
     )
     val containerHeight = constraints.constrainHeight(
-        maxOf(tierMinHeightPx, textHeight + verticalPaddingPx * 2, maxSlotHeight),
+        maxOf(tierMinHeightPx, textHeight + verticalPaddingPx * 2, maxSlotHeightWithMargin),
     )
 
     layout(containerWidth, containerHeight) {

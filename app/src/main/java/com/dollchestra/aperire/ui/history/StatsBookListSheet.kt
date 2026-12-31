@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,19 +38,23 @@ import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemShapes
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
+import com.dollchestra.aperire.ui.designsystem.kit.currentListItemShapes
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlin.math.roundToInt
 
 internal object StatsBookListSheetDefaults {
     val HorizontalPadding = 16.dp
     val CoverWidth = 42.dp
-    val RowPadding = PaddingValues(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
 }
+
+internal val StatsCompactRowMinHeight = 48.dp
 
 @Immutable
 internal data class StatsBookListSheetState(
@@ -139,12 +142,8 @@ internal fun StatsBookListSheet(
                         book = item.book,
                         title = item.book.title,
                         meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-                        shape = listItemShape(
-                            index = index,
-                            count = totalCount,
-                        ),
+                        shapes = aperireListShapes(index = index, count = totalCount),
                         coverWidth = StatsBookListSheetDefaults.CoverWidth,
-                        contentPadding = StatsBookListSheetDefaults.RowPadding,
                         skeuomorphicCover = skeuomorphicCover,
                         progressPercent = if (state.showProgressBadge) item.progressPercent else null,
                         onClick = {
@@ -171,38 +170,22 @@ internal fun StatsCompactBookRow(
     book: Book,
     title: String,
     meta: String,
-    shape: Shape,
     coverWidth: Dp,
-    contentPadding: PaddingValues,
     skeuomorphicCover: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shapes: AperireListItemShapes = currentListItemShapes(),
     leadingSlotWidth: Dp = coverWidth,
     progressPercent: Float? = null,
     onRequestPurge: (() -> Unit)? = null,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
 
-    Surface(
+    AperireListItem(
         onClick = onClick,
-        shape = shape,
-        color = defaultListContainerColor(),
-        contentColor = colorScheme.onSurface,
-        modifier = modifier
-            .fillMaxWidth()
-            .onPressDownPrewarm(
-                onPressDown = { AppWarmupCoordinator.prewarmBookDetail(context, book.id) },
-                guardScroll = true,
-            ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-        ) {
+        shapes = shapes,
+        minHeight = StatsCompactRowMinHeight,
+        leadingContent = {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.width(leadingSlotWidth),
@@ -214,95 +197,69 @@ internal fun StatsCompactBookRow(
                     modifier = Modifier.width(coverWidth),
                 )
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        },
+        supportingContent = {
+            Text(
+                text = meta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = when {
+            onRequestPurge != null -> {
+                { RemovedBookTrailingActions(onRequestPurge = onRequestPurge) }
             }
-
-            if (onRequestPurge != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+            progressPercent != null -> {
+                {
+                    val pct = (progressPercent.coerceIn(0f, 1f) * 100f).roundToInt()
                     Surface(
                         shape = PillShape,
-                        color = colorScheme.surfaceContainerHighest,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
-                            text = stringResource(R.string.book_removed_from_shelf_badge),
+                            text = stringResource(R.string.stats_progress_percent, pct),
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
-                    IconButton(
-                        onClick = onRequestPurge,
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Delete,
-                            contentDescription = stringResource(R.string.book_purge_record_action),
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            } else if (progressPercent != null) {
-                val pct = (progressPercent.coerceIn(0f, 1f) * 100f).roundToInt()
-                Surface(
-                    shape = PillShape,
-                    color = colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        text = stringResource(R.string.stats_progress_percent, pct),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
                 }
             }
-        }
+            else -> null
+        },
+        modifier = modifier.onPressDownPrewarm(
+            onPressDown = { AppWarmupCoordinator.prewarmBookDetail(context, book.id) },
+            guardScroll = true,
+        ),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 internal fun StatsViewAllBooksRow(
     totalCount: Int,
-    shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    Surface(
+    AperireListItem(
         onClick = onClick,
-        shape = shape,
-        color = defaultListContainerColor(),
-        contentColor = colorScheme.primary,
-        modifier = modifier.fillMaxWidth(),
+        minHeight = StatsCompactRowMinHeight,
+        colors = aperireListColors(contentColor = colorScheme.primary),
+        modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = pluralStringResource(R.plurals.stats_view_all_books, totalCount, totalCount),
@@ -313,6 +270,40 @@ internal fun StatsViewAllBooksRow(
             Icon(
                 imageVector = AperireIcons.KeyboardArrowRight,
                 contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RemovedBookTrailingActions(onRequestPurge: () -> Unit) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Surface(
+            shape = PillShape,
+            color = colorScheme.surfaceContainerHighest,
+        ) {
+            Text(
+                text = stringResource(R.string.book_removed_from_shelf_badge),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        IconButton(
+            onClick = onRequestPurge,
+            modifier = Modifier.size(32.dp),
+        ) {
+            Icon(
+                imageVector = AperireIcons.Delete,
+                contentDescription = stringResource(R.string.book_purge_record_action),
+                tint = colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         }

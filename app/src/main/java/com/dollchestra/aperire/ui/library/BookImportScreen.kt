@@ -151,6 +151,7 @@ import kotlinx.coroutines.launch
 
 private val SECTION_GROUP_GAP = 8.dp
 private val IMPORT_LEADING_SLOT_SIZE = 24.dp
+private val IMPORT_LIST_ROW_HEIGHT = 64.dp
 private val CANDIDATE_PROGRESS_RING_SIZE = 22.dp
 private val CANDIDATE_PROGRESS_STROKE = 2.2.dp
 private const val STAGE_FADE_OUT_MS = 110
@@ -1318,7 +1319,6 @@ private fun ImportFolderHeaderItem(
         onLongClick = if (canToggle) toggleFolder else null,
         shapes = headerShapes,
         colors = aperireListColors(containerColor = containerColor),
-        compact = true,
         leadingContent = {
             Box(
                 contentAlignment = Alignment.Center,
@@ -1369,7 +1369,7 @@ private fun ImportFolderHeaderItem(
                 )
             }
         },
-        modifier = modifier,
+        modifier = modifier.height(IMPORT_LIST_ROW_HEIGHT),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (headerDisplay.title == "/") {
@@ -1527,7 +1527,6 @@ private fun BookCandidateListItem(
             onClick = onOpenTransfers,
             shapes = shapes,
             colors = itemColors,
-            compact = true,
             leadingContent = {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -1548,7 +1547,7 @@ private fun BookCandidateListItem(
                     modifier = Modifier.size(18.dp),
                 )
             },
-            modifier = modifier,
+            modifier = modifier.height(IMPORT_LIST_ROW_HEIGHT),
             content = rowContent,
         )
     } else {
@@ -1558,8 +1557,7 @@ private fun BookCandidateListItem(
             enabled = book.isSelectable,
             shapes = shapes,
             colors = itemColors,
-            compact = true,
-            modifier = modifier,
+            modifier = modifier.height(IMPORT_LIST_ROW_HEIGHT),
             content = rowContent,
         )
     }

@@ -4,9 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -460,7 +462,7 @@ class AperireListItemsUiTest {
                         }
                     }
                     AperireListItem(
-                        compact = true,
+                        minHeight = 48.dp,
                         modifier = Modifier.captureHeight("compact_one_line"),
                     ) {
                         Text(
@@ -470,7 +472,7 @@ class AperireListItemsUiTest {
                         )
                     }
                     AperireListItem(
-                        compact = true,
+                        minHeight = 48.dp,
                         supportingContent = { Text("Compact subtitle") },
                         modifier = Modifier.captureHeight("compact_two_line"),
                     ) {
@@ -487,7 +489,33 @@ class AperireListItemsUiTest {
         composeRule.waitForIdle()
 
         assertEquals(72.dp, heights["inline_styled_two_line"])
-        assertEquals(60.dp, heights["compact_one_line"])
-        assertEquals(true, (heights["compact_two_line"] ?: 999.dp) in 60.dp..70.dp)
+        assertEquals(48.dp, heights["compact_one_line"])
+        assertEquals(60.dp, heights["compact_two_line"])
+    }
+
+    @Test
+    fun listItem_tallLeadingSlotReservesVerticalMargin() {
+        var rowHeightPx = 0
+
+        composeRule.setContent {
+            AperireTheme {
+                AperireListItem(
+                    leadingContent = {
+                        Box(modifier = Modifier.width(46.dp).aspectRatio(1f / 1.414f))
+                    },
+                    supportingContent = { Text("Meta") },
+                    modifier = Modifier.onSizeChanged { rowHeightPx = it.height },
+                ) {
+                    Text("Book title")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        with(composeRule.density) {
+            val slotHeightPx = (46.dp / (1f / 1.414f)).roundToPx()
+            assertEquals(slotHeightPx + 12.dp.roundToPx(), rowHeightPx)
+        }
     }
 }
