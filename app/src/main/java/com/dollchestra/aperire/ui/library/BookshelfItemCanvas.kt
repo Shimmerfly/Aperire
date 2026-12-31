@@ -20,6 +20,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -112,7 +115,9 @@ import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
+import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.RoamBookBand
+import com.dollchestra.aperire.domain.library.RoamCoverColor
 import com.dollchestra.aperire.domain.library.RoamFieldConfig
 import com.dollchestra.aperire.domain.library.RoamSpatialField
 import com.dollchestra.aperire.domain.library.createRoamSpatialField
@@ -120,9 +125,9 @@ import com.dollchestra.aperire.ui.components.resolveDisplayTitle
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.FastScrollItemKind
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyGridFastScrollState
@@ -144,6 +149,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
+import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.PI
@@ -170,6 +176,7 @@ private class RoamSpatialFieldCache {
     var arrangement: BookshelfRoamArrangement? = null
     var canvasMode: BookshelfRoamCanvasMode? = null
     var seed: Long = Long.MIN_VALUE
+    var coverColors: Map<Long, RoamCoverColor>? = null
     var field: RoamSpatialField? = null
 
     fun resolve(
@@ -179,10 +186,19 @@ private class RoamSpatialFieldCache {
         targetArrangement: BookshelfRoamArrangement,
         targetCanvasMode: BookshelfRoamCanvasMode,
         targetSeed: Long,
+        targetCoverColors: Map<Long, RoamCoverColor> = emptyMap(),
     ): RoamSpatialField {
         val cached = field
         if (cached != null &&
-            matches(targetBooks, targetBands, targetSortOrder, targetArrangement, targetCanvasMode, targetSeed)
+            matches(
+                targetBooks = targetBooks,
+                targetBands = targetBands,
+                targetSortOrder = targetSortOrder,
+                targetArrangement = targetArrangement,
+                targetCanvasMode = targetCanvasMode,
+                targetSeed = targetSeed,
+                targetCoverColors = targetCoverColors,
+            )
         ) {
             return cached
         }
@@ -194,6 +210,7 @@ private class RoamSpatialFieldCache {
                 seed = targetSeed,
                 arrangement = targetArrangement,
                 canvasMode = targetCanvasMode,
+                coverColors = targetCoverColors,
             )
         ).also {
             books = targetBooks
@@ -202,6 +219,7 @@ private class RoamSpatialFieldCache {
             arrangement = targetArrangement
             canvasMode = targetCanvasMode
             seed = targetSeed
+            coverColors = targetCoverColors
             field = it
         }
     }
@@ -213,9 +231,13 @@ private class RoamSpatialFieldCache {
         targetArrangement: BookshelfRoamArrangement,
         targetCanvasMode: BookshelfRoamCanvasMode,
         targetSeed: Long,
+        targetCoverColors: Map<Long, RoamCoverColor>,
     ): Boolean {
         if (books !== targetBooks || bands !== targetBands) return false
         if (sortOrder != targetSortOrder || arrangement != targetArrangement || canvasMode != targetCanvasMode) {
+            return false
+        }
+        if (targetArrangement == BookshelfRoamArrangement.CoverHue && coverColors !== targetCoverColors) {
             return false
         }
         return seed == targetSeed
@@ -246,7 +268,7 @@ private fun rememberBookshelfLayerScrollStates(
     isInitialDataLoaded: Boolean,
     scrollToTopEnabled: Boolean,
     listTopAnchorHeightPx: Float,
-    scrollToTopController: DockScrollToTopController?,
+    scrollToTopController: AperireDockScrollToTopController?,
 ): BookshelfLayerScrollStates {
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
@@ -255,13 +277,13 @@ private fun rememberBookshelfLayerScrollStates(
     val currentInitialDataLoaded by rememberUpdatedState(isInitialDataLoaded)
     val usesGridContainer = viewMode == BookshelfViewMode.Grid || listColumns > 1
 
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         gridState = gridState,
         enabled = scrollToTopEnabled && usesGridContainer,
         hasZeroHeightTopAnchor = true,
     )
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
         enabled = scrollToTopEnabled && !usesGridContainer,
@@ -304,7 +326,7 @@ internal fun BookshelfGroupDetailLayer(
     topBarBottomDp: Dp,
     topBarHeightPx: Int,
     listTopAnchorHeightPx: Float,
-    scrollToTopController: DockScrollToTopController?,
+    scrollToTopController: AperireDockScrollToTopController?,
     dismissKeyboardOnScroll: NestedScrollConnection,
     onRefresh: () -> Unit,
     onBookClick: (Book, Int, Boolean) -> Unit,
@@ -391,13 +413,17 @@ internal fun BookshelfCategoryPage(
     topBarHeightPx: Int,
     headerHeightPxProvider: () -> Int,
     listTopAnchorHeightPx: Float,
-    scrollToTopController: DockScrollToTopController?,
+    scrollToTopController: AperireDockScrollToTopController?,
     dismissKeyboardOnScroll: NestedScrollConnection,
     onBookClick: (Book, Int, Boolean) -> Unit,
     onGroupClick: (BookGroup) -> Unit,
     onBeforeSelectionMutation: () -> Unit,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    totalBookCount: Int = 0,
+    customCategory: Category? = null,
+    onAddBooksToCategory: (Category) -> Unit = {},
+    onEditCategory: (Category) -> Unit = {},
     onNavigateToImport: () -> Unit = {},
     onBookDetail: (Book) -> Unit = {},
     randomSortSeed: Long = BookshelfViewModel.DEFAULT_RANDOM_SORT_SEED,
@@ -516,6 +542,8 @@ internal fun BookshelfCategoryPage(
                     trimmedSearchQuery = trimmedSearchQuery,
                     hasActiveSearchFilter = hasActiveSearchFilter,
                     allMatchedCount = allMatchedCount,
+                    totalBookCount = totalBookCount,
+                    customCategory = customCategory,
                     contentPadding = contentPadding,
                     topBarHeightPx = topBarHeightPx,
                     randomSortSeed = randomSortSeed,
@@ -524,6 +552,8 @@ internal fun BookshelfCategoryPage(
                     onRoamDockHiddenChange = onRoamDockHiddenChange,
                     onSelectAllCategory = onSelectAllCategory,
                     onClearSearchFilters = onClearSearchFilters,
+                    onAddBooksToCategory = onAddBooksToCategory,
+                    onEditCategory = onEditCategory,
                     onNavigateToImport = onNavigateToImport,
                 )
             } else {
@@ -577,9 +607,13 @@ internal fun BookshelfCategoryPage(
                             trimmedSearchQuery = trimmedSearchQuery,
                             hasActiveSearchFilter = hasActiveSearchFilter,
                             allMatchedCount = allMatchedCount,
+                            totalBookCount = totalBookCount,
+                            customCategory = customCategory,
                             contentPadding = contentPadding,
                             onSelectAllCategory = onSelectAllCategory,
                             onClearSearchFilters = onClearSearchFilters,
+                            onAddBooksToCategory = onAddBooksToCategory,
+                            onEditCategory = onEditCategory,
                             onNavigateToImport = onNavigateToImport,
                         )
                     }
@@ -603,6 +637,8 @@ private fun BookshelfCategoryRoamStage(
     trimmedSearchQuery: String,
     hasActiveSearchFilter: Boolean,
     allMatchedCount: Int,
+    totalBookCount: Int,
+    customCategory: Category?,
     contentPadding: PaddingValues,
     topBarHeightPx: Int,
     randomSortSeed: Long,
@@ -611,6 +647,8 @@ private fun BookshelfCategoryRoamStage(
     onRoamDockHiddenChange: (Boolean) -> Unit,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    onAddBooksToCategory: (Category) -> Unit,
+    onEditCategory: (Category) -> Unit,
     onNavigateToImport: () -> Unit,
 ) {
     if (!isCurrentPage) {
@@ -619,6 +657,35 @@ private fun BookshelfCategoryRoamStage(
     }
     val pageSettings = pageData.settings
     val density = LocalDensity.current
+    val context = LocalContext.current
+    val isDarkSurface = MaterialTheme.colorScheme.isDark
+    val usesCoverHue = pageSettings.roamArrangement == BookshelfRoamArrangement.CoverHue
+
+    var extractedCoverColors by remember(isDarkSurface) {
+        mutableStateOf<Map<Long, RoamCoverColor>>(
+            if (usesCoverHue) RoamCoverColorExtractor.readCachedColors(pageData.books, isDarkSurface) else emptyMap()
+        )
+    }
+    LaunchedEffect(usesCoverHue, pageData.books, isDarkSurface) {
+        if (!usesCoverHue || pageData.books.isEmpty()) {
+            if (extractedCoverColors.isNotEmpty()) extractedCoverColors = emptyMap()
+            return@LaunchedEffect
+        }
+        val cached = RoamCoverColorExtractor.readCachedColors(pageData.books, isDarkSurface)
+        if (cached.size == pageData.books.size) {
+            extractedCoverColors = cached
+            return@LaunchedEffect
+        }
+        if (cached.isNotEmpty()) {
+            extractedCoverColors = cached
+        }
+        extractedCoverColors = RoamCoverColorExtractor.extractAll(
+            context = context,
+            books = pageData.books,
+            isDarkSurface = isDarkSurface,
+        )
+    }
+
     val roamTopInsetPx = maxOf(
         topBarHeightPx.toFloat(),
         with(density) { contentPadding.calculateTopPadding().toPx() },
@@ -631,6 +698,7 @@ private fun BookshelfCategoryRoamStage(
         targetArrangement = pageSettings.roamArrangement,
         targetCanvasMode = pageSettings.roamCanvasMode,
         targetSeed = randomSortSeed xor roamState.shuffleSeed,
+        targetCoverColors = if (usesCoverHue) extractedCoverColors else emptyMap(),
     )
     BookshelfRoamCanvas(
         books = pageData.books,
@@ -656,15 +724,20 @@ private fun BookshelfCategoryRoamStage(
                 trimmedSearchQuery = trimmedSearchQuery,
                 hasActiveSearchFilter = hasActiveSearchFilter,
                 allMatchedCount = allMatchedCount,
+                totalBookCount = totalBookCount,
+                customCategory = customCategory,
                 contentPadding = contentPadding,
                 onSelectAllCategory = onSelectAllCategory,
                 onClearSearchFilters = onClearSearchFilters,
+                onAddBooksToCategory = onAddBooksToCategory,
+                onEditCategory = onEditCategory,
                 onNavigateToImport = onNavigateToImport,
             )
         },
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BookshelfCategoryEmptyState(
     category: BookshelfCategory,
@@ -672,9 +745,13 @@ private fun BookshelfCategoryEmptyState(
     trimmedSearchQuery: String,
     hasActiveSearchFilter: Boolean,
     allMatchedCount: Int,
+    totalBookCount: Int,
+    customCategory: Category?,
     contentPadding: PaddingValues,
     onSelectAllCategory: () -> Unit,
     onClearSearchFilters: () -> Unit,
+    onAddBooksToCategory: (Category) -> Unit,
+    onEditCategory: (Category) -> Unit,
     onNavigateToImport: () -> Unit,
 ) {
     Box(
@@ -714,6 +791,66 @@ private fun BookshelfCategoryEmptyState(
                     }
                     else -> null
                 }
+            )
+        } else if (category is BookshelfCategory.Custom && totalBookCount > 0 && customCategory != null) {
+            val hasAutoRule = customCategory.hasActiveAutoRule
+            AperireEmptyState(
+                icon = if (hasAutoRule) AperireIcons.Rule else AperireIcons.Category,
+                title = stringResource(R.string.bookshelf_category_empty_title),
+                description = stringResource(
+                    if (hasAutoRule) {
+                        R.string.bookshelf_category_empty_rule_desc
+                    } else {
+                        R.string.bookshelf_category_empty_desc
+                    }
+                ),
+                decoration = AperireEmptyStateDecoration.Catalog,
+                action = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (hasAutoRule) {
+                            FilledTonalButton(onClick = { onEditCategory(customCategory) }) {
+                                Icon(
+                                    imageVector = AperireIcons.Rule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.bookshelf_category_empty_action_edit_rule))
+                            }
+                            OutlinedButton(onClick = { onAddBooksToCategory(customCategory) }) {
+                                Icon(
+                                    imageVector = AperireIcons.LibraryAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.bookshelf_category_empty_action_add_books))
+                            }
+                        } else {
+                            FilledTonalButton(onClick = { onAddBooksToCategory(customCategory) }) {
+                                Icon(
+                                    imageVector = AperireIcons.LibraryAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.bookshelf_category_empty_action_add_books))
+                            }
+                            OutlinedButton(onClick = { onEditCategory(customCategory) }) {
+                                Icon(
+                                    imageVector = AperireIcons.Rule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.bookshelf_category_empty_action_set_rule))
+                            }
+                        }
+                    }
+                },
             )
         } else {
             AperireEmptyState(
@@ -883,10 +1020,14 @@ private fun BookshelfItemCanvas(
     }
     val listItemKindForIndex = remember(items) {
         { index: Int ->
-            when (items.getOrNull(index)) {
-                is BookshelfDisplayItem.SectionHeader -> FastScrollItemKind.SectionHeader
-                is BookshelfDisplayItem.Group -> FastScrollItemKind.ExpandedGroup
-                else -> FastScrollItemKind.Standard
+            when (val item = items.getOrNull(index)) {
+                is BookshelfDisplayItem.SectionHeader -> AperireFastScrollItemKind.SectionHeader
+                is BookshelfDisplayItem.Group -> if (item.group.bookCount > 1) {
+                    AperireFastScrollItemKind.ExpandedGroup
+                } else {
+                    AperireFastScrollItemKind.Standard
+                }
+                else -> AperireFastScrollItemKind.Standard
             }
         }
     }
@@ -1165,17 +1306,24 @@ private fun BookshelfDisplayItemCell(
         }
         is BookshelfDisplayItem.Group -> {
             val group = item.group
+            val soloBookProgress = if (group.bookCount == 1) {
+                readingProgressMap[group.books[0].id]?.readProgressPercent ?: 0f
+            } else {
+                0f
+            }
             val groupOverlayState = remember(
                 group,
                 uploadingBookProgressMap,
                 unreadUpdateBookUuids,
                 viewMode,
+                soloBookProgress,
             ) {
                 BookGroupOverlayState.resolve(
                     group = group,
                     uploadingBookProgressMap = uploadingBookProgressMap,
                     unreadUpdateBookUuids = unreadUpdateBookUuids,
-                    includePerBookDetails = viewMode == BookshelfViewMode.List,
+                    includePerBookDetails = viewMode == BookshelfViewMode.List || group.bookCount == 1,
+                    soloBookProgressPercent = soloBookProgress,
                 )
             }
             BookshelfGroupCell(
@@ -1270,10 +1418,15 @@ private fun BookshelfGroupCell(
     val isInSelectionMode by remember(selection, isPageActive) {
         derivedStateOf { isPageActive && selection.isInSelectionMode }
     }
-    val itemOnClick = remember(group, callbacks) {
+    val soloBook = group.books.singleOrNull()
+    val itemOnClick = remember(group, soloBook, callbacks) {
         {
             if (callbacks.selection.isInSelectionMode) {
                 callbacks.onGroupSelectToggle?.invoke(group)
+            } else if (soloBook != null) {
+                val lastChapter = callbacks.readingProgressMapProvider()[soloBook.id]?.resumeChapterIndex ?: 0
+                val isOpeningAsCover = soloBook.isOpeningAsCover(lastChapter)
+                callbacks.onBookClick(soloBook, lastChapter, isOpeningAsCover)
             } else {
                 callbacks.onGroupClick(group)
             }
@@ -1284,8 +1437,9 @@ private fun BookshelfGroupCell(
         { callbacks.startItemDragSelection(itemId) }
     }
     val isListMode = viewMode == BookshelfViewMode.List
-    val itemOnBookClick = remember(itemId, callbacks, isListMode) {
-        if (!isListMode) {
+    val needsPerBookOpeningCheck = isListMode || soloBook != null
+    val itemOnBookClick = remember(itemId, callbacks, isListMode, soloBook) {
+        if (!isListMode || soloBook != null) {
             null
         } else {
             { clickedBook: Book ->
@@ -1295,11 +1449,11 @@ private fun BookshelfGroupCell(
             }
         }
     }
-    val itemOnBookLongClick = remember(itemId, callbacks, isListMode) {
-        if (!isListMode) null else ({ clickedBook: Book -> callbacks.onBookLongClick(clickedBook.id) })
+    val itemOnBookLongClick = remember(itemId, callbacks, isListMode, soloBook) {
+        if (!isListMode || soloBook != null) null else ({ clickedBook: Book -> callbacks.onBookLongClick(clickedBook.id) })
     }
-    val itemIsBookOpeningAsCover = remember(itemId, callbacks, isListMode) {
-        if (!isListMode) {
+    val itemIsBookOpeningAsCover = remember(itemId, callbacks, needsPerBookOpeningCheck) {
+        if (!needsPerBookOpeningCheck) {
             null
         } else {
             { clickedBook: Book ->
@@ -1321,7 +1475,7 @@ private fun BookshelfGroupCell(
         viewMode = viewMode,
         style = cardStyle,
         overlayState = overlayState,
-        coverTargetSizePx = if (isListMode) null else coverTargetSizePx,
+        coverTargetSizePx = if (isListMode && soloBook == null) null else coverTargetSizePx,
         modifier = modifier,
     )
 }
@@ -1339,6 +1493,15 @@ internal fun resolveAdaptiveBookshelfListColumns(contentWidthDp: Dp): Int = when
     contentWidthDp < 600.dp -> 1
     contentWidthDp < 1200.dp -> 2
     else -> 3
+}
+
+private fun sectionHeaderIcon(subGroupType: BookshelfGroupBy) = when (subGroupType) {
+    BookshelfGroupBy.Author -> AperireIcons.Person
+    BookshelfGroupBy.Series -> AperireIcons.LibraryBooks
+    BookshelfGroupBy.Subject -> AperireIcons.Tag
+    BookshelfGroupBy.Directory -> AperireIcons.Folder
+    BookshelfGroupBy.Origin -> AperireIcons.Cloud
+    BookshelfGroupBy.None -> null
 }
 
 @Composable
@@ -1364,13 +1527,7 @@ private fun BookshelfSectionHeader(
                 sectionGroup.books.all { it.id in selection.selectedBookIds }
         }
     }
-    val sectionIcon = when (header.subGroupType) {
-        BookshelfGroupBy.Author -> AperireIcons.Person
-        BookshelfGroupBy.Series -> AperireIcons.LibraryBooks
-        BookshelfGroupBy.Directory -> AperireIcons.Folder
-        BookshelfGroupBy.Origin -> AperireIcons.Cloud
-        BookshelfGroupBy.None -> null
-    }
+    val sectionIcon = sectionHeaderIcon(header.subGroupType)
     val canToggleSelection = isInSelectionMode && sectionGroup != null && onToggleGroupSelection != null
 
     Row(

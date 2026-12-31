@@ -762,7 +762,7 @@ class BookRepositoryTest {
                 endChapterIndex = 0
             )
         )
-        database.bookmarkDao().insertBookmark(
+        database.bookmarkDao().upsertBookmark(
             BookmarkEntity(
                 bookmarkUuid = "bm-release-1",
                 bookId = bookId,
@@ -801,7 +801,7 @@ class BookRepositoryTest {
         assertEquals(1, sessions.size)
         assertEquals("第一章", sessions.single().startChapterTitle)
 
-        val bookmarks = database.bookmarkDao().getAllBookmarks()
+        val bookmarks = database.bookmarkDao().getAllActiveBookmarks()
         assertEquals(1, bookmarks.size)
         assertEquals("bm-release-1", bookmarks.single().bookmarkUuid)
         assertEquals("第一章", bookmarks.single().chapterTitle)

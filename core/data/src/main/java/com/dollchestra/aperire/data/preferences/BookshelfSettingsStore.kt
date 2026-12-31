@@ -98,7 +98,6 @@ class BookshelfSettingsStore(context: Context) {
         val SORT_ORDER = stringPreferencesKey("sort_order")
         val SHOW_CATEGORY_BAR = booleanPreferencesKey("show_category_bar")
         val SHOW_CATEGORY_COUNT = booleanPreferencesKey("show_category_count")
-        val UNWRAP_SINGLE_BOOK_GROUPS = booleanPreferencesKey("unwrap_single_book_groups")
         val REMEMBER_CATEGORY_VIEW = booleanPreferencesKey("remember_category_view")
         val CATEGORY_VIEW_CONFIGS = stringPreferencesKey("category_view_configs")
         val GROUP_ALIAS_RULES = stringPreferencesKey("group_alias_rules")
@@ -241,10 +240,6 @@ class BookshelfSettingsStore(context: Context) {
 
     suspend fun updateShowCategoryCount(showCount: Boolean) {
         mutateSettings { it.copy(showCategoryCount = showCount) }
-    }
-
-    suspend fun updateUnwrapSingleBookGroups(enabled: Boolean) {
-        mutateSettings { it.copy(unwrapSingleBookGroups = enabled) }
     }
 
     suspend fun updateRememberCategoryView(enabled: Boolean) {
@@ -527,7 +522,6 @@ class BookshelfSettingsStore(context: Context) {
             sortOrder = this[Keys.SORT_ORDER].toEnumOrDefault(defaults.sortOrder),
             showCategoryBar = this[Keys.SHOW_CATEGORY_BAR] ?: defaults.showCategoryBar,
             showCategoryCount = this[Keys.SHOW_CATEGORY_COUNT] ?: defaults.showCategoryCount,
-            unwrapSingleBookGroups = this[Keys.UNWRAP_SINGLE_BOOK_GROUPS] ?: defaults.unwrapSingleBookGroups,
             rememberCategoryView = this[Keys.REMEMBER_CATEGORY_VIEW] ?: defaults.rememberCategoryView,
             categoryViewConfigs = decodeJson(this[Keys.CATEGORY_VIEW_CONFIGS], emptyMap()),
             groupAliasRules = decodeJson(this[Keys.GROUP_ALIAS_RULES], emptyList()),
@@ -574,9 +568,6 @@ class BookshelfSettingsStore(context: Context) {
         if (prev.sortOrder != next.sortOrder) this[Keys.SORT_ORDER] = next.sortOrder.name
         if (prev.showCategoryBar != next.showCategoryBar) this[Keys.SHOW_CATEGORY_BAR] = next.showCategoryBar
         if (prev.showCategoryCount != next.showCategoryCount) this[Keys.SHOW_CATEGORY_COUNT] = next.showCategoryCount
-        if (prev.unwrapSingleBookGroups != next.unwrapSingleBookGroups) {
-            this[Keys.UNWRAP_SINGLE_BOOK_GROUPS] = next.unwrapSingleBookGroups
-        }
         if (prev.rememberCategoryView != next.rememberCategoryView) {
             this[Keys.REMEMBER_CATEGORY_VIEW] = next.rememberCategoryView
         }

@@ -18,7 +18,7 @@ import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
-import com.dollchestra.aperire.domain.book.matchesOffset
+import com.dollchestra.aperire.domain.book.matchesPlainBookmarkOffset
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -725,9 +725,12 @@ class ReaderViewModelTest {
             title = "Chapter 3",
             snippet = "Test"
         )
-        assertTrue(bookmark.matchesOffset(targetChapterIndex = 3, targetCharOffset = 5))
-        assertFalse(bookmark.matchesOffset(targetChapterIndex = 3, targetCharOffset = 6))
-        assertFalse(bookmark.matchesOffset(targetChapterIndex = 4, targetCharOffset = 5))
+        assertTrue(bookmark.matchesPlainBookmarkOffset(targetChapterIndex = 3, targetCharOffset = 5))
+        assertFalse(bookmark.matchesPlainBookmarkOffset(targetChapterIndex = 3, targetCharOffset = 6))
+        assertFalse(bookmark.matchesPlainBookmarkOffset(targetChapterIndex = 4, targetCharOffset = 5))
+        assertFalse(
+            bookmark.copy(content = "有笔记内容").matchesPlainBookmarkOffset(targetChapterIndex = 3, targetCharOffset = 5)
+        )
 
         val bookId = seedBookWithChapters()
         val (vm, _, _) = createViewModel(bookId = bookId, initialChapterIndex = 1)

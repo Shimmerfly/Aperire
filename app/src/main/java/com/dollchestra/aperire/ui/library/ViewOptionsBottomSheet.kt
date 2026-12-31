@@ -20,58 +20,66 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.sanitizeSubGroupBy
+import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SortOptionsSection
-import com.dollchestra.aperire.ui.designsystem.kit.SortOrderOption
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOrderOption
 
 private const val VIEW_OPTIONS_SHEET_MAX_HEIGHT_FRACTION = 0.75f
 
+@Suppress("LongParameterList")
 @Composable
 fun ViewOptionsBottomSheet(
     viewMode: BookshelfViewMode,
     groupBy: BookshelfGroupBy,
-    subGroupBy: BookshelfGroupBy = BookshelfGroupBy.None,
-    subGroupStyle: BookshelfSubGroupStyle = BookshelfSubGroupStyle.Section,
     sortBy: BookshelfSortBy,
     sortOrder: BookshelfSortOrder,
     rememberCategoryView: Boolean,
     currentCategoryLabel: String,
     onViewModeChange: (BookshelfViewMode) -> Unit,
     onGroupByChange: (BookshelfGroupBy) -> Unit,
-    onSubGroupByChange: (BookshelfGroupBy) -> Unit = {},
-    onSubGroupStyleChange: (BookshelfSubGroupStyle) -> Unit = {},
     onSortByChange: (BookshelfSortBy) -> Unit,
     onSortOrderChange: (BookshelfSortOrder) -> Unit,
-    onReshuffleRandom: () -> Unit = {},
     onRememberCategoryViewChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    subGroupBy: BookshelfGroupBy = BookshelfGroupBy.None,
+    subGroupStyle: BookshelfSubGroupStyle = BookshelfSubGroupStyle.Section,
+    roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    onRoamArrangementChange: (BookshelfRoamArrangement) -> Unit = {},
+    onSubGroupByChange: (BookshelfGroupBy) -> Unit = {},
+    onSubGroupStyleChange: (BookshelfSubGroupStyle) -> Unit = {},
+    onReshuffleRandom: () -> Unit = {},
 ) {
     val effectiveSubGroupBy = sanitizeSubGroupBy(groupBy, subGroupBy)
     val subGroupOptions = groupBy.availableSubGroups()
     val isRoamMode = viewMode == BookshelfViewMode.Roam
+    val isCoverHueRoam = isRoamMode && roamArrangement == BookshelfRoamArrangement.CoverHue
 
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
         maxHeightFraction = VIEW_OPTIONS_SHEET_MAX_HEIGHT_FRACTION,
+        modifier = modifier,
     ) {
-        ButtonGroup(
+        AperireButtonGroup(
             items = BookshelfViewMode.entries,
             selectedItem = viewMode,
-            onItemSelected = onViewModeChange,
-            variant = ButtonGroupVariant.Connected,
+            onSelectItem = onViewModeChange,
+            variant = AperireButtonGroupVariant.Connected,
             itemLabel = { stringResource(it.labelRes) },
             itemIcon = { it.icon },
             modifier = Modifier
@@ -87,19 +95,40 @@ fun ViewOptionsBottomSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
         ) {
-            SegmentedGroup(
+            AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                conditionalItem(key = "roam_arrangement", visible = isRoamMode) {
+                    AperireDropdownItem(
+                        title = stringResource(R.string.bookshelf_roam_arrangement),
+                        subtitle = stringResource(roamArrangement.descRes),
+                        selectedValue = roamArrangement,
+                        options = BookshelfRoamArrangement.entries,
+                        onSelectOption = onRoamArrangementChange,
+                        icon = roamArrangement.icon,
+                        labelProvider = { stringResource(it.labelRes) },
+                        itemLeadingContent = { option ->
+                            Icon(
+                                imageVector = option.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 68.dp),
+                    )
+                }
+
                 item(key = "group_by") {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_group_by_title),
                         selectedValue = groupBy,
                         options = BookshelfGroupBy.entries,
+                        enabled = !isCoverHueRoam,
                         onSelect = onGroupByChange,
                     )
                 }
 
-                expandableItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty()) {
+                conditionalItem(key = "sub_group_by", visible = subGroupOptions.isNotEmpty() && !isCoverHueRoam) {
                     GroupByDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_by_title),
                         selectedValue = effectiveSubGroupBy,
@@ -108,15 +137,15 @@ fun ViewOptionsBottomSheet(
                     )
                 }
 
-                expandableItem(
+                conditionalItem(
                     key = "sub_group_style",
-                    visible = effectiveSubGroupBy != BookshelfGroupBy.None,
+                    visible = effectiveSubGroupBy != BookshelfGroupBy.None && !isCoverHueRoam,
                 ) {
-                    SegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.bookshelf_subgroup_style_title),
                         selectedValue = subGroupStyle,
                         options = BookshelfSubGroupStyle.entries,
-                        onOptionSelected = onSubGroupStyleChange,
+                        onSelectOption = onSubGroupStyleChange,
                         enabled = !isRoamMode,
                         icon = subGroupStyleIcon(subGroupStyle),
                         labelProvider = { stringResource(it.labelRes) },
@@ -150,7 +179,7 @@ fun ViewOptionsBottomSheet(
                 modifier = Modifier.padding(bottom = 10.dp),
             )
 
-            SortOptionsSection(
+            AperireSortOptionsSection(
                 selectedOrder = sortOrder.toSortOrderOption(),
                 onSelectOrder = { option -> onSortOrderChange(option.toBookshelfSortOrder()) },
                 onReshuffle = onReshuffleRandom,
@@ -163,16 +192,16 @@ fun ViewOptionsBottomSheet(
     }
 }
 
-private fun BookshelfSortOrder.toSortOrderOption(): SortOrderOption = when (this) {
-    BookshelfSortOrder.Descending -> SortOrderOption.Descending
-    BookshelfSortOrder.Ascending -> SortOrderOption.Ascending
-    BookshelfSortOrder.Random -> SortOrderOption.Random
+private fun BookshelfSortOrder.toSortOrderOption(): AperireSortOrderOption = when (this) {
+    BookshelfSortOrder.Descending -> AperireSortOrderOption.Descending
+    BookshelfSortOrder.Ascending -> AperireSortOrderOption.Ascending
+    BookshelfSortOrder.Random -> AperireSortOrderOption.Random
 }
 
-private fun SortOrderOption.toBookshelfSortOrder(): BookshelfSortOrder = when (this) {
-    SortOrderOption.Descending -> BookshelfSortOrder.Descending
-    SortOrderOption.Ascending -> BookshelfSortOrder.Ascending
-    SortOrderOption.Random -> BookshelfSortOrder.Random
+private fun AperireSortOrderOption.toBookshelfSortOrder(): BookshelfSortOrder = when (this) {
+    AperireSortOrderOption.Descending -> BookshelfSortOrder.Descending
+    AperireSortOrderOption.Ascending -> BookshelfSortOrder.Ascending
+    AperireSortOrderOption.Random -> BookshelfSortOrder.Random
 }
 
 @Composable
@@ -181,7 +210,7 @@ private fun RememberPerCategoryItem(
     currentCategoryLabel: String,
     onRememberCategoryViewChange: (Boolean) -> Unit,
 ) {
-    SegmentedSwitchItem(
+    AperireSwitchItem(
         title = stringResource(R.string.bookshelf_view_options_remember_per_category),
         subtitle = if (rememberCategoryView) {
             stringResource(
@@ -203,12 +232,14 @@ private fun GroupByDropdownItem(
     selectedValue: BookshelfGroupBy,
     options: List<BookshelfGroupBy>,
     onSelect: (BookshelfGroupBy) -> Unit,
+    enabled: Boolean = true,
 ) {
-    SegmentedDropdownItem(
+    AperireDropdownItem(
         title = title,
         selectedValue = selectedValue,
         options = options,
-        onOptionSelected = onSelect,
+        onSelectOption = onSelect,
+        enabled = enabled,
         icon = groupByIcon(selectedValue),
         labelProvider = { stringResource(it.labelRes) },
         itemLeadingContent = { option ->
@@ -226,6 +257,7 @@ private fun groupByIcon(groupBy: BookshelfGroupBy): ImageVector = when (groupBy)
     BookshelfGroupBy.None -> AperireIcons.ViewStream
     BookshelfGroupBy.Author -> AperireIcons.Person
     BookshelfGroupBy.Series -> AperireIcons.LibraryBooks
+    BookshelfGroupBy.Subject -> AperireIcons.Tag
     BookshelfGroupBy.Directory -> AperireIcons.Folder
     BookshelfGroupBy.Origin -> AperireIcons.Cloud
 }

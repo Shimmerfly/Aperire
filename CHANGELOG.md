@@ -4,6 +4,43 @@ All notable changes to **Aperire** are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9](https://github.com/sayakaho/Aperire/compare/v0.1.8...v0.1.9) (2026-12-28)
+
+<!-- lang:en -->
+### What's New
+- **Seamless Cross-Chapter Page Turns**: Extended native snapshot page-turn effects (`Cover`, `Fade`, `Curl`) across chapter boundaries in seamless mode, with smooth fallback when hardware curl is unavailable.
+- **Volume-Aware TOC & Fast Scroller**: Added a segmented fast scroller with smooth tap/hold scrubbing, live chapter preview cards, and top-level volume navigation for long tables of contents.
+- **Expressive Menus & Botanical Visuals**: Upgraded popover menus and switches across the app to Material 3 Expressive, and added an animated wind-flower emblem with refined botanical atmosphere to Reading History ([#31](https://github.com/sayakaho/Aperire/pull/31)).
+- **Smart Auto-Update & Parallel Refresh**: Made background app update checks lifecycle-aware with ETag caching, rate-limit backoff, and immediate checks on opt-in; added parallel online chapter update checks during bookshelf refresh and lazy parser upgrades on book open.
+- **Unified Directory Import**: Merged scanned folder sections in the import screen into a single expandable segmented list.
+
+### Improvements & Fixes
+- **Reader Speed & Power Efficiency**: Accelerated paged/scroll turning, animations, and chapter switching; removed power-saver animation throttling and paused unseen ambient ticks on inactive tabs.
+- **Transitions & Library Grouping**: Eliminated cover shared-element transition jitter and flicker, improved co-authored book grouping on the bookshelf, and fixed a state race when refreshing book details ([#37](https://github.com/sayakaho/Aperire/pull/37)).
+- **Back Gesture & Launcher Icon**: Fixed non-predictive back completion inside sheets, popovers, and image viewers, restored the active launcher icon on Android 9–11 splash screens, and refined the monochrome launcher icon stroke weight ([#35](https://github.com/sayakaho/Aperire/issues/35)).
+<!-- /lang:en -->
+
+<details>
+<summary>简体中文更新日志</summary>
+
+<!-- lang:zh-CN -->
+### 新功能
+- **跨章无缝原生翻页**：在无缝跨章模式下打通原生翻页动效（覆盖、淡入淡出、仿真卷页），并在硬件卷页不可用时自动平滑回退。
+- **分卷感知目录与分段快速滚动条**：目录新增分段快速滚动条，支持点击与长按平滑定位、实时章节预览浮卡及长目录顶层分卷跳转。
+- **Expressive 菜单、开关与植物徽章**：全应用弹出菜单与开关升级至 Material 3 Expressive 规范，并为阅读历史页新增动态风车花徽章与植物氛围效果 ([#31](https://github.com/sayakaho/Aperire/pull/31))。
+- **生命周期感知自动更新与并发刷新**：优化应用自动更新调度，支持 ETag 缓存、限流退避与开启即检；书架刷新支持并发检查网文新章节，并为存量书籍引入按需懒加载解析升级。
+- **导入目录合并分组**：将书籍导入页的扫描目录区整合为统一的可展开分段列表。
+
+### 改进与修复
+- **阅读流畅度与功耗优化**：大幅提升分页/滚动翻页、动效与切章响应速度；移除省电模式对动效与预热的限制，并自动暂停非当前标签页的不可见环境动画。
+- **封面过渡与书架分组修复**：消除开书封面过渡动画的抖动与闪烁，改进多作者合著书籍的书架分组逻辑，并修复书籍详情刷新时的状态竞争问题 ([#37](https://github.com/sayakaho/Aperire/pull/37))。
+- **返回手势与启动图标修复**：修复弹窗、菜单与图库内非预测性返回手势被外层截获的问题，修复 Android 9–11 启动页图标显示异常，并微调单色桌面图标线条粗细 ([#35](https://github.com/sayakaho/Aperire/issues/35))。
+<!-- /lang:zh-CN -->
+
+</details>
+
+**Full Changelog**: [`v0.1.8...v0.1.9`](https://github.com/sayakaho/Aperire/compare/v0.1.8...v0.1.9)
+
 ## [0.1.8](https://github.com/sayakaho/Aperire/compare/v0.1.7...v0.1.8) (2026-12-25)
 
 <!-- lang:en -->

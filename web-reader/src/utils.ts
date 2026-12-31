@@ -42,10 +42,21 @@ function matchesLegacyBlock(el: Element): boolean {
 }
 
 /**
- * 查询容器内的段落级内容块；无 div/svg 时直走零 `:has()` 快速选择器，并在不支持 `:has()` 的旧版 WebView 上自动降级。
+ * 查询容器内的段落级内容块：
+ * 1. 优先命中 Rust 预标注快路径（TXT `data-mr-blocks="children"` 或 EPUB/MOBI/FB2 `data-mr-blocks="1"` + `.mr-b`）；
+ * 2. 未标注内容（在线扩展/兼容测试）无 div/svg 时直走零 `:has()` 快速选择器，旧版 WebView 自动降级。
  */
 export function queryBlocks(root: ParentNode | null | undefined): HTMLElement[] {
-    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    if (!root) return [];
+    const rootEl = root as Partial<HTMLElement>;
+    const blockHint = typeof rootEl.getAttribute === 'function' ? rootEl.getAttribute('data-mr-blocks') : null;
+    if (blockHint === 'children' && rootEl.children) {
+        return Array.from(rootEl.children) as HTMLElement[];
+    }
+    if (blockHint === '1' && typeof rootEl.getElementsByClassName === 'function') {
+        return Array.from(rootEl.getElementsByClassName('mr-b')) as HTMLElement[];
+    }
+    if (typeof root.querySelectorAll !== 'function') return [];
     if (
         typeof root.querySelector === 'function' &&
         hasSelectorSupported === true &&
@@ -72,6 +83,16 @@ export function queryBlocks(root: ParentNode | null | undefined): HTMLElement[] 
 
 export function closestBlock(el: Element | null | undefined): HTMLElement | null {
     if (!el || typeof el.closest !== 'function') return null;
+    const pretagged = el.closest<HTMLElement>('.mr-b');
+    if (pretagged) return pretagged;
+    const flatSection = el.closest<HTMLElement>('section[data-mr-blocks="children"]');
+    if (flatSection) {
+        let cur: Element | null = el;
+        while (cur && cur.parentElement !== flatSection) {
+            cur = cur.parentElement;
+        }
+        return cur && cur.parentElement === flatSection ? (cur as HTMLElement) : null;
+    }
     if (hasSelectorSupported !== false) {
         try {
             const matched = el.closest<HTMLElement>(BLOCK_SELECTOR);

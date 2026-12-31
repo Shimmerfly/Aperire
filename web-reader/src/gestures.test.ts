@@ -480,7 +480,7 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         setMetadata({
             totalChapters: 5,
             minChapterIndex: 0,
-            chapterUrls: ['c0', 'c1', 'c2', 'c3', 'c4']
+            chapterUrlPrefix: 'https://reader.aperire.local/books/test/__chapter/'
         });
 
         spies.push(
@@ -575,7 +575,7 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         const tapSpy = Bridge.onTapCenter as unknown as ReturnType<typeof spyOn>;
 
         // 左边界向右外拉（包含 minChapterIndex=1 封面场景，由 Native 阻尼拉动接管）
-        setMetadata({ totalChapters: 5, minChapterIndex: 1, chapterUrls: ['c0', 'c1', 'c2', 'c3', 'c4'] });
+        setMetadata({ totalChapters: 5, minChapterIndex: 1, chapterUrlPrefix: 'https://reader.aperire.local/books/test/__chapter/' });
         mockChapterIndex = 1;
         mockOffsetX = 0;
         mockMaxScroll = 720;

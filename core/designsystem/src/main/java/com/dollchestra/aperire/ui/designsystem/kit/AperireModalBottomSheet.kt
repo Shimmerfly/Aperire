@@ -1,5 +1,7 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import android.app.Dialog
+import android.content.res.Configuration
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.View
 import android.view.Window
@@ -21,8 +23,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -45,7 +46,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -54,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +66,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -82,8 +88,16 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.SheetShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 
 private val SHEET_DISMISS_DRAG_THRESHOLD = 72.dp
 private val SHEET_PREDICTIVE_BACK_SHIFT = 48.dp
@@ -107,16 +121,52 @@ private val SHEET_DISSOLVE_SHIFT_Y = 8.dp
 private val SHEET_DISSOLVE_TRANSFORM_ORIGIN = TransformOrigin(0.5f, 1f)
 private const val SHEET_DISMISS_VELOCITY_THRESHOLD = 900f
 private const val SHEET_DEFAULT_MAX_HEIGHT_FRACTION = 0.75f
+private const val SHEET_IME_PORTRAIT_FALLBACK_FRACTION = 0.36f
+private const val SHEET_IME_LANDSCAPE_FALLBACK_FRACTION = 0.45f
+private val SHEET_IME_MIN_RECORDABLE_HEIGHT = 120.dp
+private const val SHEET_IME_SETTLE_DEBOUNCE_MS = 120L
+private const val SHEET_IME_PREALLOCATE_TIMEOUT_MS = 380L
 private val ZERO_PEEK_PROGRESS: () -> Float = { 0f }
+private val ZERO_WINDOW_INSETS = WindowInsets(0, 0, 0, 0)
+
+internal object SheetImeHeightMemory {
+    private var portraitHeightPx: Int = 0
+    private var landscapeHeightPx: Int = 0
+
+    fun get(isLandscape: Boolean): Int = if (isLandscape) landscapeHeightPx else portraitHeightPx
+
+    fun record(isLandscape: Boolean, heightPx: Int) {
+        if (heightPx <= 0) return
+        if (isLandscape) {
+            landscapeHeightPx = heightPx
+        } else {
+            portraitHeightPx = heightPx
+        }
+    }
+
+    internal fun resetForTest() {
+        portraitHeightPx = 0
+        landscapeHeightPx = 0
+    }
+}
+
+private class DynamicBottomWindowInsets(
+    private val bottomPxProvider: () -> Int,
+) : WindowInsets {
+    override fun getLeft(density: Density, layoutDirection: LayoutDirection): Int = 0
+    override fun getTop(density: Density): Int = 0
+    override fun getRight(density: Density, layoutDirection: LayoutDirection): Int = 0
+    override fun getBottom(density: Density): Int = bottomPxProvider().coerceAtLeast(0)
+}
 @OptIn(ExperimentalMaterial3Api::class)
 private val EXPANDED_ONLY_SHEET_VALUES = setOf(SheetValue.Hidden, SheetValue.Expanded)
 
-enum class AdaptiveSheetEdge {
+enum class AperireAdaptiveSheetEdge {
     Start,
     End,
 }
 
-enum class SheetDismissStyle {
+enum class AperireSheetDismissStyle {
     Slide,
     Dissolve,
 }
@@ -125,7 +175,7 @@ enum class SheetDismissStyle {
  * 协调模态抽屉内的滑块拖动透视预览状态：拖动滑块时淡出遮罩、背景与无关控件，仅保留当前滑块悬浮。
  */
 @Stable
-class SliderPeekController {
+class AperireSliderPeekController {
     var activeSliderToken: Any? by mutableStateOf(null)
         private set
 
@@ -147,8 +197,8 @@ class SliderPeekController {
     }
 }
 
-val LocalSliderPeekController = staticCompositionLocalOf<SliderPeekController?> { null }
-val LocalSliderPeekProgress = staticCompositionLocalOf { ZERO_PEEK_PROGRESS }
+val LocalAperireSliderPeekController = staticCompositionLocalOf<AperireSliderPeekController?> { null }
+val LocalAperireSliderPeekProgress = staticCompositionLocalOf { ZERO_PEEK_PROGRESS }
 
 @Stable
 internal class SheetBackInterceptState {
@@ -169,14 +219,18 @@ internal class SheetBackInterceptState {
     }
 }
 
+private class SheetImeDismissHolder {
+    var hide: () -> Unit = {}
+}
+
 internal val LocalSheetBackInterceptState = staticCompositionLocalOf<SheetBackInterceptState?> { null }
 internal val LocalSheetContainerColor = staticCompositionLocalOf { Color.Unspecified }
-val LocalSheetDismissAction = staticCompositionLocalOf<((SheetDismissStyle) -> Unit)?> { null }
+val LocalSheetDismissAction = staticCompositionLocalOf<((AperireSheetDismissStyle) -> Unit)?> { null }
 
 @Composable
 fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modifier {
-    if (LocalSliderPeekController.current == null) return this
-    val peekProgress = LocalSliderPeekProgress.current
+    if (LocalAperireSliderPeekController.current == null) return this
+    val peekProgress = LocalAperireSliderPeekProgress.current
     return if (shadowBleed != null) {
         this.aperireShadowBleedGraphicsLayer(level = shadowBleed) {
             alpha = (1f - peekProgress()).coerceIn(0f, 1f)
@@ -193,8 +247,10 @@ fun Modifier.fadeDuringSliderPeek(shadowBleed: AperireShadowLevel? = null): Modi
  *
  * - 紧凑与中等屏宽下统一基于 Material 3 [ModalBottomSheet]，共享外观、嵌套滚动下拉与原生预测式返回动画；
  * - 展开宽屏且指定 [sideSheetEdge] 时，自动切换为同容器色与手势契约的侧边抽屉；
- * - 底座双形态均统一接管并消费系统导航栏安全边距（底边及横屏侧边），内容子树无需重复追加 `navigationBarsPadding()`；
- * - 通过 [fixedHeightFraction]、[peekController] 与 [dismissOnBackPress] 向阅读器及详情页扩展定高、滑块透视预览与二级返回栈。
+ * - 底座双形态均统一接管并消费导航栏与软键盘（IME）安全边距，并保证返回分级顺序为
+ *   「先收键盘 → 再退二级钻取栈 → 最后关抽屉」，内容子树无需重复追加 `navigationBarsPadding()` 或 `imePadding()`；
+ * - 通过 [fixedHeightFraction]、[expectImeOnShow]、[peekController] 与 [dismissOnBackPress]
+ *   向阅读器及详情页扩展定高、自动聚焦预占键盘高度（一次展开到位）、滑块透视预览与二级返回栈。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,9 +261,10 @@ fun AperireModalBottomSheet(
     dismissOnBackPress: Boolean = dismissible,
     maxHeightFraction: Float = SHEET_DEFAULT_MAX_HEIGHT_FRACTION,
     fixedHeightFraction: Float? = null,
+    expectImeOnShow: Boolean = false,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    peekController: SliderPeekController? = null,
-    sideSheetEdge: AdaptiveSheetEdge? = null,
+    peekController: AperireSliderPeekController? = null,
+    sideSheetEdge: AperireAdaptiveSheetEdge? = null,
     sideSheetWidth: Dp = AdaptiveBreakpoints.SideSheetWidth,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -240,6 +297,7 @@ fun AperireModalBottomSheet(
             dismissOnBackPress = dismissOnBackPress,
             maxHeightFraction = maxHeightFraction,
             fixedHeightFraction = fixedHeightFraction,
+            expectImeOnShow = expectImeOnShow,
             containerColor = containerColor,
             peekController = peekController,
             modifier = modifier,
@@ -256,8 +314,9 @@ private fun StandardModalBottomSheet(
     dismissOnBackPress: Boolean,
     maxHeightFraction: Float,
     fixedHeightFraction: Float?,
+    expectImeOnShow: Boolean,
     containerColor: Color,
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -265,26 +324,25 @@ private fun StandardModalBottomSheet(
     val currentDismissOnBackPress by rememberUpdatedState(dismissOnBackPress)
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val scope = rememberCoroutineScope()
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
     val backInterceptState = remember { SheetBackInterceptState() }
-    val effectiveDismissOnBackPress = dismissOnBackPress && !backInterceptState.hasActiveInterceptor
+    // 在独立 Dialog 子组合中同步回写 IME 可见性（仅在 0 <-> >0 布尔跳变时更新，避免键盘帧动画重组外层）。
+    var isDialogImeVisible by remember { mutableStateOf(false) }
+    val effectiveDismissOnBackPress =
+        dismissOnBackPress && !backInterceptState.hasActiveInterceptor && !isDialogImeVisible
     var isDismissing by remember { mutableStateOf(false) }
     val dissolveProgress = remember { Animatable(0f) }
+    val hostWindowHeightPx = LocalWindowInfo.current.containerSize.height
+    val preallocatedImeState = rememberSheetPreallocatedImeState(
+        expectImeOnShow = expectImeOnShow,
+        fixedHeightFraction = fixedHeightFraction,
+        windowHeightPx = hostWindowHeightPx,
+    )
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = EXPANDED_ONLY_SHEET_VALUES,
         confirmValueChange = { targetValue ->
             currentDismissible || targetValue != SheetValue.Hidden
         },
-    )
-    // 定高与限高必须施加在 content 内部而非 ModalBottomSheet.modifier 上，
-    // 否则会覆盖其内部 draggableAnchors 读取到的父容器高度，导致贴底锚点错算。
-    val contentHeightModifier = resolveSheetContentHeightModifier(
-        windowHeightPx = LocalWindowInfo.current.containerSize.height,
-        density = LocalDensity.current,
-        maxHeightFraction = maxHeightFraction,
-        fixedHeightFraction = fixedHeightFraction,
     )
 
     val resolvedContentColor = contentColorFor(containerColor)
@@ -297,28 +355,29 @@ private fun StandardModalBottomSheet(
         peekController = peekController,
         label = "modal_sheet_slider_peek",
     )
-    val handleDismiss = remember(peekController) {
+    val imeDismissHolder = remember { SheetImeDismissHolder() }
+    val handleDismiss = remember(peekController, imeDismissHolder) {
         {
             if (currentDismissible && !isDismissing) {
                 isDismissing = true
                 peekController?.clear()
+                imeDismissHolder.hide()
                 currentOnDismissRequest()
             }
         }
     }
-    val animateDismiss: (SheetDismissStyle) -> Unit =
-        remember(peekController, sheetState, scope, focusManager, keyboardController, dissolveProgress) {
+    val animateDismiss: (AperireSheetDismissStyle) -> Unit =
+        remember(peekController, sheetState, scope, dissolveProgress, imeDismissHolder) {
             { style ->
                 if (currentDismissible && !isDismissing) {
                     isDismissing = true
                     peekController?.clear()
-                    focusManager.clearFocus(force = true)
-                    keyboardController?.hide()
+                    imeDismissHolder.hide()
                     scope.launch {
                         try {
                             when (style) {
-                                SheetDismissStyle.Slide -> sheetState.hide()
-                                SheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
+                                AperireSheetDismissStyle.Slide -> sheetState.hide()
+                                AperireSheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
                                     targetValue = 1f,
                                     animationSpec = tween(
                                         durationMillis = SHEET_DISSOLVE_DURATION_MS,
@@ -338,61 +397,78 @@ private fun StandardModalBottomSheet(
     }
     val dragHandleContent: @Composable () -> Unit = remember(peekController, peekProgressProvider, dissolveProgress) {
         {
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    val peekVis = if (peekController != null) (1f - peekProgressProvider()).coerceIn(0f, 1f) else 1f
-                    val dissolveVis = (1f - dissolveProgress.value).coerceIn(0f, 1f)
-                    alpha = peekVis * dissolveVis
-                },
-            ) {
-                BottomSheetDefaults.DragHandle()
-            }
+            StandardSheetDragHandle(
+                peekEnabled = peekController != null,
+                peekProgressProvider = peekProgressProvider,
+                dissolveProgressProvider = { dissolveProgress.value },
+            )
         }
     }
     val sheetBodyContent: @Composable ColumnScope.() -> Unit = {
+        val hideDialogIme = rememberHideImeAction()
+        SideEffect {
+            imeDismissHolder.hide = hideDialogIme
+        }
+        DisposableEffect(hideDialogIme) {
+            onDispose { hideDialogIme() }
+        }
+
+        val imeInsets = WindowInsets.ime
+        val navInsets = WindowInsets.navigationBars
+        val statusInsets = WindowInsets.statusBars
+        val imeVisible = rememberIsImeVisible(imeInsets)
+        SideEffect {
+            if (isDialogImeVisible != imeVisible) {
+                isDialogImeVisible = imeVisible
+            }
+        }
+        SheetImeHeightSyncEffect(
+            imeInsets = imeInsets,
+            preallocatedState = preallocatedImeState,
+        )
+
         SheetEscapeDismissEffect(
-            enabled = (dismissOnBackPress && dismissible) || backInterceptState.hasActiveInterceptor,
+            enabled = imeVisible || (dismissOnBackPress && dismissible) || backInterceptState.hasActiveInterceptor,
             onEscape = {
-                if (!backInterceptState.popTop() && currentDismissOnBackPress && currentDismissible) {
-                    animateDismiss(SheetDismissStyle.Slide)
+                when {
+                    imeVisible -> hideDialogIme()
+                    backInterceptState.popTop() -> Unit
+                    currentDismissOnBackPress && currentDismissible -> animateDismiss(AperireSheetDismissStyle.Slide)
                 }
             },
         )
-        val body: @Composable () -> Unit = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(contentHeightModifier)
-                    .graphicsLayer {
-                        val d = dissolveProgress.value
-                        if (d > 0f) {
-                            alpha = (1f - d).coerceIn(0f, 1f)
-                            val scale = 1f - d * SHEET_DISSOLVE_SCALE_DROP
-                            scaleX = scale
-                            scaleY = scale
-                            translationY = d * SHEET_DISSOLVE_SHIFT_Y.toPx()
-                            transformOrigin = SHEET_DISSOLVE_TRANSFORM_ORIGIN
-                        }
-                    },
-                content = content,
-            )
-        }
-        if (peekController != null) {
-            CompositionLocalProvider(
-                LocalSheetBackInterceptState provides backInterceptState,
-                LocalSheetContainerColor provides containerColor,
-                LocalSheetDismissAction provides animateDismiss,
-                LocalSliderPeekController provides peekController,
-                LocalSliderPeekProgress provides peekProgressProvider,
-                content = body,
-            )
-        } else {
-            CompositionLocalProvider(
-                LocalSheetBackInterceptState provides backInterceptState,
-                LocalSheetContainerColor provides containerColor,
-                LocalSheetDismissAction provides animateDismiss,
-                content = body,
-            )
+        SheetImeBackIntercept(
+            imeVisible = imeVisible,
+            enabled = !isDismissing,
+            onHideIme = hideDialogIme,
+        )
+
+        SheetContentProviders(
+            backInterceptState = backInterceptState,
+            containerColor = containerColor,
+            animateDismiss = animateDismiss,
+            peekController = peekController,
+            peekProgressProvider = peekProgressProvider,
+        ) {
+            NavigationBackScope(enabled = !imeVisible) {
+                // 定高与限高必须施加在 content 内部而非 ModalBottomSheet.modifier 上，
+                // 否则会覆盖其内部 draggableAnchors 读取到的父容器高度，导致贴底锚点错算。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .sheetContentHeight(
+                            windowHeightPx = hostWindowHeightPx,
+                            maxHeightFraction = maxHeightFraction,
+                            fixedHeightFraction = fixedHeightFraction,
+                            imeInsets = imeInsets,
+                            preallocatedImeInsets = preallocatedImeState.insets,
+                            navInsets = navInsets,
+                            statusInsets = statusInsets,
+                        )
+                        .sheetDissolveGraphicsLayer(dissolveProgress),
+                    content = content,
+                )
+            }
         }
     }
 
@@ -406,6 +482,7 @@ private fun StandardModalBottomSheet(
         peekEnabled = peekController != null,
         peekProgressProvider = peekProgressProvider,
         dissolveProgressProvider = { dissolveProgress.value },
+        preallocatedImeInsets = preallocatedImeState.insets,
         dragHandle = dragHandleContent,
         properties = properties,
         content = sheetBodyContent,
@@ -423,6 +500,7 @@ private fun ModalBottomSheetHost(
     peekEnabled: Boolean,
     peekProgressProvider: () -> Float,
     dissolveProgressProvider: () -> Float,
+    preallocatedImeInsets: WindowInsets,
     dragHandle: @Composable () -> Unit,
     properties: ModalBottomSheetProperties,
     modifier: Modifier = Modifier,
@@ -443,13 +521,88 @@ private fun ModalBottomSheetHost(
         scrimColor = scrimColor.copy(alpha = scrimColor.alpha * surfaceVisibility),
         dragHandle = dragHandle,
         contentWindowInsets = {
-            BottomSheetDefaults.modalWindowInsets.union(
-                WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
-            )
+            BottomSheetDefaults.modalWindowInsets
+                .union(WindowInsets.ime)
+                .union(preallocatedImeInsets)
+                .union(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
         },
         properties = properties,
         content = content,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StandardSheetDragHandle(
+    peekEnabled: Boolean,
+    peekProgressProvider: () -> Float,
+    dissolveProgressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.graphicsLayer {
+            val peekVis = if (peekEnabled) (1f - peekProgressProvider()).coerceIn(0f, 1f) else 1f
+            val dissolveVis = (1f - dissolveProgressProvider()).coerceIn(0f, 1f)
+            alpha = peekVis * dissolveVis
+        },
+    ) {
+        BottomSheetDefaults.DragHandle()
+    }
+}
+
+@Composable
+private fun rememberHideImeAction(): () -> Unit {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    return remember(focusManager, keyboardController) {
+        {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+}
+
+@Composable
+private fun SheetImeBackIntercept(
+    imeVisible: Boolean,
+    enabled: Boolean,
+    onHideIme: () -> Unit,
+) {
+    // IME 可见时暂停内容区二级返回处理器，确保返回优先级严格为：先收键盘 -> 再退钻取栈 -> 最后关抽屉。
+    val imeBackState = rememberNavigationEventState(NavigationEventInfo.None)
+    ScopedNavigationBackHandler(
+        state = imeBackState,
+        isBackEnabled = imeVisible && enabled,
+        onBackComplete = onHideIme,
+    )
+}
+
+@Composable
+private fun SheetContentProviders(
+    backInterceptState: SheetBackInterceptState,
+    containerColor: Color,
+    animateDismiss: (AperireSheetDismissStyle) -> Unit,
+    peekController: AperireSliderPeekController?,
+    peekProgressProvider: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalSheetBackInterceptState provides backInterceptState,
+        LocalSheetContainerColor provides containerColor,
+        LocalSheetDismissAction provides animateDismiss,
+        LocalAperireSliderPeekController provides peekController,
+        LocalAperireSliderPeekProgress provides peekProgressProvider,
+        content = content,
+    )
+}
+
+@Composable
+private fun rememberIsImeVisible(imeInsets: WindowInsets = WindowInsets.ime): Boolean {
+    val density = LocalDensity.current
+    val visibleState = remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+    return visibleState.value
 }
 
 @Composable
@@ -460,10 +613,8 @@ private fun SheetEscapeDismissEffect(
     val view = LocalView.current
     val currentOnEscape by rememberUpdatedState(onEscape)
     DisposableEffect(view, enabled) {
-        val window = generateSequence<Any>(view) { (it as? View)?.parent }
-            .firstNotNullOfOrNull { it as? DialogWindowProvider }
-            ?.window
-        val originalCallback = window?.callback
+        val window = view.findHostDialogWindow()
+        val originalCallback = if (enabled) window?.callback else null
         if (!enabled || window == null || originalCallback == null) {
             onDispose {}
         } else {
@@ -491,29 +642,167 @@ private fun SheetEscapeDismissEffect(
     }
 }
 
-private fun resolveSheetContentHeightModifier(
+private fun View.findHostDialogWindow(): Window? =
+    generateSequence<Any>(this) { (it as? View)?.parent }
+        .firstNotNullOfOrNull { it as? DialogWindowProvider }
+        ?.window
+        ?: (findViewTreeNavigationEventDispatcherOwner() as? Dialog)?.window
+        ?: (findViewTreeLifecycleOwner() as? Dialog)?.window
+
+@Stable
+private class SheetPreallocatedImeState(
+    val enabled: Boolean,
+    val isLandscape: Boolean,
+    val animatable: Animatable<Float, *>,
+    val insets: WindowInsets,
+)
+
+@Composable
+private fun rememberSheetPreallocatedImeState(
+    expectImeOnShow: Boolean,
+    fixedHeightFraction: Float?,
     windowHeightPx: Int,
-    density: Density,
+): SheetPreallocatedImeState {
+    val enabled = expectImeOnShow && fixedHeightFraction == null
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val initialPx = remember(enabled, isLandscape, windowHeightPx) {
+        if (enabled) resolvePredictedImeHeightPx(isLandscape, windowHeightPx) else 0
+    }
+    val animatable = remember { Animatable(initialPx.toFloat()) }
+    val insets = remember(animatable) {
+        DynamicBottomWindowInsets { animatable.value.roundToInt() }
+    }
+    return remember(enabled, isLandscape, animatable, insets) {
+        SheetPreallocatedImeState(
+            enabled = enabled,
+            isLandscape = isLandscape,
+            animatable = animatable,
+            insets = insets,
+        )
+    }
+}
+
+private fun Modifier.sheetDissolveGraphicsLayer(
+    dissolveProgress: Animatable<Float, *>,
+): Modifier = graphicsLayer {
+    val d = dissolveProgress.value
+    if (d > 0f) {
+        alpha = (1f - d).coerceIn(0f, 1f)
+        val scale = 1f - d * SHEET_DISSOLVE_SCALE_DROP
+        scaleX = scale
+        scaleY = scale
+        translationY = d * SHEET_DISSOLVE_SHIFT_Y.toPx()
+        transformOrigin = SHEET_DISSOLVE_TRANSFORM_ORIGIN
+    }
+}
+
+@Composable
+private fun SheetImeHeightSyncEffect(
+    imeInsets: WindowInsets,
+    preallocatedState: SheetPreallocatedImeState,
+) {
+    val density = LocalDensity.current
+    val minRecordablePx = with(density) { SHEET_IME_MIN_RECORDABLE_HEIGHT.roundToPx() }
+    val isLandscape = preallocatedState.isLandscape
+    val preallocateEnabled = preallocatedState.enabled
+    val preallocatedImeAnim = preallocatedState.animatable
+
+    // 观察所有抽屉内稳定后的真实 IME 高度并缓存，供后续 expectImeOnShow 抽屉首帧精确预占。
+    LaunchedEffect(imeInsets, density, isLandscape, preallocateEnabled) {
+        var preallocateReleased = !preallocateEnabled
+        val releasePreallocate: suspend (liveImePx: Int) -> Unit = { liveImePx ->
+            if (!preallocateReleased) {
+                preallocateReleased = true
+                if (liveImePx >= preallocatedImeAnim.value.roundToInt()) {
+                    preallocatedImeAnim.snapTo(0f)
+                } else {
+                    preallocatedImeAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = MotionTokens.SmoothPlacementFloat,
+                    )
+                }
+            }
+        }
+        if (preallocateEnabled) {
+            launch {
+                delay(SHEET_IME_PREALLOCATE_TIMEOUT_MS)
+                releasePreallocate(imeInsets.getBottom(density))
+            }
+        }
+        snapshotFlow { imeInsets.getBottom(density) }
+            .distinctUntilChanged()
+            .collectLatest { imeBottomPx ->
+                if (imeBottomPx >= minRecordablePx) {
+                    delay(SHEET_IME_SETTLE_DEBOUNCE_MS)
+                    SheetImeHeightMemory.record(isLandscape = isLandscape, heightPx = imeBottomPx)
+                    releasePreallocate(imeBottomPx)
+                }
+            }
+    }
+}
+
+private fun resolvePredictedImeHeightPx(
+    isLandscape: Boolean,
+    windowHeightPx: Int,
+): Int {
+    val cached = SheetImeHeightMemory.get(isLandscape)
+    if (cached > 0) return cached
+    if (windowHeightPx <= 0) return 0
+    val fallbackFraction = if (isLandscape) {
+        SHEET_IME_LANDSCAPE_FALLBACK_FRACTION
+    } else {
+        SHEET_IME_PORTRAIT_FALLBACK_FRACTION
+    }
+    return (windowHeightPx * fallbackFraction).roundToInt()
+}
+
+private fun Modifier.sheetContentHeight(
+    windowHeightPx: Int,
     maxHeightFraction: Float,
     fixedHeightFraction: Float?,
+    imeInsets: WindowInsets,
+    preallocatedImeInsets: WindowInsets = ZERO_WINDOW_INSETS,
+    navInsets: WindowInsets,
+    statusInsets: WindowInsets,
 ): Modifier = when {
-    fixedHeightFraction != null && windowHeightPx > 0 -> {
-        val targetHeight = (with(density) { (windowHeightPx * fixedHeightFraction).toDp() } - SHEET_DRAG_HANDLE_HEIGHT)
-            .coerceAtLeast(0.dp)
-        Modifier.height(targetHeight)
+    fixedHeightFraction != null && windowHeightPx <= 0 -> fillMaxHeight(fixedHeightFraction)
+    windowHeightPx <= 0 -> this
+    else -> layout { measurable, constraints ->
+        val dragHandlePx = SHEET_DRAG_HANDLE_HEIGHT.roundToPx()
+        val imeBottomPx = maxOf(imeInsets.getBottom(this), preallocatedImeInsets.getBottom(this))
+        val navBottomPx = navInsets.getBottom(this)
+        val statusTopPx = statusInsets.getTop(this)
+        val effectiveBottomPx = maxOf(imeBottomPx, navBottomPx)
+        val extraImePx = (imeBottomPx - navBottomPx).coerceAtLeast(0)
+
+        val childConstraints = if (fixedHeightFraction != null) {
+            // 扣除超出导航栏的 IME 增量，保持定高抽屉总高与顶边位置恒定。
+            val targetPx = ((windowHeightPx * fixedHeightFraction).roundToInt() - dragHandlePx - extraImePx)
+                .coerceAtLeast(0)
+                .coerceAtMost(constraints.maxHeight)
+            constraints.copy(minHeight = targetPx, maxHeight = targetPx)
+        } else {
+            val nominalMaxPx = ((windowHeightPx * maxHeightFraction).roundToInt() - dragHandlePx)
+                .coerceAtLeast(0)
+            val availableAboveImePx = (windowHeightPx - statusTopPx - dragHandlePx - effectiveBottomPx)
+                .coerceAtLeast(0)
+            val maxPx = minOf(nominalMaxPx, availableAboveImePx)
+                .coerceAtMost(constraints.maxHeight)
+            constraints.copy(
+                minHeight = constraints.minHeight.coerceAtMost(maxPx),
+                maxHeight = maxPx,
+            )
+        }
+        val placeable = measurable.measure(childConstraints)
+        layout(placeable.width, placeable.height) {
+            placeable.place(0, 0)
+        }
     }
-    fixedHeightFraction != null -> Modifier.fillMaxHeight(fixedHeightFraction)
-    maxHeightFraction < 1f && windowHeightPx > 0 -> {
-        val maxContentHeight = (with(density) { (windowHeightPx * maxHeightFraction).toDp() } - SHEET_DRAG_HANDLE_HEIGHT)
-            .coerceAtLeast(0.dp)
-        Modifier.heightIn(max = maxContentHeight)
-    }
-    else -> Modifier
 }
 
 @Composable
 private fun rememberSliderPeekProgressProvider(
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     label: String,
 ): () -> Float {
     if (peekController == null) return ZERO_PEEK_PROGRESS
@@ -532,21 +821,19 @@ private class SideSheetJobHolder {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdaptiveModalSideSheet(
-    sideEdge: AdaptiveSheetEdge,
+    sideEdge: AperireAdaptiveSheetEdge,
     sideSheetWidth: Dp,
     dismissible: Boolean,
     dismissOnBackPress: Boolean,
     containerColor: Color,
-    peekController: SliderPeekController?,
+    peekController: AperireSliderPeekController?,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val isStartEdge = sideEdge == AdaptiveSheetEdge.Start
+    val isStartEdge = sideEdge == AperireAdaptiveSheetEdge.Start
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val sideDismissSign = if (isStartEdge == isLtr) -1f else 1f
     val dismissThresholdPx = with(density) { SHEET_DISMISS_DRAG_THRESHOLD.toPx() }
@@ -556,7 +843,9 @@ private fun AdaptiveModalSideSheet(
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentPeekController by rememberUpdatedState(peekController)
     val backInterceptState = remember { SheetBackInterceptState() }
-    val effectiveDismissOnBackPress = dismissOnBackPress && !backInterceptState.hasActiveInterceptor
+    val imeVisible = rememberIsImeVisible()
+    val effectiveDismissOnBackPress = dismissOnBackPress && !backInterceptState.hasActiveInterceptor && !imeVisible
+    val hideSideSheetIme = rememberHideImeAction()
 
     // 0f = 完全展开，1f = 位于屏外；单一进度源驱动进出场与遮罩透明度
     val revealProgress = remember { Animatable(1f) }
@@ -585,29 +874,29 @@ private fun AdaptiveModalSideSheet(
         onDispose {
             jobHolder.snapBackJob?.cancel()
             currentPeekController?.clear()
+            hideSideSheetIme()
         }
     }
 
-    val animateDismiss: (SheetDismissStyle) -> Unit =
-        remember(focusManager, keyboardController, scope, revealProgress, dissolveProgress) {
+    val animateDismiss: (AperireSheetDismissStyle) -> Unit =
+        remember(hideSideSheetIme, scope, revealProgress, dissolveProgress) {
             { style ->
                 if (currentDismissible && !isDismissing) {
                     isDismissing = true
                     jobHolder.snapBackJob?.cancel()
                     currentPeekController?.clear()
-                    focusManager.clearFocus(force = true)
-                    keyboardController?.hide()
+                    hideSideSheetIme()
                     scope.launch {
                         try {
                             when (style) {
-                                SheetDismissStyle.Slide -> revealProgress.animateTo(
+                                AperireSheetDismissStyle.Slide -> revealProgress.animateTo(
                                     targetValue = 1f,
                                     animationSpec = tween(
                                         durationMillis = SHEET_EXIT_DURATION_MS,
                                         easing = MotionTokens.M3AccelerateEasing,
                                     ),
                                 )
-                                SheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
+                                AperireSheetDismissStyle.Dissolve -> dissolveProgress.animateTo(
                                     targetValue = 1f,
                                     animationSpec = tween(
                                         durationMillis = SHEET_DISSOLVE_DURATION_MS,
@@ -623,17 +912,22 @@ private fun AdaptiveModalSideSheet(
             }
         }
 
+    SheetImeBackIntercept(
+        imeVisible = imeVisible,
+        enabled = !isDismissing,
+        onHideIme = hideSideSheetIme,
+    )
     ScopedNavigationBackHandler(
         progressState = backProgressState,
         isBackEnabled = dismissible && effectiveDismissOnBackPress && !isDismissing,
-        onBackComplete = { animateDismiss(SheetDismissStyle.Slide) },
+        onBackComplete = { animateDismiss(AperireSheetDismissStyle.Slide) },
     )
 
     val handleDragStopped: (Float) -> Unit = { directedVelocity ->
-        if (currentDismissible &&
+        val shouldDismiss = currentDismissible &&
             (dragOffsetPxState.floatValue > dismissThresholdPx || directedVelocity > SHEET_DISMISS_VELOCITY_THRESHOLD)
-        ) {
-            animateDismiss(SheetDismissStyle.Slide)
+        if (shouldDismiss) {
+            animateDismiss(AperireSheetDismissStyle.Slide)
         } else {
             jobHolder.snapBackJob?.cancel()
             jobHolder.snapBackJob = scope.launch {
@@ -655,44 +949,28 @@ private fun AdaptiveModalSideSheet(
         .union(WindowInsets.displayCutout)
         .only(horizontalSide + WindowInsetsSides.Bottom)
 
-    CompositionLocalProvider(
-        LocalSheetBackInterceptState provides backInterceptState,
-        LocalSheetContainerColor provides containerColor,
-        LocalSheetDismissAction provides animateDismiss,
-        LocalSliderPeekController provides peekController,
-        LocalSliderPeekProgress provides peekProgressProvider,
+    SheetContentProviders(
+        backInterceptState = backInterceptState,
+        containerColor = containerColor,
+        animateDismiss = animateDismiss,
+        peekController = peekController,
+        peekProgressProvider = peekProgressProvider,
     ) {
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .semantics { isTraversalGroup = true },
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(BottomSheetDefaults.ScrimColor)
-                    .graphicsLayer {
-                        val revealAlpha = (1f - revealProgress.value).coerceIn(0f, 1f)
-                        val dissolveAlpha = (1f - dissolveProgress.value).coerceIn(0f, 1f)
-                        val backFactor = 1f - backProgressProvider() * SHEET_BACK_SCRIM_ATTENUATION
-                        val peekFactor = 1f - peekProgressProvider()
-                        alpha = (revealAlpha * dissolveAlpha * backFactor * peekFactor).coerceIn(0f, 1f)
-                    }
-                    .then(
-                        if (dismissible) {
-                            Modifier.semantics {
-                                onClick {
-                                    animateDismiss(SheetDismissStyle.Slide)
-                                    true
-                                }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .pointerInput(animateDismiss) {
-                        detectTapGestures { animateDismiss(SheetDismissStyle.Slide) }
-                    },
+            SideSheetScrim(
+                dismissible = dismissible,
+                alphaProvider = {
+                    val revealAlpha = (1f - revealProgress.value).coerceIn(0f, 1f)
+                    val dissolveAlpha = (1f - dissolveProgress.value).coerceIn(0f, 1f)
+                    val backFactor = 1f - backProgressProvider() * SHEET_BACK_SCRIM_ATTENUATION
+                    val peekFactor = 1f - peekProgressProvider()
+                    (revealAlpha * dissolveAlpha * backFactor * peekFactor).coerceIn(0f, 1f)
+                },
+                onDismiss = { animateDismiss(AperireSheetDismissStyle.Slide) },
             )
 
             Box(
@@ -742,16 +1020,49 @@ private fun AdaptiveModalSideSheet(
                 )
 
                 CompositionLocalProvider(LocalContentColor provides sheetContentColor) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(sheetShape)
-                            .windowInsetsPadding(WindowInsets.statusBars.union(outerSafeInsets))
-                            .padding(vertical = SIDE_SHEET_VERTICAL_PADDING),
-                        content = content,
-                    )
+                    NavigationBackScope(enabled = !imeVisible) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(sheetShape)
+                                .windowInsetsPadding(WindowInsets.statusBars.union(outerSafeInsets))
+                                .padding(vertical = SIDE_SHEET_VERTICAL_PADDING),
+                            content = content,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SideSheetScrim(
+    dismissible: Boolean,
+    alphaProvider: () -> Float,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BottomSheetDefaults.ScrimColor)
+            .graphicsLayer { alpha = alphaProvider() }
+            .then(
+                if (dismissible) {
+                    Modifier.semantics {
+                        onClick {
+                            onDismiss()
+                            true
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .pointerInput(onDismiss) {
+                detectTapGestures { onDismiss() }
+            },
+    )
 }

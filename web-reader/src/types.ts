@@ -118,7 +118,7 @@ export interface MetadataState {
     bookUuid: string;
     totalChapters: number;
     minChapterIndex: number;
-    chapterUrls: (string | null)[];
+    chapterUrlPrefix: string;
     memoryBudget?: ReaderMemoryBudget;
     conservativePreload?: boolean;
     language?: string;
@@ -141,4 +141,8 @@ export interface ChapterBundlePayload {
     isFixedLayout?: boolean;
     viewportWidth?: number;
     viewportHeight?: number;
+    preAnnotated?: boolean;
+    hasInlineColors?: boolean;
+    hasFootnoteCandidates?: boolean;
+    hasStylesheetColors?: boolean;
 }

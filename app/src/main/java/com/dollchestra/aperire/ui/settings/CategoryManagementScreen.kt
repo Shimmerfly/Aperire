@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.settings
 
 import androidx.compose.animation.core.Animatable
@@ -29,11 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -84,6 +81,7 @@ import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
@@ -91,17 +89,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemShapes
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
-import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
+import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableListShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -276,7 +273,7 @@ fun CategoryManagementContent(
             LazyColumn(
                 state = listState,
                 contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                 modifier = Modifier.fillMaxSize()
             ) {
                 itemsIndexed(
@@ -299,7 +296,7 @@ fun CategoryManagementContent(
                                 dragLiftState.value > CategoryManagementDefaults.ELEVATION_THRESHOLD
                         }
                     }
-                    val shapes = ListItemDefaults.rememberReorderableSegmentedShapes(
+                    val shapes = rememberReorderableListShapes(
                         index = index,
                         count = displayCategories.size,
                         isPressed = isRowPressed,
@@ -347,7 +344,7 @@ fun CategoryManagementContent(
                             bookCount = categoryBookCounts[category.id] ?: 0,
                             canMerge = canMerge,
                             shapes = shapes,
-                            colors = ListItemDefaults.expressiveSegmentedColors(),
+                            colors = aperireListColors(),
                             interactionSource = rowInteractionSource,
                             dragHandleModifier = Modifier.categoryDragHandle(category.id, dragState),
                             onEditClick = { activeDialog = CategoryManagementDialog.Edit(category) },
@@ -604,8 +601,8 @@ private fun CategoryItemRow(
     category: Category,
     bookCount: Int,
     canMerge: Boolean,
-    shapes: ListItemShapes,
-    colors: ListItemColors,
+    shapes: AperireListItemShapes,
+    colors: AperireListItemColors,
     interactionSource: MutableInteractionSource,
     onEditClick: () -> Unit,
     onMergeClick: () -> Unit,
@@ -634,7 +631,7 @@ private fun CategoryItemRow(
     }
     val ruleTextColor = if (activeConditionCount > 0) primaryColor else secondaryColor
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         onClick = onEditClick,
         shapes = shapes,
         colors = colors,
@@ -695,54 +692,40 @@ private fun CategoryItemRow(
                         modifier = Modifier.size(CategoryManagementDefaults.RowActionIconSize)
                     )
                 }
-                ExpressiveMenuTheme {
-                    ExpressiveMenuPopup(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        alignment = PopoverAlignment.End,
-                    ) {
-                        val menuItems = buildList {
-                            add(Triple(stringResource(R.string.bookshelf_category_edit_action), AperireIcons.Edit, onEditClick))
+                AperirePopoverMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    alignment = PopoverAlignment.End,
+                    width = 188.dp,
+                ) {
+                    AperireMenuActionGroup(
+                        actions = buildList {
+                            add(
+                AperireMenuAction(
+                    stringResource(R.string.bookshelf_category_edit_action),
+                    onEditClick,
+                    AperireIcons.Edit,
+                )
+            )
                             if (canMerge) {
-                                add(Triple(stringResource(R.string.bookshelf_category_merge_action), AperireIcons.Merge, onMergeClick))
+                                add(
+                    AperireMenuAction(
+                        stringResource(R.string.bookshelf_category_merge_action),
+                        onMergeClick,
+                        AperireIcons.Merge,
+                    )
+                )
                             }
                             add(
-                                Triple(
-                                    stringResource(R.string.action_delete),
-                                    AperireIcons.Delete,
-                                    onDeleteClick,
-                                )
-                            )
-                        }
-                        ScrollableMenuGroup(
-                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                            shapes = MenuDefaults.groupShapes(),
-                        ) {
-                            menuItems.forEachIndexed { index, (label, icon, action) ->
-                                val destructive = index == menuItems.lastIndex
-                                ExpressiveSelectableMenuItem(
-                                    text = { Text(label) },
-                                    selected = false,
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    },
-                                    shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    colors = if (destructive) {
-                                        expressiveDestructiveMenuItemColors()
-                                    } else {
-                                        MenuDefaults.selectableItemColors()
-                                    },
-                                )
-                            }
-                        }
-                    }
+                AperireMenuAction(
+                    stringResource(R.string.action_delete),
+                    onDeleteClick,
+                    AperireIcons.Delete,
+                    destructive = true,
+                )
+            )
+                        },
+                    )
                 }
             }
         },

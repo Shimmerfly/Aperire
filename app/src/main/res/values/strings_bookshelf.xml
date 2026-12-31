@@ -10,6 +10,18 @@
     <string name="book_series_volume_format">Vol. %1$s</string>
     <string name="bookshelf_empty_title">No books yet</string>
     <string name="bookshelf_empty_desc">Import local TXT, EPUB, MOBI, AZW3, AZW, or FB2 books to get started</string>
+    <string name="bookshelf_category_empty_title">No books in this category</string>
+    <string name="bookshelf_category_empty_desc">Pick books from your library or set an auto-classify rule</string>
+    <string name="bookshelf_category_empty_rule_desc">No books match the current auto-classify rule yet</string>
+    <string name="bookshelf_category_empty_action_add_books">Add books</string>
+    <string name="bookshelf_category_empty_action_set_rule">Set auto rule</string>
+    <string name="bookshelf_category_empty_action_edit_rule">Edit auto rule</string>
+    <string name="bookshelf_category_pick_books_title">Add to %1$s</string>
+    <string name="bookshelf_category_pick_books_search_hint">Search library books</string>
+    <plurals name="bookshelf_category_pick_books_confirm">
+        <item quantity="one">Add %1$d book</item>
+        <item quantity="other">Add %1$d books</item>
+    </plurals>
 
     <!-- Batch Actions & Selection -->
     <string name="bookshelf_action_sort">Sort &amp; group</string>
@@ -18,6 +30,7 @@
     <string name="bookshelf_group_by_none">None</string>
     <string name="bookshelf_group_by_author">Author</string>
     <string name="bookshelf_group_by_series">Series</string>
+    <string name="bookshelf_group_by_subject">Tag</string>
     <string name="bookshelf_group_by_directory">Folder</string>
     <string name="bookshelf_group_by_origin">Source</string>
     <string name="bookshelf_subgroup_by_title">Subgroup by</string>
@@ -26,6 +39,7 @@
     <string name="bookshelf_subgroup_style_folder">Folders</string>
     <string name="bookshelf_subgroup_ungrouped_series">Standalone</string>
     <string name="bookshelf_subgroup_ungrouped_author">Unknown author</string>
+    <string name="bookshelf_subgroup_ungrouped_subject">Untagged</string>
     <string name="bookshelf_subgroup_ungrouped_other">Other</string>
     <string name="bookshelf_subgroup_header_subtitle">%1$s · %2$s</string>
     <string name="bookshelf_view_options_remember_per_category">Remember per category</string>
@@ -261,9 +275,33 @@
     <string name="book_metadata_lookup_current_empty">Empty</string>
     <string name="book_metadata_lookup_also_apply_cover">Also replace cover</string>
     <string name="book_metadata_lookup_no_changes">All fetched fields match current values</string>
+    <string name="book_metadata_lookup_loading">Searching records…</string>
+    <string name="book_metadata_lookup_retry">Retry</string>
+    <string name="book_metadata_lookup_empty_desc">Try another keyword or switch data source</string>
+    <string name="book_metadata_lookup_switch_source">Try %1$s</string>
+    <string name="book_metadata_lookup_tag_cover">Cover</string>
+    <string name="book_metadata_lookup_tag_description">Synopsis</string>
+    <string name="book_metadata_lookup_tag_isbn">ISBN</string>
+    <string name="book_metadata_lookup_clear_selection">Clear</string>
+    <string name="book_metadata_lookup_section_additions">Fill missing (%1$d)</string>
+    <string name="book_metadata_lookup_section_overwrites">Overwrite existing (%1$d)</string>
+    <string name="book_metadata_lookup_badge_overwrite">Overwrite</string>
+    <string name="book_metadata_lookup_cover_hint_missing">Current book has no cover</string>
+    <string name="book_metadata_lookup_cover_hint_replace">Replaces the current cover</string>
+    <string name="book_metadata_lookup_expand">Expand</string>
+    <string name="book_metadata_lookup_collapse">Collapse</string>
+    <string name="book_metadata_lookup_apply_cover_only">Replace cover</string>
     <plurals name="book_metadata_lookup_fields_count">
         <item quantity="one">%1$d field</item>
         <item quantity="other">%1$d fields</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields">
+        <item quantity="one">Apply %1$d change</item>
+        <item quantity="other">Apply %1$d changes</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields_and_cover">
+        <item quantity="one">Apply %1$d change &amp; cover</item>
+        <item quantity="other">Apply %1$d changes &amp; cover</item>
     </plurals>
     <string name="book_export_sheet_title">Export file</string>
     <string name="book_export_share_sheet_title">Share file</string>
@@ -275,6 +313,9 @@
     <string name="book_export_txt_as_epub_desc">Export chapters, edited metadata, and table of contents as standard EPUB 3</string>
     <string name="book_export_inject_cover_title">Embed current cover</string>
     <string name="book_export_inject_cover_desc">Encode cover as standard JPEG inside the exported EPUB</string>
+    <string name="book_export_inject_notes_title">Merge notes &amp; footnotes</string>
+    <string name="book_export_inject_notes_desc">Embed chapter notes and custom/edited footnotes as standard EPUB 3 annotations</string>
+    <string name="book_export_inject_notes_desc_with_count">Embed %1$d notes and %2$d footnote edits as standard EPUB 3 annotations</string>
     <string name="book_export_format_unsupported_note">Metadata injection is not supported for this format; the original file will be exported</string>
     <string name="book_export_online_note">Online books are packaged as EPUB 3 with your latest edited metadata and cover</string>
     <string name="book_export_action_export">Export</string>
@@ -356,6 +397,8 @@
     <string name="bookshelf_roam_arrangement">Arrangement</string>
     <string name="bookshelf_roam_arrangement_random">Random</string>
     <string name="bookshelf_roam_arrangement_random_desc">Spread every book across the infinite desk without omissions</string>
+    <string name="bookshelf_roam_arrangement_cover_hue">Cover hue</string>
+    <string name="bookshelf_roam_arrangement_cover_hue_desc">Arrange covers into a continuous spectrum by dominant color and brightness</string>
     <string name="bookshelf_roam_shuffle">Shuffle books</string>
     <string name="bookshelf_roam_serendipity">Random book</string>
     <string name="bookshelf_roam_hint">Drag in any direction, pinch to zoom, or tap empty space to toggle controls</string>
@@ -412,13 +455,13 @@
     <string name="bookshelf_settings_sort_publish_date">Publication date</string>
     <string name="bookshelf_settings_sort_last_read">Last read</string>
     <string name="bookshelf_settings_sort_reading_progress">Reading progress</string>
+    <string name="bookshelf_settings_sort_word_count">Word count</string>
+    <string name="bookshelf_settings_sort_file_size">File size</string>
     <string name="bookshelf_settings_category_title">Category management</string>
     <string name="bookshelf_settings_show_category_bar">Show category bar</string>
     <string name="bookshelf_settings_show_category_bar_desc">Hide the bar and switch categories from the top title when off</string>
     <string name="bookshelf_settings_show_count">Show book count</string>
     <string name="bookshelf_settings_show_count_desc">Show book count on category labels</string>
-    <string name="bookshelf_settings_unwrap_single_book_groups">Unwrap single-book groups</string>
-    <string name="bookshelf_settings_unwrap_single_book_groups_desc">Show single-book authors or series directly instead of as folders</string>
     <string name="bookshelf_settings_clear_category_views">Reset category view overrides</string>
     <plurals name="bookshelf_settings_clear_category_views_desc">
         <item quantity="one">%1$d category customized</item>

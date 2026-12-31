@@ -4,7 +4,7 @@
 
 # Aperire
 
-**Jetpack Compose、Navigation 3、Material 3 Expressive で構築された、ローカルファーストかつ拡張可能な Android 向け EPUB・MOBI・AZW3・AZW・FB2・TXT リーダー。統一 TypeScript リーディングステージとサンドボックス化 QuickJS ソース拡張機能を搭載。**
+**Jetpack Compose、Navigation 3、Material 3 Expressive で構築された、ローカルファーストかつ拡張可能な Android 向け EPUB・MOBI・AZW3・AZW・FB2・TXT リーダー。Rust ネイティブコア、統一 TypeScript リーディングステージ、サンドボックス化 QuickJS ソース拡張機能を搭載。**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## 概要
 
-**Aperire** は、美しい組版、心地よい手触りのモーション、そして決定論的なレンダリングを追求したローカルファースト・拡張可能な Android 電子書籍リーダーです。ローカルの `EPUB`・`MOBI`・`AZW3`・`AZW`・`FB2`・`TXT` 書籍は、フォルダスキャン、クラウドストレージ、または Android の **アプリで開く** / **共有** シートから直接インポートできます。Aperire にはオンラインストアやコンテンツソースが一切内蔵されていませんが、必要に応じて外部のサードパーティ拡張機能リポジトリを追加し、サンドボックス化された **探す** エンジン（ストリーミング閲覧および EPUB3 オフラインキャッシュ）を利用できます。ローカル・リモートいずれの章も、事前構造化された HTML パイプラインを経て仮想ドメイン上の常駐 WebView（TypeScript リーディングステージ）へ流し込まれ、UI クローム、表紙トランジション、本棚管理、音声読み上げ（TTS）、データ永続化はネイティブの Jetpack Compose が統合的に制御します。
+**Aperire** は、美しい組版、心地よい手触りのモーション、そして決定論的なレンダリングを追求したローカルファースト・拡張可能な Android 電子書籍リーダーです。ローカルの `EPUB`・`MOBI`・`AZW3`・`AZW`・`FB2`・`TXT` 書籍は、フォルダスキャン、クラウドストレージ、または Android の **アプリで開く** / **共有** シートから直接インポートできます。Aperire にはオンラインストアやコンテンツソースが一切内蔵されていませんが、必要に応じて外部のサードパーティ拡張機能リポジトリを追加し、サンドボックス化された **探す** エンジン（ストリーミング閲覧および EPUB3 オフラインキャッシュ）を利用できます。ローカル・リモートいずれの章も、Rust ネイティブの解析・HTML パイプライン（`:core:native` / UniFFI）を経て仮想ドメイン上の常駐 WebView（TypeScript リーディングステージ）へ流し込まれ、UI クローム、表紙トランジション、本棚管理、音声読み上げ（TTS）、データ永続化はネイティブの Jetpack Compose が統合的に制御します。
 
 ## スクリーンショット
 
@@ -237,7 +237,7 @@
 <br />
 
 - オンライン書店や初期ソースは一切内蔵せず、外部拡張を導入するまで **探す** タブは非表示です（**設定 → 書籍管理 → 「探す」タブ** で変更可能）。
-- 外部 HTTPS リポジトリは隔離された **QuickJS** サンドボックス上で動作し、SHA-256 整合性検証、マニフェストドメインホワイトリスト、明示的権限確認、レート制限、Keystore 暗号化 Cookie 保存を強制します。
+- 外部 HTTPS リポジトリはネイティブの Rust **QuickJS**（`rquickjs`）サンドボックス上で動作し、SHA-256 整合性検証、マニフェストドメインホワイトリスト、明示的権限確認、レート制限、Keystore 暗号化 Cookie 保存を強制します。
 
 </details>
 
@@ -245,10 +245,15 @@
 
 | 依存環境 | バージョン / 要件 | 用途 |
 | :--- | :--- | :--- |
-| **Android 端末 / エミュレータ** | Android 9+（`minSdk 28`, `targetSdk 36`, `compileSdk 37`） | 実行環境 |
+| **Android 端末 / エミュレータ** | Android 9+（`minSdk 28`, `targetSdk 36`、WebView 105 以上推奨） | 実行環境 |
 | **JDK** | JDK 21+（Gradle Daemon、`compileOptions` のターゲットは Java 17） | ビルド |
-| **Android Studio** | Narwhal / Otter 以降を推奨 | IDE |
+| **Android SDK / NDK** | `compileSdk 37` + Android NDK（`local.properties` の `sdk.dir` または `ANDROID_HOME` / `ANDROID_NDK_HOME` で指定） | ビルド |
 | **Bun** | `>= 1.x` | `web-reader` のバンドル（Gradle から自動実行）および `extensions/sdk` の型チェック |
+| **Rust ツールチェーン** | Stable Rust（`rust-version 1.85+`、edition 2024）+ [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | `:core:native` 経由でのホストライブラリ・UniFFI バインディング・`libaperire_core.so` ビルド |
+| **Android CLI / IDE *（任意）*** | `android` CLI（`runDebug` での差分インストール＆起動用）または任意のエディタ / Android Studio | 開発ワークフロー |
+
+- **IDE 不要**：ビルド、インストール、テストはすべてターミナルから直接実行できます。スタンドアロンの `android` CLI を使用しない場合は、`runDebug` の代わりに `./scripts/gradlew-serial.sh installDebug`（または `./gradlew installDebug`）を使用してください。
+- **Rust・NDK セットアップ**：[rustup](https://rustup.rs/) で Rust（`rustfmt`・`clippy` 含む）を導入後、`cargo install cargo-ndk` と `rustup target add aarch64-linux-android` を実行します（マルチ ABI リリースには `armv7-linux-androideabi`・`x86_64-linux-android` も追加；ローカル Debug は既定で `arm64-v8a`）。Gradle は `ANDROID_NDK_HOME` または `local.properties`（`ndk.dir` / `sdk.dir/ndk/`）から NDK と `libclang`（`rquickjs` bindgen 用）を自動検出し、`-PaperireRustAbis`・`-PaperireRustProfile` や環境変数 `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO` での上書きに対応します。
 
 ## ビルドと実行
 
@@ -259,10 +264,10 @@ git clone https://github.com/sayakaho/Aperire.git
 cd Aperire
 ```
 
-1. `local.properties` が Android SDK（`sdk.dir=...`）を指していること、および `bun` が `PATH` に通っていることを確認します。
-2. 接続中の端末またはエミュレータへ Debug APK をビルド・インストールします（Gradle ビルド時に `buildWebReader` が自動実行されます）：
+1. `local.properties` が Android SDK（`sdk.dir=...`）を指しており、`bun` と `cargo`（`cargo-ndk` を含む）が `PATH` または `~/.cargo/bin` で利用できることを確認します。
+2. 接続中の端末またはエミュレータへ Debug APK をビルド・インストールします（Gradle ビルド時に `:core:native` の Rust ビルドと `buildWebReader` が自動実行されます）：
    ```bash
-   ./scripts/gradlew-serial.sh runDebug
+   ./scripts/gradlew-serial.sh runDebug  # android CLI で差分インストール＆起動（未導入の場合は installDebug）
    ```
 3. *（任意）* `web-reader/` や `extensions/` SDK コントラクトの TypeScript 型チェックや単体テストを実行する場合は、初回のみ開発依存関係をインストールします：
    ```bash
@@ -284,6 +289,8 @@ cd Aperire
 | **Web Reader JS バンドル** | `./scripts/gradlew-serial.sh buildWebReader` |
 | **Web Reader テスト実行** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
 | **拡張機能 SDK 型チェック** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **Rust フォーマット＆Clippy** | `cargo fmt --manifest-path core/native/rust/Cargo.toml --all -- --check` / `cargo clippy --manifest-path core/native/rust/Cargo.toml --workspace --all-targets -- -D warnings` |
+| **Rust コアテスト実行** | `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` |
 | **全 Kotlin 単体テスト実行** | `./scripts/gradlew-serial.sh testAllUnit` |
 | **特定テストの実行** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
 | **Debug APK のビルド** | `./scripts/gradlew-serial.sh assembleDebug` |
@@ -291,19 +298,19 @@ cd Aperire
 
 ### リリースとバージョニング
 
-リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。`app/build.gradle.kts` の `versionName` と [`CHANGELOG.md`](../../CHANGELOG.md) を更新し、`chore(release): vX.Y.Z` としてコミットして `main` にプッシュすると、main CI 成功後に Release ワークフローが Android Lint の実行、`Aperire-<version>.apk` への署名、`vX.Y.Z` タグの作成、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期を自動実行します。
+リリースはセマンティックバージョニング（`vMAJOR.MINOR.PATCH`）に従い、[`.github/workflows/release.yml`](../../.github/workflows/release.yml) によって自動化されています。`app/build.gradle.kts` の `versionName` と [`CHANGELOG.md`](../../CHANGELOG.md) を更新し、`chore(release): vX.Y.Z` としてコミットして `main` にプッシュすると、main CI 成功後に Release ワークフローが Android Lint の実行、ABI 分割済み APK（`Aperire-<version>-{arm64-v8a,armeabi-v7a,x86_64,universal}.apk`、および互換用の universal 版 `Aperire-<version>.apk`）への署名、`vX.Y.Z` タグの作成、SLSA ビルド来歴証明を含む `SHA256SUMS.txt` の生成、GitHub Releases への公開、および [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest) への同期を自動実行します。
 
 ご自身の Google Cloud プロジェクトを使って Google Drive フォルダのフル閲覧（`drive.readonly`）を有効にしたい場合は、[Personal Build Guide](../personal-drive-build.md) をご覧ください（フォーク後に `release.yml` の `github.repository` 制限を調整するか、ローカルビルドを使用してください）。
 
 ## アーキテクチャ
 
-Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージを組み合わせています：
+Aperire は 6 つの Gradle モジュールで厳格な単方向境界をコンパイル時に強制し、分離された TypeScript リーディングステージと Rust ネイティブ加速コアを組み合わせています：
 
 <picture>
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-mobile-dark.svg" />
   <source media="(max-width: 640px)" srcset="../../assets/readme/architecture-mobile-light.svg" />
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-desktop-dark.svg" />
-  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 機能・パイプライン構成図 — 取り込み、HTML 解析、仮想ドメイン TypeScript ステージ、ネイティブ Room SSOT" width="100%" />
+  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 機能・パイプライン構成図 — 取り込み、Rust HTML 解析、仮想ドメイン TypeScript ステージ、ネイティブ Room SSOT" width="100%" />
 </picture>
 
 ```text
@@ -325,9 +332,14 @@ Aperire は 5 つの Gradle モジュールで厳格な単方向境界をコン�
 :core:data — Single Source of Truth（SSOT）＆ Room KSP（Android Library）
    ├──► Room（KSP）+ DataStore Preferences + Keystore AES-GCM 暗号化
    ├──► アプリ専用サンドボックスストレージ、ローカル自動バックアップ、システム TTS
-   ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）、FB2（Fb2Parser）パイプライン
-   ├──► QuickJS 拡張ランタイム、ドメインホワイトリスト HTTP ブリッジ、暗号化 Cookie、EPUB3 ビルダー
-   └──► Google Drive・OneDrive・WebDAV・S3 互換リモート同期／転送ゲートウェイ
+   ├──► Rust パーサーの薄い UniFFI ファサードとセッションプール（BookArchive、TxtParser、EpubChapterPipeline）
+   ├──► Rust rquickjs 拡張ブリッジ、OkHttp ドメインホワイトリスト HTTP ブリッジ、暗号化 Cookie、エクスポートファサード
+   └──► Google Drive・OneDrive・WebDAV・S3 同期／転送（Kotlin LWW マージと SigV4/WebDAV）と `.aperire` コーデックブリッジ
+
+:core:native — Rust ネイティブ加速コア（core/native/rust、UniFFI + JNA）
+   ├──► aperire-core：EPUB/MOBI/AZW3/FB2/TXT デコード、html5ever サニタイズと APRB バイナリパイプライン、rayon 並列検索、文字コード判定とチャプター分割
+   ├──► 中国語簡繁変換、OpenType メタデータ、非破壊エクスポート／注入、`.aperire` ストリーミング ZIP コーデック
+   └──► 拡張エンジン：rquickjs QuickJS サンドボックス、html5ever/scraper CSS・HTML ブリッジ、共有フェッチスレッドプール
 
 :core:ai — 分離された神経 TTS ランタイム（`:ai` プロセス、AIDL + Sherpa-ONNX；Debug ビルドのみ）
    └──► debugImplementation のみで組み込み。Release / Nightly は no-op の AiRuntimeBridge（システム TTS）を使用
@@ -365,7 +377,8 @@ Aperire/
 ├── core/
 │   ├── domain/                     # Pure JVM Kotlin モデル、リーダー演算・プロトコル、拡張機能コントラクト、統計
 │   ├── ai/                         # 分離された神経 TTS ランタイム（`:ai` プロセス、Sherpa-ONNX）— debugImplementation のみ
-│   ├── data/                       # Room KSP（schemas/）、DataStore、パーサー、QuickJS、クラウド同期、TTS、testFixtures
+│   ├── data/                       # Room KSP（schemas/）、DataStore、パーサー／QuickJS UniFFI ファサード、OkHttp 同期・HTTP ブリッジ、TTS
+│   ├── native/                     # :core:native モジュールと内包 Rust workspace（rust/crates/{aperire-core,uniffi-bindgen}、UniFFI）
 │   └── designsystem/               # MD3E テーマ、MotionTokens、共通 UI キット、AperireIcons、共有 UI リソース
 ├── assets/                         # アプリアイコン＆紹介用スクリーンショット
 ├── config/

@@ -2,8 +2,6 @@ package com.dollchestra.aperire.ui.settings
 
 import android.content.res.Configuration
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,10 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,16 +55,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableItem
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import java.io.IOException
@@ -83,8 +74,6 @@ private object LicensesDefaults {
     const val ASSET_PATH = "legal/THIRD_PARTY_NOTICES.md"
 
     val HeaderHorizontalPadding = 4.dp
-    val ItemHorizontalPadding = 16.dp
-    val ItemVerticalPadding = 14.dp
     val ActionButtonIconSize = 16.dp
     val ActionButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
 }
@@ -292,9 +281,9 @@ fun LicensesContent(
 
                     filteredSections.forEachIndexed { index, section ->
                         item(key = "section_header_$index", contentType = "section_header") {
-                            SectionHeader(title = section.title)
+                            AperireSectionHeader(title = section.title)
                         }
-                        segmentedGroup(
+                        listGroup(
                             keyPrefix = "license_section_$index",
                             bottomSpacing = AperireListSpacing.SectionGap,
                         ) {
@@ -314,9 +303,9 @@ fun LicensesContent(
 
                     if (notices.licenseReferences.isNotEmpty()) {
                         item(key = "license_refs_header", contentType = "section_header") {
-                            SectionHeader(title = stringResource(R.string.about_licenses_section_references))
+                            AperireSectionHeader(title = stringResource(R.string.about_licenses_section_references))
                         }
-                        segmentedGroup(keyPrefix = "license_refs") {
+                        listGroup(keyPrefix = "license_refs") {
                             notices.licenseReferences.forEach { reference ->
                                 item(key = reference.id) {
                                     ExpandableLicenseReferenceItem(
@@ -404,152 +393,99 @@ private fun ExpandableLibrarySegmentItem(
     onToggle: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
     val matchedReferences = remember(library.licenses, references) {
         library.licenses.mapNotNull { token -> resolveLicenseReference(token, references) }.distinctBy { it.id }
     }
 
-    Surface(
-        shape = shape,
-        color = containerColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        role = Role.Button,
-                        onClick = {
-                            haptics.click()
-                            onToggle()
-                        },
-                    )
-                    .padding(
-                        horizontal = LicensesDefaults.ItemHorizontalPadding,
-                        vertical = LicensesDefaults.ItemVerticalPadding,
-                    ),
+    AperireExpandableItem(
+        expanded = expanded,
+        onToggle = onToggle,
+        headerContent = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
+                Text(
+                    text = library.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onSurface,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!library.detail.isNullOrBlank()) {
                     Text(
-                        text = library.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurface,
+                        text = library.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
                         maxLines = if (expanded) Int.MAX_VALUE else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!library.detail.isNullOrBlank()) {
-                        Text(
-                            text = library.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = if (expanded) Int.MAX_VALUE else 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    library.licenses.forEach { license ->
-                        LicenseBadgePill(license = license)
-                    }
-                    SegmentedExpandChevron(
-                        expanded = expanded,
-                        tint = colorScheme.outline,
-                    )
                 }
             }
+        },
+        headerTrailingContent = {
+            library.licenses.forEach { license ->
+                LicenseBadgePill(license = license)
+            }
+        },
+    ) {
+        if (!library.websiteLabel.isNullOrBlank()) {
+            Text(
+                text = library.websiteLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = colorScheme.primary,
+            )
+        }
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = MotionTokens.verticalExpandEnter(),
-                exit = MotionTokens.verticalExpandExit(),
+        matchedReferences.forEach { reference ->
+            Text(
+                text = reference.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+            )
+        }
+
+        val primaryLicenseUrl = matchedReferences.firstOrNull { !it.url.isNullOrBlank() }?.url
+        if (!library.websiteUrl.isNullOrBlank() || !primaryLicenseUrl.isNullOrBlank()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = LicensesDefaults.ItemHorizontalPadding,
-                            end = LicensesDefaults.ItemHorizontalPadding,
-                            bottom = LicensesDefaults.ItemVerticalPadding,
-                        ),
-                ) {
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                    if (!library.websiteLabel.isNullOrBlank()) {
+                if (!library.websiteUrl.isNullOrBlank()) {
+                    FilledTonalButton(
+                        onClick = { onOpenUrl(library.websiteUrl) },
+                        shape = PillShape,
+                        contentPadding = LicensesDefaults.ActionButtonPadding,
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = library.websiteLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colorScheme.primary,
+                            text = stringResource(R.string.about_licenses_project_page),
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
-
-                    matchedReferences.forEach { reference ->
-                        Text(
-                            text = reference.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
+                }
+                if (!primaryLicenseUrl.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = { onOpenUrl(primaryLicenseUrl) },
+                        shape = PillShape,
+                        contentPadding = LicensesDefaults.ActionButtonPadding,
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
                         )
-                    }
-
-                    val primaryLicenseUrl = matchedReferences.firstOrNull { !it.url.isNullOrBlank() }?.url
-                    if (!library.websiteUrl.isNullOrBlank() || !primaryLicenseUrl.isNullOrBlank()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (!library.websiteUrl.isNullOrBlank()) {
-                                FilledTonalButton(
-                                    onClick = { onOpenUrl(library.websiteUrl) },
-                                    shape = PillShape,
-                                    contentPadding = LicensesDefaults.ActionButtonPadding,
-                                ) {
-                                    Icon(
-                                        imageVector = AperireIcons.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.about_licenses_project_page),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
-                            if (!primaryLicenseUrl.isNullOrBlank()) {
-                                OutlinedButton(
-                                    onClick = { onOpenUrl(primaryLicenseUrl) },
-                                    shape = PillShape,
-                                    contentPadding = LicensesDefaults.ActionButtonPadding,
-                                ) {
-                                    Icon(
-                                        imageVector = AperireIcons.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.about_licenses_view_license),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.about_licenses_view_license),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
             }
@@ -564,91 +500,43 @@ private fun ExpandableLicenseReferenceItem(
     onToggle: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
 
-    Surface(
-        shape = shape,
-        color = containerColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape),
+    AperireExpandableItem(
+        expanded = expanded,
+        onToggle = onToggle,
+        headerContent = {
+            Text(
+                text = reference.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = colorScheme.onSurface,
+                maxLines = if (expanded) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        role = Role.Button,
-                        onClick = {
-                            haptics.click()
-                            onToggle()
-                        },
-                    )
-                    .padding(
-                        horizontal = LicensesDefaults.ItemHorizontalPadding,
-                        vertical = LicensesDefaults.ItemVerticalPadding,
-                    ),
+        Text(
+            text = reference.summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = colorScheme.onSurfaceVariant,
+        )
+        if (!reference.url.isNullOrBlank()) {
+            OutlinedButton(
+                onClick = { onOpenUrl(reference.url) },
+                shape = PillShape,
+                contentPadding = LicensesDefaults.ActionButtonPadding,
             ) {
+                Icon(
+                    imageVector = AperireIcons.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = reference.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface,
-                    maxLines = if (expanded) Int.MAX_VALUE else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.about_licenses_view_license),
+                    style = MaterialTheme.typography.labelLarge,
                 )
-                SegmentedExpandChevron(
-                    expanded = expanded,
-                    tint = colorScheme.outline,
-                )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = MotionTokens.verticalExpandEnter(),
-                exit = MotionTokens.verticalExpandExit(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = LicensesDefaults.ItemHorizontalPadding,
-                            end = LicensesDefaults.ItemHorizontalPadding,
-                            bottom = LicensesDefaults.ItemVerticalPadding,
-                        ),
-                ) {
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text(
-                        text = reference.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                    )
-                    if (!reference.url.isNullOrBlank()) {
-                        OutlinedButton(
-                            onClick = { onOpenUrl(reference.url) },
-                            shape = PillShape,
-                            contentPadding = LicensesDefaults.ActionButtonPadding,
-                        ) {
-                            Icon(
-                                imageVector = AperireIcons.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(LicensesDefaults.ActionButtonIconSize),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.about_licenses_view_license),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -824,15 +712,15 @@ private val PreviewNotices = ParsedOpenSourceNotices(
             ),
         ),
         OpenSourceSection(
-            title = "Parsing & Networking",
+            title = "Parsing, Networking & Native Rust Core",
             libraries = listOf(
                 OpenSourceLibrary(
-                    id = "preview_jsoup",
-                    name = "jsoup",
+                    id = "preview_uniffi",
+                    name = "UniFFI",
                     detail = null,
-                    licenses = listOf("MIT"),
-                    websiteLabel = "jsoup.org",
-                    websiteUrl = "https://jsoup.org/",
+                    licenses = listOf("MPL-2.0"),
+                    websiteLabel = "github.com/mozilla/uniffi-rs",
+                    websiteUrl = "https://github.com/mozilla/uniffi-rs",
                 ),
             ),
         ),

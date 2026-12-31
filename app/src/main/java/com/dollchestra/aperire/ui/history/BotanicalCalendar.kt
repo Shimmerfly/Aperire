@@ -1,6 +1,6 @@
+
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.material3.MenuDefaults
 import android.text.format.DateFormat as AndroidDateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -58,22 +58,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.currentJavaLocale
+import com.dollchestra.aperire.ui.components.formatReadingDuration
+import com.dollchestra.aperire.ui.components.rememberDateFormatter
+import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.components.currentJavaLocale
-import com.dollchestra.aperire.ui.components.rememberDateFormatter
-import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -82,7 +81,6 @@ import java.time.format.TextStyle as JavaTextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import com.dollchestra.aperire.ui.components.formatReadingDuration
 
 private const val CALENDAR_DAYS_PER_WEEK = 7
 private const val CALENDAR_FIXED_WEEK_ROWS = 6
@@ -99,6 +97,7 @@ private object BotanicalCalendarDefaults {
     val CompactDotSize = 4.dp
     val MilestoneBlossomRadius = 3.6.dp
     val StepperButtonSize = 36.dp
+    val MonthMenuWidth = 220.dp
     val MonthMenuMaxHeight = 280.dp
 }
 
@@ -445,73 +444,46 @@ private fun ZineCalendarMasthead(
                 }
             }
 
-            ExpressiveMenuTheme {
-                ExpressiveMenuPopup(
-                    expanded = menuExpanded,
-                    onDismissRequest = onDismissMenu,
-                    direction = PopoverDirection.Below,
-                    alignment = PopoverAlignment.Start,
-                ) {
-                    ScrollableMenuGroup(
-                        maxHeight = BotanicalCalendarDefaults.MonthMenuMaxHeight,
-                        shapes = MenuDefaults.groupShapes(),
-                    ) {
-                        availableMonths.forEachIndexed { index, ym ->
-                            val isSelected = ym == displayedMonth
-                            val itemDigest = monthDigests[ym]
-                            ExpressiveSelectableMenuItem(
-                                text = { Text(formatPopoverMonth(ym)) },
-                                selected = isSelected,
-                                onClick = {
-                                    onSelectMonth(ym)
-                                },
-                                shapes = MenuDefaults.itemShape(
-                                    index = index,
-                                    count = availableMonths.size
-                                ),
-                                trailingContent = if (itemDigest != null && itemDigest.activeDayCount > 0) {
-                                    {
-                                        val itemPair = itemDigest.accentPair ?: defaultAccentPair
-                                        val daysText = pluralStringResource(
-                                            R.plurals.history_calendar_month_active_days,
-                                            itemDigest.activeDayCount,
-                                            itemDigest.activeDayCount,
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        ) {
-                                            Text(
-                                                text = daysText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isSelected) {
-                                                    colorScheme.onTertiaryContainer
-                                                } else {
-                                                    colorScheme.onSurfaceVariant
-                                                },
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(itemPair.onContainer.copy(alpha = 0.85f)),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
-                                selectedLeadingIcon = {
-                                    Icon(
-                                        AperireIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                    )
-                                },
-                            )
+            AperirePopoverMenu(
+                expanded = menuExpanded,
+                onDismissRequest = onDismissMenu,
+                direction = PopoverDirection.Below,
+                alignment = PopoverAlignment.Start,
+                width = BotanicalCalendarDefaults.MonthMenuWidth,
+            ) {
+                AperireSingleChoiceMenuGroup(
+                    options = availableMonths,
+                    selectedOption = displayedMonth,
+                    onSelect = onSelectMonth,
+                    labelProvider = { formatPopoverMonth(it) },
+                    maxHeight = BotanicalCalendarDefaults.MonthMenuMaxHeight,
+                    optionTrailingContent = { ym, isSelected ->
+                        val itemDigest = monthDigests[ym]
+                        if (itemDigest != null && itemDigest.activeDayCount > 0) {
+                            val accent = itemDigest.accentPair ?: defaultAccentPair
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.history_calendar_month_active_days,
+                                        itemDigest.activeDayCount,
+                                        itemDigest.activeDayCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariant,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.onContainer.copy(alpha = 0.85f)),
+                                )
+                            }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
 

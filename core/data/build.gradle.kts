@@ -43,6 +43,7 @@ ksp {
 
 dependencies {
     api(project(":core:domain"))
+    implementation(project(":core:native"))
 
     implementation(libs.androidx.core.ktx)
     api(libs.androidx.datastore.preferences)
@@ -51,15 +52,13 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.jsoup)
-    implementation(libs.commons.compress)
     implementation(libs.androidsvg)
     api(libs.okhttp)
-    implementation(libs.quickjs.kt)
 
     testFixturesImplementation(libs.robolectric)
 
     testImplementation(libs.junit)
+    testImplementation(libs.jna)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.robolectric)

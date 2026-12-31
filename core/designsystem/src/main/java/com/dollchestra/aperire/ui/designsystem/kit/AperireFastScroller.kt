@@ -152,18 +152,18 @@ private const val SECTION_HEADER_DEFAULT_HEIGHT_RATIO = 0.28f
 private const val EXPANDED_GROUP_DEFAULT_HEIGHT_RATIO = 1.45f
 private const val END_SNAP_CLAMP_OFFSET_PX = Int.MAX_VALUE / 4
 
-enum class FastScrollItemKind {
+enum class AperireFastScrollItemKind {
     Standard,
     SectionHeader,
     ExpandedGroup,
 }
 
-enum class FastScrollHapticStyle {
+enum class AperireFastScrollHapticStyle {
     Subtle,
     Tick,
 }
 
-enum class FastScrollBubbleTone {
+enum class AperireFastScrollBubbleTone {
     Accent,
     Surface,
 }
@@ -186,7 +186,7 @@ interface AperireFastScrollState {
 fun rememberLazyListFastScrollState(
     listState: LazyListState,
     itemCount: Int,
-    itemKindForIndex: (dataIndex: Int) -> FastScrollItemKind = { FastScrollItemKind.Standard },
+    itemKindForIndex: (dataIndex: Int) -> AperireFastScrollItemKind = { AperireFastScrollItemKind.Standard },
     headerItemCount: Int = 0,
     topAnchorHeightPx: Float = 0f,
 ): AperireFastScrollState {
@@ -222,7 +222,7 @@ fun rememberLazyGridFastScrollState(
             itemCount = itemCount,
             columns = safeColumns,
             itemKindForIndex = { index ->
-                if (isFullSpanItem(index)) FastScrollItemKind.SectionHeader else FastScrollItemKind.Standard
+                if (isFullSpanItem(index)) AperireFastScrollItemKind.SectionHeader else AperireFastScrollItemKind.Standard
             },
         )
     }
@@ -446,8 +446,8 @@ fun AperireFastScrollerOverlay(
     subtitleForIndex: ((dataIndex: Int) -> String?)? = null,
     segmentStartIndices: IntArray = EmptySegmentStartIndices,
     hapticBucketForIndex: ((dataIndex: Int) -> Any?)? = null,
-    hapticStyle: FastScrollHapticStyle = FastScrollHapticStyle.Subtle,
-    bubbleTone: FastScrollBubbleTone = FastScrollBubbleTone.Accent,
+    hapticStyle: AperireFastScrollHapticStyle = AperireFastScrollHapticStyle.Subtle,
+    bubbleTone: AperireFastScrollBubbleTone = AperireFastScrollBubbleTone.Accent,
     bubbleMaxWidth: Dp = DefaultBubbleMaxWidth,
     onAnchorDataIndexChange: ((Int?) -> Unit)? = null,
     onTrackTap: (() -> Unit)? = null,
@@ -857,7 +857,7 @@ private fun rememberActiveBubbleLabelState(
     controller: FastScrollerController,
     labelForIndex: ((dataIndex: Int) -> String?)?,
     hapticBucketForIndex: ((dataIndex: Int) -> Any?)?,
-    hapticStyle: FastScrollHapticStyle,
+    hapticStyle: AperireFastScrollHapticStyle,
 ): State<String?> {
     val haptics = AperireHaptics.current
     val currentHaptics by rememberUpdatedState(haptics)
@@ -888,8 +888,8 @@ private fun rememberActiveBubbleLabelState(
             .collect { (_, bucketKey) ->
                 if (controller.shouldTriggerBucketHaptic(bucketKey)) {
                     when (currentHapticStyle) {
-                        FastScrollHapticStyle.Subtle -> currentHaptics.subtleTick()
-                        FastScrollHapticStyle.Tick -> currentHaptics.tick()
+                        AperireFastScrollHapticStyle.Subtle -> currentHaptics.subtleTick()
+                        AperireFastScrollHapticStyle.Tick -> currentHaptics.tick()
                     }
                 }
             }
@@ -1221,7 +1221,7 @@ private fun BoxScope.FastScrollerThumb(
 private fun BoxScope.FastScrollerBubble(
     labelProvider: () -> String,
     subtitleProvider: () -> String?,
-    bubbleTone: FastScrollBubbleTone,
+    bubbleTone: AperireFastScrollBubbleTone,
     bubbleMaxWidth: Dp,
     bubbleProgressProvider: () -> Float,
     isDark: Boolean,
@@ -1233,7 +1233,7 @@ private fun BoxScope.FastScrollerBubble(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val rtlSign = if (isRtl) -1f else 1f
     val bubbleShadow = AperireShadowLevel.Panel
-    val isSurfaceTone = bubbleTone == FastScrollBubbleTone.Surface
+    val isSurfaceTone = bubbleTone == AperireFastScrollBubbleTone.Surface
     val containerColor = if (isSurfaceTone) colors.surfaceBright else colors.primaryContainer
     val labelColor = if (isSurfaceTone) colors.onSurface else colors.onPrimaryContainer
     val subtitleColor = if (isSurfaceTone) colors.primary else colors.onPrimaryContainer.copy(alpha = BUBBLE_SUBTITLE_ALPHA)
@@ -1546,7 +1546,7 @@ internal data class FastScrollRowMap(
     val rowCount: Int,
     val rowFirstDataIndex: IntArray,
     val dataIndexToRow: IntArray,
-    val rowKind: Array<FastScrollItemKind>,
+    val rowKind: Array<AperireFastScrollItemKind>,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -1571,7 +1571,7 @@ internal data class FastScrollRowMap(
 internal fun buildFastScrollRowMap(
     itemCount: Int,
     columns: Int,
-    itemKindForIndex: (Int) -> FastScrollItemKind,
+    itemKindForIndex: (Int) -> AperireFastScrollItemKind,
 ): FastScrollRowMap {
     if (itemCount <= 0) {
         return FastScrollRowMap(
@@ -1596,24 +1596,24 @@ internal fun buildFastScrollRowMap(
     }
 
     val rowStarts = ArrayList<Int>(itemCount / safeColumns + 4)
-    val rowKinds = ArrayList<FastScrollItemKind>(itemCount / safeColumns + 4)
+    val rowKinds = ArrayList<AperireFastScrollItemKind>(itemCount / safeColumns + 4)
     val dataToRow = IntArray(itemCount)
     var currentRow = -1
     var colCursor = 0
 
     for (index in 0 until itemCount) {
         val kind = itemKindForIndex(index)
-        if (kind == FastScrollItemKind.SectionHeader) {
+        if (kind == AperireFastScrollItemKind.SectionHeader) {
             currentRow++
             rowStarts.add(index)
-            rowKinds.add(FastScrollItemKind.SectionHeader)
+            rowKinds.add(AperireFastScrollItemKind.SectionHeader)
             dataToRow[index] = currentRow
             colCursor = 0
         } else {
             if (colCursor == 0) {
                 currentRow++
                 rowStarts.add(index)
-                rowKinds.add(FastScrollItemKind.Standard)
+                rowKinds.add(AperireFastScrollItemKind.Standard)
             }
             dataToRow[index] = currentRow
             colCursor++
@@ -1772,10 +1772,10 @@ internal fun buildLockedDragGeometry(
     val prefix = FloatArray(rowMap.rowCount + 1)
     prefix[0] = topAnchorStepPx.coerceAtLeast(0f)
     for (r in 0 until rowMap.rowCount) {
-        val step = when (rowMap.rowKind.getOrElse(r) { FastScrollItemKind.Standard }) {
-            FastScrollItemKind.Standard -> safeStandardStep
-            FastScrollItemKind.SectionHeader -> safeSectionStep
-            FastScrollItemKind.ExpandedGroup -> safeGroupStep
+        val step = when (rowMap.rowKind.getOrElse(r) { AperireFastScrollItemKind.Standard }) {
+            AperireFastScrollItemKind.Standard -> safeStandardStep
+            AperireFastScrollItemKind.SectionHeader -> safeSectionStep
+            AperireFastScrollItemKind.ExpandedGroup -> safeGroupStep
         }
         prefix[r + 1] = prefix[r] + step
     }
@@ -2218,15 +2218,15 @@ private class LazyListFastScrollState(
                         out.firstRowOffsetY = info.offset
                     }
                     when (rowMap.rowKind[dataIdx]) {
-                        FastScrollItemKind.Standard -> {
+                        AperireFastScrollItemKind.Standard -> {
                             out.standardSum += itemStep
                             out.standardCount++
                         }
-                        FastScrollItemKind.SectionHeader -> {
+                        AperireFastScrollItemKind.SectionHeader -> {
                             out.sectionSum += itemStep
                             out.sectionCount++
                         }
-                        FastScrollItemKind.ExpandedGroup -> {
+                        AperireFastScrollItemKind.ExpandedGroup -> {
                             out.groupSum += itemStep
                             out.groupCount++
                         }
@@ -2283,7 +2283,7 @@ private class LazyGridFastScrollState(
                 out.firstDataRow = currentRowAcc
                 out.firstRowOffsetY = rowTopAcc
             }
-            if (rowMap.rowKind[currentRowAcc] == FastScrollItemKind.SectionHeader) {
+            if (rowMap.rowKind[currentRowAcc] == AperireFastScrollItemKind.SectionHeader) {
                 out.sectionSum += rowStep
                 out.sectionCount++
             } else {

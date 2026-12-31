@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import android.os.SystemClock
@@ -27,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -94,6 +94,7 @@ private object AperireChipDefaults {
     val IconSize: Dp = FilterChipDefaults.IconSize
     val CompactIconSize: Dp = 15.dp
     val TrailingActionHitSize: Dp = 28.dp
+    val MenuDefaultWidth: Dp = 180.dp
     val MenuMaxLabelWidth: Dp = 160.dp
 
     val FloatingBorderWidth: Dp = 0.5.dp
@@ -316,40 +317,22 @@ fun <T> AperireMenuFilterChip(
             },
         )
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                direction = menuDirection,
-                alignment = menuAlignment,
-                focusable = menuFocusable,
-                onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    val entries: List<T?> = listOf(null) + options
-                    entries.forEachIndexed { index, option ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(if (option == null) allOptionLabel else optionLabel(option)) },
-                            selected = if (option == null) selectedValue == null else option == selectedValue,
-                            onClick = {
-                                onSelect(option)
-                                expanded = false
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = entries.size),
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            direction = menuDirection,
+            alignment = menuAlignment,
+            width = AperireChipDefaults.MenuDefaultWidth,
+            focusable = menuFocusable,
+            onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
+        ) {
+            val entries: List<T?> = listOf(null) + options
+            AperireSingleChoiceMenuGroup(
+                options = entries,
+                selectedOption = selectedValue,
+                onSelect = onSelect,
+                labelProvider = { option -> if (option == null) allOptionLabel else optionLabel(option) },
+            )
         }
     }
 }

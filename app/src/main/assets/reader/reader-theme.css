@@ -252,7 +252,7 @@
 
     /* Keep empty pause paragraphs compact instead of double-spacing */
     p:empty,
-    p:has(> br:only-child) {
+    p.mr-blank-line {
         min-block-size: 0.7em;
         line-height: 0.7em;
         margin-block-end: 0;
@@ -464,7 +464,7 @@
         text-decoration: none;
     }
 
-    a:not(:has(img, svg)):not([role="doc-noteref"]):not([role="doc-biblioref"]):not([role="doc-glossref"]):not([epub\:type~="noteref"]):not([epub\:type~="biblioref"]):not([epub\:type~="glossref"]):not(.duokan-footnote):not(.noteref):not(.footnote):not(.zhangyue-footnote):not(.epub-footnote) {
+    a:not(.mr-media-link):not([role="doc-noteref"]):not([role="doc-biblioref"]):not([role="doc-glossref"]):not([epub\:type~="noteref"]):not([epub\:type~="biblioref"]):not([epub\:type~="glossref"]):not(.duokan-footnote):not(.noteref):not(.footnote):not(.zhangyue-footnote):not(.epub-footnote) {
         text-decoration: underline dotted;
         text-decoration-color: rgba(var(--reader-fg-rgb), 0.42);
         text-underline-offset: 0.22em;
@@ -472,11 +472,11 @@
         border-radius: 2px;
     }
 
-    a:not(:has(img, svg)):active {
+    a:not(.mr-media-link):active {
         background-color: rgba(var(--reader-fg-rgb), 0.1);
     }
 
-    :is(sup > a, a[role="doc-noteref"], a[role="doc-biblioref"], a[role="doc-glossref"], a[epub\:type~="noteref"], a[epub\:type~="biblioref"], a[epub\:type~="glossref"], a.duokan-footnote, a.noteref, a.footnote, a.zhangyue-footnote, a.epub-footnote):not(:has(img, svg)) {
+    :is(sup > a, a[role="doc-noteref"], a[role="doc-biblioref"], a[role="doc-glossref"], a[epub\:type~="noteref"], a[epub\:type~="biblioref"], a[epub\:type~="glossref"], a.duokan-footnote, a.noteref, a.footnote, a.zhangyue-footnote, a.epub-footnote):not(.mr-media-link) {
         text-decoration: none;
         padding: 0 0.28em;
         margin: 0 0.08em;
@@ -575,9 +575,7 @@
 
     /* Block-level images & single-image containers */
     .mr-image-container,
-    figure,
-    :is(p, div):has(> img:only-child),
-    :is(p, div):has(> a:only-child > img:only-child) {
+    figure {
         text-indent: 0;
         text-align: center;
     }
@@ -981,6 +979,10 @@ body.scroll-mode.writing-vertical-rl {
     background-color: rgba(var(--reader-accent-rgb), 0.18) !important;
 }
 
+.mr-footnote-hidden {
+    display: none !important;
+}
+
 ::highlight(mr-read-zone) {
     color: rgba(var(--reader-fg-rgb), 0.35);
 }
@@ -1045,24 +1047,41 @@ body.scroll-mode.writing-vertical-rl {
 /* ==========================================================================
    6. User Preference Overrides & Book CSS Filters (BookCssStyleFilter)
    ========================================================================== */
-/* Override book font family (preserves monospace code blocks & SVG elements) */
+/* Override book font family without universal ancestor walks (Bloom-filter friendly restore) */
 body.override-font,
-body.override-font :not(code, code *, pre, pre *, kbd, samp, var, svg, svg *) {
+body.override-font :where(
+    section.mr-chapter,
+    p, div, span, a, li, blockquote, dd, dt, td, th, figcaption,
+    h1, h2, h3, h4, h5, h6,
+    em, strong, b, i, u, s, del, ins, font, small, mark, q, cite, sub, sup, ruby, rt, rp
+) {
     font-family: var(--reader-font-family) !important;
+}
+
+body.override-font :is(code, pre, kbd, samp, var) * {
+    font-family: inherit !important;
 }
 
 /* Override body font weight while preserving semantic bold & heading hierarchy */
 body.override-font,
-body.override-font :not(h1, h1 *, h2, h2 *, h3, h3 *, h4, h4 *, h5, h5 *, h6, h6 *, b, b *, strong, strong *, th, th *, dt, dt *, code, code *, pre, pre *, kbd, samp, var, svg, svg *) {
+body.override-font :where(
+    section.mr-chapter,
+    p, div, span, a, li, blockquote, dd, td, figcaption,
+    em, i, u, s, del, ins, font, small, mark, q, cite, sub, sup, ruby, rt, rp
+) {
     font-weight: var(--reader-font-weight) !important;
     font-synthesis: weight !important;
+}
+
+body.override-font :is(h1, h2, h3, h4, h5, h6, b, strong, th, dt, code, pre, kbd, samp, var) * {
+    font-weight: inherit !important;
 }
 
 /* Override book layout rhythm & spacing while preserving headings, ruby, sub/sup, code, and layout wrappers */
 body.override-layout :where(
     section.mr-chapter,
     p:not(.mr-image-container),
-    div:not([class^="mr-"]):not(:has(p, div, h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, figure, section, article, img)),
+    div.mr-leaf-div,
     span,
     a,
     em,
@@ -1085,7 +1104,7 @@ body.override-layout :where(
     td,
     th,
     figcaption
-):not(code, code *, pre, pre *, kbd, samp, var, svg, svg *, rt, rp, sub, sup) {
+) {
     line-height: var(--reader-line-height) !important;
     letter-spacing: var(--reader-letter-spacing) !important;
     word-spacing: var(--reader-word-spacing) !important;
@@ -1097,10 +1116,17 @@ body.override-layout :where(
     text-autospace: var(--reader-text-autospace) !important;
 }
 
-body.override-layout :where(
-    p:not(.mr-image-container),
-    div:not([class^="mr-"]):not(:has(p, div, h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, figure, section, article, img))
-) {
+body.override-layout :is(code, pre, kbd, samp, var) * {
+    line-height: inherit !important;
+    letter-spacing: inherit !important;
+    word-spacing: inherit !important;
+    hyphens: none !important;
+    -webkit-hyphens: none !important;
+    text-spacing-trim: normal !important;
+    text-autospace: no-autospace !important;
+}
+
+body.override-layout :where(p:not(.mr-image-container), div.mr-leaf-div) {
     margin-block-start: 0 !important;
     margin-block-end: var(--reader-para-spacing) !important;
     text-indent: var(--reader-indent) !important;
@@ -1108,7 +1134,7 @@ body.override-layout :where(
 
 body.override-layout:not(.align-auto) :where(
     p:not(.mr-image-container),
-    div:not([class^="mr-"]):not(:has(p, div, h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, figure, section, article, img)),
+    div.mr-leaf-div,
     li,
     blockquote,
     dd,
@@ -1117,9 +1143,7 @@ body.override-layout:not(.align-auto) :where(
     text-align: var(--reader-text-align) !important;
 }
 
-body.override-layout :is(p, div):has(> img:only-child),
-body.override-layout :is(p, div):has(> a:only-child > img:only-child),
-body.override-layout .mr-image-container {
+body.override-layout :is(.mr-img-only, .mr-image-container) {
     text-indent: 0 !important;
     text-align: center !important;
 }
@@ -1138,7 +1162,7 @@ body.override-layout :is(p, div)[style*="text-align:right" i] {
     text-align: right !important;
 }
 
-body.override-layout :is(p:empty, p:has(> br:only-child)) {
+body.override-layout :is(p:empty, p.mr-blank-line) {
     min-block-size: 0.7em !important;
     line-height: 0.7em !important;
     margin-block-end: 0 !important;
@@ -1152,15 +1176,11 @@ body.override-layout hr {
 }
 
 /* Collapse redundant empty paragraphs & consecutive <br> into standard paragraph spacing */
-body.collapse-blank-lines .mr-blank-line,
-body.collapse-blank-lines p:empty,
-body.collapse-blank-lines p:has(> br:only-child),
-body.collapse-blank-lines br.mr-redundant-br {
+body.collapse-blank-lines :is(.mr-blank-line, p:empty, br.mr-redundant-br) {
     display: none !important;
 }
 
-body.collapse-blank-lines :is(p, div):not(.mr-blank-line):has(+ .mr-blank-line),
-body.collapse-blank-lines :is(p, div):not(.mr-blank-line):has(+ p:empty) {
+body.collapse-blank-lines .mr-pre-blank {
     margin-block-end: var(--reader-para-spacing) !important;
 }
 
@@ -1171,7 +1191,12 @@ body.strip-leading-spaces .mr-leading-space {
 
 /* BookCssStyleFilter: 6 independent switches */
 body.filter-colors section.mr-chapter:not(.mr-fixed-layout),
-body.filter-colors section.mr-chapter:not(.mr-fixed-layout) :not(svg, svg *, img, canvas, video, hr) {
+body.filter-colors section.mr-chapter:not(.mr-fixed-layout) :where(
+    p, div, span, a, li, blockquote, dd, dt, td, th, figcaption,
+    h1, h2, h3, h4, h5, h6,
+    em, strong, b, i, u, s, del, ins, font, small, mark, q, cite,
+    code, pre, kbd, samp, var, sub, sup, ruby, rt, rp, table, tr, thead, tbody, tfoot, figure, aside, article, section
+) {
     color: var(--reader-fg) !important;
     background-color: transparent !important;
 }
@@ -1185,25 +1210,29 @@ body.filter-colors :is(table, th, td, blockquote) {
     border-color: rgba(127, 127, 127, 0.25) !important;
 }
 
-body.filter-fonts :where(p, div, span, h1, h2, h3, h4, h5, h6, li, a, blockquote, em, strong, b, i, u, s, del, ins, font, small, mark, q, cite, dd, dt, td, th, figcaption):not(code, code *, pre, pre *, kbd, samp, var, svg, svg *) {
+body.filter-fonts :where(p, div, span, h1, h2, h3, h4, h5, h6, li, a, blockquote, em, strong, b, i, u, s, del, ins, font, small, mark, q, cite, dd, dt, td, th, figcaption) {
     font-family: var(--reader-font-family) !important;
 }
 
-body.filter-sizes :where(p, div, span, h1, h2, h3, h4, h5, h6, li, a, blockquote, em, strong, b, i, u, s, del, ins, font, small, mark, dd, dt, td, th):not(rt, rp, sub, sup) {
+body.filter-fonts :is(code, pre, kbd, samp, var) * {
+    font-family: inherit !important;
+}
+
+body.filter-sizes :where(p, div, span, h1, h2, h3, h4, h5, h6, li, a, blockquote, em, strong, b, i, u, s, del, ins, font, small, mark, dd, dt, td, th) {
     font-size: var(--reader-font-size) !important;
     line-height: var(--reader-line-height) !important;
 }
 
-body.filter-margins :where(p, div:not([class^="mr-"])) {
+body.filter-margins :where(p, div.mr-leaf-div) {
     margin-inline: 0 !important;
     padding-inline: 0 !important;
 }
 
-body.filter-align:not(.align-auto) :where(p, div:not([class^="mr-"]), li, blockquote, dd, dt):not(:has(> img:only-child, > a:only-child > img:only-child)) {
+body.filter-align:not(.align-auto) :where(p, div.mr-leaf-div, li, blockquote, dd, dt):not(.mr-img-only) {
     text-align: var(--reader-text-align) !important;
 }
 
-body.filter-align.align-auto :where(p, div:not([class^="mr-"]), li, blockquote, dd, dt):not(:has(> img:only-child, > a:only-child > img:only-child)) {
+body.filter-align.align-auto :where(p, div.mr-leaf-div, li, blockquote, dd, dt):not(.mr-img-only) {
     text-align: start !important;
 }
 

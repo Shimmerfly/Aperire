@@ -79,17 +79,119 @@ export interface QuoteAnchor {
     blockIndex: number;
     startOffset: number;
     endOffset: number;
+    chapterStartOffset?: number;
+    chapterEndOffset?: number;
+    isCrossBlock?: boolean;
     textPrefix?: string;
     textExact: string;
     textSuffix?: string;
 }
 
+const CONTEXT_SNIPPET_LENGTH = 32;
+const SKIPPED_TEXT_PARENT_TAGS = new Set(['SCRIPT', 'STYLE', 'RT', 'RP']);
+
+function shouldSkipTextNode(node: Node): boolean {
+    let cur: Element | null = node.parentElement;
+    while (cur) {
+        const tag = cur.tagName?.toUpperCase();
+        if (tag && SKIPPED_TEXT_PARENT_TAGS.has(tag)) return true;
+        if (cur.classList?.contains('mr-footnote-hidden')) return true;
+        if (cur.getAttribute?.('data-mr-user-footnote-node') === '1' && cur.getAttribute?.('data-mr-footnote') === 'icon') {
+            return true;
+        }
+        cur = cur.parentElement;
+    }
+    return false;
+}
+
+function collectChapterTextNodes(section: Element): Array<{ node: Node; text: string; start: number; end: number }> {
+    const entries: Array<{ node: Node; text: string; start: number; end: number }> = [];
+    let cursor = 0;
+
+    const walk = (node: Node): void => {
+        if (node.nodeType === 3) {
+            const text = node.nodeValue || '';
+            if (text.length > 0 && !shouldSkipTextNode(node)) {
+                entries.push({ node, text, start: cursor, end: cursor + text.length });
+                cursor += text.length;
+            }
+            return;
+        }
+        if (node.nodeType !== 1) return;
+        const el = node as Element;
+        const tag = el.tagName?.toUpperCase();
+        if (tag && SKIPPED_TEXT_PARENT_TAGS.has(tag)) return;
+        if (el.classList?.contains('mr-footnote-hidden')) return;
+        if (el.getAttribute?.('data-mr-user-footnote-node') === '1' && el.getAttribute?.('data-mr-footnote') === 'icon') {
+            return;
+        }
+        for (let child = el.firstChild; child; child = child.nextSibling) {
+            walk(child);
+        }
+    };
+
+    walk(section);
+    return entries;
+}
+
+function resolveBoundaryOffset(
+    entries: Array<{ node: Node; text: string; start: number; end: number }>,
+    container: Node | null | undefined,
+    offset: number
+): number | null {
+    if (!container) return null;
+    if (container.nodeType === 3) {
+        const hit = entries.find((entry) => entry.node === container);
+        if (!hit) return null;
+        return hit.start + Math.max(0, Math.min(offset, hit.text.length));
+    }
+    const childCount = container.childNodes?.length ?? 0;
+    const clampedIdx = Math.max(0, Math.min(offset, childCount));
+    if (clampedIdx < childCount) {
+        const targetChild = container.childNodes[clampedIdx];
+        const hit = entries.find((entry) => targetChild === entry.node || (typeof targetChild.contains === 'function' && targetChild.contains(entry.node)));
+        if (hit) return hit.start;
+    }
+    for (let i = clampedIdx - 1; i >= 0; i--) {
+        const prevChild = container.childNodes[i];
+        for (let j = entries.length - 1; j >= 0; j--) {
+            const entry = entries[j];
+            if (prevChild === entry.node || (typeof prevChild.contains === 'function' && prevChild.contains(entry.node))) {
+                return entry.end;
+            }
+        }
+    }
+    return null;
+}
+
 function extractQuoteAnchor(range: Range, exactText: string): QuoteAnchor {
     const { blockIndex, blockElement } = findBlockIndex(range.startContainer);
+    const { blockElement: endBlockElement } = findBlockIndex(range.endContainer);
+    const isCrossBlock = Boolean(blockElement && endBlockElement && blockElement !== endBlockElement);
+
     let startOffset = range.startOffset;
     let endOffset = range.endOffset;
     let textPrefix = '';
     let textSuffix = '';
+    let chapterStartOffset: number | undefined;
+    let chapterEndOffset: number | undefined;
+
+    const section = blockElement?.closest?.('section.mr-chapter') ||
+        (range.startContainer instanceof Element ? range.startContainer.closest?.('section.mr-chapter') : range.startContainer?.parentElement?.closest?.('section.mr-chapter')) ||
+        null;
+
+    if (section) {
+        const entries = collectChapterTextNodes(section);
+        const startPos = resolveBoundaryOffset(entries, range.startContainer, range.startOffset);
+        const endPos = resolveBoundaryOffset(entries, range.endContainer, range.endOffset);
+        if (startPos !== null && endPos !== null && endPos >= startPos) {
+            chapterStartOffset = startPos;
+            chapterEndOffset = endPos;
+            const fullChapterText = entries.map((e) => e.text).join('');
+            textPrefix = fullChapterText.substring(Math.max(0, startPos - CONTEXT_SNIPPET_LENGTH), startPos);
+            textSuffix = fullChapterText.substring(endPos, Math.min(fullChapterText.length, endPos + CONTEXT_SNIPPET_LENGTH));
+        }
+    }
 
     if (blockElement) {
         const fullBlockText = blockElement.textContent || '';
@@ -97,8 +199,12 @@ function extractQuoteAnchor(range: Range, exactText: string): QuoteAnchor {
         if (exactIndex >= 0) {
             startOffset = exactIndex;
             endOffset = exactIndex + exactText.length;
-            textPrefix = fullBlockText.substring(Math.max(0, exactIndex - 16), exactIndex);
-            textSuffix = fullBlockText.substring(endOffset, Math.min(fullBlockText.length, endOffset + 16));
+            if (!textPrefix) {
+                textPrefix = fullBlockText.substring(Math.max(0, exactIndex - 16), exactIndex);
+            }
+            if (!textSuffix) {
+                textSuffix = fullBlockText.substring(endOffset, Math.min(fullBlockText.length, endOffset + 16));
+            }
         }
     }
 
@@ -106,6 +212,9 @@ function extractQuoteAnchor(range: Range, exactText: string): QuoteAnchor {
         blockIndex,
         startOffset,
         endOffset,
+        ...(chapterStartOffset !== undefined ? { chapterStartOffset } : {}),
+        ...(chapterEndOffset !== undefined ? { chapterEndOffset } : {}),
+        ...(isCrossBlock ? { isCrossBlock } : {}),
         textPrefix: textPrefix || undefined,
         textExact: exactText,
         textSuffix: textSuffix || undefined,

@@ -123,12 +123,12 @@ import com.dollchestra.aperire.ui.designsystem.icons.AnimatedBookshelfIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedDiscoverIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedHistoryIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedSettingsIcon
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveDockTabItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
-import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
-import com.dollchestra.aperire.ui.designsystem.kit.rememberDockAutoHideState
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockTabItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireDockAutoHideState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -297,7 +297,7 @@ fun MainScreen(
     val selectedTabState = rememberSaveable { mutableStateOf(MainNavTab.Bookshelf) }
     var selectedTab by selectedTabState
     val scrollToTopControllers = remember {
-        MainNavTab.entries.associateWith { DockScrollToTopController() }
+        MainNavTab.entries.associateWith { AperireDockScrollToTopController() }
     }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var autoFocusSearchOnOpen by remember { mutableStateOf(true) }
@@ -961,7 +961,7 @@ fun MainScreenContent(
         label = "main_dock_selection_hide",
     )
     val isScrollAutoHideLocked = isSearchActive || isDockHiddenBySelection
-    val dockAutoHideState = rememberDockAutoHideState()
+    val dockAutoHideState = rememberAperireDockAutoHideState()
     LaunchedEffect(selectedTab) {
         dockAutoHideState.show()
     }
@@ -1048,7 +1048,7 @@ private fun SettingsTabHost(
     onSearchMatchCountChange: (Int) -> Unit,
     onSearchResultNavigate: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
-    scrollToTopController: DockScrollToTopController,
+    scrollToTopController: AperireDockScrollToTopController,
 ) {
     val appContext = LocalContext.current.applicationContext
     val googleProfile by remember(appContext) {
@@ -1115,7 +1115,7 @@ internal fun ThemeModeIconButton(
         stringResource(darkMode.labelRes),
     )
 
-    ExpressiveToggleIconButton(
+    AperireToggleIconButton(
         icon = darkMode.icon,
         contentDescription = tooltipText,
         onClick = { onToggle(buttonCenterInRoot) },
@@ -1330,28 +1330,28 @@ fun MainFloatingNavBar(
         modifier = modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
-                val bottom = DockMetrics.resolveBottomOffsetPx(
+                val bottom = AperireDockMetrics.resolveBottomOffsetPx(
                     navigationBarBottomPx = navInsets.getBottom(this),
                     mandatoryGesturesBottomPx = gestureInsets.getBottom(this),
                     imeBottomPx = imeInsets.getBottom(this),
-                    bottomMarginPx = DockMetrics.BottomMargin.roundToPx(),
+                    bottomMarginPx = AperireDockMetrics.BottomMargin.roundToPx(),
                 )
                 // 下游保持恒定高度约束以命中 MeasureCache，键盘升降期间零重测。
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
                 val totalHeight = (placeable.height + bottom).coerceAtMost(constraints.maxHeight)
                 layout(placeable.width, totalHeight) { placeable.place(0, 0) }
             }
-            .padding(top = DockMetrics.ContentGap),
+            .padding(top = AperireDockMetrics.ContentGap),
     ) { measurables, constraints ->
         val fullWidth = constraints.maxWidth
         val leftSafePx = maxOf(navInsets.getLeft(this, layoutDirection), cutoutInsets.getLeft(this, layoutDirection))
         val rightSafePx = maxOf(navInsets.getRight(this, layoutDirection), cutoutInsets.getRight(this, layoutDirection))
-        val horizontalMarginPx = DockMetrics.HorizontalMargin.roundToPx()
+        val horizontalMarginPx = AperireDockMetrics.HorizontalMargin.roundToPx()
         val dockRowMaxWidth = (fullWidth - leftSafePx - rightSafePx - horizontalMarginPx * 2).coerceAtLeast(0)
         val expandedSearchMaxWidth = minOf(dockRowMaxWidth, AdaptiveBreakpoints.ExpandedSearchMaxWidth.roundToPx())
         val expandedSearchStartX = leftSafePx + horizontalMarginPx +
             ((dockRowMaxWidth - expandedSearchMaxWidth) / 2).coerceAtLeast(0)
-        val dockHeight = DockMetrics.Height.roundToPx()
+        val dockHeight = AperireDockMetrics.Height.roundToPx()
         val gap = DOCK_ITEM_GAP.roundToPx()
         val accessoryGap = DOCK_SEARCH_ACCESSORY_GAP.roundToPx()
         val expansion = expansionProvider()
@@ -1430,7 +1430,7 @@ private fun DockTabsPill(
     onTabSelected: (MainNavTab) -> Unit,
     onTabPrewarm: (MainNavTab) -> Unit,
 ) {
-    FloatingDockSurface(
+    AperireDockSurface(
         modifier = Modifier
             .aperireShadowBleedGraphicsLayer(level = AperireShadowLevel.Floating) {
                 val rawProgress = expansionProvider().progressIn(0f, DOCK_TABS_FADE_OUT_END)
@@ -1448,13 +1448,13 @@ private fun DockTabsPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DOCK_TABS_ITEM_SPACING),
             modifier = Modifier
-                .height(DockMetrics.Height)
+                .height(AperireDockMetrics.Height)
                 .padding(horizontal = DOCK_TABS_HORIZONTAL_PADDING),
         ) {
             visibleTabs.forEach { tab ->
                 val tabTitle = stringResource(tab.titleRes)
                 val isTabSelected = tab == selectedTab
-                ExpressiveDockTabItem(
+                AperireDockTabItem(
                     title = tabTitle,
                     isSelected = isTabSelected,
                     onPressDown = { if (!isSearchActive) onTabPrewarm(tab) },
@@ -1537,7 +1537,7 @@ private fun DockSearchPill(
         }
     }
 
-    FloatingDockSurface(
+    AperireDockSurface(
         modifier = Modifier.drawWithContent {
             drawContent()
             val expansion = expansionProvider()
@@ -1762,9 +1762,9 @@ private fun DockSearchAccessoryStrip(
                 .then(if (isSearchActive) Modifier else Modifier.clearAndSetSemantics {})
                 .horizontalScroll(scrollState)
                 .padding(
-                    start = DockMetrics.HorizontalMargin,
+                    start = AperireDockMetrics.HorizontalMargin,
                     top = AperireShadowLevel.Subtle.bleedTop,
-                    end = DockMetrics.HorizontalMargin,
+                    end = AperireDockMetrics.HorizontalMargin,
                     bottom = AperireShadowLevel.Subtle.bleedBottom,
                 ),
             content = content,

@@ -214,7 +214,7 @@ defineExtension(plugin);
 | API | 用途与限制 |
 | :--- | :--- |
 | `host.fetch({ url, method?, headers?, body? })` | SDK 类型限定 `GET` / `POST`（Native `buildOkHttpRequest` 中非 `POST` 的方法回退为 `GET`）；请求及重定向终态域名必须命中 `manifest.domains`；单主机默认最小请求间隔 **`450ms`**；遇 `429` 自动按 `Retry-After` 指数退避重试最多 3 次（上限 `15s`）；单次连接超时 `15s` / 读取超时 `25s` |
-| `host.htmlSelectAll(html, selector)` / `host.htmlSelectFirst(...)` | 宿主原生 Jsoup CSS 选择器解析，避免在 QuickJS 中引入笨重的纯 JS HTML 解析器 |
+| `host.htmlSelectAll(html, selector)` / `host.htmlSelectFirst(...)` | 宿主原生 Rust (`html5ever`/`scraper`) CSS 选择器解析，避免在 QuickJS 中引入笨重的纯 JS HTML 解析器 |
 | `host.htmlCleanChapter(html)` | 使用宿主白名单清洗章节 HTML，剥离 `<script>` 与危险事件属性，保留 `<ruby>`、`<rt>`、着重号与基础段落语义 |
 | `host.storageGet(key)` / `host.storageSet(key, value)` | 按 `extensionId` 隔离的持久化 KV 存储（`filesDir/extensions/kv/<id>.json`）；传 `null` 删除键 |
 | `host.getSetting(key)` / `host.getSettings()` | 读取用户在扩展设置页保存的配置（底层经 Android Keystore AES-GCM 加密落盘，支持 `secret` 敏感字段） |

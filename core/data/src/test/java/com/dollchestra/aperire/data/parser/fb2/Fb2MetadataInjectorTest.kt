@@ -1,13 +1,14 @@
 package com.dollchestra.aperire.data.parser.fb2
 
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookMetadataField
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.Charset
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
-import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -84,8 +85,8 @@ class Fb2MetadataInjectorTest {
         assertTrue(outText.contains("Привет мир из исходного файла."))
         assertTrue(outText.contains("iVBORw0KGgo="))
 
-        Fb2Archive.open(out).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "fallback")
+        BookArchiveOpener.open(out, "fb2").use { archive ->
+            val parsed = archive.parseBook("fallback", "fb2")
             assertEquals("银河铁道之夜", parsed.title)
             assertEquals("宫泽贤治 / Isaac Asimov", parsed.author)
             assertEquals(listOf("宫泽贤治", "Isaac Asimov"), parsed.authors)
@@ -118,13 +119,13 @@ class Fb2MetadataInjectorTest {
         """.trimIndent()
 
         val srcZip = tempFolder.newFile("sample.fb2.zip")
-        ZipArchiveOutputStream(FileOutputStream(srcZip)).use { zip ->
-            zip.putArchiveEntry(ZipArchiveEntry("book.fb2").apply { method = ZipArchiveEntry.DEFLATED })
+        ZipOutputStream(FileOutputStream(srcZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("book.fb2").apply { method = ZipEntry.DEFLATED })
             zip.write(fb2Xml.toByteArray(Charsets.UTF_8))
-            zip.closeArchiveEntry()
-            zip.putArchiveEntry(ZipArchiveEntry("readme.txt").apply { method = ZipArchiveEntry.DEFLATED })
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("readme.txt").apply { method = ZipEntry.DEFLATED })
             zip.write("keep me".toByteArray(Charsets.UTF_8))
-            zip.closeArchiveEntry()
+            zip.closeEntry()
         }
 
         val outZip = File(tempFolder.root, "out.fb2.zip")
@@ -141,13 +142,13 @@ class Fb2MetadataInjectorTest {
             ),
         )
 
-        CommonsZipFile.builder().setFile(outZip).get().use { zip ->
+        ZipFile(outZip).use { zip ->
             assertNotNull(zip.getEntry("readme.txt"))
             assertNotNull(zip.getEntry("book.fb2"))
         }
 
-        Fb2Archive.open(outZip).use { archive ->
-            val parsed = Fb2Parser.parse(archive, "fallback")
+        BookArchiveOpener.open(outZip, "fb2").use { archive ->
+            val parsed = archive.parseBook("fallback", "fb2")
             assertEquals("After Zip Title", parsed.title)
             assertEquals("Zip Series", parsed.series)
             assertEquals(3f, parsed.seriesPosition)

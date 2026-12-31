@@ -26,7 +26,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.jsoup.Jsoup
+import uniffi.aperire_core.extractBingCoverMetaJsonFfi
 
 /**
  * 面向轻小说与出版物的多源网络封面检索与图片下载服务。
@@ -38,12 +38,11 @@ import org.jsoup.Jsoup
 class CoverSearchService(
     baseOkHttpClient: OkHttpClient
 ) {
-    private val httpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+    internal val httpClient: OkHttpClient = baseOkHttpClient.newBuilder()
         .connectTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(false)
-        .dns(SafePublicDns)
         .build()
 
     private val json = Json {
@@ -372,8 +371,14 @@ class CoverSearchService(
         return results
     }
 
-    private fun upgradeGoogleBooksImageUrl(raw: String, highRes: Boolean): String? {
-        val https = normalizeHttpUrl(raw)?.replace("http://", "https://") ?: return null
+    internal fun upgradeGoogleBooksImageUrl(raw: String, highRes: Boolean): String? {
+        val trimmed = raw.trim()
+        val upgraded = if (trimmed.startsWith("http://", ignoreCase = true)) {
+            "https://${trimmed.substring(7)}"
+        } else {
+            trimmed
+        }
+        val https = normalizeHttpUrl(upgraded) ?: return null
         val withoutCurl = https.replace("&edge=curl", "").replace("?edge=curl&", "?")
         if (!highRes) return withoutCurl
         return if (withoutCurl.contains("zoom=1")) {
@@ -405,14 +410,12 @@ class CoverSearchService(
             .build()
 
         val html = executeTextRequest(request)
-        val doc = Jsoup.parse(html)
-        val elements = doc.select("a.iusc[m]")
+        val rawMetas = extractBingCoverMetaJsonFfi(html)
 
         val results = mutableListOf<RemoteCoverCandidate>()
         val seenUrls = LinkedHashSet<String>()
 
-        for ((index, el) in elements.withIndex()) {
-            val rawMeta = el.attr("m").takeIf { it.isNotBlank() } ?: continue
+        for ((index, rawMeta) in rawMetas.withIndex()) {
             val meta = runCatching { json.parseToJsonElement(rawMeta).jsonObject }.getOrNull() ?: continue
             val fullUrl = meta.stringOrNull("murl")?.let(::normalizeHttpUrl) ?: continue
             val thumbUrl = meta.stringOrNull("turl")?.let(::normalizeHttpUrl) ?: fullUrl

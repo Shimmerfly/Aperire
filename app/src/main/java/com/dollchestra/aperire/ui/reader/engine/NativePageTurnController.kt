@@ -119,6 +119,7 @@ internal class NativePageTurnController(
     private var pendingSelfChapterSeeks: Int = 0
 
     private var transitionGeneration: Long = 0L
+    private var idleTrimJob: Job? = null
     private var isDisposed: Boolean = false
 
     fun updateStyleSignature(signature: Int) {
@@ -430,13 +431,36 @@ internal class NativePageTurnController(
     }
 
     fun clearSnapshots() {
+        cancelIdleTrim()
         snapshots.invalidate(clearPrev = true)
+    }
+
+    fun trimIdleSnapshots(clearCurrent: Boolean = false) {
+        cancelIdleTrim()
+        snapshots.trimIdle(clearCurrent = clearCurrent)
     }
 
     fun dispose() {
         isDisposed = true
+        cancelIdleTrim()
         cancelAndClear()
         snapshots.dispose()
+    }
+
+    private fun cancelIdleTrim() {
+        idleTrimJob?.cancel()
+        idleTrimJob = null
+    }
+
+    private fun scheduleIdleSnapshotTrim() {
+        cancelIdleTrim()
+        if (isDisposed || !snapshots.hasAuxiliaryBitmaps()) return
+        idleTrimJob = scope.launch {
+            delay(IDLE_SNAPSHOT_TRIM_DELAY_MS)
+            if (!isDisposed && activeTransition == null && !isDragging) {
+                snapshots.trimIdle(clearCurrent = false)
+            }
+        }
     }
 
     private fun activateTransition(state: ActivePageTurnState) {
@@ -559,7 +583,7 @@ internal class NativePageTurnController(
         }
         paintGate.postVisualFrames(
             webView = webView,
-            extraVsyncFrames = 1,
+            extraVsyncFrames = 0,
             isValid = { !isDisposed && snapshots.currentGeneration == reqGen },
             onReady = { executeProgrammaticCapture(anim, forward, tapFractionY, isChapterTurn, reqGen) },
             onFailure = {
@@ -867,7 +891,9 @@ internal class NativePageTurnController(
         val latestWv = host.webView ?: return
         val latestKey = currentExpectedKey(latestWv) ?: return
         if (snapshots.currentBitmapFor(latestKey) != null) return
-        snapshots.captureNow(latestWv, latestKey, gen)
+        snapshots.captureNow(latestWv, latestKey, gen) { captured ->
+            if (captured != null) scheduleIdleSnapshotTrim()
+        }
     }
 
     private fun resolveViewportWidth(webView: ReaderWebView?): Float =
@@ -1111,6 +1137,7 @@ private const val MAX_CURL_SETTLE_MS = 340
 private const val REVEAL_WEB_PAINT_TIMEOUT_MS = 160L
 private const val WEB_PAINT_HANDOFF_TIMEOUT_MS = 220L
 private const val CHAPTER_TURN_READY_TIMEOUT_MS = 700L
+private const val IDLE_SNAPSHOT_TRIM_DELAY_MS = 12_000L
 
 private val SlideEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 private val CoverEasing = CubicBezierEasing(0.18f, 0.85f, 0.25f, 1.0f)
@@ -1428,6 +1455,32 @@ private class PageSnapshotStore(
         }
     }
 
+    fun hasAuxiliaryBitmaps(): Boolean = prevSlots.isNotEmpty() || spareBitmaps.isNotEmpty()
+
+    fun trimIdle(clearCurrent: Boolean) {
+        val oldPrevs = prevSlots.toList()
+        prevSlots.clear()
+        oldPrevs.forEach { safeRecycleIfUnreferenced(it.bitmap) }
+
+        val oldSpares = spareBitmaps.toList()
+        spareBitmaps.clear()
+        oldSpares.forEach { safeRecycleIfUnreferenced(it) }
+
+        if (clearCurrent) {
+            scheduledCaptureKey = null
+            currentGeneration += 1L
+            val oldCurrent = currentSlot
+            currentSlot = null
+            oldCurrent?.bitmap?.let(::safeRecycleIfUnreferenced)
+        }
+    }
+
+    private fun safeRecycleIfUnreferenced(bitmap: Bitmap) {
+        if (!bitmap.isRecycled && !isReferencedBitmap(bitmap)) {
+            bitmap.recycle()
+        }
+    }
+
     fun dispose() {
         isDisposed = true
         scheduledCaptureKey = null
@@ -1503,7 +1556,7 @@ private class PageSnapshotStore(
     )
 
     companion object {
-        private const val MAX_PREV_SLOTS = 2
+        private const val MAX_PREV_SLOTS = 1
         private const val MAX_SPARE_BITMAPS = 1
     }
 }

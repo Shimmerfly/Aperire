@@ -11,6 +11,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.TreeMap
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -29,8 +30,10 @@ internal object S3Signer {
     private const val TERMINATOR = "aws4_request"
     private const val HMAC_SHA256 = "HmacSHA256"
     private const val HASH_BUFFER_SIZE = 32 * 1024
-    private val MULTI_SPACE_REGEX = Regex("\\s+")
+    private const val HEX_UPPER = "0123456789ABCDEF"
+    private const val HEX_LOWER = "0123456789abcdef"
 
+    private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")
     private val AMZ_DATE_FORMATTER: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.US).withZone(ZoneOffset.UTC)
     private val DATE_STAMP_FORMATTER: DateTimeFormatter =
@@ -130,13 +133,15 @@ internal object S3Signer {
         val dateStamp = DATE_STAMP_FORMATTER.format(instant)
         val region = config.effectiveRegion
 
-        val headersToSign = sortedMapOf<String, String>()
+        val headersToSign = TreeMap<String, String>()
         headersToSign["host"] = target.hostHeader
         headersToSign["x-amz-content-sha256"] = payloadHash
         headersToSign["x-amz-date"] = amzDate
         for ((name, value) in extraHeaders) {
-            headersToSign[name.trim().lowercase(Locale.US)] =
-                value.trim().replace(MULTI_SPACE_REGEX, " ")
+            val lower = name.trim().lowercase(Locale.US)
+            if (lower.isNotEmpty()) {
+                headersToSign[lower] = value.trim().replace(WHITESPACE_COLLAPSE_REGEX, " ")
+            }
         }
 
         val canonicalHeaders = buildString {
@@ -254,7 +259,4 @@ internal object S3Signer {
         }
         return String(out)
     }
-
-    private const val HEX_UPPER = "0123456789ABCDEF"
-    private const val HEX_LOWER = "0123456789abcdef"
 }

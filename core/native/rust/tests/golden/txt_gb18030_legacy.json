@@ -1,0 +1,126 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/txt_gb18030_legacy.txt",
+    "fixtureSha256": "5770c18617cf21c86b658e353770362d8ff04135fd79f10e5e956542f55158bb",
+    "metadata": {
+        "title": "TXT GB18030",
+        "format": "txt",
+        "charset": "GB18030",
+        "author": null,
+        "authors": [],
+        "description": null,
+        "series": null,
+        "seriesPosition": null,
+        "wordCount": 91,
+        "coverPath": null,
+        "publisher": null,
+        "publishDate": null,
+        "isbn": null,
+        "language": null,
+        "subjects": null,
+        "pageProgressionDirection": null,
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "楔子",
+            "startByteOffset": 0,
+            "byteLength": 82,
+            "resourcePath": "chapter_0.html",
+            "charCount": 36,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 1,
+            "title": "第一章 初入江湖",
+            "startByteOffset": 82,
+            "byteLength": 71,
+            "resourcePath": "chapter_1.html",
+            "charCount": 30,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 2,
+            "title": "第二章 客栈夜话",
+            "startByteOffset": 153,
+            "byteLength": 59,
+            "resourcePath": "chapter_2.html",
+            "charCount": 25,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "ch_0",
+            "title": "楔子",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_1",
+            "title": "第一章 初入江湖",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_2",
+            "title": "第二章 客栈夜话",
+            "level": 0,
+            "targetChapterIndex": 2,
+            "targetAnchor": null,
+            "children": []
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-0\" data-chapter-index=\"0\"><h2>楔子</h2><p>旧时光里的山海奇谭，这是一段标准中文测试文本，用于验证编码统计嗅探准确性。</p></section>",
+            "sectionHtmlSha256": "98646b83550ee92f86e71d18bc15bf7c9fc1ac174d6e6e5da2528f904bbd5de8",
+            "normalizedHtmlSha256": "98646b83550ee92f86e71d18bc15bf7c9fc1ac174d6e6e5da2528f904bbd5de8",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\"><h2>第一章 初入江湖</h2><p>少年背剑离乡，踏入漫天风雪之中，心中燃着不灭的灯火。</p></section>",
+            "sectionHtmlSha256": "9121be8ce72012699adf3dd2ee361bb55dc3691c89a44ca15c77cc590dde01e2",
+            "normalizedHtmlSha256": "9121be8ce72012699adf3dd2ee361bb55dc3691c89a44ca15c77cc590dde01e2",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 2,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-2\" data-chapter-index=\"2\"><h2>第二章 客栈夜话</h2><p>烛影摇红，江湖传闻在雨夜里渐渐铺陈开来。</p></section>",
+            "sectionHtmlSha256": "5e8314bde7c5c3540d5a361593c84ad05651f0f2f7ad77570215f5a0a585c64b",
+            "normalizedHtmlSha256": "5e8314bde7c5c3540d5a361593c84ad05651f0f2f7ad77570215f5a0a585c64b",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": null,
+    "snippets": [
+        "旧时光里的山海奇谭，这是一段标准中文测试文本，用于验证编码统计嗅",
+        "少年背剑离乡，踏入漫天风雪之中，心中燃着不灭的灯火。",
+        "烛影摇红，江湖传闻在雨夜里渐渐铺陈开来。"
+    ]
+}

@@ -114,13 +114,13 @@ import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.CanopyAtmosphereState
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCanopyAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.kit.CelestialLightState
 import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendGinkgoLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
 import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
-import com.dollchestra.aperire.ui.designsystem.kit.rememberCanopyAtmosphereState
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireCanopyAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
@@ -362,7 +362,7 @@ fun BookshelfRoamCanvas(
         overrideHourOfDay = hourOfDay,
     )
     val accentPair = rememberTimeOfDayPair(celestial.timeOfDay)
-    val canopyState = rememberCanopyAtmosphereState()
+    val canopyState = rememberAperireCanopyAtmosphereState()
     val ambientSecondsState = rememberThrottledAmbientClock(enabled = isActive)
     val activeCoverTransition = LocalActiveCoverTransition.current
 
@@ -1582,7 +1582,7 @@ private class RoamGestureTracker(
 @Suppress("LongParameterList")
 private fun Modifier.roamCanvasGesture(
     roamState: BookshelfRoamState,
-    canopyState: CanopyAtmosphereState,
+    canopyState: AperireCanopyAtmosphereState,
     scope: CoroutineScope,
     spatialFieldProvider: () -> RoamSpatialField,
     renderCache: RoamDrawEngineCache,

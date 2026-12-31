@@ -3,14 +3,16 @@ package com.dollchestra.aperire.data.remote.sync
 import android.content.Context
 import com.dollchestra.aperire.data.db.BookDao
 import com.dollchestra.aperire.data.db.BookEntity
-import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookFingerprintEntity
+import com.dollchestra.aperire.data.db.BookMetadataPayload
 import com.dollchestra.aperire.data.db.BookSourceEntity
 import com.dollchestra.aperire.data.db.BookTombstoneEntity
 import com.dollchestra.aperire.data.db.BookWithSource
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookMetadataField
+import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ShelfState
 import java.io.File
@@ -270,7 +272,7 @@ internal class SnapshotMergeEngine(
             else -> CoverProbeState.MISSING
         }
         val fallbackTitle = remote.portableSource?.originalFileName
-            ?.let { com.dollchestra.aperire.domain.book.BookFormat.stripBookExtension(it) }
+            ?.let(BookFormat::stripBookExtension)
             ?.takeIf(String::isNotBlank) ?: remote.bookUuid.take(8)
         val createdAt = remote.createdAt.takeIf { it > 0L } ?: now
         val shelfUpdatedAt = remote.shelfStateUpdatedAt.takeIf { it > 0L } ?: createdAt
@@ -460,7 +462,7 @@ internal class SnapshotMergeEngine(
             otherLegacyAuthor = remote.author,
         )
         val mergedMetadataJson = mergedMeta.encodeOrNull()
-        val nextAuthor = mergedMeta.authors?.let(com.dollchestra.aperire.domain.book.BookMetadataSanitizer::joinCreators)
+        val nextAuthor = mergedMeta.authors?.let(BookMetadataSanitizer::joinCreators)
             ?: pickText(BookMetadataField.Author, local.author, remote.author)
         return local.copy(
             title = nextTitle,

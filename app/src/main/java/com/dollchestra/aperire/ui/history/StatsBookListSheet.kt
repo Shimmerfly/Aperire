@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,18 +38,17 @@ import com.dollchestra.aperire.domain.stats.BookReadingRankItem
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlin.math.roundToInt
 
 internal object StatsBookListSheetDefaults {
     val HorizontalPadding = 16.dp
-    val OuterCorner = 16.dp
-    val InnerCorner = 4.dp
     val CoverWidth = 42.dp
     val RowPadding = PaddingValues(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
 }
@@ -77,7 +75,7 @@ internal fun StatsBookListSheet(
 
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
     ) {
         Column(
             modifier = Modifier
@@ -129,7 +127,7 @@ internal fun StatsBookListSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                 contentPadding = PaddingValues(bottom = 24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -141,11 +139,9 @@ internal fun StatsBookListSheet(
                         book = item.book,
                         title = item.book.title,
                         meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-                        shape = segmentedShape(
+                        shape = listItemShape(
                             index = index,
                             count = totalCount,
-                            outerCorner = StatsBookListSheetDefaults.OuterCorner,
-                            innerCorner = StatsBookListSheetDefaults.InnerCorner,
                         ),
                         coverWidth = StatsBookListSheetDefaults.CoverWidth,
                         contentPadding = StatsBookListSheetDefaults.RowPadding,
@@ -191,7 +187,7 @@ internal fun StatsCompactBookRow(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         contentColor = colorScheme.onSurface,
         modifier = modifier
             .fillMaxWidth()
@@ -297,7 +293,7 @@ internal fun StatsViewAllBooksRow(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         contentColor = colorScheme.primary,
         modifier = modifier.fillMaxWidth(),
     ) {

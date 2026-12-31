@@ -1,6 +1,6 @@
+
 package com.dollchestra.aperire.ui.discover
 
-import androidx.compose.material3.MenuDefaults
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -87,9 +87,9 @@ import com.dollchestra.aperire.domain.extension.RemoteTocNode
 import com.dollchestra.aperire.domain.extension.RemoteWorkDetail
 import com.dollchestra.aperire.domain.extension.SemanticMetric
 import com.dollchestra.aperire.domain.library.Category
+import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
-import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
@@ -98,21 +98,19 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
@@ -384,44 +382,24 @@ private fun WorkDetailOverflowMenu(
     onRefresh: () -> Unit,
 ) {
     Box {
-        ExpressiveToggleIconButton(
+        AperireToggleIconButton(
             icon = AperireIcons.MoreVert,
             contentDescription = null,
             onClick = onExpand,
         )
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
-                expanded = expanded,
-                onDismissRequest = onDismiss,
-                alignment = PopoverAlignment.End,
-            ) {
-                val menuItems = listOf(
-                    Triple(stringResource(R.string.discover_work_open_in_browser), AperireIcons.OpenInNew, onOpenInBrowser),
-                    Triple(stringResource(R.string.discover_work_copy_link), AperireIcons.ContentCopy, onCopyLink),
-                    Triple(stringResource(R.string.discover_refresh), AperireIcons.Refresh, onRefresh),
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            alignment = PopoverAlignment.End,
+            width = 210.dp,
+        ) {
+            AperireMenuActionGroup(
+                actions = listOf(
+                    AperireMenuAction(stringResource(R.string.discover_work_open_in_browser), onOpenInBrowser, AperireIcons.OpenInNew),
+                    AperireMenuAction(stringResource(R.string.discover_work_copy_link), onCopyLink, AperireIcons.ContentCopy),
+                    AperireMenuAction(stringResource(R.string.discover_refresh), onRefresh, AperireIcons.Refresh),
                 )
-                ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    menuItems.forEachIndexed { index, (label, icon, action) ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(label) },
-                            selected = false,
-                            onClick = {
-                                action()
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = menuItems.size),
-                            leadingIcon = {
-                                Icon(
-                                    icon,
-                                    contentDescription = null,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+            )
         }
     }
 }
@@ -597,7 +575,7 @@ private fun LazyListScope.workDetailTocItems(
         }
         if (segment.episodes.isNotEmpty()) {
             val isLastSegment = segIdx == groups.lastIndex
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "toc_seg_$segIdx",
                 bottomSpacing = if (segIdx < groups.lastIndex) AperireListSpacing.BlockGap else 0.dp,
             ) {
@@ -865,9 +843,9 @@ private fun WorkDetailShelfRow(
     val isBusy = isAddingToShelf || isRemovingFromShelf
     val canInteract = (isInLibrary || hasChapters) && !isBusy
 
-    SegmentedGroup(modifier = modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "shelf_membership") {
-            ExpressiveSegmentedListItem(
+            AperireListItem(
                 selected = false,
                 onClick = if (canInteract) onShelfClick else null,
                 leadingContent = {
@@ -985,8 +963,8 @@ private fun WorkDetailInfoSection(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(title = stringResource(R.string.discover_work_section_info))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.discover_work_section_info))
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             if (detail.description.isNotBlank()) {
                 item(key = "synopsis") {
                     WorkDetailSynopsisRow(description = detail.description)
@@ -1017,7 +995,7 @@ private fun WorkDetailSynopsisRow(description: String) {
     var expanded by remember(description) { mutableStateOf(false) }
     var isOverflowing by remember(description) { mutableStateOf(false) }
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = if (isOverflowing || expanded) {
             { expanded = !expanded }
@@ -1059,7 +1037,7 @@ private fun WorkDetailSynopsisRow(description: String) {
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        SegmentedExpandChevron(
+                        AperireExpandChevron(
                             expanded = expanded,
                             tint = MaterialTheme.colorScheme.primary,
                             size = 16.dp,
@@ -1076,7 +1054,7 @@ private fun WorkDetailMetricRow(
     metric: SemanticMetric,
     onLongClick: () -> Unit,
 ) {
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         onLongClick = onLongClick,
         leadingContent = {
@@ -1107,7 +1085,7 @@ private fun WorkDetailTagsRow(
     tags: List<ClickableTag>,
     onTagClick: (ClickableTag) -> Unit,
 ) {
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         leadingContent = {
             Text(
@@ -1165,12 +1143,12 @@ private fun WorkDetailExtraSectionBlock(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(title = section.title)
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = section.title)
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             val body = section.body
             if (!body.isNullOrBlank()) {
                 item(key = "body") {
-                    ExpressiveSegmentedListItem {
+                    AperireListItem {
                         Text(
                             text = body,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1181,7 +1159,7 @@ private fun WorkDetailExtraSectionBlock(
             }
             section.items.forEachIndexed { idx, line ->
                 item(key = "item_$idx") {
-                    ExpressiveSegmentedListItem {
+                    AperireListItem {
                         Text(
                             text = line,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1232,7 +1210,7 @@ private fun WorkDetailTocHeader(
             .fillMaxWidth()
             .padding(bottom = 2.dp),
     ) {
-        SectionHeader(
+        AperireSectionHeader(
             title = tocTitle,
             animateNumbers = true,
             modifier = Modifier.weight(1f),
@@ -1395,7 +1373,7 @@ private fun TocEpisodeSegmentedRow(
     val colors = MaterialTheme.colorScheme
     val dateMeta = episode.publishedAt?.take(10) ?: episode.updatedAt?.take(10)
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         selected = isSelectionMode && isSelected,

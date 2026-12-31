@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.discover
 
 import android.content.ActivityNotFoundException
@@ -8,7 +9,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.Log
 import androidx.annotation.StringRes
-import androidx.core.net.toUri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -63,8 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.animateFloatAsState
-import coil3.compose.AsyncImage
+import androidx.core.net.toUri
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.extension.BadgeTone
@@ -86,24 +85,23 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
-import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.currentSegmentedShapes
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedColors
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
+import com.dollchestra.aperire.ui.designsystem.kit.currentListItemShapes
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import coil3.compose.AsyncImage
 import java.io.IOException
 
 private val semanticIconLookup: Map<SemanticIcon, () -> ImageVector> = mapOf(
@@ -277,40 +275,23 @@ fun DiscoverSortMenuChip(
             },
         )
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                direction = menuDirection,
-                alignment = menuAlignment,
-                focusable = menuFocusable,
-                onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    spec.options.forEachIndexed { index, option ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(option.label) },
-                            selected = option.value == currentValue,
-                            onClick = {
-                                onSelect(option.value)
-                                expanded = false
-                            },
-                            shapes = MenuDefaults.itemShape(
-                                index = index,
-                                count = spec.options.size
-                            ),
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
-                        )
-                    }
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            direction = menuDirection,
+            alignment = menuAlignment,
+            width = 196.dp,
+            focusable = menuFocusable,
+            onOutsideDismiss = { toggleGuard.onOutsideDismiss() },
+        ) {
+            AperireScrollableMenuGroup {
+                spec.options.forEachIndexed { index, option ->
+                    AperireSelectableMenuItem(
+                        text = { Text(option.label) },
+                        selected = option.value == currentValue,
+                        onClick = { onSelect(option.value) },
+                        shapes = MenuDefaults.itemShape(index = index, count = spec.options.size),
+                    )
                 }
             }
         }
@@ -462,15 +443,15 @@ fun RemoteWorkSegmentedRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val statusRes = work.status.labelResOrNull()
-    val baseShapes = currentSegmentedShapes()
+    val baseShapes = currentListItemShapes()
     val rowShapes = remember(baseShapes) {
         baseShapes.copy(selectedShape = RemoteWorkSelectedShape)
     }
-    val baseContainerColor = defaultSegmentedContainerColor()
+    val baseContainerColor = defaultListContainerColor()
     val selectedContainerColor = remember(colors.primaryContainer, baseContainerColor) {
         colors.primaryContainer.copy(alpha = RemoteWorkSelectedTintAlpha).compositeOver(baseContainerColor)
     }
-    val rowColors = ListItemDefaults.expressiveSegmentedColors(
+    val rowColors = aperireListColors(
         containerColor = baseContainerColor,
         selectedContainerColor = selectedContainerColor,
         selectedContentColor = colors.onSurface,
@@ -478,7 +459,7 @@ fun RemoteWorkSegmentedRow(
         selectedTrailingContentColor = colors.primary,
     )
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         shapes = rowShapes,

@@ -1,10 +1,13 @@
+
 package com.dollchestra.aperire.ui.reader.settings
 
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.reader.chrome.StatusBarSlotPreview
@@ -49,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,9 +60,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCompactFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveCheckableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,16 +107,16 @@ import com.dollchestra.aperire.domain.reader.StatusBarComponent
 import com.dollchestra.aperire.domain.reader.StatusBarLayoutPreset
 import com.dollchestra.aperire.domain.reader.StatusBarSlot
 import com.dollchestra.aperire.domain.reader.WritingMode
-import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
@@ -180,7 +180,7 @@ fun ReaderPageThemeSettings(
     isVerticalWriting: Boolean? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
 ) {
     val settingsState = viewModel.settings.collectAsState()
@@ -206,10 +206,10 @@ internal fun PageThemeSettingsContent(
     isVerticalWriting: Boolean? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
 ) {
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
         onRemainingDistancePx = onScrollRemainingPx,
@@ -247,7 +247,7 @@ internal fun PageThemeSettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        settingsSections {
+        listSections {
             // --- 1. 阅读器主题与外观 ---
             section(
                 keyPrefix = "reader_theme",
@@ -344,8 +344,11 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "details") {
-                    item(key = "themeName") {
+                listGroup(key = "theme_and_display") {
+                    accordionItem(
+                        key = "theme_colors",
+                        expanded = isThemeDetailsExpanded,
+                        header = {
                             val currentTheme = rememberSetting(settingsProvider) {
                                 resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
                             }
@@ -379,7 +382,7 @@ internal fun PageThemeSettingsContent(
                             }
 
                             val isEditingCustom = !isBuiltIn && isEditingName
-                            ExpressiveSegmentedListItem(
+                            AperireListItem(
                                 onClick = if (!isEditingCustom) {
                                     { isThemeDetailsExpanded = !isThemeDetailsExpanded }
                                 } else {
@@ -483,7 +486,7 @@ internal fun PageThemeSettingsContent(
                                                     )
                                                 }
                                             }
-                                            SegmentedExpandChevron(
+                                            AperireExpandChevron(
                                                 expanded = isThemeDetailsExpanded,
                                                 size = 22.dp,
                                             )
@@ -492,126 +495,123 @@ internal fun PageThemeSettingsContent(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        },
+                    ) {
+                        item(key = "lightBg") {
+                            val currentTheme = rememberSetting(settingsProvider) {
+                                resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                            }
+                            ColorSettingSegmentedItem(
+                                title = stringResource(R.string.reader_settings_color_light_bg),
+                                themeId = currentTheme.id,
+                                hexColor = currentTheme.lightBgHex,
+                                onHexColorChange = {
+                                    if (!currentTheme.isBuiltIn) {
+                                        onAction(
+                                            PageThemeAction.UpdateThemeColors(
+                                                themeId = currentTheme.id,
+                                                lightBg = it,
+                                                lightText = currentTheme.lightTextHex,
+                                                darkBg = currentTheme.darkBgHex,
+                                                darkText = currentTheme.darkTextHex
+                                            )
+                                        )
+                                    }
+                                },
+                                enabled = !currentTheme.isBuiltIn
+                            )
                         }
 
-                        expandableItems(expanded = isThemeDetailsExpanded) {
-                            item(key = "lightBg") {
-                                val currentTheme = rememberSetting(settingsProvider) {
-                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                }
-                                ColorSettingSegmentedItem(
-                                    title = stringResource(R.string.reader_settings_color_light_bg),
-                                    themeId = currentTheme.id,
-                                    hexColor = currentTheme.lightBgHex,
-                                    onHexColorChange = {
-                                        if (!currentTheme.isBuiltIn) {
-                                            onAction(
-                                                PageThemeAction.UpdateThemeColors(
-                                                    themeId = currentTheme.id,
-                                                    lightBg = it,
-                                                    lightText = currentTheme.lightTextHex,
-                                                    darkBg = currentTheme.darkBgHex,
-                                                    darkText = currentTheme.darkTextHex
-                                                )
+                        item(key = "lightText") {
+                            val currentTheme = rememberSetting(settingsProvider) {
+                                resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                            }
+                            ColorSettingSegmentedItem(
+                                title = stringResource(R.string.reader_settings_color_light_text),
+                                themeId = currentTheme.id,
+                                hexColor = currentTheme.lightTextHex,
+                                onHexColorChange = {
+                                    if (!currentTheme.isBuiltIn) {
+                                        onAction(
+                                            PageThemeAction.UpdateThemeColors(
+                                                themeId = currentTheme.id,
+                                                lightBg = currentTheme.lightBgHex,
+                                                lightText = it,
+                                                darkBg = currentTheme.darkBgHex,
+                                                darkText = currentTheme.darkTextHex
                                             )
-                                        }
-                                    },
-                                    enabled = !currentTheme.isBuiltIn
-                                )
-                            }
-
-                            item(key = "lightText") {
-                                val currentTheme = rememberSetting(settingsProvider) {
-                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                }
-                                ColorSettingSegmentedItem(
-                                    title = stringResource(R.string.reader_settings_color_light_text),
-                                    themeId = currentTheme.id,
-                                    hexColor = currentTheme.lightTextHex,
-                                    onHexColorChange = {
-                                        if (!currentTheme.isBuiltIn) {
-                                            onAction(
-                                                PageThemeAction.UpdateThemeColors(
-                                                    themeId = currentTheme.id,
-                                                    lightBg = currentTheme.lightBgHex,
-                                                    lightText = it,
-                                                    darkBg = currentTheme.darkBgHex,
-                                                    darkText = currentTheme.darkTextHex
-                                                )
-                                            )
-                                        }
-                                    },
-                                    enabled = !currentTheme.isBuiltIn
-                                )
-                            }
-
-                            item(key = "darkBg") {
-                                val currentTheme = rememberSetting(settingsProvider) {
-                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                }
-                                ColorSettingSegmentedItem(
-                                    title = stringResource(R.string.reader_settings_color_dark_bg),
-                                    themeId = currentTheme.id,
-                                    hexColor = currentTheme.darkBgHex,
-                                    onHexColorChange = {
-                                        if (!currentTheme.isBuiltIn) {
-                                            onAction(
-                                                PageThemeAction.UpdateThemeColors(
-                                                    themeId = currentTheme.id,
-                                                    lightBg = currentTheme.lightBgHex,
-                                                    lightText = currentTheme.lightTextHex,
-                                                    darkBg = it,
-                                                    darkText = currentTheme.darkTextHex
-                                                )
-                                            )
-                                        }
-                                    },
-                                    enabled = !currentTheme.isBuiltIn
-                                )
-                            }
-
-                            item(key = "darkText") {
-                                val currentTheme = rememberSetting(settingsProvider) {
-                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                }
-                                ColorSettingSegmentedItem(
-                                    title = stringResource(R.string.reader_settings_color_dark_text),
-                                    themeId = currentTheme.id,
-                                    hexColor = currentTheme.darkTextHex,
-                                    onHexColorChange = {
-                                        if (!currentTheme.isBuiltIn) {
-                                            onAction(
-                                                PageThemeAction.UpdateThemeColors(
-                                                    themeId = currentTheme.id,
-                                                    lightBg = currentTheme.lightBgHex,
-                                                    lightText = currentTheme.lightTextHex,
-                                                    darkBg = currentTheme.darkBgHex,
-                                                    darkText = it
-                                                )
-                                            )
-                                        }
-                                    },
-                                    enabled = !currentTheme.isBuiltIn
-                                )
-                            }
-
-                            item(key = "contrastCheck") {
-                                val currentTheme = rememberSetting(settingsProvider) {
-                                    resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
-                                }
-                                ThemeContrastCheckRow(theme = currentTheme)
-                            }
+                                        )
+                                    }
+                                },
+                                enabled = !currentTheme.isBuiltIn
+                            )
                         }
-                }
 
-                segmentedGroup(key = "display_options") {
+                        item(key = "darkBg") {
+                            val currentTheme = rememberSetting(settingsProvider) {
+                                resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                            }
+                            ColorSettingSegmentedItem(
+                                title = stringResource(R.string.reader_settings_color_dark_bg),
+                                themeId = currentTheme.id,
+                                hexColor = currentTheme.darkBgHex,
+                                onHexColorChange = {
+                                    if (!currentTheme.isBuiltIn) {
+                                        onAction(
+                                            PageThemeAction.UpdateThemeColors(
+                                                themeId = currentTheme.id,
+                                                lightBg = currentTheme.lightBgHex,
+                                                lightText = currentTheme.lightTextHex,
+                                                darkBg = it,
+                                                darkText = currentTheme.darkTextHex
+                                            )
+                                        )
+                                    }
+                                },
+                                enabled = !currentTheme.isBuiltIn
+                            )
+                        }
+
+                        item(key = "darkText") {
+                            val currentTheme = rememberSetting(settingsProvider) {
+                                resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                            }
+                            ColorSettingSegmentedItem(
+                                title = stringResource(R.string.reader_settings_color_dark_text),
+                                themeId = currentTheme.id,
+                                hexColor = currentTheme.darkTextHex,
+                                onHexColorChange = {
+                                    if (!currentTheme.isBuiltIn) {
+                                        onAction(
+                                            PageThemeAction.UpdateThemeColors(
+                                                themeId = currentTheme.id,
+                                                lightBg = currentTheme.lightBgHex,
+                                                lightText = currentTheme.lightTextHex,
+                                                darkBg = currentTheme.darkBgHex,
+                                                darkText = it
+                                            )
+                                        )
+                                    }
+                                },
+                                enabled = !currentTheme.isBuiltIn
+                            )
+                        }
+
+                        item(key = "contrastCheck") {
+                            val currentTheme = rememberSetting(settingsProvider) {
+                                resolveCurrentTheme(it, builtInThemes, defaultBuiltInTheme)
+                            }
+                            ThemeContrastCheckRow(theme = currentTheme)
+                        }
+                    }
+
                     item(key = "themeMode") {
                         val themeMode = rememberSetting(settingsProvider) { it.themeMode }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_theme_mode),
                             selectedValue = themeMode,
                             options = modes,
-                            onOptionSelected = { onAction(PageThemeAction.SelectThemeMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectThemeMode(it)) },
                             labelProvider = { stringResource(it.labelRes) },
                             itemLeadingContent = { mode ->
                                 Icon(
@@ -625,11 +625,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "darkImageMode") {
                         val darkImageMode = rememberSetting(settingsProvider) { it.darkImageMode }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_dark_image_mode),
                             selectedValue = darkImageMode,
                             options = DarkImageMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectDarkImageMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectDarkImageMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     DarkImageMode.Original -> stringResource(R.string.reader_settings_dark_image_original)
@@ -649,7 +649,7 @@ internal fun PageThemeSettingsContent(
                         } else {
                             stringResource(R.string.reader_settings_eye_care_warmth_val, warmthPercent)
                         }
-                        SegmentedSliderItem(
+                        AperireSliderItem(
                             title = stringResource(R.string.reader_settings_eye_care_warmth),
                             valueBadgeText = badgeText,
                             value = eyeCareWarmth,
@@ -670,14 +670,14 @@ internal fun PageThemeSettingsContent(
                 keyPrefix = "page_layout",
                 titleRes = R.string.reader_settings_section_page_layout
             ) {
-                segmentedGroup(key = "layout") {
+                listGroup(key = "layout") {
                     item(key = "writingMode") {
                         val writingMode = rememberSetting(settingsProvider) { it.writingMode }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_writing_mode),
                             selectedValue = writingMode,
                             options = WritingMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectWritingMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectWritingMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     WritingMode.Auto -> stringResource(R.string.reader_settings_writing_mode_auto)
@@ -698,13 +698,13 @@ internal fun PageThemeSettingsContent(
                             writingMode == WritingMode.VerticalRtl -> stringResource(R.string.reader_settings_paged_columns_disabled_vertical)
                             else -> null
                         }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_paged_columns),
                             subtitle = disabledSubtitle,
                             selectedValue = pagedColumnMode,
                             options = PagedColumnMode.entries,
                             enabled = isColumnsEnabled,
-                            onOptionSelected = { onAction(PageThemeAction.SelectPagedColumnMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectPagedColumnMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     PagedColumnMode.Auto -> stringResource(R.string.reader_settings_paged_columns_auto)
@@ -717,11 +717,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "screenOrientation") {
                         val screenOrientation = rememberSetting(settingsProvider) { it.screenOrientation }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_screen_orientation),
                             selectedValue = screenOrientation,
                             options = ScreenOrientation.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectScreenOrientation(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectScreenOrientation(it)) },
                             labelProvider = { orientation ->
                                 when (orientation) {
                                     ScreenOrientation.System -> stringResource(R.string.reader_settings_screen_orientation_system)
@@ -755,9 +755,9 @@ internal fun PageThemeSettingsContent(
                     R.string.reader_settings_section_page_margins
                 }
             ) {
-                segmentedGroup(key = "sliders") {
+                listGroup(key = "sliders") {
                     item(key = "symmetricMargins") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.reader_settings_margin_symmetric),
                                 subtitle = stringResource(R.string.reader_settings_margin_symmetric_desc),
                                 checked = linkSymmetricMargins,
@@ -783,14 +783,14 @@ internal fun PageThemeSettingsContent(
 
                         animatedItems(
                             targetState = linkSymmetricMargins,
-                            transition = SwitchTransition.Crossfade(),
+                            transition = AperireSwitchTransition.Crossfade(),
                         ) { symmetric ->
                             if (symmetric) {
                                 item(key = "marginVertical") {
                                     val marginVertical = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).topDp
                                     }
-                                    SegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_vertical),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginVertical.toInt()),
                                         value = marginVertical,
@@ -808,7 +808,7 @@ internal fun PageThemeSettingsContent(
                                     val marginHorizontal = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).leftDp
                                     }
-                                    SegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_horizontal),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginHorizontal.toInt()),
                                         value = marginHorizontal,
@@ -826,7 +826,7 @@ internal fun PageThemeSettingsContent(
                                     val marginTop = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).topDp
                                     }
-                                    SegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_top),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginTop.toInt()),
                                         value = marginTop,
@@ -844,7 +844,7 @@ internal fun PageThemeSettingsContent(
                                     val marginBottom = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).bottomDp
                                     }
-                                    SegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_bottom),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginBottom.toInt()),
                                         value = marginBottom,
@@ -862,7 +862,7 @@ internal fun PageThemeSettingsContent(
                                     val marginLeft = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).leftDp
                                     }
-                                    SegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_left),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginLeft.toInt()),
                                         value = marginLeft,
@@ -880,7 +880,7 @@ internal fun PageThemeSettingsContent(
                                     val marginRight = rememberSetting(settingsProvider) {
                                         it.pageMarginsFor(effectiveIsVertical).rightDp
                                     }
-                                    SegmentedSliderItem(
+                                    AperireSliderItem(
                                         title = stringResource(R.string.reader_settings_margin_right),
                                         valueBadgeText = stringResource(R.string.reader_settings_margin_val, marginRight.toInt()),
                                         value = marginRight,
@@ -980,14 +980,14 @@ internal fun PageThemeSettingsContent(
                     )
                 }
 
-                segmentedGroup(key = "variants") {
+                listGroup(key = "variants") {
                     item(key = "chapterPagesVariant") {
                         val chapterPagesVariant = rememberSetting(settingsProvider) { it.chapterPagesVariant }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_chapter_pages),
                             selectedValue = chapterPagesVariant,
                             options = ChapterPagesVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetChapterPagesVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetChapterPagesVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     ChapterPagesVariant.CurrentAndTotal -> stringResource(R.string.status_bar_chapter_pages_current_total)
@@ -999,11 +999,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "batteryVariant") {
                         val batteryVariant = rememberSetting(settingsProvider) { it.batteryVariant }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_battery),
                             selectedValue = batteryVariant,
                             options = BatteryVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetBatteryVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetBatteryVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     BatteryVariant.IconOnly -> stringResource(R.string.status_bar_battery_icon_only)
@@ -1016,11 +1016,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "progressVariant") {
                         val progressVariant = rememberSetting(settingsProvider) { it.progressVariant }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_progress),
                             selectedValue = progressVariant,
                             options = ProgressVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetProgressVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetProgressVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     ProgressVariant.TotalPercentage -> stringResource(R.string.status_bar_progress_total_percentage)
@@ -1031,9 +1031,9 @@ internal fun PageThemeSettingsContent(
                         )
                     }
 
-                    expandableItem(key = "standardPageChars", visible = isStandardPagesProgress) {
+                    conditionalItem(key = "standardPageChars", visible = isStandardPagesProgress) {
                         val standardPageCharCount = rememberSetting(settingsProvider) { it.standardPageCharCount }
-                        SegmentedSliderItem(
+                        AperireSliderItem(
                             title = stringResource(R.string.status_bar_standard_page_chars),
                             valueBadgeText = pluralStringResource(
                                 R.plurals.status_bar_standard_page_chars_val,
@@ -1053,11 +1053,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "timeRemainingVariant") {
                         val timeRemainingVariant = rememberSetting(settingsProvider) { it.timeRemainingVariant }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_time_remaining),
                             selectedValue = timeRemainingVariant,
                             options = TimeRemainingVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetTimeRemainingVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetTimeRemainingVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     TimeRemainingVariant.Chapter -> stringResource(R.string.status_bar_time_remaining_chapter)
@@ -1069,11 +1069,11 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "readingTimerVariant") {
                         val readingTimerVariant = rememberSetting(settingsProvider) { it.readingTimerVariant }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.status_bar_variant_reading_timer),
                             selectedValue = readingTimerVariant,
                             options = ReadingTimerVariant.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SetReadingTimerVariant(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SetReadingTimerVariant(it)) },
                             labelProvider = { variant ->
                                 when (variant) {
                                     ReadingTimerVariant.Session -> stringResource(R.string.status_bar_reading_timer_session)
@@ -1084,10 +1084,10 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "typography") {
+                listGroup(key = "typography") {
                     item(key = "fontSize") {
                         val statusBarFontSizeSp = rememberSetting(settingsProvider) { it.statusBarFontSizeSp }
-                        SegmentedSliderItem(
+                        AperireSliderItem(
                             title = stringResource(R.string.status_bar_font_size),
                             valueBadgeText = stringResource(R.string.status_bar_font_size_val, statusBarFontSizeSp.roundToInt()),
                             value = statusBarFontSizeSp,
@@ -1103,7 +1103,7 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "followBookFont") {
                         val followBookFont = rememberSetting(settingsProvider) { it.statusBarFollowBookFont }
-                        SegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.status_bar_follow_book_font),
                             subtitle = stringResource(R.string.status_bar_follow_book_font_desc),
                             checked = followBookFont,
@@ -1113,7 +1113,7 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "dimmed") {
                         val statusBarDimmed = rememberSetting(settingsProvider) { it.statusBarDimmed }
-                        SegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.status_bar_dimmed),
                             subtitle = stringResource(R.string.status_bar_dimmed_desc),
                             checked = statusBarDimmed,
@@ -1122,15 +1122,15 @@ internal fun PageThemeSettingsContent(
                     }
                 }
 
-                segmentedGroup(key = "side_edges") {
+                listGroup(key = "side_edges") {
                     item(key = "jumpTrailDisplayMode") {
                         val jumpTrailMode = rememberSetting(settingsProvider) { it.jumpTrailDisplayMode }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_jump_trail),
                             subtitle = stringResource(R.string.reader_settings_jump_trail_desc),
                             selectedValue = jumpTrailMode,
                             options = JumpTrailDisplayMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectJumpTrailDisplayMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectJumpTrailDisplayMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     JumpTrailDisplayMode.AutoHide -> stringResource(R.string.reader_settings_jump_trail_auto_hide)
@@ -1142,12 +1142,12 @@ internal fun PageThemeSettingsContent(
 
                     item(key = "chapterEdgeRailMode") {
                         val chapterEdgeRailMode = rememberSetting(settingsProvider) { it.chapterEdgeRailMode }
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.reader_settings_chapter_edge_rail),
                             subtitle = stringResource(R.string.reader_settings_chapter_edge_rail_desc),
                             selectedValue = chapterEdgeRailMode,
                             options = ChapterEdgeRailMode.entries,
-                            onOptionSelected = { onAction(PageThemeAction.SelectChapterEdgeRailMode(it)) },
+                            onSelectOption = { onAction(PageThemeAction.SelectChapterEdgeRailMode(it)) },
                             labelProvider = { mode ->
                                 when (mode) {
                                     ChapterEdgeRailMode.OnDrag -> stringResource(R.string.reader_settings_chapter_edge_rail_on_drag)
@@ -1191,7 +1191,7 @@ internal fun ColorSettingSegmentedItem(
         isValidHexColor(textInput)
     }
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         onClick = { if (enabled) isPickerOpen = true },
         content = {
             Text(
@@ -1285,7 +1285,7 @@ internal fun ColorSettingSegmentedItem(
     )
 
     if (isPickerOpen) {
-        ColorPickerDialog(
+        AperireColorPickerDialog(
             title = title,
             initialColorHex = hexColor,
             onConfirm = { newHex ->
@@ -1316,7 +1316,7 @@ private fun ThemeContrastCheckRow(
         darkText.hasEnoughContrast(darkBg, ContrastThreshold.WcagAaNormalText)
     }
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         onClick = null,
         content = {
             Text(
@@ -1746,95 +1746,29 @@ private fun SideEdgeSlotPickerMenu(
     onToggleComponent: (SideEdgeComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val menuAlignment = when (slot) {
-        SideEdgeSlot.Left -> PopoverAlignment.Start
-        SideEdgeSlot.Right -> PopoverAlignment.End
-    }
     val oppositeBadgeLabel = when (slot.opposite) {
         SideEdgeSlot.Left -> stringResource(R.string.status_bar_side_badge_left)
         SideEdgeSlot.Right -> stringResource(R.string.status_bar_side_badge_right)
     }
 
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
-            expanded = true,
-            onDismissRequest = onDismiss,
-            alignment = menuAlignment,
-        ) {
-            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            ScrollableMenuGroup(
-                maxHeight = StatusBarSlotMenuMaxHeight,
-                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                title = slot.displayName(),
-            ) {
-                AllSideEdgeComponents.forEachIndexed { index, component ->
-                    val isSelected = component in currentComponents
-                    val isOnOpposite = component in oppositeComponents
-                    ExpressiveCheckableMenuItem(
-                        text = { Text(component.displayName()) },
-                        checked = isSelected,
-                        onCheckedChange = {
-                            onToggleComponent(component)
-                        },
-                        shapes = MenuDefaults.itemShape(
-                            index = index,
-                            count = AllSideEdgeComponents.size
-                        ),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = component.icon(),
-                                contentDescription = null
-                            )
-                        },
-                        checkedLeadingIcon = {
-                            Icon(
-                                AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        trailingContent = if (isOnOpposite) {
-                            {
-                                Surface(
-                                    shape = PillShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
-                                ) {
-                                    Text(
-                                        text = oppositeBadgeLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                }
-            }
-            if (currentComponents.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                    ExpressiveSelectableMenuItem(
-                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
-                        selected = false,
-                        onClick = {
-                            onClearSlot()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = null
-                            )
-                        },
-                        colors = expressiveDestructiveMenuItemColors(),
-                    )
-                }
-            }
-        }
-    }
+    SlotMultiChoiceMenu(
+        items = AllSideEdgeComponents,
+        currentItems = currentComponents,
+        onToggleItem = onToggleComponent,
+        onClearSlot = onClearSlot,
+        onDismiss = onDismiss,
+        alignment = when (slot) {
+            SideEdgeSlot.Left -> PopoverAlignment.Start
+            SideEdgeSlot.Right -> PopoverAlignment.End
+        },
+        title = slot.displayName(),
+        itemLabel = { it.displayName() },
+        itemIcon = { it.icon() },
+        width = 248.dp,
+        badgeLabel = { component ->
+            if (component in oppositeComponents) oppositeBadgeLabel else null
+        },
+    )
 }
 
 @Composable
@@ -1960,80 +1894,102 @@ private fun SlotPickerMenu(
     onToggleComponent: (StatusBarComponent) -> Unit,
     onClearSlot: () -> Unit
 ) {
-    val isFull = currentComponents.size >= ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
-    val menuAlignment = when (slot) {
-        StatusBarSlot.HeaderLeft, StatusBarSlot.FooterLeft -> PopoverAlignment.Start
-        StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
-        StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
-    }
+    SlotMultiChoiceMenu(
+        items = AllStatusBarComponents,
+        currentItems = currentComponents,
+        onToggleItem = onToggleComponent,
+        onClearSlot = onClearSlot,
+        onDismiss = onDismiss,
+        alignment = when (slot) {
+            StatusBarSlot.HeaderLeft, StatusBarSlot.FooterLeft -> PopoverAlignment.Start
+            StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
+            StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
+        },
+        title = stringResource(
+            R.string.status_bar_slot_picker_title,
+            slot.displayName(),
+            currentComponents.size,
+            ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT,
+        ),
+        itemLabel = { it.displayName() },
+        itemIcon = { it.icon() },
+        width = 236.dp,
+        maxSelectableCount = ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT,
+    )
+}
 
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
-            expanded = true,
-            onDismissRequest = onDismiss,
-            alignment = menuAlignment,
+@Composable
+private fun <T> SlotMultiChoiceMenu(
+    items: List<T>,
+    currentItems: List<T>,
+    onToggleItem: (T) -> Unit,
+    onClearSlot: () -> Unit,
+    onDismiss: () -> Unit,
+    alignment: PopoverAlignment,
+    title: String,
+    itemLabel: @Composable (T) -> String,
+    itemIcon: (T) -> ImageVector,
+    width: Dp,
+    maxSelectableCount: Int = Int.MAX_VALUE,
+    badgeLabel: (@Composable (T) -> String?)? = null,
+) {
+    val isFull = currentItems.size >= maxSelectableCount
+    val groupCount = if (currentItems.isNotEmpty()) 2 else 1
+    AperirePopoverMenu(
+        expanded = true,
+        onDismissRequest = onDismiss,
+        alignment = alignment,
+        width = width,
+    ) {
+        AperireScrollableMenuGroup(
+            maxHeight = StatusBarSlotMenuMaxHeight,
+            shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
+            title = title,
         ) {
-            val groupCount = if (currentComponents.isNotEmpty()) 2 else 1
-            ScrollableMenuGroup(
-                maxHeight = StatusBarSlotMenuMaxHeight,
-                shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
-                title = stringResource(
-                    R.string.status_bar_slot_picker_title,
-                    slot.displayName(),
-                    currentComponents.size,
-                    ReadingSettings.MAX_COMPONENTS_PER_STATUS_BAR_SLOT
+            items.forEachIndexed { index, component ->
+                val isSelected = component in currentItems
+                AperireCheckableMenuItem(
+                    text = { Text(itemLabel(component)) },
+                    checked = isSelected,
+                    onCheckedChange = { onToggleItem(component) },
+                    enabled = isSelected || !isFull,
+                    shapes = MenuDefaults.itemShape(index = index, count = items.size),
+                    leadingIcon = { Icon(imageVector = itemIcon(component), contentDescription = null) },
+                    trailingContent = if (badgeLabel != null && badgeLabel(component) != null) {
+                        {
+                            val label = badgeLabel(component).orEmpty()
+                            Surface(
+                                shape = PillShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        if (currentItems.isNotEmpty()) {
+            AperireMenuGroupDivider()
+            AperireMenuActionGroup(
+                actions = listOf(
+                    AperireMenuAction(
+                        label = stringResource(R.string.status_bar_editor_clear_slot),
+                        onClick = onClearSlot,
+                        icon = AperireIcons.Delete,
+                        destructive = true,
+                    ),
                 ),
-            ) {
-                AllStatusBarComponents.forEachIndexed { index, component ->
-                    val isSelected = component in currentComponents
-                    val canToggle = isSelected || !isFull
-                    ExpressiveCheckableMenuItem(
-                        text = { Text(component.displayName()) },
-                        checked = isSelected,
-                        onCheckedChange = {
-                            onToggleComponent(component)
-                        },
-                        enabled = canToggle,
-                        shapes = MenuDefaults.itemShape(
-                            index = index,
-                            count = AllStatusBarComponents.size
-                        ),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = component.icon(),
-                                contentDescription = null
-                            )
-                        },
-                        checkedLeadingIcon = {
-                            Icon(
-                                AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                    )
-                }
-            }
-            if (currentComponents.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                    ExpressiveSelectableMenuItem(
-                        text = { Text(stringResource(R.string.status_bar_editor_clear_slot)) },
-                        selected = false,
-                        onClick = {
-                            onClearSlot()
-                        },
-                        shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = null
-                            )
-                        },
-                        colors = expressiveDestructiveMenuItemColors(),
-                    )
-                }
-            }
+                groupIndex = 1,
+                groupCount = groupCount,
+            )
         }
     }
 }

@@ -55,14 +55,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
-import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereBackdrop
-import com.dollchestra.aperire.ui.designsystem.kit.BotanicalAtmosphereForeground
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireBotanicalAtmosphereBackdrop
+import com.dollchestra.aperire.ui.designsystem.kit.AperireBotanicalAtmosphereForeground
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireBotanicalAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -82,7 +82,7 @@ fun HistoryScreen(
     onOpenStats: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     isAmbientActive: Boolean = true,
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val locatorState by viewModel.locatorState.collectAsState()
@@ -127,11 +127,11 @@ fun HistoryContent(
     onPurgeBook: (Long) -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     isAmbientActive: Boolean = true,
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
     )
@@ -148,7 +148,7 @@ fun HistoryContent(
     val horizontalSafePadding = AperireScaffoldDefaults.ContentHorizontalPadding
     val itemHeightsPx = remember { mutableMapOf<Int, Int>() }
     val scrollParallaxState = remember { mutableFloatStateOf(0f) }
-    val ambientSecondsState = rememberThrottledAmbientClock(enabled = isAmbientActive)
+    val atmosphereState = rememberAperireBotanicalAtmosphereState(enabled = isAmbientActive)
     val latestTimeOfDay = remember(timeline) {
         timeline.firstOrNull()?.nodes?.firstOrNull()?.timeOfDay ?: ReadingTimeOfDay.Day
     }
@@ -264,8 +264,8 @@ fun HistoryContent(
         modifier = modifier,
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            BotanicalAtmosphereBackdrop(
-                ambientSeconds = { ambientSecondsState.value },
+            AperireBotanicalAtmosphereBackdrop(
+                state = atmosphereState,
                 scrollOffsetPx = { scrollParallaxState.floatValue },
                 timeOfDay = latestTimeOfDay,
             )
@@ -283,10 +283,10 @@ fun HistoryContent(
                 item(key = "history_stats_hero_card", contentType = "history_stats_hero_card") {
                     HistoryStatsHeroCard(
                         summary = statistics,
+                        atmosphereState = atmosphereState,
                         scrollParallaxPx = { scrollParallaxState.floatValue },
                         onOpenStats = onOpenStats,
                         onPrewarmStats = onPrewarmStats,
-                        ambientSeconds = { ambientSecondsState.value },
                         modifier = Modifier
                             .padding(horizontal = horizontalSafePadding)
                             .padding(top = 4.dp, bottom = 10.dp)
@@ -330,8 +330,8 @@ fun HistoryContent(
             }
 
             if (timeline.isNotEmpty()) {
-                BotanicalAtmosphereForeground(
-                    ambientSeconds = { ambientSecondsState.value },
+                AperireBotanicalAtmosphereForeground(
+                    state = atmosphereState,
                     scrollOffsetPx = { scrollParallaxState.floatValue },
                     timeOfDay = latestTimeOfDay,
                 )

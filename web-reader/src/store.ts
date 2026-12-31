@@ -74,7 +74,7 @@ export const DEFAULT_READER_STATE: Readonly<ReaderState> = Object.freeze({
         bookUuid: '',
         totalChapters: 0,
         minChapterIndex: 0,
-        chapterUrls: [],
+        chapterUrlPrefix: '',
         memoryBudget: DEFAULT_MEMORY_BUDGET,
         conservativePreload: false,
         language: '',
@@ -118,7 +118,7 @@ export class ConfigStore {
             typography: { ...initial.typography, styleClasses: [...(initial.typography.styleClasses || [])] },
             layout: { ...initial.layout },
             gestures: { ...initial.gestures },
-            metadata: { ...initial.metadata, chapterUrls: [...initial.metadata.chapterUrls] },
+            metadata: { ...initial.metadata },
         };
     }
 
@@ -164,6 +164,16 @@ export const readerStore = new ConfigStore();
 
 export function getMetadata(): Readonly<MetadataState> {
     return readerStore.getState().metadata;
+}
+
+export function resolveChapterUrl(
+    chapterIndex: number,
+    meta: Readonly<MetadataState> = getMetadata()
+): string | null {
+    if (!meta.chapterUrlPrefix || chapterIndex < 0 || chapterIndex >= meta.totalChapters) {
+        return null;
+    }
+    return `${meta.chapterUrlPrefix}${chapterIndex}?__chapter=${chapterIndex}`;
 }
 
 export function setMetadata(metadata: Partial<MetadataState>): void {

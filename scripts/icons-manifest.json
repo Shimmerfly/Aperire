@@ -239,6 +239,9 @@
     "Edit": {
       "symbol": "edit"
     },
+    "EditNote": {
+      "symbol": "edit_note"
+    },
     "ErrorOutline": {
       "symbol": "error"
     },
@@ -323,6 +326,9 @@
     },
     "Image": {
       "symbol": "image"
+    },
+    "ImageArrowUp": {
+      "symbol": "image_arrow_up"
     },
     "ImageNotSupported": {
       "symbol": "image_not_supported"

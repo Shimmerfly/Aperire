@@ -15,6 +15,8 @@ import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
+import com.dollchestra.aperire.domain.reader.ChapterBundleWireCodec
+import com.dollchestra.aperire.domain.reader.READER_BUNDLE_WIRE_MIME
 import com.dollchestra.aperire.domain.reader.ReaderJson
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -148,8 +150,13 @@ class BookAssetProviderSafTxtTest {
     ): ChapterBundlePayload {
         val resp = provider.provideAsset(BookAssetProvider.buildChapterUrl(bookUuid, chapter))
         assertEquals(200, resp?.statusCode)
-        val body = resp?.data?.bufferedReader()?.use { it.readText() }.orEmpty()
-        return ReaderJson.decodeFromString(body)
+        assertEquals(READER_BUNDLE_WIRE_MIME, resp?.mimeType)
+        val bytes = resp?.data?.use { it.readBytes() } ?: ByteArray(0)
+        return ChapterBundleWireCodec.decode(bytes).also {
+            assertTrue(it.preAnnotated)
+            assertFalse(it.hasInlineColors)
+            assertFalse(it.hasFootnoteCandidates)
+        }
     }
 
     private fun createTempTxtFile(content: String): File {

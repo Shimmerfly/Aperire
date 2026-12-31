@@ -235,7 +235,103 @@ internal object DatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    /**
+     * v7 → v8 无损迁移：
+     * 1. 将 `bookmarks` 表扩展为统一书签模型（承载纯书签、页笔记、划词弹注、置顶与软删除墓碑），
+     *    移除旧 `(bookId, chapterIndex, charOffset)` 硬唯一约束以支持同页多条笔记/弹注；
+     * 2. 新增 `native_footnote_patches` 表，独立保存原书 EPUB 弹注的覆写/隐藏补丁。
+     */
+    val MIGRATION_7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `_new_bookmarks` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `bookmarkUuid` TEXT NOT NULL,
+                    `bookId` INTEGER NOT NULL,
+                    `chapterIndex` INTEGER NOT NULL,
+                    `charOffset` INTEGER NOT NULL,
+                    `endCharOffset` INTEGER,
+                    `chapterTitle` TEXT,
+                    `title` TEXT NOT NULL,
+                    `snippet` TEXT NOT NULL,
+                    `quote` TEXT NOT NULL,
+                    `textPrefix` TEXT NOT NULL,
+                    `textSuffix` TEXT NOT NULL,
+                    `isCrossBlock` INTEGER NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `pinnedAt` INTEGER,
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    `deletedAt` INTEGER,
+                    FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO `_new_bookmarks` (
+                    `id`, `bookmarkUuid`, `bookId`, `chapterIndex`, `charOffset`,
+                    `endCharOffset`, `chapterTitle`, `title`, `snippet`,
+                    `quote`, `textPrefix`, `textSuffix`, `isCrossBlock`, `content`,
+                    `pinnedAt`, `createdAt`, `updatedAt`, `deletedAt`
+                )
+                SELECT `id`, `bookmarkUuid`, `bookId`, `chapterIndex`, `charOffset`,
+                       NULL, `chapterTitle`, `title`, `snippet`,
+                       '', '', '', 0, '',
+                       NULL, `createdAt`, `createdAt`, NULL
+                FROM `bookmarks`
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE `bookmarks`")
+            db.execSQL("ALTER TABLE `_new_bookmarks` RENAME TO `bookmarks`")
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_bookmarks_bookmarkUuid` ON `bookmarks` (`bookmarkUuid`)"
+            )
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS `index_bookmarks_bookId_deletedAt_pinnedAt_chapterIndex_charOffset`
+                ON `bookmarks` (`bookId`, `deletedAt`, `pinnedAt`, `chapterIndex`, `charOffset`)
+                """.trimIndent()
+            )
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `native_footnote_patches` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `patchUuid` TEXT NOT NULL,
+                    `bookId` INTEGER NOT NULL,
+                    `chapterIndex` INTEGER NOT NULL,
+                    `nativeKey` TEXT NOT NULL,
+                    `nativeAnchorId` TEXT,
+                    `op` TEXT NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    `deletedAt` INTEGER,
+                    FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_native_footnote_patches_patchUuid` ON `native_footnote_patches` (`patchUuid`)"
+            )
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS `index_native_footnote_patches_bookId_chapterIndex_deletedAt`
+                ON `native_footnote_patches` (`bookId`, `chapterIndex`, `deletedAt`)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS `index_native_footnote_patches_bookId_chapterIndex_nativeKey`
+                ON `native_footnote_patches` (`bookId`, `chapterIndex`, `nativeKey`)
+                """.trimIndent()
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_7_8)
 
     private fun android.database.Cursor.getNullableString(columnIndex: Int): String? =
         if (isNull(columnIndex)) null else getString(columnIndex)

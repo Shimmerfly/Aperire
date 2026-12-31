@@ -234,16 +234,18 @@ fun hasSatisfiedSessionCookies(
     nowMs: Long = System.currentTimeMillis(),
 ): Boolean {
     if (authSpec.cookieDomains.isEmpty()) return true
-    val validCookies = cookies.filter { cookie ->
-        cookie.expiresAt > nowMs &&
-            cookie.value.isNotBlank() &&
-            isCookieDomainAllowed(cookie.domain, authSpec.cookieDomains)
-    }
-    if (validCookies.isEmpty()) return false
+    val domains = authSpec.cookieDomains
+        .map { it.trim().trimStart('.').lowercase() }
+        .filter { it.isNotEmpty() }
+    if (domains.isEmpty()) return false
     val requiredNames = authSpec.requiredCookieNames
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .toSet()
-    if (requiredNames.isEmpty()) return true
-    return validCookies.any { it.name in requiredNames }
+    return cookies.any { cookie ->
+        if (cookie.expiresAt <= nowMs || cookie.value.isBlank()) return@any false
+        if (requiredNames.isNotEmpty() && cookie.name !in requiredNames) return@any false
+        val host = cookie.domain.trim().trimStart('.').lowercase()
+        host.isNotEmpty() && domains.any { domain -> host == domain || host.endsWith(".$domain") }
+    }
 }

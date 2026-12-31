@@ -75,6 +75,7 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -84,6 +85,7 @@ import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.CategoryAutoRule
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
+import com.dollchestra.aperire.ui.components.category.CategoryBooksPickerSheet
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
 import com.dollchestra.aperire.ui.components.category.computeCategoryAssignmentStates
 import com.dollchestra.aperire.ui.components.category.MergeGroupsSheet
@@ -102,7 +104,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.components.book.BookCardStyle
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -141,6 +143,11 @@ sealed interface BookshelfAction {
         val autoRule: CategoryAutoRule? = null,
         val selectAfterCreate: Boolean = true
     ) : BookshelfAction
+    data class UpdateCategory(
+        val categoryId: Long,
+        val name: String,
+        val autoRule: CategoryAutoRule? = null,
+    ) : BookshelfAction
     data class UpdateBooksCategories(
         val bookIds: Set<Long>,
         val addCategoryIds: Set<Long>,
@@ -158,6 +165,7 @@ sealed interface BookshelfAction {
     ) : BookshelfAction
     data class DeleteBooks(val bookIds: Set<Long>) : BookshelfAction
     data class SetViewMode(val viewMode: BookshelfViewMode) : BookshelfAction
+    data class SetRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfAction
     data class SetGroupBy(val groupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupBy(val subGroupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupStyle(val style: BookshelfSubGroupStyle) : BookshelfAction
@@ -184,6 +192,10 @@ internal sealed interface BookshelfModal {
             }
         }
     }
+
+    data class EditCategoryDialog(val categoryId: Long) : BookshelfModal
+
+    data class PickBooksForCategory(val categoryId: Long) : BookshelfModal
 
     data class CategoryAssignment(val bookIds: Set<Long>) : BookshelfModal {
         init {
@@ -232,50 +244,48 @@ internal fun BookshelfInteractionState.reconcile(
     validBookIds: Set<Long>
 ): BookshelfInteractionState {
     val prunedSelection = selectedBookIds.intersect(validBookIds)
-    val reconciledModal = when (val modal = activeModal) {
-        BookshelfModal.None -> BookshelfModal.None
-        BookshelfModal.ViewOptionsBottomSheet -> {
-            if (prunedSelection.isNotEmpty()) BookshelfModal.None else BookshelfModal.ViewOptionsBottomSheet
-        }
-        is BookshelfModal.AddCategoryDialog -> {
-            val returnIds = modal.returnToSelectionIds
-            if (returnIds == null) {
-                modal
-            } else if (prunedSelection.isEmpty()) {
-                BookshelfModal.None
-            } else {
-                val validReturnIds = returnIds.intersect(validBookIds).intersect(prunedSelection)
-                if (validReturnIds.isEmpty()) BookshelfModal.None
-                else BookshelfModal.AddCategoryDialog(validReturnIds)
-            }
-        }
-        is BookshelfModal.CategoryAssignment -> {
-            val validModalIds = modal.bookIds.intersect(prunedSelection)
-            if (validModalIds.isEmpty()) BookshelfModal.None else BookshelfModal.CategoryAssignment(validModalIds)
-        }
-        is BookshelfModal.DeleteConfirm -> {
-            val validModalIds = modal.bookIds.intersect(prunedSelection)
-            if (validModalIds.isEmpty()) BookshelfModal.None else BookshelfModal.DeleteConfirm(validModalIds)
-        }
-        is BookshelfModal.UploadToCloud -> {
-            val validModalIds = modal.bookIds.intersect(prunedSelection)
-            if (validModalIds.isEmpty()) BookshelfModal.None else BookshelfModal.UploadToCloud(validModalIds)
-        }
-        is BookshelfModal.MergeGroups -> {
-            if (prunedSelection.isEmpty()) {
-                BookshelfModal.None
-            } else {
-                val stillValid = modal.groups.all { group ->
-                    group.books.isNotEmpty() && group.books.all { it.id in prunedSelection }
-                }
-                if (stillValid) modal else BookshelfModal.None
-            }
-        }
-    }
     return BookshelfInteractionState(
         selectedBookIds = prunedSelection,
-        activeModal = reconciledModal
+        activeModal = reconcileBookshelfModal(activeModal, validBookIds, prunedSelection),
     )
+}
+
+private fun reconcileBookshelfModal(
+    modal: BookshelfModal,
+    validBookIds: Set<Long>,
+    prunedSelection: Set<Long>,
+): BookshelfModal = when (modal) {
+    BookshelfModal.None -> BookshelfModal.None
+    BookshelfModal.ViewOptionsBottomSheet,
+    is BookshelfModal.EditCategoryDialog,
+    is BookshelfModal.PickBooksForCategory -> if (prunedSelection.isNotEmpty()) BookshelfModal.None else modal
+    is BookshelfModal.AddCategoryDialog -> reconcileAddCategoryModal(modal, validBookIds, prunedSelection)
+    is BookshelfModal.CategoryAssignment ->
+        modal.bookIds.intersect(prunedSelection).takeIf { it.isNotEmpty() }
+            ?.let(BookshelfModal::CategoryAssignment) ?: BookshelfModal.None
+    is BookshelfModal.DeleteConfirm ->
+        modal.bookIds.intersect(prunedSelection).takeIf { it.isNotEmpty() }
+            ?.let(BookshelfModal::DeleteConfirm) ?: BookshelfModal.None
+    is BookshelfModal.UploadToCloud ->
+        modal.bookIds.intersect(prunedSelection).takeIf { it.isNotEmpty() }
+            ?.let(BookshelfModal::UploadToCloud) ?: BookshelfModal.None
+    is BookshelfModal.MergeGroups -> {
+        val stillValid = prunedSelection.isNotEmpty() && modal.groups.all { group ->
+            group.books.isNotEmpty() && group.books.all { it.id in prunedSelection }
+        }
+        if (stillValid) modal else BookshelfModal.None
+    }
+}
+
+private fun reconcileAddCategoryModal(
+    modal: BookshelfModal.AddCategoryDialog,
+    validBookIds: Set<Long>,
+    prunedSelection: Set<Long>,
+): BookshelfModal {
+    val returnIds = modal.returnToSelectionIds ?: return modal
+    if (prunedSelection.isEmpty()) return BookshelfModal.None
+    val validReturnIds = returnIds.intersect(validBookIds).intersect(prunedSelection)
+    return if (validReturnIds.isEmpty()) BookshelfModal.None else BookshelfModal.AddCategoryDialog(validReturnIds)
 }
 
 private fun BookshelfInteractionState.withUpdatedSelection(
@@ -283,7 +293,9 @@ private fun BookshelfInteractionState.withUpdatedSelection(
 ): BookshelfInteractionState {
     val nextModal = when (val modal = activeModal) {
         BookshelfModal.None -> BookshelfModal.None
-        BookshelfModal.ViewOptionsBottomSheet -> BookshelfModal.None
+        BookshelfModal.ViewOptionsBottomSheet,
+        is BookshelfModal.EditCategoryDialog,
+        is BookshelfModal.PickBooksForCategory -> BookshelfModal.None
         is BookshelfModal.AddCategoryDialog -> {
             if (modal.returnToSelectionIds == null) modal else BookshelfModal.None
         }
@@ -340,6 +352,16 @@ internal fun BookshelfInteractionState.openViewOptionsBottomSheet(): BookshelfIn
 
 internal fun BookshelfInteractionState.openAddCategoryDialog(): BookshelfInteractionState {
     return copy(activeModal = BookshelfModal.AddCategoryDialog(returnToSelectionIds = null))
+}
+
+internal fun BookshelfInteractionState.openEditCategoryDialog(categoryId: Long): BookshelfInteractionState {
+    if (isInSelectionMode) return this
+    return copy(activeModal = BookshelfModal.EditCategoryDialog(categoryId))
+}
+
+internal fun BookshelfInteractionState.openPickBooksForCategory(categoryId: Long): BookshelfInteractionState {
+    if (isInSelectionMode) return this
+    return copy(activeModal = BookshelfModal.PickBooksForCategory(categoryId))
 }
 
 internal fun BookshelfInteractionState.openCategoryAssignment(
@@ -597,7 +619,7 @@ fun BookshelfScreen(
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
     isAmbientActive: Boolean = true,
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val resources = LocalResources.current
     val currentResources by rememberUpdatedState(resources)
@@ -671,6 +693,11 @@ fun BookshelfScreen(
                     autoRule = action.autoRule,
                     selectAfterCreate = action.selectAfterCreate
                 )
+                is BookshelfAction.UpdateCategory -> viewModel.updateCategory(
+                    categoryId = action.categoryId,
+                    name = action.name,
+                    autoRule = action.autoRule,
+                )
                 is BookshelfAction.UpdateBooksCategories -> {
                     val count = action.bookIds.size
                     viewModel.updateBooksCategories(
@@ -719,6 +746,7 @@ fun BookshelfScreen(
                     }
                 }
                 is BookshelfAction.SetViewMode -> viewModel.setViewMode(action.viewMode)
+                is BookshelfAction.SetRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
                 is BookshelfAction.SetGroupBy -> viewModel.setGroupBy(action.groupBy)
                 is BookshelfAction.SetSubGroupBy -> viewModel.setSubGroupBy(action.subGroupBy)
                 is BookshelfAction.SetSubGroupStyle -> viewModel.setSubGroupStyle(action.style)
@@ -786,7 +814,7 @@ fun BookshelfContent(
     onSelectionModeChange: (Boolean) -> Unit = {},
     onImmersiveChromeChange: (Boolean) -> Unit = {},
     isAmbientActive: Boolean = true,
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val books = uiState.books
     val readingProgressMap = uiState.readingProgressMap
@@ -1504,6 +1532,12 @@ fun BookshelfContent(
                                             { currentOnAction(BookshelfAction.ClearSearchFilters) }
                                         }
 
+                                        val pageCustomCategory = remember(pageCategory, roomCategories) {
+                                            (pageCategory as? BookshelfCategory.Custom)?.let { custom ->
+                                                roomCategories.firstOrNull { it.id == custom.id }
+                                            }
+                                        }
+
                                         CompositionLocalProvider(
                                             LocalCoverAnchorVisibleProvider provides pageAnchorVisibleProvider
                                         ) {
@@ -1520,6 +1554,8 @@ fun BookshelfContent(
                                                 trimmedSearchQuery = trimmedSearchQuery,
                                                 hasActiveSearchFilter = hasActiveSearchFilter,
                                                 allMatchedCount = categoryBookCounts[BookshelfCategory.All.key] ?: 0,
+                                                totalBookCount = uiState.totalBookCount,
+                                                customCategory = pageCustomCategory,
                                                 effectiveSearchScrollKey = effectiveSearchScrollKey,
                                                 readingProgressMap = readingProgressMap,
                                                 uploadingBookProgressMap = uiState.uploadingBookProgressMap,
@@ -1539,6 +1575,12 @@ fun BookshelfContent(
                                                 onBeforeSelectionMutation = ensurePageSelected,
                                                 onSelectAllCategory = pageOnSelectAllCategory,
                                                 onClearSearchFilters = pageOnClearSearchFilters,
+                                                onAddBooksToCategory = { target ->
+                                                    selection.clearFocusAndUpdate { openPickBooksForCategory(target.id) }
+                                                },
+                                                onEditCategory = { target ->
+                                                    selection.clearFocusAndUpdate { openEditCategoryDialog(target.id) }
+                                                },
                                                 onNavigateToImport = onNavigateToImport,
                                                 randomSortSeed = uiState.randomSortSeed,
                                                 roamState = roamState,
@@ -1918,6 +1960,69 @@ fun BookshelfContent(
                 }
             )
         }
+        is BookshelfModal.EditCategoryDialog -> {
+            val targetCategory = remember(roomCategories, modal.categoryId) {
+                roomCategories.firstOrNull { it.id == modal.categoryId }
+            }
+            if (targetCategory != null) {
+                val existingNames = remember(roomCategories) { roomCategories.map { it.name }.toSet() }
+                val allLibraryBooks = uiState.categoryPages[BookshelfCategory.All.key]?.books ?: books
+                CategoryEditorSheet(
+                    books = allLibraryBooks,
+                    existingCategoryNames = existingNames,
+                    readingProgressMap = readingProgressMap,
+                    aliasIndex = uiState.aliasIndex,
+                    categorizedBookIds = uiState.categorizedBookIds,
+                    editingCategory = targetCategory,
+                    onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } },
+                    onConfirm = { result ->
+                        onAction(
+                            BookshelfAction.UpdateCategory(
+                                categoryId = targetCategory.id,
+                                name = result.name,
+                                autoRule = result.autoRule,
+                            )
+                        )
+                        selection.update { dismissModal(currentValidBookIds) }
+                    }
+                )
+            } else {
+                LaunchedEffect(modal.categoryId) {
+                    selection.update { dismissModal(currentValidBookIds) }
+                }
+            }
+        }
+        is BookshelfModal.PickBooksForCategory -> {
+            val targetCategory = remember(roomCategories, modal.categoryId) {
+                roomCategories.firstOrNull { it.id == modal.categoryId }
+            }
+            val allLibraryBooks = uiState.categoryPages[BookshelfCategory.All.key]?.books ?: books
+            if (targetCategory != null && allLibraryBooks.isNotEmpty()) {
+                CategoryBooksPickerSheet(
+                    category = targetCategory,
+                    books = allLibraryBooks,
+                    aliasIndex = uiState.aliasIndex,
+                    skeuomorphicCover = settings.skeuomorphicCover,
+                    onDismissRequest = { selection.update { dismissModal(currentValidBookIds) } },
+                    onConfirm = { pickedBookIds ->
+                        if (pickedBookIds.isNotEmpty()) {
+                            onAction(
+                                BookshelfAction.UpdateBooksCategories(
+                                    bookIds = pickedBookIds,
+                                    addCategoryIds = setOf(targetCategory.id),
+                                    removeCategoryIds = emptySet(),
+                                )
+                            )
+                        }
+                        selection.update { dismissModal(currentValidBookIds) }
+                    },
+                )
+            } else {
+                LaunchedEffect(modal.categoryId, allLibraryBooks.isEmpty()) {
+                    selection.update { dismissModal(currentValidBookIds) }
+                }
+            }
+        }
         BookshelfModal.ViewOptionsBottomSheet -> {
             val currentCategoryLabel = when (selectedCategory) {
                 BookshelfCategory.All -> stringResource(R.string.bookshelf_category_all)
@@ -1925,6 +2030,7 @@ fun BookshelfContent(
             }
             ViewOptionsBottomSheet(
                 viewMode = settings.viewMode,
+                roamArrangement = settings.roamArrangement,
                 groupBy = settings.groupBy,
                 subGroupBy = settings.effectiveSubGroupBy,
                 subGroupStyle = settings.subGroupStyle,
@@ -1933,6 +2039,9 @@ fun BookshelfContent(
                 rememberCategoryView = settings.rememberCategoryView,
                 currentCategoryLabel = currentCategoryLabel,
                 onViewModeChange = { newMode -> onAction(BookshelfAction.SetViewMode(newMode)) },
+                onRoamArrangementChange = { arrangement ->
+                    onAction(BookshelfAction.SetRoamArrangement(arrangement))
+                },
                 onGroupByChange = { newGroupBy -> onAction(BookshelfAction.SetGroupBy(newGroupBy)) },
                 onSubGroupByChange = { newSubGroupBy -> onAction(BookshelfAction.SetSubGroupBy(newSubGroupBy)) },
                 onSubGroupStyleChange = { newStyle -> onAction(BookshelfAction.SetSubGroupStyle(newStyle)) },

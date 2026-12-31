@@ -12,12 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -62,7 +67,6 @@ class AperireNumberTickerUiTest {
                         fontWeight = null,
                         tabularFigures = true,
                         motionSpec = AperireTickerMotion.Standard.toSpec(),
-                        exposeBaseline = false,
                         controller = runController,
                     )
                     AperireNumberTicker(
@@ -117,7 +121,6 @@ class AperireNumberTickerUiTest {
                         fontWeight = null,
                         tabularFigures = true,
                         motionSpec = AperireTickerMotion.Standard.toSpec(),
-                        exposeBaseline = false,
                         controller = runController,
                     )
                     AperireNumberTicker(
@@ -216,7 +219,6 @@ class AperireNumberTickerUiTest {
                         fontWeight = FontWeight.Bold,
                         tabularFigures = true,
                         motionSpec = AperireTickerMotion.Snappy.toSpec(),
-                        exposeBaseline = false,
                         controller = runController,
                     )
                     AperireTickerText(
@@ -308,7 +310,6 @@ class AperireNumberTickerUiTest {
                         fontWeight = null,
                         tabularFigures = true,
                         motionSpec = AperireTickerMotion.Snappy.toSpec(),
-                        exposeBaseline = false,
                         controller = runController,
                     )
                     AperireTickerText(
@@ -390,7 +391,8 @@ class AperireNumberTickerUiTest {
     }
 
     @Test
-    fun differentNumberAndUnitStyles_alignsUnitToNumberBaselineInsteadOfCenter() {
+    fun differentNumberAndUnitStyles_alignsUnitToNumberBaseline() {
+        val density = composeRule.density
         composeRule.setContent {
             AperireTheme {
                 val numberStyle = MaterialTheme.typography.displayLarge.copy(
@@ -412,14 +414,11 @@ class AperireNumberTickerUiTest {
                         numericAnchor = 45.0,
                         style = unitStyle,
                         numberStyle = numberStyle,
-                        alignByBaseline = true,
                     )
-                    AperireTickerText(
+                    Text(
                         text = "45s",
-                        numericAnchor = 45.0,
                         style = unitStyle,
-                        numberStyle = numberStyle,
-                        alignByBaseline = false,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -427,22 +426,76 @@ class AperireNumberTickerUiTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("45m").assertIsDisplayed()
-        composeRule.onNodeWithText("45s").assertIsDisplayed()
 
         val baselineRowBounds = composeRule.onNodeWithText("45m").getUnclippedBoundsInRoot()
         val baselineUnitBounds = composeRule
             .onNode(leafMatcher("m"), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        val centeredRowBounds = composeRule.onNodeWithText("45s").getUnclippedBoundsInRoot()
-        val centeredUnitBounds = composeRule
-            .onNode(leafMatcher("s"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
 
-        val baselineRelativeTop = baselineUnitBounds.top.value - baselineRowBounds.top.value
-        val centeredRelativeTop = centeredUnitBounds.top.value - centeredRowBounds.top.value
+        val unitTopOffsetPx = baselineUnitBounds.top.value * density.density - baselineRowBounds.top.value * density.density
+        val unitBottomGapPx = baselineRowBounds.bottom.value * density.density - baselineUnitBounds.bottom.value * density.density
         assertTrue(
-            "Expected baseline unit ($baselineRelativeTop) lower than centered ($centeredRelativeTop)",
-            baselineRelativeTop > centeredRelativeTop + 5f,
+            "Expected 18sp unit baseline near bottom of 52sp line box: offset=$unitTopOffsetPx, bottomGap=$unitBottomGapPx",
+            unitTopOffsetPx > unitBottomGapPx * 2,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun mixedCjkTextAndNumber_alignsGlyphInkToNativeText() {
+        composeRule.setContent {
+            AperireTheme {
+                val badgeStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                Column {
+                    AperireTickerText(
+                        text = "已导入 (4)",
+                        style = badgeStyle,
+                        modifier = Modifier.testTag("ticker"),
+                    )
+                    Text(
+                        text = "已导入 (4)",
+                        style = badgeStyle,
+                        modifier = Modifier.testTag("native"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val tickerRows = rowInkCounts(composeRule.onNodeWithTag("ticker").captureToImage().asAndroidBitmap())
+        val nativeRows = rowInkCounts(composeRule.onNodeWithTag("native").captureToImage().asAndroidBitmap())
+        assertEquals(nativeRows.toList(), tickerRows.toList())
+
+        // 横向也要收敛：分段拼接消除重复尾字距后，墨迹总宽和末字符右边界必须与原生 Text 误差 <= 1px。
+        val tickerBox = composeRule.onNodeWithTag("ticker").fetchSemanticsNode()
+        val nativeBox = composeRule.onNodeWithTag("native").fetchSemanticsNode()
+        assertTrue(
+            "Expected ticker width (${tickerBox.size.width}) within 1px of native Text width (${nativeBox.size.width})",
+            abs(tickerBox.size.width - nativeBox.size.width) <= 1,
+        )
+    }
+
+    private fun rowInkCounts(bitmap: android.graphics.Bitmap): IntArray {
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val bg = pixels[0] and 0xFFFFFF
+        val counts = IntArray(h)
+        var minY = h
+        var maxY = -1
+        for (y in 0 until h) {
+            var c = 0
+            for (x in 0 until w) {
+                if ((pixels[y * w + x] and 0xFFFFFF) != bg) c++
+            }
+            counts[y] = c
+            if (c > 0) {
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+        return counts.copyOfRange(minY, maxY + 1)
     }
 }

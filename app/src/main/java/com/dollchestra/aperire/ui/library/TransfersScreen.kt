@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.library
 
 import android.content.res.Configuration
@@ -28,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,19 +69,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -316,11 +313,11 @@ fun TransfersContent(
 
             if (availableFilters.size > 2) {
                 item(key = "_direction_filter") {
-                    ButtonGroup(
+                    AperireButtonGroup(
                         items = availableFilters,
                         selectedItem = effectiveFilter,
-                        onItemSelected = { selectedFilter = it },
-                        variant = ButtonGroupVariant.Scrollable,
+                        onSelectItem = { selectedFilter = it },
+                        variant = AperireButtonGroupVariant.Scrollable,
                         customIcon = { filter ->
                             Icon(
                                 imageVector = when (filter) {
@@ -371,7 +368,7 @@ fun TransfersContent(
 
             if (grouped.running.isNotEmpty()) {
                 item(key = "_header_running") {
-                    SectionHeader(
+                    AperireSectionHeader(
                         title = stringResource(R.string.transfers_section_active, grouped.running.size),
                         animateNumbers = true,
                         modifier = Modifier.aperireAnimateItem(this),
@@ -401,7 +398,7 @@ fun TransfersContent(
                             modifier = Modifier.aperireAnimateItem(this),
                         )
                     } else {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.transfers_section_paused, grouped.paused.size),
                             animateNumbers = true,
                             modifier = Modifier.aperireAnimateItem(this),
@@ -425,7 +422,7 @@ fun TransfersContent(
             if (grouped.failed.isNotEmpty()) {
                 item(key = "_header_failed") {
                     if (summaryMode == TransferSummaryMode.Failed) {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.transfers_section_failed, grouped.failed.size),
                             animateNumbers = true,
                             modifier = Modifier.aperireAnimateItem(this),
@@ -438,7 +435,7 @@ fun TransfersContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SectionHeader(
+                            AperireSectionHeader(
                                 title = stringResource(R.string.transfers_section_failed, grouped.failed.size),
                                 animateNumbers = true,
                                 modifier = Modifier.weight(1f)
@@ -471,7 +468,7 @@ fun TransfersContent(
             if (grouped.finished.isNotEmpty()) {
                 item(key = "_header_finished") {
                     if (summaryMode == TransferSummaryMode.Completed) {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = stringResource(R.string.transfers_section_completed, grouped.finished.size),
                             animateNumbers = true,
                             modifier = Modifier.aperireAnimateItem(this),
@@ -514,7 +511,7 @@ private fun LazyListScope.transferTaskGroup(
     onOpenBook: (Long) -> Unit,
     onOpenBookDetail: (Long) -> Unit,
 ) {
-    segmentedGroup(
+    listGroup(
         keyPrefix = keyPrefix,
         bottomSpacing = bottomSpacing,
         animateItems = true,
@@ -549,7 +546,7 @@ private fun SectionHeaderRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SectionHeader(
+        AperireSectionHeader(
             title = title,
             animateNumbers = true,
             modifier = Modifier.weight(1f)
@@ -877,47 +874,27 @@ private fun TransferNetworkPolicyMenu(
     onSelectWifiOnly: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            alignment = PopoverAlignment.End,
-        ) {
-            ScrollableMenuGroup(
-                maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                shapes = MenuDefaults.groupShapes(),
-                title = stringResource(R.string.transfers_menu_network_title),
-            ) {
-                val items = listOf(
-                    R.string.transfers_wifi_only to true,
-                    R.string.transfers_network_allow_mobile to false,
+    AperirePopoverMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        alignment = PopoverAlignment.End,
+        width = 236.dp,
+    ) {
+        AperireSingleChoiceMenuGroup(
+            options = listOf(true, false),
+            selectedOption = wifiOnly,
+            onSelect = onSelectWifiOnly,
+            labelProvider = { option ->
+                stringResource(if (option) R.string.transfers_wifi_only else R.string.transfers_network_allow_mobile)
+            },
+            title = stringResource(R.string.transfers_menu_network_title),
+            leadingIcon = { option ->
+                Icon(
+                    imageVector = if (option) AperireIcons.Wifi else AperireIcons.CellWifi,
+                    contentDescription = null,
                 )
-                items.forEachIndexed { index, (titleRes, wifiOnlyOption) ->
-                    ExpressiveSelectableMenuItem(
-                        text = { Text(stringResource(titleRes)) },
-                        selected = wifiOnly == wifiOnlyOption,
-                        onClick = {
-                            onSelectWifiOnly(wifiOnlyOption)
-                        },
-                        shapes = MenuDefaults.itemShape(index = index, count = items.size),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (wifiOnlyOption) AperireIcons.Wifi else AperireIcons.CellWifi,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        selectedLeadingIcon = {
-                            Icon(
-                                AperireIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                    )
-                }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -1305,7 +1282,7 @@ private fun TransferTaskRow(
         }
     }
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         onClick = {
             val bookId = task.bookId
             if (task.status == TransferStatus.Completed && bookId != null) {

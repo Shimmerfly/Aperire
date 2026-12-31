@@ -253,17 +253,40 @@ def cmd_decode_keystore(args: argparse.Namespace) -> None:
     write_github_output({"keystore_path": str(keystore_file), "has_signing": "true"})
 
 
+RELEASE_ABI_VARIANTS: list[tuple[str, str]] = [
+    ("arm64-v8a", "Recommended (most phones)"),
+    ("armeabi-v7a", "Older 32-bit ARM"),
+    ("x86_64", "Emulators / Intel"),
+    ("universal", "Universal (all ABIs)"),
+]
+
+
 def cmd_stage_apk(args: argparse.Namespace) -> None:
     apk_dir = Path(args.apk_dir)
+    if args.release_splits:
+        stage_release_split_apks(apk_dir, args)
+        return
+
     candidates = sorted(
         p for p in apk_dir.glob("*.apk") if (args.allow_unsigned or not p.name.endswith("-unsigned.apk"))
     )
+    if args.abi:
+        candidates = [p for p in candidates if args.abi in p.name]
     if not candidates:
         raise FileNotFoundError(f"Expected APK in {apk_dir} (allow_unsigned={args.allow_unsigned}), found none.")
     apk_src = candidates[0]
 
     if args.size_report_title:
-        report = run_cmd([sys.executable, "scripts/apk-size-report.py", str(apk_src), "--title", args.size_report_title])
+        report = run_cmd(
+            [
+                sys.executable,
+                "scripts/apk-size-report.py",
+                str(apk_src),
+                "--title",
+                args.size_report_title,
+                "--require-16kb",
+            ]
+        )
         print(report)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
@@ -284,21 +307,88 @@ def cmd_stage_apk(args: argparse.Namespace) -> None:
     write_github_output({"apk_name": args.apk_name, "apk_size": size_mb, "apk_sha256": digest})
 
 
-def build_verification_details(apk_name: str, apk_sha256: str, repo: str) -> str:
+def stage_release_split_apks(apk_dir: Path, args: argparse.Namespace) -> None:
+    stem = args.apk_name.removesuffix(".apk")
+    staged: list[tuple[str, Path]] = []
+    for abi, _label in RELEASE_ABI_VARIANTS:
+        matches = sorted(
+            p for p in apk_dir.glob(f"*{abi}*.apk")
+            if (args.allow_unsigned or not p.name.endswith("-unsigned.apk"))
+        )
+        if not matches:
+            raise FileNotFoundError(f"Missing {abi} split APK in {apk_dir}")
+        staged.append((f"{stem}-{abi}.apk", matches[0]))
+
+    # Keep the legacy unsuffixed asset name as universal so CDN mirrors, browser UA-agnostic downloads & old links work on any ABI.
+    alias_name = args.apk_name
+    staged.append((alias_name, next(src for name, src in staged if name == f"{stem}-universal.apk")))
+
+    summary_lines: list[str] = []
+    for index, (target_name, apk_src) in enumerate(staged):
+        title = f"{args.size_report_title} ({target_name})" if args.size_report_title else ""
+        if title:
+            report = run_cmd(
+                [
+                    sys.executable,
+                    "scripts/apk-size-report.py",
+                    str(apk_src),
+                    "--title",
+                    title,
+                    "--require-16kb",
+                ]
+            )
+            print(report)
+            if index < len(RELEASE_ABI_VARIANTS):
+                summary_lines.append(report + "\n")
+
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path and summary_lines:
+        with open(summary_path, "a", encoding="utf-8") as fh:
+            fh.writelines(summary_lines)
+
+    if args.skip_dist:
+        return
+
+    dist_dir = Path(args.dist_dir)
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    checksums: list[str] = []
+    manifest: list[dict[str, str]] = []
+    for target_name, apk_src in staged:
+        apk_dst = dist_dir / target_name
+        shutil.copy2(apk_src, apk_dst)
+        digest = hashlib.sha256(apk_dst.read_bytes()).hexdigest()
+        size_mb = f"{apk_dst.stat().st_size / 1048576:.1f} MB"
+        checksums.append(f"{digest}  {target_name}\n")
+        if target_name != alias_name:
+            manifest.append({"name": target_name, "size": size_mb, "sha256": digest})
+
+    (dist_dir / "SHA256SUMS.txt").write_text("".join(checksums), encoding="utf-8")
+    primary = manifest[0]
+    write_github_output({
+        "apk_name": alias_name,
+        "apk_size": primary["size"],
+        "apk_sha256": primary["sha256"],
+        "apk_manifest": json.dumps(manifest, separators=(",", ":")),
+    })
+
+
+def build_verification_details(entries: list[dict[str, str]], repo: str) -> str:
+    sha_lines = "\n".join(f"{e['sha256']}  {e['name']}" for e in entries)
+    verify_target = entries[0]["name"] if len(entries) == 1 else "<apk_file>"
     return (
         "<details>\n"
         "<summary>Verify APK integrity (SHA-256 &amp; SLSA Provenance)</summary>\n\n"
-        "**SHA-256**\n"
+        "**SHA-256** (also in `SHA256SUMS.txt`)\n"
         "```text\n"
-        f"{apk_sha256}  {apk_name}\n"
+        f"{sha_lines}\n"
         "```\n\n"
         "**Verify checksum**\n"
         "```bash\n"
-        "sha256sum -c SHA256SUMS.txt\n"
+        "sha256sum -c --ignore-missing SHA256SUMS.txt\n"
         "```\n\n"
         "**Verify GitHub SLSA build provenance**\n"
         "```bash\n"
-        f"gh attestation verify {apk_name} -R {repo}\n"
+        f"gh attestation verify {verify_target} -R {repo}\n"
         "```\n\n"
         "</details>\n"
     )
@@ -312,6 +402,7 @@ def cmd_render_release_notes(_args: argparse.Namespace) -> None:
     apk_name = os.environ["APK_NAME"]
     apk_size = os.environ["APK_SIZE"]
     apk_sha256 = os.environ["APK_SHA256"]
+    apk_manifest_raw = os.environ.get("APK_MANIFEST", "").strip()
 
     proc = subprocess.run(
         ["gh", "api", f"repos/{repo}/releases/tags/{release_tag}", "--jq", '.body // ""'],
@@ -329,27 +420,50 @@ def cmd_render_release_notes(_args: argparse.Namespace) -> None:
         write_github_output({"body_path": "", "generate_notes": "true"})
         return
 
-    apk_url = f"https://github.com/{repo}/releases/download/{release_tag}/{apk_name}"
     nightly_url = f"https://github.com/{repo}/releases/tag/nightly"
     tip_line = (
         "This is a pre-release build and is not synced to the stable CDN at "
         "[aperire.dollchestra.com](https://aperire.dollchestra.com)."
         if is_prerelease
         else "You can also download directly from [aperire.dollchestra.com](https://aperire.dollchestra.com) "
-        "or update in-app via **Settings → About → Check for updates**."
+        "or update in-app via **Settings → About → Check for updates** (picks your device's ABI automatically)."
     )
+
+    download_rows: list[str] = []
+    verification_entries: list[dict[str, str]] = []
+    if apk_manifest_raw:
+        label_by_abi = dict(RELEASE_ABI_VARIANTS)
+        for item in json.loads(apk_manifest_raw):
+            name = item["name"]
+            label = next((v for k, v in label_by_abi.items() if f"-{k}.apk" in name), "Android")
+            url = f"https://github.com/{repo}/releases/download/{release_tag}/{name}"
+            download_rows.append(
+                f"| {label} | [`{name}`]({url}) | `{item['size']}` | Android 9 (`API 28`)+ |"
+            )
+            verification_entries.append({"name": name, "sha256": item["sha256"]})
+        header = "| Target | File | Size | Min Android |\n| :--- | :--- | :--- | :--- |\n"
+        footer_hint = "\n"
+    else:
+        apk_url = f"https://github.com/{repo}/releases/download/{release_tag}/{apk_name}"
+        download_rows.append(
+            f"| Android | [`{apk_name}`]({apk_url}) | `{apk_size}` | Android 9 (`API 28`)+ |"
+        )
+        verification_entries.append({"name": apk_name, "sha256": apk_sha256})
+        header = "| Target | File | Size | Min Android |\n| :--- | :--- | :--- | :--- |\n"
+        footer_hint = "\n"
+
     notes = (
         f"{base_body}\n\n"
         f"{FOOTER_MARKER}\n"
         "---\n\n"
         "### Download & Verification\n\n"
-        "| File | Size | Min Android | Signed |\n"
-        "| :--- | :--- | :--- | :--- |\n"
-        f"| [`{apk_name}`]({apk_url}) | `{apk_size}` | Android 9 (`API 28`)+ | Release Key + SLSA Provenance |\n\n"
+        f"{header}{'\n'.join(download_rows)}\n\n"
+        "All APKs: Release Key signed + SLSA Provenance."
+        f"{footer_hint}\n"
         "> [!TIP]\n"
         f"> {tip_line}\n\n"
         f"[![Nightly](https://img.shields.io/badge/Nightly-Pre--release-0F766E?logo=github)]({nightly_url})\n\n"
-        f"{build_verification_details(apk_name, apk_sha256, repo)}"
+        f"{build_verification_details(verification_entries, repo)}"
     )
     notes_file = Path("release-dist/RELEASE_NOTES.md")
     notes_file.parent.mkdir(parents=True, exist_ok=True)
@@ -413,7 +527,7 @@ def cmd_render_nightly_notes(_args: argparse.Namespace) -> None:
         "| :--- | :--- | :--- | :--- | :--- |\n"
         f"| [`{apk_name}`]({apk_url}) | `{version_name}` (`{version_code}`) | `{apk_size}` | "
         "Android 9 (`API 28`)+ | Nightly Key + SLSA Provenance |\n\n"
-        f"{build_verification_details(apk_name, apk_sha256, repo)}"
+        f"{build_verification_details([{'name': apk_name, 'sha256': apk_sha256}], repo)}"
     )
     notes_file = Path("release-dist/NIGHTLY_NOTES.md")
     notes_file.parent.mkdir(parents=True, exist_ok=True)
@@ -423,7 +537,7 @@ def cmd_render_nightly_notes(_args: argparse.Namespace) -> None:
 
 def cmd_prune_caches(args: argparse.Namespace) -> None:
     repo = os.environ["REPO"]
-    prefix_re = re.compile(r"^((?:gradle|bun)-[a-z0-9-]+-v\d+)")
+    prefix_re = re.compile(r"^((?:gradle|bun|rust)-[a-z0-9-]+-v\d+)")
     raw = run_cmd(["gh", "api", "--paginate", f"repos/{repo}/actions/caches?per_page=100", "--jq", ".actions_caches[]"])
     caches = [json.loads(line) for line in raw.splitlines() if line.strip()]
     now = datetime.now(timezone.utc)
@@ -798,8 +912,10 @@ def main() -> int:
 
     p_stage = sub.add_parser("stage-apk")
     p_stage.add_argument("--apk-dir", required=True)
-    p_stage.add_argument("--apk-name", default="")
+    p_stage.add_argument("--apk-name", required=True)
     p_stage.add_argument("--dist-dir", default="release-dist")
+    p_stage.add_argument("--release-splits", action="store_true")
+    p_stage.add_argument("--abi", default="")
     p_stage.add_argument("--allow-unsigned", action="store_true")
     p_stage.add_argument("--skip-dist", action="store_true")
     p_stage.add_argument("--size-report-title", default="")

@@ -297,8 +297,8 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         icon = AperireIcons.GridView,
         target = SettingsSearchTarget.OpenCategory(SettingsCategory.Bookshelf),
         extraKeywords = listOf(
-            "grid", "list", "roam", "canvas", "infinite", "finite", "columns", "density", "compact",
-            "网格", "列表", "漫游", "画布", "无限", "有限", "列数", "密度", "紧凑", "散策", "コンパクト",
+            "grid", "list", "roam", "canvas", "infinite", "finite", "hue", "color", "columns", "density", "compact",
+            "网格", "列表", "漫游", "画布", "无限", "有限", "色相", "主色调", "色相书墙", "列数", "密度", "紧凑", "散策", "カラー", "コンパクト",
         ),
     ),
     SettingsSearchEntry(
@@ -336,15 +336,6 @@ private val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
         icon = AperireIcons.CollectionsBookmark,
         target = SettingsSearchTarget.OpenCategory(SettingsCategory.Bookshelf),
         extraKeywords = listOf("startup", "default", "category", "launch", "启动", "默认分类", "起動"),
-    ),
-    SettingsSearchEntry(
-        id = "bookshelf_unwrap_single_book_groups",
-        group = SettingsSearchGroup.Bookshelf,
-        titleRes = R.string.bookshelf_settings_unwrap_single_book_groups,
-        descRes = R.string.bookshelf_settings_unwrap_single_book_groups_desc,
-        icon = AperireIcons.FolderOpen,
-        target = SettingsSearchTarget.OpenCategory(SettingsCategory.Bookshelf),
-        extraKeywords = listOf("unwrap", "single", "folder", "group", "单书", "展开", "分组", "文件夹"),
     ),
     SettingsSearchEntry(
         id = "bookshelf_remember_category_view",

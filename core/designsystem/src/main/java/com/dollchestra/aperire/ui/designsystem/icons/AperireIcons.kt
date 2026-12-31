@@ -85,6 +85,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDownloadFo
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragHandle
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolDragPan
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEdit
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolEditNote
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolErrorOutline
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExpandMore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolExplore
@@ -113,6 +114,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHome
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHorizontalRule
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolHourglassBottom
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolImage
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolImageArrowUp
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolImageNotSupported
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolInfo
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolInstallMobile
@@ -311,6 +313,7 @@ object AperireIcons {
     val DragHandle: ImageVector get() = getSymbolDragHandle()
     val DragPan: ImageVector get() = getSymbolDragPan()
     val Edit: ImageVector get() = getSymbolEdit()
+    val EditNote: ImageVector get() = getSymbolEditNote()
     val ErrorOutline: ImageVector get() = getSymbolErrorOutline()
     val ExpandMore: ImageVector get() = getSymbolExpandMore()
     val Explore: ImageVector get() = getSymbolExplore()
@@ -339,6 +342,7 @@ object AperireIcons {
     val HorizontalRule: ImageVector get() = getSymbolHorizontalRule()
     val HourglassBottom: ImageVector get() = getSymbolHourglassBottom()
     val Image: ImageVector get() = getSymbolImage()
+    val ImageArrowUp: ImageVector get() = getSymbolImageArrowUp()
     val ImageNotSupported: ImageVector get() = getSymbolImageNotSupported()
     val Info: ImageVector get() = getSymbolInfo()
     val InstallMobile: ImageVector get() = getSymbolInstallMobile()

@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,18 +44,20 @@ import com.dollchestra.aperire.ui.components.book.BookCoverCollage
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
 // region 1. 排行区块入口
@@ -75,8 +75,6 @@ private object StatsTopRankDefaults {
     val CollageTilePadding = 2.dp
     val CollageTileSpacing = 2.dp
     val CollageTileCorner = 2.dp
-    val OuterCorner = 16.dp
-    val InnerCorner = 4.dp
     val MinTabWidth = 56.dp
 }
 
@@ -98,13 +96,13 @@ fun LazyListScope.statsTopRankItems(
                 .padding(horizontal = StatsTopRankDefaults.HorizontalPadding)
                 .padding(top = StatsTopRankDefaults.SectionTopGap, bottom = StatsTopRankDefaults.ListTopGap),
         ) {
-            SectionHeader(title = stringResource(R.string.stats_section_rankings))
+            AperireSectionHeader(title = stringResource(R.string.stats_section_rankings))
             Spacer(modifier = Modifier.height(StatsTopRankDefaults.HeaderGap))
-            ButtonGroup(
+            AperireButtonGroup(
                 items = StatsRankDimension.entries,
                 selectedItem = selectedDimension,
-                onItemSelected = onSelectDimension,
-                variant = ButtonGroupVariant.Scrollable,
+                onSelectItem = onSelectDimension,
+                variant = AperireButtonGroupVariant.Scrollable,
                 minItemWidth = StatsTopRankDefaults.MinTabWidth,
                 modifier = Modifier.fillMaxWidth(),
                 itemLabel = { stringResource(it.labelRes) },
@@ -113,10 +111,10 @@ fun LazyListScope.statsTopRankItems(
     }
 
     item(key = "stats_rank_content", contentType = "stats_rank_content") {
-        DirectionalSwitchContent(
+        AperireDirectionalSwitchContent(
             targetState = selectedDimension,
             orderedItems = StatsRankDimension.entries,
-            transition = SwitchTransition.SharedAxis(clip = false),
+            transition = AperireSwitchTransition.SharedAxis(clip = false),
             label = "stats_rank_dimension_transition",
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,17 +194,15 @@ private fun BookRankList(
         else -> {
             val totalCount = books.size + if (hasOverflow) 1 else 0
             Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 books.forEachIndexed { index, item ->
                     BookRankRow(
                         item = item,
-                        shape = segmentedShape(
+                        shape = listItemShape(
                             index = index,
                             count = totalCount,
-                            outerCorner = StatsTopRankDefaults.OuterCorner,
-                            innerCorner = StatsTopRankDefaults.InnerCorner,
                         ),
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(item.book.id) },
@@ -220,11 +216,9 @@ private fun BookRankList(
                 if (hasOverflow) {
                     StatsViewAllBooksRow(
                         totalCount = allBooks.size,
-                        shape = segmentedShape(
+                        shape = listItemShape(
                             index = totalCount - 1,
                             count = totalCount,
-                            outerCorner = StatsTopRankDefaults.OuterCorner,
-                            innerCorner = StatsTopRankDefaults.InnerCorner,
                         ),
                         onClick = { onOpenAllBooks(allBooks) },
                     )
@@ -303,65 +297,38 @@ private fun GroupRankList(
         return
     }
 
-    val expandedIndex = groups.indexOfFirst { it.key == expandedGroupKey && it.books.isNotEmpty() }
-    val lastGroupIndex = groups.lastIndex
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    AperireListGroup(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        groups.forEachIndexed { index, group ->
-            val isExpanded = index == expandedIndex
-            val isSegmentTop = isExpanded || index == 0 || (expandedIndex != -1 && index - 1 == expandedIndex)
-            val isSegmentBottom = !isExpanded &&
-                (index == lastGroupIndex || (expandedIndex != -1 && index + 1 == expandedIndex))
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GroupRankHeaderRow(
-                    group = group,
-                    isSeries = isSeries,
-                    isExpanded = isExpanded,
-                    isSegmentTop = isSegmentTop,
-                    isSegmentBottom = isSegmentBottom,
-                    skeuomorphicCover = skeuomorphicCover,
-                    onClick = { onToggleGroup(group.key) },
-                )
-
-                if (group.books.isNotEmpty()) {
-                    // 由 AnimatedVisibility 在父级 Column 内逐帧收缩真实高度，避免 LazyColumn 增删项引发的滚回与图层遮盖
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = MotionTokens.verticalExpandEnter(),
-                        exit = MotionTokens.verticalExpandExit(),
-                    ) {
-                        val segmentCount = 1 + group.books.size
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = ListItemDefaults.SegmentedGap),
-                        ) {
-                            group.books.forEachIndexed { subIndex, subBook ->
-                                GroupExpandedBookRow(
-                                    item = subBook,
-                                    isSeries = isSeries,
-                                    shape = segmentedShape(
-                                        index = subIndex + 1,
-                                        count = segmentCount,
-                                        outerCorner = StatsTopRankDefaults.OuterCorner,
-                                        innerCorner = StatsTopRankDefaults.InnerCorner,
-                                    ),
-                                    skeuomorphicCover = skeuomorphicCover,
-                                    onClick = { onOpenBookDetail(subBook.book.id) },
-                                    onRequestPurge = if (subBook.book.isArchived) {
-                                        { onRequestPurgeBook(subBook.book) }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        }
-                    }
+        groups.forEach { group ->
+            val isExpanded = group.key == expandedGroupKey && group.books.isNotEmpty()
+            accordionItem(
+                key = group.key,
+                expanded = isExpanded,
+                header = {
+                    GroupRankHeaderRow(
+                        group = group,
+                        isSeries = isSeries,
+                        isExpanded = isExpanded,
+                        shape = LocalListItemShape.current ?: StandaloneListShape,
+                        skeuomorphicCover = skeuomorphicCover,
+                        onClick = { onToggleGroup(group.key) },
+                    )
+                },
+            ) {
+                items(group.books, key = { it.book.id }) { subBook ->
+                    GroupExpandedBookRow(
+                        item = subBook,
+                        isSeries = isSeries,
+                        shape = LocalListItemShape.current ?: StandaloneListShape,
+                        skeuomorphicCover = skeuomorphicCover,
+                        onClick = { onOpenBookDetail(subBook.book.id) },
+                        onRequestPurge = if (subBook.book.isArchived) {
+                            { onRequestPurgeBook(subBook.book) }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
         }
@@ -413,26 +380,20 @@ private fun GroupRankHeaderRow(
     group: GroupReadingRankItem,
     isSeries: Boolean,
     isExpanded: Boolean,
-    isSegmentTop: Boolean,
-    isSegmentBottom: Boolean,
+    shape: Shape,
     skeuomorphicCover: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val coverBooks = remember(group.books) { group.books.map { it.book } }
-    val headerShape = rememberAnimatedVerticalCornersShape(
-        topCorner = if (isSegmentTop) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
-        bottomCorner = if (isSegmentBottom) StatsTopRankDefaults.OuterCorner else StatsTopRankDefaults.InnerCorner,
-        labelPrefix = "group_rank_header",
-    )
 
     val allSeriesCompleted = isSeries &&
         group.libraryBookCount > 0 &&
         group.completedBookCount >= group.libraryBookCount
 
     RankRowSurface(
-        shape = headerShape,
+        shape = shape,
         contentPadding = StatsTopRankDefaults.MainRowPadding,
         onClick = onClick,
         leading = {
@@ -485,7 +446,7 @@ private fun GroupRankHeaderRow(
                     )
                 }
 
-                SegmentedExpandChevron(
+                AperireExpandChevron(
                     expanded = isExpanded,
                     tint = colorScheme.outline,
                 )
@@ -586,7 +547,7 @@ private fun RankRowSurface(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         contentColor = colorScheme.onSurface,
         interactionSource = interactionSource,
         modifier = modifier.fillMaxWidth(),

@@ -9,6 +9,17 @@
     <string name="book_series_volume_format">第 %1$s 卷</string>
     <string name="bookshelf_empty_title">尚無書籍</string>
     <string name="bookshelf_empty_desc">匯入本機 TXT、EPUB、MOBI、AZW3、AZW 或 FB2 書籍即可開始閱讀</string>
+    <string name="bookshelf_category_empty_title">此分類尚無書籍</string>
+    <string name="bookshelf_category_empty_desc">從書庫挑選書籍加入，或設定自動歸類規則</string>
+    <string name="bookshelf_category_empty_rule_desc">尚無符合目前自動規則的書籍，可調整規則或手動加入</string>
+    <string name="bookshelf_category_empty_action_add_books">加入書籍</string>
+    <string name="bookshelf_category_empty_action_set_rule">設定自動規則</string>
+    <string name="bookshelf_category_empty_action_edit_rule">編輯自動規則</string>
+    <string name="bookshelf_category_pick_books_title">加入至「%1$s」</string>
+    <string name="bookshelf_category_pick_books_search_hint">搜尋書庫書籍</string>
+    <plurals name="bookshelf_category_pick_books_confirm">
+        <item quantity="other">加入 %1$d 本書籍</item>
+    </plurals>
 
     <!-- 書架操作與批次管理 (Batch Actions & Selection) -->
     <string name="bookshelf_action_sort">排序與分組</string>
@@ -17,6 +28,7 @@
     <string name="bookshelf_group_by_none">不分組</string>
     <string name="bookshelf_group_by_author">依作者</string>
     <string name="bookshelf_group_by_series">依系列</string>
+    <string name="bookshelf_group_by_subject">依標籤</string>
     <string name="bookshelf_group_by_directory">依資料夾</string>
     <string name="bookshelf_group_by_origin">依來源</string>
     <string name="bookshelf_subgroup_by_title">次分組</string>
@@ -25,6 +37,7 @@
     <string name="bookshelf_subgroup_style_folder">資料夾</string>
     <string name="bookshelf_subgroup_ungrouped_series">獨立作品</string>
     <string name="bookshelf_subgroup_ungrouped_author">未知作者</string>
+    <string name="bookshelf_subgroup_ungrouped_subject">無標籤</string>
     <string name="bookshelf_subgroup_ungrouped_other">其他</string>
     <string name="bookshelf_subgroup_header_subtitle">%1$s · %2$s</string>
     <string name="bookshelf_view_options_remember_per_category">依分類記住檢視與排序</string>
@@ -249,8 +262,30 @@
     <string name="book_metadata_lookup_current_empty">空</string>
     <string name="book_metadata_lookup_also_apply_cover">同時替換封面</string>
     <string name="book_metadata_lookup_no_changes">取得的欄位與目前完全一致</string>
+    <string name="book_metadata_lookup_loading">正在檢索書目…</string>
+    <string name="book_metadata_lookup_retry">重試</string>
+    <string name="book_metadata_lookup_empty_desc">試試其他關鍵字或切換資料來源</string>
+    <string name="book_metadata_lookup_switch_source">試試 %1$s</string>
+    <string name="book_metadata_lookup_tag_cover">封面</string>
+    <string name="book_metadata_lookup_tag_description">簡介</string>
+    <string name="book_metadata_lookup_tag_isbn">ISBN</string>
+    <string name="book_metadata_lookup_clear_selection">清除</string>
+    <string name="book_metadata_lookup_section_additions">補全缺失 (%1$d)</string>
+    <string name="book_metadata_lookup_section_overwrites">覆蓋現有 (%1$d)</string>
+    <string name="book_metadata_lookup_badge_overwrite">覆蓋</string>
+    <string name="book_metadata_lookup_cover_hint_missing">目前暫無封面</string>
+    <string name="book_metadata_lookup_cover_hint_replace">將替換目前封面</string>
+    <string name="book_metadata_lookup_expand">展開</string>
+    <string name="book_metadata_lookup_collapse">收合</string>
+    <string name="book_metadata_lookup_apply_cover_only">替換封面</string>
     <plurals name="book_metadata_lookup_fields_count">
         <item quantity="other">%1$d 項欄位</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields">
+        <item quantity="other">套用 %1$d 項修改</item>
+    </plurals>
+    <plurals name="book_metadata_lookup_apply_fields_and_cover">
+        <item quantity="other">套用 %1$d 項修改與封面</item>
     </plurals>
     <string name="book_export_sheet_title">匯出電子書</string>
     <string name="book_export_share_sheet_title">分享電子書</string>
@@ -262,6 +297,9 @@
     <string name="book_export_txt_as_epub_desc">將分章正文、目錄與已編輯的書目資訊打包為標準 EPUB 3</string>
     <string name="book_export_inject_cover_title">嵌入目前封面</string>
     <string name="book_export_inject_cover_desc">轉碼為通用 JPEG 寫入匯出的 EPUB</string>
+    <string name="book_export_inject_notes_title">合併筆記與彈註</string>
+    <string name="book_export_inject_notes_desc">將章節筆記、全書筆記及自訂/修訂彈註寫入標準 EPUB 3 註釋</string>
+    <string name="book_export_inject_notes_desc_with_count">將 %1$d 則筆記與 %2$d 則彈註變更寫入標準 EPUB 3 註釋</string>
     <string name="book_export_format_unsupported_note">此格式暫不支援寫入自訂中繼資料，將直接匯出原始檔案</string>
     <string name="book_export_online_note">線上書籍匯出為 EPUB 3 時將自動包含最新編輯的書目資訊與封面</string>
     <string name="book_export_action_export">匯出</string>
@@ -339,6 +377,8 @@
     <string name="bookshelf_roam_arrangement">漫遊排布</string>
     <string name="bookshelf_roam_arrangement_random">隨機</string>
     <string name="bookshelf_roam_arrangement_random_desc">將全部藏書錯落鋪滿無限畫布，確保每本書都會出現</string>
+    <string name="bookshelf_roam_arrangement_cover_hue">色相書牆</string>
+    <string name="bookshelf_roam_arrangement_cover_hue_desc">依封面主色調與明暗層次漸層排列藏書</string>
     <string name="bookshelf_roam_shuffle">隨機重排</string>
     <string name="bookshelf_roam_serendipity">隨機選書</string>
     <string name="bookshelf_roam_hint">自由拖動與雙指縮放漫遊，輕點空白處切換介面顯隱</string>
@@ -394,13 +434,13 @@
     <string name="bookshelf_settings_sort_publish_date">出版日期</string>
     <string name="bookshelf_settings_sort_last_read">最近閱讀</string>
     <string name="bookshelf_settings_sort_reading_progress">閱讀進度</string>
+    <string name="bookshelf_settings_sort_word_count">預估字數</string>
+    <string name="bookshelf_settings_sort_file_size">檔案大小</string>
     <string name="bookshelf_settings_category_title">分類管理</string>
     <string name="bookshelf_settings_show_category_bar">顯示分類列</string>
     <string name="bookshelf_settings_show_category_bar_desc">關閉後僅隱藏分類列，可透過頂部標題切換分類</string>
     <string name="bookshelf_settings_show_count">顯示分類計數</string>
     <string name="bookshelf_settings_show_count_desc">在分類標籤旁顯示書籍數量</string>
-    <string name="bookshelf_settings_unwrap_single_book_groups">展開單書分組</string>
-    <string name="bookshelf_settings_unwrap_single_book_groups_desc">僅有一本書的作者或系列直接顯示，不收進資料夾</string>
     <string name="bookshelf_settings_clear_category_views">重設各分類獨立檢視</string>
     <plurals name="bookshelf_settings_clear_category_views_desc">
         <item quantity="other">已為 %1$d 個分類記住獨立檢視</item>

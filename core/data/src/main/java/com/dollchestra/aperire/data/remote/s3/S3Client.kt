@@ -704,10 +704,10 @@ internal fun parseListObjectsV2Xml(xmlBody: String): ListObjectsV2Page {
 
     val factory = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = false
-        runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        trySetFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        trySetFeature("http://xml.org/sax/features/external-general-entities", false)
+        trySetFeature("http://xml.org/sax/features/external-parameter-entities", false)
     }
     val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xmlBody)))
     val root = doc.documentElement
@@ -743,6 +743,13 @@ internal fun parseListObjectsV2Xml(xmlBody: String): ListObjectsV2Page {
         isTruncated = isTruncated,
         nextContinuationToken = nextToken
     )
+}
+
+private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+    try {
+        setFeature(name, value)
+    } catch (_: Exception) {
+    }
 }
 
 private fun Element.firstDirectChildText(tagName: String): String? {

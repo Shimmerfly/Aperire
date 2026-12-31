@@ -5,7 +5,6 @@ import android.util.Log
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
 import com.dollchestra.aperire.data.extension.runtime.EncryptedExtensionCookieStore
 import com.dollchestra.aperire.data.extension.runtime.EncryptedExtensionSettingsStore
-import com.dollchestra.aperire.data.extension.runtime.ExtensionHtmlBridge
 import com.dollchestra.aperire.data.extension.runtime.ExtensionHttpBridge
 import com.dollchestra.aperire.data.extension.runtime.ExtensionJsRuntime
 import com.dollchestra.aperire.data.extension.runtime.ExtensionKvStorage
@@ -103,7 +102,6 @@ class ExtensionRepositoryManager(
     val cookieStore = EncryptedExtensionCookieStore(appContext)
     val settingsStore = EncryptedExtensionSettingsStore(appContext)
     private val sharedRateLimiter = HostRateLimiter()
-    private val htmlBridge = ExtensionHtmlBridge()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -669,7 +667,6 @@ class ExtensionRepositoryManager(
             manifest = record.manifest,
             scriptSource = scriptSource,
             httpBridge = httpBridgeFor(extensionId),
-            htmlBridge = htmlBridge,
             storage = FileExtensionKvStorage(kvDir, extensionId),
             settings = settingsStore.accessorFor(extensionId),
             onLog = { level, message ->
@@ -1031,12 +1028,12 @@ internal fun sha256Hex(bytes: ByteArray): String =
         .joinToString("") { "%02x".format(it) }
 
 internal fun compareExtensionVersions(a: String, b: String): Int {
-    val partsA = a.split('.').map { it.toIntOrNull() ?: 0 }
-    val partsB = b.split('.').map { it.toIntOrNull() ?: 0 }
+    val partsA = a.split('.').map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0L }
+    val partsB = b.split('.').map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0L }
     val maxLen = maxOf(partsA.size, partsB.size)
     for (i in 0 until maxLen) {
-        val va = partsA.getOrElse(i) { 0 }
-        val vb = partsB.getOrElse(i) { 0 }
+        val va = partsA.getOrElse(i) { 0L }
+        val vb = partsB.getOrElse(i) { 0L }
         if (va != vb) return va.compareTo(vb)
     }
     return 0

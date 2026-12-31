@@ -308,9 +308,9 @@ class AperireArcGaugeTest {
             ArcSliceTrack("c", 116f, 116f, Color.Blue, Color.Blue, 0f, 0f, isActive = true),
         )
         val nextSlices = listOf(
-            ArcGaugeSlice("a", 0.4f, Color.Red),
-            ArcGaugeSlice("c", 0.4f, Color.Blue),
-            ArcGaugeSlice("d", 0.2f, Color.Yellow),
+            AperireArcGaugeSlice("a", 0.4f, Color.Red),
+            AperireArcGaugeSlice("c", 0.4f, Color.Blue),
+            AperireArcGaugeSlice("d", 0.2f, Color.Yellow),
         )
         val nextSweeps = listOf(126f, 126f, 64f)
 

@@ -136,15 +136,16 @@ class ExtensionHttpBridge(
         .build()
 
     fun isHostAllowed(host: String): Boolean {
-        val normalizedHost = host.lowercase()
+        val normalizedHost = host.trim().trimStart('.').lowercase()
+        if (normalizedHost.isEmpty()) return false
         return allowedDomains.any { allowed ->
-            val domain = allowed.lowercase().trimStart('.')
-            normalizedHost == domain || normalizedHost.endsWith(".$domain")
+            val domain = allowed.trim().trimStart('.').lowercase()
+            domain.isNotEmpty() && (normalizedHost == domain || normalizedHost.endsWith(".$domain"))
         }
     }
 
     internal fun isPublicExternalAssetHost(host: String): Boolean {
-        val lower = host.lowercase().trimEnd('.')
+        val lower = host.trim().trimEnd('.').lowercase()
         val isLocalSuffix = lower == "localhost" ||
             lower.endsWith(".localhost") ||
             lower.endsWith(".local") ||

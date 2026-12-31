@@ -5,11 +5,17 @@ import { PagedLayout } from './paged-layout';
 import { ScrollLayout } from './scroll-layout';
 import { ChapterCache, parseChapterSection } from './cache';
 import { annotateSectionIfEnabled } from './blank-lines';
-import { clearActiveFootnoteHighlight, decorateFootnotesInSection } from '../footnote';
+import {
+    applyChapterFootnotesToSection,
+    clearActiveFootnoteHighlight,
+    decorateFootnotesInSection,
+    type UserFootnotePatch
+} from '../footnote';
 import { Bridge } from '../bridge';
 import {
     readerStore,
     getMetadata,
+    resolveChapterUrl,
     getPageTurnAnimation,
     isPaged,
     isVerticalWriting,
@@ -146,6 +152,7 @@ export class StageManager {
     private autoScrollSpeedPxPerSec = 0;
     private currentChapterAnchorIds: string[] = [];
     private cachedChapterAnchors: Array<{ id: string; el: HTMLElement }> = [];
+    private chapterFootnotesByIndex = new Map<number, UserFootnotePatch[]>();
 
     readonly pagedLayout = new PagedLayout();
     readonly scrollLayout = new ScrollLayout();
@@ -486,6 +493,10 @@ export class StageManager {
         if (section && styleClasses) {
             annotateSectionIfEnabled(section, styleClasses);
             decorateFootnotesInSection(section);
+            const patches = this.chapterFootnotesByIndex.get(this.currentChapterIndex);
+            if (patches) {
+                applyChapterFootnotesToSection(section, patches);
+            }
         }
         if (!this.hasMountedStage()) return;
         this.pagedLayout.markDirty();
@@ -499,6 +510,20 @@ export class StageManager {
             this.getVisibleBlockIndex();
             this.checkScrollState();
         });
+    }
+
+    setChapterFootnotes(chapterIndex: number, patches: readonly UserFootnotePatch[]): void {
+        if (!Number.isInteger(chapterIndex) || chapterIndex < 0) return;
+        const copy = patches.slice();
+        if (copy.length === 0) {
+            this.chapterFootnotesByIndex.delete(chapterIndex);
+        } else {
+            this.chapterFootnotesByIndex.set(chapterIndex, copy);
+        }
+        const section = this.resolveActiveSection();
+        if (section && this.currentChapterIndex === chapterIndex) {
+            applyChapterFootnotesToSection(section, copy);
+        }
     }
 
     private notifyNavigationComplete(requestId?: number, chapterIndex?: number, success = true, error?: string): void {
@@ -754,25 +779,51 @@ export class StageManager {
         const primaryExtent = vertical ? vh : vw;
         const scrollThreshold = Math.max(48, (vertical ? vw : vh) * 0.25);
 
-        let activeId: string | undefined;
-        for (let i = 0; i < anchors.length; i++) {
-            const { id, el } = anchors[i];
-            if (el.isConnected === false) continue;
+        const isReached = (el: HTMLElement): boolean | null => {
+            if (el.isConnected === false) return null;
             const rect = getElementFirstRect(el) ?? el.getBoundingClientRect?.();
-            if (!rect) continue;
+            if (!rect) return null;
             if (paged) {
                 const axisStart = vertical ? rect.top : (horizontalRtl ? (vw - rect.right) : rect.left);
-                if (axisStart < primaryExtent - 2) {
-                    activeId = id;
-                }
-            } else {
-                const distFromStart = vertical ? (vw - rect.right) : rect.top;
-                if (distFromStart <= scrollThreshold) {
-                    activeId = id;
+                return axisStart < primaryExtent - 2;
+            }
+            const distFromStart = vertical ? (vw - rect.right) : rect.top;
+            return distFromStart <= scrollThreshold;
+        };
+
+        if (anchors.length <= 4) {
+            let activeId: string | undefined;
+            for (let i = 0; i < anchors.length; i++) {
+                if (isReached(anchors[i].el) === true) {
+                    activeId = anchors[i].id;
                 }
             }
+            return activeId;
         }
-        return activeId;
+
+        let lo = 0;
+        let hi = anchors.length - 1;
+        let bestIdx = -1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >>> 1;
+            const reached = isReached(anchors[mid].el);
+            if (reached === null) {
+                let fallbackId: string | undefined;
+                for (let i = 0; i < anchors.length; i++) {
+                    if (isReached(anchors[i].el) === true) {
+                        fallbackId = anchors[i].id;
+                    }
+                }
+                return fallbackId;
+            }
+            if (reached) {
+                bestIdx = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return bestIdx >= 0 ? anchors[bestIdx].id : undefined;
     }
 
     private mountChapterBundle(
@@ -807,6 +858,10 @@ export class StageManager {
             } else {
                 annotateSectionIfEnabled(newSection, readerStore.getState().typography.styleClasses);
                 decorateFootnotesInSection(newSection);
+                const patches = this.chapterFootnotesByIndex.get(chapterIndex);
+                if (patches) {
+                    applyChapterFootnotesToSection(newSection, patches);
+                }
             }
         }
 
@@ -926,9 +981,7 @@ export class StageManager {
         const resolvedChapter = Math.max(meta.minChapterIndex, chapterIndex);
         const currentHref = typeof window !== 'undefined' ? (window.location?.href || '') : '';
         const isSameChapter = this.hasMountedStage() && this.currentChapterIndex === resolvedChapter;
-        const validUrl = (resolvedChapter >= 0 && resolvedChapter < meta.chapterUrls.length)
-            ? meta.chapterUrls[resolvedChapter]
-            : null;
+        const validUrl = resolveChapterUrl(resolvedChapter, meta);
         const effectiveUrl = url || validUrl || currentHref;
 
         if (isSameChapter && !toEnd && (effectiveUrl === currentHref || !url)) {
@@ -1005,9 +1058,7 @@ export class StageManager {
         const targetChapter = this.currentChapterIndex;
         const anchorBlockIndex = Math.max(0, this.getVisibleBlockIndex());
         const meta = getMetadata();
-        const effectiveUrl = (targetChapter >= 0 && targetChapter < meta.chapterUrls.length)
-            ? (meta.chapterUrls[targetChapter] || '')
-            : '';
+        const effectiveUrl = resolveChapterUrl(targetChapter, meta) || '';
 
         const epoch = this.beginTransition(undefined, true);
         try {
@@ -1275,6 +1326,9 @@ export class StageManager {
         this.autoScrollSpeedPxPerSec = 0;
         this.currentChapterAnchorIds = [];
         this.cachedChapterAnchors = [];
+        if (!preserveCache) {
+            this.chapterFootnotesByIndex.clear();
+        }
         this.activeSection = null;
         this.observeActiveSectionResize(null);
         this.stageEpoch += 1;

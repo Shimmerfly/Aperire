@@ -563,13 +563,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             bookUuid: 'book-test',
             totalChapters: 5,
             minChapterIndex: 0,
-            chapterUrls: [
-                'https://reader.aperire.local/books/book-test/ch0.xhtml?__chapter=0',
-                'https://reader.aperire.local/books/book-test/ch1.xhtml?__chapter=1',
-                'https://reader.aperire.local/books/book-test/ch2.xhtml?__chapter=2',
-                'https://reader.aperire.local/books/book-test/ch3.xhtml?__chapter=3',
-                'https://reader.aperire.local/books/book-test/ch4.xhtml?__chapter=4',
-            ]
+            chapterUrlPrefix: 'https://reader.aperire.local/books/book-test/__chapter/'
         });
     });
 
@@ -941,7 +935,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             bookUuid: 'book-a',
             totalChapters: 2,
             minChapterIndex: 0,
-            chapterUrls: ['https://reader.aperire.local/books/book-a/ch0.xhtml?__chapter=0', null],
+            chapterUrlPrefix: 'https://reader.aperire.local/books/book-a/__chapter/',
             language: 'ru'
         }));
         expect(doc.documentElement.getAttribute('lang')).toBe('ru');
@@ -967,7 +961,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             bookUuid: 'book-b',
             totalChapters: 1,
             minChapterIndex: 0,
-            chapterUrls: ['https://reader.aperire.local/books/book-b/ch0.xhtml?__chapter=0']
+            chapterUrlPrefix: 'https://reader.aperire.local/books/book-b/__chapter/'
         }));
         expect(doc.documentElement.getAttribute('lang')).toBeNull();
         expect(stageManager.isStageSettled()).toBe(false);
@@ -981,7 +975,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             bookUuid: 'book-b',
             totalChapters: 1,
             minChapterIndex: 0,
-            chapterUrls: ['https://reader.aperire.local/books/book-b/ch0.xhtml?__chapter=0'],
+            chapterUrlPrefix: 'https://reader.aperire.local/books/book-b/__chapter/',
             language: 'uk'
         }));
         expect(doc.documentElement.getAttribute('lang')).toBe('uk');
@@ -1017,7 +1011,7 @@ describe('index.ts handleReaderCommand, Reanchor Dual-Generation Guard & bootstr
             bookUuid: 'book-cleanup-a',
             totalChapters: 1,
             minChapterIndex: 0,
-            chapterUrls: ['https://reader.aperire.local/books/book-cleanup-a/ch0.xhtml?__chapter=0']
+            chapterUrlPrefix: 'https://reader.aperire.local/books/book-cleanup-a/__chapter/'
         }));
         stageManager.cache.set(0, {
             ...buildChapterBundle(0, 2),

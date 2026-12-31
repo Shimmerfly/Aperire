@@ -53,6 +53,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -163,7 +164,6 @@ fun AperireNumberTicker(
         fontWeight = fontWeight,
         tabularFigures = tabularFigures,
         motionSpec = motion.toSpec(),
-        exposeBaseline = false,
         modifier = modifier.clearAndSetSemantics {
             text = AnnotatedString(parts.formattedText)
         },
@@ -187,8 +187,7 @@ fun AperireTickerText(
     numberColor: Color = color,
     numberFontWeight: FontWeight? = fontWeight,
     numericAnchor: Double? = null,
-    tabularFigures: Boolean = true,
-    alignByBaseline: Boolean = numberStyle != style,
+    tabularFigures: Boolean = false,
     motion: AperireTickerMotion = AperireTickerMotion.Standard,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
     label: String = "aperire_ticker_text",
@@ -234,7 +233,6 @@ fun AperireTickerText(
             numberFontWeight = numberFontWeight,
             forcedDirection = anchorDirection,
             tabularFigures = tabularFigures,
-            alignByBaseline = alignByBaseline,
             motionSpec = motionSpec,
             horizontalArrangement = horizontalArrangement,
         )
@@ -256,47 +254,112 @@ private fun TickerSegmentedRow(
     numberFontWeight: FontWeight?,
     forcedDirection: Int?,
     tabularFigures: Boolean,
-    alignByBaseline: Boolean,
     motionSpec: TickerMotionSpec,
     horizontalArrangement: Arrangement.Horizontal,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = horizontalArrangement,
-    ) {
-        var literalOrdinal = 0
-        var numberOrdinal = 0
-        segments.forEach { segment ->
-            when (segment) {
-                is TickerTextSegment.Literal -> key("l_${literalOrdinal++}") {
-                    Text(
-                        text = segment.text,
-                        style = style,
-                        color = color,
-                        fontWeight = fontWeight,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = if (alignByBaseline) Modifier.alignByBaseline() else Modifier,
-                    )
-                }
-                is TickerTextSegment.Number -> key("n_${numberOrdinal++}") {
-                    val parts = segment.parts
-                    val tracker = remember { DoubleDirectionTracker(parts.numericValue) }
-                    val segmentDirection = forcedDirection ?: tracker.peek(parts.numericValue)
-                    SideEffect { tracker.commit(parts.numericValue, segmentDirection) }
+    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
+    val localTextStyle = LocalTextStyle.current
+    val literalMeasureStyle = remember(localTextStyle, style, fontWeight) {
+        val merged = localTextStyle.merge(style)
+        if (fontWeight != null) merged.copy(fontWeight = fontWeight) else merged
+    }
+    val literalAdvances = remember(segments, literalMeasureStyle, textMeasurer) {
+        segments.map { segment ->
+            if (segment is TickerTextSegment.Literal) {
+                textMeasurer.measure(segment.text, literalMeasureStyle, maxLines = 1, softWrap = false).inlineAdvancePx
+            } else {
+                0f
+            }
+        }
+    }
 
-                    TickerNumericRun(
-                        parts = parts,
-                        direction = segmentDirection,
-                        style = numberStyle,
-                        color = numberColor,
-                        fontWeight = numberFontWeight,
-                        tabularFigures = tabularFigures,
-                        motionSpec = motionSpec,
-                        exposeBaseline = alignByBaseline,
-                        modifier = if (alignByBaseline) Modifier.alignByBaseline() else Modifier,
-                    )
+    Layout(
+        content = {
+            var literalOrdinal = 0
+            var numberOrdinal = 0
+            segments.forEach { segment ->
+                when (segment) {
+                    is TickerTextSegment.Literal -> key("l_${literalOrdinal++}") {
+                        Text(
+                            text = segment.text,
+                            style = style,
+                            color = color,
+                            fontWeight = fontWeight,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    is TickerTextSegment.Number -> key("n_${numberOrdinal++}") {
+                        val parts = segment.parts
+                        val tracker = remember { DoubleDirectionTracker(parts.numericValue) }
+                        val segmentDirection = forcedDirection ?: tracker.peek(parts.numericValue)
+                        SideEffect { tracker.commit(parts.numericValue, segmentDirection) }
+
+                        TickerNumericRun(
+                            parts = parts,
+                            direction = segmentDirection,
+                            style = numberStyle,
+                            color = numberColor,
+                            fontWeight = numberFontWeight,
+                            tabularFigures = tabularFigures,
+                            motionSpec = motionSpec,
+                        )
+                    }
                 }
+            }
+        },
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val advances = placeables.mapIndexed { index, placeable ->
+            (if (segments[index] is TickerTextSegment.Literal) literalAdvances[index] else placeable.width.toFloat())
+        }
+        val spacingTotal = advances.sum()
+        val targetWidth = spacingTotal.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        val maxBaseline = placeables.maxOf { placeable ->
+            val baseline = placeable[FirstBaseline]
+            if (baseline != AlignmentLine.Unspecified) baseline else 0
+        }
+        val placeYs = placeables.map { placeable ->
+            val baseline = placeable[FirstBaseline]
+            if (baseline != AlignmentLine.Unspecified) maxBaseline - baseline else 0
+        }
+        val maxBottom = placeables.indices.maxOf { index -> placeYs[index] + placeables[index].height }
+        val targetHeight = maxOf(maxBaseline, maxBottom).coerceIn(constraints.minHeight, constraints.maxHeight)
+
+        // 以各段逻辑推进宽度而非含尾字距的 Placeable.width 作为排布槽宽，消除接缝重复 letterSpacing。
+        val advancesRounded = IntArray(advances.size)
+        var remainder = 0f
+        for (index in advances.indices) {
+            val exact = advances[index] + remainder
+            val rounded = exact.roundToInt()
+            advancesRounded[index] = rounded
+            remainder = exact - rounded
+        }
+        val placeXs = IntArray(advancesRounded.size)
+        val isRtl = layoutDirection == LayoutDirection.Rtl
+        val isEndAligned = (horizontalArrangement == Arrangement.End && !isRtl) ||
+            (horizontalArrangement == Arrangement.Start && isRtl)
+        val isCenterAligned = horizontalArrangement == Arrangement.Center
+        val contentWidth = advancesRounded.sum()
+        val leadingFree = (targetWidth - contentWidth).coerceAtLeast(0)
+        var cursorX = when {
+            isEndAligned -> targetWidth
+            isCenterAligned -> targetWidth - leadingFree / 2
+            else -> leadingFree
+        }
+        val step = if (isEndAligned) -1 else 1
+        for (index in placeables.indices) {
+            if (step > 0) {
+                placeXs[index] = cursorX
+                cursorX += advancesRounded[index]
+            } else {
+                cursorX -= advancesRounded[index]
+                placeXs[index] = cursorX
+            }
+        }
+        layout(width = targetWidth, height = targetHeight) {
+            placeables.forEachIndexed { index, placeable ->
+                placeable.place(x = placeXs[index], y = placeYs[index])
             }
         }
     }
@@ -311,7 +374,6 @@ internal fun TickerNumericRun(
     fontWeight: FontWeight?,
     tabularFigures: Boolean,
     motionSpec: TickerMotionSpec,
-    exposeBaseline: Boolean,
     modifier: Modifier = Modifier,
     controller: TickerRunController? = null,
 ) {
@@ -355,12 +417,7 @@ internal fun TickerNumericRun(
             .measureWidthPx(atlas, tabularFigures)
             .coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = atlas.lineHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
-        val alignmentLines: Map<AlignmentLine, Int> = if (exposeBaseline) {
-            atlas.baselineAlignmentLines
-        } else {
-            emptyMap()
-        }
-        layout(width = width, height = height, alignmentLines = alignmentLines) {}
+        layout(width = width, height = height, alignmentLines = atlas.baselineAlignmentLines) {}
     }
 }
 
@@ -582,9 +639,9 @@ internal class DigitDrumSlot(
         val bottomGlyph = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)]
 
         val fullWidth = if (tabularFigures) {
-            atlas.tabularDigitWidthPx.toFloat()
+            atlas.tabularDigitAdvancePx
         } else {
-            lerp(topGlyph.size.width.toFloat(), bottomGlyph.size.width.toFloat(), fraction)
+            lerp(topGlyph.inlineAdvancePx, bottomGlyph.inlineAdvancePx, fraction)
         }
         val slotWidth = fullWidth * presence
         val isResizing = presence < 1f - PRESENCE_EPSILON
@@ -597,7 +654,7 @@ internal class DigitDrumSlot(
                 glyph = topGlyph,
                 color = color,
                 alpha = drumGlyphAlpha(fraction) * presenceAlpha,
-                x = cellLeft + (fullWidth - topGlyph.size.width) * 0.5f,
+                x = cellLeft,
                 y = -fraction * stepHeight + presenceOffsetY,
             )
             if (fraction > PRESENCE_EPSILON) {
@@ -605,7 +662,7 @@ internal class DigitDrumSlot(
                     glyph = bottomGlyph,
                     color = color,
                     alpha = drumGlyphAlpha(1f - fraction) * presenceAlpha,
-                    x = cellLeft + (fullWidth - bottomGlyph.size.width) * 0.5f,
+                    x = cellLeft,
                     y = (1f - fraction) * stepHeight + presenceOffsetY,
                 )
             }
@@ -614,10 +671,10 @@ internal class DigitDrumSlot(
     }
 
     private fun fullSlotWidth(atlas: TickerGlyphAtlas, tabularFigures: Boolean, wheelPos: Float): Float {
-        if (tabularFigures) return atlas.tabularDigitWidthPx.toFloat()
+        if (tabularFigures) return atlas.tabularDigitAdvancePx
         val floorIndex = floor(wheelPos).toInt()
-        val w0 = atlas.digits[Math.floorMod(floorIndex, DRUM_RADIX)].size.width.toFloat()
-        val w1 = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)].size.width.toFloat()
+        val w0 = atlas.digits[Math.floorMod(floorIndex, DRUM_RADIX)].inlineAdvancePx
+        val w1 = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)].inlineAdvancePx
         return lerp(w0, w1, wheelPos - floorIndex)
     }
 
@@ -673,9 +730,9 @@ internal class StaticGlyphSlot(
         val presence = presenceAnim.value
         if (presence <= PRESENCE_EPSILON) return 0f
         val flip = flipAnim.value
-        val activeWidth = atlas.symbolGlyph(activeChar).size.width.toFloat()
+        val activeWidth = atlas.symbolGlyph(activeChar).inlineAdvancePx
         val width = if (flip < 1f - PRESENCE_EPSILON) {
-            lerp(atlas.symbolGlyph(previousChar).size.width.toFloat(), activeWidth, flip)
+            lerp(atlas.symbolGlyph(previousChar).inlineAdvancePx, activeWidth, flip)
         } else {
             activeWidth
         }
@@ -693,7 +750,7 @@ internal class StaticGlyphSlot(
         if (presence <= PRESENCE_EPSILON) return 0f
 
         val activeGlyph = atlas.symbolGlyph(activeChar)
-        val fullWidth = activeGlyph.size.width.toFloat()
+        val fullWidth = activeGlyph.inlineAdvancePx
         val slotWidth = fullWidth * presence
         val isResizing = presence < 1f - PRESENCE_EPSILON
         val presenceOffsetY = if (isResizing) presenceSlideOffsetY(presence, isTargetVisible, slideDirection, stepHeight) else 0f
@@ -708,14 +765,14 @@ internal class StaticGlyphSlot(
                     glyph = prevGlyph,
                     color = color,
                     alpha = drumGlyphAlpha(flip) * presenceAlpha,
-                    x = cellLeft + (fullWidth - prevGlyph.size.width) * 0.5f,
+                    x = cellLeft,
                     y = -flip * stepHeight * slideDirection + presenceOffsetY,
                 )
                 drawGlyph(
                     glyph = activeGlyph,
                     color = color,
                     alpha = drumGlyphAlpha(1f - flip) * presenceAlpha,
-                    x = cellLeft + (fullWidth - activeGlyph.size.width) * 0.5f,
+                    x = cellLeft,
                     y = (1f - flip) * stepHeight * slideDirection + presenceOffsetY,
                 )
             } else {
@@ -732,7 +789,7 @@ internal class TickerGlyphAtlas(
     private val minus: TextLayoutResult,
     private val plus: TextLayoutResult,
     private val dot: TextLayoutResult,
-    val tabularDigitWidthPx: Int,
+    val tabularDigitAdvancePx: Float,
     val lineHeightPx: Int,
     val firstBaselinePx: Int,
 ) {
@@ -745,6 +802,10 @@ internal class TickerGlyphAtlas(
     }
 }
 
+// TextLayoutResult.size.width 末尾包含一个额外 letterSpacing 配额，getBoundingBox(lastIndex).right 才是逻辑推进终点。
+private val TextLayoutResult.inlineAdvancePx: Float
+    get() = if (layoutInput.text.isEmpty()) 0f else getBoundingBox(layoutInput.text.lastIndex).right
+
 private fun buildTickerGlyphAtlas(textMeasurer: TextMeasurer, style: TextStyle): TickerGlyphAtlas {
     val digits = Array(DRUM_RADIX) { digit ->
         textMeasurer.measure(digit.toString(), style = style, maxLines = 1, softWrap = false)
@@ -754,7 +815,7 @@ private fun buildTickerGlyphAtlas(textMeasurer: TextMeasurer, style: TextStyle):
         minus = textMeasurer.measure("-", style = style, maxLines = 1, softWrap = false),
         plus = textMeasurer.measure("+", style = style, maxLines = 1, softWrap = false),
         dot = textMeasurer.measure(".", style = style, maxLines = 1, softWrap = false),
-        tabularDigitWidthPx = digits.maxOf { it.size.width },
+        tabularDigitAdvancePx = digits.maxOf { it.inlineAdvancePx },
         lineHeightPx = digits[0].size.height,
         firstBaselinePx = digits[0].firstBaseline.roundToInt(),
     )

@@ -43,10 +43,10 @@ import com.dollchestra.aperire.ui.components.cloud.DirectoryListSection
 import com.dollchestra.aperire.ui.components.cloud.formatFileSizeLabel
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
@@ -178,7 +178,7 @@ fun BookManagementSettingsContent(
             verticalArrangement = Arrangement.Top,
             modifier = Modifier.fillMaxSize(),
         ) {
-            settingsSections {
+            listSections {
                 section(
                     keyPrefix = "scan_dirs",
                     titleRes = R.string.book_management_section_scan_dirs,
@@ -246,15 +246,15 @@ fun BookManagementSettingsContent(
                         )
                     }
 
-                    segmentedGroup {
+                    listGroup {
                         item(key = "min_size") {
-                            SegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.book_management_min_size_title),
                                 subtitle = stringResource(R.string.book_management_min_size_desc),
                                 icon = AperireIcons.Straighten,
                                 selectedValue = settings.minFileSizeKb,
                                 options = FileSizeOption.PRESET_SIZES_KB,
-                                onOptionSelected = { onAction(BookManagementAction.SetMinFileSizeKb(it)) },
+                                onSelectOption = { onAction(BookManagementAction.SetMinFileSizeKb(it)) },
                                 labelProvider = { formatFileSizeLabel(it) },
                             )
                         }
@@ -265,9 +265,9 @@ fun BookManagementSettingsContent(
                     keyPrefix = "extensions",
                     titleRes = R.string.extensions_management_title,
                 ) {
-                    segmentedGroup {
+                    listGroup {
                         item(key = "manage_extensions") {
-                            SegmentedNavigationItem(
+                            AperireNavigationItem(
                                 title = stringResource(R.string.extensions_management_title),
                                 subtitle = stringResource(R.string.extensions_management_desc),
                                 icon = AperireIcons.Extension,
@@ -278,13 +278,13 @@ fun BookManagementSettingsContent(
                             val labelAuto = stringResource(R.string.extensions_discover_tab_auto)
                             val labelAlwaysShow = stringResource(R.string.extensions_discover_tab_always_show)
                             val labelAlwaysHide = stringResource(R.string.extensions_discover_tab_always_hide)
-                            SegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.extensions_discover_tab_title),
                                 subtitle = stringResource(R.string.extensions_discover_tab_desc),
                                 icon = AperireIcons.Visibility,
                                 selectedValue = settings.discoverTabVisibility,
                                 options = DiscoverTabVisibility.entries,
-                                onOptionSelected = { onAction(BookManagementAction.SetDiscoverTabVisibility(it)) },
+                                onSelectOption = { onAction(BookManagementAction.SetDiscoverTabVisibility(it)) },
                                 labelProvider = { visibility ->
                                     when (visibility) {
                                         DiscoverTabVisibility.Auto -> labelAuto
@@ -301,9 +301,9 @@ fun BookManagementSettingsContent(
                     keyPrefix = "book_management_controls",
                     titleRes = R.string.book_management_section_sync_controls,
                 ) {
-                    segmentedGroup {
+                    listGroup {
                         item(key = "auto_sync_on_launch") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.book_management_auto_sync_title),
                                 subtitle = stringResource(R.string.book_management_auto_sync_desc),
                                 icon = AperireIcons.Sync,

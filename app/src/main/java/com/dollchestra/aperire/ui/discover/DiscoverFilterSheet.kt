@@ -1,7 +1,6 @@
 package com.dollchestra.aperire.ui.discover
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,15 +66,15 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCollapsibleSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
-import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.time.Instant
 import java.time.LocalDate
@@ -273,20 +272,23 @@ private fun DiscoverFilterRootPage(
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (group.collapsed) {
-                        CollapsibleFilterGroupHeader(
+                        AperireCollapsibleSectionHeader(
                             title = group.label,
-                            activeCount = groupActiveCount,
                             expanded = isExpanded,
                             onToggle = { onToggleGroup(group.id, !isExpanded) },
+                            trailingBadge = if (groupActiveCount > 0) {
+                                { FilterGroupActiveCountBadge(activeCount = groupActiveCount) }
+                            } else {
+                                null
+                            },
                         )
                     } else {
-                        SectionHeader(title = group.label)
+                        AperireSectionHeader(title = group.label)
                     }
 
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = MotionTokens.verticalExpandEnter(),
-                        exit = MotionTokens.verticalExpandExit(),
+                    AperireExpandableBlock(
+                        expanded = isExpanded,
+                        label = "discover_filter_group_${group.id}",
                     ) {
                         FilterFieldsCluster(
                             specs = groupSpecs,
@@ -321,45 +323,22 @@ private fun DiscoverFilterRootPage(
 }
 
 @Composable
-private fun CollapsibleFilterGroupHeader(
-    title: String,
+private fun FilterGroupActiveCountBadge(
     activeCount: Int,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(ExpressiveShapes.medium)
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .background(colors.primaryContainer, PillShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
+        AperireNumberTicker(
+            value = activeCount,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = colors.primary,
-            modifier = Modifier.weight(1f),
+            color = colors.onPrimaryContainer,
         )
-        if (activeCount > 0) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .background(colors.primaryContainer, PillShape)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                AperireNumberTicker(
-                    value = activeCount,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onPrimaryContainer,
-                )
-            }
-        }
-        SegmentedExpandChevron(expanded = expanded)
     }
 }
 
@@ -384,14 +363,14 @@ private fun FilterFieldsCluster(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (pickerSpecs.isNotEmpty()) {
-            SegmentedGroup(
+            AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 pickerSpecs.forEach { spec ->
                     item(key = spec.key) {
                         val summary = resolveSubPickerSummary(spec, draft, dynamicOptions)
                         val isActive = isFieldActive(spec, draft)
-                        SegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = spec.label,
                             subtitle = summary,
                             trailingIcon = AperireIcons.KeyboardArrowRight,
@@ -412,12 +391,12 @@ private fun FilterFieldsCluster(
         }
 
         if (toggleSpecs.isNotEmpty()) {
-            SegmentedGroup(
+            AperireListGroup(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 toggleSpecs.forEach { spec ->
                     item(key = spec.key) {
-                        SegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = spec.label,
                             checked = draft.toggle[spec.key] ?: spec.defaultValue,
                             onCheckedChange = { checked ->
@@ -787,7 +766,7 @@ private fun SubPickerOptionGroupBlock(
     val haptics = AperireHaptics.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (optionGroup.label.isNotBlank()) {
-            SectionHeader(title = optionGroup.label)
+            AperireSectionHeader(title = optionGroup.label)
         }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -847,7 +826,7 @@ private fun InlineSelectFilterBlock(
     onSelect: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeader(title = spec.label)
+        AperireSectionHeader(title = spec.label)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -874,7 +853,7 @@ private fun InlineMultiFilterBlock(
 ) {
     val haptics = AperireHaptics.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeader(title = spec.label)
+        AperireSectionHeader(title = spec.label)
         if (spec.supportsExclude) {
             Text(
                 text = stringResource(R.string.discover_filter_include_hint),
@@ -984,7 +963,7 @@ private fun RangeFilterFieldBlock(
     val customMaxText = if (activePreset.isNullOrBlank()) value?.max?.toString().orEmpty() else ""
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(title = spec.label)
+        AperireSectionHeader(title = spec.label)
         if (spec.presets.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1091,7 +1070,7 @@ private fun DateRangeFilterFieldBlock(
     var pickingBoundary by remember { mutableStateOf<DateBoundary?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(title = spec.label)
+        AperireSectionHeader(title = spec.label)
         if (spec.presets.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1254,7 +1233,7 @@ private fun TextFilterFieldBlock(
     onValueChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeader(title = spec.label)
+        AperireSectionHeader(title = spec.label)
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,

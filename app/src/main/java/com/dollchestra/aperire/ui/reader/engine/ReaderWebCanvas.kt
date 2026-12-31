@@ -68,6 +68,7 @@ import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChapterTurnMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.PageTurnAnimation
+import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.domain.reader.READER_VIRTUAL_ORIGIN
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
@@ -459,6 +460,7 @@ fun ReaderWebCanvas(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     isLifecycleStarted = false
+                    pageTurnController.trimIdleSnapshots(clearCurrent = true)
                     activeWebViewHolder.value
                         ?.takeUnless { it.isDestroyed }
                         ?.webView
@@ -469,20 +471,6 @@ fun ReaderWebCanvas(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    DisposableEffect(controller, activeWebViewHolder) {
-        val trimHandler: (Int) -> Unit = {
-            controller.trimMemory()
-            if (ReaderEngineWarmup.currentMemoryConfig().aggressiveTrim) {
-                activeWebViewHolder.value
-                    ?.takeUnless { it.isDestroyed }
-                    ?.webView
-                    ?.let(ReaderEngineWarmup::clearWebViewRamCache)
-            }
-        }
-        ReaderEngineWarmup.registerActiveTrimHandler(trimHandler)
-        onDispose { ReaderEngineWarmup.unregisterActiveTrimHandler(trimHandler) }
     }
 
     val engineHandle = remember(controller, pageTurnController) {
@@ -525,6 +513,22 @@ fun ReaderWebCanvas(
     }
     DisposableEffect(assetProvider) {
         onDispose { assetProvider.close() }
+    }
+
+    DisposableEffect(controller, pageTurnController, activeWebViewHolder) {
+        val trimHandler: (Int) -> Unit = {
+            controller.trimMemory()
+            pageTurnController.trimIdleSnapshots(clearCurrent = true)
+            latestAssetProviderRef.value.trimMemory()
+            if (ReaderEngineWarmup.currentMemoryConfig().aggressiveTrim) {
+                activeWebViewHolder.value
+                    ?.takeUnless { it.isDestroyed }
+                    ?.webView
+                    ?.let(ReaderEngineWarmup::clearWebViewRamCache)
+            }
+        }
+        ReaderEngineWarmup.registerActiveTrimHandler(trimHandler)
+        onDispose { ReaderEngineWarmup.unregisterActiveTrimHandler(trimHandler) }
     }
 
     SideEffect {
@@ -631,6 +635,13 @@ fun ReaderWebCanvas(
             hasDispatchedTtsHighlight = false
             controller.setTtsHighlight(-1, -1, 0, 0, false)
         }
+    }
+
+    val chapterFootnotePatches = state.chapterFootnotePatches
+    val activeChapterIdx = chapter.index
+    LaunchedEffect(controller, activeChapterIdx, chapterFootnotePatches, isCover) {
+        if (isCover || activeChapterIdx < 0) return@LaunchedEffect
+        controller.setChapterFootnotes(activeChapterIdx, chapterFootnotePatches)
     }
 
     val snapshotStyleSignature = remember(visualStyleSignature, settings.eyeCareWarmth) {

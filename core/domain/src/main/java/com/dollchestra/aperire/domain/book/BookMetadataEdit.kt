@@ -218,9 +218,10 @@ data class BookExportOptions(
     val injectMetadata: Boolean = false,
     val injectCover: Boolean = false,
     val convertTxtToEpub: Boolean = false,
+    val includeNotesAndFootnotes: Boolean = false,
 ) {
     val requiresRepackage: Boolean
-        get() = injectMetadata || injectCover || convertTxtToEpub
+        get() = injectMetadata || injectCover || convertTxtToEpub || includeNotesAndFootnotes
 
     companion object {
         val ORIGINAL = BookExportOptions()

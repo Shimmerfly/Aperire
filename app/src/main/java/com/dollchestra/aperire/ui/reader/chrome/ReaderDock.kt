@@ -134,8 +134,8 @@ import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
 import com.dollchestra.aperire.domain.reader.ReaderDockMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
@@ -247,6 +247,7 @@ private fun ReaderDockAction.iconMotion(): ReaderIconMotion = when (this) {
     ReaderDockAction.JumpBack -> ReaderIconMotion.RewindNudge
     ReaderDockAction.Toc,
     ReaderDockAction.Gallery,
+    ReaderDockAction.Note,
     ReaderDockAction.Settings,
     ReaderDockAction.Search,
     ReaderDockAction.ReadAloud -> ReaderIconMotion.TapPop
@@ -647,7 +648,7 @@ private fun ReaderDockCapsuleBar(
         label = "dock_slot_drop_cue"
     )
     val currentView = LocalView.current
-    FloatingDockSurface(
+    AperireDockSurface(
         modifier = Modifier
             .aperireShadowBleedGraphicsLayer(level = AperireShadowLevel.Floating) {
                 alpha = capsuleAlphaProvider().coerceIn(0f, 1f)
@@ -727,7 +728,7 @@ internal fun ReaderStandaloneDockContainer(
                 .readerDockRootInsetsLayout(shadowBleedH = shadowBleedH),
             contentAlignment = Alignment.BottomCenter
         ) {
-            FloatingDockSurface(
+            AperireDockSurface(
                 modifier = Modifier
                     .padding(horizontal = shadowBleedH)
                     .widthIn(max = DockTokens.SubPanelMaxWidth)
@@ -747,13 +748,13 @@ private fun Modifier.readerDockRootInsetsLayout(shadowBleedH: Dp): Modifier {
         .displayCutoutPadding()
         .windowInsetsPadding(navInsets.only(WindowInsetsSides.Horizontal))
         .layout { measurable, constraints ->
-            val bottomPx = DockMetrics.resolveBottomOffsetPx(
+            val bottomPx = AperireDockMetrics.resolveBottomOffsetPx(
                 navigationBarBottomPx = navInsets.getBottom(this),
                 mandatoryGesturesBottomPx = gestureInsets.getBottom(this),
                 imeBottomPx = imeInsets.getBottom(this),
-                bottomMarginPx = DockMetrics.BottomMargin.roundToPx(),
+                bottomMarginPx = AperireDockMetrics.BottomMargin.roundToPx(),
             )
-            val topPx = DockMetrics.BottomMargin.roundToPx()
+            val topPx = AperireDockMetrics.BottomMargin.roundToPx()
             val horizontalPx = (DockTokens.HorizontalMargin - shadowBleedH).roundToPx().coerceAtLeast(0)
             val placeable = measurable.measure(
                 constraints.offset(horizontal = -horizontalPx * 2, vertical = -(topPx + bottomPx)),

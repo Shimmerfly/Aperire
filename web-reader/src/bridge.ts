@@ -54,6 +54,11 @@ export interface ReaderOutboundEventMap {
         label?: string;
         anchorId?: string;
         rect?: NormalizedImageRect;
+        footnoteKey?: string;
+        userFootnoteUuid?: string;
+        isNative?: boolean;
+        isOverridden?: boolean;
+        quote?: string;
     };
     PREV_CHAPTER: Record<string, never>;
     NEXT_CHAPTER: Record<string, never>;
@@ -78,6 +83,9 @@ export interface ReaderOutboundEventMap {
             blockIndex: number;
             startOffset: number;
             endOffset: number;
+            chapterStartOffset?: number;
+            chapterEndOffset?: number;
+            isCrossBlock?: boolean;
             textPrefix?: string;
             textExact: string;
             textSuffix?: string;
@@ -93,7 +101,7 @@ export interface InboundConfigureBookCommand {
     bookUuid: string;
     totalChapters: number;
     minChapterIndex: number;
-    chapterUrls: (string | null)[];
+    chapterUrlPrefix: string;
     memoryBudget?: Partial<ReaderMemoryBudget>;
     conservativePreload?: boolean;
     language?: string | null;
@@ -201,6 +209,26 @@ export interface InboundClearFootnoteHighlightCommand {
     type: 'CLEAR_FOOTNOTE_HIGHLIGHT';
 }
 
+export interface UserFootnotePatchDto {
+    footnoteUuid: string;
+    op: 'CUSTOM' | 'OVERRIDE' | 'DELETE';
+    nativeKey?: string;
+    nativeAnchorId?: string;
+    startCharOffset?: number;
+    endCharOffset?: number;
+    quote?: string;
+    textPrefix?: string;
+    textSuffix?: string;
+    isCrossBlock?: boolean;
+    content?: string;
+}
+
+export interface InboundApplyChapterFootnotesCommand {
+    type: 'APPLY_CHAPTER_FOOTNOTES';
+    chapterIndex: number;
+    footnotes: UserFootnotePatchDto[];
+}
+
 export interface InboundSetSearchHighlightsCommand {
     type: 'SET_SEARCH_HIGHLIGHTS';
     query: string;
@@ -243,6 +271,7 @@ export type ReaderInboundCommand =
     | InboundSeekInChapterCommand
     | InboundClearSelectionCommand
     | InboundClearFootnoteHighlightCommand
+    | InboundApplyChapterFootnotesCommand
     | InboundSetSearchHighlightsCommand
     | InboundSetTtsHighlightCommand
     | InboundSetAutoScrollCommand;
@@ -388,7 +417,14 @@ export const Bridge = {
         text: string,
         label?: string,
         anchorId?: string,
-        rect?: NormalizedImageRect
+        rect?: NormalizedImageRect,
+        meta?: {
+            footnoteKey?: string;
+            userFootnoteUuid?: string;
+            isNative?: boolean;
+            isOverridden?: boolean;
+            quote?: string;
+        }
     ): void {
         const trimmed = text?.trim();
         if (!trimmed) return;
@@ -396,7 +432,12 @@ export const Bridge = {
             text: trimmed,
             label: label?.trim() || undefined,
             anchorId: anchorId?.trim() || undefined,
-            rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined
+            rect: rect && rect.right > rect.left && rect.bottom > rect.top ? rect : undefined,
+            ...(meta?.footnoteKey ? { footnoteKey: meta.footnoteKey } : {}),
+            ...(meta?.userFootnoteUuid ? { userFootnoteUuid: meta.userFootnoteUuid } : {}),
+            ...(meta?.isNative !== undefined ? { isNative: meta.isNative } : {}),
+            ...(meta?.isOverridden !== undefined ? { isOverridden: meta.isOverridden } : {}),
+            ...(meta?.quote ? { quote: meta.quote } : {}),
         });
     },
 
@@ -526,7 +567,7 @@ export function validateInboundCommand(cmd: any): boolean {
                 typeof cmd.bookUuid === 'string' &&
                 typeof cmd.totalChapters === 'number' &&
                 typeof cmd.minChapterIndex === 'number' &&
-                Array.isArray(cmd.chapterUrls)
+                typeof cmd.chapterUrlPrefix === 'string'
             );
         case 'RESET_STAGE':
         case 'TRIM_MEMORY':
@@ -591,11 +632,34 @@ export function markInboundReady(): void {
     drainPendingCommands();
 }
 
+const PORT_HANDSHAKE_TOKEN = '__aperire_port__';
+let activeMessagePort: MessagePort | null = null;
+
+function handleWindowPortMessage(event: MessageEvent): void {
+    if (event.data !== PORT_HANDSHAKE_TOKEN) return;
+    const port = event.ports?.[0];
+    if (!port) return;
+    if (activeMessagePort && activeMessagePort !== port) {
+        try { activeMessagePort.close(); } catch {}
+    }
+    activeMessagePort = port;
+    port.onmessage = (msgEvent: MessageEvent) => {
+        handleReaderCommand(msgEvent.data);
+    };
+    if (typeof port.start === 'function') {
+        port.start();
+    }
+}
+
 export function _resetInboundBridgeForTesting(): void {
     commandDispatcher = null;
     isClientReady = false;
     isReplaying = false;
     pendingCommands.length = 0;
+    if (activeMessagePort) {
+        try { activeMessagePort.close(); } catch {}
+        activeMessagePort = null;
+    }
     clearScheduledProgressFlush();
     lastProgressDispatchTime = 0;
     pendingProgressPayload = null;
@@ -629,4 +693,7 @@ export function handleReaderCommand(cmd: string | ReaderInboundCommand): void {
 
 if (typeof window !== 'undefined') {
     window.onReaderCommand = handleReaderCommand;
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('message', handleWindowPortMessage);
+    }
 }

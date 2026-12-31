@@ -186,6 +186,7 @@ jobs:
       apk_name: ${{ steps.artifacts.outputs.apk_name }}
       apk_size: ${{ steps.artifacts.outputs.apk_size }}
       apk_sha256: ${{ steps.artifacts.outputs.apk_sha256 }}
+      apk_manifest: ${{ steps.artifacts.outputs.apk_manifest }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -215,6 +216,7 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           setup-bun: "true"
+          setup-rust-android: "true"
           cache-read-only: "true"
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
@@ -244,6 +246,7 @@ jobs:
           python3 scripts/ci-release-tools.py stage-apk \
             --apk-dir app/build/outputs/apk/release \
             --apk-name "Aperire-${VERSION}.apk" \
+            --release-splits \
             --size-report-title "Release ${VERSION} APK Size Breakdown"
 
       - name: Stage release artifacts for publish
@@ -251,7 +254,7 @@ jobs:
         with:
           name: release-dist-${{ needs.resolve-metadata.outputs.name }}
           path: |
-            release-dist/Aperire-${{ needs.resolve-metadata.outputs.name }}.apk
+            release-dist/*.apk
             release-dist/SHA256SUMS.txt
           retention-days: 1
 
@@ -320,7 +323,8 @@ jobs:
         if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: release-dist/Aperire-${{ needs.resolve-metadata.outputs.name }}.apk
+          subject-path: |
+            release-dist/*.apk
 
       - name: Prepare release notes
         id: notes
@@ -333,6 +337,7 @@ jobs:
           APK_NAME: ${{ needs.build-apk.outputs.apk_name }}
           APK_SIZE: ${{ needs.build-apk.outputs.apk_size }}
           APK_SHA256: ${{ needs.build-apk.outputs.apk_sha256 }}
+          APK_MANIFEST: ${{ needs.build-apk.outputs.apk_manifest }}
           REPO: ${{ github.repository }}
         run: python3 scripts/ci-release-tools.py render-release-notes
 
@@ -345,7 +350,7 @@ jobs:
           body_path: ${{ steps.notes.outputs.body_path }}
           generate_release_notes: ${{ steps.notes.outputs.generate_notes }}
           files: |
-            release-dist/Aperire-${{ needs.resolve-metadata.outputs.name }}.apk
+            release-dist/*.apk
             release-dist/SHA256SUMS.txt
 
       - name: Notify Telegram Release topic
@@ -461,6 +466,7 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           setup-bun: "true"
+          setup-rust-android: "true"
           cache-read-only: "true"
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
@@ -493,7 +499,8 @@ jobs:
         run: |
           python3 scripts/ci-release-tools.py stage-apk \
             --apk-dir app/build/outputs/apk/release \
-            --apk-name "Aperire-Personal-${VERSION}.apk"
+            --apk-name "Aperire-Personal-${VERSION}.apk" \
+            --abi arm64-v8a
 
       - name: Prepare personal release notes
         id: notes

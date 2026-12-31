@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,8 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -70,7 +67,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -85,10 +81,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -100,29 +96,30 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookImportOrigin
 import com.dollchestra.aperire.domain.book.extractCloudDirectoryPath
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
-import com.dollchestra.aperire.ui.components.labelRes
-import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchSuggestionKind
 import com.dollchestra.aperire.ui.components.book.BookCardDefaults
 import com.dollchestra.aperire.ui.components.book.BookCover
-import com.dollchestra.aperire.ui.components.book.BookImportOriginStatusGlyph
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
+import com.dollchestra.aperire.ui.components.book.BookImportOriginStatusGlyph
 import com.dollchestra.aperire.ui.components.book.CoverBlurBackdrop
 import com.dollchestra.aperire.ui.components.book.CoverBlurScrim
 import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
+import com.dollchestra.aperire.ui.components.labelRes
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuColumn
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
-import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
+import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
@@ -134,6 +131,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 internal object BookDetailDefaults {
     val HeaderCardTopMargin = 8.dp
@@ -190,6 +188,7 @@ internal object BookDetailDefaults {
     const val SlotCover = 3
     const val SlotCarousel = 4
     const val SlotReadCta = 5
+    val MoreMenuWidth = 220.dp
     val MoreMenuBodyMaxHeight = 420.dp
 }
 
@@ -1301,43 +1300,29 @@ internal fun BookDetailTopActionBar(
             }
 
             if (importOrigin.isCloud && !isUploadingToCloud) {
-                ExpressiveMenuTheme {
-                    ExpressiveMenuPopup(
-                        expanded = showOriginMenu,
-                        onDismissRequest = { showOriginMenu = false },
-                        alignment = PopoverAlignment.End,
-                    ) {
-                        val hasRemotePath = !cloudRemotePath.isNullOrBlank()
-                        val itemCount = if (hasRemotePath) 2 else 1
-                        ScrollableMenuGroup(
-                            maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                            shapes = MenuDefaults.groupShapes(),
-                        ) {
-                            ExpressiveSelectableMenuItem(
-                                text = { Text(stringResource(importOrigin.labelRes)) },
+                AperirePopoverMenu(
+                    expanded = showOriginMenu,
+                    onDismissRequest = { showOriginMenu = false },
+                    alignment = PopoverAlignment.End,
+                ) {
+                    val hasRemotePath = !cloudRemotePath.isNullOrBlank()
+                    val itemCount = if (hasRemotePath) 2 else 1
+                    AperireScrollableMenuGroup {
+                        AperireSelectableMenuItem(
+                            text = { Text(stringResource(importOrigin.labelRes)) },
+                            selected = false,
+                            onClick = {},
+                            enabled = false,
+                            shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
+                        )
+                        if (hasRemotePath) {
+                            AperireSelectableMenuItem(
+                                text = { Text(cloudRemotePath) },
                                 selected = false,
-                                onClick = {},
-                                enabled = false,
-                                shapes = MenuDefaults.itemShape(index = 0, count = itemCount),
+                                onClick = { onCopyRemotePath(cloudRemotePath) },
+                                shapes = MenuDefaults.itemShape(index = 1, count = itemCount),
+                                leadingIcon = { Icon(imageVector = AperireIcons.ContentCopy, contentDescription = null) },
                             )
-                            if (hasRemotePath) {
-                                ExpressiveSelectableMenuItem(
-                                    text = { Text(cloudRemotePath) },
-                                    selected = false,
-                                    onClick = {
-                                        showOriginMenu = false
-                                        onCopyRemotePath(cloudRemotePath)
-                                    },
-                                    shapes = MenuDefaults.itemShape(index = 1, count = itemCount),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AperireIcons.ContentCopy,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                )
-                            }
                         }
                     }
                 }
@@ -1929,147 +1914,81 @@ private fun BookDetailMoreDropdownMenu(
 
     val mainActions = buildList {
         if (onEditMetadata != null) {
-            add(BookDetailMenuAction(editMetadataLabel, AperireIcons.Edit) { onEditMetadata() })
+            add(AperireMenuAction(editMetadataLabel, onClick = { onEditMetadata() }, icon = AperireIcons.Edit))
         }
         if (onUploadToCloud != null) {
-            add(BookDetailMenuAction(uploadToCloudLabel, AperireIcons.CloudUpload) { onUploadToCloud() })
+            add(AperireMenuAction(uploadToCloudLabel, onClick = { onUploadToCloud() }, icon = AperireIcons.CloudUpload))
         }
-        add(BookDetailMenuAction(copyTitleLabel, AperireIcons.ContentCopy) { onCopyTitle() })
+        add(AperireMenuAction(copyTitleLabel, onClick = { onCopyTitle() }, icon = AperireIcons.ContentCopy))
         if (onExportBook != null) {
-            add(BookDetailMenuAction(exportFileLabel, AperireIcons.Output) { onExportBook() })
+            add(AperireMenuAction(exportFileLabel, onClick = { onExportBook() }, icon = AperireIcons.Output))
         }
         if (onShareBook != null) {
-            add(BookDetailMenuAction(shareFileLabel, AperireIcons.Share) { onShareBook() })
+            add(AperireMenuAction(shareFileLabel, onClick = { onShareBook() }, icon = AperireIcons.Share))
         }
         if (onReparseBook != null) {
             add(
-                BookDetailMenuAction(
+                AperireMenuAction(
                     label = reparseBookLabel,
                     icon = AperireIcons.Refresh,
                     enabled = !isReparsing,
-                ) { onReparseBook() }
+                    onClick = { onReparseBook() },
+                )
             )
         }
     }
     val progressActions = buildList {
         if (onMarkComplete != null) {
             add(
-                BookDetailMenuAction(
+                AperireMenuAction(
                     label = markFinishedLabel,
                     icon = AperireIcons.CheckCircleOutline,
                     enabled = !isFinished,
-                ) { onMarkComplete() }
+                    onClick = { onMarkComplete() },
+                )
             )
         }
         if (onResetProgress != null) {
-            add(BookDetailMenuAction(resetProgressLabel, AperireIcons.RestartAlt) { onResetProgress() })
+            add(AperireMenuAction(resetProgressLabel, onClick = { onResetProgress() }, icon = AperireIcons.RestartAlt))
         }
     }
     val destructiveActions = buildList {
         if (onReleaseLocalFile != null) {
-            add(BookDetailMenuAction(releaseLocalFileLabel, AperireIcons.FolderDelete) { onReleaseLocalFile() })
+            add(AperireMenuAction(releaseLocalFileLabel, onClick = { onReleaseLocalFile() }, icon = AperireIcons.FolderDelete))
         }
         if (onRequestRemove != null) {
-            add(BookDetailMenuAction(removeFromShelfLabel, AperireIcons.Delete) { onRequestRemove() })
+            add(AperireMenuAction(removeFromShelfLabel, onClick = { onRequestRemove() }, icon = AperireIcons.Delete))
         }
         if (onRequestPurge != null) {
-            add(BookDetailMenuAction(purgeRecordLabel, AperireIcons.DeleteForever) { onRequestPurge() })
+            add(AperireMenuAction(purgeRecordLabel, onClick = { onRequestPurge() }, icon = AperireIcons.DeleteForever))
         }
     }
-    val hasProgressSection = progressActions.isNotEmpty()
-    val hasDestructiveFooter = destructiveActions.isNotEmpty()
-    val groupCount = 1 + (if (hasProgressSection) 1 else 0) + (if (hasDestructiveFooter) 1 else 0)
-    val destructiveGroupIndex = 1 + (if (hasProgressSection) 1 else 0)
 
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            alignment = PopoverAlignment.End,
+    AperirePopoverMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        alignment = PopoverAlignment.End,
+        width = BookDetailDefaults.MoreMenuWidth,
+    ) {
+        val groups = listOfNotNull(
+            mainActions.takeIf { it.isNotEmpty() },
+            progressActions.takeIf { it.isNotEmpty() },
+        )
+        val groupCount = groups.size + if (destructiveActions.isNotEmpty()) 1 else 0
+        AperireScrollableMenuColumn(
+            maxHeight = BookDetailDefaults.MoreMenuBodyMaxHeight,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = BookDetailDefaults.MoreMenuBodyMaxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        bottom = if (hasDestructiveFooter) MenuDefaults.GroupSpacing else 0.dp
-                    )
-            ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
-                    mainActions.forEachIndexed { index, action ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(action.label) },
-                            selected = false,
-                            onClick = {
-                                onDismissRequest()
-                                action.onClick()
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = mainActions.size),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = null
-                                )
-                            },
-                            enabled = action.enabled,
-                        )
-                    }
-                }
-                if (hasProgressSection) {
-                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = groupCount)) {
-                        progressActions.forEachIndexed { index, action ->
-                            ExpressiveSelectableMenuItem(
-                                text = { Text(action.label) },
-                                selected = false,
-                                onClick = {
-                                    onDismissRequest()
-                                    action.onClick()
-                                },
-                                shapes = MenuDefaults.itemShape(index = index, count = progressActions.size),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = action.icon,
-                                        contentDescription = null
-                                    )
-                                },
-                                enabled = action.enabled,
-                            )
-                        }
-                    }
+            groups.forEachIndexed { index, groupActions ->
+                AperireMenuActionGroup(actions = groupActions, groupIndex = index, groupCount = groupCount)
+                if (index < groups.lastIndex) {
+                    AperireMenuGroupDivider()
                 }
             }
-            if (hasDestructiveFooter) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = destructiveGroupIndex, count = groupCount)) {
-                    destructiveActions.forEachIndexed { index, action ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(action.label) },
-                            selected = false,
-                            onClick = {
-                                onDismissRequest()
-                                action.onClick()
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = destructiveActions.size),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = null
-                                )
-                            },
-                            enabled = action.enabled,
-                            colors = expressiveDestructiveMenuItemColors(),
-                        )
-                    }
-                }
-            }
+        }
+        if (destructiveActions.isNotEmpty()) {
+            AperireMenuGroupDivider()
+            AperireMenuActionGroup(actions = destructiveActions, groupIndex = groupCount - 1, groupCount = groupCount)
         }
     }
 }
-
-private data class BookDetailMenuAction(
-    val label: String,
-    val icon: ImageVector,
-    val enabled: Boolean = true,
-    val onClick: () -> Unit,
-)

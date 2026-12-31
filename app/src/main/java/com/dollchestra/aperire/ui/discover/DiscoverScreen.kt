@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.discover
 
 import androidx.compose.animation.AnimatedVisibility
@@ -31,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -84,35 +84,39 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
-import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTopBarTier
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveDestructiveMenuItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
 
+private val DiscoverAccountMenuWidth = 232.dp
 private val DiscoverAccountMenuMaxHeight = 260.dp
+private val DiscoverTopBarMenuWidth = 220.dp
 
 private sealed interface DiscoverTabItem {
     val label: String
@@ -140,7 +144,7 @@ fun DiscoverScreen(
     onOpenTransfers: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -187,7 +191,7 @@ fun DiscoverScreen(
         onDispose { currentOnSelectionModeChange(false) }
     }
 
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
     )
@@ -394,7 +398,7 @@ private fun DiscoverAccountAction(
     val hasPrimaryItems = extensionId != null
     Box {
         Box {
-            ExpressiveToggleIconButton(
+            AperireToggleIconButton(
                 icon = if (supportsAuth) AperireIcons.AccountCircle else AperireIcons.MoreVert,
                 contentDescription = stringResource(R.string.discover_account),
                 tooltip = stringResource(R.string.discover_account),
@@ -412,155 +416,77 @@ private fun DiscoverAccountAction(
             }
         }
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
-                expanded = expanded,
-                onDismissRequest = onDismiss,
-                alignment = PopoverAlignment.End,
-            ) {
-                val groupCount = if (hasPrimaryItems) 2 else 1
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            alignment = PopoverAlignment.End,
+            width = DiscoverAccountMenuWidth,
+        ) {
+            if (extensionId != null) {
+                val groupCount = 2
                 val primaryCount = when {
-                    extensionId == null -> 1
-                    supportsAuth && isLoggedIn -> 3
-                    supportsAuth -> 2
-                    else -> 1
+                    !supportsAuth -> 1
+                    isLoggedIn -> 3
+                    else -> 2
                 }
-                    ScrollableMenuGroup(
-                        maxHeight = DiscoverAccountMenuMaxHeight,
+                AperireScrollableMenuGroup(
+                    maxHeight = DiscoverAccountMenuMaxHeight,
                     shapes = MenuDefaults.groupShape(index = 0, count = groupCount),
                 ) {
-                    if (extensionId != null) {
-                        if (supportsAuth) {
-                            if (isLoggedIn) {
-                                val userLabel = authStatus.displayName?.takeIf { it.isNotBlank() }?.let {
-                                    stringResource(R.string.discover_account_signed_in_as, it)
-                                } ?: stringResource(R.string.discover_account_signed_in)
-                                ExpressiveSelectableMenuItem(
-                                    text = { Text(userLabel) },
-                                    selected = true,
-                                    onClick = {
-                                        onOpenExtensionDetail(extensionId)
-                                    },
-                                    shapes = MenuDefaults.itemShape(
-                                        index = 0,
-                                        count = primaryCount
-                                    ),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AperireIcons.Person,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    },
-                                    selectedLeadingIcon = {
-                                        Icon(
-                                            AperireIcons.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                        )
-                                    },
-                                )
-                            } else {
-                                ExpressiveSelectableMenuItem(
-                                    text = { Text(stringResource(R.string.discover_account_sign_in)) },
-                                    selected = false,
-                                    onClick = {
-                                        onOpenLogin(extensionId)
-                                    },
-                                    shapes = MenuDefaults.itemShape(
-                                        index = 0,
-                                        count = primaryCount
-                                    ),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AperireIcons.Login,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(stringResource(R.string.discover_open_extension_detail)) },
-                            selected = false,
-                            onClick = {
-                                onOpenExtensionDetail(extensionId)
-                            },
-                            shapes = MenuDefaults.itemShape(
-                                index = if (supportsAuth) 1 else 0,
-                                count = primaryCount
-                            ),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AperireIcons.Settings,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                        )
-                        if (supportsAuth && isLoggedIn) {
-                            ExpressiveSelectableMenuItem(
-                                text = { Text(stringResource(R.string.discover_account_sign_out)) },
+                    if (supportsAuth) {
+                        if (isLoggedIn) {
+                            val userLabel = authStatus.displayName?.takeIf { it.isNotBlank() }?.let {
+                                stringResource(R.string.discover_account_signed_in_as, it)
+                            } ?: stringResource(R.string.discover_account_signed_in)
+                            AperireSelectableMenuItem(
+                                text = { Text(userLabel) },
                                 selected = false,
-                                onClick = {
-                                    onSignOut()
-                                },
-                                shapes = MenuDefaults.itemShape(
-                                    index = 2,
-                                    count = primaryCount
-                                ),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AperireIcons.Logout,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
-                                colors = expressiveDestructiveMenuItemColors(),
+                                onClick = { onOpenExtensionDetail(extensionId) },
+                                shapes = MenuDefaults.itemShape(index = 0, count = primaryCount),
+                                leadingIcon = { Icon(AperireIcons.Person, contentDescription = null) },
+                            )
+                        } else {
+                            AperireSelectableMenuItem(
+                                text = { Text(stringResource(R.string.discover_account_sign_in)) },
+                                selected = false,
+                                onClick = { onOpenLogin(extensionId) },
+                                shapes = MenuDefaults.itemShape(index = 0, count = primaryCount),
+                                leadingIcon = { Icon(AperireIcons.Login, contentDescription = null) },
                             )
                         }
-                    } else {
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(stringResource(R.string.discover_manage_extensions)) },
+                    }
+                    AperireSelectableMenuItem(
+                        text = { Text(stringResource(R.string.discover_open_extension_detail)) },
+                        selected = false,
+                        onClick = { onOpenExtensionDetail(extensionId) },
+                        shapes = MenuDefaults.itemShape(index = if (supportsAuth) 1 else 0, count = primaryCount),
+                        leadingIcon = { Icon(AperireIcons.Settings, contentDescription = null) },
+                    )
+                    if (supportsAuth && isLoggedIn) {
+                        AperireSelectableMenuItem(
+                            text = { Text(stringResource(R.string.discover_account_sign_out)) },
                             selected = false,
-                            onClick = {
-                                onOpenManagement()
-                            },
-                            shapes = MenuDefaults.itemShape(
-                                index = 0,
-                                count = primaryCount
-                            ),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AperireIcons.Extension,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
+                            onClick = { onSignOut() },
+                            shapes = MenuDefaults.itemShape(index = 2, count = primaryCount),
+                            leadingIcon = { Icon(AperireIcons.Logout, contentDescription = null) },
+                            colors = aperireDestructiveMenuItemColors(),
                         )
                     }
                 }
-                if (hasPrimaryItems) {
-                    Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(stringResource(R.string.discover_manage_extensions)) },
-                            selected = false,
-                            onClick = {
-                                onOpenManagement()
-                            },
-                            shapes = MenuDefaults.itemShape(index = 0, count = 1),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AperireIcons.Extension,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                        )
-                    }
-                }
+                AperireMenuGroupDivider()
+                AperireMenuActionGroup(
+                    actions = listOf(
+                        AperireMenuAction(stringResource(R.string.discover_manage_extensions), onOpenManagement, AperireIcons.Extension),
+                    ),
+                    groupIndex = 1,
+                    groupCount = groupCount,
+                )
+            } else {
+                AperireMenuActionGroup(
+                    actions = listOf(
+                        AperireMenuAction(stringResource(R.string.discover_manage_extensions), onOpenManagement, AperireIcons.Extension),
+                    ),
+                )
             }
         }
     }
@@ -606,46 +532,26 @@ private fun DiscoverTopBarTitle(
                 modifier = Modifier.size(22.dp),
             )
         }
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
-                expanded = menuExpanded,
-                onDismissRequest = onDismissMenu,
-                alignment = PopoverAlignment.Start,
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    extensions.forEachIndexed { index, record ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(record.manifest.name) },
-                            selected = record.manifest.id == selectedId,
-                            onClick = {
-                                onSelectExtension(record.manifest.id)
-                            },
-                            shapes = MenuDefaults.itemShape(
-                                index = index,
-                                count = extensions.size
-                            ),
-                            leadingIcon = {
-                                ExtensionAvatar(
-                                    name = record.manifest.name,
-                                    iconDataUri = record.iconDataUri,
-                                    size = 24.dp,
-                                    cornerRadius = 6.dp,
-                                )
-                            },
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+        AperirePopoverMenu(
+            expanded = menuExpanded,
+            onDismissRequest = onDismissMenu,
+            alignment = PopoverAlignment.Start,
+            width = DiscoverTopBarMenuWidth,
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = extensions,
+                selectedOption = extensions.firstOrNull { it.manifest.id == selectedId } ?: extensions.first(),
+                onSelect = { onSelectExtension(it.manifest.id) },
+                labelProvider = { it.manifest.name },
+                leadingIcon = { record ->
+                    ExtensionAvatar(
+                        name = record.manifest.name,
+                        iconDataUri = record.iconDataUri,
+                        size = 24.dp,
+                        cornerRadius = 6.dp,
+                    )
+                },
+            )
         }
     }
 }
@@ -691,16 +597,16 @@ private fun DiscoverControlHeader(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (tabItems.size > 1) {
-            ButtonGroup(
+            AperireButtonGroup(
                 items = tabItems,
                 selectedItem = selectedTabItem,
-                onItemSelected = { chosen ->
+                onSelectItem = { chosen ->
                     when (chosen) {
                         is DiscoverTabItem.Feed -> onSelectFeed(chosen.spec.id)
                         is DiscoverTabItem.Collection -> onSelectCollection(chosen.spec.id)
                     }
                 },
-                variant = ButtonGroupVariant.Scrollable,
+                variant = AperireButtonGroupVariant.Scrollable,
                 itemLabel = { it.label },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -759,7 +665,7 @@ private fun DiscoverTopBarActions(
     onOpenExtensionDetail: (String) -> Unit,
     onOpenExtensionManagement: () -> Unit,
 ) {
-    ExpressiveToggleIconButton(
+    AperireToggleIconButton(
         icon = AperireIcons.Link,
         contentDescription = stringResource(R.string.discover_open_url),
         tooltip = stringResource(R.string.discover_open_url),
@@ -919,7 +825,7 @@ private fun DiscoverMainContent(
                         !state.isRefreshing &&
                         !state.isLoadingMore &&
                         state.loadMoreError == null
-                    segmentedGroup(
+                    listGroup(
                         keyPrefix = "discover_works",
                         bottomSpacing = AperireListSpacing.BlockGap,
                     ) {

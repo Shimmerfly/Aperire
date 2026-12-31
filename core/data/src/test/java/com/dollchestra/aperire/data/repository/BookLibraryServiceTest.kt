@@ -745,7 +745,7 @@ class BookLibraryServiceTest {
                 endChapterTitle = "第二章 保罗"
             )
         )
-        database.bookmarkDao().insertBookmark(
+        database.bookmarkDao().upsertBookmark(
             BookmarkEntity(
                 bookmarkUuid = "bm-edition-1",
                 bookId = bookId,
@@ -801,7 +801,7 @@ class BookLibraryServiceTest {
         assertEquals(0.65f, bookRepository.getProgress(bookId)?.resumeProgressPercent ?: 0f, 0.001f)
         assertEquals(0.78f, bookRepository.getProgress(bookId)?.readProgressPercent ?: 0f, 0.001f)
         assertEquals(1, bookRepository.getAllReadingSessions().size)
-        assertEquals(1, database.bookmarkDao().getAllBookmarks().size)
+        assertEquals(1, database.bookmarkDao().getAllActiveBookmarks().size)
         assertEquals(listOf("科幻"), categoryRepository.getCategoriesForBook(bookId).first().map { it.name })
 
         val recordedHashes = bookRepository.getAllFingerprints()

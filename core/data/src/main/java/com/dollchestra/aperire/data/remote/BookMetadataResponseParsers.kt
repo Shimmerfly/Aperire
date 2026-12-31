@@ -1,23 +1,26 @@
 package com.dollchestra.aperire.data.remote
 
-import com.dollchestra.aperire.data.parser.epub.EpubCreatorExtractor
-import com.dollchestra.aperire.data.parser.epub.EpubPublicationExtractor
 import com.dollchestra.aperire.domain.book.BookMetadataField
 import com.dollchestra.aperire.domain.book.BookMetadataSanitizer
 import com.dollchestra.aperire.domain.book.MetadataSearchSource
 import com.dollchestra.aperire.domain.book.RemoteMetadataCandidate
+import java.io.StringReader
 import java.util.Locale
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
-import org.jsoup.parser.Parser
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+import uniffi.aperire_core.cleanMetadataDescription
+import uniffi.aperire_core.extractCreatorsFromNamesFfi
 
 internal data class OpenBdEnrichment(
     val description: String? = null,
@@ -48,10 +51,24 @@ internal object BookMetadataResponseParsers {
 
     fun parseNdlOpenSearchXml(xml: String): List<RemoteMetadataCandidate> {
         if (xml.isBlank()) return emptyList()
-        val doc = Jsoup.parse(xml, "", Parser.xmlParser())
-        return doc.select("channel > item, item").mapIndexedNotNull { index, item ->
-            parseNdlItem(item, index)
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            trySetFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            trySetFeature("http://xml.org/sax/features/external-general-entities", false)
+            trySetFeature("http://xml.org/sax/features/external-parameter-entities", false)
         }
+        val doc = runCatching {
+            factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+        }.getOrNull() ?: return emptyList()
+
+        val itemNodes = doc.getElementsByTagName("item")
+        val candidates = ArrayList<RemoteMetadataCandidate>(itemNodes.length)
+        for (index in 0 until itemNodes.length) {
+            val item = itemNodes.item(index) as? Element ?: continue
+            parseNdlItem(item, index)?.let(candidates::add)
+        }
+        return candidates
     }
 
     fun parseOpenBdEnrichmentJson(jsonText: String): OpenBdEnrichment? {
@@ -76,7 +93,7 @@ internal object BookMetadataResponseParsers {
                 }
             }
             .firstNotNullOfOrNull { obj ->
-                obj.stringOrNull("Text")?.let(EpubPublicationExtractor::cleanDescription)
+                obj.stringOrNull("Text")?.let(::cleanMetadataDescription)
             }
 
         val enrichment = OpenBdEnrichment(
@@ -140,9 +157,9 @@ internal object BookMetadataResponseParsers {
     }
 
     private fun parseNdlItem(item: Element, index: Int): RemoteMetadataCandidate? {
-        val rawTitle = item.firstChildText("dc:title") ?: item.firstChildText("title") ?: return null
+        val rawTitle = item.firstDirectChildText("dc:title") ?: item.firstDirectChildText("title") ?: return null
         val title = rawTitle.trim().takeIf { it.isNotEmpty() } ?: return null
-        val volumeText = item.firstChildText("dcndl:volume")
+        val volumeText = item.firstDirectChildText("dcndl:volume")
         val resolvedTitle = if (!volumeText.isNullOrBlank() && !title.contains(volumeText)) {
             "$title $volumeText"
         } else {
@@ -178,9 +195,9 @@ internal object BookMetadataResponseParsers {
         volumeText: String?,
         isbn: String?,
     ): Map<BookMetadataField, String> {
-        val rawCreators = item.allChildTexts("dc:creator").ifEmpty { item.allChildTexts("author") }
+        val rawCreators = item.allDirectChildTexts("dc:creator").ifEmpty { item.allDirectChildTexts("author") }
         val parsedCreators = extractNdlCreators(rawCreators)
-        val subjects = item.allChildTexts("dc:subject")
+        val subjects = item.allDirectChildTexts("dc:subject")
             .map { it.trim() }
             .filter { it.isNotEmpty() && !NDC_CODE_REGEX.matches(it) }
             .distinct()
@@ -193,18 +210,18 @@ internal object BookMetadataResponseParsers {
             parsedCreators.author?.let { put(BookMetadataField.Author, it) }
             parsedCreators.illustrator?.let { put(BookMetadataField.Illustrator, it) }
             parsedCreators.translator?.let { put(BookMetadataField.Translator, it) }
-            item.firstChildText("dcndl:seriesTitle")?.let { put(BookMetadataField.Series, it) }
+            item.firstDirectChildText("dcndl:seriesTitle")?.let { put(BookMetadataField.Series, it) }
             volumeText?.let(::extractSeriesPositionFromVolume)?.let { put(BookMetadataField.SeriesPosition, it) }
-            item.firstChildText("dc:publisher")?.let { put(BookMetadataField.Publisher, it) }
-            (item.firstChildText("dcterms:issued") ?: item.firstChildText("pubDate"))
+            item.firstDirectChildText("dc:publisher")?.let { put(BookMetadataField.Publisher, it) }
+            (item.firstDirectChildText("dcterms:issued") ?: item.firstDirectChildText("pubDate"))
                 ?.let(::normalizeNdlDate)?.let { put(BookMetadataField.PublishDate, it) }
             isbn?.let { put(BookMetadataField.Isbn, it) }
-            put(BookMetadataField.Language, item.firstChildText("dc:language")?.let(::mapIso639ToBcp47) ?: "ja")
-            item.firstChildText("dc:extent")?.let { put(BookMetadataField.Extent, it) }
+            put(BookMetadataField.Language, item.firstDirectChildText("dc:language")?.let(::mapIso639ToBcp47) ?: "ja")
+            item.firstDirectChildText("dc:extent")?.let { put(BookMetadataField.Extent, it) }
             subjects?.let { put(BookMetadataField.Subjects, it) }
-            item.firstChildText("dcndl:titleTranscription")?.let { put(BookMetadataField.TitleSort, it) }
-            item.firstChildText("dcndl:creatorTranscription")?.let { put(BookMetadataField.AuthorSort, it) }
-            item.firstChildText("link")?.let(::normalizeHttpsUrl)?.let { put(BookMetadataField.SourceUrl, it) }
+            item.firstDirectChildText("dcndl:titleTranscription")?.let { put(BookMetadataField.TitleSort, it) }
+            item.firstDirectChildText("dcndl:creatorTranscription")?.let { put(BookMetadataField.AuthorSort, it) }
+            item.firstDirectChildText("link")?.let(::normalizeHttpsUrl)?.let { put(BookMetadataField.SourceUrl, it) }
         }
     }
 
@@ -320,7 +337,7 @@ internal object BookMetadataResponseParsers {
             BookMetadataSanitizer.joinCreators(authors)?.let { put(BookMetadataField.Author, it) }
             info.stringOrNull("publisher")?.let { put(BookMetadataField.Publisher, it) }
             info.stringOrNull("publishedDate")?.let { put(BookMetadataField.PublishDate, it) }
-            info.stringOrNull("description")?.let(EpubPublicationExtractor::cleanDescription)
+            info.stringOrNull("description")?.let(::cleanMetadataDescription)
                 ?.let { put(BookMetadataField.Description, it) }
             extractGoogleBooksIsbn(info["industryIdentifiers"] as? JsonArray)?.let { put(BookMetadataField.Isbn, it) }
             info.stringOrNull("language")?.let(BookMetadataSanitizer::normalizeLanguageTag)
@@ -352,14 +369,14 @@ internal object BookMetadataResponseParsers {
     }
 
     private fun extractNdlIsbn(item: Element): String? =
-        item.children()
+        item.directChildElements()
             .firstOrNull { child ->
-                (child.tagName().equals("dc:identifier", ignoreCase = true) ||
-                    child.tagName().endsWith(":identifier", ignoreCase = true)) &&
-                    child.attr("xsi:type").contains("ISBN", ignoreCase = true)
+                (child.tagName.equals("dc:identifier", ignoreCase = true) ||
+                    child.tagName.endsWith(":identifier", ignoreCase = true)) &&
+                    child.getAttribute("xsi:type").contains("ISBN", ignoreCase = true)
             }
             ?.let { child ->
-                BookMetadataSanitizer.compactIsbnDigits(child.text())
+                BookMetadataSanitizer.compactIsbnDigits(child.textContent)
                     ?.takeIf { it.length == 10 || it.length == 13 }
             }
 
@@ -370,13 +387,9 @@ internal object BookMetadataResponseParsers {
     )
 
     private fun extractNdlCreators(rawCreators: List<String>): NdlParsedCreators {
-        if (rawCreators.isEmpty()) return NdlParsedCreators(null, null, null)
-        val syntheticDoc = Jsoup.parse("<metadata/>", "", Parser.xmlParser())
-        val metadataEl = syntheticDoc.selectFirst("metadata")!!
-        rawCreators.mapNotNull(::cleanNdlCreatorText).forEach { cleaned ->
-            metadataEl.appendElement("dc:creator").text(cleaned)
-        }
-        val extracted = EpubCreatorExtractor.extractCreators(metadataEl)
+        val cleaned = rawCreators.mapNotNull(::cleanNdlCreatorText)
+        if (cleaned.isEmpty()) return NdlParsedCreators(null, null, null)
+        val extracted = extractCreatorsFromNamesFfi(cleaned)
         return NdlParsedCreators(
             author = extracted.author,
             illustrator = extracted.illustrator,
@@ -443,7 +456,7 @@ internal object BookMetadataResponseParsers {
         return result
     }
 
-    private fun extractInfoboxValues(valueEl: kotlinx.serialization.json.JsonElement, out: MutableList<String>) {
+    private fun extractInfoboxValues(valueEl: JsonElement, out: MutableList<String>) {
         when (valueEl) {
             is JsonPrimitive -> valueEl.content.trim().takeIf { it.isNotEmpty() }?.let(out::add)
             is JsonArray -> {
@@ -503,16 +516,34 @@ internal object BookMetadataResponseParsers {
         }
     }
 
-    private fun Element.firstChildText(tagName: String): String? =
-        children().firstOrNull { it.tagName().equals(tagName, ignoreCase = true) }
-            ?.text()
+    private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+        try {
+            setFeature(name, value)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun Element.directChildElements(): List<Element> {
+        val children = childNodes
+        val out = ArrayList<Element>(children.length)
+        for (i in 0 until children.length) {
+            val node = children.item(i)
+            if (node is Element) out.add(node)
+        }
+        return out
+    }
+
+    private fun Element.firstDirectChildText(tagName: String): String? =
+        directChildElements()
+            .firstOrNull { it.tagName.equals(tagName, ignoreCase = true) }
+            ?.textContent
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
-    private fun Element.allChildTexts(tagName: String): List<String> =
-        children()
-            .filter { it.tagName().equals(tagName, ignoreCase = true) }
-            .mapNotNull { it.text().trim().takeIf(String::isNotEmpty) }
+    private fun Element.allDirectChildTexts(tagName: String): List<String> =
+        directChildElements()
+            .filter { it.tagName.equals(tagName, ignoreCase = true) }
+            .mapNotNull { it.textContent.trim().takeIf(String::isNotEmpty) }
 
     private fun JsonObject.stringOrNull(key: String): String? {
         val primitive = this[key] as? JsonPrimitive ?: return null

@@ -22,13 +22,9 @@ import com.dollchestra.aperire.data.parser.BookArchive
 import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.BookSessionPool
 import com.dollchestra.aperire.data.parser.ParsedBook
-import com.dollchestra.aperire.data.parser.epub.EpubArchive
-import com.dollchestra.aperire.data.parser.epub.EpubParser
-import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
-import com.dollchestra.aperire.data.parser.fb2.Fb2Parser
-import com.dollchestra.aperire.data.parser.mobi.MobiArchive
-import com.dollchestra.aperire.data.parser.mobi.MobiParser
 import com.dollchestra.aperire.data.parser.TxtParser
+import uniffi.aperire_core.listZipEntriesFd
+import uniffi.aperire_core.listZipEntriesFile
 import com.dollchestra.aperire.data.storage.BookScanner
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.data.storage.FileProbe
@@ -595,12 +591,7 @@ class BookLibraryService(
         val bookId = row.book.id
         return try {
             BookArchiveOpener.open(context, localFileUri, format).use { archive ->
-                val parsedInfo = when (archive) {
-                    is EpubArchive -> EpubParser.parseEpub(archive, row.book.title)
-                    is MobiArchive -> MobiParser.parseMobi(archive, row.book.title, format)
-                    is Fb2Archive -> Fb2Parser.parse(archive, row.book.title)
-                    else -> error("Unsupported archive type for metadata backfill: $format")
-                }
+                val parsedInfo = archive.parseBook(row.book.title, format)
                 val updated = row.book.mergeParsedMetadataArchiveFirst(parsedInfo)
                 val updatedManifest = BookManifestEntity(
                     bookId = bookId,
@@ -2094,46 +2085,13 @@ class BookLibraryService(
         return if (read > 0) buf.copyOf(read) else null
     }
 
-    private fun sniffZipEntryNames(file: File): List<String> {
-        val zip = org.apache.commons.compress.archivers.zip.ZipFile.builder()
-            .setFile(file)
-            .setIgnoreLocalFileHeader(true)
-            .get()
-        return zip.use { zf ->
-            val names = ArrayList<String>()
-            val entries = zf.entries
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                if (!entry.isDirectory) names.add(entry.name.replace('\\', '/'))
-            }
-            names
-        }
-    }
+    private fun sniffZipEntryNames(file: File): List<String> =
+        runCatching { listZipEntriesFile(file.absolutePath) }.getOrDefault(emptyList())
 
-    private fun sniffZipEntryNames(pfd: ParcelFileDescriptor): List<String> {
-        val channel = FileInputStream(pfd.fileDescriptor).channel
-        val originalPos = runCatching { channel.position() }.getOrNull()
-        return try {
-            channel.position(0L)
-            val zip = org.apache.commons.compress.archivers.zip.ZipFile.builder()
-                .setSeekableByteChannel(channel)
-                .setIgnoreLocalFileHeader(true)
-                .get()
-            zip.use { zf ->
-                val names = ArrayList<String>()
-                val entries = zf.entries
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (!entry.isDirectory) names.add(entry.name.replace('\\', '/'))
-                }
-                names
-            }
-        } catch (_: Throwable) {
-            emptyList()
-        } finally {
-            if (originalPos != null) runCatching { channel.position(originalPos) }
-        }
-    }
+    private fun sniffZipEntryNames(pfd: ParcelFileDescriptor): List<String> = runCatching {
+        val dupFd = pfd.dup().detachFd()
+        if (dupFd >= 0) listZipEntriesFd(dupFd) else emptyList()
+    }.getOrDefault(emptyList())
 
     private fun sniffPfdHeader(pfd: ParcelFileDescriptor): ByteArray? {
         val channel = FileInputStream(pfd.fileDescriptor).channel
@@ -2176,12 +2134,7 @@ class BookLibraryService(
         lookup: ExistingBookLookup = singleBookLookup,
         skipCoverExtraction: Boolean = false
     ): ParsedBookPayload {
-        val info = when (archive) {
-            is EpubArchive -> EpubParser.parseEpub(archive, cleanTitle)
-            is MobiArchive -> MobiParser.parseMobi(archive, cleanTitle, extension)
-            is Fb2Archive -> Fb2Parser.parse(archive, cleanTitle)
-            else -> error("Unsupported archive type: $extension")
-        }
+        val info = archive.parseBook(cleanTitle, extension)
         val finalUuid = fixedBookUuid ?: lookup.reserveUuid(info.bookUuid)
         var coverProbeState = if (fallbackCoverPath != null) CoverProbeState.READY else fallbackCoverProbeState
         var pendingCoverFile: File? = null
@@ -2221,7 +2174,7 @@ class BookLibraryService(
             "parse_${UUID.randomUUID()}${BookStorageHelper.TEMP_FILE_SUFFIX}"
         )
         return try {
-            val rawCoverBytes = EpubParser.readCoverBytes(archive, coverPath)
+            val rawCoverBytes = archive.readCoverBytes(coverPath)
             if (rawCoverBytes == null || rawCoverBytes.isEmpty()) {
                 return null
             }
@@ -2434,12 +2387,7 @@ class BookLibraryService(
 
                 val restoredEntity = if (BookFormat.isArchiveFormat(format)) {
                     BookArchiveOpener.open(context, localFileUri, format).use { archive ->
-                        val parsed = when (archive) {
-                            is EpubArchive -> EpubParser.parseEpub(archive, fallbackTitle)
-                            is MobiArchive -> MobiParser.parseMobi(archive, fallbackTitle, format)
-                            is Fb2Archive -> Fb2Parser.parse(archive, fallbackTitle)
-                            else -> error("Unsupported archive format for metadata restore: $format")
-                        }
+                        val parsed = archive.parseBook(fallbackTitle, format)
                         val restoredMeta = parsed.toMetadataPayload().copy(
                             pageProgressionDirection = parsed.pageProgressionDirection ?: existingMeta.pageProgressionDirection,
                             primaryWritingMode = parsed.primaryWritingMode ?: existingMeta.primaryWritingMode,

@@ -52,7 +52,6 @@ class BookshelfTest {
         assertEquals(BookshelfSortOrder.Descending, defaultSettings.sortOrder)
         assertTrue(defaultSettings.showCategoryBar)
         assertFalse(defaultSettings.showCategoryCount)
-        assertFalse(defaultSettings.unwrapSingleBookGroups)
         assertFalse(defaultSettings.rememberCategoryView)
         assertTrue(defaultSettings.categoryViewConfigs.isEmpty())
         assertFalse(defaultSettings.hasCustomPreferences())
@@ -66,7 +65,6 @@ class BookshelfTest {
             gridProgressStyle = BookshelfGridProgressStyle.BottomBar,
             listProgressStyle = BookshelfListProgressStyle.Badge,
             showCategoryBar = false,
-            unwrapSingleBookGroups = true,
             startupCategoryKey = BookshelfCategory.All.key,
             categoryViewConfigs = mapOf(
                 BookshelfCategory.All.key to BookshelfCategoryViewConfig(viewMode = BookshelfViewMode.List)
@@ -81,7 +79,6 @@ class BookshelfTest {
         assertEquals(BookshelfGridProgressStyle.Ring, reset.gridProgressStyle)
         assertEquals(BookshelfListProgressStyle.LinearBar, reset.listProgressStyle)
         assertTrue(reset.showCategoryBar)
-        assertFalse(reset.unwrapSingleBookGroups)
         assertEquals(null, reset.startupCategoryKey)
         assertEquals(1, reset.categoryViewConfigs.size)
     }
@@ -196,7 +193,7 @@ class BookshelfTest {
     @Test
     fun sortByEnum_hasCorrectOrder() {
         val entries = BookshelfSortBy.entries
-        assertEquals(8, entries.size)
+        assertEquals(10, entries.size)
         assertEquals(BookshelfSortBy.Title, entries[0])
         assertEquals(BookshelfSortBy.FileName, entries[1])
         assertEquals(BookshelfSortBy.Author, entries[2])
@@ -205,6 +202,8 @@ class BookshelfTest {
         assertEquals(BookshelfSortBy.PublishDate, entries[5])
         assertEquals(BookshelfSortBy.LastRead, entries[6])
         assertEquals(BookshelfSortBy.ReadingProgress, entries[7])
+        assertEquals(BookshelfSortBy.WordCount, entries[8])
+        assertEquals(BookshelfSortBy.FileSize, entries[9])
     }
 
     @Test
@@ -272,29 +271,29 @@ class BookshelfTest {
     }
 
     @Test
-    fun buildBookshelfDisplayItems_unwrapSingleBookGroupsSettingAndProgressGroupSort() {
+    fun buildBookshelfDisplayItems_keepsSoloBookGroupsInUnifiedGroupSort() {
         val multi1 = Book(id = 1L, title = "Series A 1", author = "Author Multi", totalChapters = 10, lastReadAt = 2000L)
         val multi2 = Book(id = 2L, title = "Series A 2", author = "Author Multi", totalChapters = 10, lastReadAt = 1000L)
         val solo = Book(id = 3L, title = "Solo Work", author = "Author Solo", totalChapters = 10, lastReadAt = 5000L)
         val otherMulti1 = Book(id = 4L, title = "Other 1", author = "Author High", totalChapters = 10, lastReadAt = 4000L)
         val otherMulti2 = Book(id = 5L, title = "Other 2", author = "Author High", totalChapters = 10, lastReadAt = 3000L)
-        val books = listOf(multi1, multi2, solo, otherMulti1, otherMulti2)
-        val progressMap = mapOf(1L to 0.2f, 2L to 0.4f, 3L to 0.9f, 4L to 0.8f, 5L to 0.6f)
+        val noAuthor = Book(id = 6L, title = "Anonymous", author = null, totalChapters = 10, lastReadAt = 6000L)
+        val books = listOf(multi1, multi2, solo, otherMulti1, otherMulti2, noAuthor)
+        val progressMap = mapOf(1L to 0.2f, 2L to 0.4f, 3L to 0.9f, 4L to 0.8f, 5L to 0.6f, 6L to 1.0f)
 
-        val unwrapped = buildBookshelfDisplayItems(
+        val items = buildBookshelfDisplayItems(
             books = books,
             settings = BookshelfSettings(
                 groupBy = BookshelfGroupBy.Author,
                 sortBy = BookshelfSortBy.ReadingProgress,
                 sortOrder = BookshelfSortOrder.Descending,
-                unwrapSingleBookGroups = true,
             ),
             readingProgressByBookId = progressMap,
         )
-        val groupItems = unwrapped.filterIsInstance<BookshelfDisplayItem.Group>()
-        val singleItems = unwrapped.filterIsInstance<BookshelfDisplayItem.SingleBook>()
-        assertEquals(listOf("Author High", "Author Multi"), groupItems.map { it.group.name })
-        assertEquals(listOf(solo.id), singleItems.map { it.book.id })
+        val groupItems = items.filterIsInstance<BookshelfDisplayItem.Group>()
+        val singleItems = items.filterIsInstance<BookshelfDisplayItem.SingleBook>()
+        assertEquals(listOf("Author Solo", "Author High", "Author Multi"), groupItems.map { it.group.name })
+        assertEquals(listOf(noAuthor.id), singleItems.map { it.book.id })
     }
 
     @Test
@@ -975,19 +974,17 @@ class BookshelfTest {
     }
 
     @Test
-    fun buildBookshelfDisplayItems_unwrapsSingleBookGroupsAndRanksByRelevance() {
+    fun buildBookshelfDisplayItems_keepsSoloGroupsAndRanksByRelevance() {
         val b1 = Book(id = 1L, title = "刀剑神域 1", series = "刀剑神域", seriesPosition = 1f, totalChapters = 1)
         val b2 = Book(id = 2L, title = "刀剑神域 2", series = "刀剑神域", seriesPosition = 2f, totalChapters = 1)
         val b3 = Book(id = 3L, title = "无职转生 1", series = "无职转生", seriesPosition = 1f, totalChapters = 1)
         val b4 = Book(id = 4L, title = "单行本", series = null, totalChapters = 1)
         val settings = BookshelfSettings(groupBy = BookshelfGroupBy.Series)
 
-        // 未启用解包时，单本系列仍保持为分组卡片
         val regular = buildBookshelfDisplayItems(listOf(b1, b2, b3, b4), settings)
         assertEquals(2, regular.filterIsInstance<BookshelfDisplayItem.Group>().size)
         assertEquals(1, regular.filterIsInstance<BookshelfDisplayItem.SingleBook>().size)
 
-        // 搜索态启用解包 + 相关性打分：仅命中 1 本的系列自动解包为单书，且高分单书排在低分分组之前
         val relevanceScores = mapOf(
             b1.id to 50,
             b2.id to 60,
@@ -997,12 +994,13 @@ class BookshelfTest {
         val searched = buildBookshelfDisplayItems(
             books = listOf(b3, b4, b2, b1),
             settings = settings,
-            unwrapSingleBookGroups = true,
             relevanceScores = relevanceScores
         )
 
         assertEquals(3, searched.size)
-        assertEquals("book_${b3.id}", searched[0].id)
+        val mushokuGroup = searched[0] as BookshelfDisplayItem.Group
+        assertEquals("无职转生", mushokuGroup.group.name)
+        assertEquals(listOf(b3.id), mushokuGroup.group.books.map { it.id })
         assertEquals("book_${b4.id}", searched[1].id)
         val saoGroup = searched[2] as BookshelfDisplayItem.Group
         assertEquals("刀剑神域", saoGroup.group.name)
@@ -1097,7 +1095,13 @@ class BookshelfTest {
     fun subGroupOptionsAndSanitization_enforceTwoLayerInvariants() {
         assertTrue(BookshelfGroupBy.None.availableSubGroups().isEmpty())
         assertEquals(
-            listOf(BookshelfGroupBy.None, BookshelfGroupBy.Series, BookshelfGroupBy.Directory, BookshelfGroupBy.Origin),
+            listOf(
+                BookshelfGroupBy.None,
+                BookshelfGroupBy.Series,
+                BookshelfGroupBy.Subject,
+                BookshelfGroupBy.Directory,
+                BookshelfGroupBy.Origin,
+            ),
             BookshelfGroupBy.Author.availableSubGroups()
         )
         assertEquals(BookshelfGroupBy.None, sanitizeSubGroupBy(BookshelfGroupBy.None, BookshelfGroupBy.Series))
@@ -1122,7 +1126,7 @@ class BookshelfTest {
     }
 
     @Test
-    fun buildSubGroupDisplayItems_supportsFolderAndSectionStylesWithSingleBookUnwrap() {
+    fun buildSubGroupDisplayItems_keepsSoloSubGroupsInFolderAndSectionStyles() {
         val galileoVol2 = Book(
             id = 1L,
             title = "嫌疑人X的献身",
@@ -1173,10 +1177,12 @@ class BookshelfTest {
             )
         )
         assertEquals(3, folderItems.size)
-        val seriesFolder = folderItems[0] as BookshelfDisplayItem.Group
-        assertEquals("伽利略", seriesFolder.group.name)
-        assertEquals(listOf(galileoVol1.id, galileoVol2.id), seriesFolder.group.books.map { it.id })
-        assertEquals(soloSeriesBook.id, (folderItems[1] as BookshelfDisplayItem.SingleBook).book.id)
+        val soloSeriesFolder = folderItems[0] as BookshelfDisplayItem.Group
+        assertEquals("白鸟系列", soloSeriesFolder.group.name)
+        assertEquals(listOf(soloSeriesBook.id), soloSeriesFolder.group.books.map { it.id })
+        val galileoFolder = folderItems[1] as BookshelfDisplayItem.Group
+        assertEquals("伽利略", galileoFolder.group.name)
+        assertEquals(listOf(galileoVol1.id, galileoVol2.id), galileoFolder.group.books.map { it.id })
         assertEquals(standaloneBook.id, (folderItems[2] as BookshelfDisplayItem.SingleBook).book.id)
 
         val sectionItems = buildSubGroupDisplayItems(
@@ -1187,23 +1193,34 @@ class BookshelfTest {
                 subGroupStyle = BookshelfSubGroupStyle.Section
             )
         )
-        assertEquals(6, sectionItems.size)
-        val seriesHeader = sectionItems[0] as BookshelfDisplayItem.SectionHeader
-        assertEquals("伽利略", seriesHeader.title)
-        assertEquals(2, seriesHeader.bookCount)
-        assertEquals(galileoVol1.id, (sectionItems[1] as BookshelfDisplayItem.SingleBook).book.id)
-        assertEquals(galileoVol2.id, (sectionItems[2] as BookshelfDisplayItem.SingleBook).book.id)
-        val ungroupedHeader = sectionItems[3] as BookshelfDisplayItem.SectionHeader
+        assertEquals(7, sectionItems.size)
+        val soloHeader = sectionItems[0] as BookshelfDisplayItem.SectionHeader
+        assertEquals("白鸟系列", soloHeader.title)
+        assertEquals(1, soloHeader.bookCount)
+        assertEquals(soloSeriesBook.id, (sectionItems[1] as BookshelfDisplayItem.SingleBook).book.id)
+        val galileoHeader = sectionItems[2] as BookshelfDisplayItem.SectionHeader
+        assertEquals("伽利略", galileoHeader.title)
+        assertEquals(2, galileoHeader.bookCount)
+        assertEquals(galileoVol1.id, (sectionItems[3] as BookshelfDisplayItem.SingleBook).book.id)
+        assertEquals(galileoVol2.id, (sectionItems[4] as BookshelfDisplayItem.SingleBook).book.id)
+        val ungroupedHeader = sectionItems[5] as BookshelfDisplayItem.SectionHeader
         assertEquals(null, ungroupedHeader.title)
-        assertEquals(2, ungroupedHeader.bookCount)
-        assertEquals(soloSeriesBook.id, (sectionItems[4] as BookshelfDisplayItem.SingleBook).book.id)
-        assertEquals(standaloneBook.id, (sectionItems[5] as BookshelfDisplayItem.SingleBook).book.id)
+        assertEquals(1, ungroupedHeader.bookCount)
+        assertEquals(standaloneBook.id, (sectionItems[6] as BookshelfDisplayItem.SingleBook).book.id)
 
-        // 当一级组内没有任何 >=2 本的二级组时，分区模式自动退化为普通平铺，不输出冗余分区头
+        // 当一级组内全部书籍都缺失二级元数据时，分区模式自动退化为普通平铺，不输出冗余分区头
+        val standaloneBook2 = Book(
+            id = 5L,
+            title = "恶意",
+            author = "东野圭吾",
+            series = null,
+            totalChapters = 1,
+            createdAt = 350L
+        )
         val flatOnlyGroup = BookGroup(
             type = BookshelfGroupBy.Author,
             name = "东野圭吾",
-            books = listOf(soloSeriesBook, standaloneBook)
+            books = listOf(standaloneBook, standaloneBook2)
         )
         val degradedItems = buildSubGroupDisplayItems(
             parentGroup = flatOnlyGroup,
@@ -1214,7 +1231,10 @@ class BookshelfTest {
             )
         )
         assertTrue(degradedItems.all { it is BookshelfDisplayItem.SingleBook })
-        assertEquals(listOf(soloSeriesBook.id, standaloneBook.id), degradedItems.map { (it as BookshelfDisplayItem.SingleBook).book.id })
+        assertEquals(
+            listOf(standaloneBook.id, standaloneBook2.id),
+            degradedItems.map { (it as BookshelfDisplayItem.SingleBook).book.id }
+        )
     }
 
     @Test
@@ -1873,5 +1893,96 @@ class BookshelfTest {
 
         val soloGroup = groups.first { it.name == "AuthorA" }
         assertEquals(listOf(3L), soloGroup.books.map { it.id })
+    }
+
+    @Test
+    fun groupBySubject_foldsCjkVariantsSupportsMultiTagBooksAndKeepsUntaggedSeparate() {
+        val book1 = Book(id = 1L, bookUuid = "s-1", title = "A", subjects = "轻小说, 悬疑")
+        val book2 = Book(id = 2L, bookUuid = "s-2", title = "B", subjects = "輕小說, 科幻")
+        val book3 = Book(id = 3L, bookUuid = "s-3", title = "C", subjects = null)
+
+        val items = buildBookshelfDisplayItems(
+            books = listOf(book1, book2, book3),
+            settings = BookshelfSettings(
+                groupBy = BookshelfGroupBy.Subject,
+                sortBy = BookshelfSortBy.Title,
+                sortOrder = BookshelfSortOrder.Ascending,
+            ),
+            preferSimplifiedDisplay = true,
+        )
+
+        val groups = items.filterIsInstance<BookshelfDisplayItem.Group>().map { it.group }
+        val singles = items.filterIsInstance<BookshelfDisplayItem.SingleBook>().map { it.book }
+
+        assertEquals(listOf(3L), singles.map { it.id })
+        val lnGroup = groups.first { it.name == "轻小说" }
+        assertEquals(setOf(1L, 2L), lnGroup.books.map { it.id }.toSet())
+        assertEquals(setOf("轻小说", "悬疑", "科幻"), groups.map { it.name }.toSet())
+
+        val parent = BookGroup(type = BookshelfGroupBy.Origin, name = "Local", books = listOf(book1, book2, book3), key = "Local")
+        val subItems = buildSubGroupDisplayItems(
+            parentGroup = parent,
+            settings = BookshelfSettings(
+                groupBy = BookshelfGroupBy.Origin,
+                subGroupBy = BookshelfGroupBy.Subject,
+                subGroupStyle = BookshelfSubGroupStyle.Section,
+            ),
+        )
+        val ids = subItems.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test
+    fun wordCountAndFileSizeSort_areIndependentSinkZeroValuesAndAggregateForGroups() {
+        fun metricBook(id: Long, title: String, author: String, wordCount: Long, fileSize: Long) = Book(
+            id = id,
+            bookUuid = "m-$id",
+            title = title,
+            author = author,
+            wordCount = wordCount,
+            source = BookSource(bookId = id, fileSize = fileSize),
+        )
+
+        val shortHeavy = metricBook(1L, "Artbook", "AuthorA", wordCount = 12_000L, fileSize = 50_000_000L)
+        val longLight = metricBook(2L, "Epic", "AuthorB", wordCount = 900_000L, fileSize = 1_200_000L)
+        val missingBoth = metricBook(3L, "Stream", "AuthorC", wordCount = 0L, fileSize = 0L)
+        val books = listOf(shortHeavy, longLight, missingBoth)
+
+        assertEquals(
+            listOf(2L, 1L, 3L),
+            sortBookshelfBooks(books, BookshelfSortBy.WordCount, BookshelfSortOrder.Descending).map { it.id },
+        )
+        assertEquals(
+            listOf(1L, 2L, 3L),
+            sortBookshelfBooks(books, BookshelfSortBy.WordCount, BookshelfSortOrder.Ascending).map { it.id },
+        )
+        assertEquals(
+            listOf(1L, 2L, 3L),
+            sortBookshelfBooks(books, BookshelfSortBy.FileSize, BookshelfSortOrder.Descending).map { it.id },
+        )
+        assertEquals(
+            listOf(2L, 1L, 3L),
+            sortBookshelfBooks(books, BookshelfSortBy.FileSize, BookshelfSortOrder.Ascending).map { it.id },
+        )
+
+        val wordGrouped = buildBookshelfDisplayItems(
+            books = books,
+            settings = BookshelfSettings(
+                groupBy = BookshelfGroupBy.Author,
+                sortBy = BookshelfSortBy.WordCount,
+                sortOrder = BookshelfSortOrder.Descending,
+            ),
+        ).filterIsInstance<BookshelfDisplayItem.Group>().map { it.group.name }
+        assertEquals(listOf("AuthorB", "AuthorA", "AuthorC"), wordGrouped)
+
+        val sizeGrouped = buildBookshelfDisplayItems(
+            books = books,
+            settings = BookshelfSettings(
+                groupBy = BookshelfGroupBy.Author,
+                sortBy = BookshelfSortBy.FileSize,
+                sortOrder = BookshelfSortOrder.Descending,
+            ),
+        ).filterIsInstance<BookshelfDisplayItem.Group>().map { it.group.name }
+        assertEquals(listOf("AuthorA", "AuthorB", "AuthorC"), sizeGrouped)
     }
 }

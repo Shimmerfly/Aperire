@@ -61,11 +61,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollerOverlay
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.FastScrollBubbleTone
-import com.dollchestra.aperire.ui.designsystem.kit.FastScrollHapticStyle
-import com.dollchestra.aperire.ui.designsystem.kit.FastScrollItemKind
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollBubbleTone
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollHapticStyle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -239,9 +239,9 @@ fun rememberTocNavigationState(
     val itemKindForIndex = remember(flatItems) {
         { index: Int ->
             if (flatItems.getOrNull(index)?.node?.targetChapterIndex == null) {
-                FastScrollItemKind.SectionHeader
+                AperireFastScrollItemKind.SectionHeader
             } else {
-                FastScrollItemKind.Standard
+                AperireFastScrollItemKind.Standard
             }
         }
     }
@@ -331,9 +331,9 @@ fun TocPane(
     val itemKindForIndex = remember(flatItems) {
         { index: Int ->
             if (flatItems.getOrNull(index)?.node?.targetChapterIndex == null) {
-                FastScrollItemKind.SectionHeader
+                AperireFastScrollItemKind.SectionHeader
             } else {
-                FastScrollItemKind.Standard
+                AperireFastScrollItemKind.Standard
             }
         }
     }
@@ -422,8 +422,8 @@ fun TocPane(
                 subtitleForIndex = subtitleForIndex,
                 segmentStartIndices = segmentStartIndices,
                 hapticBucketForIndex = hapticBucketForIndex,
-                hapticStyle = if (hasVolumeSegments) FastScrollHapticStyle.Tick else FastScrollHapticStyle.Subtle,
-                bubbleTone = FastScrollBubbleTone.Surface,
+                hapticStyle = if (hasVolumeSegments) AperireFastScrollHapticStyle.Tick else AperireFastScrollHapticStyle.Subtle,
+                bubbleTone = AperireFastScrollBubbleTone.Surface,
                 bubbleMaxWidth = TocPaneConfig.FAST_SCROLL_BUBBLE_MAX_WIDTH,
                 onAnchorDataIndexChange = { anchorIndex ->
                     navigationState.fastScrollAnchorIndex = anchorIndex
@@ -476,7 +476,7 @@ fun TocPreviewList(
 }
 
 /**
- * 顶层大卷（分卷）横向快速选择栏，复用设计系统 [ButtonGroupVariant.Scrollable]。
+ * 顶层大卷（分卷）横向快速选择栏，复用设计系统 [AperireButtonGroupVariant.Scrollable]。
  */
 @Composable
 fun TopNodeRail(
@@ -488,11 +488,11 @@ fun TopNodeRail(
         topNodes.firstOrNull { it.id == navigationState.activeTopNodeId }
     }
 
-    ButtonGroup(
+    AperireButtonGroup(
         items = topNodes,
         selectedItem = activeTopNode,
-        onItemSelected = navigationState::scrollToTopNode,
-        variant = ButtonGroupVariant.Scrollable,
+        onSelectItem = navigationState::scrollToTopNode,
+        variant = AperireButtonGroupVariant.Scrollable,
         maxItemWidth = TocPaneConfig.RAIL_ITEM_MAX_WIDTH,
         scrollState = navigationState.topRailScrollState,
         recenterSignal = navigationState.railRecenterSignal,

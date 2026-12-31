@@ -12,6 +12,7 @@ import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
 import com.dollchestra.aperire.domain.system.CloudServiceType
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import com.dollchestra.aperire.ui.components.rememberDateFormatter
+import com.dollchestra.aperire.ui.designsystem.kit.resolveAccordionListPositions
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -177,13 +178,14 @@ private fun appendResolvedFolderSections(
     driveRootLabel: String,
     addTrailingGapAfterSections: Boolean,
 ) {
+    val positions = resolveAccordionListPositions(
+        count = sections.size,
+        isExpanded = { sections[it].hasExpandedContent },
+    )
     sections.forEachIndexed { idx, section ->
         val isLastSection = idx == sections.lastIndex
         val isExpandedGroup = section.hasExpandedContent
-        val prevExpanded = idx > 0 && sections[idx - 1].hasExpandedContent
-        val nextExpanded = idx < sections.lastIndex && sections[idx + 1].hasExpandedContent
-        val headerIsTop = isExpandedGroup || idx == 0 || prevExpanded
-        val headerIsBottom = !isExpandedGroup && (isLastSection || nextExpanded)
+        val position = positions[idx]
         val headerDisplay = resolveImportFolderHeaderDisplay(
             rawPath = section.folderName,
             isFilePath = section.isFilePath,
@@ -199,8 +201,8 @@ private fun appendResolvedFolderSections(
                 serviceType = section.serviceType,
                 isAllImported = section.isAllImported,
                 isExpanded = section.isExpanded,
-                isGroupTop = headerIsTop,
-                isGroupBottom = headerIsBottom,
+                isGroupTop = position.isTop,
+                isGroupBottom = position.isBottom,
                 addBottomGap = !isExpandedGroup && isLastSection && addTrailingGapAfterSections,
             )
         )

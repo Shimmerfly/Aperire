@@ -201,11 +201,11 @@ class TxtParserTest {
 
     @Test
     fun testUtf8FastValidatorRejectsOverlongAndSurrogateSequences() {
-        assertTrue(isValidUtf8("Hello 世界 🌍".toByteArray(Charsets.UTF_8)))
+        assertTrue(uniffi.aperire_core.checkValidUtf8("Hello 世界 🌍".toByteArray(Charsets.UTF_8)))
         // Overlong 2-byte encoding of ASCII '/' (0xC0 0xAF)
-        assertTrue(!isValidUtf8(byteArrayOf(0xC0.toByte(), 0xAF.toByte())))
+        assertTrue(!uniffi.aperire_core.checkValidUtf8(byteArrayOf(0xC0.toByte(), 0xAF.toByte())))
         // UTF-16 surrogate U+D800 encoded in UTF-8 (0xED 0xA0 0x80)
-        assertTrue(!isValidUtf8(byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte())))
+        assertTrue(!uniffi.aperire_core.checkValidUtf8(byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte())))
     }
 
     @Test
@@ -322,7 +322,7 @@ class TxtParserTest {
         assertEquals("第 2 节", chapters[1].title)
         assertEquals(bytes.size.toLong(), chapters.sumOf { it.byteLength })
         assertEquals(result.wordCount, chapters.sumOf { it.charCount })
-        assertTrue(chapters.all { it.byteLength <= TxtChapterSplitter.MAX_CHAPTER_BYTES })
+        assertTrue(chapters.all { it.byteLength <= 64 * 1024 })
         assertEquals(chapters.size, result.tocTree.size)
 
         // Verify byte ranges reconstruct exact UTF-8 lines with zero truncation and render as <p>.
@@ -352,11 +352,11 @@ class TxtParserTest {
             append("简洁结尾。\n")
         }
         val bytes = text.toByteArray(Charsets.UTF_8)
-        assertTrue(bytes.size > TxtChapterSplitter.MAX_CHAPTER_BYTES)
+        assertTrue(bytes.size > 64 * 1024)
 
         val result = TxtParser.extractChaptersWithCount(ByteArrayInputStream(bytes), Charsets.UTF_8)
         assertTrue("Expected ch1 split into multiple chunks", result.chapters.size >= 4)
-        assertTrue(result.chapters.all { it.byteLength <= TxtChapterSplitter.MAX_CHAPTER_BYTES })
+        assertTrue(result.chapters.all { it.byteLength <= 64 * 1024 })
         assertEquals(listOf("第一章 漫长征途", "第二章 终章"), result.tocTree.map { it.title })
         assertEquals(0, result.tocTree[0].targetChapterIndex)
         assertEquals(result.chapters.lastIndex, result.tocTree[1].targetChapterIndex)
@@ -431,16 +431,5 @@ class TxtParserTest {
             listOf("プロローグ", "第1巻 旅立ち", "第一節 邂逅", "あとがき"),
             jpChapters.map { it.title }
         )
-
-        for (code in 0..0xFFFF) {
-            val ch = code.toChar()
-            if (TxtChapterSplitter.isPossibleChapterStart(ch)) {
-                val utf8 = ch.toString().toByteArray(Charsets.UTF_8)
-                assertTrue(
-                    "UTF-8 precheck missing starter char '$ch' (U+${code.toString(16)})",
-                    TxtChapterSplitter.isPossibleUtf8ChapterStart(utf8, 0, utf8.size)
-                )
-            }
-        }
     }
 }

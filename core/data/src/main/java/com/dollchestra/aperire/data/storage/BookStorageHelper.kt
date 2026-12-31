@@ -192,6 +192,20 @@ object BookStorageHelper {
     /**
      * 为 `.aperire` 备份与云同步生成紧凑封面 WebP（最长边不超过 [BACKUP_COVER_MAX_DIMENSION_PX]）。
      */
+    fun isReusableBackupCoverWebpFile(sourceFile: File): Boolean {
+        if (!sourceFile.isFile || sourceFile.length() <= 16L) return false
+        val header = ByteArray(32)
+        val read = runCatching {
+            FileInputStream(sourceFile).use { it.read(header) }
+        }.getOrDefault(0)
+        if (read < 16 || !isSimpleOpaqueLossyWebpHeader(header.copyOf(read))) return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeFile(sourceFile.absolutePath, bounds) }
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        return w > 0 && h > 0 && maxOf(w, h) <= BACKUP_COVER_MAX_DIMENSION_PX
+    }
+
     fun encodeBackupCoverWebp(sourceFile: File): ByteArray? {
         if (!sourceFile.isFile || sourceFile.length() <= 0L) return null
         val raw = runCatching { sourceFile.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null

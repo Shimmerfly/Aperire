@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
+    applyChapterFootnotesToSection,
     clearActiveFootnoteHighlight,
     decorateFootnotesInSection,
     findNearestFootnoteTriggerAtPoint,
+    findUserFootnoteTriggerByUuid,
     getActiveFootnoteTrigger,
     isFootnoteIconElement,
     isFootnoteTriggerElement,
@@ -65,6 +67,17 @@ class FakeText extends FakeNode {
     constructor(text: string) {
         super(3);
         this.nodeValue = text;
+    }
+
+    splitText(offset: number): FakeText {
+        const val = this.nodeValue ?? '';
+        const clamped = Math.max(0, Math.min(offset, val.length));
+        this.nodeValue = val.slice(0, clamped);
+        const tail = new FakeText(val.slice(clamped));
+        if (this.parentElement) {
+            this.parentElement.insertBefore(tail, this.nextSibling);
+        }
+        return tail;
     }
 }
 
@@ -138,6 +151,10 @@ class FakeElement extends FakeNode {
     }
 
     insertBefore<T extends FakeNode>(newNode: T, refNode: FakeNode | null): T {
+        if (newNode.parentElement) {
+            const oldIdx = newNode.parentElement.childNodes.indexOf(newNode);
+            if (oldIdx >= 0) newNode.parentElement.childNodes.splice(oldIdx, 1);
+        }
         newNode.parentElement = this;
         if (!refNode) {
             this.childNodes.push(newNode);
@@ -152,12 +169,40 @@ class FakeElement extends FakeNode {
         return newNode;
     }
 
+    removeChild<T extends FakeNode>(child: T): T {
+        const idx = this.childNodes.indexOf(child);
+        if (idx >= 0) {
+            this.childNodes.splice(idx, 1);
+            child.parentElement = null;
+        }
+        return child;
+    }
+
+    normalize(): void {
+        let i = 0;
+        while (i < this.childNodes.length - 1) {
+            const cur = this.childNodes[i];
+            const next = this.childNodes[i + 1];
+            if (cur.nodeType === 3 && next.nodeType === 3) {
+                cur.nodeValue = (cur.nodeValue ?? '') + (next.nodeValue ?? '');
+                this.childNodes.splice(i + 1, 1);
+                next.parentElement = null;
+            } else {
+                i++;
+            }
+        }
+    }
+
     getAttribute(name: string): string | null {
         return this.attrs.get(name.toLowerCase()) ?? null;
     }
 
     setAttribute(name: string, value: string): void {
         this.attrs.set(name.toLowerCase(), value);
+    }
+
+    removeAttribute(name: string): void {
+        this.attrs.delete(name.toLowerCase());
     }
 
     hasAttribute(name: string): boolean {
@@ -184,6 +229,9 @@ class FakeElement extends FakeNode {
             if (s === '[id]') return this.hasAttribute('id');
             if (s === 'a[name]') return this.tagName === 'A' && this.hasAttribute('name');
             if (s === '[data-mr-footnote]') return this.hasAttribute('data-mr-footnote');
+            if (s === '[data-mr-footnote-key]') return this.hasAttribute('data-mr-footnote-key');
+            if (s === '[data-mr-user-footnote-id]') return this.hasAttribute('data-mr-user-footnote-id');
+            if (s === '[data-mr-user-footnote-node="1"]') return this.getAttribute('data-mr-user-footnote-node') === '1';
             if (s === '[data-footnote]') return this.hasAttribute('data-footnote');
             if (s === '[data-note]') return this.hasAttribute('data-note');
             if (s === '[zy-footnote]') return this.hasAttribute('zy-footnote');
@@ -499,5 +547,113 @@ describe('WebReader Footnote Engine', () => {
         clearActiveFootnoteHighlight();
         expect(ref2.classList.contains('mr-footnote-active')).toBe(false);
         expect(getActiveFootnoteTrigger()).toBeNull();
+    });
+
+    it('applies custom user footnotes using phrase underline for short spans and trailing badge for long or cross-block spans', () => {
+        const p1 = el('p', {}, ['古老的星象仪指向遥远的北方群星。']);
+        const p2 = el('p', {}, ['第二段是一句超过十六个字的长句子用于验证自动退化为词尾微标的效果。']);
+        const section = el('section', { class: 'mr-chapter' }, [p1, p2]);
+        const fakeDoc = { createElement: (tag: string) => el(tag) };
+        section.ownerDocument = fakeDoc;
+
+        const shortQuote = '星象仪';
+        const longQuote = '第二段是一句超过十六个字的长句子用于验证自动退化';
+
+        applyChapterFootnotesToSection(section as unknown as HTMLElement, [
+            {
+                footnoteUuid: 'u-short',
+                op: 'CUSTOM',
+                startCharOffset: 3,
+                endCharOffset: 6,
+                quote: shortQuote,
+                textPrefix: '古老的',
+                textSuffix: '指向遥远的北方群星。',
+                isCrossBlock: false,
+                content: '古代观星仪器'
+            },
+            {
+                footnoteUuid: 'u-long',
+                op: 'CUSTOM',
+                quote: longQuote,
+                textPrefix: '',
+                textSuffix: '为词尾微标的效果。',
+                isCrossBlock: false,
+                content: '长句注释内容'
+            }
+        ]);
+
+        const shortNode = findUserFootnoteTriggerByUuid(section as unknown as HTMLElement, 'u-short');
+        expect(shortNode).not.toBeNull();
+        expect(shortNode!.getAttribute('data-mr-footnote')).toBe('phrase');
+        expect(shortNode!.textContent).toBe(shortQuote);
+        const shortResolved = resolveFootnoteAtElement(shortNode, section as unknown as HTMLElement);
+        expect(shortResolved?.text).toBe('古代观星仪器');
+        expect(shortResolved?.isNative).toBe(false);
+        expect(shortResolved?.userFootnoteUuid).toBe('u-short');
+
+        const longNode = findUserFootnoteTriggerByUuid(section as unknown as HTMLElement, 'u-long');
+        expect(longNode).not.toBeNull();
+        expect(longNode!.getAttribute('data-mr-footnote')).toBe('icon');
+        expect(longNode!.classList.contains('mr-footnote-fallback')).toBe(true);
+        const longResolved = resolveFootnoteAtElement(longNode, section as unknown as HTMLElement);
+        expect(longResolved?.text).toBe('长句注释内容');
+        expect(longResolved?.isNative).toBe(false);
+
+        // 清空补丁后应完整还原 DOM
+        applyChapterFootnotesToSection(section as unknown as HTMLElement, []);
+        expect(findUserFootnoteTriggerByUuid(section as unknown as HTMLElement, 'u-short')).toBeNull();
+        expect(p1.textContent).toBe('古老的星象仪指向遥远的北方群星。');
+        expect(p2.textContent).toBe('第二段是一句超过十六个字的长句子用于验证自动退化为词尾微标的效果。');
+    });
+
+    it('supports overriding, hiding, and restoring native book footnotes seamlessly', () => {
+        const ref1 = el('a', { 'epub:type': 'noteref', href: '#fn1' }, ['[1]']);
+        const ref2 = el('a', { 'epub:type': 'noteref', href: '#fn2' }, ['专有名词解释']);
+        const section = el('section', { class: 'mr-chapter' }, [
+            el('p', {}, ['正文一', ref1, '，以及', ref2]),
+            el('aside', { 'epub:type': 'footnote', id: 'fn1' }, ['原书注释一']),
+            el('aside', { 'epub:type': 'footnote', id: 'fn2' }, ['原书注释二'])
+        ]);
+
+        decorateFootnotesInSection(section as unknown as HTMLElement);
+        const key1 = ref1.getAttribute('data-mr-footnote-key')!;
+        const key2 = ref2.getAttribute('data-mr-footnote-key')!;
+        expect(key1).toBe('href:#fn1');
+        expect(key2).toBe('href:#fn2');
+
+        applyChapterFootnotesToSection(section as unknown as HTMLElement, [
+            {
+                footnoteUuid: 'ov-1',
+                op: 'OVERRIDE',
+                nativeKey: key1,
+                nativeAnchorId: 'fn1',
+                content: '用户修订后的注释一'
+            },
+            {
+                footnoteUuid: 'del-2',
+                op: 'DELETE',
+                nativeKey: key2,
+                nativeAnchorId: 'fn2'
+            }
+        ]);
+
+        const hit1 = resolveFootnoteAtElement(ref1, section as unknown as HTMLElement);
+        expect(hit1?.text).toBe('用户修订后的注释一');
+        expect(hit1?.isNative).toBe(true);
+        expect(hit1?.isOverridden).toBe(true);
+        expect(hit1?.footnoteKey).toBe(key1);
+
+        // phrase 型删除只移除弹注属性保留正文文字
+        expect(ref2.hasAttribute('data-mr-footnote')).toBe(false);
+        expect(ref2.classList.contains('mr-footnote-hidden')).toBe(false);
+        expect(resolveFootnoteAtElement(ref2, section as unknown as HTMLElement)).toBeNull();
+
+        // 撤销覆写后完整恢复原书注释与交互
+        applyChapterFootnotesToSection(section as unknown as HTMLElement, []);
+        const restored1 = resolveFootnoteAtElement(ref1, section as unknown as HTMLElement);
+        expect(restored1?.text).toBe('原书注释一');
+        expect(restored1?.isOverridden).toBe(false);
+        expect(ref2.getAttribute('data-mr-footnote')).toBe('phrase');
+        expect(resolveFootnoteAtElement(ref2, section as unknown as HTMLElement)?.text).toBe('原书注释二');
     });
 });

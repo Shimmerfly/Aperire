@@ -36,4 +36,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Aperire"
-include(":app", ":core:domain", ":core:data", ":core:designsystem", ":core:ai")
+include(":app", ":core:domain", ":core:native", ":core:data", ":core:designsystem", ":core:ai")

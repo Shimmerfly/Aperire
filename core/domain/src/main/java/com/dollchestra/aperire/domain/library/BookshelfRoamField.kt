@@ -67,6 +67,27 @@ data class RoamBookBand(
     val isUngrouped: Boolean = false,
 )
 
+/**
+ * 封面视觉主导 HSL 特征，供漫游「色相书墙」按色相与明度连续排布。
+ *
+ * [hueDegrees] 范围 `[0, 360)`，[saturation] 与 [lightness] 范围 `[0, 1]`。
+ */
+data class RoamCoverColor(
+    val hueDegrees: Float,
+    val saturation: Float,
+    val lightness: Float,
+) {
+    val isChromatic: Boolean
+        get() = saturation >= CHROMATIC_SATURATION_THRESHOLD &&
+            lightness in CHROMATIC_MIN_LIGHTNESS..CHROMATIC_MAX_LIGHTNESS
+
+    companion object {
+        const val CHROMATIC_SATURATION_THRESHOLD = 0.12f
+        const val CHROMATIC_MIN_LIGHTNESS = 0.08f
+        const val CHROMATIC_MAX_LIGHTNESS = 0.94f
+    }
+}
+
 data class RoamFieldConfig(
     val books: List<Book>,
     val bands: List<RoamBookBand> = emptyList(),
@@ -74,6 +95,7 @@ data class RoamFieldConfig(
     val seed: Long = 0L,
     val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
+    val coverColors: Map<Long, RoamCoverColor> = emptyMap(),
 )
 
 data class RoamWorldBounds(
@@ -126,6 +148,15 @@ fun createRoamSpatialField(
 )
 
 fun createRoamSpatialField(config: RoamFieldConfig): RoamSpatialField {
+    if (config.arrangement == BookshelfRoamArrangement.CoverHue) {
+        return CoverHueRoamField(
+            books = config.books,
+            coverColors = config.coverColors,
+            sortOrder = config.sortOrder,
+            seed = config.seed,
+            canvasMode = config.canvasMode,
+        )
+    }
     val nonEmptyBands = config.bands.filter { it.books.isNotEmpty() }
     val hasRealCluster = nonEmptyBands.any { !it.isUngrouped }
     val totalClusterBooks = nonEmptyBands.sumOf { it.books.size }
@@ -1408,6 +1439,428 @@ internal class FiniteSalonRoamField(
             }
             cursor[0] = idx
             return null
+        }
+    }
+}
+
+/**
+ * 色相书墙漫游场：水平轴展开连续色相环（360° 与 0° 自然衔接），垂直轴按明度由亮至暗渐变，
+ * 无彩色（黑白灰）归入谱尾素色过渡区，避免打断彩虹色谱连续性。
+ */
+internal class CoverHueRoamField(
+    books: List<Book>,
+    coverColors: Map<Long, RoamCoverColor>,
+    sortOrder: BookshelfSortOrder,
+    private val seed: Long,
+    override val canvasMode: BookshelfRoamCanvasMode,
+) : RoamSpatialField {
+
+    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.CoverHue
+    override val bookCount: Int get() = orderedBooks.size
+
+    private val orderedBooks: List<Book>
+    private val gridWidth: Int
+    private val gridHeight: Int
+    private val minCol: Int
+    private val minRow: Int
+    private val grid: IntArray
+    private val minTileX: Int
+    private val maxTileX: Int
+    private val minTileY: Int
+    private val maxTileY: Int
+
+    override val worldBounds: RoamWorldBounds?
+
+    init {
+        val built = buildHueMatrix(
+            books = books,
+            coverColors = coverColors,
+            sortOrder = sortOrder,
+            seed = seed,
+            infiniteMode = canvasMode == BookshelfRoamCanvasMode.Infinite,
+        )
+        orderedBooks = built.books
+        gridWidth = built.width
+        gridHeight = built.height
+        minCol = built.minCol
+        minRow = built.minRow
+        grid = built.grid
+        if (canvasMode == BookshelfRoamCanvasMode.Finite && gridWidth > 0 && gridHeight > 0) {
+            minTileX = Math.floorDiv(minCol, PseudoRandomRoamSpatialField.GRID_COLS)
+            maxTileX = Math.floorDiv(minCol + gridWidth - 1, PseudoRandomRoamSpatialField.GRID_COLS)
+            minTileY = Math.floorDiv(minRow, PseudoRandomRoamSpatialField.GRID_ROWS)
+            maxTileY = Math.floorDiv(minRow + gridHeight - 1, PseudoRandomRoamSpatialField.GRID_ROWS)
+            worldBounds = computeFiniteWorldBounds()
+        } else {
+            minTileX = 0
+            maxTileX = -1
+            minTileY = 0
+            maxTileY = -1
+            worldBounds = null
+        }
+    }
+
+    override fun queryVisibleSlots(
+        minX: Float,
+        minY: Float,
+        maxX: Float,
+        maxY: Float,
+    ): List<RoamBookSlot> {
+        if (orderedBooks.isEmpty()) return emptyList()
+        if (canvasMode == BookshelfRoamCanvasMode.Infinite) {
+            return querySalonTileSlots(
+                books = orderedBooks,
+                seed = seed,
+                minX = minX,
+                minY = minY,
+                maxX = maxX,
+                maxY = maxY,
+                bookIndexAt = ::resolveInfiniteBookIndex,
+            )
+        }
+        val padX = PseudoRandomRoamSpatialField.MAX_SLOT_HALF_WIDTH
+        val padY = PseudoRandomRoamSpatialField.MAX_SLOT_HALF_HEIGHT
+        val startTileX = max(minTileX, floor((minX - padX) / PseudoRandomRoamSpatialField.TILE_WIDTH).toInt())
+        val endTileX = min(maxTileX, floor((maxX + padX) / PseudoRandomRoamSpatialField.TILE_WIDTH).toInt())
+        val startTileY = max(minTileY, floor((minY - padY) / PseudoRandomRoamSpatialField.TILE_HEIGHT).toInt())
+        val endTileY = min(maxTileY, floor((maxY + padY) / PseudoRandomRoamSpatialField.TILE_HEIGHT).toInt())
+        if (startTileX > endTileX || startTileY > endTileY) return emptyList()
+
+        val capacity = min(
+            orderedBooks.size,
+            (endTileX - startTileX + 1) * (endTileY - startTileY + 1) * PseudoRandomRoamSpatialField.SLOTS_PER_TILE,
+        )
+        val result = ArrayList<RoamBookSlot>(capacity)
+        for (tileY in startTileY..endTileY) {
+            val tileOriginY = tileY * PseudoRandomRoamSpatialField.TILE_HEIGHT
+            for (tileX in startTileX..endTileX) {
+                appendFiniteTileSlots(
+                    tileX = tileX,
+                    tileY = tileY,
+                    tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH,
+                    tileOriginY = tileOriginY,
+                    minX = minX,
+                    minY = minY,
+                    maxX = maxX,
+                    maxY = maxY,
+                    padX = padX,
+                    padY = padY,
+                    out = result,
+                )
+            }
+        }
+        return result
+    }
+
+    @Suppress("LongParameterList")
+    private fun appendFiniteTileSlots(
+        tileX: Int,
+        tileY: Int,
+        tileOriginX: Float,
+        tileOriginY: Float,
+        minX: Float,
+        minY: Float,
+        maxX: Float,
+        maxY: Float,
+        padX: Float,
+        padY: Float,
+        out: MutableList<RoamBookSlot>,
+    ) {
+        for (slotIndex in PseudoRandomRoamSpatialField.TILE_TEMPLATES.indices) {
+            val bookIndex = resolveFiniteBookIndex(tileX, tileY, slotIndex)
+            val template = PseudoRandomRoamSpatialField.TILE_TEMPLATES[slotIndex]
+            val passesCoarse = bookIndex >= 0 && isCoarseSlotInBounds(
+                approxX = tileOriginX + template.baseX,
+                approxY = tileOriginY + template.baseY,
+                padX = padX + template.scaleTier.jitterX,
+                padY = padY + template.scaleTier.jitterY,
+                minX = minX,
+                minY = minY,
+                maxX = maxX,
+                maxY = maxY,
+            )
+            if (!passesCoarse) continue
+            val slot = buildGridSlot(
+                tileX = tileX,
+                tileY = tileY,
+                tileOriginX = tileOriginX,
+                tileOriginY = tileOriginY,
+                slotIndex = slotIndex,
+                seed = seed,
+                book = orderedBooks[bookIndex],
+            )
+            if (isSlotInBounds(slot, minX, minY, maxX, maxY)) {
+                out.add(slot)
+            }
+        }
+    }
+
+    override fun pickSerendipitySlot(
+        cameraX: Float,
+        cameraY: Float,
+        excludeBookIds: Set<Long>,
+        preferredBookIds: Set<Long>,
+        randomSeed: Long,
+    ): RoamBookSlot? {
+        val ringPick = pickSerendipityFromField(
+            field = this,
+            cameraX = cameraX,
+            cameraY = cameraY,
+            excludeBookIds = excludeBookIds,
+            preferredBookIds = preferredBookIds,
+            seed = seed,
+            randomSeed = randomSeed,
+        )
+        if (ringPick != null) return ringPick
+        val bounds = worldBounds ?: return null
+        val allSlots = queryVisibleSlots(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY)
+        if (allSlots.isEmpty()) return null
+        val nonExcluded = allSlots.filter { it.book.id !in excludeBookIds }.ifEmpty { allSlots }
+        val pool = if (preferredBookIds.isNotEmpty()) {
+            nonExcluded.filter { it.book.id in preferredBookIds }.ifEmpty { nonExcluded }
+        } else {
+            nonExcluded
+        }
+        val pickedIndex = positiveMod(mix64(seed xor randomSeed xor HASH_SALT_C), pool.size)
+        return pool[pickedIndex]
+    }
+
+    private fun resolveFiniteBookIndex(tileX: Int, tileY: Int, slotIndex: Int): Int {
+        val col = tileX * PseudoRandomRoamSpatialField.GRID_COLS + (slotIndex % PseudoRandomRoamSpatialField.GRID_COLS)
+        val row = tileY * PseudoRandomRoamSpatialField.GRID_ROWS + (slotIndex / PseudoRandomRoamSpatialField.GRID_COLS)
+        val gx = col - minCol
+        val gy = row - minRow
+        if (gx !in 0 until gridWidth || gy !in 0 until gridHeight) return -1
+        return grid[gy * gridWidth + gx]
+    }
+
+    private fun resolveInfiniteBookIndex(tileX: Int, tileY: Int, slotIndex: Int): Int {
+        if (orderedBooks.size <= 1) return 0
+        val col = tileX * PseudoRandomRoamSpatialField.GRID_COLS + (slotIndex % PseudoRandomRoamSpatialField.GRID_COLS)
+        val row = tileY * PseudoRandomRoamSpatialField.GRID_ROWS + (slotIndex / PseudoRandomRoamSpatialField.GRID_COLS)
+        val relCol = col.toLong() - minCol.toLong()
+        val relRow = row.toLong() - minRow.toLong()
+        val gx: Int
+        val gy: Int
+        if (gridHeight >= 3) {
+            // 垂直方向按镜像三角波往返（亮接亮、暗接暗），避免同色列上下平铺出现明度断层。
+            val periodY = (gridHeight - 1) * 2
+            val phaseY = positiveMod(relRow, periodY)
+            gy = if (phaseY < gridHeight) phaseY else periodY - phaseY
+            gx = positiveMod(relCol, gridWidth)
+        } else {
+            val cycleY = Math.floorDiv(relRow, gridHeight.toLong())
+            val shiftX = (gridWidth / 2).coerceAtLeast(1)
+            gx = positiveMod(relCol + cycleY * shiftX.toLong(), gridWidth)
+            gy = positiveMod(relRow, gridHeight)
+        }
+        val idx = grid[gy * gridWidth + gx]
+        return if (idx >= 0) idx else positiveMod(relCol + relRow, orderedBooks.size)
+    }
+
+    private fun computeFiniteWorldBounds(): RoamWorldBounds? {
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var foundAny = false
+        for (gy in 0 until gridHeight) {
+            val row = minRow + gy
+            val tileY = Math.floorDiv(row, PseudoRandomRoamSpatialField.GRID_ROWS)
+            val localRow = positiveMod(row.toLong(), PseudoRandomRoamSpatialField.GRID_ROWS)
+            val tileOriginY = tileY * PseudoRandomRoamSpatialField.TILE_HEIGHT
+            for (gx in 0 until gridWidth) {
+                val bookIndex = grid[gy * gridWidth + gx]
+                if (bookIndex < 0) continue
+                val col = minCol + gx
+                val tileX = Math.floorDiv(col, PseudoRandomRoamSpatialField.GRID_COLS)
+                val localCol = positiveMod(col.toLong(), PseudoRandomRoamSpatialField.GRID_COLS)
+                val slotIndex = localRow * PseudoRandomRoamSpatialField.GRID_COLS + localCol
+                val slot = buildGridSlot(
+                    tileX = tileX,
+                    tileY = tileY,
+                    tileOriginX = tileX * PseudoRandomRoamSpatialField.TILE_WIDTH,
+                    tileOriginY = tileOriginY,
+                    slotIndex = slotIndex,
+                    seed = seed,
+                    book = orderedBooks[bookIndex],
+                )
+                val halfW = slot.scaleTier.scale * 0.5f
+                val halfH = (slot.scaleTier.scale / PseudoRandomRoamSpatialField.COVER_ASPECT_RATIO) * 0.5f
+                minX = min(minX, slot.worldCenterX - halfW)
+                maxX = max(maxX, slot.worldCenterX + halfW)
+                minY = min(minY, slot.worldCenterY - halfH)
+                maxY = max(maxY, slot.worldCenterY + halfH)
+                foundAny = true
+            }
+        }
+        return if (foundAny) RoamWorldBounds(minX = minX, minY = minY, maxX = maxX, maxY = maxY) else null
+    }
+
+    private companion object {
+        private const val HUE_WALL_WIDTH_BIAS = 1.25
+
+        private class HueMatrixLayout(
+            val books: List<Book>,
+            val width: Int,
+            val height: Int,
+            val minCol: Int,
+            val minRow: Int,
+            val grid: IntArray,
+        )
+
+        private class HueBookEntry(
+            val book: Book,
+            val isChromatic: Boolean,
+            val primaryHue: Float,
+            val saturation: Float,
+            val lightness: Float,
+        )
+
+        private fun buildHueMatrix(
+            books: List<Book>,
+            coverColors: Map<Long, RoamCoverColor>,
+            sortOrder: BookshelfSortOrder,
+            seed: Long,
+            infiniteMode: Boolean,
+        ): HueMatrixLayout {
+            val n = books.size
+            if (n == 0) {
+                return HueMatrixLayout(
+                    books = emptyList(),
+                    width = 0,
+                    height = 0,
+                    minCol = ANCHOR_GRID_COL,
+                    minRow = ANCHOR_GRID_ROW,
+                    grid = IntArray(0),
+                )
+            }
+
+            val phaseShift = if (sortOrder == BookshelfSortOrder.Random) {
+                val unit = ((mix64(seed xor HASH_SALT_A) ushr 40) and 0xFFFFFFL).toFloat() / 0xFFFFFFL.toFloat()
+                unit * 360f
+            } else {
+                0f
+            }
+            val reverseHue = sortOrder == BookshelfSortOrder.Descending
+
+            val entries = books.map { book ->
+                val color = coverColors[book.id] ?: fallbackBookColor(book.id)
+                val shiftedHue = ((color.hueDegrees + phaseShift) % 360f + 360f) % 360f
+                val orderedHue = if (reverseHue) (360f - shiftedHue) % 360f else shiftedHue
+                HueBookEntry(
+                    book = book,
+                    isChromatic = color.isChromatic,
+                    primaryHue = orderedHue,
+                    saturation = color.saturation,
+                    lightness = color.lightness,
+                )
+            }.sortedWith { a, b ->
+                val chromaCmp = b.isChromatic.compareTo(a.isChromatic)
+                if (chromaCmp != 0) return@sortedWith chromaCmp
+                if (a.isChromatic) {
+                    val hueCmp = a.primaryHue.compareTo(b.primaryHue)
+                    if (hueCmp != 0) return@sortedWith hueCmp
+                    val lightCmp = b.lightness.compareTo(a.lightness)
+                    if (lightCmp != 0) return@sortedWith lightCmp
+                } else {
+                    val lightCmp = b.lightness.compareTo(a.lightness)
+                    if (lightCmp != 0) return@sortedWith lightCmp
+                }
+                a.book.id.compareTo(b.book.id)
+            }
+
+            val aspect = (PseudoRandomRoamSpatialField.ROW_PITCH / PseudoRandomRoamSpatialField.COL_PITCH).toDouble()
+            val width = sqrt(n.toDouble() * aspect * HUE_WALL_WIDTH_BIAS)
+                .roundToInt()
+                .coerceIn(1, n)
+            val height = ceil(n.toDouble() / width.toDouble()).toInt().coerceAtLeast(1)
+            val minCol = ANCHOR_GRID_COL - width / 2
+            val minRow = ANCHOR_GRID_ROW - height / 2
+
+            val orderedBooks = ArrayList<Book>(n)
+            val grid = IntArray(width * height) { -1 }
+
+            // 将已按色相排好序的书籍均匀分配至各列，每列内再按明度从亮到暗纵向铺开。
+            val baseColSize = n / width
+            val extraCols = n % width
+            var cursor = 0
+            for (col in 0 until width) {
+                val colCount = baseColSize + if (col < extraCols) 1 else 0
+                val colSlice = entries.subList(cursor, cursor + colCount)
+                    .sortedWith { a, b ->
+                        val lightCmp = b.lightness.compareTo(a.lightness)
+                        if (lightCmp != 0) return@sortedWith lightCmp
+                        val satCmp = b.saturation.compareTo(a.saturation)
+                        if (satCmp != 0) return@sortedWith satCmp
+                        a.book.id.compareTo(b.book.id)
+                    }
+                cursor += colCount
+
+                val rowOffset = (height - colCount) / 2
+                for (i in colSlice.indices) {
+                    val bookIndex = orderedBooks.size
+                    orderedBooks.add(colSlice[i].book)
+                    grid[(rowOffset + i) * width + col] = bookIndex
+                }
+            }
+
+            if (infiniteMode && width * height > n) {
+                fillInfiniteHueGaps(grid = grid, width = width, height = height)
+            }
+
+            return HueMatrixLayout(
+                books = orderedBooks,
+                width = width,
+                height = height,
+                minCol = minCol,
+                minRow = minRow,
+                grid = grid,
+            )
+        }
+
+        private fun fillInfiniteHueGaps(
+            grid: IntArray,
+            width: Int,
+            height: Int,
+        ) {
+            // 仅在末列存在少量空洞时，借用相邻列同高度（色相与明度均最接近）的书籍填平，避免无限画布出现断洞。
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val pos = y * width + x
+                    if (grid[pos] >= 0) continue
+                    val replacement = findNearestHueReplacement(grid, width, height, x, y)
+                    if (replacement >= 0) {
+                        grid[pos] = replacement
+                    }
+                }
+            }
+        }
+
+        private fun findNearestHueReplacement(
+            grid: IntArray,
+            width: Int,
+            height: Int,
+            x: Int,
+            y: Int,
+        ): Int {
+            for (dx in 1 until width) {
+                val left = grid[y * width + positiveMod((x - dx).toLong(), width)]
+                if (left >= 0) return left
+                val right = grid[y * width + positiveMod((x + dx).toLong(), width)]
+                if (right >= 0) return right
+            }
+            for (dy in 1 until height) {
+                val up = grid[positiveMod((y - dy).toLong(), height) * width + x]
+                if (up >= 0) return up
+            }
+            return -1
+        }
+
+        private fun fallbackBookColor(bookId: Long): RoamCoverColor {
+            val h = mix64(bookId xor HASH_SALT_C)
+            val hue = (((h ushr 40) and 0xFFFFFFL).toFloat() / 0xFFFFFFL.toFloat()) * 360f
+            return RoamCoverColor(hueDegrees = hue, saturation = 0.45f, lightness = 0.55f)
         }
     }
 }

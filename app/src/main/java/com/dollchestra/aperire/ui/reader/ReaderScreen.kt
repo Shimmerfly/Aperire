@@ -90,12 +90,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.AppDataRegistry
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.BookNotesMarkdownLabels
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.CoverSearchSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
-import com.dollchestra.aperire.domain.book.matchesOffset
+import com.dollchestra.aperire.domain.book.matchesPlainBookmarkOffset
 import com.dollchestra.aperire.domain.reader.AutoScrollMode
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchHighlight
@@ -122,6 +126,7 @@ import com.dollchestra.aperire.domain.reader.StatusBarComponent
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.domain.reader.TtsPlaybackStatus
+import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
@@ -135,7 +140,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.navigation.findActivity
+import com.dollchestra.aperire.ui.reader.chrome.BookmarkNoteEditorSheet
 import com.dollchestra.aperire.ui.reader.chrome.DockActionItem
+import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorRequest
+import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorSheet
 import com.dollchestra.aperire.ui.reader.chrome.ProcessTextHelper
 import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnSheet
@@ -203,7 +211,6 @@ fun ReaderScreen(
     onInitialContentReady: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val adjacentBooksState by viewModel.adjacentBooksState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val ttsState by viewModel.ttsState.collectAsState()
     val autoTurnState by viewModel.autoTurnState.collectAsState()
@@ -255,6 +262,14 @@ fun ReaderScreen(
 
     var chromeMode by rememberSaveable(stateSaver = ReaderChromeModeSaver) {
         mutableStateOf<ReaderChromeMode>(ReaderChromeMode.Immersive)
+    }
+    var hasInitialContentPainted by remember(viewModel) { mutableStateOf(false) }
+    val shouldObserveAdjacentBooks = (hasInitialContentPainted && settings.pullToSwitchBook) ||
+        chromeMode is ReaderChromeMode.Modal.Navigation
+    val adjacentBooksState = if (shouldObserveAdjacentBooks) {
+        viewModel.adjacentBooksState.collectAsState().value
+    } else {
+        remember { ReaderAdjacentBooksState() }
     }
     var engineController by remember { mutableStateOf<ReaderEngineHandle?>(null) }
     var canvasBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
@@ -415,7 +430,15 @@ fun ReaderScreen(
                 viewModel.switchChapter(chapterIndex = chapterIndex, targetAnchor = targetAnchor)
             },
             onSelectBookmark = viewModel::jumpToBookmark,
+            onTogglePinBookmark = viewModel::togglePinBookmark,
             onDeleteBookmark = viewModel::deleteBookmark,
+            onDeleteBookmarkByUuid = viewModel::deleteBookmarkByUuid,
+            onSaveBookmarkNote = viewModel::saveBookmarkNote,
+            onSaveCustomFootnote = viewModel::saveCustomFootnote,
+            onOverrideNativeFootnote = viewModel::overrideNativeFootnote,
+            onHideNativeFootnote = viewModel::hideNativeFootnote,
+            onRestoreNativeFootnote = viewModel::restoreNativeFootnote,
+            onBuildNotesMarkdown = viewModel::buildNotesMarkdown,
             onSelectRelatedBook = viewModel::selectRelatedBook,
             onResolveImageBytes = viewModel::resolveImageBytes,
             onJumpToImageLocation = { chapterIndex, blockIndex, imagePath ->
@@ -590,9 +613,13 @@ fun ReaderScreen(
         LaunchedEffect(isCoverChapter) { latestOnCoverChapterChanged(isCoverChapter) }
 
         val latestOnInitialContentReady by rememberUpdatedState(onInitialContentReady)
+        val notifyInitialContentReady: () -> Unit = {
+            hasInitialContentPainted = true
+            latestOnInitialContentReady()
+        }
         LaunchedEffect(isTerminalFailure, isContentReady, isCoverChapter) {
             if (isTerminalFailure || (isContentReady && isCoverChapter)) {
-                latestOnInitialContentReady()
+                notifyInitialContentReady()
             }
         }
 
@@ -646,6 +673,49 @@ fun ReaderScreen(
                     ),
                 )
             } else {
+                val allBookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+                val allNativePatches by viewModel.nativeFootnotePatches.collectAsStateWithLifecycle()
+                val currentChapterFootnotePatches = remember(allBookmarks, allNativePatches, uiState.currentChapterIndex) {
+                    val chapterIdx = uiState.currentChapterIndex
+                    if (chapterIdx < 0) {
+                        emptyList()
+                    } else {
+                        buildList {
+                            allBookmarks
+                                .asSequence()
+                                .filter { it.chapterIndex == chapterIdx && it.isInlineFootnote && !it.isDeleted }
+                                .forEach { fn ->
+                                    add(
+                                        UserFootnotePatchDto(
+                                            footnoteUuid = fn.bookmarkUuid,
+                                            op = "CUSTOM",
+                                            startCharOffset = fn.charOffset,
+                                            endCharOffset = fn.endCharOffset,
+                                            quote = fn.quote.takeIf { it.isNotBlank() },
+                                            textPrefix = fn.textPrefix.takeIf { it.isNotBlank() },
+                                            textSuffix = fn.textSuffix.takeIf { it.isNotBlank() },
+                                            isCrossBlock = fn.isCrossBlock,
+                                            content = fn.content.takeIf { it.isNotBlank() },
+                                        )
+                                    )
+                                }
+                            allNativePatches
+                                .asSequence()
+                                .filter { it.chapterIndex == chapterIdx && !it.isDeleted }
+                                .forEach { patch ->
+                                    add(
+                                        UserFootnotePatchDto(
+                                            footnoteUuid = patch.patchUuid,
+                                            op = patch.op.name,
+                                            nativeKey = patch.nativeKey,
+                                            nativeAnchorId = patch.nativeAnchorId,
+                                            content = patch.content.takeIf { it.isNotBlank() },
+                                        )
+                                    )
+                                }
+                        }
+                    }
+                }
                 val canvasState = remember(
                     uiState.book?.id,
                     uiState.book?.bookUuid,
@@ -664,6 +734,7 @@ fun ReaderScreen(
                     isCoverChapter,
                     canvasSearchHighlight,
                     activeTtsHighlight,
+                    currentChapterFootnotePatches,
                     ttsState.autoFollow,
                     isCurrentBookTtsActive,
                     ttsState.isPlaying,
@@ -677,6 +748,7 @@ fun ReaderScreen(
                         showControls = isChromeBlockingReading,
                         searchHighlight = canvasSearchHighlight,
                         ttsHighlight = activeTtsHighlight,
+                        chapterFootnotePatches = currentChapterFootnotePatches,
                         ttsAutoFollow = ttsState.autoFollow,
                         isTtsPlaying = isCurrentBookTtsActive && ttsState.isPlaying,
                         isAutoTurnRunning = autoTurnState.isRunning,
@@ -847,7 +919,7 @@ fun ReaderScreen(
                     coverBlurAlphaProvider = coverBlurAlphaProvider,
                     isCoverFlightActive = isCoverFlightActive,
                     isSideEdgeDragging = activeSideEdgeDragSide != null,
-                    onWebEngineReady = latestOnInitialContentReady,
+                    onWebEngineReady = notifyInitialContentReady,
                 ) { pageContent ->
                     val isImmersiveReading = chromeMode is ReaderChromeMode.Immersive &&
                         isContentReady &&
@@ -941,6 +1013,61 @@ fun ReaderScreen(
                             }
                         } else {
                             null
+                        },
+                        onEdit = { tapped ->
+                            val existingCustom = tapped.userFootnoteUuid?.let { uuid ->
+                                viewModel.bookmarks.value.firstOrNull { it.bookmarkUuid == uuid }
+                            }
+                            val req = if (!tapped.isNative && existingCustom != null) {
+                                FootnoteEditorRequest.EditCustom(
+                                    bookmarkUuid = existingCustom.bookmarkUuid,
+                                    chapterIndex = existingCustom.chapterIndex,
+                                    quote = existingCustom.quote,
+                                    initialContent = existingCustom.content,
+                                    startCharOffset = existingCustom.charOffset,
+                                    endCharOffset = existingCustom.endCharOffset,
+                                    textPrefix = existingCustom.textPrefix,
+                                    textSuffix = existingCustom.textSuffix,
+                                    isCrossBlock = existingCustom.isCrossBlock,
+                                    isPinned = existingCustom.isPinned,
+                                )
+                            } else {
+                                val key = tapped.footnoteKey
+                                if (key.isNullOrBlank()) return@ReaderFootnotePopoverOverlay
+                                FootnoteEditorRequest.EditNative(
+                                    chapterIndex = uiState.currentChapterIndex,
+                                    nativeKey = key,
+                                    nativeAnchorId = tapped.anchorId,
+                                    quote = tapped.quote ?: tapped.label.orEmpty(),
+                                    initialContent = tapped.text,
+                                    existingUuid = tapped.userFootnoteUuid.orEmpty(),
+                                )
+                            }
+                            chromeMode = chromeMode.reduce(ChromeEvent.OpenFootnoteEditor(req))
+                        },
+                        onDeleteOrHide = { tapped ->
+                            chromeMode = chromeMode.reduce(ChromeEvent.DismissModal)
+                            if (!tapped.isNative) {
+                                tapped.userFootnoteUuid?.let(modalsActions.onDeleteBookmarkByUuid)
+                            } else {
+                                tapped.footnoteKey?.let { key ->
+                                    modalsActions.onHideNativeFootnote(
+                                        key,
+                                        tapped.anchorId,
+                                        uiState.currentChapterIndex
+                                    )
+                                }
+                            }
+                        },
+                        onRestoreNative = { tapped ->
+                            val key = tapped.footnoteKey ?: return@ReaderFootnotePopoverOverlay
+                            chromeMode = chromeMode.reduce(ChromeEvent.DismissModal)
+                            modalsActions.onRestoreNativeFootnote(uiState.currentChapterIndex, key)
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.reader_footnote_restored_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         },
                         onDismiss = { chromeMode = chromeMode.reduce(ChromeEvent.DismissModal) }
                     )
@@ -1144,6 +1271,7 @@ fun ReaderScreen(
                     chromeMode = chromeMode,
                     isCoverChapter = isCoverChapter,
                     canvasBoundsInRoot = canvasBoundsInRoot,
+                    currentChapterIndex = uiState.currentChapterIndex,
                     currentCharOffset = uiState.currentCharOffset,
                     engineController = engineController,
                     onStartTtsFromAnchor = { blockIndex, charOffset ->
@@ -1238,7 +1366,32 @@ private data class ReaderChromeControlsActions(
 private data class ReaderModalsActions(
     val onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
     val onSelectBookmark: (Bookmark) -> Unit,
+    val onTogglePinBookmark: (Bookmark) -> Unit,
     val onDeleteBookmark: (Long) -> Unit,
+    val onDeleteBookmarkByUuid: (String) -> Unit,
+    val onSaveBookmarkNote: (content: String, title: String, pinned: Boolean, existingBookmark: Bookmark?) -> Unit,
+    val onSaveCustomFootnote: (
+        quote: String,
+        content: String,
+        startCharOffset: Int?,
+        endCharOffset: Int?,
+        textPrefix: String,
+        textSuffix: String,
+        isCrossBlock: Boolean,
+        pinned: Boolean,
+        existingUuid: String,
+        chapterIndex: Int
+    ) -> Unit,
+    val onOverrideNativeFootnote: (
+        nativeKey: String,
+        content: String,
+        nativeAnchorId: String?,
+        existingUuid: String,
+        chapterIndex: Int
+    ) -> Unit,
+    val onHideNativeFootnote: (nativeKey: String, nativeAnchorId: String?, chapterIndex: Int) -> Unit,
+    val onRestoreNativeFootnote: (chapterIndex: Int, nativeKey: String) -> Unit,
+    val onBuildNotesMarkdown: (BookNotesMarkdownLabels) -> String,
     val onSelectRelatedBook: (Long) -> Unit,
     val onResolveImageBytes: suspend (String) -> ByteArray?,
     val onJumpToImageLocation: (chapterIndex: Int, blockIndex: Int, imagePath: String) -> Unit,
@@ -1684,7 +1837,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     }
     val bookmarks by bookmarksFlow.collectAsState()
     val isCurrentBookmarked = remember(bookmarks, uiState.currentChapterIndex, uiState.currentCharOffset) {
-        bookmarks.any { it.matchesOffset(uiState.currentChapterIndex, uiState.currentCharOffset) }
+        bookmarks.any { it.matchesPlainBookmarkOffset(uiState.currentChapterIndex, uiState.currentCharOffset) }
     }
 
     val dockActions = remember(
@@ -2009,6 +2162,13 @@ private fun buildReaderDockActions(
             contentDescription = resources.getString(R.string.reader_action_bookmark),
             isActive = isCurrentBookmarked,
             onToggle = actions.onToggleBookmark
+        ),
+        ReaderDockAction.Note to DockActionItem.SheetLauncher(
+            action = ReaderDockAction.Note,
+            icon = AperireIcons.EditNote,
+            contentDescription = resources.getString(R.string.reader_action_note),
+            isSheetOpen = chromeMode is ReaderChromeMode.Modal.BookmarkNoteEditor,
+            onClick = { onChromeEvent(ChromeEvent.OpenBookmarkNoteEditor()) }
         ),
         ReaderDockAction.Settings to DockActionItem.SheetLauncher(
             action = ReaderDockAction.Settings,
@@ -2487,6 +2647,32 @@ private fun ReaderModalsHost(
     }
 
     val navMode = chromeMode as? ReaderChromeMode.Modal.Navigation
+    val modalContext = LocalContext.current
+    val modalResources = LocalResources.current
+    val exportMarkdownLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val labels = BookNotesMarkdownLabels(
+            authorPrefix = modalResources.getString(R.string.reader_md_author_prefix),
+            pinnedHeading = modalResources.getString(R.string.reader_md_pinned_heading),
+            chapterFallbackPrefix = modalResources.getString(R.string.reader_md_chapter_prefix),
+        )
+        val markdown = actions.onBuildNotesMarkdown(labels)
+        val written = runCatching {
+            modalContext.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(markdown.toByteArray(Charsets.UTF_8))
+            } != null
+        }.getOrDefault(false)
+        Toast.makeText(
+            modalContext,
+            modalResources.getString(
+                if (written) R.string.reader_notes_export_markdown_success else R.string.reader_notes_export_markdown_failed
+            ),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     if (navMode != null) {
         val navBookmarks = bookmarksFlow.collectAsState().value
         val navBookProgress = bookProgressMapFlow.collectAsState().value
@@ -2500,7 +2686,44 @@ private fun ReaderModalsHost(
             totalBytes = uiState.totalBytes,
             onSelectChapter = actions.onSelectChapter,
             onSelectBookmark = actions.onSelectBookmark,
+            onEditBookmark = { bookmark ->
+                if (bookmark.isInlineFootnote) {
+                    onChromeEvent(
+                        ChromeEvent.OpenFootnoteEditor(
+                            FootnoteEditorRequest.EditCustom(
+                                bookmarkUuid = bookmark.bookmarkUuid,
+                                chapterIndex = bookmark.chapterIndex,
+                                quote = bookmark.quote,
+                                initialContent = bookmark.content,
+                                startCharOffset = bookmark.charOffset,
+                                endCharOffset = bookmark.endCharOffset,
+                                textPrefix = bookmark.textPrefix,
+                                textSuffix = bookmark.textSuffix,
+                                isCrossBlock = bookmark.isCrossBlock,
+                                isPinned = bookmark.isPinned,
+                            )
+                        )
+                    )
+                } else {
+                    onChromeEvent(ChromeEvent.OpenBookmarkNoteEditor(bookmark))
+                }
+            },
+            onTogglePinBookmark = actions.onTogglePinBookmark,
             onDeleteBookmark = actions.onDeleteBookmark,
+            onExportNotesMarkdown = {
+                val hasExportable = navBookmarks.any { it.hasNote || it.isInlineFootnote }
+                if (!hasExportable) {
+                    Toast.makeText(
+                        modalContext,
+                        modalResources.getString(R.string.reader_notes_export_empty_toast),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    val safeTitle = (uiState.book?.title.orEmpty().ifBlank { "notes" })
+                        .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                    exportMarkdownLauncher.launch("$safeTitle-notes.md")
+                }
+            },
             relatedBooks = adjacentBooksState.books,
             currentBookId = uiState.book?.id ?: 0L,
             progressByBookId = navBookProgress,
@@ -2511,6 +2734,14 @@ private fun ReaderModalsHost(
             onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
         )
     }
+
+    ReaderAnnotationEditorModalsHost(
+        chromeMode = chromeMode,
+        currentChapterIndex = uiState.currentChapterIndex,
+        currentChapterTitle = currentChapterTitle,
+        actions = actions,
+        onChromeEvent = onChromeEvent,
+    )
 
     val galleryMode = chromeMode as? ReaderChromeMode.Modal.Gallery
     BookImageViewer(
@@ -2542,10 +2773,83 @@ private fun ReaderModalsHost(
 }
 
 @Composable
+private fun ReaderAnnotationEditorModalsHost(
+    chromeMode: ReaderChromeMode,
+    currentChapterIndex: Int,
+    currentChapterTitle: String,
+    actions: ReaderModalsActions,
+    onChromeEvent: (ChromeEvent) -> Unit,
+) {
+    val resources = LocalResources.current
+    val noteEditorMode = chromeMode as? ReaderChromeMode.Modal.BookmarkNoteEditor
+    if (noteEditorMode != null) {
+        val editingBookmark = noteEditorMode.editingBookmark
+        val chapterLabel = editingBookmark?.chapterTitle?.takeIf { it.isNotBlank() }
+            ?: currentChapterTitle.ifBlank {
+                val idx = editingBookmark?.chapterIndex ?: currentChapterIndex
+                if (idx >= 0) resources.getString(R.string.reader_notes_chapter_fallback, idx + 1) else ""
+            }
+        BookmarkNoteEditorSheet(
+            chapterLabel = chapterLabel,
+            editingBookmark = editingBookmark,
+            onSave = { content, title, pinned ->
+                actions.onSaveBookmarkNote(content, title, pinned, editingBookmark)
+            },
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
+        )
+    }
+
+    val footnoteEditorMode = chromeMode as? ReaderChromeMode.Modal.FootnoteEditor
+    if (footnoteEditorMode != null) {
+        val req = footnoteEditorMode.request
+        FootnoteEditorSheet(
+            request = req,
+            onSave = { content, pinned ->
+                when (req) {
+                    is FootnoteEditorRequest.NewCustom -> actions.onSaveCustomFootnote(
+                        req.quote,
+                        content,
+                        req.startCharOffset,
+                        req.endCharOffset,
+                        req.textPrefix,
+                        req.textSuffix,
+                        req.isCrossBlock,
+                        pinned,
+                        "",
+                        req.chapterIndex
+                    )
+                    is FootnoteEditorRequest.EditCustom -> actions.onSaveCustomFootnote(
+                        req.quote,
+                        content,
+                        req.startCharOffset,
+                        req.endCharOffset,
+                        req.textPrefix,
+                        req.textSuffix,
+                        req.isCrossBlock,
+                        pinned,
+                        req.bookmarkUuid,
+                        req.chapterIndex
+                    )
+                    is FootnoteEditorRequest.EditNative -> actions.onOverrideNativeFootnote(
+                        req.nativeKey,
+                        content,
+                        req.nativeAnchorId,
+                        req.existingUuid,
+                        req.chapterIndex
+                    )
+                }
+            },
+            onDismiss = { onChromeEvent(ChromeEvent.DismissModal) }
+        )
+    }
+}
+
+@Composable
 private fun ReaderSelectionToolbarHost(
     chromeMode: ReaderChromeMode,
     isCoverChapter: Boolean,
     canvasBoundsInRoot: Rect,
+    currentChapterIndex: Int,
     currentCharOffset: Int,
     engineController: ReaderEngineHandle?,
     onStartTtsFromAnchor: (blockIndex: Int, charOffset: Int) -> Unit,
@@ -2647,6 +2951,29 @@ private fun ReaderSelectionToolbarHost(
                 Toast.makeText(context, resources.getString(R.string.reader_selection_copied_toast), Toast.LENGTH_SHORT).show()
             }
         },
+        onAddFootnote = {
+            val sel = currentSelection ?: lastToolbarCache.selection
+            val quote = sel?.selectedText.orEmpty().trim()
+            val anchor = sel?.anchor
+            engineController?.clearSelection()
+            if (quote.isNotEmpty() && currentChapterIndex >= 0) {
+                onChromeEvent(
+                    ChromeEvent.OpenFootnoteEditor(
+                        FootnoteEditorRequest.NewCustom(
+                            chapterIndex = currentChapterIndex,
+                            quote = quote,
+                            startCharOffset = anchor?.chapterStartOffset,
+                            endCharOffset = anchor?.chapterEndOffset,
+                            textPrefix = anchor?.textPrefix.orEmpty(),
+                            textSuffix = anchor?.textSuffix.orEmpty(),
+                            isCrossBlock = anchor?.isCrossBlock ?: false
+                        )
+                    )
+                )
+            } else {
+                onChromeEvent(ChromeEvent.ClearSelection)
+            }
+        },
         onReadAloud = {
             val anchor = (currentSelection ?: lastToolbarCache.selection)?.anchor
             engineController?.clearSelection()
@@ -2717,6 +3044,8 @@ sealed interface ReaderChromeMode {
         data object AutoTurnSettings : Modal
         data class Gallery(val preview: BookImagePreview) : Modal
         data class Footnote(val event: ReaderOutboundEvent.FootnoteTap) : Modal
+        data class BookmarkNoteEditor(val editingBookmark: Bookmark? = null) : Modal
+        data class FootnoteEditor(val request: FootnoteEditorRequest) : Modal
     }
 
     val showsSystemBars: Boolean
@@ -2740,6 +3069,8 @@ sealed interface ReaderChromeMode {
         ChromeEvent.OpenAutoTurnSettings -> Modal.AutoTurnSettings
         is ChromeEvent.OpenGallery -> Modal.Gallery(event.preview)
         is ChromeEvent.OpenFootnote -> Modal.Footnote(event.event)
+        is ChromeEvent.OpenBookmarkNoteEditor -> Modal.BookmarkNoteEditor(event.editingBookmark)
+        is ChromeEvent.OpenFootnoteEditor -> Modal.FootnoteEditor(event.request)
         ChromeEvent.OpenSearch -> Modal.Search
         ChromeEvent.OpenReadAloud -> Controls(activePanel = ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud))
         ChromeEvent.DismissModal -> when (this) {
@@ -2777,6 +3108,8 @@ sealed interface ChromeEvent {
     data object OpenAutoTurnSettings : ChromeEvent
     data class OpenGallery(val preview: BookImagePreview) : ChromeEvent
     data class OpenFootnote(val event: ReaderOutboundEvent.FootnoteTap) : ChromeEvent
+    data class OpenBookmarkNoteEditor(val editingBookmark: Bookmark? = null) : ChromeEvent
+    data class OpenFootnoteEditor(val request: FootnoteEditorRequest) : ChromeEvent
     data object OpenSearch : ChromeEvent
     data object OpenReadAloud : ChromeEvent
     data object DismissModal : ChromeEvent
@@ -3030,10 +3363,13 @@ private val ReaderChromeModeSaver: Saver<ReaderChromeMode, Any> = listSaver(
                 mode.event.label.orEmpty(),
                 mode.event.anchorId.orEmpty()
             )
+            is ReaderChromeMode.Modal.BookmarkNoteEditor -> listOf("bookmark_note_editor")
+            is ReaderChromeMode.Modal.FootnoteEditor -> listOf("immersive")
         }
     },
     restore = { saved ->
         when (saved.firstOrNull() as? String) {
+            "bookmark_note_editor" -> ReaderChromeMode.Modal.BookmarkNoteEditor()
             "controls" -> {
                 val panel = when (saved.getOrNull(1) as? String) {
                     "more_actions" -> ReaderDockPanel.MoreActions

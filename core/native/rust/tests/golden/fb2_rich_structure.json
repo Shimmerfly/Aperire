@@ -1,0 +1,171 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/fb2_rich_structure.fb2",
+    "fixtureSha256": "a20ae91d94341572330a83b1e19ab81287cc01f831b6f14c97fc8b6d8280b9cb",
+    "metadata": {
+        "title": "测试之书",
+        "format": "fb2",
+        "charset": "UTF-8",
+        "author": "张三",
+        "authors": [
+            "张三"
+        ],
+        "description": "这是一本测试用的 FB2 书籍。",
+        "series": "银河系列",
+        "seriesPosition": 2.0,
+        "wordCount": 89,
+        "coverPath": "images/cover.png",
+        "publisher": "测试出版社",
+        "publishDate": "2024",
+        "isbn": "9787000000001",
+        "language": "zh",
+        "subjects": "sf",
+        "pageProgressionDirection": null,
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "封面",
+            "startByteOffset": 0,
+            "byteLength": 76,
+            "resourcePath": "chapters/ch0001.xhtml",
+            "charCount": 0,
+            "anchorId": null,
+            "isCover": true
+        },
+        {
+            "index": 1,
+            "title": "第一章 启程",
+            "startByteOffset": 0,
+            "byteLength": 729,
+            "resourcePath": "chapters/ch0002.xhtml",
+            "charCount": 66,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 2,
+            "title": "第二章 旅途",
+            "startByteOffset": 0,
+            "byteLength": 54,
+            "resourcePath": "chapters/ch0003.xhtml",
+            "charCount": 12,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 3,
+            "title": "注释",
+            "startByteOffset": 0,
+            "byteLength": 48,
+            "resourcePath": "chapters/ch0004.xhtml",
+            "charCount": 11,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "toc_0_0",
+            "title": "封面",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "toc_1_1",
+            "title": "第一章 启程",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": "chapter1",
+            "children": [
+                {
+                    "id": "toc_1_1_0",
+                    "title": "第一节 子章",
+                    "level": 1,
+                    "targetChapterIndex": 1,
+                    "targetAnchor": "sub1",
+                    "children": []
+                }
+            ]
+        },
+        {
+            "id": "toc_2_2",
+            "title": "第二章 旅途",
+            "level": 0,
+            "targetChapterIndex": 2,
+            "targetAnchor": "chapter2",
+            "children": []
+        },
+        {
+            "id": "toc_3_3",
+            "title": "注释",
+            "level": 0,
+            "targetChapterIndex": 3,
+            "targetAnchor": null,
+            "children": []
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [
+                "/books/golden-book/styles/fb2.css"
+            ],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-0\" data-chapter-index=\"0\" lang=\"zh\">\n <section class=\"fb2-chapter\">\n  <figure class=\"fb2-image mr-image-container\">\n   <img src=\"/books/golden-book/images/cover.png\" alt=\"封面\" decoding=\"async\" width=\"1\" height=\"1\" class=\"mr-block-img\">\n  </figure>\n </section>\n</section>",
+            "sectionHtmlSha256": "b2e690dbe2249e4fd839db70a8183500acccfbce69ebc0e373bc158438b71e88",
+            "normalizedHtmlSha256": "1df2a871eecf2dd084fed7d72f87a28fb6a8b9d4214b3aaaf03e28de08b4a2af",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [
+                "/books/golden-book/styles/fb2.css"
+            ],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\" lang=\"zh\">\n <section class=\"fb2-chapter\">\n  <h1 id=\"chapter1\">第一章 启程</h1>\n  <blockquote class=\"fb2-epigraph\">\n   <p>星辰在前方。</p>\n   <footer class=\"fb2-author\">旅人</footer>\n  </blockquote>\n  <p>这是正文段落，点击<em>这里</em>或<strong>强调</strong>，并参考<a class=\"fb2-note-ref\" href=\"/books/golden-book/chapters/ch0004.xhtml#note1\">注释一</a>。</p>\n  <figure class=\"fb2-image mr-image-container\">\n   <img src=\"/books/golden-book/images/pic.png\" alt=\"\" decoding=\"async\" width=\"1\" height=\"1\" class=\"mr-block-img\">\n  </figure>\n  <div class=\"fb2-poem\">\n   <h1>远行</h1>\n   <div class=\"fb2-stanza\">\n    <p class=\"fb2-v\">第一行诗</p>\n    <p class=\"fb2-v\">第二行诗</p>\n   </div>\n  </div>\n  <blockquote class=\"fb2-cite\">\n   <p>引用的一句话</p>\n  </blockquote>\n  <div class=\"fb2-empty-line\"></div>\n  <table class=\"fb2-table\">\n   <tbody>\n    <tr>\n     <th style=\"text-align:left\">\n      <p>列一</p>\n     </th>\n     <th colspan=\"2\">\n      <p>列二</p>\n     </th>\n    </tr>\n    <tr>\n     <td>\n      <p>值一</p>\n     </td>\n     <td>\n      <p>值二</p>\n     </td>\n     <td>\n      <p>值三</p>\n     </td>\n    </tr>\n   </tbody>\n  </table>\n  <h2 id=\"sub1\">第一节 子章</h2>\n  <p>子章内容。</p>\n </section>\n</section>",
+            "sectionHtmlSha256": "4e4a2f044cb1193e8a5c52fbc6cf68c4f265e252ab6b8e417dc986332d1f3813",
+            "normalizedHtmlSha256": "ce70e8e11eb1ee3a2199ff8e6a69e1052314ca70480fb5c5ee7f3768d7c337de",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 2,
+            "externalCssUrls": [
+                "/books/golden-book/styles/fb2.css"
+            ],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-2\" data-chapter-index=\"2\" lang=\"zh\">\n <section class=\"fb2-chapter\">\n  <h1 id=\"chapter2\">第二章 旅途</h1>\n  <p>第二章 正文<em>斜体</em>。</p>\n </section>\n</section>",
+            "sectionHtmlSha256": "727dfefb1565ba8cea92693764273780f3e72afc611a6342f3020dc42e853492",
+            "normalizedHtmlSha256": "6b6b3b56b07469263362fd0d932469a6490877439956402f971b6c4245d0ff1b",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 3,
+            "externalCssUrls": [
+                "/books/golden-book/styles/fb2.css"
+            ],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-3\" data-chapter-index=\"3\" lang=\"zh\">\n <section class=\"fb2-chapter\">\n  <h1>注释</h1>\n  <h2 id=\"note1\">注释一</h2>\n  <p>这是注释内容。</p>\n </section>\n</section>",
+            "sectionHtmlSha256": "dc38e9660eac082ba6fc4a2b33678e2ef1e7b18a26ebe73e48f9b5336e8788a8",
+            "normalizedHtmlSha256": "34f9cbee8be21cc27d6a74d3f85a492839ec073d99cbbe7dadaf8588818bad97",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": "28e44d2d3faa37a3d428dccb0cde0c810ab9f34cf6db32c71679309b7b3c155a",
+    "snippets": []
+}

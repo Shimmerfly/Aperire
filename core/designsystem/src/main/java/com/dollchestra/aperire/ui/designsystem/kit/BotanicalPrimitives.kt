@@ -1,16 +1,20 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -19,13 +23,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.dollchestra.aperire.core.designsystem.R
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentColors
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
+import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -51,6 +58,46 @@ fun ExpressiveAccentColors.timeOfDayPair(timeOfDay: ReadingTimeOfDay): Expressiv
 @ReadOnlyComposable
 fun rememberTimeOfDayPair(timeOfDay: ReadingTimeOfDay): ExpressiveAccentPair =
     MaterialTheme.accentColors.timeOfDayPair(timeOfDay)
+
+@Composable
+fun AperireBrandFlowerEmblem(
+    modifier: Modifier = Modifier,
+    isDark: Boolean = MaterialTheme.colorScheme.isDark,
+    isNightly: Boolean = false,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = MaterialTheme.accentColors
+    val brandPair = accents[if (isNightly) ExpressiveAccent.Teal else ExpressiveAccent.Coral]
+    val amberPair = accents[ExpressiveAccent.Amber]
+
+    val petalTint = if (isDark) {
+        lerp(colorScheme.surfaceBright, brandPair.container, 0.42f).copy(alpha = 0.94f)
+    } else {
+        lerp(colorScheme.surfaceBright, brandPair.container, 0.65f).copy(alpha = 0.96f)
+    }
+    val stamenTint = if (isDark) {
+        lerp(amberPair.onContainer, amberPair.container, 0.25f)
+    } else {
+        lerp(amberPair.onContainer, brandPair.container, 0.28f)
+    }
+    val inkTint = lerp(brandPair.onContainer, colorScheme.primary, 0.35f)
+        .copy(alpha = if (isDark) 0.88f else 0.90f)
+
+    val petalsPainter = painterResource(R.drawable.ic_aperire_flower_petals)
+    val stamenPainter = painterResource(R.drawable.ic_aperire_flower_stamen)
+    val inkPainter = painterResource(R.drawable.ic_aperire_flower_ink)
+    val petalFilter = remember(petalTint) { ColorFilter.tint(petalTint) }
+    val stamenFilter = remember(stamenTint) { ColorFilter.tint(stamenTint) }
+    val inkFilter = remember(inkTint) { ColorFilter.tint(inkTint) }
+
+    Spacer(
+        modifier = modifier.drawBehind {
+            with(petalsPainter) { draw(size = size, colorFilter = petalFilter) }
+            with(stamenPainter) { draw(size = size, colorFilter = stamenFilter) }
+            with(inkPainter) { draw(size = size, colorFilter = inkFilter) }
+        },
+    )
+}
 
 fun buildBlossomPath(
     path: Path,

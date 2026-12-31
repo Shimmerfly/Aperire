@@ -56,7 +56,7 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                 bookUuid: cmd.bookUuid,
                 totalChapters: cmd.totalChapters,
                 minChapterIndex: cmd.minChapterIndex,
-                chapterUrls: cmd.chapterUrls,
+                chapterUrlPrefix: cmd.chapterUrlPrefix,
                 memoryBudget: normalizeMemoryBudget(cmd.memoryBudget),
                 conservativePreload: Boolean(cmd.conservativePreload),
                 language: nextLanguage,
@@ -80,7 +80,7 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
                     bookUuid: '',
                     totalChapters: 0,
                     minChapterIndex: 0,
-                    chapterUrls: [],
+                    chapterUrlPrefix: '',
                     conservativePreload: false,
                     language: '',
                 });
@@ -228,6 +228,9 @@ export function handleReaderCommand(cmd: ReaderInboundCommand): void {
             break;
         case 'CLEAR_FOOTNOTE_HIGHLIGHT':
             clearActiveFootnoteHighlight();
+            break;
+        case 'APPLY_CHAPTER_FOOTNOTES':
+            stageManager.setChapterFootnotes(cmd.chapterIndex, Array.isArray(cmd.footnotes) ? cmd.footnotes : []);
             break;
         case 'SET_SEARCH_HIGHLIGHTS':
             stageManager.setSearchHighlights({

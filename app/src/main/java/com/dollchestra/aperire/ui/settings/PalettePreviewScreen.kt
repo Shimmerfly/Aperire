@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.settings
 
 import android.content.ClipData
@@ -78,12 +79,11 @@ import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -111,6 +111,7 @@ private object PalettePreviewDefaults {
     val RolesLandscapeBreakpoint = 680.dp
     val SectionSpacing = 16.dp
     val TonalStripShape = RoundedCornerShape(6.dp)
+    val PopoverWidth = 272.dp
     val TileHeight = 46.dp
     val StandardTones = listOf(0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 98, 99, 100)
 
@@ -458,7 +459,7 @@ fun PalettePreviewScreen(
     }
 
     if (showTertiaryColorDialog) {
-        ColorPickerDialog(
+        AperireColorPickerDialog(
             title = stringResource(R.string.appearance_cmf_tertiary_seed_dialog_title),
             initialColorHex = previewSettings.tertiarySeedColorHex?.takeIf { it.isNotBlank() }
                 ?: previewColorScheme.tertiary.toHex(),
@@ -581,118 +582,116 @@ private fun PalettePreviewControlsPopoverMenu(
     onSelectContrast: (ContrastLevelPreference) -> Unit,
     tertiarySeedColor: Color?,
 ) {
-    val supportedStyles = remember(selectedSpec) { selectedSpec.supportedPaletteStyles() }
-    val currentOptionCount = when (page) {
-        PreviewMenuPage.Root -> 3
-        PreviewMenuPage.Spec -> ColorSpecVersion.entries.size
-        PreviewMenuPage.Style -> supportedStyles.size
-        PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
-    }
-    val currentItemCount = currentOptionCount + if (page == PreviewMenuPage.Root) 0 else 1
-    ExpressiveMenuTheme {
-        ExpressiveMenuPopup(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            alignment = PopoverAlignment.End,
+    AperirePopoverMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        alignment = PopoverAlignment.End,
+        width = PalettePreviewDefaults.PopoverWidth,
+    ) {
+        val supportedStyles = remember(selectedSpec) { selectedSpec.supportedPaletteStyles() }
+        val indexOffset = if (page == PreviewMenuPage.Root) 0 else 1
+        val optionCount = when (page) {
+            PreviewMenuPage.Root -> 3
+            PreviewMenuPage.Spec -> ColorSpecVersion.entries.size
+            PreviewMenuPage.Style -> supportedStyles.size
+            PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
+        }
+        val itemCount = indexOffset + optionCount
+        AperireScrollableMenuGroup(
+            maxHeight = PalettePreviewMenuMaxHeight,
+            header = {
+                PopoverMenuHeader(
+                    page = page,
+                    itemCount = itemCount,
+                    onBackToRoot = { onPageChange(PreviewMenuPage.Root) },
+                )
+            },
         ) {
-            ScrollableMenuGroup(
-                maxHeight = PalettePreviewMenuMaxHeight,
-                shapes = MenuDefaults.groupShapes(),
-                header = {
-                    PopoverMenuHeader(
-                        page = page,
-                        itemCount = currentItemCount,
-                        onBackToRoot = { onPageChange(PreviewMenuPage.Root) },
+            AnimatedContent(
+                targetState = page,
+                transitionSpec = {
+                    MotionTokens.horizontalSlideTransition(
+                        direction = if (targetState == PreviewMenuPage.Root) -1 else 1,
                     )
                 },
-            ) {
-                AnimatedContent(
-                    targetState = page,
-                    transitionSpec = {
-                        MotionTokens.horizontalSlideTransition(
-                            direction = if (targetState == PreviewMenuPage.Root) -1 else 1,
-                        )
-                    },
-                    label = "palette_preview_top_menu_page",
-                ) { targetPage ->
-                    val optionCount = when (targetPage) {
-                        PreviewMenuPage.Root -> 3
-                        PreviewMenuPage.Spec -> ColorSpecVersion.entries.size
-                        PreviewMenuPage.Style -> supportedStyles.size
-                        PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
-                    }
-                    val headerCount = if (targetPage == PreviewMenuPage.Root) 0 else 1
-                    val itemCount = headerCount + optionCount
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        when (targetPage) {
-                            PreviewMenuPage.Root -> {
-                                PreviewMenuCategoryItem(
-                                    title = stringResource(R.string.appearance_color_spec),
-                                    valueLabel = stringResource(selectedSpec.labelRes),
-                                    leadingIcon = { Icon(AperireIcons.Tune, contentDescription = null) },
-                                    index = 0,
-                                    count = itemCount,
-                                    onClick = { onPageChange(PreviewMenuPage.Spec) },
-                                )
-                                PreviewMenuCategoryItem(
-                                    title = stringResource(R.string.appearance_palette_style),
-                                    valueLabel = stringResource(selectedStyle.labelRes),
-                                    leadingIcon = {
-                                        StyleFourZoneSwatch(
-                                            seedColor = seedColor,
-                                            style = selectedStyle,
-                                            specVersion = selectedSpec,
-                                            contrastLevel = selectedContrast,
-                                            tertiarySeedColor = tertiarySeedColor,
-                                        )
-                                    },
-                                    index = 1,
-                                    count = itemCount,
-                                    onClick = { onPageChange(PreviewMenuPage.Style) },
-                                )
-                                PreviewMenuCategoryItem(
-                                    title = stringResource(R.string.appearance_contrast_level),
-                                    valueLabel = stringResource(selectedContrast.labelRes),
-                                    leadingIcon = { Icon(AperireIcons.Contrast, contentDescription = null) },
-                                    index = 2,
-                                    count = itemCount,
-                                    onClick = { onPageChange(PreviewMenuPage.Contrast) },
-                                )
-                            }
-                            PreviewMenuPage.Spec -> PreviewMenuOptionList(
-                                options = ColorSpecVersion.entries,
-                                selectedOption = selectedSpec,
-                                labelProvider = { stringResource(it.labelRes) },
-                                onSelectOption = onSelectSpec,
-                                indexOffset = headerCount,
-                                count = itemCount,
+                label = "palette_preview_top_menu_page",
+            ) { targetPage ->
+                val targetHeaderCount = if (targetPage == PreviewMenuPage.Root) 0 else 1
+                val targetCount = targetHeaderCount + when (targetPage) {
+                    PreviewMenuPage.Root -> 3
+                    PreviewMenuPage.Spec -> ColorSpecVersion.entries.size
+                    PreviewMenuPage.Style -> supportedStyles.size
+                    PreviewMenuPage.Contrast -> ContrastLevelPreference.entries.size
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (targetPage) {
+                        PreviewMenuPage.Root -> {
+                            PreviewMenuCategoryItem(
+                                title = stringResource(R.string.appearance_color_spec),
+                                valueLabel = stringResource(selectedSpec.labelRes),
+                                leadingIcon = { Icon(AperireIcons.Tune, contentDescription = null) },
+                                index = 0,
+                                count = targetCount,
+                                onClick = { onPageChange(PreviewMenuPage.Spec) },
                             )
-                            PreviewMenuPage.Style -> PreviewMenuOptionList(
-                                options = supportedStyles,
-                                selectedOption = selectedStyle,
-                                labelProvider = { stringResource(it.labelRes) },
-                                leadingIcon = { style ->
+                            PreviewMenuCategoryItem(
+                                title = stringResource(R.string.appearance_palette_style),
+                                valueLabel = stringResource(selectedStyle.labelRes),
+                                leadingIcon = {
                                     StyleFourZoneSwatch(
                                         seedColor = seedColor,
-                                        style = style,
+                                        style = selectedStyle,
                                         specVersion = selectedSpec,
                                         contrastLevel = selectedContrast,
                                         tertiarySeedColor = tertiarySeedColor,
                                     )
                                 },
-                                onSelectOption = onSelectStyle,
-                                indexOffset = headerCount,
-                                count = itemCount,
+                                index = 1,
+                                count = targetCount,
+                                onClick = { onPageChange(PreviewMenuPage.Style) },
                             )
-                            PreviewMenuPage.Contrast -> PreviewMenuOptionList(
-                                options = ContrastLevelPreference.entries,
-                                selectedOption = selectedContrast,
-                                labelProvider = { stringResource(it.labelRes) },
-                                onSelectOption = onSelectContrast,
-                                indexOffset = headerCount,
-                                count = itemCount,
+                            PreviewMenuCategoryItem(
+                                title = stringResource(R.string.appearance_contrast_level),
+                                valueLabel = stringResource(selectedContrast.labelRes),
+                                leadingIcon = { Icon(AperireIcons.Contrast, contentDescription = null) },
+                                index = 2,
+                                count = targetCount,
+                                onClick = { onPageChange(PreviewMenuPage.Contrast) },
                             )
                         }
+                        PreviewMenuPage.Spec -> PreviewMenuOptionList(
+                            options = ColorSpecVersion.entries,
+                            selectedOption = selectedSpec,
+                            labelProvider = { stringResource(it.labelRes) },
+                            onSelectOption = onSelectSpec,
+                            indexOffset = targetHeaderCount,
+                            count = targetCount,
+                        )
+                        PreviewMenuPage.Style -> PreviewMenuOptionList(
+                            options = supportedStyles,
+                            selectedOption = selectedStyle,
+                            labelProvider = { stringResource(it.labelRes) },
+                            leadingIcon = { style ->
+                                StyleFourZoneSwatch(
+                                    seedColor = seedColor,
+                                    style = style,
+                                    specVersion = selectedSpec,
+                                    contrastLevel = selectedContrast,
+                                    tertiarySeedColor = tertiarySeedColor,
+                                )
+                            },
+                            onSelectOption = onSelectStyle,
+                            indexOffset = targetHeaderCount,
+                            count = targetCount,
+                        )
+                        PreviewMenuPage.Contrast -> PreviewMenuOptionList(
+                            options = ContrastLevelPreference.entries,
+                            selectedOption = selectedContrast,
+                            labelProvider = { stringResource(it.labelRes) },
+                            onSelectOption = onSelectContrast,
+                            indexOffset = targetHeaderCount,
+                            count = targetCount,
+                        )
                     }
                 }
             }
@@ -711,7 +710,7 @@ private fun PopoverMenuHeader(
             Text(text = stringResource(page.titleRes))
         }
     } else {
-        ExpressiveSelectableMenuItem(
+        AperireSelectableMenuItem(
             text = { Text(stringResource(page.titleRes)) },
             selected = false,
             onClick = onBackToRoot,
@@ -736,12 +735,10 @@ private fun PreviewMenuCategoryItem(
     count: Int,
     onClick: () -> Unit,
 ) {
-    ExpressiveSelectableMenuItem(
+    AperireSelectableMenuItem(
         text = { Text(title) },
         selected = false,
-        onClick = {
-            onClick()
-        },
+        onClick = onClick,
         shapes = MenuDefaults.itemShape(index = index, count = count),
         leadingIcon = leadingIcon,
         trailingContent = {
@@ -779,20 +776,24 @@ private fun <T> PreviewMenuOptionList(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
-            ExpressiveSelectableMenuItem(
+            val isSelected = option == selectedOption
+            AperireSelectableMenuItem(
                 text = { Text(labelProvider(option)) },
-                selected = option == selectedOption,
-                onClick = {
-                    onSelectOption(option)
-                },
+                selected = isSelected,
+                onClick = { onSelectOption(option) },
                 shapes = MenuDefaults.itemShape(index = indexOffset + index, count = count),
                 leadingIcon = leadingIcon?.let { { it(option) } },
-                selectedLeadingIcon = {
-                    Icon(
-                        AperireIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                    )
+                selectedLeadingIcon = leadingIcon?.let { { it(option) } },
+                trailingContent = if (leadingIcon != null && isSelected) {
+                    {
+                        Icon(
+                            imageVector = AperireIcons.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                        )
+                    }
+                } else {
+                    null
                 },
             )
         }

@@ -14,6 +14,33 @@ describe('WebView compatibility guards', () => {
         resetCompatFeatureCachesForTest();
     });
 
+    it('uses zero-selector fast paths for Rust pre-tagged sections (mr-b and children)', () => {
+        const b1 = { tagName: 'P' };
+        const b2 = { tagName: 'P' };
+        const markedSection: any = {
+            getAttribute: (k: string) => (k === 'data-mr-blocks' ? '1' : null),
+            getElementsByClassName: (cls: string) => (cls === 'mr-b' ? [b1, b2] : []),
+            querySelectorAll: () => {
+                throw new Error('querySelectorAll must not be called on pre-tagged section');
+            },
+        };
+        expect(queryBlocks(markedSection)).toEqual([b1, b2]);
+
+        const flatSection: any = {
+            getAttribute: (k: string) => (k === 'data-mr-blocks' ? 'children' : null),
+            children: [b1, b2],
+            querySelectorAll: () => {
+                throw new Error('querySelectorAll must not be called on flat TXT section');
+            },
+        };
+        expect(queryBlocks(flatSection)).toEqual([b1, b2]);
+
+        const spanInsideMarked: any = {
+            closest: (sel: string) => (sel === '.mr-b' ? b1 : null),
+        };
+        expect(closestBlock(spanInsideMarked)).toBe(b1);
+    });
+
     it('falls back to legacy DOM block filtering when :has() throws SyntaxError', () => {
         const makeEl = (
             tagName: string,

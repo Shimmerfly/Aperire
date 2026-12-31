@@ -1,29 +1,28 @@
 package com.dollchestra.aperire.data.extension.runtime
 
-import com.dokar.quickjs.QuickJs
-import com.dokar.quickjs.binding.define
 import com.dollchestra.aperire.domain.extension.ExtensionAuthRequiredException
 import com.dollchestra.aperire.domain.extension.ExtensionException
 import com.dollchestra.aperire.domain.extension.ExtensionManifest
 import com.dollchestra.aperire.domain.extension.ExtensionRuntimeException
 import java.io.Closeable
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import uniffi.aperire_core.AperireFfiException
+import uniffi.aperire_core.FfiExtensionHostBridge
+import uniffi.aperire_core.RustExtensionJsRuntime
 
 interface ExtensionKvStorage {
     fun get(key: String): String?
@@ -44,7 +43,6 @@ class ExtensionJsRuntime(
     val manifest: ExtensionManifest,
     private val scriptSource: String,
     private val httpBridge: ExtensionHttpBridge,
-    private val htmlBridge: ExtensionHtmlBridge = ExtensionHtmlBridge(),
     private val storage: ExtensionKvStorage = InMemoryExtensionKvStorage(),
     private val settings: ExtensionSettingsAccessor = InMemoryExtensionSettingsAccessor(),
     private val onLog: (level: String, message: String) -> Unit = { _, _ -> },
@@ -54,7 +52,6 @@ class ExtensionJsRuntime(
 
     companion object {
         const val DEFAULT_EXECUTION_TIMEOUT_MS = 30_000L
-        private const val BRIDGE_NAME = "__aperireBridge"
     }
 
     private val json = Json {
@@ -63,26 +60,9 @@ class ExtensionJsRuntime(
         isLenient = false
     }
 
-    private class PendingDispatch(
-        val deferred: CompletableDeferred<String> = CompletableDeferred(),
-    ) {
-        val inFlightFetchJobs: MutableSet<Job> = ConcurrentHashMap.newKeySet()
-        @Volatile
-        var lastBridgeError: Throwable? = null
-
-        fun cancelAll() {
-            inFlightFetchJobs.forEach { it.cancel() }
-            inFlightFetchJobs.clear()
-            deferred.cancel()
-        }
-    }
-
     private val mutex = Mutex()
-    private val pendingCalls = ConcurrentHashMap<String, PendingDispatch>()
-    private val nextCallId = AtomicLong(0L)
-    @Volatile
-    private var activeCallId: String? = null
-    private var quickJs: QuickJs? = null
+    private val lastBridgeError = AtomicReference<Throwable?>(null)
+    private var rustRuntime: RustExtensionJsRuntime? = null
     private var closed = false
 
     suspend fun <T> dispatch(
@@ -109,34 +89,20 @@ class ExtensionJsRuntime(
             mutex.withLock {
                 check(!closed) { "ExtensionJsRuntime for '${manifest.id}' is already closed" }
                 val engine = ensureEngineLocked()
-                val callId = nextCallId.incrementAndGet().toString()
-                val encodedCallId = json.encodeToString(callId)
-                val encodedMethod = json.encodeToString(method)
-                val encodedPayload = json.encodeToString(payloadJson)
-                val pending = PendingDispatch()
-                pendingCalls[callId] = pending
-                activeCallId = callId
+                lastBridgeError.set(null)
+                val job = currentCoroutineContext()[Job]
+                val cancelHandle = job?.invokeOnCompletion { cause ->
+                    if (cause is CancellationException) {
+                        engine.cancelActive()
+                    }
+                }
                 try {
                     runCatching {
-                        withTimeout(executionTimeoutMs) {
-                            // QuickJs.evaluate() stringifies unresolved/fulfilled Promise objects when called as a script;
-                            // resolve the async dispatch via host callbacks so both sync and async bridge calls return cleanly.
-                            engine.evaluate<Any?>(
-                                """
-                                (function() {
-                                  try {
-                                    Promise.resolve(globalThis.__aperireDispatch($encodedMethod, $encodedPayload)).then(
-                                      function(res) { globalThis.$BRIDGE_NAME.__onResult($encodedCallId, res == null ? "null" : String(res)); },
-                                      function(err) { globalThis.$BRIDGE_NAME.__onError($encodedCallId, err && err.message ? String(err.message) : String(err)); }
-                                    );
-                                  } catch (err) {
-                                    globalThis.$BRIDGE_NAME.__onError($encodedCallId, err && err.message ? String(err.message) : String(err));
-                                  }
-                                })();
-                                """.trimIndent()
-                            )
-                            pending.deferred.await()
-                        }
+                        engine.dispatchRaw(
+                            method = method,
+                            payloadJson = payloadJson,
+                            timeoutMs = executionTimeoutMs.coerceAtLeast(1L).toULong(),
+                        )
                     }.getOrElse { error ->
                         val mapped = mapDispatchError(method, error)
                         if (mapped !is CancellationException && mapped !is ExtensionAuthRequiredException) {
@@ -145,132 +111,81 @@ class ExtensionJsRuntime(
                         throw mapped
                     }
                 } finally {
-                    if (activeCallId == callId) {
-                        activeCallId = null
-                    }
-                    pendingCalls.remove(callId)?.cancelAll()
+                    cancelHandle?.dispose()
+                    lastBridgeError.set(null)
                 }
             }
         }
 
-    private fun mapDispatchError(method: String, error: Throwable): Throwable = when {
-        error is CancellationException -> error
-        error is ExtensionException -> error
-        error is IOException -> error
-        error.message?.contains("AUTH_REQUIRED") == true -> ExtensionAuthRequiredException(manifest.id)
-        else -> ExtensionRuntimeException(
-            "Extension '${manifest.id}' failed in '$method': ${error.message}",
+    private fun mapDispatchError(method: String, error: Throwable): Throwable {
+        if (error is CancellationException) return error
+        if (error is AperireFfiException.Cancelled) return CancellationException("Extension dispatch cancelled")
+        val message = error.message.orEmpty()
+        if (message.contains("AUTH_REQUIRED")) return ExtensionAuthRequiredException(manifest.id)
+        val bridged = lastBridgeError.get()
+        if (bridged is ExtensionException || bridged is IOException) return bridged
+        if (error is ExtensionException || error is IOException) return error
+        return ExtensionRuntimeException(
+            "Extension '${manifest.id}' failed in '$method': $message",
             error,
         )
     }
 
-    private suspend fun ensureEngineLocked(): QuickJs {
-        quickJs?.let { return it }
-        val engine = QuickJs.create(dispatcher)
-        val initResult = runCatching {
-            bindHostBridge(engine)
-            withTimeout(executionTimeoutMs) {
-                engine.evaluate<Any?>(scriptSource)
+    private fun ensureEngineLocked(): RustExtensionJsRuntime {
+        rustRuntime?.let { return it }
+        val hostBridge = object : FfiExtensionHostBridge {
+            override fun fetchJson(requestJson: String): String {
+                return runCatching {
+                    val response = runBlocking { httpBridge.fetchJson(requestJson) }
+                    lastBridgeError.set(null)
+                    response
+                }.getOrElse { e ->
+                    if (e !is CancellationException) {
+                        lastBridgeError.set(e)
+                    }
+                    throw AperireFfiException.Io(e.message ?: e.toString()).apply { initCause(e) }
+                }
+            }
+
+            override fun storageGet(key: String): String? = storage.get(key)
+
+            override fun storageSet(key: String, value: String?) {
+                storage.set(key, value)
+            }
+
+            override fun getSetting(key: String): String? = settings.get(key)
+
+            override fun getSettingsJson(): String = json.encodeToString(settings.getAll())
+
+            override fun log(level: String, message: String) {
+                onLog(level, message)
             }
         }
-        initResult.onFailure { error ->
-            engine.close()
+
+        val engine = runCatching {
+            RustExtensionJsRuntime.create(
+                extensionId = manifest.id,
+                scriptSource = scriptSource,
+                initTimeoutMs = executionTimeoutMs.coerceAtLeast(1L).toULong(),
+                host = hostBridge,
+            )
+        }.getOrElse { error ->
             if (error is CancellationException) throw error
             val msg = "Failed to initialize extension '${manifest.id}': ${error.message}"
             onLog("error", msg)
             throw ExtensionRuntimeException(msg, error)
         }
-        quickJs = engine
+        rustRuntime = engine
         return engine
-    }
-
-    private fun bindHostBridge(engine: QuickJs) {
-        engine.define(BRIDGE_NAME) {
-            asyncFunction("fetch") { args ->
-                val requestJson = requireNotNull(args.firstOrNull()) {
-                    "Missing requestJson argument"
-                }.toString()
-                val ownerPending = activeCallId?.let { pendingCalls[it] }
-                val fetchJob = currentCoroutineContext()[Job]
-                if (ownerPending != null && fetchJob != null) {
-                    ownerPending.inFlightFetchJobs.add(fetchJob)
-                }
-                try {
-                    runCatching { httpBridge.fetchJson(requestJson) }
-                        .onSuccess { ownerPending?.lastBridgeError = null }
-                        .onFailure { error ->
-                            if (error !is CancellationException) {
-                                ownerPending?.lastBridgeError = error
-                            }
-                        }
-                        .getOrThrow()
-                } finally {
-                    if (ownerPending != null && fetchJob != null) {
-                        ownerPending.inFlightFetchJobs.remove(fetchJob)
-                    }
-                }
-            }
-            function("__onResult") { args ->
-                val callId = args.getOrNull(0)?.toString() ?: return@function
-                val payload = args.getOrNull(1)?.toString() ?: "null"
-                pendingCalls.remove(callId)?.deferred?.complete(payload)
-            }
-            function("__onError") { args ->
-                val callId = args.getOrNull(0)?.toString() ?: return@function
-                val message = args.getOrNull(1)?.toString().orEmpty().ifBlank { "Unknown JS error" }
-                val pending = pendingCalls.remove(callId) ?: return@function
-                val bridged = pending.lastBridgeError
-                val error = when {
-                    message.contains("AUTH_REQUIRED") -> ExtensionAuthRequiredException(manifest.id)
-                    bridged is ExtensionException || bridged is IOException -> bridged
-                    else -> ExtensionRuntimeException("Extension '${manifest.id}' failed: $message")
-                }
-                pending.deferred.completeExceptionally(error)
-            }
-            function("htmlSelectAll") { args ->
-                val html = args.getOrNull(0)?.toString().orEmpty()
-                val selector = args.getOrNull(1)?.toString().orEmpty()
-                htmlBridge.selectAll(html, selector)
-            }
-            function("htmlSelectFirst") { args ->
-                val html = args.getOrNull(0)?.toString().orEmpty()
-                val selector = args.getOrNull(1)?.toString().orEmpty()
-                htmlBridge.selectFirst(html, selector)
-            }
-            function("htmlCleanChapter") { args ->
-                val html = args.getOrNull(0)?.toString().orEmpty()
-                htmlBridge.cleanChapterHtml(html)
-            }
-            function("storageGet") { args ->
-                val key = args.getOrNull(0)?.toString().orEmpty()
-                storage.get(key)
-            }
-            function("storageSet") { args ->
-                val key = args.getOrNull(0)?.toString().orEmpty()
-                val value = args.getOrNull(1)?.toString()
-                storage.set(key, value)
-            }
-            function("getSetting") { args ->
-                val key = args.getOrNull(0)?.toString().orEmpty()
-                settings.get(key)
-            }
-            function("getSettings") {
-                json.encodeToString(settings.getAll())
-            }
-            function("log") { args ->
-                val level = args.getOrNull(0)?.toString() ?: "info"
-                val message = args.getOrNull(1)?.toString().orEmpty()
-                onLog(level, message)
-            }
-        }
     }
 
     override fun close() {
         closed = true
-        activeCallId = null
-        pendingCalls.values.forEach { it.cancelAll() }
-        pendingCalls.clear()
-        quickJs?.close()
-        quickJs = null
+        lastBridgeError.set(null)
+        rustRuntime?.let { rt ->
+            runCatching { rt.shutdown() }
+            runCatching { rt.close() }
+        }
+        rustRuntime = null
     }
 }

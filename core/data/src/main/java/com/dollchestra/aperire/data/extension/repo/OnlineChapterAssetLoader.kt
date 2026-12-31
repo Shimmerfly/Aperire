@@ -13,8 +13,7 @@ import com.dollchestra.aperire.domain.extension.ExtensionAuthRequiredException
 import com.dollchestra.aperire.domain.extension.ExtensionRateLimitException
 import com.dollchestra.aperire.domain.extension.OnlineTocMapper
 import com.dollchestra.aperire.domain.extension.RemoteChapterContent
-import com.dollchestra.aperire.domain.reader.ChapterBundlePayload
-import com.dollchestra.aperire.domain.reader.ReaderJson
+import com.dollchestra.aperire.domain.reader.ChineseConversionMode
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -38,7 +37,7 @@ enum class OnlineAssetErrorKind(val httpStatus: Int, val reasonPhrase: String) {
 }
 
 sealed interface OnlineChapterBundleResult {
-    data class Success(val bundleJson: String) : OnlineChapterBundleResult
+    data class Success(val wireBytes: ByteArray) : OnlineChapterBundleResult
     data class Failure(
         val kind: OnlineAssetErrorKind,
         val message: String,
@@ -112,6 +111,7 @@ class OnlineChapterAssetLoader(
         resourcePrefix: String,
         isEphemeral: Boolean,
         groupTitle: String? = null,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
     ): OnlineChapterBundleResult {
         val chapterId = OnlineTocMapper.extractRemoteChapterId(chapter)
             ?: return OnlineChapterBundleResult.Failure(
@@ -136,18 +136,18 @@ class OnlineChapterAssetLoader(
             return classifyFailure(error)
         }
 
-        val formatted = OnlineChapterBundleFormatter.format(
+        val formatted = OnlineChapterBundleFormatter.formatWire(
             content = content,
             chapterIndex = chapter.index,
             resourcePrefix = resourcePrefix,
             groupTitle = groupTitle ?: content.groupTitle,
+            conversionMode = conversionMode,
         )
         for ((relativePath, remoteUrl) in formatted.imageUrlMap) {
             imageUrlRegistry[imageRegistryKey(bookUuid, relativePath)] = remoteUrl
         }
 
-        val bundleJson = ReaderJson.encodeToString(ChapterBundlePayload.serializer(), formatted.payload)
-        return OnlineChapterBundleResult.Success(bundleJson)
+        return OnlineChapterBundleResult.Success(formatted.wireBytes)
     }
 
     suspend fun loadChapterContent(

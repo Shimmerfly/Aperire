@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -90,7 +89,7 @@ import com.dollchestra.aperire.domain.reader.BookSearchScope
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSearchGroup
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
@@ -100,9 +99,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSheetDismissAction
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SheetDismissStyle
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDismissStyle
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -129,7 +128,6 @@ private object SearchSheetTokens {
     const val CONTENT_TYPE_DIVIDER = "search_reading_divider"
     const val CONTENT_TYPE_HEADER = "search_section_header"
     const val CONTENT_TYPE_MATCH = "search_match"
-    const val CONTENT_TYPE_IME_SPACER = "search_ime_spacer"
 }
 
 private class ProgrammaticScrollGuard {
@@ -160,7 +158,7 @@ fun ReaderSearchSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         fixedHeightFraction = 0.85f,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
     ) {
         val sheetDismissAction = LocalSheetDismissAction.current
@@ -178,7 +176,7 @@ fun ReaderSearchSheet(
                 if (!isExpandedSideSheet) {
                     isDissolvingToDock = true
                     onBeforeAnimatedDismissToDock()
-                    sheetDismissAction?.invoke(SheetDismissStyle.Dissolve) ?: onDismiss()
+                    sheetDismissAction?.invoke(AperireSheetDismissStyle.Dissolve) ?: onDismiss()
                 }
             },
             onRemoveHistoryQuery = onRemoveHistoryQuery,
@@ -329,12 +327,11 @@ fun ReaderSearchSheetContent(
                         onClearHistory = {
                             haptics.click()
                             onClearHistory()
-                        },
-                        modifier = Modifier.imePadding()
+                        }
                     )
                 }
                 searchState.isSearching && !searchState.hasResults -> {
-                    SearchScanningSection(modifier = Modifier.imePadding())
+                    SearchScanningSection()
                 }
                 !searchState.isSearching && !searchState.hasResults -> {
                     SearchEmptyResultsSection(
@@ -342,8 +339,7 @@ fun ReaderSearchSheetContent(
                         onSearchWholeBook = {
                             haptics.click()
                             onUpdateOptions(searchState.options.copy(scope = BookSearchScope.WholeBook))
-                        },
-                        modifier = Modifier.imePadding()
+                        }
                     )
                 }
                 else -> {
@@ -632,7 +628,7 @@ private fun SearchInputBar(
 ) {
     Surface(
         shape = PillShape,
-        color = defaultSegmentedContainerColor(),
+        color = defaultListContainerColor(),
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = modifier
             .fillMaxWidth()
@@ -777,7 +773,7 @@ private fun SearchOptionIconToggle(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            defaultSegmentedContainerColor()
+            defaultListContainerColor()
         },
         animationSpec = MotionTokens.snappyToggle(),
         label = "search_option_container"
@@ -861,7 +857,7 @@ private fun SearchSummaryRow(
             val cachedTotal = cachedChapterCount + skippedUncachedChapters
             Surface(
                 shape = PillShape,
-                color = defaultSegmentedContainerColor()
+                color = defaultListContainerColor()
             ) {
                 Text(
                     text = stringResource(
@@ -924,7 +920,7 @@ private fun SearchIdleSection(
         ) {
             Surface(
                 shape = CircleShape,
-                color = defaultSegmentedContainerColor(),
+                color = defaultListContainerColor(),
                 modifier = Modifier.size(52.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -994,7 +990,7 @@ private fun SearchIdleSection(
             recentQueries.forEach { recent ->
                 Surface(
                     shape = SearchSheetTokens.HistoryChipShape,
-                    color = defaultSegmentedContainerColor(),
+                    color = defaultListContainerColor(),
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.height(34.dp)
                 ) {
@@ -1045,7 +1041,7 @@ private fun SearchEmptyResultsSection(
     ) {
         Surface(
             shape = CircleShape,
-            color = defaultSegmentedContainerColor(),
+            color = defaultListContainerColor(),
             modifier = Modifier.size(52.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -1132,7 +1128,7 @@ private fun SearchResultsList(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SegmentedItemGap),
+            verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
             modifier = Modifier.fillMaxSize()
         ) {
             items(
@@ -1151,7 +1147,7 @@ private fun SearchResultsList(
                         )
                     }
                     is SearchResultRow.SectionTitle -> {
-                        SectionHeader(
+                        AperireSectionHeader(
                             title = row.title,
                             modifier = if (row.addTopGap) {
                                 Modifier.padding(top = AperireListSpacing.BlockGap)
@@ -1179,10 +1175,6 @@ private fun SearchResultsList(
                     }
                 }
             }
-
-            item(key = "search_ime_spacer", contentType = SearchSheetTokens.CONTENT_TYPE_IME_SPACER) {
-                Spacer(modifier = Modifier.imePadding())
-            }
         }
 
         AnimatedAperireFab(
@@ -1194,7 +1186,6 @@ private fun SearchResultsList(
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .imePadding()
                 .padding(bottom = 10.dp),
         )
     }
@@ -1244,7 +1235,7 @@ private fun SearchMatchSkeletonRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(defaultSegmentedContainerColor())
+            .background(defaultListContainerColor())
             .heightIn(min = SearchSheetTokens.MatchRowMinHeight)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -1281,7 +1272,7 @@ private fun SearchMatchRow(
     val containerColor = if (isActive) {
         colorScheme.secondaryContainer
     } else {
-        defaultSegmentedContainerColor()
+        defaultListContainerColor()
     }
     val textColor = if (isActive) {
         colorScheme.onSecondaryContainer

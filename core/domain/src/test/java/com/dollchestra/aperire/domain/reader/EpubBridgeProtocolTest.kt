@@ -14,16 +14,14 @@ class EpubBridgeProtocolTest {
             bookUuid = "uuid-42",
             totalChapters = 12,
             minChapterIndex = 1,
-            chapterUrls = listOf(
-                "https://reader.aperire.local/books/uuid-42/cover.xhtml?__chapter=0",
-                "https://reader.aperire.local/books/uuid-42/text/ch1.xhtml?__chapter=1"
-            ),
+            chapterUrlPrefix = "https://reader.aperire.local/books/uuid-42/__chapter/",
             language = "ru"
         )
         val configureJson = ReaderJson.encodeToString<ReaderInboundCommand>(configure)
         assertTrue(configureJson.contains("\"type\":\"CONFIGURE_BOOK\""))
         assertTrue(configureJson.contains("\"bookUuid\":\"uuid-42\""))
         assertTrue(configureJson.contains("\"totalChapters\":12"))
+        assertTrue(configureJson.contains("\"chapterUrlPrefix\":\"https://reader.aperire.local/books/uuid-42/__chapter/\""))
         assertTrue(configureJson.contains("\"language\":\"ru\""))
 
         val resetJson = ReaderJson.encodeToString<ReaderInboundCommand>(ReaderInboundCommand.ResetStage())
@@ -313,6 +311,37 @@ class EpubBridgeProtocolTest {
         val encoded = ReaderJson.encodeToString(payload)
         val decoded = ReaderJson.decodeFromString<ChapterBundlePayload>(encoded)
         assertEquals(payload, decoded)
+    }
+
+    @Test
+    fun testChapterBundleWireCodecDecodesAprbFrame() {
+        val metaJson = """{"chapterIndex":4,"externalCssUrls":["/a.css"],"inlineCss":"","bodyClasses":[],""" +
+            """"isFixedLayout":false,"viewportWidth":0,"viewportHeight":0,""" +
+            """"preAnnotated":true,"hasInlineColors":false,"hasFootnoteCandidates":false,"hasStylesheetColors":false}"""
+        val html = "<section id=\"chapter-4\" class=\"mr-chapter\"><p>\"Quoted\" &amp; 换行\n第二行</p></section>"
+        val metaBytes = metaJson.toByteArray(Charsets.UTF_8)
+        val htmlBytes = html.toByteArray(Charsets.UTF_8)
+        val frame = ByteArray(8 + metaBytes.size + htmlBytes.size)
+        frame[0] = 'A'.code.toByte()
+        frame[1] = 'P'.code.toByte()
+        frame[2] = 'R'.code.toByte()
+        frame[3] = 'B'.code.toByte()
+        frame[4] = (metaBytes.size and 0xFF).toByte()
+        frame[5] = ((metaBytes.size ushr 8) and 0xFF).toByte()
+        frame[6] = ((metaBytes.size ushr 16) and 0xFF).toByte()
+        frame[7] = ((metaBytes.size ushr 24) and 0xFF).toByte()
+        metaBytes.copyInto(frame, destinationOffset = 8)
+        htmlBytes.copyInto(frame, destinationOffset = 8 + metaBytes.size)
+
+        assertTrue(ChapterBundleWireCodec.isWireFormat(frame))
+        val decoded = ChapterBundleWireCodec.decode(frame)
+        assertEquals(4, decoded.chapterIndex)
+        assertEquals(listOf("/a.css"), decoded.externalCssUrls)
+        assertEquals(html, decoded.sectionHtml)
+        assertTrue(decoded.preAnnotated)
+        assertFalse(decoded.hasInlineColors)
+        assertFalse(decoded.hasFootnoteCandidates)
+        assertFalse(decoded.hasStylesheetColors)
     }
 
     @Test

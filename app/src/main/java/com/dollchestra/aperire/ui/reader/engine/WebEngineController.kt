@@ -16,6 +16,7 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ResolvedWritingLayout
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
+import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.domain.reader.parseReaderTapActionToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +62,7 @@ data class PendingChapterDispatch(
         return ReaderInboundCommand.Navigate(
             requestId = seekRequestId,
             chapterIndex = chapter.index,
-            url = BookAssetProvider.buildChapterUrl(bookUuid, chapter),
+            url = BookAssetProvider.buildCanonicalChapterUrl(bookUuid, chapter.index),
             direction = direction,
             toEnd = toEnd,
             initialProgress = initialProgress,
@@ -108,6 +109,7 @@ sealed interface WebEnginePhase {
 internal interface WebViewTransport {
     fun loadUrl(url: String)
     fun sendCommand(command: ReaderInboundCommand)
+    fun onShellPageFinished() {}
     var isSelectionActive: Boolean
     fun updateBoundaryState(isAtFirstPage: Boolean, isAtLastPage: Boolean)
 }
@@ -119,6 +121,10 @@ private class AndroidWebViewTransport(
 
     override fun sendCommand(command: ReaderInboundCommand) =
         WebBridgeCommander.sendCommand(webView, command)
+
+    override fun onShellPageFinished() {
+        WebBridgeCommander.attachMessagePort(webView)
+    }
 
     override var isSelectionActive: Boolean
         get() = (webView as? ReaderWebView)?.isSelectionActive == true
@@ -182,6 +188,8 @@ class WebEngineController : ReaderEngineHandle {
         private set
     private var lastSearchLocateEpoch: Long = -1L
     internal var lastTtsHighlightCommand: ReaderInboundCommand.SetTtsHighlight? = null
+        private set
+    internal var lastChapterFootnotesCommand: ReaderInboundCommand.ApplyChapterFootnotes? = null
         private set
 
     var bridgeHandler = WebBridgeHandler(onEvent = ::handleOutboundEvent)
@@ -383,6 +391,7 @@ class WebEngineController : ReaderEngineHandle {
         if (url == null || !url.startsWith(virtualOrigin, ignoreCase = true) ||
             url.substringBefore('#') != ReaderAssetCache.SHELL_URL
         ) return
+        transport?.onShellPageFinished()
         val updated = current.copy(isPageFinished = true)
         _phase.value = updated
         completeLoadingIfReady(updated)
@@ -495,6 +504,22 @@ class WebEngineController : ReaderEngineHandle {
         )
         if (lastTtsHighlightCommand == command) return
         lastTtsHighlightCommand = command
+        refreshVisualStyleSignature()
+        sendCommandOrQueue(command)
+    }
+
+    fun setChapterFootnotes(
+        chapterIndex: Int,
+        footnotes: List<UserFootnotePatchDto>,
+    ) {
+        if (chapterIndex < 0) return
+        if (lastChapterFootnotesCommand == null && footnotes.isEmpty()) return
+        val command = ReaderInboundCommand.ApplyChapterFootnotes(
+            chapterIndex = chapterIndex,
+            footnotes = footnotes,
+        )
+        if (lastChapterFootnotesCommand == command) return
+        lastChapterFootnotesCommand = command
         refreshVisualStyleSignature()
         sendCommandOrQueue(command)
     }
@@ -814,6 +839,9 @@ class WebEngineController : ReaderEngineHandle {
         lastTtsHighlightCommand?.let { cmd ->
             if (none { it is ReaderInboundCommand.SetTtsHighlight }) add(cmd)
         }
+        lastChapterFootnotesCommand?.let { cmd ->
+            if (none { it is ReaderInboundCommand.ApplyChapterFootnotes }) add(cmd)
+        }
     }
 
     private fun dispatchPendingSeek(pending: PendingChapterDispatch) {
@@ -852,6 +880,7 @@ class WebEngineController : ReaderEngineHandle {
         var hash = appliedStyleSnapshot?.visualSignatureHash() ?: 0
         hash = 31 * hash + (lastSearchHighlightsCommand?.hashCode() ?: 0)
         hash = 31 * hash + (lastTtsHighlightCommand?.hashCode() ?: 0)
+        hash = 31 * hash + (lastChapterFootnotesCommand?.hashCode() ?: 0)
         _visualStyleSignature.value = hash
     }
 
@@ -880,7 +909,7 @@ class WebEngineController : ReaderEngineHandle {
             bookUuid = bookUuid,
             totalChapters = chapters.size,
             minChapterIndex = minIdx,
-            chapterUrls = BookAssetProvider.resolveChapterUrls(bookUuid, chapters),
+            chapterUrlPrefix = BookAssetProvider.buildChapterUrlPrefix(bookUuid),
             memoryBudget = ReaderMemoryBudgetPayload.from(memoryConfig),
             conservativePreload = conservativePreload,
             language = normalizedLanguage,
@@ -943,6 +972,7 @@ class WebEngineController : ReaderEngineHandle {
         is ReaderInboundCommand.UpdateGestures,
         is ReaderInboundCommand.SetSearchHighlights,
         is ReaderInboundCommand.SetTtsHighlight,
+        is ReaderInboundCommand.ApplyChapterFootnotes,
         is ReaderInboundCommand.ReloadChapter -> 2
         is ReaderInboundCommand.Navigate -> 3
         is ReaderInboundCommand.TurnPage,

@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.parser
 
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import androidx.collection.LruCache
@@ -11,10 +12,14 @@ import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.reader.BookSearchOptions
+import com.dollchestra.aperire.domain.reader.ChapterSearchGroup
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
+import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.charset.Charset
 import java.util.concurrent.atomic.AtomicBoolean
+import uniffi.aperire_core.TxtBookHandle
 
 private const val SESSION_TAG = "BookSessionPool"
 private const val DEFAULT_TXT_CACHE_BYTES = 4 * 1024 * 1024
@@ -22,6 +27,11 @@ private const val DEFAULT_SEARCH_TEXT_CACHE_BYTES = 8 * 1024 * 1024
 private const val LOW_MEMORY_SEARCH_TEXT_CACHE_BYTES = 1 * 1024 * 1024
 
 private data class SearchBlocksCacheKey(
+    val chapterIndex: Int,
+    val conversionMode: ChineseConversionMode
+)
+
+private data class TxtBundleCacheKey(
     val chapterIndex: Int,
     val conversionMode: ChineseConversionMode
 )
@@ -38,12 +48,15 @@ class BookSession(
     private val archiveLock = Any()
 
     private var txtReadChannel: BookReadChannel? = null
+    private var txtNativeHandle: RustNativeTxtHandle? = null
     private val txtLock = Any()
     private val txtCharset: Charset by lazy(LazyThreadSafetyMode.PUBLICATION) {
         TxtParser.resolveCharset(book.charset)
     }
-    private val txtChapterCache = object : LruCache<Int, CachedChapterBundle>(DEFAULT_TXT_CACHE_BYTES) {
-        override fun sizeOf(key: Int, value: CachedChapterBundle): Int = value.estimatedByteSize
+    private val txtCharsetName: String
+        get() = book.charset.ifBlank { "UTF-8" }
+    private val txtChapterCache = object : LruCache<TxtBundleCacheKey, ByteArray>(DEFAULT_TXT_CACHE_BYTES) {
+        override fun sizeOf(key: TxtBundleCacheKey, value: ByteArray): Int = value.size
     }
     private val searchBlocksLock = Any()
     private val searchBlocksCache = object : LruCache<SearchBlocksCacheKey, List<String>>(DEFAULT_SEARCH_TEXT_CACHE_BYTES) {
@@ -75,7 +88,7 @@ class BookSession(
 
     fun hasOpenArchive(): Boolean = synchronized(archiveLock) { internalArchive != null }
 
-    fun hasOpenTxtChannel(): Boolean = synchronized(txtLock) { txtReadChannel != null }
+    fun hasOpenTxtChannel(): Boolean = synchronized(txtLock) { txtNativeHandle != null || txtReadChannel != null }
 
     fun resolveArchive(): BookArchive? {
         if (isClosed.get()) return null
@@ -94,6 +107,32 @@ class BookSession(
                         null
                     } else {
                         internalArchive = opened
+                        opened
+                    }
+                }
+            }
+        }
+    }
+
+    fun resolveTxtHandle(): RustNativeTxtHandle? {
+        if (isClosed.get() || txtChannelFactory != null) return null
+        return synchronized(txtLock) {
+            if (isClosed.get()) {
+                null
+            } else {
+                txtNativeHandle ?: run {
+                    val opened = runCatching {
+                        RustNativeTxtHandle.open(context, book.fileUri, txtCharsetName)
+                    }.onFailure { error ->
+                        Log.w(SESSION_TAG, "Failed to open native TXT handle for bookId=${book.id}: ${error.message}")
+                    }.getOrNull()
+                    if (opened == null) {
+                        null
+                    } else if (isClosed.get()) {
+                        runCatching { opened.close() }
+                        null
+                    } else {
+                        txtNativeHandle = opened
                         opened
                     }
                 }
@@ -129,21 +168,77 @@ class BookSession(
         }
     }
 
-    fun getOrLoadTxtBundle(channel: FileChannel, chapter: Chapter): CachedChapterBundle? {
+    fun getOrLoadTxtBundleWire(
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray? {
+        val cacheKey = TxtBundleCacheKey(chapter.index, conversionMode)
         val cached = synchronized(txtLock) {
-            if (isClosed.get()) null else txtChapterCache.get(chapter.index)
+            if (isClosed.get()) null else txtChapterCache.get(cacheKey)
         }
         if (cached != null) return cached
         if (isClosed.get()) return null
-        val bundle = runCatching {
-            TxtParser.loadChapterBundle(channel, txtCharset, chapter)
-        }.getOrNull() ?: return null
+        val wireBytes = resolveTxtHandle()?.let { nativeHandle ->
+            runCatching { nativeHandle.loadChapterBundleWire(chapter, conversionMode) }.getOrNull()
+        } ?: run {
+            val channel = resolveTxtChannel() ?: return null
+            runCatching { TxtParser.loadChapterBundleWire(channel, txtCharset, chapter, conversionMode) }.getOrNull()
+        } ?: return null
         synchronized(txtLock) {
             if (!isClosed.get()) {
-                txtChapterCache.put(chapter.index, bundle)
+                txtChapterCache.put(cacheKey, wireBytes)
             }
         }
-        return bundle
+        return wireBytes
+    }
+
+    fun loadTxtChapterSnippet(chapter: Chapter, maxLength: Int = 50): String {
+        if (isClosed.get() || maxLength <= 0) return ""
+        resolveTxtHandle()?.let { nativeHandle ->
+            return runCatching { nativeHandle.loadChapterSnippet(chapter, maxLength) }.getOrDefault("")
+        }
+        val channel = resolveTxtChannel() ?: return ""
+        return TxtParser.loadChapterSnippet(channel, txtCharsetName, chapter, maxLength)
+    }
+
+    fun extractTxtChapterBlocks(
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None
+    ): List<String> {
+        if (isClosed.get() || chapter.byteLength <= 0L) return emptyList()
+        resolveTxtHandle()?.let { nativeHandle ->
+            return runCatching { nativeHandle.extractChapterBlocks(chapter, conversionMode) }.getOrDefault(emptyList())
+        }
+        val channel = resolveTxtChannel() ?: return emptyList()
+        return if (conversionMode == ChineseConversionMode.None) {
+            TxtParser.extractChapterBlocks(channel, txtCharsetName, chapter)
+        } else {
+            TxtParser.extractSearchBlocks(channel, txtCharsetName, chapter, conversionMode)
+        }
+    }
+
+    fun searchTxtChapters(
+        chapters: List<Chapter>,
+        query: String,
+        options: BookSearchOptions = BookSearchOptions(),
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+        materializeAll: Boolean = false,
+        eagerMaterializeThreshold: Int = 200,
+        priorityChapterIndex: Int = 0,
+    ): List<ChapterSearchGroup>? {
+        if (isClosed.get() || chapters.isEmpty()) return null
+        val nativeHandle = resolveTxtHandle() ?: return null
+        return runCatching {
+            nativeHandle.searchChapters(
+                chapters = chapters,
+                query = query,
+                options = options,
+                conversionMode = conversionMode,
+                materializeAll = materializeAll,
+                eagerMaterializeThreshold = eagerMaterializeThreshold,
+                priorityChapterIndex = priorityChapterIndex,
+            )
+        }.getOrNull()
     }
 
     fun getCachedSearchBlocks(
@@ -198,6 +293,8 @@ class BookSession(
             internalArchive = null
         }
         synchronized(txtLock) {
+            runCatching { txtNativeHandle?.close() }
+            txtNativeHandle = null
             runCatching { txtReadChannel?.close() }
             txtReadChannel = null
             txtChapterCache.evictAll()
@@ -293,7 +390,8 @@ object BookSessionPool {
         book: Book,
         chapters: List<Chapter>,
         chapterIndices: List<Int>,
-        resourcePrefix: String = "/books/${book.bookUuid.lowercase()}/"
+        resourcePrefix: String = "/books/${book.bookUuid.lowercase()}/",
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
     ) {
         if (chapterIndices.isEmpty() || chapters.isEmpty() || !book.hasLocalSource) return
         withSession(context, book) { session ->
@@ -302,21 +400,21 @@ object BookSessionPool {
                 for (idx in chapterIndices) {
                     val ch = chapters.getOrNull(idx) ?: continue
                     runCatching {
-                        session.pipeline.processChapterBundle(
+                        session.pipeline.processChapterBundleWire(
                             archive = archive,
                             bookId = book.id,
                             targetPath = ch.primaryResourcePath,
                             chapters = chapters,
                             resourcePrefix = resourcePrefix,
-                            resolvedChapter = ch
+                            resolvedChapter = ch,
+                            conversionMode = conversionMode,
                         )
                     }
                 }
             } else if (book.format.equals(BookFormat.TXT.extension, ignoreCase = true)) {
-                val channel = session.resolveTxtChannel() ?: return@withSession
                 for (idx in chapterIndices) {
                     val ch = chapters.getOrNull(idx) ?: continue
-                    session.getOrLoadTxtBundle(channel, ch)
+                    session.getOrLoadTxtBundleWire(ch, conversionMode)
                 }
             }
         }
@@ -390,6 +488,120 @@ object BookSessionPool {
                 ?: break
             sessions.remove(victim.book.id)
             out.add(victim)
+        }
+    }
+}
+
+class RustNativeTxtHandle private constructor(
+    private val handle: TxtBookHandle,
+    private val ownedPfd: ParcelFileDescriptor? = null,
+    private val spooledTempFile: File? = null,
+) : AutoCloseable {
+    private val closed = AtomicBoolean(false)
+
+    fun loadChapterBundleWire(
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): ByteArray = translateFfiError {
+        handle.loadChapterBundleWire(
+            chapterIndex = chapter.index,
+            chapterTitle = chapter.title,
+            startByteOffset = chapter.startByteOffset,
+            byteLength = chapter.byteLength,
+            conversionMode = conversionMode.toFfi(),
+        )
+    }
+
+    fun loadChapterSnippet(chapter: Chapter, maxLength: Int): String = translateFfiError {
+        handle.loadChapterSnippet(
+            chapterTitle = chapter.title,
+            startByteOffset = chapter.startByteOffset,
+            byteLength = chapter.byteLength,
+            maxLength = maxLength.coerceAtLeast(0).toUInt(),
+        )
+    }
+
+    fun extractChapterBlocks(
+        chapter: Chapter,
+        conversionMode: ChineseConversionMode = ChineseConversionMode.None,
+    ): List<String> = translateFfiError {
+        handle.extractChapterBlocks(
+            startByteOffset = chapter.startByteOffset,
+            byteLength = chapter.byteLength,
+            conversionMode = conversionMode.toFfi(),
+        )
+    }
+
+    fun searchChapters(
+        chapters: List<Chapter>,
+        query: String,
+        options: BookSearchOptions,
+        conversionMode: ChineseConversionMode,
+        materializeAll: Boolean,
+        eagerMaterializeThreshold: Int,
+        priorityChapterIndex: Int,
+    ): List<ChapterSearchGroup> = translateFfiError {
+        handle.searchChapters(
+            chapters = chapters.map { it.toFfi() },
+            query = query,
+            matchCase = options.matchCase,
+            wholeWord = options.wholeWord,
+            conversionMode = conversionMode.toFfi(),
+            materializeAll = materializeAll,
+            eagerMaterializeThreshold = eagerMaterializeThreshold,
+            priorityChapterIndex = priorityChapterIndex,
+        ).map { it.toDomain() }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        runCatching { handle.close() }
+        runCatching { ownedPfd?.close() }
+        runCatching { spooledTempFile?.delete() }
+    }
+
+    companion object {
+        fun open(context: Context, fileUri: String, charset: String): RustNativeTxtHandle {
+            val resolvedCharset = charset.ifBlank { "UTF-8" }
+            val sandboxFile = BookStorageHelper.getSandboxFileOrNull(context, fileUri)
+            if (sandboxFile != null) {
+                val handle = translateFfiError {
+                    TxtBookHandle.openFile(sandboxFile.absolutePath, resolvedCharset)
+                }
+                return RustNativeTxtHandle(handle = handle)
+            }
+            val pfd = BookStorageHelper.openFileDescriptor(context, fileUri)
+            var opened = false
+            try {
+                if (BookArchiveOpener.isSeekablePfd(pfd)) {
+                    val dupFd = runCatching { pfd.dup().detachFd() }.getOrNull()
+                    if (dupFd != null && dupFd >= 0) {
+                        val handle = translateFfiError {
+                            TxtBookHandle.openFd(dupFd, resolvedCharset)
+                        }
+                        opened = true
+                        return RustNativeTxtHandle(handle = handle, ownedPfd = pfd)
+                    }
+                }
+                val spooled = BookArchiveOpener.spoolPfdToTempFile(pfd, "txt", context.cacheDir)
+                var spooledOpened = false
+                return try {
+                    val handle = translateFfiError {
+                        TxtBookHandle.openFile(spooled.absolutePath, resolvedCharset)
+                    }
+                    opened = true
+                    spooledOpened = true
+                    RustNativeTxtHandle(
+                        handle = handle,
+                        ownedPfd = pfd,
+                        spooledTempFile = spooled,
+                    )
+                } finally {
+                    if (!spooledOpened) spooled.delete()
+                }
+            } finally {
+                if (!opened) runCatching { pfd.close() }
+            }
         }
     }
 }

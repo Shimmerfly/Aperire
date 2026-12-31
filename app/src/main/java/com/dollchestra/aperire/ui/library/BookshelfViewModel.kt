@@ -405,7 +405,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 val hasDiscreteFacetFilter = criteria.filter.readingStatus != null ||
                     criteria.filter.format != null ||
                     criteria.filter.origin != null
-                val isSearchFiltering = normalizedTerms.isNotEmpty() || criteria.filter.hasFacetFilter
 
                 val scoreMap = if (normalizedTerms.isNotEmpty()) HashMap<Long, Int>() else emptyMap()
                 val queryAndEntityMatchedBooks = if (!hasQueryOrEntity) {
@@ -493,7 +492,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                         books = categoryBooks,
                         settings = effectiveSettings,
                         aliasIndex = aliasIndex,
-                        unwrapSingleBookGroups = isSearchFiltering,
                         relevanceScores = scoreMap,
                         readingProgressByBookId = categoryProgressForSort,
                         indexLocale = criteria.indexLocale,
@@ -738,10 +736,12 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     private val _activeGroupPath = MutableStateFlow<List<ActiveGroupKey>>(emptyList())
 
     fun openPrimaryGroup(group: BookGroup) {
+        if (group.bookCount <= 1) return
         _activeGroupPath.value = listOf(ActiveGroupKey(group.type, group.key))
     }
 
     fun openSecondaryGroup(group: BookGroup) {
+        if (group.bookCount <= 1) return
         _activeGroupPath.update { current ->
             val primary = current.firstOrNull() ?: return@update current
             listOf(primary, ActiveGroupKey(group.type, group.key))
@@ -1055,9 +1055,10 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setRoamArrangement(arrangement: BookshelfRoamArrangement) {
-        viewModelScope.launch {
-            settingsStore.updateRoamArrangement(arrangement)
-        }
+        updateActiveViewOption(
+            updateGlobal = { settingsStore.updateRoamArrangement(arrangement) },
+            updateCategory = { it.copy(roamArrangement = arrangement) }
+        )
     }
 
     fun setGroupBy(groupBy: BookshelfGroupBy) {
@@ -1154,6 +1155,24 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                     name = sanitized,
                     autoRule = autoRule,
                     selectAfterCreate = selectAfterCreate
+                )
+            }
+        }
+    }
+
+    fun updateCategory(
+        categoryId: Long,
+        name: String,
+        autoRule: CategoryAutoRule? = null,
+    ) {
+        val sanitized = Category.sanitizeName(name)
+        if (sanitized.isEmpty()) return
+        viewModelScope.launch {
+            categoryPersistMutex.withLock {
+                categoryRepository.updateCategory(
+                    categoryId = categoryId,
+                    newName = sanitized,
+                    autoRule = autoRule,
                 )
             }
         }
@@ -1301,6 +1320,7 @@ private fun buildRoamBandsForPage(
     if (settings.groupBy == BookshelfGroupBy.None || displayItems.isEmpty()) return emptyList()
     val bands = ArrayList<RoamBookBand>()
     val looseBooks = ArrayList<Book>()
+    val seenBookIds = HashSet<Long>()
     for (item in displayItems) {
         when (item) {
             is BookshelfDisplayItem.Group -> {
@@ -1312,7 +1332,7 @@ private fun buildRoamBandsForPage(
                     indexLocale = indexLocale,
                     textBucketResolver = textBucketResolver,
                     randomSeed = randomSeed,
-                )
+                ).filter { seenBookIds.add(it.id) }
                 if (orderedBooks.isNotEmpty()) {
                     bands.add(
                         RoamBookBand(
@@ -1323,7 +1343,11 @@ private fun buildRoamBandsForPage(
                     )
                 }
             }
-            is BookshelfDisplayItem.SingleBook -> looseBooks.add(item.book)
+            is BookshelfDisplayItem.SingleBook -> {
+                if (seenBookIds.add(item.book.id)) {
+                    looseBooks.add(item.book)
+                }
+            }
             is BookshelfDisplayItem.SectionHeader -> Unit
         }
     }
@@ -1375,7 +1399,6 @@ private fun BookshelfSettings.forOrganizationComputation(): BookshelfSettings = 
     groupAliasRules = groupAliasRules,
     pinnedBookUuids = pinnedBookUuids,
     pinnedGroups = pinnedGroups,
-    unwrapSingleBookGroups = unwrapSingleBookGroups,
     groupBy = groupBy,
     subGroupBy = subGroupBy,
     subGroupStyle = subGroupStyle,

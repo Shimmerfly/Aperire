@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf</genre>
+      <author><first-name>张</first-name><last-name>三</last-name></author>
+      <book-title>测试之书</book-title>
+      <annotation><p>这是一本测试用的 FB2 书籍。</p></annotation>
+      <lang>zh</lang>
+      <sequence name="银河系列" number="2"/>
+      <coverpage><image l:href="#cover.png"/></coverpage>
+    </title-info>
+    <publish-info>
+      <publisher>测试出版社</publisher>
+      <year>2024</year>
+      <isbn>978-7-0000-0000-1</isbn>
+    </publish-info>
+  </description>
+  <body>
+    <section id="chapter1">
+      <title><p>第一章 启程</p></title>
+      <epigraph>
+        <p>星辰在前方。</p>
+        <text-author>旅人</text-author>
+      </epigraph>
+      <p>这是正文段落，点击<emphasis>这里</emphasis>或<strong>强调</strong>，并参考<a l:href="#note1" type="note">注释一</a>。</p>
+      <image l:href="#pic.png"/>
+      <poem>
+        <title><p>远行</p></title>
+        <stanza>
+          <v>第一行诗</v>
+          <v>第二行诗</v>
+        </stanza>
+      </poem>
+      <cite><p>引用的一句话</p></cite>
+      <empty-line/>
+      <table>
+        <tr><th align="left">列一</th><th colspan="2">列二</th></tr>
+        <tr><td>值一</td><td>值二</td><td>值三</td></tr>
+      </table>
+      <section id="sub1">
+        <title><p>第一节 子章</p></title>
+        <p>子章内容。</p>
+      </section>
+    </section>
+    <section id="chapter2">
+      <title><p>第二章 旅途</p></title>
+      <p>第二章 正文 <emphasis>斜体</emphasis>。</p>
+    </section>
+  </body>
+  <body name="notes">
+    <title><p>注释</p></title>
+    <section id="note1">
+      <title><p>注释一</p></title>
+      <p>这是注释内容。</p>
+    </section>
+  </body>
+  <binary id="cover.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z8a8AAAAASUVORK5CYII=</binary>
+  <binary id="pic.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z8a8AAAAASUVORK5CYII=</binary>
+</FictionBook>

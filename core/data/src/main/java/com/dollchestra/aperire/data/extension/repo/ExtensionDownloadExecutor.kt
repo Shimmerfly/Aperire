@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.room.withTransaction
+import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.db.BookCategoryCrossRef
 import com.dollchestra.aperire.data.db.BookEntity
@@ -21,6 +22,7 @@ import com.dollchestra.aperire.data.extension.builder.Epub3BuildSpec
 import com.dollchestra.aperire.data.extension.builder.Epub3Builder
 import com.dollchestra.aperire.data.extension.builder.Epub3ChapterInput
 import com.dollchestra.aperire.data.extension.builder.OnlineChapterBundleFormatter
+import com.dollchestra.aperire.data.parser.RustExportAnnotationsDto
 import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.data.repository.PreparedShareBook
 import com.dollchestra.aperire.data.storage.BookStorageHelper
@@ -319,7 +321,7 @@ class ExtensionDownloadExecutor(
 
         val oldChapters = bookRepository.getChapters(bookId)
         val oldProgress = bookRepository.getProgress(bookId)
-        val oldBookmarks = bookmarkDao.getBookmarksForBookSnapshot(bookId).map { it.toDomain() }
+        val oldBookmarks = bookmarkDao.getActiveBookmarksForBookSnapshot(bookId).map { it.toDomain() }
 
         val remapped = OnlineTocMapper.remapPositions(
             bookId = bookId,
@@ -403,7 +405,7 @@ class ExtensionDownloadExecutor(
         if (remapped.bookmarksChanged) {
             bookmarkDao.deleteBookmarksForBook(bookId)
             if (remapped.remappedBookmarks.isNotEmpty()) {
-                bookmarkDao.insertBookmarks(
+                bookmarkDao.upsertBookmarks(
                     remapped.remappedBookmarks.map { BookmarkEntity.fromDomain(it.copy(id = 0L)) }
                 )
             }
@@ -533,8 +535,12 @@ class ExtensionDownloadExecutor(
     /**
      * 按需将在线书架书籍导出为标准 EPUB 3：若存在未缓存章节，自动拉取补全后打包并清理临时文件。
      */
-    suspend fun exportBookAsEpub(bookId: Long, destinationUri: Uri) = withContext(Dispatchers.IO) {
-        val (_, epubFile) = epubExporter.buildOnDemandEpub(bookId)
+    suspend fun exportBookAsEpub(
+        bookId: Long,
+        destinationUri: Uri,
+        includeNotesAndFootnotes: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
+        val (_, epubFile) = epubExporter.buildOnDemandEpub(bookId, includeNotesAndFootnotes)
         try {
             BookStorageHelper.exportBookToUri(appContext, epubFile.absolutePath, destinationUri)
         } finally {
@@ -545,8 +551,11 @@ class ExtensionDownloadExecutor(
     /**
      * 按需生成可供系统分享面板发送的 EPUB 3 文件，导出完毕清理中间 staging 产物。
      */
-    suspend fun prepareShareableOnlineEpub(bookId: Long): PreparedShareBook = withContext(Dispatchers.IO) {
-        val (book, epubFile) = epubExporter.buildOnDemandEpub(bookId)
+    suspend fun prepareShareableOnlineEpub(
+        bookId: Long,
+        includeNotesAndFootnotes: Boolean = false,
+    ): PreparedShareBook = withContext(Dispatchers.IO) {
+        val (book, epubFile) = epubExporter.buildOnDemandEpub(bookId, includeNotesAndFootnotes)
         try {
             val fileName = BookStorageHelper.resolveExportFileName(
                 title = book.title,
@@ -640,7 +649,10 @@ private class OnlineEpubExporter(
     private val onlineChapterLoader: OnlineChapterAssetLoader,
     private val syncToc: suspend (Long) -> List<Chapter>,
 ) {
-    suspend fun buildOnDemandEpub(bookId: Long): Pair<Book, File> {
+    suspend fun buildOnDemandEpub(
+        bookId: Long,
+        includeNotesAndFootnotes: Boolean = false,
+    ): Pair<Book, File> {
         val target = resolveExportTarget(bookId)
         val cachedRowsById = remoteBookDao.getChaptersForBook(target.book.bookUuid).associateBy { it.chapterId }
         val assets = ArrayList<Epub3Asset>()
@@ -667,6 +679,16 @@ private class OnlineEpubExporter(
             throw IOException("Failed to collect chapters for EPUB export")
         }
 
+        val annotations = if (includeNotesAndFootnotes) {
+            val repo = AppDataRegistry.annotationRepository(appContext)
+            RustExportAnnotationsDto.fromDomain(
+                bookmarks = repo.getActiveBookmarks(target.book.id),
+                nativePatches = repo.getActiveNativeFootnotePatches(target.book.id),
+                chapters = target.chapters,
+            )
+        } else {
+            null
+        }
         val detail = buildExportWorkDetail(target.book, target.binding, target.workId)
         val stagingDir = File(appContext.cacheDir, EPUB_BUILD_STAGING_ROOT).apply { mkdirs() }
         val epubFile = File(stagingDir, "${target.book.bookUuid}_${System.currentTimeMillis()}.epub")
@@ -677,6 +699,7 @@ private class OnlineEpubExporter(
                 chapters = chapterInputs,
                 assets = assets,
                 bookMetadata = target.book,
+                annotations = annotations,
             ),
             outputFile = epubFile,
         )

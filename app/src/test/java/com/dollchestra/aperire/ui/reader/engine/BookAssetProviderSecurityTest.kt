@@ -2,8 +2,8 @@ package com.dollchestra.aperire.ui.reader.engine
 
 import android.content.ComponentCallbacks2
 import android.content.Context
+import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.BookSessionPool
-import com.dollchestra.aperire.data.parser.epub.EpubArchive
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookSource
@@ -108,7 +108,7 @@ class BookAssetProviderSecurityTest {
             context = context,
             book = book,
             chaptersProvider = { chapters },
-            archiveFactory = { EpubArchive.open(tempZip) },
+            archiveFactory = { BookArchiveOpener.open(tempZip, "epub") },
         )
         try {
             val jsResp = provider.provideAsset("${provider.virtualDomain}Scripts/evil.js")

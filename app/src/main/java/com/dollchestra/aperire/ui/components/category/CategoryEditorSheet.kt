@@ -6,7 +6,6 @@
 package com.dollchestra.aperire.ui.components.category
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,12 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +51,6 @@ import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookImportOrigin
-import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.Category
@@ -72,27 +66,30 @@ import com.dollchestra.aperire.domain.library.parseFormatRuleValues
 import com.dollchestra.aperire.domain.library.parseImportOriginRuleValues
 import com.dollchestra.aperire.domain.library.parseReadingStatusRuleValues
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
+import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 private const val MAX_FILTERED_SUGGESTIONS = 12
 private val FieldTextShape = RoundedCornerShape(14.dp)
+private val CategoryEditorMenuWidth = 180.dp
 private val CategoryEditorMenuMaxHeight = 280.dp
 
 data class CategoryEditorResult(
@@ -193,7 +190,6 @@ fun CategoryEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
             Text(
@@ -258,12 +254,12 @@ fun CategoryEditorSheet(
                     )
                 }
 
-                SegmentedGroup(
+                AperireListGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     item(key = "rule_toggle") {
-                        SegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.bookshelf_category_rule_title),
                             subtitle = stringResource(R.string.bookshelf_category_rule_desc),
                             icon = AperireIcons.AutoAwesome,
@@ -278,13 +274,13 @@ fun CategoryEditorSheet(
                         )
                     }
 
-                    expandableItems(expanded = ruleEnabled) {
+                    conditionalItems(visible = ruleEnabled) {
                         item(key = "match_mode") {
-                            SegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.bookshelf_category_rule_match_title),
                                 selectedValue = matchMode,
                                 options = CategoryRuleMatchMode.entries,
-                                onOptionSelected = { matchMode = it },
+                                onSelectOption = { matchMode = it },
                                 icon = AperireIcons.Rule,
                                 labelProvider = { stringResource(it.labelRes) },
                             )
@@ -310,7 +306,7 @@ fun CategoryEditorSheet(
                         }
 
                         item(key = "add_condition") {
-                            ExpressiveSegmentedListItem(
+                            AperireListItem(
                                 onClick = {
                                     val id = ++nextRowId
                                     conditionRows = conditionRows + ConditionDraftRow(id, CategoryRuleCondition())
@@ -334,10 +330,9 @@ fun CategoryEditorSheet(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = ruleEnabled && normalizedRule != null,
-                    enter = MotionTokens.verticalExpandEnter(),
-                    exit = MotionTokens.verticalExpandExit(),
+                AperireExpandableBlock(
+                    expanded = ruleEnabled && normalizedRule != null,
+                    label = "category_rule_match_preview",
                 ) {
                     RuleMatchPreviewSection(matchedBookCount = matchedBookCount)
                 }
@@ -386,8 +381,8 @@ private fun ConditionEditorSegmentedRow(
     onConditionChange: (CategoryRuleCondition) -> Unit,
     onRemove: () -> Unit
 ) {
-    val shape = LocalSegmentedShape.current ?: RoundedCornerShape(16.dp)
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: RoundedCornerShape(16.dp)
+    val containerColor = defaultListContainerColor()
     val isRegexInvalid = condition.isRegexInvalid()
 
     Column(
@@ -731,36 +726,19 @@ private fun <T> RuleOptionPillDropdown(
             }
         }
 
-        ExpressiveMenuTheme {
-            ExpressiveMenuPopup(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                alignment = PopoverAlignment.Start,
-            ) {
-                ScrollableMenuGroup(
-                    maxHeight = CategoryEditorMenuMaxHeight,
-                    shapes = MenuDefaults.groupShapes(),
-                ) {
-                    options.forEachIndexed { index, option ->
-                        ExpressiveSelectableMenuItem(
-                            text = { Text(labelProvider(option)) },
-                            selected = option == selectedValue,
-                            onClick = {
-                                onSelected(option)
-                                expanded = false
-                            },
-                            shapes = MenuDefaults.itemShape(index = index, count = options.size),
-                            selectedLeadingIcon = {
-                                Icon(
-                                    AperireIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            alignment = PopoverAlignment.Start,
+            width = CategoryEditorMenuWidth,
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = options,
+                selectedOption = selectedValue,
+                onSelect = onSelected,
+                labelProvider = labelProvider,
+                maxHeight = CategoryEditorMenuMaxHeight,
+            )
         }
     }
 }
@@ -835,19 +813,19 @@ private fun QuickCategoryPresetRow(
 private fun RuleMatchPreviewSection(
     matchedBookCount: Int
 ) {
-    SegmentedGroup(
+    AperireListGroup(
         containerColor = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier.fillMaxWidth()
     ) {
         item(key = "match_preview") {
-            val shape = LocalSegmentedShape.current ?: RoundedCornerShape(16.dp)
+            val shape = LocalListItemShape.current ?: RoundedCornerShape(16.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(defaultSegmentedContainerColor())
+                    .background(defaultListContainerColor())
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Icon(

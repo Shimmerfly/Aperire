@@ -112,6 +112,9 @@ fun ReaderFootnotePopoverOverlay(
     onJumpToSource: ((String) -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onEdit: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
+    onDeleteOrHide: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
+    onRestoreNative: ((ReaderOutboundEvent.FootnoteTap) -> Unit)? = null,
 ) {
     val readingColors = LocalReadingColors.current
     val context = LocalContext.current
@@ -169,6 +172,9 @@ fun ReaderFootnotePopoverOverlay(
             isDark = readingColors.isDark,
             onCopy = onCopy,
             onJumpToSource = onJumpToSource,
+            onEdit = onEdit,
+            onDeleteOrHide = onDeleteOrHide,
+            onRestoreNative = onRestoreNative,
         )
     }
 }
@@ -222,6 +228,9 @@ private fun FootnotePopoverSubcomposeLayer(
     isDark: Boolean,
     onCopy: (String) -> Unit,
     onJumpToSource: ((String) -> Unit)?,
+    onEdit: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
+    onDeleteOrHide: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
+    onRestoreNative: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
 ) {
     val density = LocalDensity.current
     val topSafeInsetPx = WindowInsets.statusBars.getTop(density).toFloat()
@@ -264,6 +273,9 @@ private fun FootnotePopoverSubcomposeLayer(
                 metaColor = palette.metaColor,
                 onCopy = {},
                 onJumpToSource = onJumpToSource,
+                onEdit = onEdit,
+                onDeleteOrHide = onDeleteOrHide,
+                onRestoreNative = onRestoreNative,
                 modifier = Modifier.heightIn(max = maxPossibleBodyH.toDp())
             )
         }.map {
@@ -325,6 +337,9 @@ private fun FootnotePopoverSubcomposeLayer(
                 isDark = isDark,
                 onCopy = onCopy,
                 onJumpToSource = onJumpToSource,
+                onEdit = onEdit,
+                onDeleteOrHide = onDeleteOrHide,
+                onRestoreNative = onRestoreNative,
             )
         }.map {
             it.measure(
@@ -360,6 +375,9 @@ private fun FootnotePopoverCardAnimated(
     isDark: Boolean,
     onCopy: (String) -> Unit,
     onJumpToSource: ((String) -> Unit)?,
+    onEdit: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
+    onDeleteOrHide: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
+    onRestoreNative: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
 ) {
     val transformOrigin = resolvePopoverTransformOrigin(layoutSpec)
     val topCaretPadding = if (layoutSpec.hasCaret && layoutSpec.placement == FootnoteAnchorMath.Placement.BELOW) {
@@ -412,6 +430,9 @@ private fun FootnotePopoverCardAnimated(
                     metaColor = palette.metaColor,
                     onCopy = onCopy,
                     onJumpToSource = onJumpToSource,
+                    onEdit = onEdit,
+                    onDeleteOrHide = onDeleteOrHide,
+                    onRestoreNative = onRestoreNative,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = bodyMaxHeightDp)
@@ -432,6 +453,9 @@ private fun FootnoteCardBody(
     metaColor: Color,
     onCopy: (String) -> Unit,
     onJumpToSource: ((String) -> Unit)?,
+    onEdit: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
+    onDeleteOrHide: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
+    onRestoreNative: ((ReaderOutboundEvent.FootnoteTap) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val label = footnote.label?.trim()?.takeIf { it.isNotEmpty() }
@@ -470,7 +494,48 @@ private fun FootnoteCardBody(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (anchorId != null && onJumpToSource != null) {
+            if (onEdit != null && (!footnote.isNative || !footnote.footnoteKey.isNullOrBlank())) {
+                IconButton(
+                    onClick = { onEdit(footnote) },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.Edit,
+                        contentDescription = stringResource(R.string.reader_footnote_edit),
+                        tint = metaColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (footnote.isNative && footnote.isOverridden && onRestoreNative != null) {
+                IconButton(
+                    onClick = { onRestoreNative(footnote) },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.Restore,
+                        contentDescription = stringResource(R.string.reader_footnote_restore),
+                        tint = metaColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (onDeleteOrHide != null && (!footnote.isNative || !footnote.footnoteKey.isNullOrBlank())) {
+                IconButton(
+                    onClick = { onDeleteOrHide(footnote) },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = if (footnote.isNative) AperireIcons.VisibilityOff else AperireIcons.Delete,
+                        contentDescription = stringResource(
+                            if (footnote.isNative) R.string.reader_footnote_hide else R.string.reader_footnote_delete
+                        ),
+                        tint = metaColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (footnote.isNative && anchorId != null && onJumpToSource != null) {
                 IconButton(
                     onClick = { onJumpToSource(anchorId) },
                     modifier = Modifier.size(30.dp)

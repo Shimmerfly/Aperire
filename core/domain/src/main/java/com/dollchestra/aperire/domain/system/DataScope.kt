@@ -62,7 +62,7 @@ data class BackupSnapshotSummary(
     val bookCount: Int = progressCount,
     val onShelfBookCount: Int = bookCount,
     val archivedBookCount: Int = 0,
-    val coverCount: Int = 0
+    val coverCount: Int = 0,
 )
 
 /**
@@ -75,7 +75,7 @@ data class RestoreSnapshotResult(
     val restoredHistoryCount: Int = 0,
     val restoredBookmarkCount: Int = 0,
     val restoredCoverCount: Int = 0,
-    val purgedBookCount: Int = 0
+    val purgedBookCount: Int = 0,
 )
 
 /**

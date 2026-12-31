@@ -86,9 +86,6 @@ class BookshelfSettingsViewModel(application: Application) : AndroidViewModel(ap
     fun setShowCategoryCount(showCount: Boolean) =
         updateSetting("showCategoryCount") { settingsStore.updateShowCategoryCount(showCount) }
 
-    fun setUnwrapSingleBookGroups(enabled: Boolean) =
-        updateSetting("unwrapSingleBookGroups") { settingsStore.updateUnwrapSingleBookGroups(enabled) }
-
     fun setRememberCategoryView(enabled: Boolean) =
         updateSetting("rememberCategoryView") { settingsStore.updateRememberCategoryView(enabled) }
 

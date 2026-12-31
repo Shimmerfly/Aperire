@@ -185,4 +185,15 @@ class BookshelfModalStateTest {
             .reconcile(validBookIds = setOf(2L, 3L))
         assertEquals(setOf(2L), prunedAfterGroupExit.selectedBookIds)
     }
+
+    @Test
+    fun emptyCategoryGuidanceModals_surviveEmptyReconcileAndCloseWhenSelectionStarts() {
+        val editState = BookshelfInteractionState().openEditCategoryDialog(categoryId = 7L)
+        assertEquals(BookshelfModal.EditCategoryDialog(7L), editState.reconcile(emptySet()).activeModal)
+        assertEquals(BookshelfModal.None, editState.toggleBookSelection(1L).activeModal)
+
+        val pickState = BookshelfInteractionState().openPickBooksForCategory(categoryId = 7L)
+        assertEquals(BookshelfModal.PickBooksForCategory(7L), pickState.reconcile(emptySet()).activeModal)
+        assertEquals(BookshelfModal.None, pickState.toggleBookSelection(1L).activeModal)
+    }
 }

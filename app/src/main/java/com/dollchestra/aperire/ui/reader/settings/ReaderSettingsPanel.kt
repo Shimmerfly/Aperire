@@ -37,21 +37,21 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
-import com.dollchestra.aperire.ui.designsystem.kit.AdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedControlsIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedPageThemeIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedTypographyIcon
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveDockTabItem
-import com.dollchestra.aperire.ui.designsystem.kit.FloatingDockSurface
-import com.dollchestra.aperire.ui.designsystem.kit.SliderPeekController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockTabItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderPeekController
 import com.dollchestra.aperire.ui.designsystem.kit.fadeDuringSliderPeek
-import com.dollchestra.aperire.ui.designsystem.kit.rememberDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireDockScrollToTopController
 
 enum class ReaderSettingsCategory(
     @get:StringRes val titleRes: Int,
@@ -131,7 +131,7 @@ fun ReaderSettingsSheet(
     onNavigateToFontSettings: () -> Unit = {},
     viewModel: ReaderSettingsViewModel = viewModel()
 ) {
-    val peekController = remember { SliderPeekController() }
+    val peekController = remember { AperireSliderPeekController() }
     var activeSubPage by remember { mutableStateOf<ReaderSettingsSubPage?>(null) }
 
     DisposableEffect(viewModel) {
@@ -158,7 +158,7 @@ fun ReaderSettingsSheet(
         },
         fixedHeightFraction = 0.72f,
         peekController = peekController,
-        sideSheetEdge = AdaptiveSheetEdge.End,
+        sideSheetEdge = AperireAdaptiveSheetEdge.End,
         sideSheetWidth = AdaptiveBreakpoints.SideSheetWidth,
     ) {
         AperireSheetDrillDownHost(
@@ -188,7 +188,7 @@ fun ReaderSettingsSheet(
                             viewModel.flushPendingChangesNow()
                             onNavigateToFontSettings()
                         },
-                        bottomDockMargin = if (isSideSheet) 0.dp else DockMetrics.BottomMargin,
+                        bottomDockMargin = if (isSideSheet) 0.dp else AperireDockMetrics.BottomMargin,
                         listStateForCategory = state::listStateFor,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -312,8 +312,8 @@ fun ReaderSettingsPanel(
     onNavigateToCustomCss: () -> Unit = {},
     onNavigateToFontSettings: () -> Unit = {},
     showBottomDock: Boolean = true,
-    bottomDockMargin: Dp = DockMetrics.BottomMargin,
-    scrollToTopController: DockScrollToTopController? = null,
+    bottomDockMargin: Dp = AperireDockMetrics.BottomMargin,
+    scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
     listStateForCategory: ((ReaderSettingsCategory) -> LazyListState)? = null,
     contentPadding: PaddingValues = PaddingValues(
@@ -321,15 +321,15 @@ fun ReaderSettingsPanel(
         end = 16.dp,
         top = 8.dp,
         bottom = if (showBottomDock) {
-            DockMetrics.Height + bottomDockMargin + 16.dp
+            AperireDockMetrics.Height + bottomDockMargin + 16.dp
         } else {
             16.dp
         }
     )
 ) {
-    val typographyScrollController = rememberDockScrollToTopController()
-    val pageThemeScrollController = rememberDockScrollToTopController()
-    val controlsScrollController = rememberDockScrollToTopController()
+    val typographyScrollController = rememberAperireDockScrollToTopController()
+    val pageThemeScrollController = rememberAperireDockScrollToTopController()
+    val controlsScrollController = rememberAperireDockScrollToTopController()
     val currentCategory by rememberUpdatedState(selectedCategory)
     val dispatchScrollToTop = {
         when (currentCategory) {
@@ -345,10 +345,10 @@ fun ReaderSettingsPanel(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        DirectionalSwitchContent(
+        AperireDirectionalSwitchContent(
             targetState = selectedCategory,
             orderedItems = ReaderSettingsCategory.entries,
-            transition = SwitchTransition.SharedAxis(clip = false),
+            transition = AperireSwitchTransition.SharedAxis(clip = false),
             animateSize = false,
             label = "reader_settings_category_switch",
             modifier = Modifier.fillMaxSize()
@@ -415,7 +415,7 @@ internal fun ReaderSettingsDock(
     onCategorySelected: (ReaderSettingsCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    FloatingDockSurface(
+    AperireDockSurface(
         modifier = modifier.fadeDuringSliderPeek(shadowBleed = AperireShadowLevel.Floating),
     ) {
         Row(
@@ -426,7 +426,7 @@ internal fun ReaderSettingsDock(
             ReaderSettingsCategory.entries.forEach { category ->
                 val isSelected = category == selectedCategory
                 val categoryTitle = stringResource(category.titleRes)
-                ExpressiveDockTabItem(
+                AperireDockTabItem(
                     title = categoryTitle,
                     isSelected = isSelected,
                     onClick = { onCategorySelected(category) }

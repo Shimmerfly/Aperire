@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -66,15 +65,16 @@ import com.dollchestra.aperire.domain.system.OneDriveAccountProfile
 import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.expressiveSegmentedShapes
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
@@ -392,11 +392,11 @@ fun CloudUploadDestinationSheet(
             }
 
             if (availableServices.size > 1 && selectedService != null) {
-                ButtonGroup(
+                AperireButtonGroup(
                     items = availableServices,
                     selectedItem = selectedService!!,
-                    onItemSelected = { selectedService = it },
-                    variant = ButtonGroupVariant.Scrollable,
+                    onSelectItem = { selectedService = it },
+                    variant = AperireButtonGroupVariant.Scrollable,
                     customIcon = { service ->
                         when (service) {
                             CloudServiceType.WebDAV -> Icon(
@@ -450,22 +450,22 @@ fun CloudUploadDestinationSheet(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
-                DirectionalSwitchContent(
+                AperireDirectionalSwitchContent(
                     targetState = selectedService,
                     orderedItems = availableServices,
-                    transition = SwitchTransition.SharedAxis(clip = false),
+                    transition = AperireSwitchTransition.SharedAxis(clip = false),
                     label = "cloud_upload_service_directories",
                     modifier = Modifier.fillMaxWidth(),
                 ) { targetService ->
                     val serviceDirectories = targetService?.let { candidateDirectoriesByService[it] }.orEmpty()
                     val totalItems = serviceDirectories.size + 1
-                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap)) {
                         serviceDirectories.forEachIndexed { index, directory ->
                             val isSelected = selectedDirectory?.remotePathOrId == directory.remotePathOrId &&
                                 selectedDirectory?.serviceType == directory.serviceType
-                            ExpressiveSegmentedListItem(
+                            AperireListItem(
                                 onClick = { selectedDirectory = directory },
-                                shapes = ListItemDefaults.expressiveSegmentedShapes(
+                                shapes = aperireListShapes(
                                     index = index,
                                     count = totalItems
                                 ),
@@ -524,9 +524,9 @@ fun CloudUploadDestinationSheet(
                             )
                         }
 
-                        ExpressiveSegmentedListItem(
+                        AperireListItem(
                             onClick = { activePickerService = targetService },
-                            shapes = ListItemDefaults.expressiveSegmentedShapes(
+                            shapes = aperireListShapes(
                                 index = serviceDirectories.size,
                                 count = totalItems
                             ),
@@ -588,12 +588,12 @@ fun CloudUploadDestinationSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    ExpressiveSegmentedListItem(
+                    AperireListItem(
                         onClick = {
                             haptics.toggle(!preserveLocalStructure)
                             preserveLocalStructure = !preserveLocalStructure
                         },
-                        shapes = ListItemDefaults.expressiveSegmentedShapes(index = 0, count = 1),
+                        shapes = aperireListShapes(index = 0, count = 1),
                         leadingContent = {
                             Surface(
                                 shape = CircleShape,
@@ -635,7 +635,7 @@ fun CloudUploadDestinationSheet(
                             )
                         },
                         trailingContent = {
-                            ExpressiveSwitch(
+                            AperireSwitch(
                                 checked = preserveLocalStructure,
                                 onCheckedChange = { preserveLocalStructure = it }
                             )

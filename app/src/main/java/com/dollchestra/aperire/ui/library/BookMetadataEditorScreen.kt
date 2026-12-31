@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,13 +44,10 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -108,24 +104,27 @@ import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+
 
 // region 1. 入口、契约与表单状态
 
@@ -143,6 +142,7 @@ private val ROW_ACTION_ICON_SIZE = 18.dp
 private val INPUT_MIN_HEIGHT = 24.dp
 private val TAG_INPUT_ROW_MIN_HEIGHT = 32.dp
 private val LIST_ENTRY_MIN_HEIGHT = 52.dp
+private val ROLE_POPOVER_WIDTH = 176.dp
 private val COMMON_LANGUAGE_PRESETS = listOf(
     "zh-CN" to "中文(简)",
     "zh-TW" to "中文(繁)",
@@ -788,8 +788,8 @@ private fun MetadataCoreSection(
     suggestions: MetadataLibrarySuggestions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_metadata_section_core))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_metadata_section_core))
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "title") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_metadata_field_title),
@@ -839,8 +839,8 @@ private fun MetadataCreatorsSection(
     creatorSuggestions: List<String>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_metadata_section_creators))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_metadata_section_creators))
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             form.creatorEntries.forEach { entry ->
                 item(key = "creator_${entry.id}") {
                     SegmentedCreatorRow(
@@ -871,8 +871,8 @@ private fun MetadataTagsSection(
     suggestedTags: List<String>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_detail_subjects))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_detail_subjects))
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "subjects") {
                 SegmentedTagFieldRow(
                     tags = form.subjectTags,
@@ -890,8 +890,8 @@ private fun MetadataTagsSection(
 @Composable
 private fun MetadataSourceUrlsSection(form: MetadataEditorFormState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_detail_source_url))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_detail_source_url))
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             form.sourceUrlEntries.forEach { entry ->
                 item(key = "source_url_${entry.id}") {
                     SegmentedSourceUrlRow(
@@ -920,8 +920,8 @@ private fun MetadataReleaseSection(
     suggestions: MetadataLibrarySuggestions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = stringResource(R.string.book_metadata_subsection_release))
-        SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+        AperireSectionHeader(title = stringResource(R.string.book_metadata_subsection_release))
+        AperireListGroup(modifier = Modifier.fillMaxWidth()) {
             item(key = "publisher") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_detail_publisher),
@@ -973,9 +973,9 @@ private fun MetadataMoreSection(
         stringResource(R.string.book_metadata_more_empty_hint)
     }
 
-    SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+    AperireListGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "more_toggle") {
-            ExpressiveSegmentedListItem(
+            AperireListItem(
                 onClick = onToggle,
                 content = {
                     Text(
@@ -998,11 +998,11 @@ private fun MetadataMoreSection(
                     )
                 },
                 trailingContent = {
-                    SegmentedExpandChevron(expanded = expanded)
+                    AperireExpandChevron(expanded = expanded)
                 },
             )
         }
-        expandableItems(expanded = expanded) {
+        conditionalItems(visible = expanded) {
             item(key = "subtitle") {
                 SegmentedFieldRow(
                     label = stringResource(R.string.book_metadata_field_subtitle),
@@ -1188,8 +1188,8 @@ private fun SegmentedFieldRow(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     suggestions: List<String> = emptyList(),
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -1291,8 +1291,8 @@ private fun SegmentedSeriesPairRow(
     onPositionChange: (String) -> Unit,
     seriesSuggestions: List<String>,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val seriesFocusRequester = remember { FocusRequester() }
     val posFocusRequester = remember { FocusRequester() }
     val seriesInteraction = remember { MutableInteractionSource() }
@@ -1453,8 +1453,8 @@ private fun SegmentedCreatorRow(
     onNameChange: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     val latestOnConsumeAutoFocus by rememberUpdatedState(onConsumeAutoFocus)
@@ -1504,36 +1504,18 @@ private fun SegmentedCreatorRow(
                         highlighted = isFocused || roleMenuExpanded,
                         onClick = { roleMenuExpanded = true },
                     )
-                    ExpressiveMenuTheme {
-                        ExpressiveMenuPopup(
-                            expanded = roleMenuExpanded,
-                            onDismissRequest = { roleMenuExpanded = false },
-                            alignment = PopoverAlignment.Start,
-                        ) {
-                            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                                BookCreatorRole.entries.forEachIndexed { index, roleOption ->
-                                    ExpressiveSelectableMenuItem(
-                                        text = { Text(stringResource(roleOption.labelRes())) },
-                                        selected = roleOption == entry.role,
-                                        onClick = {
-                                            onRoleChange(roleOption)
-                                            roleMenuExpanded = false
-                                        },
-                                        shapes = MenuDefaults.itemShape(
-                                            index = index,
-                                            count = BookCreatorRole.entries.size,
-                                        ),
-                                        selectedLeadingIcon = {
-                                            Icon(
-                                                AperireIcons.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                    AperirePopoverMenu(
+                        expanded = roleMenuExpanded,
+                        onDismissRequest = { roleMenuExpanded = false },
+                        alignment = PopoverAlignment.Start,
+                        width = ROLE_POPOVER_WIDTH,
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = BookCreatorRole.entries,
+                            selectedOption = entry.role,
+                            onSelect = onRoleChange,
+                            labelProvider = { stringResource(it.labelRes()) },
+                        )
                     }
                 }
 
@@ -1611,8 +1593,8 @@ private fun CreatorRolePill(
 
 @Composable
 private fun SegmentedCreatorAddRow(onAddRole: (BookCreatorRole) -> Unit) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
 
     Surface(
         shape = shape,
@@ -1644,8 +1626,8 @@ private fun SegmentedTagFieldRow(
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -1754,10 +1736,9 @@ private fun SegmentedTagFieldRow(
                 }
             }
 
-            AnimatedVisibility(
-                visible = isFocused && availableSuggestions.isNotEmpty(),
-                enter = MotionTokens.verticalExpandEnter(),
-                exit = MotionTokens.verticalExpandExit(),
+            AperireExpandableBlock(
+                expanded = isFocused && availableSuggestions.isNotEmpty(),
+                label = "metadata_tag_suggestions",
             ) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1785,8 +1766,8 @@ private fun SegmentedSourceUrlRow(
     onRemove: () -> Unit,
 ) {
     val context = LocalContext.current
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     val latestOnConsumeAutoFocus by rememberUpdatedState(onConsumeAutoFocus)
@@ -1870,8 +1851,8 @@ private fun SegmentedSourceUrlRow(
 
 @Composable
 private fun SegmentedSourceUrlAddRow(onAdd: () -> Unit) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
 
     Surface(
         onClick = onAdd,
@@ -1907,8 +1888,8 @@ private fun SegmentedLanguageFieldRow(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
     val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -2177,10 +2158,9 @@ private fun FocusFilteredSuggestionRow(
         }
     }
 
-    AnimatedVisibility(
-        visible = visible && filtered.isNotEmpty(),
-        enter = MotionTokens.verticalExpandEnter(),
-        exit = MotionTokens.verticalExpandExit(),
+    AperireExpandableBlock(
+        expanded = visible && filtered.isNotEmpty(),
+        label = "metadata_focus_suggestions",
     ) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),

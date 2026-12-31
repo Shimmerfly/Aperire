@@ -13,6 +13,7 @@ const val READER_VIRTUAL_ORIGIN: String = "https://reader.aperire.local/"
 const val READER_INTERNAL_PREFIX: String = "__aperire/"
 const val READER_FONTS_PREFIX: String = "${READER_INTERNAL_PREFIX}fonts/"
 const val READER_CHAPTER_QUERY_PARAM: String = "__chapter"
+const val READER_BUNDLE_WIRE_MIME: String = "application/x-aperire-bundle"
 
 private val DEFAULT_TAP_GRID_ACTIONS_STR: List<String> = listOf(
     "prev", "prev", "next",
@@ -209,11 +210,54 @@ data class ChapterBundlePayload(
     val externalCssUrls: List<String> = emptyList(),
     val inlineCss: String = "",
     val bodyClasses: List<String> = emptyList(),
-    val sectionHtml: String,
+    val sectionHtml: String = "",
     val isFixedLayout: Boolean = false,
     val viewportWidth: Int = 0,
-    val viewportHeight: Int = 0
+    val viewportHeight: Int = 0,
+    val preAnnotated: Boolean = false,
+    val hasInlineColors: Boolean = true,
+    val hasFootnoteCandidates: Boolean = true,
+    val hasStylesheetColors: Boolean = true,
 )
+
+/**
+ * `APRB` 终态章节二进制帧编解码辅助：`[4B "APRB"][4B metaLen LE][metaJson UTF-8][raw sectionHtml UTF-8]`。
+ */
+object ChapterBundleWireCodec {
+    private const val HEADER_BYTES = 8
+    private const val MAGIC_0 = 'A'.code.toByte()
+    private const val MAGIC_1 = 'P'.code.toByte()
+    private const val MAGIC_2 = 'R'.code.toByte()
+    private const val MAGIC_3 = 'B'.code.toByte()
+
+    fun isWireFormat(bytes: ByteArray): Boolean =
+        bytes.size >= HEADER_BYTES &&
+            bytes[0] == MAGIC_0 &&
+            bytes[1] == MAGIC_1 &&
+            bytes[2] == MAGIC_2 &&
+            bytes[3] == MAGIC_3
+
+    fun decode(bytes: ByteArray): ChapterBundlePayload {
+        require(isWireFormat(bytes)) { "Invalid APRB wire frame header" }
+        val metaLen = (bytes[4].toInt() and 0xFF) or
+            ((bytes[5].toInt() and 0xFF) shl 8) or
+            ((bytes[6].toInt() and 0xFF) shl 16) or
+            ((bytes[7].toInt() and 0xFF) shl 24)
+        require(metaLen >= 0 && HEADER_BYTES + metaLen <= bytes.size) {
+            "Corrupted APRB meta length: $metaLen (total=${bytes.size})"
+        }
+        val metaJson = bytes.decodeToString(startIndex = HEADER_BYTES, endIndex = HEADER_BYTES + metaLen)
+        val html = bytes.decodeToString(startIndex = HEADER_BYTES + metaLen, endIndex = bytes.size)
+        return ReaderJson.decodeFromString<ChapterBundlePayload>(metaJson).copy(sectionHtml = html)
+    }
+
+    fun decodeResponse(bytes: ByteArray): ChapterBundlePayload =
+        if (isWireFormat(bytes)) {
+            decode(bytes)
+        } else {
+            ReaderJson.decodeFromString(bytes.decodeToString())
+        }
+}
 
 @Serializable
 data class ReaderMemoryBudgetPayload(
@@ -248,7 +292,7 @@ sealed class ReaderInboundCommand {
         val bookUuid: String,
         val totalChapters: Int,
         val minChapterIndex: Int,
-        val chapterUrls: List<String?>,
+        val chapterUrlPrefix: String,
         val memoryBudget: ReaderMemoryBudgetPayload = ReaderMemoryBudgetPayload.STANDARD,
         val conservativePreload: Boolean = false,
         val language: String? = null,
@@ -358,6 +402,13 @@ sealed class ReaderInboundCommand {
     data object ClearFootnoteHighlight : ReaderInboundCommand()
 
     @Serializable
+    @SerialName("APPLY_CHAPTER_FOOTNOTES")
+    data class ApplyChapterFootnotes(
+        val chapterIndex: Int,
+        val footnotes: List<UserFootnotePatchDto>
+    ) : ReaderInboundCommand()
+
+    @Serializable
     @SerialName("APPLY_CUSTOM_CSS")
     data class ApplyCustomCss(
         val cssText: String
@@ -409,10 +460,28 @@ data class SelectionRect(
 )
 
 @Serializable
+data class UserFootnotePatchDto(
+    val footnoteUuid: String,
+    val op: String,
+    val nativeKey: String? = null,
+    val nativeAnchorId: String? = null,
+    val startCharOffset: Int? = null,
+    val endCharOffset: Int? = null,
+    val quote: String? = null,
+    val textPrefix: String? = null,
+    val textSuffix: String? = null,
+    val isCrossBlock: Boolean = false,
+    val content: String? = null
+)
+
+@Serializable
 data class TextAnchorPayload(
     val blockIndex: Int = 0,
     val startOffset: Int = 0,
     val endOffset: Int = 0,
+    val chapterStartOffset: Int? = null,
+    val chapterEndOffset: Int? = null,
+    val isCrossBlock: Boolean = false,
     val textPrefix: String? = null,
     val textExact: String = "",
     val textSuffix: String? = null
@@ -516,7 +585,12 @@ sealed class ReaderOutboundEvent {
         val text: String,
         val label: String? = null,
         val anchorId: String? = null,
-        val rect: NormalizedRect? = null
+        val rect: NormalizedRect? = null,
+        val footnoteKey: String? = null,
+        val userFootnoteUuid: String? = null,
+        val isNative: Boolean = true,
+        val isOverridden: Boolean = false,
+        val quote: String? = null
     ) : ReaderOutboundEvent()
 
     @Serializable

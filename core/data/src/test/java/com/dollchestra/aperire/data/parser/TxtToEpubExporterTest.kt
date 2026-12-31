@@ -1,12 +1,9 @@
 package com.dollchestra.aperire.data.parser
 
-import com.dollchestra.aperire.data.parser.epub.EpubArchive
-import com.dollchestra.aperire.data.parser.epub.EpubMetadataParser
-import com.dollchestra.aperire.data.parser.epub.EpubParser
 import com.dollchestra.aperire.domain.book.Book
 import java.io.File
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,10 +61,10 @@ class TxtToEpubExporterTest {
             coverJpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
         )
 
-        CommonsZipFile.builder().setFile(outEpub).get().use { zip ->
-            val first = zip.entries.nextElement()
+        ZipFile(outEpub).use { zip ->
+            val first = zip.entries().nextElement()
             assertEquals("mimetype", first.name)
-            assertEquals(ZipArchiveEntry.STORED, first.method)
+            assertEquals(ZipEntry.STORED, first.method)
             val ch1Entry = zip.getEntry("OEBPS/Text/ep_1.xhtml")
             assertTrue(ch1Entry != null)
             val ch1Text = zip.getInputStream(ch1Entry).use { it.readBytes().toString(Charsets.UTF_8) }
@@ -77,26 +74,24 @@ class TxtToEpubExporterTest {
             assertFalse(ch1Text.contains("<p>第一章 启程</p>"))
         }
 
-        EpubArchive.open(outEpub).use { archive ->
-            val pkg = EpubMetadataParser.parsePackage(archive, "fallback")
-            assertEquals("星辰旅人", pkg.title)
-            assertEquals("第一部", pkg.subtitle)
-            assertEquals("Star Traveler", pkg.originalTitle)
-            assertEquals("作者甲 / 作者乙", pkg.author)
-            assertEquals("画师丙", pkg.illustrator)
-            assertEquals("译者丁", pkg.translator)
-            assertEquals("星辰编年史", pkg.series)
-            assertEquals(1f, pkg.seriesPosition)
-            assertEquals("一段跨越星海的旅程。", pkg.description)
-            assertEquals("虚构出版社", pkg.publisher)
-            assertEquals("2026-01-15", pkg.publishDate)
-            assertEquals("9784048677608", pkg.isbn)
-            assertEquals("zh-CN", pkg.language)
-            assertEquals("奇幻, 轻小说", pkg.subjects)
-            assertEquals("CC-BY-4.0", pkg.rights)
-            assertEquals("OEBPS/Images/cover.jpg", pkg.coverPath)
-
-            val parsedEpub = EpubParser.parseEpub(archive, "fallback")
+        BookArchiveOpener.open(outEpub, "epub").use { archive ->
+            val parsedEpub = archive.parseBook("fallback", "epub")
+            assertEquals("星辰旅人", parsedEpub.title)
+            assertEquals("第一部", parsedEpub.subtitle)
+            assertEquals("Star Traveler", parsedEpub.originalTitle)
+            assertEquals("作者甲 / 作者乙", parsedEpub.author)
+            assertEquals("画师丙", parsedEpub.illustrator)
+            assertEquals("译者丁", parsedEpub.translator)
+            assertEquals("星辰编年史", parsedEpub.series)
+            assertEquals(1f, parsedEpub.seriesPosition)
+            assertEquals("一段跨越星海的旅程。", parsedEpub.description)
+            assertEquals("虚构出版社", parsedEpub.publisher)
+            assertEquals("2026-01-15", parsedEpub.publishDate)
+            assertEquals("9784048677608", parsedEpub.isbn)
+            assertEquals("zh-CN", parsedEpub.language)
+            assertEquals("奇幻, 轻小说", parsedEpub.subjects)
+            assertEquals("CC-BY-4.0", parsedEpub.rights)
+            assertEquals("OEBPS/Images/cover.jpg", parsedEpub.coverPath)
             assertEquals(parsedTxt.chapters.size, parsedEpub.chapters.size)
         }
     }
@@ -115,12 +110,12 @@ class TxtToEpubExporterTest {
             chapters = parsedTxt.chapters,
         )
 
-        CommonsZipFile.builder().setFile(outEpub).get().use { zip ->
+        ZipFile(outEpub).use { zip ->
             val opf = zip.getInputStream(zip.getEntry("OEBPS/content.opf")).use { it.readBytes().toString(Charsets.UTF_8) }
             assertTrue(opf.contains("<dc:language>und</dc:language>"))
         }
-        EpubArchive.open(outEpub).use { archive ->
-            val pkg = EpubMetadataParser.parsePackage(archive, "fallback")
+        BookArchiveOpener.open(outEpub, "epub").use { archive ->
+            val pkg = archive.parseBook("fallback", "epub")
             assertEquals(null, pkg.language)
         }
     }

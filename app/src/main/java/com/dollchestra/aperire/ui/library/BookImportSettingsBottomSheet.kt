@@ -42,12 +42,12 @@ import com.dollchestra.aperire.ui.components.cloud.formatFileSizeLabel
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SortOptionsSection
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
 
 private val SheetHorizontalPadding = 20.dp
 private val SheetVerticalPadding = 8.dp
@@ -253,14 +253,14 @@ private fun ImportSettingsOverviewPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.book_import_section_display))
+                AperireSectionHeader(title = stringResource(R.string.book_import_section_display))
 
-                SegmentedGroup(
+                AperireListGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     item(key = "group_by_dir") {
-                        SegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.book_import_group_by_dir_title),
                             subtitle = stringResource(R.string.book_import_group_by_dir_desc),
                             checked = settings.importGroupByDirectory,
@@ -268,7 +268,7 @@ private fun ImportSettingsOverviewPage(
                         )
                     }
                     item(key = "hide_imported") {
-                        SegmentedSwitchItem(
+                        AperireSwitchItem(
                             title = stringResource(R.string.book_import_hide_imported_title),
                             subtitle = stringResource(R.string.book_import_hide_imported_desc),
                             checked = settings.hideImportedBooks,
@@ -282,9 +282,9 @@ private fun ImportSettingsOverviewPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.book_import_section_sort))
+                AperireSectionHeader(title = stringResource(R.string.book_import_section_sort))
 
-                SortOptionsSection(
+                AperireSortOptionsSection(
                     isAscending = isAscending,
                     onToggleOrder = { onImportSortOrderChange(nextOrder) },
                     selectedSortBy = settings.importSortBy,
@@ -300,14 +300,14 @@ private fun ImportSettingsOverviewPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.book_import_section_scan_and_filter))
+                AperireSectionHeader(title = stringResource(R.string.book_import_section_scan_and_filter))
 
-                SegmentedGroup(
+                AperireListGroup(
                     containerColor = MaterialTheme.colorScheme.surfaceBright,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     item(key = "directories") {
-                        SegmentedNavigationItem(
+                        AperireNavigationItem(
                             title = stringResource(R.string.book_import_directories_title),
                             subtitle = directoriesSummary,
                             icon = AperireIcons.Folder,
@@ -315,13 +315,13 @@ private fun ImportSettingsOverviewPage(
                         )
                     }
                     item(key = "min_file_size") {
-                        SegmentedDropdownItem(
+                        AperireDropdownItem(
                             title = stringResource(R.string.book_management_min_size_title),
                             subtitle = stringResource(R.string.book_management_min_size_desc),
                             icon = AperireIcons.Straighten,
                             selectedValue = settings.minFileSizeKb,
                             options = FileSizeOption.PRESET_SIZES_KB,
-                            onOptionSelected = onMinFileSizeKbChange,
+                            onSelectOption = onMinFileSizeKbChange,
                             labelProvider = { formatFileSizeLabel(it) },
                         )
                     }
@@ -397,7 +397,7 @@ private fun ImportSettingsDirectoriesPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.book_management_section_scan_dirs))
+                AperireSectionHeader(title = stringResource(R.string.book_management_section_scan_dirs))
 
                 DirectoryListSection(
                     directories = scanDirectories,
@@ -414,7 +414,7 @@ private fun ImportSettingsDirectoriesPage(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
             ) {
-                SectionHeader(title = stringResource(R.string.cloud_import_section_cloud_dirs))
+                AperireSectionHeader(title = stringResource(R.string.cloud_import_section_cloud_dirs))
 
                 CloudDirectoryListSection(
                     directories = cloudScanDirectories,
@@ -430,7 +430,7 @@ private fun ImportSettingsDirectoriesPage(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(SectionItemSpacing),
                 ) {
-                    SectionHeader(title = stringResource(R.string.book_management_section_excluded_dirs))
+                    AperireSectionHeader(title = stringResource(R.string.book_management_section_excluded_dirs))
 
                     DirectoryListSection(
                         directories = excludedDirectories,

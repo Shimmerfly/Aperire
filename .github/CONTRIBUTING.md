@@ -13,6 +13,7 @@ Ensure the following tools are installed on your workstation:
 | **JDK** | JDK 21+ (Gradle Daemon; targets Java 17 bytecode) | Kotlin / Android compilation |
 | **Android SDK** | `compileSdk 37`, `targetSdk 36`, `minSdk 28` | Android framework runtime |
 | **Bun** | `>= 1.0` | TypeScript compilation & testing for `web-reader` and `extensions` |
+| **Rust + cargo-ndk** | Stable Rust (`rust-version 1.85+`), `cargo-ndk`, Android NDK | Native engine in `core/native/rust` (host dylib for UniFFI/JVM tests and `libaperire_core.so` built automatically by Gradle) |
 | **Android Studio** *(optional)* | Narwhal / Otter or newer (or `android` CLI / command line without IDE) | Optional IDE |
 
 Configure your local Android SDK location in `local.properties`:
@@ -20,6 +21,8 @@ Configure your local Android SDK location in `local.properties`:
 ```properties
 sdk.dir=/path/to/your/Android/sdk
 ```
+
+> **Rust toolchain**: Install via [rustup](https://rustup.rs/) and run `cargo install cargo-ndk` and `rustup target add aarch64-linux-android`. `:core:native` Gradle tasks automatically build the host library into `target/debug/` to generate UniFFI Kotlin bindings (`core/native/build/generated/uniffi/`) and cross-compile 16KB-aligned `.so` libraries into `core/native/build/generated/rustJniLibs/<variant>/`.
 
 > **No private credentials required**: Building debug APKs and running all Kotlin and `web-reader` unit tests work out of the box without configuring any signing keystore, Google OAuth credentials, or OneDrive client IDs.
 
@@ -50,6 +53,7 @@ For local Gradle invocations, use `./scripts/gradlew-serial.sh` (cross-process l
 | **Bundle Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` | Automatically invoked by APK `merge*Assets` tasks into `app/build/generated/webReaderAssets/reader/reader-bridge.js` |
 | **Web Reader Unit Tests** | `bun test --cwd web-reader` | Runs TypeScript test suite with `bun test` (~50ms) |
 | **Extension SDK Typecheck & Tests** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` | Typechecks and runs unit tests for the neutral extension SDK |
+| **Rust Core Tests (L0)** | `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` | Runs Rust parser, search, backup archive, and extension runtime unit & Golden-corpus tests |
 | **All Kotlin Tests** | `./scripts/gradlew-serial.sh testAllUnit` | Runs all JVM (`:core:domain`) and Android/Robolectric unit tests across all modules (offload to CI for full suites) |
 | **Targeted Kotlin Test** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` | Runs specific test class (e.g., `:core:data:testDebugUnitTest --tests "*TxtParserTest*"` or `:core:domain:test --tests "*SeekMathTest*"`; pure JVM `:core:domain:test` runs locally in <2s) |
 | **Build Debug APK** | `./scripts/gradlew-serial.sh assembleDebug` | Automatically bundles Web Reader assets and packages Debug APK |
@@ -62,14 +66,15 @@ For local Gradle invocations, use `./scripts/gradlew-serial.sh` (cross-process l
 Every contribution must respect the core invariants defined in [`AGENTS.md`](../AGENTS.md) and [`docs/architecture/overview.md`](../docs/architecture/overview.md):
 
 1. **Unidirectional Dependency Flow (Compile-Time Enforced)**:
-   - `:app` -> `:core:designsystem`, `:core:data`, `:core:domain` (plus `debugImplementation(project(":core:ai"))` for debug-only neural TTS via variant `AiRuntimeBridge` in `app/src/{debug,release,nightly}`); `:core:designsystem` -> `:core:domain`; `:core:data` -> `:core:domain`; `:core:ai` -> `:core:domain` (and data TTS interfaces).
+   - `:app` -> `:core:designsystem`, `:core:data`, `:core:domain` (plus `debugImplementation(project(":core:ai"))` for debug-only neural TTS via variant `AiRuntimeBridge` in `app/src/{debug,release,nightly}`); `:core:designsystem` -> `:core:domain`; `:core:data` -> `:core:domain` & `:core:native` (UniFFI bindings for `libaperire_core.so`); `:core:designsystem` -> `:core:domain` (never `:core:data` or `:core:native`); `:core:ai` -> `:core:domain` (and data TTS interfaces).
    - `:core:domain` is **100% pure JVM Kotlin** with zero Android Framework imports (`Context`, `Bitmap`, `View`).
+   - Rust handles CPU/memory-hot parsing, HTML sanitization, search, export, `.aperire` codecs, and the `rquickjs` sandbox; Room, SAF permissions, OkHttp transport, Keystore, and cloud LWW merge stay in `:core:data` Kotlin.
    - UI and ViewModels must **never** touch Room DAOs or execute raw file I/O directly; route all operations through repositories.
 2. **Dual Local Source (SAF Reference vs Sandbox Copy)**:
    - Local SAF files default to **`LOCAL_SAF` in-place reference** (`isReference = true`): acquire persistable URI read permission (`takePersistableUriPermission`) and parse/stream via `BookStorageHelper` (PFD / `BookReadChannel`) without copying.
    - **`LOCAL_SANDBOX` copy** into `context.filesDir/books/{uuid}.{ext}` (`isReference = false`) is used for external `ACTION_VIEW`/`ACTION_SEND` imports, downloaded transfers, or explicit copy-to-sandbox operations.
 3. **Terminal Structured HTML Invariant**:
-   - Ingestion parsers (`TxtParser`, `EpubChapterPipeline`) must deliver pre-structured, render-ready `<section class="mr-chapter">` HTML directly. No intermediate AST reconstruction on the client stage.
+   - Rust ingestion pipelines (`parser/pipeline.rs`, `parser/txt.rs`), surfaced through Kotlin facades (`BookArchive`, `TxtParser`, `EpubChapterPipeline`), must deliver pre-structured, render-ready `<section class="mr-chapter">` HTML directly. No intermediate AST reconstruction on the client stage.
 4. **State Single Source of Truth**:
    - Reading progress and position belong strictly to ViewModel / Room. The Web Reader canvas reports positions to native code and never maintains independent persistent state.
 5. **No Split-Brain or Unbounded Handshakes**:
@@ -135,7 +140,8 @@ For maintainers producing local release artifacts:
 # Build signed Release APK (automatically runs buildWebReader; requires keystore.properties or SIGNING_* env vars,
 # otherwise the release APK is produced unsigned)
 ./scripts/gradlew-serial.sh assembleRelease
-# Output: app/build/outputs/apk/release/app-release.apk
+# Output: app/build/outputs/apk/release/app-{arm64-v8a,armeabi-v7a,x86_64,universal}-release.apk
+# (ABI splits are enabled for release; unsigned builds append -unsigned before .apk)
 ```
 
 Official releases are automated via [`.github/workflows/release.yml`](workflows/release.yml): updating `app/build.gradle.kts` `versionName` and `CHANGELOG.md` in a `chore(release): vX.Y.Z` commit pushed to `main` triggers (after main CI succeeds) Android Lint, signed APK build with GitHub Repository Secrets, tag creation, and publication with `SHA256SUMS.txt` and build provenance attestation.

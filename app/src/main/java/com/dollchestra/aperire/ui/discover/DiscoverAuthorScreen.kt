@@ -60,13 +60,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveToggleIconButton
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -306,7 +306,7 @@ fun DiscoverAuthorScreen(
         actions = {
             val webUrl = state.profile?.webUrl
             if (!webUrl.isNullOrBlank()) {
-                ExpressiveToggleIconButton(
+                AperireToggleIconButton(
                     icon = AperireIcons.OpenInNew,
                     contentDescription = stringResource(R.string.discover_work_open_in_browser),
                     tooltip = stringResource(R.string.discover_work_open_in_browser),
@@ -380,11 +380,11 @@ fun DiscoverAuthorScreen(
                     ) {
                         if (profile != null) {
                             item(key = "author_header") {
-                                SegmentedGroup(
+                                AperireListGroup(
                                     modifier = Modifier.padding(bottom = AperireListSpacing.SectionGap),
                                 ) {
                                     item(key = "author_profile") {
-                                        ExpressiveSegmentedListItem(
+                                        AperireListItem(
                                             leadingContent = {
                                                 Surface(
                                                     shape = CircleShape,
@@ -425,7 +425,7 @@ fun DiscoverAuthorScreen(
                         }
 
                         item(key = "author_works_header") {
-                            SectionHeader(title = stringResource(R.string.discover_author_works))
+                            AperireSectionHeader(title = stringResource(R.string.discover_author_works))
                         }
 
                         if (state.works.isEmpty()) {
@@ -436,7 +436,7 @@ fun DiscoverAuthorScreen(
                                 )
                             }
                         } else {
-                            segmentedGroup(
+                            listGroup(
                                 keyPrefix = "author_works",
                                 bottomSpacing = AperireListSpacing.BlockGap,
                             ) {

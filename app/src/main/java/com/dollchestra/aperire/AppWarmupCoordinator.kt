@@ -7,6 +7,7 @@ import android.view.Choreographer
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.db.AppDatabase
 import com.dollchestra.aperire.data.diagnostics.DiagnosticLogManager
+import com.dollchestra.aperire.data.parser.NativeCoreRuntime
 import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
@@ -71,6 +72,7 @@ object AppWarmupCoordinator {
         BookshelfSettingsStore.preloadStartupMirror(appContext)
         OnboardingSettingsStore.preloadSyncMirror(appContext)
 
+        ioScope.launch { NativeCoreRuntime.initialize(BuildConfig.DEBUG) }
         ioScope.launch { AppDatabase.getInstance(appContext) }
         ioScope.launch { AppDataRegistry.appearanceSettingsStore(appContext).warmup() }
         ioScope.launch { AppDataRegistry.bookshelfSettingsStore(appContext).warmup() }

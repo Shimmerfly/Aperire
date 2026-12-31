@@ -584,4 +584,89 @@ class BookshelfFastScrollLabelsTest {
             ),
         )
     }
+
+    @Test
+    fun soloBookGroups_retainGroupSortBucketsWhileOnlyTrulyUngroupedGetPrefix() {
+        val ymFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+        val murakami = sampleBook(1L, title = "挪威的森林", author = "村上春树")
+        val higashino1 = sampleBook(2L, title = "白夜行", author = "东野圭吾")
+        val higashino2 = sampleBook(3L, title = "嫌疑人X的献身", author = "东野圭吾")
+        val anonymous = sampleBook(4L, title = "无名笔记", author = null)
+
+        val items = listOf(
+            BookshelfDisplayItem.Group(
+                BookGroup(type = BookshelfGroupBy.Author, name = "村上春树", books = listOf(murakami)),
+            ),
+            BookshelfDisplayItem.Group(
+                BookGroup(type = BookshelfGroupBy.Author, name = "东野圭吾", books = listOf(higashino1, higashino2)),
+            ),
+            BookshelfDisplayItem.SingleBook(anonymous),
+        )
+
+        assertEquals(
+            listOf("C", "D", "未知作者 · W"),
+            buildBookshelfFastScrollLabels(
+                items = items,
+                mode = BookshelfFastScrollMode.Sorted(BookshelfSortBy.Title, BookshelfGroupBy.Author),
+                yearMonthFormatter = ymFormatter,
+                ungroupedLabelResolver = { "未知作者" },
+                indexLocale = BookshelfIndexLocale.Pinyin,
+                zoneId = ZoneOffset.UTC,
+            ),
+        )
+    }
+
+    @Test
+    fun wordCountAndFileSizeSort_emitMonotonicMetricBucketsAndMissingSentinel() {
+        val ymFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+        val items = listOf(
+            BookshelfDisplayItem.SingleBook(
+                sampleBook(1L, title = "Huge").copy(
+                    wordCount = 2_450_000L,
+                    source = com.dollchestra.aperire.domain.book.BookSource(bookId = 1L, fileSize = 150L * 1024L * 1024L),
+                )
+            ),
+            BookshelfDisplayItem.SingleBook(
+                sampleBook(2L, title = "Medium").copy(
+                    wordCount = 85_000L,
+                    source = com.dollchestra.aperire.domain.book.BookSource(bookId = 2L, fileSize = 4L * 1024L * 1024L),
+                )
+            ),
+            BookshelfDisplayItem.SingleBook(
+                sampleBook(3L, title = "Tiny").copy(
+                    wordCount = 500L,
+                    source = com.dollchestra.aperire.domain.book.BookSource(bookId = 3L, fileSize = 48L * 1024L),
+                )
+            ),
+            BookshelfDisplayItem.SingleBook(
+                sampleBook(4L, title = "Missing").copy(
+                    wordCount = 0L,
+                    source = com.dollchestra.aperire.domain.book.BookSource(bookId = 4L, fileSize = 0L),
+                )
+            ),
+        )
+
+        assertEquals(
+            listOf("2M", "80k", "<1k", MISSING_DATE_BUCKET),
+            buildBookshelfFastScrollLabels(
+                items = items,
+                mode = BookshelfFastScrollMode.Sorted(BookshelfSortBy.WordCount),
+                yearMonthFormatter = ymFormatter,
+                ungroupedLabelResolver = { "未分组" },
+                indexLocale = BookshelfIndexLocale.Pinyin,
+                zoneId = ZoneOffset.UTC,
+            ),
+        )
+        assertEquals(
+            listOf("100 MB", "4 MB", "<100 KB", MISSING_DATE_BUCKET),
+            buildBookshelfFastScrollLabels(
+                items = items,
+                mode = BookshelfFastScrollMode.Sorted(BookshelfSortBy.FileSize),
+                yearMonthFormatter = ymFormatter,
+                ungroupedLabelResolver = { "未分组" },
+                indexLocale = BookshelfIndexLocale.Pinyin,
+                zoneId = ZoneOffset.UTC,
+            ),
+        )
+    }
 }

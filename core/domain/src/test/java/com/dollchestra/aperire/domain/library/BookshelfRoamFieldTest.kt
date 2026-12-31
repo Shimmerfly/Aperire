@@ -485,6 +485,88 @@ class BookshelfRoamFieldTest {
         assertTrue(picked!!.book.id in setOf(2L, 3L))
     }
 
+    @Test
+    fun `cover hue finite wall places every book once without overlap and gradients hue horizontally`() {
+        val books = sampleBooks(24)
+        val coverColors = books.mapIndexed { idx, book ->
+            val color = if (idx < 20) {
+                RoamCoverColor(
+                    hueDegrees = (idx * 18f) % 360f,
+                    saturation = 0.72f,
+                    lightness = if (idx % 2 == 0) 0.75f else 0.30f,
+                )
+            } else {
+                RoamCoverColor(hueDegrees = 0f, saturation = 0.03f, lightness = 0.2f + (idx - 20) * 0.2f)
+            }
+            book.id to color
+        }.toMap()
+
+        val field = createRoamSpatialField(
+            RoamFieldConfig(
+                books = books,
+                sortOrder = BookshelfSortOrder.Ascending,
+                seed = 7L,
+                arrangement = BookshelfRoamArrangement.CoverHue,
+                canvasMode = BookshelfRoamCanvasMode.Finite,
+                coverColors = coverColors,
+            )
+        )
+        val bounds = field.worldBounds
+        assertNotNull(bounds)
+        val slots = field.queryVisibleSlots(bounds!!.minX - 2f, bounds.minY - 2f, bounds.maxX + 2f, bounds.maxY + 2f)
+        assertEquals(books.size, slots.size)
+        assertEquals(books.map { it.id }.toSet(), slots.map { it.book.id }.toSet())
+        assertNoRotatedOverlap(slots, "CoverHue Finite")
+
+        val redX = slots.filter { it.book.id in 1L..4L }.map { it.worldCenterX }.average()
+        val blueX = slots.filter { it.book.id in 13L..16L }.map { it.worldCenterX }.average()
+        val grayX = slots.filter { it.book.id in 21L..24L }.map { it.worldCenterX }.average()
+        assertTrue("Expected red ($redX) to sit left of blue ($blueX)", redX < blueX)
+        assertTrue("Expected chromatic blue ($blueX) to sit left of achromatic gray ($grayX)", blueX < grayX)
+    }
+
+    @Test
+    fun `cover hue infinite wall tiles seamlessly without overlap and shifts phase on reshuffle`() {
+        val books = sampleBooks(18)
+        val coverColors = books.associate { book ->
+            book.id to RoamCoverColor(
+                hueDegrees = ((book.id - 1) * 20f) % 360f,
+                saturation = 0.75f,
+                lightness = 0.52f,
+            )
+        }
+        val fieldA = createRoamSpatialField(
+            RoamFieldConfig(
+                books = books,
+                sortOrder = BookshelfSortOrder.Random,
+                seed = 1L,
+                arrangement = BookshelfRoamArrangement.CoverHue,
+                canvasMode = BookshelfRoamCanvasMode.Infinite,
+                coverColors = coverColors,
+            )
+        )
+        val fieldB = createRoamSpatialField(
+            RoamFieldConfig(
+                books = books,
+                sortOrder = BookshelfSortOrder.Random,
+                seed = 99L,
+                arrangement = BookshelfRoamArrangement.CoverHue,
+                canvasMode = BookshelfRoamCanvasMode.Infinite,
+                coverColors = coverColors,
+            )
+        )
+
+        val slotsA = fieldA.queryVisibleSlots(-6f, -6f, 12f, 12f)
+        val slotsB = fieldB.queryVisibleSlots(-6f, -6f, 12f, 12f)
+        assertTrue(slotsA.isNotEmpty())
+        assertNoRotatedOverlap(slotsA, "CoverHue Infinite")
+        assertEquals(books.map { it.id }.toSet(), slotsA.map { it.book.id }.toSet())
+        assertTrue(
+            "Different random seeds should shift hue phase across the viewport",
+            slotsA.map { it.book.id } != slotsB.map { it.book.id },
+        )
+    }
+
     private fun assertNoRotatedOverlap(slots: List<RoamBookSlot>, context: String) {
         for (i in slots.indices) {
             val a = slots[i]

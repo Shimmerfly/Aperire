@@ -54,6 +54,7 @@ import com.dollchestra.aperire.domain.library.BookshelfGridTitleDisplay
 import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
+import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
@@ -65,13 +66,13 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -109,6 +110,7 @@ private val PREVIEW_LIST_DESC_FRACTIONS = floatArrayOf(0.78f, 0.66f, 0.72f, 0.56
 
 sealed interface BookshelfSettingsAction {
     data class SelectViewMode(val mode: BookshelfViewMode) : BookshelfSettingsAction
+    data class SelectRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfSettingsAction
     data class SelectRoamCanvasMode(val mode: BookshelfRoamCanvasMode) : BookshelfSettingsAction
     data class SelectListDensity(val density: BookshelfListDensity) : BookshelfSettingsAction
     data class SelectListStyle(val style: BookshelfListStyle) : BookshelfSettingsAction
@@ -123,7 +125,6 @@ sealed interface BookshelfSettingsAction {
     data class ToggleShowImportOriginBadge(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleShowCategoryBar(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleShowCategoryCount(val enabled: Boolean) : BookshelfSettingsAction
-    data class ToggleUnwrapSingleBookGroups(val enabled: Boolean) : BookshelfSettingsAction
     data class ToggleRememberCategoryView(val enabled: Boolean) : BookshelfSettingsAction
     data object ClearCategoryViewConfigs : BookshelfSettingsAction
     data object ResetToDefaults : BookshelfSettingsAction
@@ -164,6 +165,7 @@ private fun dispatchBookshelfSettingChange(
 ) {
     when (action) {
         is BookshelfSettingsAction.SelectViewMode -> viewModel.setViewMode(action.mode)
+        is BookshelfSettingsAction.SelectRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
         is BookshelfSettingsAction.SelectRoamCanvasMode -> viewModel.setRoamCanvasMode(action.mode)
         is BookshelfSettingsAction.SelectListDensity -> viewModel.setListDensity(action.density)
         is BookshelfSettingsAction.SelectListStyle -> viewModel.setListStyle(action.style)
@@ -187,7 +189,6 @@ private fun dispatchBookshelfOrganizationOrBehavior(
         is BookshelfSettingsAction.SelectStartupCategory -> viewModel.setStartupCategoryKey(action.categoryKey)
         is BookshelfSettingsAction.ToggleShowCategoryBar -> viewModel.setShowCategoryBar(action.enabled)
         is BookshelfSettingsAction.ToggleShowCategoryCount -> viewModel.setShowCategoryCount(action.enabled)
-        is BookshelfSettingsAction.ToggleUnwrapSingleBookGroups -> viewModel.setUnwrapSingleBookGroups(action.enabled)
         is BookshelfSettingsAction.ToggleRememberCategoryView -> viewModel.setRememberCategoryView(action.enabled)
         BookshelfSettingsAction.ClearCategoryViewConfigs -> viewModel.clearCategoryViewConfigs()
         BookshelfSettingsAction.ResetToDefaults -> viewModel.resetToDefaults()
@@ -272,7 +273,7 @@ fun BookshelfSettingsContent(
             verticalArrangement = Arrangement.Top,
             modifier = Modifier.fillMaxSize(),
         ) {
-            settingsSections {
+            listSections {
                 section(keyPrefix = "bookshelf_preview_layout") {
                     block(
                         key = "preview_and_grid_options",
@@ -294,7 +295,7 @@ fun BookshelfSettingsContent(
                                 onSelectViewMode = { onAction(BookshelfSettingsAction.SelectViewMode(it)) },
                             )
 
-                            SegmentedGroup(
+                            AperireListGroup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = AperireListSpacing.BlockGap),
@@ -313,11 +314,11 @@ fun BookshelfSettingsContent(
                                                 )
                                             }
                                             item(key = "gridTitleDisplay") {
-                                                SegmentedDropdownItem(
+                                                AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_settings_grid_title),
                                                     selectedValue = settings.gridTitleDisplay,
                                                     options = BookshelfGridTitleDisplay.entries,
-                                                    onOptionSelected = {
+                                                    onSelectOption = {
                                                         onAction(BookshelfSettingsAction.SelectGridTitleDisplay(it))
                                                     },
                                                     labelProvider = { stringResource(it.labelRes) },
@@ -331,11 +332,11 @@ fun BookshelfSettingsContent(
                                                 )
                                             }
                                             item(key = "gridProgressStyle") {
-                                                SegmentedDropdownItem(
+                                                AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_settings_show_progress_indicator),
                                                     selectedValue = settings.gridProgressStyle,
                                                     options = BookshelfGridProgressStyle.entries,
-                                                    onOptionSelected = {
+                                                    onSelectOption = {
                                                         onAction(BookshelfSettingsAction.SelectGridProgressStyle(it))
                                                     },
                                                     labelProvider = { stringResource(it.labelRes) },
@@ -352,11 +353,11 @@ fun BookshelfSettingsContent(
 
                                         BookshelfViewMode.List -> {
                                             item(key = "listStyle") {
-                                                SegmentedDropdownItem(
+                                                AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_settings_list_style),
                                                     selectedValue = settings.listStyle,
                                                     options = BookshelfListStyle.entries,
-                                                    onOptionSelected = {
+                                                    onSelectOption = {
                                                         onAction(BookshelfSettingsAction.SelectListStyle(it))
                                                     },
                                                     labelProvider = { stringResource(it.labelRes) },
@@ -370,11 +371,11 @@ fun BookshelfSettingsContent(
                                                 )
                                             }
                                             item(key = "listDensity") {
-                                                SegmentedDropdownItem(
+                                                AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_settings_list_density),
                                                     selectedValue = settings.listDensity,
                                                     options = BookshelfListDensity.entries,
-                                                    onOptionSelected = {
+                                                    onSelectOption = {
                                                         onAction(BookshelfSettingsAction.SelectListDensity(it))
                                                     },
                                                     labelProvider = { stringResource(it.labelRes) },
@@ -388,11 +389,11 @@ fun BookshelfSettingsContent(
                                                 )
                                             }
                                             item(key = "listProgressStyle") {
-                                                SegmentedDropdownItem(
+                                                AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_settings_show_progress_indicator),
                                                     selectedValue = settings.listProgressStyle,
                                                     options = BookshelfListProgressStyle.entries,
-                                                    onOptionSelected = {
+                                                    onSelectOption = {
                                                         onAction(BookshelfSettingsAction.SelectListProgressStyle(it))
                                                     },
                                                     labelProvider = { stringResource(it.labelRes) },
@@ -408,13 +409,32 @@ fun BookshelfSettingsContent(
                                         }
 
                                         BookshelfViewMode.Roam -> {
+                                            item(key = "roamArrangement") {
+                                                AperireDropdownItem(
+                                                    title = stringResource(R.string.bookshelf_roam_arrangement),
+                                                    subtitle = stringResource(settings.roamArrangement.descRes),
+                                                    selectedValue = settings.roamArrangement,
+                                                    options = BookshelfRoamArrangement.entries,
+                                                    onSelectOption = {
+                                                        onAction(BookshelfSettingsAction.SelectRoamArrangement(it))
+                                                    },
+                                                    labelProvider = { stringResource(it.labelRes) },
+                                                    itemLeadingContent = { arrangement ->
+                                                        Icon(
+                                                            imageVector = arrangement.icon,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
                                             item(key = "roamCanvasMode") {
-                                                SegmentedDropdownItem(
+                                                AperireDropdownItem(
                                                     title = stringResource(R.string.bookshelf_roam_canvas),
                                                     subtitle = stringResource(settings.roamCanvasMode.descRes),
                                                     selectedValue = settings.roamCanvasMode,
                                                     options = BookshelfRoamCanvasMode.entries,
-                                                    onOptionSelected = {
+                                                    onSelectOption = {
                                                         onAction(BookshelfSettingsAction.SelectRoamCanvasMode(it))
                                                     },
                                                     labelProvider = { stringResource(it.labelRes) },
@@ -439,9 +459,9 @@ fun BookshelfSettingsContent(
                     keyPrefix = "bookshelf_cover_badges",
                     titleRes = R.string.bookshelf_settings_section_cover_badges,
                 ) {
-                    segmentedGroup {
+                    listGroup {
                         item(key = "skeuomorphicCover") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_skeuomorphic_cover),
                                 subtitle = stringResource(R.string.bookshelf_settings_skeuomorphic_cover_desc),
                                 icon = AperireIcons.Book,
@@ -451,7 +471,7 @@ fun BookshelfSettingsContent(
                         }
 
                         item(key = "showImportOriginBadge") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_import_origin_badge),
                                 subtitle = stringResource(R.string.bookshelf_settings_show_import_origin_badge_desc),
                                 icon = AperireIcons.BrandingWatermark,
@@ -466,9 +486,9 @@ fun BookshelfSettingsContent(
                     keyPrefix = "bookshelf_organization",
                     titleRes = R.string.bookshelf_settings_section_organization,
                 ) {
-                    segmentedGroup {
+                    listGroup {
                         item(key = "showCategoryBar") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_category_bar),
                                 subtitle = stringResource(R.string.bookshelf_settings_show_category_bar_desc),
                                 icon = AperireIcons.Toolbar,
@@ -478,7 +498,7 @@ fun BookshelfSettingsContent(
                         }
 
                         item(key = "showCount") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_show_count),
                                 subtitle = stringResource(R.string.bookshelf_settings_show_count_desc),
                                 icon = AperireIcons.Numbers,
@@ -487,20 +507,8 @@ fun BookshelfSettingsContent(
                             )
                         }
 
-                        item(key = "unwrapSingleBookGroups") {
-                            SegmentedSwitchItem(
-                                title = stringResource(R.string.bookshelf_settings_unwrap_single_book_groups),
-                                subtitle = stringResource(R.string.bookshelf_settings_unwrap_single_book_groups_desc),
-                                icon = AperireIcons.FolderOpen,
-                                checked = settings.unwrapSingleBookGroups,
-                                onCheckedChange = {
-                                    onAction(BookshelfSettingsAction.ToggleUnwrapSingleBookGroups(it))
-                                },
-                            )
-                        }
-
                         item(key = "rememberCategoryView") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_view_options_remember_per_category),
                                 subtitle = stringResource(R.string.bookshelf_view_options_remember_per_category_desc),
                                 icon = AperireIcons.Tune,
@@ -509,8 +517,8 @@ fun BookshelfSettingsContent(
                             )
                         }
 
-                        expandableItem(key = "clearCategoryViews", visible = savedCategoryViewCount > 0) {
-                            SegmentedNavigationItem(
+                        conditionalItem(key = "clearCategoryViews", visible = savedCategoryViewCount > 0) {
+                            AperireNavigationItem(
                                 title = stringResource(R.string.bookshelf_settings_clear_category_views),
                                 subtitle = pluralStringResource(
                                     R.plurals.bookshelf_settings_clear_category_views_desc,
@@ -524,7 +532,7 @@ fun BookshelfSettingsContent(
                         }
 
                         item(key = "manageCategories") {
-                            SegmentedNavigationItem(
+                            AperireNavigationItem(
                                 title = stringResource(R.string.bookshelf_settings_manage_categories),
                                 subtitle = if (customCategoryCount <= 0) {
                                     stringResource(R.string.bookshelf_settings_manage_categories_desc)
@@ -541,7 +549,7 @@ fun BookshelfSettingsContent(
                         }
 
                         item(key = "manageGroupAliases") {
-                            SegmentedNavigationItem(
+                            AperireNavigationItem(
                                 title = stringResource(R.string.bookshelf_settings_group_aliases),
                                 subtitle = if (settings.groupAliasRules.isEmpty()) {
                                     stringResource(R.string.bookshelf_settings_group_aliases_desc)
@@ -563,9 +571,9 @@ fun BookshelfSettingsContent(
                     keyPrefix = "bookshelf_behavior",
                     titleRes = R.string.bookshelf_settings_section_behavior,
                 ) {
-                    segmentedGroup {
+                    listGroup {
                         item(key = "directReading") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_direct_reading),
                                 subtitle = stringResource(R.string.bookshelf_settings_direct_reading_desc),
                                 icon = AperireIcons.TouchApp,
@@ -575,7 +583,7 @@ fun BookshelfSettingsContent(
                         }
 
                         item(key = "resumeReaderOnLaunch") {
-                            SegmentedSwitchItem(
+                            AperireSwitchItem(
                                 title = stringResource(R.string.bookshelf_settings_resume_reader_on_launch),
                                 subtitle = stringResource(R.string.bookshelf_settings_resume_reader_on_launch_desc),
                                 icon = AperireIcons.AutoStories,
@@ -585,13 +593,13 @@ fun BookshelfSettingsContent(
                         }
 
                         item(key = "startupCategory") {
-                            SegmentedDropdownItem(
+                            AperireDropdownItem(
                                 title = stringResource(R.string.bookshelf_settings_startup_category),
                                 subtitle = stringResource(R.string.bookshelf_settings_startup_category_desc),
                                 icon = AperireIcons.CollectionsBookmark,
                                 selectedValue = selectedStartupOption,
                                 options = startupCategoryOptions,
-                                onOptionSelected = { option ->
+                                onSelectOption = { option ->
                                     onAction(BookshelfSettingsAction.SelectStartupCategory(option.key))
                                 },
                                 labelProvider = { option ->
@@ -722,7 +730,7 @@ private fun GridColumnsSliderItem(
         GRID_COLUMN_OPTIONS.indexOf(BookshelfSettings.DEFAULT.gridColumns).coerceAtLeast(0).toFloat()
     }
 
-    SegmentedSliderItem(
+    AperireSliderItem(
         title = stringResource(R.string.bookshelf_settings_grid_columns),
         valueBadgeText = if (columnsInt <= 0) {
             stringResource(R.string.bookshelf_settings_columns_adaptive)
@@ -917,10 +925,10 @@ private fun BookshelfPreviewHero(
             )
         }
 
-        ButtonGroup(
+        AperireButtonGroup(
             items = BookshelfViewMode.entries,
             selectedItem = viewMode,
-            onItemSelected = onSelectViewMode,
+            onSelectItem = onSelectViewMode,
             itemLabel = { stringResource(it.labelRes) },
             itemIcon = { it.icon },
             modifier = Modifier.fillMaxWidth(),

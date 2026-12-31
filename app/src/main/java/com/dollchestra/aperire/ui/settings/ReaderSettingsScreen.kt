@@ -36,11 +36,11 @@ import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DockMetrics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.LocalEmbeddedInDetailPane
-import com.dollchestra.aperire.ui.designsystem.kit.rememberDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsCategory
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsDock
@@ -65,7 +65,7 @@ fun ReaderSettingsScreen(
     var selectedCategory by rememberSaveable { mutableStateOf(ReaderSettingsCategory.Typography) }
     var activeSubPage by remember { mutableStateOf<ReaderSettingsSubPage?>(null) }
     var showResetTypographyDialog by remember { mutableStateOf(false) }
-    val scrollToTopController = rememberDockScrollToTopController()
+    val scrollToTopController = rememberAperireDockScrollToTopController()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val latestSelectedCategory by rememberUpdatedState(selectedCategory)
@@ -194,11 +194,11 @@ fun ReaderSettingsContent(
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 8.dp),
                 ) {
-                    ButtonGroup(
+                    AperireButtonGroup(
                         items = ReaderSettingsCategory.entries,
                         selectedItem = selectedCategory,
-                        onItemSelected = onSelectCategory,
-                        variant = ButtonGroupVariant.Scrollable,
+                        onSelectItem = onSelectCategory,
+                        variant = AperireButtonGroupVariant.Scrollable,
                         modifier = Modifier
                             .widthIn(max = AdaptiveBreakpoints.ReadableContentMaxWidth)
                             .fillMaxWidth(),
@@ -218,7 +218,7 @@ fun ReaderSettingsContent(
                         .fillMaxWidth()
                         .wrapContentWidth(Alignment.CenterHorizontally)
                         .navigationBarsPadding()
-                        .padding(bottom = DockMetrics.BottomMargin)
+                        .padding(bottom = AperireDockMetrics.BottomMargin)
                 )
             }
         },

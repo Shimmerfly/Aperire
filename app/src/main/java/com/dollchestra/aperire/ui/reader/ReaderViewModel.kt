@@ -24,16 +24,20 @@ import com.dollchestra.aperire.data.tts.TtsPlaybackController
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookFormat
 import com.dollchestra.aperire.domain.book.BookIllustration
+import com.dollchestra.aperire.domain.book.BookNotesMarkdownFormatter
+import com.dollchestra.aperire.domain.book.BookNotesMarkdownLabels
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.CoverSearchSource
+import com.dollchestra.aperire.domain.book.NativeFootnotePatch
+import com.dollchestra.aperire.domain.book.NativeFootnotePatchOp
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.RemoteCoverCandidate
 import com.dollchestra.aperire.domain.book.buildFullTocTree
-import com.dollchestra.aperire.domain.book.matchesOffset
+import com.dollchestra.aperire.domain.book.matchesPlainBookmarkOffset
 import com.dollchestra.aperire.domain.extension.ExtensionAuthRequiredException
 import com.dollchestra.aperire.domain.extension.ExtensionRateLimitException
 import com.dollchestra.aperire.domain.extension.OnlineTocMapper
@@ -226,6 +230,16 @@ class ReaderViewModel(
     val bookmarks: StateFlow<List<Bookmark>> = _activeBookId
         .flatMapLatest { id ->
             if (id <= 0L) flowOf(emptyList()) else annotationRepository.getBookmarks(id)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(FLOW_SUBSCRIPTION_TIMEOUT_MS),
+            initialValue = emptyList()
+        )
+
+    val nativeFootnotePatches: StateFlow<List<NativeFootnotePatch>> = _activeBookId
+        .flatMapLatest { id ->
+            if (id <= 0L) flowOf(emptyList()) else annotationRepository.observeNativeFootnotePatches(id)
         }
         .stateIn(
             scope = viewModelScope,
@@ -872,7 +886,7 @@ class ReaderViewModel(
         if (currentBookId <= 0L) return@withLock false
         val chapterIndex = _uiState.value.currentChapterIndex
         val existingBookmarks = annotationRepository.getBookmarks(currentBookId).first()
-        val found = existingBookmarks.find { it.matchesOffset(chapterIndex, charOffset) }
+        val found = existingBookmarks.find { it.matchesPlainBookmarkOffset(chapterIndex, charOffset) }
         if (found != null) {
             annotationRepository.deleteBookmark(found.id)
             false
@@ -885,6 +899,7 @@ class ReaderViewModel(
                     bookId = currentBookId,
                     chapterIndex = chapterIndex,
                     charOffset = charOffset,
+                    chapterTitle = chapterTitle,
                     title = chapterTitle,
                     snippet = snippet
                 )
@@ -1020,8 +1035,190 @@ class ReaderViewModel(
         viewModelScope.launch { annotationRepository.deleteBookmark(bookmarkId) }
     }
 
+    fun deleteBookmarkByUuid(bookmarkUuid: String) {
+        if (bookmarkUuid.isBlank()) return
+        viewModelScope.launch { annotationRepository.deleteBookmarkByUuid(bookmarkUuid) }
+    }
+
+    fun togglePinBookmark(bookmark: Bookmark) {
+        if (bookmark.bookmarkUuid.isBlank()) return
+        viewModelScope.launch {
+            annotationRepository.setBookmarkPinned(bookmark.bookmarkUuid, !bookmark.isPinned)
+        }
+    }
+
     fun jumpToBookmark(bookmark: Bookmark) {
         switchChapter(chapterIndex = bookmark.chapterIndex, targetCharOffset = bookmark.charOffset, isJump = true)
+    }
+
+    fun saveBookmarkNote(
+        content: String,
+        title: String = "",
+        pinned: Boolean = false,
+        existingBookmark: Bookmark? = null,
+    ) {
+        val trimmedContent = content.trim()
+        val trimmedTitle = title.trim()
+        if (existingBookmark == null && trimmedContent.isEmpty()) return
+        viewModelScope.launch {
+            if (existingBookmark != null) {
+                val now = clockMillis()
+                val nextPinnedAt = if (pinned) existingBookmark.pinnedAt ?: now else null
+                val fallbackTitle = existingBookmark.chapterTitle.orEmpty()
+                annotationRepository.saveBookmark(
+                    existingBookmark.copy(
+                        title = trimmedTitle.ifBlank { fallbackTitle },
+                        content = trimmedContent,
+                        pinnedAt = nextPinnedAt,
+                    )
+                )
+                return@launch
+            }
+            if (isEphemeralActive) {
+                val promotedId = addCurrentOnlineBookToShelf().getOrNull() ?: return@launch
+                if (promotedId <= 0L) return@launch
+            }
+            val currentBookId = _activeBookId.value
+            val state = _uiState.value
+            val chapterIndex = state.currentChapterIndex
+            if (currentBookId <= 0L || chapterIndex < 0) return@launch
+            val chapterTitle = state.chapters.getOrNull(chapterIndex)?.title ?: "Chapter ${chapterIndex + 1}"
+            val snippet = repository.getChapterSnippet(currentBookId, chapterIndex, BOOKMARK_SNIPPET_LENGTH)
+                .ifBlank { chapterTitle }
+            val now = clockMillis()
+            annotationRepository.saveBookmark(
+                Bookmark(
+                    bookId = currentBookId,
+                    chapterIndex = chapterIndex,
+                    charOffset = state.currentCharOffset,
+                    chapterTitle = chapterTitle,
+                    title = trimmedTitle.ifBlank { chapterTitle },
+                    snippet = snippet,
+                    content = trimmedContent,
+                    pinnedAt = if (pinned) now else null,
+                )
+            )
+        }
+    }
+
+    fun saveCustomFootnote(
+        quote: String,
+        content: String,
+        startCharOffset: Int?,
+        endCharOffset: Int?,
+        textPrefix: String = "",
+        textSuffix: String = "",
+        isCrossBlock: Boolean = false,
+        pinned: Boolean = false,
+        existingUuid: String = "",
+        chapterIndex: Int = _uiState.value.currentChapterIndex,
+    ) {
+        val trimmedContent = content.trim()
+        val trimmedQuote = quote.trim()
+        if (chapterIndex < 0 || trimmedContent.isEmpty() || trimmedQuote.isEmpty()) return
+        viewModelScope.launch {
+            if (isEphemeralActive) {
+                val promotedId = addCurrentOnlineBookToShelf().getOrNull() ?: return@launch
+                if (promotedId <= 0L) return@launch
+            }
+            val currentBookId = _activeBookId.value
+            if (currentBookId <= 0L) return@launch
+            val existing = existingUuid.takeIf { it.isNotBlank() }?.let { uuid ->
+                bookmarks.value.firstOrNull { it.bookmarkUuid == uuid }
+            }
+            val chapterTitle = _uiState.value.chapters.getOrNull(chapterIndex)?.title
+                ?: existing?.chapterTitle
+                ?: "Chapter ${chapterIndex + 1}"
+            val now = clockMillis()
+            val resolvedPinnedAt = if (pinned) existing?.pinnedAt ?: now else null
+            annotationRepository.saveBookmark(
+                Bookmark(
+                    id = existing?.id ?: 0L,
+                    bookmarkUuid = existingUuid,
+                    bookId = currentBookId,
+                    chapterIndex = chapterIndex,
+                    charOffset = startCharOffset ?: existing?.charOffset ?: _uiState.value.currentCharOffset,
+                    endCharOffset = endCharOffset ?: existing?.endCharOffset,
+                    chapterTitle = chapterTitle,
+                    title = existing?.title?.ifBlank { chapterTitle } ?: chapterTitle,
+                    snippet = existing?.snippet.orEmpty(),
+                    quote = trimmedQuote,
+                    textPrefix = textPrefix,
+                    textSuffix = textSuffix,
+                    isCrossBlock = isCrossBlock,
+                    content = trimmedContent,
+                    pinnedAt = resolvedPinnedAt,
+                )
+            )
+        }
+    }
+
+    fun overrideNativeFootnote(
+        nativeKey: String,
+        content: String,
+        nativeAnchorId: String? = null,
+        existingUuid: String = "",
+        chapterIndex: Int = _uiState.value.currentChapterIndex,
+    ) {
+        val currentBookId = _activeBookId.value
+        val trimmedContent = content.trim()
+        val hasValidTarget = currentBookId > 0L && chapterIndex >= 0
+        if (!hasValidTarget || nativeKey.isBlank() || trimmedContent.isEmpty()) return
+        viewModelScope.launch {
+            annotationRepository.saveNativeFootnotePatch(
+                NativeFootnotePatch(
+                    patchUuid = existingUuid,
+                    bookId = currentBookId,
+                    chapterIndex = chapterIndex,
+                    nativeKey = nativeKey,
+                    nativeAnchorId = nativeAnchorId,
+                    op = NativeFootnotePatchOp.OVERRIDE,
+                    content = trimmedContent,
+                )
+            )
+        }
+    }
+
+    fun hideNativeFootnote(
+        nativeKey: String,
+        nativeAnchorId: String? = null,
+        chapterIndex: Int = _uiState.value.currentChapterIndex,
+    ) {
+        val currentBookId = _activeBookId.value
+        if (currentBookId <= 0L || chapterIndex < 0 || nativeKey.isBlank()) return
+        viewModelScope.launch {
+            annotationRepository.saveNativeFootnotePatch(
+                NativeFootnotePatch(
+                    bookId = currentBookId,
+                    chapterIndex = chapterIndex,
+                    nativeKey = nativeKey,
+                    nativeAnchorId = nativeAnchorId,
+                    op = NativeFootnotePatchOp.DELETE,
+                    content = "",
+                )
+            )
+        }
+    }
+
+    fun restoreNativeFootnote(chapterIndex: Int, nativeKey: String) {
+        val currentBookId = _activeBookId.value
+        if (currentBookId <= 0L || chapterIndex < 0 || nativeKey.isBlank()) return
+        viewModelScope.launch {
+            annotationRepository.restoreNativeFootnote(currentBookId, chapterIndex, nativeKey)
+        }
+    }
+
+    fun buildNotesMarkdown(labels: BookNotesMarkdownLabels): String {
+        val state = _uiState.value
+        val book = state.book
+        val titleMap = state.chapters.associate { it.index to it.title }
+        return BookNotesMarkdownFormatter.format(
+            bookTitle = book?.title.orEmpty(),
+            author = book?.author,
+            bookmarks = bookmarks.value,
+            chapterTitleLookup = titleMap,
+            labels = labels,
+        )
     }
 
     fun setAutoTurnRunning(running: Boolean) {

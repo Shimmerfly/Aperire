@@ -50,26 +50,26 @@ import com.dollchestra.aperire.domain.extension.SemanticIcon
 import com.dollchestra.aperire.domain.extension.SettingFieldSpec
 import com.dollchestra.aperire.domain.extension.SettingSelectStyle
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.ColorPickerDialog
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
-import com.dollchestra.aperire.ui.designsystem.kit.LocalSegmentedShape
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroupScope
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedRadioItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneSegmentShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultSegmentedContainerColor
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroupScope
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireRadioItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
+import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
@@ -82,7 +82,7 @@ import kotlin.math.abs
 
 // region 1. Segmented Group Field Emission
 
-internal fun SegmentedGroupScope.extensionSettingItems(
+internal fun AperireListGroupScope.extensionSettingItems(
     specs: List<SettingFieldSpec>,
     values: Map<String, String>,
     enabled: Boolean,
@@ -106,7 +106,7 @@ internal fun SegmentedGroupScope.extensionSettingItems(
     }
 }
 
-private fun SegmentedGroupScope.emitToggleSettingItem(
+private fun AperireListGroupScope.emitToggleSettingItem(
     spec: SettingFieldSpec.Toggle,
     values: Map<String, String>,
     enabled: Boolean,
@@ -114,7 +114,7 @@ private fun SegmentedGroupScope.emitToggleSettingItem(
 ) {
     item(key = spec.key) {
         val checked = values[spec.key]?.toBooleanStrictOrNull() ?: spec.defaultValue
-        SegmentedSwitchItem(
+        AperireSwitchItem(
             title = spec.label,
             subtitle = spec.description,
             icon = spec.icon?.toImageVector(),
@@ -125,7 +125,7 @@ private fun SegmentedGroupScope.emitToggleSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitMultiSelectSettingItem(
+private fun AperireListGroupScope.emitMultiSelectSettingItem(
     spec: SettingFieldSpec.MultiSelect,
     values: Map<String, String>,
     enabled: Boolean,
@@ -147,7 +147,7 @@ private fun SegmentedGroupScope.emitMultiSelectSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitSliderSettingItem(
+private fun AperireListGroupScope.emitSliderSettingItem(
     spec: SettingFieldSpec.Slider,
     values: Map<String, String>,
     enabled: Boolean,
@@ -163,7 +163,7 @@ private fun SegmentedGroupScope.emitSliderSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitTextSettingItem(
+private fun AperireListGroupScope.emitTextSettingItem(
     spec: SettingFieldSpec.Text,
     values: Map<String, String>,
     enabled: Boolean,
@@ -174,7 +174,7 @@ private fun SegmentedGroupScope.emitTextSettingItem(
         val subtitle = current.ifBlank {
             spec.description ?: stringResource(R.string.extensions_detail_not_set)
         }
-        SegmentedNavigationItem(
+        AperireNavigationItem(
             title = spec.label,
             subtitle = subtitle,
             icon = spec.icon?.toImageVector(),
@@ -184,7 +184,7 @@ private fun SegmentedGroupScope.emitTextSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitSecretSettingItem(
+private fun AperireListGroupScope.emitSecretSettingItem(
     spec: SettingFieldSpec.Secret,
     values: Map<String, String>,
     enabled: Boolean,
@@ -197,7 +197,7 @@ private fun SegmentedGroupScope.emitSecretSettingItem(
         } else {
             spec.description ?: stringResource(R.string.extensions_detail_not_set)
         }
-        SegmentedNavigationItem(
+        AperireNavigationItem(
             title = spec.label,
             subtitle = subtitle,
             icon = spec.icon?.toImageVector() ?: AperireIcons.Lock,
@@ -207,7 +207,7 @@ private fun SegmentedGroupScope.emitSecretSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitNumberSettingItem(
+private fun AperireListGroupScope.emitNumberSettingItem(
     spec: SettingFieldSpec.Number,
     values: Map<String, String>,
     enabled: Boolean,
@@ -220,7 +220,7 @@ private fun SegmentedGroupScope.emitNumberSettingItem(
         } else {
             spec.description ?: stringResource(R.string.extensions_detail_not_set)
         }
-        SegmentedNavigationItem(
+        AperireNavigationItem(
             title = spec.label,
             subtitle = formatted,
             icon = spec.icon?.toImageVector(),
@@ -230,7 +230,7 @@ private fun SegmentedGroupScope.emitNumberSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitColorSettingItem(
+private fun AperireListGroupScope.emitColorSettingItem(
     spec: SettingFieldSpec.Color,
     values: Map<String, String>,
     enabled: Boolean,
@@ -246,7 +246,7 @@ private fun SegmentedGroupScope.emitColorSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitFormSettingItem(
+private fun AperireListGroupScope.emitFormSettingItem(
     spec: SettingFieldSpec.Form,
     values: Map<String, String>,
     enabled: Boolean,
@@ -259,7 +259,7 @@ private fun SegmentedGroupScope.emitFormSettingItem(
         val subtitle = summarizeFormSetting(spec, values)
             ?: spec.description
             ?: stringResource(R.string.extensions_detail_not_set)
-        SegmentedNavigationItem(
+        AperireNavigationItem(
             title = spec.label,
             subtitle = subtitle,
             icon = spec.icon?.toImageVector() ?: AperireIcons.Tune,
@@ -269,7 +269,7 @@ private fun SegmentedGroupScope.emitFormSettingItem(
     }
 }
 
-private fun SegmentedGroupScope.emitSelectSettingItems(
+private fun AperireListGroupScope.emitSelectSettingItems(
     spec: SettingFieldSpec.Select,
     values: Map<String, String>,
     enabled: Boolean,
@@ -283,7 +283,7 @@ private fun SegmentedGroupScope.emitSelectSettingItems(
                 val selectedOption = options.firstOrNull { it.value == selectedValue }
                     ?: options.firstOrNull()
                 if (selectedOption != null) {
-                    SegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = spec.label,
                         subtitle = spec.description,
                         icon = spec.icon?.toImageVector(),
@@ -291,7 +291,7 @@ private fun SegmentedGroupScope.emitSelectSettingItems(
                         options = options,
                         enabled = enabled,
                         labelProvider = { it.label },
-                        onOptionSelected = { next -> onCommitValue(spec, next.value) },
+                        onSelectOption = { next -> onCommitValue(spec, next.value) },
                     )
                 }
             }
@@ -311,7 +311,7 @@ private fun SegmentedGroupScope.emitSelectSettingItems(
         SettingSelectStyle.Radio -> {
             spec.options.forEach { option ->
                 item(key = "${spec.key}::${option.value}") {
-                    SegmentedRadioItem(
+                    AperireRadioItem(
                         title = option.label,
                         subtitle = option.subtitle,
                         selected = option.value == selectedValue,
@@ -335,10 +335,10 @@ private fun SegmentedSelectSegment(
     enabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
     val selectedOption = spec.options.firstOrNull { it.value == selectedValue }
-    val variant = if (spec.options.size <= 3) ButtonGroupVariant.Connected else ButtonGroupVariant.Scrollable
+    val variant = if (spec.options.size <= 3) AperireButtonGroupVariant.Connected else AperireButtonGroupVariant.Scrollable
 
     Surface(
         shape = shape,
@@ -350,10 +350,10 @@ private fun SegmentedSelectSegment(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             SegmentHeaderText(label = spec.label, description = spec.description)
-            ButtonGroup(
+            AperireButtonGroup(
                 items = spec.options,
                 selectedItem = selectedOption,
-                onItemSelected = { onSelect(it.value) },
+                onSelectItem = { onSelect(it.value) },
                 variant = variant,
                 enabled = enabled,
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -372,8 +372,8 @@ private fun MultiSelectSettingSegment(
     enabled: Boolean,
     onToggle: (String) -> Unit,
 ) {
-    val shape = LocalSegmentedShape.current ?: StandaloneSegmentShape
-    val containerColor = defaultSegmentedContainerColor()
+    val shape = LocalListItemShape.current ?: StandaloneListShape
+    val containerColor = defaultListContainerColor()
 
     Surface(
         shape = shape,
@@ -442,7 +442,7 @@ private fun SliderSettingSegment(
     val minLabel = spec.minLabel ?: formatNumberWithUnit(formatSettingNumber(minVal.toDouble()), spec.unit)
     val maxLabel = spec.maxLabel ?: formatNumberWithUnit(formatSettingNumber(maxVal.toDouble()), spec.unit)
 
-    SegmentedSliderItem(
+    AperireSliderItem(
         title = spec.label,
         subtitle = spec.description,
         valueBadgeText = badgeText,
@@ -477,7 +477,7 @@ private fun ColorSettingSegment(
     val effectiveHex = (storedRaw?.takeIf { it.isNotBlank() } ?: spec.defaultValue ?: "#6750A4").uppercase()
     val parsedColor = remember(effectiveHex) { parseOptionalHexColor(effectiveHex) }
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         enabled = enabled,
         onClick = { onClick(effectiveHex) },
@@ -544,7 +544,7 @@ private fun InfoSettingSegment(
     val copyTarget = spec.value?.takeIf { it.isNotBlank() } ?: spec.description.orEmpty()
     val canCopy = spec.copyable && copyTarget.isNotBlank()
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = if (canCopy) ({ onCopy(copyTarget) }) else null,
         leadingContent = spec.icon?.let { semantic ->
@@ -684,7 +684,7 @@ internal fun ExtensionSettingEditDialog(
             onDismiss = onDismiss,
             onConfirm = { onConfirm(dialog.spec, it) },
         )
-        is ActiveSettingDialog.ColorEdit -> ColorPickerDialog(
+        is ActiveSettingDialog.ColorEdit -> AperireColorPickerDialog(
             title = dialog.spec.label,
             initialColorHex = dialog.currentHex,
             onConfirm = { hex -> onConfirm(dialog.spec, hex) },
@@ -908,7 +908,7 @@ private fun FormToggleInputField(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        ExpressiveSwitch(
+        AperireSwitch(
             checked = checked,
             onCheckedChange = { next -> onValueChange(next.toString()) },
         )
@@ -1475,10 +1475,10 @@ private fun RadioSelectSettingPreview() {
     )
     AperireTheme {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-            SegmentedGroup(modifier = Modifier.padding(16.dp)) {
+            AperireListGroup(modifier = Modifier.padding(16.dp)) {
                 options.forEach { opt ->
                     item(key = opt.value) {
-                        SegmentedRadioItem(
+                        AperireRadioItem(
                             title = opt.label,
                             subtitle = opt.subtitle,
                             selected = opt.value == "jp",

@@ -1,0 +1,122 @@
+{
+    "schemaVersion": 1,
+    "fixture": "fixtures/epub_resilience_edge.epub",
+    "fixtureSha256": "32116c599390181dbf2dbfc8261f92aa3efe990e299bfaf3169fabbef8cb508b",
+    "metadata": {
+        "title": "神秘复苏",
+        "format": "epub",
+        "charset": "UTF-8",
+        "author": null,
+        "authors": [],
+        "description": null,
+        "series": null,
+        "seriesPosition": null,
+        "wordCount": 27,
+        "coverPath": "cover.png",
+        "publisher": null,
+        "publishDate": null,
+        "isbn": null,
+        "language": null,
+        "subjects": null,
+        "pageProgressionDirection": null,
+        "primaryWritingMode": null
+    },
+    "chapters": [
+        {
+            "index": 0,
+            "title": "封面",
+            "startByteOffset": 0,
+            "byteLength": 271,
+            "resourcePath": "cover.xhtml",
+            "charCount": 0,
+            "anchorId": null,
+            "isCover": true
+        },
+        {
+            "index": 1,
+            "title": "第一章 敲门声",
+            "startByteOffset": 0,
+            "byteLength": 191,
+            "resourcePath": "c1.xhtml",
+            "charCount": 14,
+            "anchorId": null,
+            "isCover": false
+        },
+        {
+            "index": 2,
+            "title": "第二章 绝境",
+            "startByteOffset": 0,
+            "byteLength": 169,
+            "resourcePath": "c2.xhtml",
+            "charCount": 13,
+            "anchorId": null,
+            "isCover": false
+        }
+    ],
+    "tocTree": [
+        {
+            "id": "ch_0",
+            "title": "封面",
+            "level": 0,
+            "targetChapterIndex": 0,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_1",
+            "title": "第一章 敲门声",
+            "level": 0,
+            "targetChapterIndex": 1,
+            "targetAnchor": null,
+            "children": []
+        },
+        {
+            "id": "ch_2",
+            "title": "第二章 绝境",
+            "level": 0,
+            "targetChapterIndex": 2,
+            "targetAnchor": null,
+            "children": []
+        }
+    ],
+    "bundles": [
+        {
+            "chapterIndex": 0,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-0\" data-chapter-index=\"0\">\n <img src=\"/books/golden-book/cover.png\" class=\"viewport-img\" decoding=\"async\" loading=\"eager\" alt=\"\" width=\"1\" height=\"1\">\n</section>",
+            "sectionHtmlSha256": "6f331190c2ca05223387b98e19429d73ae9fc189ddbc3fb8ce3e2995288db138",
+            "normalizedHtmlSha256": "25518535af39f25865692b9256813afdc8ee32f3df5f54a294fe9dec60846772",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 1,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-1\" data-chapter-index=\"1\">\n <div class=\"spacer\"></div>\n <h1>第一章 敲门声</h1>\n <p>自闭合 div 容错正文。</p>\n</section>",
+            "sectionHtmlSha256": "6067fb3ed888357a2d53e31dbd2c1008f5d2bc5f4c5514dd15f7527c4e2a25ed",
+            "normalizedHtmlSha256": "adbe78b36ec07a6f49f5ddf88362d1cfe1bbfc4df934b982df01b4ce58d713d6",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        },
+        {
+            "chapterIndex": 2,
+            "externalCssUrls": [],
+            "inlineCss": "",
+            "bodyClasses": [],
+            "sectionHtml": "<section class=\"mr-chapter\" id=\"chapter-2\" data-chapter-index=\"2\">\n <h1>第二章 绝境</h1>\n <p>同名 title 不得误合并。</p>\n</section>",
+            "sectionHtmlSha256": "556df7e0596d2791bbc092e118e44e377564060304057819e296b5965d247254",
+            "normalizedHtmlSha256": "bfa76755de99975a751276ef02840134af6ff167dd9fee1414e0110fd0c9c19a",
+            "isFixedLayout": false,
+            "viewportWidth": 0,
+            "viewportHeight": 0
+        }
+    ],
+    "coverBytesSha256": "28e44d2d3faa37a3d428dccb0cde0c810ab9f34cf6db32c71679309b7b3c155a",
+    "snippets": []
+}

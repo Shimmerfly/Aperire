@@ -11,7 +11,7 @@ permissions:
 jobs:
   auto-merge:
     name: Enable Auto-Merge for Safe Dependabot PRs
-    if: github.repository == 'sayakaho/Aperire' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333 && github.event.repository.allow_auto_merge == true
+    if: github.repository == 'sayakaho/Aperire' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -29,10 +29,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
           DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
         run: |
+          ALLOW_AUTO_MERGE="$(gh api "repos/${REPO}" --jq '.allow_auto_merge // false' 2>/dev/null || echo false)"
+          if [ "$ALLOW_AUTO_MERGE" != "true" ]; then
+            echo "::notice::Skipping auto-merge: repository allow_auto_merge is disabled."
+            exit 0
+          fi
+
           if [ "$UPDATE_TYPE" != "version-update:semver-patch" ] && [ "$UPDATE_TYPE" != "version-update:semver-minor" ]; then
             echo "::notice::Skipping auto-merge for update type '${UPDATE_TYPE}' (${DEPENDENCY_NAMES})."
             exit 0
@@ -40,11 +47,22 @@ jobs:
 
           # Keep core Android toolchain upgrades under manual review.
           case "$DEPENDENCY_NAMES" in
-            *com.android.tools.build*|*com.android.application*|*org.jetbrains.kotlin*|*com.google.devtools.ksp*|*androidx.compose:compose-bom*|*gradle-wrapper*)
+            *com.android.tools.build*|*com.android.application*|*com.android.library*|*org.jetbrains.kotlin*|*com.google.devtools.ksp*|*androidx.compose:compose-bom*|*gradle-wrapper*|*dev.detekt*|*io.nlopez.compose.rules*)
               echo "::notice::Skipping auto-merge for core toolchain dependency (${DEPENDENCY_NAMES})."
               exit 0
               ;;
           esac
+
+          # GITHUB_TOKEN cannot merge PRs that modify workflow files.
+          CHANGED_FILES="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"
+          while IFS= read -r file; do
+            case "$file" in
+              .github/workflows/*|.github/actions/*)
+                echo "::notice::Skipping auto-merge: PR modifies workflow/action file (${file}), which requires manual approval and merge."
+                exit 0
+                ;;
+            esac
+          done <<< "$CHANGED_FILES"
 
           # Never approve or auto-merge unless the target branch enforces required status checks.
           HAS_REQUIRED_CHECKS="false"

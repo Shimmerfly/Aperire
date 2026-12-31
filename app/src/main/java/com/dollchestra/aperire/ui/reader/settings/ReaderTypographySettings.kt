@@ -47,15 +47,15 @@ import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.titleRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopController
-import com.dollchestra.aperire.ui.designsystem.kit.DockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSliderItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SettingsSectionsScope
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.ListSectionsScope
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -97,7 +97,7 @@ fun ReaderTypographySettings(
     onNavigateToFontSettings: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
 ) {
     val settingsState = viewModel.settings.collectAsState()
@@ -127,10 +127,10 @@ internal fun TypographySettingsContent(
     onOpenDisableCssFilters: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
-    scrollToTopController: DockScrollToTopController? = null,
+    scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
 ) {
-    DockScrollToTopEffect(
+    AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
         onRemainingDistancePx = onScrollRemainingPx,
@@ -142,7 +142,7 @@ internal fun TypographySettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        settingsSections {
+        listSections {
             fontSection(
                 settingsProvider = settingsProvider,
                 onAction = onAction,
@@ -165,7 +165,7 @@ internal fun TypographySettingsContent(
     }
 }
 
-private fun SettingsSectionsScope.fontSection(
+private fun ListSectionsScope.fontSection(
     settingsProvider: () -> ReadingSettings,
     onAction: (TypographyAction) -> Unit,
     onNavigateToFontSettings: () -> Unit,
@@ -174,10 +174,10 @@ private fun SettingsSectionsScope.fontSection(
         keyPrefix = "font",
         titleRes = R.string.reader_settings_section_font
     ) {
-        segmentedGroup(key = "override") {
+        listGroup(key = "override") {
             item(key = "overrideBookFont") {
                 val overrideBookFont = rememberSetting(settingsProvider) { it.overrideBookFont }
-                SegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.reader_settings_override_book_font),
                     checked = overrideBookFont,
                     onCheckedChange = { onAction(TypographyAction.ToggleOverrideBookFont(it)) }
@@ -185,7 +185,7 @@ private fun SettingsSectionsScope.fontSection(
             }
         }
 
-        segmentedGroup(key = "family_size") {
+        listGroup(key = "family_size") {
             item(key = "fontFamily") {
                 val fontSelection = rememberSetting(settingsProvider) {
                     resolveFontSelection(it.fontPreset, it.fallbackFontPresets, it.customFonts)
@@ -197,7 +197,7 @@ private fun SettingsSectionsScope.fontSection(
                     (listOf(primaryLabel) + fontSelection.fallbacks.map { it.resolveLabel() })
                         .joinToString(" → ")
                 }
-                SegmentedNavigationItem(
+                AperireNavigationItem(
                     title = stringResource(R.string.reader_settings_font_family),
                     subtitle = subtitle,
                     onClick = onNavigateToFontSettings
@@ -206,7 +206,7 @@ private fun SettingsSectionsScope.fontSection(
 
             item(key = "fontSize") {
                 val fontSizeSp = rememberSetting(settingsProvider) { it.fontSizeSp }
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_font_size),
                     valueBadgeText = stringResource(R.string.reader_settings_font_size_val, formatOneDecimal(fontSizeSp)),
                     value = fontSizeSp,
@@ -225,7 +225,7 @@ private fun SettingsSectionsScope.fontSection(
                 val isStaticCustomFont = rememberSetting(settingsProvider) {
                     resolveFontSelection(it.fontPreset, it.fallbackFontPresets, it.customFonts).isStaticCustomFont
                 }
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_font_weight),
                     valueBadgeText = stringResource(R.string.reader_settings_font_weight_val, fontWeight),
                     value = fontWeight.toFloat(),
@@ -247,7 +247,7 @@ private fun SettingsSectionsScope.fontSection(
     }
 }
 
-private fun SettingsSectionsScope.layoutSection(
+private fun ListSectionsScope.layoutSection(
     settingsProvider: () -> ReadingSettings,
     onAction: (TypographyAction) -> Unit,
 ) {
@@ -255,10 +255,10 @@ private fun SettingsSectionsScope.layoutSection(
         keyPrefix = "layout",
         titleRes = R.string.reader_settings_section_layout
     ) {
-        segmentedGroup(key = "override") {
+        listGroup(key = "override") {
             item(key = "overrideBookLayout") {
                 val overrideBookLayout = rememberSetting(settingsProvider) { it.overrideBookLayout }
-                SegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.reader_settings_override_book_layout),
                     checked = overrideBookLayout,
                     onCheckedChange = { onAction(TypographyAction.ToggleOverrideBookLayout(it)) }
@@ -266,10 +266,10 @@ private fun SettingsSectionsScope.layoutSection(
             }
         }
 
-        segmentedGroup(key = "block_spacing") {
+        listGroup(key = "block_spacing") {
             item(key = "lineHeight") {
                 val lineHeightMultiplier = rememberSetting(settingsProvider) { it.lineHeightMultiplier }
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_line_height),
                     valueBadgeText = stringResource(R.string.reader_settings_line_height_val, formatTwoDecimals(lineHeightMultiplier)),
                     value = lineHeightMultiplier,
@@ -285,7 +285,7 @@ private fun SettingsSectionsScope.layoutSection(
 
             item(key = "paragraphSpacing") {
                 val paragraphSpacingDp = rememberSetting(settingsProvider) { it.paragraphSpacingDp }
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_paragraph_spacing),
                     valueBadgeText = stringResource(R.string.reader_settings_paragraph_spacing_val, paragraphSpacingDp.roundToInt()),
                     value = paragraphSpacingDp,
@@ -300,10 +300,10 @@ private fun SettingsSectionsScope.layoutSection(
             }
         }
 
-        segmentedGroup(key = "char_spacing") {
+        listGroup(key = "char_spacing") {
             item(key = "letterSpacing") {
                 val letterSpacingSp = rememberSetting(settingsProvider) { it.letterSpacingSp }
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_letter_spacing),
                     valueBadgeText = stringResource(R.string.reader_settings_letter_spacing_val, formatOneDecimal(letterSpacingSp)),
                     value = letterSpacingSp,
@@ -319,7 +319,7 @@ private fun SettingsSectionsScope.layoutSection(
 
             item(key = "wordSpacing") {
                 val wordSpacingSp = rememberSetting(settingsProvider) { it.wordSpacingSp }
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_word_spacing),
                     valueBadgeText = stringResource(R.string.reader_settings_word_spacing_val, formatOneDecimal(wordSpacingSp)),
                     value = wordSpacingSp,
@@ -336,7 +336,7 @@ private fun SettingsSectionsScope.layoutSection(
             item(key = "indentChars") {
                 val indentChars = rememberSetting(settingsProvider) { it.indentChars }
                 val indentCount = indentChars.roundToInt()
-                SegmentedSliderItem(
+                AperireSliderItem(
                     title = stringResource(R.string.reader_settings_indent_chars),
                     valueBadgeText = pluralStringResource(R.plurals.reader_settings_indent_chars_val, indentCount, indentCount),
                     value = indentChars,
@@ -351,14 +351,14 @@ private fun SettingsSectionsScope.layoutSection(
             }
         }
 
-        segmentedGroup(key = "typesetting") {
+        listGroup(key = "typesetting") {
             item(key = "textAlign") {
                 val textAlign = rememberSetting(settingsProvider) { it.textAlign }
-                SegmentedDropdownItem(
+                AperireDropdownItem(
                     title = stringResource(R.string.reader_settings_text_align),
                     selectedValue = textAlign,
                     options = TextAlignMode.entries,
-                    onOptionSelected = { onAction(TypographyAction.SetTextAlign(it)) },
+                    onSelectOption = { onAction(TypographyAction.SetTextAlign(it)) },
                     labelProvider = { align ->
                         when (align) {
                             TextAlignMode.Auto -> stringResource(R.string.reader_settings_align_auto)
@@ -382,11 +382,11 @@ private fun SettingsSectionsScope.layoutSection(
 
             item(key = "punctuationTrim") {
                 val punctuationTrim = rememberSetting(settingsProvider) { it.punctuationTrim }
-                SegmentedDropdownItem(
+                AperireDropdownItem(
                     title = stringResource(R.string.reader_settings_punctuation_trim),
                     selectedValue = punctuationTrim,
                     options = PunctuationTrimMode.entries,
-                    onOptionSelected = { onAction(TypographyAction.SetPunctuationTrim(it)) },
+                    onSelectOption = { onAction(TypographyAction.SetPunctuationTrim(it)) },
                     labelProvider = { mode ->
                         when (mode) {
                             PunctuationTrimMode.All -> stringResource(R.string.reader_settings_punctuation_trim_all)
@@ -399,7 +399,7 @@ private fun SettingsSectionsScope.layoutSection(
 
             item(key = "autoSpaceCjkLatin") {
                 val autoSpaceCjkLatin = rememberSetting(settingsProvider) { it.autoSpaceCjkLatin }
-                SegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.reader_settings_cjk_latin_spacing),
                     subtitle = stringResource(R.string.reader_settings_cjk_latin_spacing_desc),
                     checked = autoSpaceCjkLatin,
@@ -409,7 +409,7 @@ private fun SettingsSectionsScope.layoutSection(
 
             item(key = "hyphenation") {
                 val isHyphenationEnabled = rememberSetting(settingsProvider) { it.isHyphenationEnabled }
-                SegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.reader_settings_hyphenation),
                     subtitle = stringResource(R.string.reader_settings_hyphenation_desc),
                     checked = isHyphenationEnabled,
@@ -420,7 +420,7 @@ private fun SettingsSectionsScope.layoutSection(
     }
 }
 
-private fun SettingsSectionsScope.textProcessingSection(
+private fun ListSectionsScope.textProcessingSection(
     settingsProvider: () -> ReadingSettings,
     onAction: (TypographyAction) -> Unit,
 ) {
@@ -428,15 +428,15 @@ private fun SettingsSectionsScope.textProcessingSection(
         keyPrefix = "text_processing",
         titleRes = R.string.reader_settings_section_text_processing
     ) {
-        segmentedGroup(key = "cleanup") {
+        listGroup(key = "cleanup") {
             if (ChineseScriptConverter.isSupported) {
                 item(key = "chineseConversion") {
                     val chineseConversion = rememberSetting(settingsProvider) { it.chineseConversion }
-                    SegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.reader_settings_chinese_conversion),
                         selectedValue = chineseConversion,
                         options = ChineseConversionMode.entries,
-                        onOptionSelected = { onAction(TypographyAction.SetChineseConversion(it)) },
+                        onSelectOption = { onAction(TypographyAction.SetChineseConversion(it)) },
                         labelProvider = { mode ->
                             when (mode) {
                                 ChineseConversionMode.None ->
@@ -453,7 +453,7 @@ private fun SettingsSectionsScope.textProcessingSection(
 
             item(key = "stripLeadingSpaces") {
                 val stripLeadingSpaces = rememberSetting(settingsProvider) { it.stripLeadingParagraphSpaces }
-                SegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.reader_settings_strip_leading_spaces),
                     subtitle = stringResource(R.string.reader_settings_strip_leading_spaces_desc),
                     checked = stripLeadingSpaces,
@@ -463,7 +463,7 @@ private fun SettingsSectionsScope.textProcessingSection(
 
             item(key = "collapseBlankLines") {
                 val collapseBlankLines = rememberSetting(settingsProvider) { it.collapseBlankLines }
-                SegmentedSwitchItem(
+                AperireSwitchItem(
                     title = stringResource(R.string.reader_settings_collapse_blank_lines),
                     subtitle = stringResource(R.string.reader_settings_collapse_blank_lines_desc),
                     checked = collapseBlankLines,
@@ -474,7 +474,7 @@ private fun SettingsSectionsScope.textProcessingSection(
     }
 }
 
-private fun SettingsSectionsScope.advancedSection(
+private fun ListSectionsScope.advancedSection(
     settingsProvider: () -> ReadingSettings,
     onOpenDisableCssSheet: () -> Unit,
     onNavigateToCustomCss: () -> Unit,
@@ -483,7 +483,7 @@ private fun SettingsSectionsScope.advancedSection(
         keyPrefix = "advanced",
         titleRes = R.string.reader_settings_section_advanced
     ) {
-        segmentedGroup(key = "css") {
+        listGroup(key = "css") {
             item(key = "disableCss") {
                 val disabledCount = rememberSetting(settingsProvider) { it.disabledCssFilters.size }
                 val cssSummaryText = when (disabledCount) {
@@ -491,7 +491,7 @@ private fun SettingsSectionsScope.advancedSection(
                     BookCssStyleFilter.entries.size -> stringResource(R.string.reader_settings_disable_css_summary_all)
                     else -> pluralStringResource(R.plurals.reader_settings_disable_css_summary_count, disabledCount, disabledCount)
                 }
-                SegmentedNavigationItem(
+                AperireNavigationItem(
                     title = stringResource(R.string.reader_settings_disable_css_title),
                     subtitle = cssSummaryText,
                     onClick = onOpenDisableCssSheet
@@ -499,7 +499,7 @@ private fun SettingsSectionsScope.advancedSection(
             }
 
             item(key = "customCss") {
-                SegmentedNavigationItem(
+                AperireNavigationItem(
                     title = stringResource(R.string.reader_settings_custom_css_title),
                     subtitle = stringResource(R.string.reader_settings_custom_css_subtitle),
                     onClick = onNavigateToCustomCss
@@ -582,12 +582,12 @@ internal fun DisabledCssFiltersContent(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = if (onConfirm == null) 16.dp else 0.dp)
         ) {
-            SegmentedGroup(modifier = Modifier.fillMaxWidth()) {
+            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
                 items(
                     items = BookCssStyleFilter.entries,
                     key = { it.name }
                 ) { filter ->
-                    SegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(filter.titleRes),
                         subtitle = stringResource(filter.descRes),
                         checked = filter in disabledFilters,

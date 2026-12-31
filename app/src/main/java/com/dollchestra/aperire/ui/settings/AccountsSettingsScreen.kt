@@ -1,3 +1,4 @@
+
 package com.dollchestra.aperire.ui.settings
 
 import android.net.Uri
@@ -26,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -74,27 +74,24 @@ import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuDefaults
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuPopup
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveMenuTheme
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.ButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.DirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveUserAvatar
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireUserAvatar
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.ScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SectionHeader
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedDropdownItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedGroup
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.SegmentedSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.SwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.segmentedGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
+import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
@@ -112,6 +109,7 @@ private object AccountsDefaults {
     val ServiceIconSize = 18.dp
     val BadgeIndicatorSize = 14.dp
     val ButtonSpinnerSize = 16.dp
+    val ProtocolMenuWidth = 160.dp
     val ProtocolDividerHeight = 20.dp
 }
 
@@ -328,12 +326,12 @@ fun AccountsSettingsContent(
                     verticalArrangement = Arrangement.spacedBy(AccountsDefaults.SectionHeaderBottomPadding),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionSpacing)
                 ) {
-                    SectionHeader(title = stringResource(R.string.accounts_section_services))
-                    ButtonGroup(
+                    AperireSectionHeader(title = stringResource(R.string.accounts_section_services))
+                    AperireButtonGroup(
                         items = CloudServiceType.entries,
                         selectedItem = uiState.selectedService,
-                        onItemSelected = { onAction(AccountsAction.SelectCloudService(it)) },
-                        variant = ButtonGroupVariant.Scrollable,
+                        onSelectItem = { onAction(AccountsAction.SelectCloudService(it)) },
+                        variant = AperireButtonGroupVariant.Scrollable,
                         customIcon = { service ->
                             when (service) {
                                 CloudServiceType.WebDAV -> {
@@ -426,17 +424,17 @@ fun AccountsSettingsContent(
             }
 
             item(key = "cloud_actions_header") {
-                SectionHeader(
+                AperireSectionHeader(
                     title = stringResource(R.string.accounts_section_actions),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionHeaderBottomPadding)
                 )
             }
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "accounts_cloud_actions",
                 bottomSpacing = AccountsDefaults.SectionSpacing
             ) {
                 item(key = "cloud_action_upload") {
-                    SegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.accounts_action_upload_title),
                         subtitle = stringResource(R.string.accounts_action_upload_desc),
                         icon = AperireIcons.CloudUpload,
@@ -445,7 +443,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "cloud_action_sync") {
-                    SegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.accounts_action_sync_title),
                         subtitle = stringResource(R.string.accounts_action_sync_desc),
                         icon = AperireIcons.CloudDownload,
@@ -456,17 +454,17 @@ fun AccountsSettingsContent(
             }
 
             item(key = "auto_sync_header") {
-                SectionHeader(
+                AperireSectionHeader(
                     title = stringResource(R.string.accounts_auto_sync_title),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionHeaderBottomPadding)
                 )
             }
-            segmentedGroup(
+            listGroup(
                 keyPrefix = "accounts_auto_sync",
                 bottomSpacing = AccountsDefaults.SectionSpacing
             ) {
                 item(key = "auto_sync_enabled") {
-                    SegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_switch),
                         subtitle = stringResource(R.string.accounts_auto_sync_switch_desc),
                         icon = AperireIcons.Sync,
@@ -475,7 +473,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_scope") {
-                    SegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.accounts_auto_sync_scope),
                         subtitle = formatDataScopeSummary(uiState.syncSettings.autoSyncScope),
                         icon = AperireIcons.Tune,
@@ -483,7 +481,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_on_start") {
-                    SegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_on_start),
                         subtitle = stringResource(R.string.accounts_auto_sync_on_start_desc),
                         icon = AperireIcons.CloudDownload,
@@ -492,7 +490,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_on_exit") {
-                    SegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_on_exit_reader),
                         subtitle = stringResource(R.string.accounts_auto_sync_on_exit_reader_desc),
                         icon = AperireIcons.CloudUpload,
@@ -501,7 +499,7 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_wifi_only") {
-                    SegmentedSwitchItem(
+                    AperireSwitchItem(
                         title = stringResource(R.string.accounts_auto_sync_wifi_only),
                         subtitle = stringResource(R.string.accounts_auto_sync_wifi_only_desc),
                         icon = AperireIcons.Wifi,
@@ -510,11 +508,11 @@ fun AccountsSettingsContent(
                     )
                 }
                 item(key = "auto_sync_interval") {
-                    SegmentedDropdownItem(
+                    AperireDropdownItem(
                         title = stringResource(R.string.accounts_auto_sync_interval),
                         selectedValue = uiState.syncSettings.autoSyncInterval,
                         options = AutoSyncInterval.entries,
-                        onOptionSelected = { onAction(AccountsAction.UpdateAutoSyncInterval(it)) },
+                        onSelectOption = { onAction(AccountsAction.UpdateAutoSyncInterval(it)) },
                         icon = AperireIcons.Schedule,
                         labelProvider = { it.label() }
                     )
@@ -652,7 +650,7 @@ private fun AccountProfileHero(
             .padding(top = 16.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        ExpressiveUserAvatar(
+        AperireUserAvatar(
             avatar = userProfile.avatar,
             size = AccountsDefaults.AvatarHeroSize,
             isHeartbeating = isSystemBusy,
@@ -766,9 +764,9 @@ private fun AvatarActionsBottomSheet(
                 modifier = Modifier.padding(bottom = 16.dp)
             )
 
-            SegmentedGroup {
+            AperireListGroup {
                 item {
-                    SegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.accounts_avatar_choose_photo),
                         subtitle = stringResource(R.string.accounts_avatar_choose_photo_desc),
                         icon = AperireIcons.PhotoLibrary,
@@ -776,7 +774,7 @@ private fun AvatarActionsBottomSheet(
                     )
                 }
                 item {
-                    SegmentedNavigationItem(
+                    AperireNavigationItem(
                         title = stringResource(
                             when {
                                 hasGoogleAccount -> R.string.accounts_avatar_use_google
@@ -853,9 +851,9 @@ private fun CloudServiceConfigurationCard(
         color = MaterialTheme.colorScheme.surfaceBright,
         modifier = modifier.fillMaxWidth()
     ) {
-        DirectionalSwitchContent(
+        AperireDirectionalSwitchContent(
             targetState = selectedService,
-            transition = SwitchTransition.Crossfade(),
+            transition = AperireSwitchTransition.Crossfade(),
             label = "cloud_service_card_transition",
             modifier = Modifier.fillMaxWidth()
         ) { targetService ->
@@ -1313,7 +1311,7 @@ internal fun S3ConfigurationContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            ExpressiveSwitch(
+            AperireSwitch(
                 checked = draftConfig.pathStyle,
                 onCheckedChange = onPathStyleChange
             )
@@ -1408,48 +1406,24 @@ private fun WebDavProtocolPrefixSelector(
                 )
             }
 
-            ExpressiveMenuTheme {
-                ExpressiveMenuPopup(
-                    expanded = expanded,
-                    onDismissRequest = { onExpandedChange(false) },
-                    alignment = PopoverAlignment.Start,
-                ) {
-                    ScrollableMenuGroup(
-                        maxHeight = ExpressiveMenuDefaults.MaxHeight,
-                        shapes = MenuDefaults.groupShapes(),
-                    ) {
-                        WebDavProtocol.entries.forEachIndexed { index, protocol ->
-                            ExpressiveSelectableMenuItem(
-                                text = { Text(protocol.prefix) },
-                                selected = protocol == selectedProtocol,
-                                onClick = {
-                                    onSelectProtocol(protocol)
-                                },
-                                shapes = MenuDefaults.itemShape(
-                                    index = index,
-                                    count = WebDavProtocol.entries.size
-                                ),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = when (protocol) {
-                                            WebDavProtocol.HTTPS -> AperireIcons.Lock
-                                            WebDavProtocol.HTTP -> AperireIcons.LockOpen
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                selectedLeadingIcon = {
-                                    Icon(
-                                        AperireIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+            AperirePopoverMenu(
+                expanded = expanded,
+                onDismissRequest = { onExpandedChange(false) },
+                alignment = PopoverAlignment.Start,
+                width = AccountsDefaults.ProtocolMenuWidth,
+            ) {
+                AperireSingleChoiceMenuGroup(
+                    options = WebDavProtocol.entries,
+                    selectedOption = selectedProtocol,
+                    onSelect = onSelectProtocol,
+                    labelProvider = { it.prefix },
+                    leadingIcon = { protocol ->
+                        Icon(
+                            imageVector = if (protocol == WebDavProtocol.HTTPS) AperireIcons.Lock else AperireIcons.LockOpen,
+                            contentDescription = null,
+                        )
+                    },
+                )
             }
         }
         Spacer(modifier = Modifier.width(4.dp))

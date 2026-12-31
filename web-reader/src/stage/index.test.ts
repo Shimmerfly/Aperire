@@ -570,13 +570,7 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
             bookUuid: 'book-test',
             totalChapters: 5,
             minChapterIndex: 0,
-            chapterUrls: [
-                'https://reader.aperire.local/books/book-test/ch0.xhtml?__chapter=0',
-                'https://reader.aperire.local/books/book-test/ch1.xhtml?__chapter=1',
-                'https://reader.aperire.local/books/book-test/ch2.xhtml?__chapter=2',
-                'https://reader.aperire.local/books/book-test/ch3.xhtml?__chapter=3',
-                'https://reader.aperire.local/books/book-test/ch4.xhtml?__chapter=4',
-            ]
+            chapterUrlPrefix: 'https://reader.aperire.local/books/book-test/__chapter/'
         });
 
         manager = new StageManager();
@@ -733,7 +727,7 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         const navPromise = manager.navigate({
             requestId: 15,
             chapterIndex: 2,
-            url: 'https://reader.aperire.local/books/book-test/ch2.xhtml?__chapter=2',
+            url: 'https://reader.aperire.local/books/book-test/__chapter/2?__chapter=2',
             initialProgress: 0.5
         });
 
@@ -748,7 +742,7 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         });
         await harness.flushMicrotasks();
 
-        expect(harness.historyCalls).toEqual(['https://reader.aperire.local/books/book-test/ch2.xhtml?__chapter=2']);
+        expect(harness.historyCalls).toEqual(['https://reader.aperire.local/books/book-test/__chapter/2?__chapter=2']);
         expect(manager.isTransitioning()).toBe(true);
         expect(manager.isStageSettled()).toBe(false);
 
@@ -942,17 +936,17 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         let resolveCh2!: (val: { ok: boolean; status: number; json: () => Promise<ChapterBundlePayload> }) => void;
 
         (globalThis as any).fetch = (url: string) => {
-            if (url.includes('ch1')) {
+            if (url.includes('__chapter=1')) {
                 return new Promise((_res, rej) => { rejectCh1 = rej; });
             }
-            if (url.includes('ch2')) {
+            if (url.includes('__chapter=2')) {
                 return new Promise((res) => { resolveCh2 = res; });
             }
             return Promise.resolve({ ok: false, status: 404, json: async () => ({}), text: async () => '' });
         };
 
-        const nav1 = manager.navigate({ requestId: 60, chapterIndex: 1, url: 'https://reader.aperire.local/books/book-test/ch1.xhtml?__chapter=1' });
-        const nav2 = manager.navigate({ requestId: 61, chapterIndex: 2, url: 'https://reader.aperire.local/books/book-test/ch2.xhtml?__chapter=2' });
+        const nav1 = manager.navigate({ requestId: 60, chapterIndex: 1, url: 'https://reader.aperire.local/books/book-test/__chapter/1?__chapter=1' });
+        const nav2 = manager.navigate({ requestId: 61, chapterIndex: 2, url: 'https://reader.aperire.local/books/book-test/__chapter/2?__chapter=2' });
 
         rejectCh1(new Error('Stale ch1 timeout'));
         await expect(nav1).resolves.toBeUndefined();
@@ -970,7 +964,7 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
         expect(manager.getCurrentChapterIndex()).toBe(2);
         expect(manager.isTransitioning()).toBe(false);
         expect(manager.isStageSettled()).toBe(true);
-        expect(harness.historyCalls).toEqual(['https://reader.aperire.local/books/book-test/ch2.xhtml?__chapter=2']);
+        expect(harness.historyCalls).toEqual(['https://reader.aperire.local/books/book-test/__chapter/2?__chapter=2']);
         expect(harness.outboundEvents.filter((e) => e.type === 'NAV_ACK')).toEqual([
             { type: 'NAV_ACK', data: { requestId: 61, chapterIndex: 2, success: true } }
         ]);
@@ -1200,7 +1194,7 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
     });
 
     it('should emit STAGE_READY even when requestId is 0 and reuse retained section after resetStage(true)', async () => {
-        setMetadata({ bookUuid: 'book-fast-reenter', totalChapters: 2, minChapterIndex: 0, chapterUrls: ['https://reader.aperire.local/ch0', 'https://reader.aperire.local/ch1'] });
+        setMetadata({ bookUuid: 'book-fast-reenter', totalChapters: 2, minChapterIndex: 0, chapterUrlPrefix: 'https://reader.aperire.local/__chapter/' });
         manager.cache.set(0, buildChapterBundle(0));
 
         const firstNav = manager.navigate({ requestId: 0, chapterIndex: 0 });
@@ -1314,7 +1308,7 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
 
     it('should route both mid-chapter and chapter-boundary handleDragEnd to Bridge.onPageTurnRequest for native animations, and boundary drags for slide', async () => {
         readerStore.update('layout', { mode: 'paged', animation: 'cover', progression: 'ltr' });
-        setMetadata({ totalChapters: 3, minChapterIndex: 0, chapterUrls: ['c0', 'c1', 'c2'] });
+        setMetadata({ totalChapters: 3, minChapterIndex: 0, chapterUrlPrefix: 'https://reader.aperire.local/__chapter/' });
         manager.cache.set(1, buildChapterBundle(1));
         const navPromise = manager.navigate({ requestId: 33, chapterIndex: 1 });
         await harness.flushAllRafs();

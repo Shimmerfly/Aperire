@@ -4,7 +4,7 @@
 
 # Aperire
 
-**本機優先、可擴充的 Android 電子書閱讀器（支援 EPUB、MOBI、AZW3、AZW、FB2 與 TXT），基於 Jetpack Compose、Navigation 3 與 Material 3 Expressive 打造，搭載統一 TypeScript 閱讀引擎與沙盒化 QuickJS 書源擴充系統。**
+**本機優先、可擴充的 Android 電子書閱讀器（支援 EPUB、MOBI、AZW3、AZW、FB2 與 TXT），基於 Jetpack Compose、Navigation 3 與 Material 3 Expressive 打造，搭載 Rust 原生核心、統一 TypeScript 閱讀引擎與沙盒化 QuickJS 書源擴充系統。**
 
 [![Release](https://img.shields.io/github/v/release/sayakaho/Aperire?sort=semver&label=Release)](https://github.com/sayakaho/Aperire/releases/latest)
 [![Stars](https://img.shields.io/github/stars/sayakaho/Aperire?label=Stars)](https://github.com/sayakaho/Aperire/stargazers)
@@ -28,7 +28,7 @@
 
 ## 簡介
 
-**Aperire** 是一款本機優先、可擴充的 Android 電子書閱讀器，專注於俐落優雅的排版、細膩流暢的動態手感與穩定一致的算繪體驗。本機 `EPUB`、`MOBI`、`AZW3`、`AZW`、`FB2` 與 `TXT` 書籍均可透過資料夾掃描、雲端儲存空間或 Android 系統的**開啟方式** / **分享**選單直接匯入。Aperire 本身不內建任何線上書店或書源；若有需要，使用者可自行新增外部第三方擴充儲存庫，驅動沙盒化的**探索**引擎（支援線上串流閱讀與 EPUB3 離線快取）。無論本機書籍或遠端章節，皆透過預結構化 HTML 管線送入持久化虛擬網域 WebView 中的 TypeScript 閱讀引擎進行算繪，而外層介面、封面轉場、書架管理、語音朗讀（TTS）與資料持久化則由原生 Jetpack Compose 統一調度。
+**Aperire** 是一款本機優先、可擴充的 Android 電子書閱讀器，專注於俐落優雅的排版、細膩流暢的動態手感與穩定一致的算繪體驗。本機 `EPUB`、`MOBI`、`AZW3`、`AZW`、`FB2` 與 `TXT` 書籍均可透過資料夾掃描、雲端儲存空間或 Android 系統的**開啟方式** / **分享**選單直接匯入。Aperire 本身不內建任何線上書店或書源；若有需要，使用者可自行新增外部第三方擴充儲存庫，驅動沙盒化的**探索**引擎（支援線上串流閱讀與 EPUB3 離線快取）。無論本機書籍或遠端章節，皆透過 Rust 原生解析與 HTML 管線（`:core:native` / UniFFI）送入持久化虛擬網域 WebView 中的 TypeScript 閱讀引擎進行算繪，而外層介面、封面轉場、書架管理、語音朗讀（TTS）與資料持久化則由原生 Jetpack Compose 統一調度。
 
 ## 介面預覽
 
@@ -237,7 +237,7 @@
 <br />
 
 - 零內建商業書店或線上書源；在安裝任何外部擴充前，**探索**分頁預設隱藏（可至 **設定 → 書籍管理 → 探索分頁** 調整）。
-- 外部 HTTPS 儲存庫於隔離的 **QuickJS** 沙盒中執行，強制驗證 SHA-256 完整性、強制執行清單網域白名單、顯式權限確認、主機速率限制與選用 Android Keystore 加密 Cookie 儲存。
+- 外部 HTTPS 儲存庫於原生的 Rust **QuickJS**（`rquickjs`）沙盒中執行，強制驗證 SHA-256 完整性、強制執行清單網域白名單、顯式權限確認、主機速率限制與選用 Android Keystore 加密 Cookie 儲存。
 
 </details>
 
@@ -245,10 +245,15 @@
 
 | 相依項目 | 版本／需求 | 適用範圍 |
 | :--- | :--- | :--- |
-| **Android 裝置／模擬器** | Android 9+（`minSdk 28`, `targetSdk 36`, `compileSdk 37`） | 執行環境 |
+| **Android 裝置／模擬器** | Android 9+（`minSdk 28`, `targetSdk 36`，建議 WebView 105+） | 執行環境 |
 | **JDK** | JDK 21+（Gradle Daemon；`compileOptions` 目標為 Java 17） | 建置 |
-| **Android Studio** | 建議 Narwhal / Otter 以上版本 | IDE |
+| **Android SDK 與 NDK** | `compileSdk 37` + Android NDK（透過 `local.properties` 的 `sdk.dir` 或 `ANDROID_HOME`／`ANDROID_NDK_HOME` 設定） | 建置 |
 | **Bun** | `>= 1.x` | 打包 `web-reader`（由 Gradle 自動呼叫）及對 `extensions/sdk` 執行型別檢查 |
+| **Rust 工具鏈** | Stable Rust（`rust-version 1.85+`，edition 2024）+ [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | 透過 `:core:native` 建置宿主函式庫、UniFFI 繫結與 Android `libaperire_core.so` |
+| **Android CLI／IDE *（選用）*** | `android` CLI（供 `runDebug` 增量安裝與啟動）或任意編輯器／Android Studio | 開發工作流 |
+
+- **無需依賴 IDE**：所有建置、安裝與測試皆可直接在終端機完成。若未使用獨立的 `android` CLI，請改用 `./scripts/gradlew-serial.sh installDebug`（或 `./gradlew installDebug`）取代 `runDebug`。
+- **Rust 與 NDK 設定**：使用 [rustup](https://rustup.rs/) 安裝 Rust（含 `rustfmt` 與 `clippy` 元件）後，執行 `cargo install cargo-ndk` 與 `rustup target add aarch64-linux-android`（多 ABI 發布建置可再加入 `armv7-linux-androideabi` 與 `x86_64-linux-android`；本機 Debug 預設僅編譯 `arm64-v8a`）。Gradle 會從 `ANDROID_NDK_HOME` 或 `local.properties`（`ndk.dir` / `sdk.dir/ndk/`）自動偵測 NDK 與 `libclang`（供 `rquickjs` bindgen 使用），並支援透過 `-PaperireRustAbis`、`-PaperireRustProfile` 或環境變數 `APERIRE_RUST_ABIS` / `APERIRE_RUST_PROFILE` / `CARGO` 覆寫。
 
 ## 建置與執行
 
@@ -259,10 +264,10 @@ git clone https://github.com/sayakaho/Aperire.git
 cd Aperire
 ```
 
-1. 確認 `local.properties` 已正確指向 Android SDK（`sdk.dir=...`），且 `bun` 可在 `PATH` 中使用。
-2. 建置並將 Debug APK 安裝至已連線的實體裝置或模擬器（Gradle 建置過程會自動執行 `buildWebReader`）：
+1. 確認 `local.properties` 已正確指向 Android SDK（`sdk.dir=...`），且 `bun` 與 `cargo`（含 `cargo-ndk`）可在 `PATH` 或 `~/.cargo/bin` 中使用。
+2. 建置並將 Debug APK 安裝至已連線的實體裝置或模擬器（Gradle 建置過程會自動執行 `:core:native` Rust 編譯與 `buildWebReader`）：
    ```bash
-   ./scripts/gradlew-serial.sh runDebug
+   ./scripts/gradlew-serial.sh runDebug  # 透過 android CLI 增量安裝並啟動（未安裝時可用 installDebug）
    ```
 3. *（選用）* 若需對 `web-reader/` 或 `extensions/` SDK 契約執行 TypeScript 型別檢查或單元測試，請先安裝一次開發相依套件：
    ```bash
@@ -284,6 +289,8 @@ cd Aperire
 | **打包 Web Reader JS** | `./scripts/gradlew-serial.sh buildWebReader` |
 | **執行 Web Reader 單元測試** | `bun test --cwd web-reader` *(`./scripts/gradlew-serial.sh testWebReader`)* |
 | **擴充 SDK 型別檢查** | `bun run --cwd extensions typecheck` / `bun test --cwd extensions` |
+| **Rust 格式與 Clippy 檢查** | `cargo fmt --manifest-path core/native/rust/Cargo.toml --all -- --check` / `cargo clippy --manifest-path core/native/rust/Cargo.toml --workspace --all-targets -- -D warnings` |
+| **執行 Rust 核心測試** | `cargo test --manifest-path core/native/rust/Cargo.toml --workspace` |
 | **執行全部 Kotlin 單元測試** | `./scripts/gradlew-serial.sh testAllUnit` |
 | **執行指定單元測試** | `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` |
 | **建置 Debug APK** | `./scripts/gradlew-serial.sh assembleDebug` |
@@ -291,19 +298,19 @@ cd Aperire
 
 ### 版本發布與個人建置
 
-版本發布遵循語意化版本規範（`vMAJOR.MINOR.PATCH`），由 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自動執行：更新 `app/build.gradle.kts` 的 `versionName` 與 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交並推送到 `main`；main CI 通過後，Release 工作流將執行 Android Lint、建置並簽署 `Aperire-<version>.apk`、建立 `vX.Y.Z` 標籤、產生附帶 SLSA 建置溯源證明的 `SHA256SUMS.txt`、發布至 GitHub Releases，並同步分發至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
+版本發布遵循語意化版本規範（`vMAJOR.MINOR.PATCH`），由 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) 自動執行：更新 `app/build.gradle.kts` 的 `versionName` 與 [`CHANGELOG.md`](../../CHANGELOG.md)，以 `chore(release): vX.Y.Z` 提交並推送到 `main`；main CI 通過後，Release 工作流將執行 Android Lint、建置並簽署按 ABI 拆分的 APK（`Aperire-<version>-{arm64-v8a,armeabi-v7a,x86_64,universal}.apk`，並附帶與 universal 包內容一致的相容別名 `Aperire-<version>.apk`）、建立 `vX.Y.Z` 標籤、產生附帶 SLSA 建置溯源證明的 `SHA256SUMS.txt`、發布至 GitHub Releases，並同步分發至 [`dl.aperire.dollchestra.com`](https://dl.aperire.dollchestra.com/latest)。
 
 若想使用自己的 Google Cloud 專案啟用完整的 Google Drive 資料夾瀏覽權限（`drive.readonly`），請參閱 [個人建置指南](../personal-drive-build.md)（需 fork 後調整 `release.yml` 中的 `github.repository` 限制，或使用本機建置，詳見指南說明）。
 
 ## 架構設計
 
-Aperire 透過 5 個 Gradle 模組在編譯時期強制落實單向依賴邊界，並搭配隔離的 TypeScript 閱讀引擎：
+Aperire 透過 6 個 Gradle 模組在編譯時期強制落實單向依賴邊界，並搭配隔離的 TypeScript 閱讀引擎與原生 Rust 加速核心：
 
 <picture>
   <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-mobile-dark.svg" />
   <source media="(max-width: 640px)" srcset="../../assets/readme/architecture-mobile-light.svg" />
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/architecture-desktop-dark.svg" />
-  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 架構與特色管線總覽 — 本機匯入、解析管線、虛擬網域閱讀舞台與原生 Room 狀態源" width="100%" />
+  <img src="../../assets/readme/architecture-desktop-light.svg" alt="Aperire 架構與特色管線總覽 — 本機匯入、Rust 解析管線、虛擬網域閱讀舞台與原生 Room 狀態源" width="100%" />
 </picture>
 
 ```text
@@ -325,9 +332,14 @@ Aperire 透過 5 個 Gradle 模組在編譯時期強制落實單向依賴邊界�
 :core:data — 單一真相來源（SSOT）與獨立 Room KSP（Android Library）
    ├──► Room（KSP）+ DataStore Preferences + Keystore AES-GCM 加密
    ├──► App 私有沙盒儲存、本機自動備份與系統 TTS
-   ├──► TXT（TxtParser）、EPUB（EpubParser）、MOBI/AZW3/AZW（MobiParser）與 FB2（Fb2Parser）解析管線
-   ├──► QuickJS 擴充執行環境、網域白名單 HTTP 橋接、加密 Cookie 與 EPUB3 建構器
-   └──► Google Drive、OneDrive、WebDAV 與 S3 相容遠端同步／傳輸閘道
+   ├──► Rust 解析器的薄 UniFFI 門面與工作階段池（BookArchive、TxtParser、EpubChapterPipeline）
+   ├──► Rust rquickjs 擴充橋接、OkHttp 網域白名單 HTTP 橋接、加密 Cookie 與匯出門面
+   └──► Google Drive、OneDrive、WebDAV 與 S3 同步／傳輸（Kotlin LWW 合併與 SigV4/WebDAV）及 `.aperire` 編解碼橋
+
+:core:native — Rust 原生加速核心（core/native/rust，UniFFI + JNA）
+   ├──► aperire-core：EPUB/MOBI/AZW3/FB2/TXT 解碼、html5ever 清洗與 APRB 傳輸管線、rayon 平行搜尋、編碼嗅探與分章
+   ├──► 簡繁轉換、OpenType 中繼資料、非破壞性匯出／注入與 `.aperire` 串流 ZIP 編解碼
+   └──► 擴充引擎：rquickjs QuickJS 沙盒、html5ever/scraper CSS 與 HTML 橋、共用擷取執行緒池
 
 :core:ai — 隔離神經 TTS 執行環境（`:ai` 處理序，AIDL + Sherpa-ONNX；僅 Debug 建置）
    └──► 僅透過 debugImplementation 引入；Release 與 Nightly 使用空實作 AiRuntimeBridge（系統 TTS）
@@ -365,7 +377,8 @@ Aperire/
 ├── core/
 │   ├── domain/                     # 純 JVM Kotlin 模型、閱讀數學／協定、擴充契約與統計領域層
 │   ├── ai/                         # 隔離神經 TTS 執行環境（`:ai` 處理序，Sherpa-ONNX）— 僅 debugImplementation
-│   ├── data/                       # Room KSP（schemas/）、DataStore、解析器、QuickJS 執行環境、雲端同步、TTS 與 testFixtures
+│   ├── data/                       # Room KSP（schemas/）、DataStore、解析器／QuickJS UniFFI 門面、OkHttp 同步與 HTTP 橋、TTS
+│   ├── native/                     # :core:native 模組與內嵌 Rust workspace（rust/crates/{aperire-core,uniffi-bindgen}，UniFFI）
 │   └── designsystem/               # MD3E 主題、MotionTokens、通用元件、AperireIcons 與共用 UI 資源
 ├── assets/                         # App 圖示與展示截圖
 ├── config/

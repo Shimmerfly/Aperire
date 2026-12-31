@@ -69,9 +69,9 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.ExpressiveSegmentedListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.settingsSections
+import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.discover.CompactMetaPill
@@ -694,7 +694,7 @@ fun ExtensionManagementContent(
             verticalArrangement = Arrangement.Top,
             modifier = Modifier.fillMaxSize(),
         ) {
-            settingsSections {
+            listSections {
                 section(
                     keyPrefix = "extensions_repositories",
                     titleRes = R.string.extensions_management_section_repositories,
@@ -708,7 +708,7 @@ fun ExtensionManagementContent(
                             )
                         }
                     } else {
-                        segmentedGroup {
+                        listGroup {
                             state.repositories.forEach { repo ->
                                 item(key = repo.url) {
                                     RepositoryRow(
@@ -744,7 +744,7 @@ fun ExtensionManagementContent(
                             )
                         }
                     } else {
-                        segmentedGroup {
+                        listGroup {
                             state.installedItems.forEach { item ->
                                 val extId = item.record.manifest.id
                                 item(key = extId) {
@@ -774,7 +774,7 @@ fun ExtensionManagementContent(
                         keyPrefix = "extensions_available",
                         titleRes = R.string.extensions_management_section_available,
                     ) {
-                        segmentedGroup {
+                        listGroup {
                             state.availableItems.forEach { item ->
                                 item(key = "${item.repoUrl}::${item.manifest.id}") {
                                     AvailableExtensionRow(
@@ -806,7 +806,7 @@ private fun InstalledExtensionRow(
     val manifest = item.record.manifest
     val isDisabled = !item.record.enabled
 
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = isSelected,
         onClick = onClick,
         onLongClick = onLongClick,
@@ -959,7 +959,7 @@ private fun RepositoryRow(
     val colors = MaterialTheme.colorScheme
     val repoLabel = repo.name.ifBlank { repoDisplayHost(repo.url) }
     val extCount = snapshot?.manifest?.extensions?.size
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = null,
         leadingContent = {
@@ -1115,7 +1115,7 @@ private fun AvailableExtensionRow(
     val iconDataUri = remember(manifest.icon) {
         normalizeExtensionIconDataUri(manifest.icon)
     }
-    ExpressiveSegmentedListItem(
+    AperireListItem(
         selected = false,
         onClick = null,
         leadingContent = {

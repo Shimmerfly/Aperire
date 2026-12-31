@@ -7,6 +7,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.decode.StaticImageDecoder
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.dollchestra.aperire.ai.AiRuntimeBridge
@@ -63,6 +64,11 @@ class AperireApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { AppDataRegistry.sharedOkHttpClient(this@AperireApplication) }
+                    )
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     add(StaticImageDecoder.Factory())
                 }

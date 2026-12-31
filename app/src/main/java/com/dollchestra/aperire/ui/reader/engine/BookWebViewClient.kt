@@ -28,6 +28,7 @@ class BookWebViewClient(
         val didCrash = detail?.didCrash() ?: true
         ReaderEngineWarmup.recordRenderProcessCrash()
         AppLog.e(TAG, "Chromium render process gone (didCrash=$didCrash), self-healing initiated")
+        (view as? ReaderWebView)?.closeInboundMessagePort()
         (view?.parent as? ViewGroup)?.removeView(view)
         runCatching { view?.destroy() }
         EngineMainLooper.post {

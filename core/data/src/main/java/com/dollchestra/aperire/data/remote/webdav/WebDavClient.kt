@@ -825,9 +825,9 @@ internal fun parseWebDavPropfindXml(
 
     val factory = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
-        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        trySetXmlFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        trySetXmlFeature("http://xml.org/sax/features/external-general-entities", false)
+        trySetXmlFeature("http://xml.org/sax/features/external-parameter-entities", false)
     }
     val document = runCatching {
         factory.newDocumentBuilder().parse(InputSource(StringReader(xmlBody)))
@@ -855,7 +855,6 @@ internal fun parseWebDavPropfindXml(
         val isTrailingSlash = pathOnly.endsWith("/")
         val decodedHrefPath = decodeWebDavPath(pathOnly).trimEnd('/')
 
-        // 跳过当前请求目录自身条目
         if (decodedHrefPath.equals(requestedFullPath, ignoreCase = true)) continue
 
         val relativeToBase = when {
@@ -918,6 +917,13 @@ private fun parseHttpDateMillis(raw: String): Long =
     runCatching { ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }
         .recoverCatching { Instant.parse(raw).toEpochMilli() }
         .getOrDefault(0L)
+
+private fun DocumentBuilderFactory.trySetXmlFeature(name: String, value: Boolean) {
+    try {
+        setFeature(name, value)
+    } catch (_: Exception) {
+    }
+}
 
 private fun Element.firstChildTextByLocalName(localName: String): String? {
     val nodes = getElementsByTagNameNS("*", localName)

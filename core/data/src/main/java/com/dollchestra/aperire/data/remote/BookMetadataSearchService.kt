@@ -26,12 +26,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class BookMetadataSearchService(
     baseOkHttpClient: OkHttpClient,
 ) {
-    private val httpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+    internal val httpClient: OkHttpClient = baseOkHttpClient.newBuilder()
         .connectTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(false)
-        .dns(SafePublicDns)
         .build()
 
     suspend fun search(

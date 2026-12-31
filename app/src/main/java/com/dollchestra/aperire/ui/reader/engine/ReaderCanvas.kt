@@ -40,6 +40,7 @@ import com.dollchestra.aperire.domain.reader.ReaderTapAction
 import com.dollchestra.aperire.domain.reader.ReaderTapZoneMath
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsHighlightTarget
+import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.ui.reader.BookContentState
 import com.dollchestra.aperire.ui.reader.ReaderUiState
 
@@ -105,6 +106,7 @@ data class ReaderCanvasState(
     val showControls: Boolean,
     val searchHighlight: BookSearchHighlight = BookSearchHighlight(),
     val ttsHighlight: TtsHighlightTarget? = null,
+    val chapterFootnotePatches: List<UserFootnotePatchDto> = emptyList(),
     val ttsAutoFollow: Boolean = true,
     val isTtsPlaying: Boolean = false,
     val isAutoTurnRunning: Boolean = false,

@@ -30,16 +30,15 @@ import com.dollchestra.aperire.data.parser.BookArchiveOpener
 import com.dollchestra.aperire.data.parser.BookSession
 import com.dollchestra.aperire.data.parser.BookSessionPool
 import com.dollchestra.aperire.data.parser.ChineseScriptConverter
-import com.dollchestra.aperire.data.parser.TxtToEpubExporter
-import com.dollchestra.aperire.data.parser.epub.EpubArchive
-import com.dollchestra.aperire.data.parser.epub.EpubMetadataInjector
-import com.dollchestra.aperire.data.parser.epub.EpubParser
-import com.dollchestra.aperire.data.parser.fb2.Fb2Archive
-import com.dollchestra.aperire.data.parser.fb2.Fb2MetadataInjector
-import com.dollchestra.aperire.data.parser.fb2.Fb2Parser
-import com.dollchestra.aperire.data.parser.mobi.MobiArchive
-import com.dollchestra.aperire.data.parser.mobi.MobiParser
 import com.dollchestra.aperire.data.parser.TxtParser
+import com.dollchestra.aperire.data.parser.RustExportAnnotationsDto
+import com.dollchestra.aperire.data.parser.TxtToEpubExporter
+import com.dollchestra.aperire.data.parser.epub.EpubMetadataInjector
+import com.dollchestra.aperire.data.parser.fb2.Fb2MetadataInjector
+import com.dollchestra.aperire.data.parser.toDomain
+import com.dollchestra.aperire.data.parser.toFfi
+import uniffi.aperire_core.searchTxtFd
+import uniffi.aperire_core.searchTxtFile
 import com.dollchestra.aperire.data.storage.BookStorageHelper
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookExportOptions
@@ -836,7 +835,7 @@ class BookRepository internal constructor(
                     }
                 }
                 book.isOnlineStreamable -> AppDataRegistry.extensionDownloadExecutor(context)
-                    .exportBookAsEpub(bookId, destinationUri)
+                    .exportBookAsEpub(bookId, destinationUri, options.includeNotesAndFootnotes)
                 else -> throw BookFileNotFoundException(book.fileUri.ifBlank { "book:$bookId" })
             }
         }
@@ -879,7 +878,7 @@ class BookRepository internal constructor(
                     )
                 }
                 book.isOnlineStreamable -> AppDataRegistry.extensionDownloadExecutor(context)
-                    .prepareShareableOnlineEpub(bookId)
+                    .prepareShareableOnlineEpub(bookId, options.includeNotesAndFootnotes)
                 else -> throw BookFileNotFoundException(book.fileUri.ifBlank { "book:$bookId" })
             }
         }
@@ -910,7 +909,12 @@ class BookRepository internal constructor(
             emptySet()
         }
         val coverJpegBytes = if (options.injectCover) encodeCurrentCoverAsJpeg(book.id) else null
-        if (dirtyFields.isEmpty() && coverJpegBytes == null) return null
+        val annotations = if (options.includeNotesAndFootnotes) {
+            resolveExportAnnotations(book.id, getChapters(book.id))
+        } else {
+            null
+        }
+        if (dirtyFields.isEmpty() && coverJpegBytes == null && annotations == null) return null
 
         val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
         val outputFile = File(stagingDir, "injected_${book.id}_${System.currentTimeMillis()}.epub")
@@ -923,6 +927,7 @@ class BookRepository internal constructor(
                     book = book,
                     dirtyFields = dirtyFields,
                     coverJpegBytes = coverJpegBytes,
+                    annotations = annotations,
                 )
                 succeeded = true
                 outputFile
@@ -963,6 +968,11 @@ class BookRepository internal constructor(
     ): File {
         val chapters = getChapters(book.id)
         val coverJpegBytes = if (options.injectCover) encodeCurrentCoverAsJpeg(book.id) else null
+        val annotations = if (options.includeNotesAndFootnotes) {
+            resolveExportAnnotations(book.id, chapters)
+        } else {
+            null
+        }
         val stagingDir = File(context.cacheDir, "export_staging").apply { mkdirs() }
         val outputFile = File(stagingDir, "txt2epub_${book.id}_${System.currentTimeMillis()}.epub")
         return withLocalSourceFile(stagingDir, book, "txt") { sourceFile ->
@@ -974,6 +984,7 @@ class BookRepository internal constructor(
                     book = book,
                     chapters = chapters,
                     coverJpegBytes = coverJpegBytes,
+                    annotations = annotations,
                 )
                 succeeded = true
                 outputFile
@@ -981,6 +992,20 @@ class BookRepository internal constructor(
                 if (!succeeded) outputFile.delete()
             }
         }
+    }
+
+    private suspend fun resolveExportAnnotations(
+        bookId: Long,
+        chapters: List<Chapter>,
+    ): RustExportAnnotationsDto? {
+        val repo = AppDataRegistry.annotationRepository(context)
+        val bookmarks = repo.getActiveBookmarks(bookId)
+        val nativePatches = repo.getActiveNativeFootnotePatches(bookId)
+        return RustExportAnnotationsDto.fromDomain(
+            bookmarks = bookmarks,
+            nativePatches = nativePatches,
+            chapters = chapters,
+        )
     }
 
     private inline fun <T> withLocalSourceFile(
@@ -1169,12 +1194,7 @@ class BookRepository internal constructor(
         try {
             val rawCoverBytes = try {
                 BookArchiveOpener.open(context, localFileUri, format).use { archive ->
-                    when (archive) {
-                        is EpubArchive -> EpubParser.readCoverBytes(archive)
-                        is MobiArchive -> MobiParser.readCoverBytes(archive)
-                        is Fb2Archive -> Fb2Parser.readCoverBytes(archive)
-                        else -> null
-                    }
+                    archive.readCoverBytes()
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
@@ -1288,12 +1308,7 @@ class BookRepository internal constructor(
             val stagingFile = File.createTempFile("restore_${bookId}_", BookStorageHelper.TEMP_FILE_SUFFIX, coversDir)
             try {
                 val rawCoverBytes = BookArchiveOpener.open(context, book.fileUri, book.format).use { archive ->
-                    when (archive) {
-                        is EpubArchive -> EpubParser.readCoverBytes(archive)
-                        is MobiArchive -> MobiParser.readCoverBytes(archive)
-                        is Fb2Archive -> Fb2Parser.readCoverBytes(archive)
-                        else -> null
-                    }
+                    archive.readCoverBytes()
                 }
                 if (rawCoverBytes != null && rawCoverBytes.isNotEmpty()) {
                     BookStorageHelper.writeNormalizedCover(rawCoverBytes, stagingFile)
@@ -1452,12 +1467,11 @@ class BookRepository internal constructor(
             if (paths.isEmpty()) return@withContext ""
             BookSessionPool.withSession(context, book) { session ->
                 val archive = session.resolveArchive() ?: return@withSession ""
-                EpubParser.extractChapterSnippet(archive, paths, maxLength)
+                archive.extractChapterSnippet(paths, maxLength)
             }
         } else {
             BookSessionPool.withSession(context, book) { session ->
-                val channel = session.resolveTxtChannel() ?: return@withSession ""
-                TxtParser.loadChapterSnippet(channel, book.charset, chapter, maxLength)
+                session.loadTxtChapterSnippet(chapter, maxLength)
             }
         }
     }
@@ -1491,12 +1505,11 @@ class BookRepository internal constructor(
         if (BookFormat.isArchiveFormat(book.format)) {
             BookSessionPool.withSession(context, book) { session ->
                 val archive = session.resolveArchive() ?: return@withSession emptyList()
-                EpubParser.extractChapterBlocks(archive, chapter)
+                archive.extractChapterBlocks(chapter)
             }
         } else {
             BookSessionPool.withSession(context, book) { session ->
-                val channel = session.resolveTxtChannel() ?: return@withSession emptyList()
-                TxtParser.extractChapterBlocks(channel, book.charset, chapter)
+                session.extractTxtChapterBlocks(chapter)
             }
         }
     }
@@ -1679,6 +1692,24 @@ class BookRepository internal constructor(
     ) {
         BookSessionPool.withSession(context, book) { session ->
             val archive = session.resolveArchive() ?: return@withSession
+            val targetChapters = scanIndices.map { chapters[it] }
+            val nativeGroups = archive.searchChapters(
+                chapters = targetChapters,
+                query = acc.effectiveQuery,
+                options = acc.options,
+                conversionMode = acc.conversionMode,
+                materializeAll = false,
+                eagerMaterializeThreshold = BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD,
+                priorityChapterIndex = acc.priorityChapterIndex,
+            )
+            if (nativeGroups != null) {
+                for (group in nativeGroups) {
+                    acc.groups.add(group)
+                    acc.runningTotalMatches += group.matchCount
+                }
+                acc.emitIfDue(force = acc.runningTotalMatches > 0)
+                return@withSession
+            }
             for (scanIdx in scanIndices.indices) {
                 currentCoroutineContext().ensureActive()
                 val chapter = chapters[scanIndices[scanIdx]]
@@ -1700,7 +1731,33 @@ class BookRepository internal constructor(
         scanIndices: IntArray,
         acc: SearchScanAccumulator
     ) {
+        val targetChapters = scanIndices.map { chapters[it] }
         BookSessionPool.withSession(context, book) { session ->
+            val nativeGroups = session.searchTxtChapters(
+                chapters = targetChapters,
+                query = acc.effectiveQuery,
+                options = acc.options,
+                conversionMode = acc.conversionMode,
+                materializeAll = false,
+                eagerMaterializeThreshold = BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD,
+                priorityChapterIndex = acc.priorityChapterIndex,
+            ) ?: searchTxtNativeOrNull(
+                book = book,
+                chapters = targetChapters,
+                query = acc.effectiveQuery,
+                options = acc.options,
+                conversionMode = acc.conversionMode,
+                materializeAll = false,
+                priorityChapterIndex = acc.priorityChapterIndex,
+            )
+            if (nativeGroups != null) {
+                for (group in nativeGroups) {
+                    acc.groups.add(group)
+                    acc.runningTotalMatches += group.matchCount
+                }
+                acc.emitIfDue(force = acc.runningTotalMatches > 0)
+                return@withSession
+            }
             val channel = session.resolveTxtChannel() ?: return@withSession
             for (scanIdx in scanIndices.indices) {
                 currentCoroutineContext().ensureActive()
@@ -1797,13 +1854,29 @@ class BookRepository internal constructor(
         out: MutableMap<Int, List<BookSearchMatch>>
     ) {
         BookSessionPool.withSession(context, book) { session ->
-            var archive: BookArchive? = null
-            for (chapter in chapters) {
+            val targetChapters = chapters.filterNot { it.isCover }
+            if (targetChapters.isEmpty()) return@withSession
+            val archive = session.resolveArchive() ?: return@withSession
+            val nativeGroups = archive.searchChapters(
+                chapters = targetChapters,
+                query = request.effectiveQuery,
+                options = request.options,
+                conversionMode = request.conversionMode,
+                materializeAll = true,
+                eagerMaterializeThreshold = Int.MAX_VALUE,
+                priorityChapterIndex = targetChapters.first().index,
+            )
+            if (nativeGroups != null) {
+                for (ch in targetChapters) out[ch.index] = emptyList()
+                for (group in nativeGroups) {
+                    out[group.chapterIndex] = group.matches.orEmpty()
+                }
+                return@withSession
+            }
+            for (chapter in targetChapters) {
                 currentCoroutineContext().ensureActive()
-                if (chapter.isCover) continue
                 val blocks = session.getCachedSearchBlocks(chapter.index, request.conversionMode) ?: run {
-                    val resolved = archive ?: session.resolveArchive()?.also { archive = it } ?: return@run null
-                    EpubParser.extractSearchBlocks(resolved, chapter, request.conversionMode).also {
+                    archive.extractChapterBlocks(chapter, request.conversionMode).also {
                         session.putCachedSearchBlocks(chapter.index, request.conversionMode, it)
                     }
                 }
@@ -1818,15 +1891,91 @@ class BookRepository internal constructor(
         request: ChapterMatchLoadRequest,
         out: MutableMap<Int, List<BookSearchMatch>>
     ) {
+        val targetChapters = chapters.filterNot { it.isCover }
+        if (targetChapters.isEmpty()) return
         BookSessionPool.withSession(context, book) { session ->
+            val nativeGroups = session.searchTxtChapters(
+                chapters = targetChapters,
+                query = request.effectiveQuery,
+                options = request.options,
+                conversionMode = request.conversionMode,
+                materializeAll = true,
+                eagerMaterializeThreshold = Int.MAX_VALUE,
+                priorityChapterIndex = targetChapters.first().index,
+            ) ?: searchTxtNativeOrNull(
+                book = book,
+                chapters = targetChapters,
+                query = request.effectiveQuery,
+                options = request.options,
+                conversionMode = request.conversionMode,
+                materializeAll = true,
+                priorityChapterIndex = targetChapters.first().index,
+            )
+            if (nativeGroups != null) {
+                for (ch in targetChapters) out[ch.index] = emptyList()
+                for (group in nativeGroups) {
+                    out[group.chapterIndex] = group.matches.orEmpty()
+                }
+                return@withSession
+            }
             val channel = session.resolveTxtChannel() ?: return@withSession
-            for (chapter in chapters) {
+            for (chapter in targetChapters) {
                 currentCoroutineContext().ensureActive()
-                if (chapter.isCover) continue
                 val blocks = resolveTxtSearchBlocks(session, channel, book.charset, chapter, request.conversionMode)
                 out[chapter.index] = findChapterMatchesFromBlocks(chapter, blocks, request)
             }
         }
+    }
+
+    private fun searchTxtNativeOrNull(
+        book: Book,
+        chapters: List<Chapter>,
+        query: String,
+        options: BookSearchOptions,
+        conversionMode: ChineseConversionMode,
+        materializeAll: Boolean,
+        priorityChapterIndex: Int,
+    ): List<ChapterSearchGroup>? {
+        val uri = book.fileUri
+        if (uri.isBlank() || chapters.isEmpty()) return null
+        val ffiChapters = chapters.map { it.toFfi() }
+        val ffiMode = conversionMode.toFfi()
+        val threshold = if (materializeAll) Int.MAX_VALUE else BookSearchNavigator.EAGER_MATERIALIZE_THRESHOLD
+        val sandboxFile = BookStorageHelper.getSandboxFileOrNull(context, uri)
+        if (sandboxFile != null && sandboxFile.isFile) {
+            return runCatching {
+                searchTxtFile(
+                    path = sandboxFile.absolutePath,
+                    charsetName = book.charset,
+                    chapters = ffiChapters,
+                    query = query,
+                    matchCase = options.matchCase,
+                    wholeWord = options.wholeWord,
+                    conversionMode = ffiMode,
+                    materializeAll = materializeAll,
+                    eagerMaterializeThreshold = threshold,
+                    priorityChapterIndex = priorityChapterIndex,
+                ).map { it.toDomain() }
+            }.getOrNull()
+        }
+        return runCatching {
+            BookStorageHelper.openFileDescriptor(context, uri).use { pfd ->
+                val dupFd = pfd.dup().detachFd()
+                if (dupFd < 0) return@use null
+                searchTxtFd(
+                    fd = dupFd,
+                    charsetName = book.charset,
+                    chapters = ffiChapters,
+                    query = query,
+                    matchCase = options.matchCase,
+                    wholeWord = options.wholeWord,
+                    conversionMode = ffiMode,
+                    materializeAll = materializeAll,
+                    eagerMaterializeThreshold = threshold,
+                    priorityChapterIndex = priorityChapterIndex,
+                ).map { it.toDomain() }
+            }
+        }.getOrNull()
     }
 
     private fun findChapterMatchesFromBlocks(
@@ -1852,8 +2001,7 @@ class BookRepository internal constructor(
         conversionMode: ChineseConversionMode
     ): List<String> {
         session.getCachedSearchBlocks(chapter.index, conversionMode)?.let { return it }
-        val extracted = EpubParser.extractSearchBlocks(
-            archive = archive,
+        val extracted = archive.extractChapterBlocks(
             chapter = chapter,
             conversionMode = conversionMode
         )

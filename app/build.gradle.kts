@@ -83,7 +83,7 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("aperireVersionCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("aperireVersionName").orNull?.takeIf { it.isNotBlank() }
-            ?: "0.1.8"
+            ?: "0.1.9"
         manifestPlaceholders["appName"] = "@string/app_name"
         manifestPlaceholders["oneDriveAuthScheme"] = "aperire"
         manifestPlaceholders["googleAuthScheme"] = googleAuthSchemeFor(googleReleaseOAuthClientId, "release")
@@ -230,6 +230,15 @@ android {
             matchingFallbacks += listOf("release")
             // Explicitly override release signing so nightly never falls back to the production key.
             signingConfig = if (hasNightlySigning) signingConfigs.getByName("nightly") else null
+            splits.abi.isEnable = false
+        }
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
         }
     }
     compileOptions {
@@ -265,7 +274,6 @@ android {
             excludes += setOf(
                 "org/apache/commons/codec/**",
                 "META-INF/androidx/**/LICENSE.txt",
-                "META-INF/jsoup/LICENSE",
                 "META-INF/*.version",
                 "**/*.kotlin_builtins",
                 "DebugProbesKt.bin",
@@ -477,7 +485,7 @@ tasks.register<Exec>("runDebug") {
     group = "install"
     description = "Build web-reader and debug APK, then delta-install and launch via Android CLI."
     dependsOn("assembleDebug")
-    val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-arm64-v8a-debug.apk")
     val debugAppId = android.defaultConfig.applicationId + ".debug"
     val fallbackActivity = "com.dollchestra.aperire.MainActivity"
     doFirst {
@@ -525,11 +533,13 @@ dependencies {
     implementation(libs.material.kolor.material3)
     implementation(libs.sora.editor)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     implementation(libs.androidx.profileinstaller)
 
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(libs.junit)
+    testImplementation(libs.jna)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
