@@ -190,4 +190,36 @@ class ContinuousReadingTrackerTest {
         assertEquals(0, tracker.readChapterIndex)
         assertEquals(0f, tracker.readProgressPercent, 0.0001f)
     }
+
+    @Test
+    fun `bypassContinuousWindow commits completion immediately and preserves initial completedAt`() {
+        val tracker = ContinuousReadingTracker()
+
+        assertTrue(
+            tracker.tryCommit(
+                continuousWindowStartedAt = 10_000L,
+                now = 12_000L,
+                chapterIndex = 8,
+                charOffset = 0,
+                chapterProgress = 1f,
+                progressPercent = 1f,
+                bypassContinuousWindow = true
+            )
+        )
+        assertEquals(1f, tracker.readProgressPercent, 0.0001f)
+        assertEquals(12_000L, tracker.completedAt)
+
+        assertFalse(
+            tracker.tryCommit(
+                continuousWindowStartedAt = 10_000L,
+                now = 99_000L,
+                chapterIndex = 8,
+                charOffset = 0,
+                chapterProgress = 1f,
+                progressPercent = 1f,
+                bypassContinuousWindow = true
+            )
+        )
+        assertEquals(12_000L, tracker.completedAt)
+    }
 }

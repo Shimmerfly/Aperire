@@ -394,7 +394,8 @@ data class ReadingProgressEntity(
     val readCharOffset: Int = 0,
     val readChapterProgress: Float = 0f,
     val readProgressPercent: Float = 0f,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null
 ) {
     fun toDomain(): ReadingProgress = ReadingProgress(
         bookId = bookId,
@@ -406,7 +407,8 @@ data class ReadingProgressEntity(
         readCharOffset = readCharOffset,
         readChapterProgress = readChapterProgress,
         readProgressPercent = readProgressPercent,
-        updatedAt = updatedAt
+        updatedAt = updatedAt,
+        completedAt = completedAt
     )
 
     companion object {
@@ -420,7 +422,8 @@ data class ReadingProgressEntity(
             readCharOffset = progress.readCharOffset,
             readChapterProgress = progress.readChapterProgress,
             readProgressPercent = progress.readProgressPercent,
-            updatedAt = progress.updatedAt
+            updatedAt = progress.updatedAt,
+            completedAt = progress.completedAt
         )
     }
 }

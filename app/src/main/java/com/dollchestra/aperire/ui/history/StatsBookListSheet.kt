@@ -312,6 +312,9 @@ internal fun RemovedBookTrailingActions(onRequestPurge: () -> Unit) {
 
 @Composable
 internal fun formatStatsBookMeta(durationMs: Long, sessionCount: Int): String {
+    if (sessionCount <= 0 && durationMs <= 0L) {
+        return stringResource(R.string.stats_rank_meta_no_sessions)
+    }
     val durationText = formatReadingDuration(durationMs)
     val sessionsText = pluralStringResource(R.plurals.stats_rank_sessions, sessionCount, sessionCount)
     return stringResource(R.string.stats_rank_meta_duration_sessions, durationText, sessionsText)

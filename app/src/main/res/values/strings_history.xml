@@ -68,7 +68,7 @@
     <string name="stats_kpi_month_daily_avg">Daily avg %1$s</string>
     <string name="stats_kpi_year_monthly_avg">Monthly avg %1$s</string>
     <string name="stats_kpi_all_daily_avg">All-time daily avg %1$s</string>
-    <string name="stats_kpi_books_read">Books read</string>
+    <string name="stats_kpi_books_in_progress">Books reading</string>
     <string name="stats_kpi_books_completed">Books completed</string>
     <string name="stats_kpi_longest_streak_sub">Best %1$dd</string>
     <string name="stats_kpi_daily_avg">Daily average</string>
@@ -136,6 +136,7 @@
         <item quantity="other">%1$d books</item>
     </plurals>
     <string name="stats_rank_meta_duration_sessions">%1$s · %2$s</string>
+    <string name="stats_rank_meta_no_sessions">No timed sessions</string>
     <plurals name="stats_rank_series_completed_ratio">
         <item quantity="one">%1$d/%2$d done</item>
         <item quantity="other">%1$d/%2$d done</item>

@@ -10,6 +10,9 @@ import com.dollchestra.aperire.data.repository.BookRepository
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.ReadingProgress
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
+import com.dollchestra.aperire.domain.library.ReadingSession
+import com.dollchestra.aperire.domain.library.resolveEffectiveEndChapterIndex
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsBackendCatalog
@@ -56,6 +59,8 @@ class TtsPlaybackController(
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val pauseIdleTimeoutMs: Long = DEFAULT_PAUSE_IDLE_TIMEOUT_MS,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val minSessionDurationMs: Long = DEFAULT_MIN_SESSION_DURATION_MS,
 ) {
 
     private val appContext: Context = context.applicationContext
@@ -76,7 +81,9 @@ class TtsPlaybackController(
     private var activeChapters: List<Chapter> = emptyList()
     private var chapterByteOffsets: LongArray = LongArray(0)
     private var totalBookBytes: Long = 1L
+    private var effectiveEndChapterIndex: Int = 0
     private var highestReadProgress: ReadingProgress? = null
+    private var activeSession: TtsSessionTracker? = null
 
     private var enqueuedUpToIndex: Int = -1
     private var isTruePaused: Boolean = false
@@ -333,6 +340,7 @@ class TtsPlaybackController(
 
                 val ok = initializeBackendWithFallback(engineId)
                 if (!ok) {
+                    settleActiveSessionLocked()
                     _state.update {
                         it.copy(
                             status = TtsPlaybackStatus.Error,
@@ -418,6 +426,7 @@ class TtsPlaybackController(
         startCharOffset: Int
     ) {
         val epoch = invalidatePlaybackLocked()
+        settleActiveSessionLocked()
         pausedByAudioFocus = false
 
         val book = bookRepository.getBook(bookId)
@@ -438,6 +447,7 @@ class TtsPlaybackController(
         val (offsets, totalBytes) = ReaderSeekMath.calculateOffsets(chapters)
         chapterByteOffsets = offsets
         totalBookBytes = totalBytes
+        effectiveEndChapterIndex = resolveEffectiveEndChapterIndex(chapters, offsets, totalBytes)
         highestReadProgress = withContext(ioDispatcher) {
             runCatching { bookRepository.getProgress(bookId) }.getOrNull()
         }
@@ -529,6 +539,7 @@ class TtsPlaybackController(
 
     private fun pauseInternal(keepAudioFocus: Boolean = false) {
         if (!_state.value.isActive) return
+        settleActiveSessionLocked()
         val truePaused = activeBackend.capabilities.supportsTruePause &&
             _state.value.isPlaying &&
             activeBackend.pause()
@@ -568,6 +579,7 @@ class TtsPlaybackController(
 
     private fun stopInternal() {
         invalidatePlaybackLocked()
+        settleActiveSessionLocked()
         pausedByAudioFocus = false
         sleepTimerJob?.cancel()
         sleepTimerJob = null
@@ -575,6 +587,7 @@ class TtsPlaybackController(
         abandonAudioFocus()
         activeBook = null
         activeChapters = emptyList()
+        effectiveEndChapterIndex = 0
         highestReadProgress = null
         _state.update { current ->
             current.copy(
@@ -615,6 +628,11 @@ class TtsPlaybackController(
         val nextStart = currentIdx + direction
         if (nextStart !in chapters.indices) {
             if (direction > 0) {
+                persistBookCompletedProgressLocked(
+                    bookId = book.id,
+                    chapterIndex = currentIdx,
+                    blockIndex = _state.value.currentSegment?.blockIndex ?: 0
+                )
                 stopInternal()
             }
             return
@@ -642,6 +660,11 @@ class TtsPlaybackController(
 
         if (loaded == null) {
             if (direction > 0) {
+                persistBookCompletedProgressLocked(
+                    bookId = book.id,
+                    chapterIndex = currentIdx,
+                    blockIndex = _state.value.currentSegment?.blockIndex ?: 0
+                )
                 stopInternal()
             } else {
                 _state.update {
@@ -705,10 +728,12 @@ class TtsPlaybackController(
         )
         if (enqueued) {
             enqueuedUpToIndex = current.currentSegmentIndex
+            ensureActiveSessionStartedLocked(bookId = current.bookId, chapterIndex = current.chapterIndex)
             _state.update { it.copy(status = TtsPlaybackStatus.Playing, errorReason = null) }
             syncServiceState(true)
             enqueueLookaheadLocked(epoch, current.currentSegmentIndex)
         } else {
+            settleActiveSessionLocked()
             abandonAudioFocus()
             _state.update {
                 it.copy(
@@ -779,6 +804,9 @@ class TtsPlaybackController(
             if (parsed.segmentIndex in current.segments.indices && parsed.segmentIndex != current.currentSegmentIndex) {
                 _state.update { it.copy(currentSegmentIndex = parsed.segmentIndex) }
             }
+            activeSession = activeSession?.let { tracker ->
+                if (tracker.bookId == current.bookId) tracker.copy(endChapterIndex = parsed.chapterIndex) else tracker
+            }
             enqueueLookaheadLocked(parsed.epoch, parsed.segmentIndex)
             persistCurrentSegmentProgress(force = false)
         }
@@ -800,6 +828,14 @@ class TtsPlaybackController(
                 _state.update { it.copy(currentSegmentIndex = nextIndex) }
                 speakCurrentSegmentLocked()
             } else {
+                val targetBookId = current.bookId
+                if (targetBookId != null && parsed.chapterIndex >= effectiveEndChapterIndex) {
+                    persistBookCompletedProgressLocked(
+                        bookId = targetBookId,
+                        chapterIndex = parsed.chapterIndex,
+                        blockIndex = current.segments.lastOrNull()?.blockIndex ?: 0
+                    )
+                }
                 advanceToAdjacentChapter(direction = 1, autoplay = true)
             }
         }
@@ -810,6 +846,7 @@ class TtsPlaybackController(
         commandMutex.withLock {
             if (parsed.epoch != playbackEpoch.get()) return@withLock
             invalidatePlaybackLocked()
+            settleActiveSessionLocked()
             abandonAudioFocus()
             _state.update {
                 it.copy(
@@ -855,6 +892,13 @@ class TtsPlaybackController(
     // endregion
 
     // region 3. 后端路由、章节切片与进度持久化
+
+    private data class TtsSessionTracker(
+        val bookId: Long,
+        val startedAt: Long,
+        val startChapterIndex: Int,
+        val endChapterIndex: Int
+    )
 
     private data class LoadedChapterSegments(
         val bookId: Long,
@@ -965,7 +1009,20 @@ class TtsPlaybackController(
             totalBytes = totalBookBytes
         )
         val existing = highestReadProgress
-        val advanceRead = existing == null || globalPercent >= existing.readProgressPercent
+        val now = clockMillis()
+        val effectiveReadPercent = if (globalPercent >= COMPLETED_PROGRESS_THRESHOLD) 1f else globalPercent
+        val advanceRead = existing == null || effectiveReadPercent >= existing.readProgressPercent
+        val nextReadPercent = if (advanceRead) effectiveReadPercent else existing.readProgressPercent
+        val completedAt = ReadingProgress.resolveCompletedAt(
+            existingCompletedAt = existing?.completedAt,
+            readProgressPercent = nextReadPercent,
+            nowMillis = now
+        )
+        val nextReadChapterProgress = when {
+            !advanceRead -> existing.readChapterProgress
+            effectiveReadPercent >= 1f -> 1f
+            else -> chapterProgress
+        }
         val updated = ReadingProgress(
             bookId = bookId,
             resumeChapterIndex = current.chapterIndex,
@@ -974,19 +1031,97 @@ class TtsPlaybackController(
             resumeProgressPercent = globalPercent,
             readChapterIndex = if (advanceRead) current.chapterIndex else existing.readChapterIndex,
             readCharOffset = if (advanceRead) segment.blockIndex else existing.readCharOffset,
-            readChapterProgress = if (advanceRead) chapterProgress else existing.readChapterProgress,
-            readProgressPercent = if (advanceRead) globalPercent else existing.readProgressPercent,
-            updatedAt = System.currentTimeMillis()
+            readChapterProgress = nextReadChapterProgress,
+            readProgressPercent = nextReadPercent,
+            updatedAt = now,
+            completedAt = completedAt
         )
         highestReadProgress = updated
 
         scope.launch(ioDispatcher) {
             progressPersistMutex.withLock {
                 runCatching {
-                    bookRepository.saveProgress(updated, force = force)
+                    bookRepository.saveProgress(updated, force = force || completedAt != existing?.completedAt)
                 }.onFailure { t ->
                     Log.w(TAG, "Failed to persist TTS progress", t)
                 }
+            }
+        }
+    }
+
+    private fun persistBookCompletedProgressLocked(
+        bookId: Long,
+        chapterIndex: Int,
+        blockIndex: Int
+    ) {
+        val now = clockMillis()
+        val existing = highestReadProgress
+        val completedAt = ReadingProgress.resolveCompletedAt(
+            existingCompletedAt = existing?.completedAt,
+            readProgressPercent = 1f,
+            nowMillis = now
+        )
+        val updated = ReadingProgress(
+            bookId = bookId,
+            resumeChapterIndex = chapterIndex,
+            resumeCharOffset = blockIndex,
+            resumeChapterProgress = 1f,
+            resumeProgressPercent = 1f,
+            readChapterIndex = chapterIndex,
+            readCharOffset = blockIndex,
+            readChapterProgress = 1f,
+            readProgressPercent = 1f,
+            updatedAt = now,
+            completedAt = completedAt
+        )
+        highestReadProgress = updated
+
+        scope.launch(ioDispatcher) {
+            progressPersistMutex.withLock {
+                runCatching {
+                    bookRepository.saveProgress(updated, force = true)
+                }.onFailure { t ->
+                    Log.w(TAG, "Failed to persist TTS completed progress", t)
+                }
+            }
+        }
+    }
+
+    private fun ensureActiveSessionStartedLocked(bookId: Long?, chapterIndex: Int) {
+        if (bookId == null) return
+        val existing = activeSession
+        if (existing != null && existing.bookId == bookId) {
+            activeSession = existing.copy(endChapterIndex = chapterIndex)
+            return
+        }
+        if (existing != null) {
+            settleActiveSessionLocked()
+        }
+        activeSession = TtsSessionTracker(
+            bookId = bookId,
+            startedAt = clockMillis(),
+            startChapterIndex = chapterIndex,
+            endChapterIndex = chapterIndex
+        )
+    }
+
+    private fun settleActiveSessionLocked() {
+        val tracker = activeSession ?: return
+        activeSession = null
+        val endedAt = clockMillis()
+        if (endedAt - tracker.startedAt < minSessionDurationMs) return
+        val session = ReadingSession(
+            bookId = tracker.bookId,
+            startedAt = tracker.startedAt,
+            endedAt = endedAt,
+            startChapterIndex = tracker.startChapterIndex,
+            endChapterIndex = tracker.endChapterIndex
+        )
+        scope.launch(ioDispatcher) {
+            runCatching {
+                bookRepository.recordReadingSession(session)
+            }.onFailure { t ->
+                Log.w(TAG, "Failed to record TTS reading session", t)
             }
         }
     }
@@ -1041,5 +1176,6 @@ class TtsPlaybackController(
         private const val LOOKAHEAD_SEGMENTS = 1
         private const val CHAPTER_PRELOAD_THRESHOLD = 2
         const val DEFAULT_PAUSE_IDLE_TIMEOUT_MS = 10L * 60L * 1000L
+        const val DEFAULT_MIN_SESSION_DURATION_MS = 10_000L
     }
 }

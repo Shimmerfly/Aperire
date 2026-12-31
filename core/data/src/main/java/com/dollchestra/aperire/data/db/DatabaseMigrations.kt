@@ -2,6 +2,7 @@ package com.dollchestra.aperire.data.db
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 
 internal object DatabaseMigrations {
 
@@ -331,7 +332,23 @@ internal object DatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_7_8)
+    val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `reading_progress` ADD COLUMN `completedAt` INTEGER")
+            db.execSQL(
+                """
+                UPDATE `reading_progress`
+                SET `completedAt` = COALESCE(
+                    (SELECT MAX(`endedAt`) FROM `reading_history` WHERE `reading_history`.`bookId` = `reading_progress`.`bookId`),
+                    NULLIF(`updatedAt`, 0)
+                )
+                WHERE `readProgressPercent` >= $COMPLETED_PROGRESS_THRESHOLD AND `completedAt` IS NULL
+                """.trimIndent()
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_7_8, MIGRATION_9_10)
 
     private fun android.database.Cursor.getNullableString(columnIndex: Int): String? =
         if (isNull(columnIndex)) null else getString(columnIndex)

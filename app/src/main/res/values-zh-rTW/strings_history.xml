@@ -65,7 +65,7 @@
     <string name="stats_kpi_month_daily_avg">日均 %1$s</string>
     <string name="stats_kpi_year_monthly_avg">月均閱讀 %1$s</string>
     <string name="stats_kpi_all_daily_avg">歷來日均 %1$s</string>
-    <string name="stats_kpi_books_read">已讀書籍</string>
+    <string name="stats_kpi_books_in_progress">在讀書籍</string>
     <string name="stats_kpi_books_completed">完讀書籍</string>
     <string name="stats_kpi_longest_streak_sub">最長 %1$d 天</string>
     <string name="stats_kpi_daily_avg">日均閱讀</string>
@@ -129,6 +129,7 @@
         <item quantity="other">%1$d 本</item>
     </plurals>
     <string name="stats_rank_meta_duration_sessions">%1$s · %2$s</string>
+    <string name="stats_rank_meta_no_sessions">暫無閱讀時長</string>
     <plurals name="stats_rank_series_completed_ratio">
         <item quantity="other">%1$d/%2$d 完讀</item>
     </plurals>

@@ -1,5 +1,6 @@
 package com.dollchestra.aperire.domain.book
 
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 import com.dollchestra.aperire.domain.library.RoamCoverColor
 import com.dollchestra.aperire.domain.reader.ResolvedWritingLayout
 import com.dollchestra.aperire.domain.reader.WritingMode
@@ -444,8 +445,24 @@ data class ReadingProgress(
     val readCharOffset: Int = 0,
     val readChapterProgress: Float = 0f,
     val readProgressPercent: Float = 0f,
-    val updatedAt: Long = System.currentTimeMillis()
-)
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null
+) {
+    val isCompleted: Boolean
+        get() = readProgressPercent >= COMPLETED_PROGRESS_THRESHOLD
+
+    companion object {
+        fun resolveCompletedAt(
+            existingCompletedAt: Long?,
+            readProgressPercent: Float,
+            nowMillis: Long
+        ): Long? {
+            if (readProgressPercent < COMPLETED_PROGRESS_THRESHOLD) return null
+            val existingValid = existingCompletedAt?.takeIf { it > 0L }
+            return existingValid ?: nowMillis.takeIf { it > 0L }
+        }
+    }
+}
 
 /**
  * 校验在给定的目标章节下，是否应当以封面形式启动阅读（启用封面共享元素转场）。

@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.domain.library
 
 import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import java.time.Instant
 import java.time.LocalDate
@@ -91,8 +92,65 @@ private const val HALF_HOUR_MS = 30L * MINUTE_MS
 const val SPROUT_UPPER_MS = 15L * MINUTE_MS
 const val BUD_UPPER_MS = 45L * MINUTE_MS
 const val DEEP_IMMERSION_MS = 90L * MINUTE_MS
-const val COMPLETED_PROGRESS_THRESHOLD = 0.995f
+const val COMPLETED_PROGRESS_THRESHOLD = 0.985f
+private const val TRAILING_CHAPTER_MAX_RATIO = 0.025f
+private const val TRAILING_TAIL_MAX_RATIO = 0.04f
+private const val DENSE_BOOK_CHAPTER_THRESHOLD = 30
+private const val CHAPTER_END_PROGRESS_THRESHOLD = 0.98f
 private const val MAX_SINGLE_SESSION_SPAN_MS = 12L * 60L * MINUTE_MS
+
+/**
+ * 剥离卷末零权重或体量极小的非正文附章（如版权页、封底图、极短尾章），返回正文有效终点章索引。
+ */
+fun resolveEffectiveEndChapterIndex(
+    chapters: List<Chapter>,
+    chapterByteOffsets: LongArray,
+    totalBytes: Long
+): Int {
+    if (chapters.isEmpty()) return 0
+    val lastIdx = chapters.lastIndex
+    if (lastIdx == 0 || totalBytes <= 0L || chapterByteOffsets.size <= lastIdx + 1) {
+        return lastIdx
+    }
+    var nonEmptyCount = 0
+    for (i in chapters.indices) {
+        if (chapterByteOffsets[i + 1] > chapterByteOffsets[i]) nonEmptyCount++
+    }
+    val avgWeight = totalBytes / nonEmptyCount.coerceAtLeast(1)
+    val denseBook = chapters.size > DENSE_BOOK_CHAPTER_THRESHOLD
+    var effectiveEnd = lastIdx
+    var tailWeight = 0L
+    while (effectiveEnd > 0) {
+        val weight = (chapterByteOffsets[effectiveEnd + 1] - chapterByteOffsets[effectiveEnd]).coerceAtLeast(0L)
+        if (weight == 0L) {
+            effectiveEnd--
+        } else {
+            val chapterRatio = weight.toFloat() / totalBytes.toFloat()
+            val nextTailWeight = tailWeight + weight
+            val nextTailRatio = nextTailWeight.toFloat() / totalBytes.toFloat()
+            val isSignificantlySmaller = !denseBook || weight * 2L <= avgWeight
+            if (chapterRatio <= TRAILING_CHAPTER_MAX_RATIO &&
+                nextTailRatio <= TRAILING_TAIL_MAX_RATIO &&
+                isSignificantlySmaller
+            ) {
+                tailWeight = nextTailWeight
+                effectiveEnd--
+            } else {
+                break
+            }
+        }
+    }
+    return effectiveEnd
+}
+
+fun isAtChapterEnd(
+    chapterProgress: Float,
+    currentPage: Int = 1,
+    totalPages: Int = 0
+): Boolean {
+    if (totalPages > 0 && currentPage >= totalPages) return true
+    return chapterProgress >= CHAPTER_END_PROGRESS_THRESHOLD
+}
 
 internal data class DaySessionSlice(
     val bookId: Long,
@@ -160,10 +218,15 @@ fun buildReadingTimeline(
                 val lastSlice = ordered.maxBy { it.sliceEndMs }
                 val startChapter = firstSlice.startChapterIndex
                 val endChapter = lastSlice.endChapterIndex
-                val progressPercent = (progressMap[bookId]?.readProgressPercent ?: 0f).coerceIn(0f, 1f)
+                val progress = progressMap[bookId]
+                val progressPercent = (progress?.readProgressPercent ?: 0f).coerceIn(0f, 1f)
+                val completedEpochDay = progress?.completedAt
+                    ?.takeIf { it > 0L }
+                    ?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toEpochDay() }
+                    ?: latestEpochDayByBook[bookId]
 
                 val isCompletedMilestone = progressPercent >= COMPLETED_PROGRESS_THRESHOLD &&
-                    latestEpochDayByBook[bookId] == epochDay
+                    completedEpochDay == epochDay
                 val isFirstOpenMilestone = earliestEpochDayByBook[bookId] == epochDay &&
                     startChapter == 0
                 val isDeepImmersion = totalDuration >= DEEP_IMMERSION_MS

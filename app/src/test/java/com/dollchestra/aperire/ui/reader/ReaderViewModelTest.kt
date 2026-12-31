@@ -1469,4 +1469,40 @@ class ReaderViewModelTest {
             collectorScope.cancel()
         }
     }
+
+    @Test
+    fun testSequentialReachLastPageCompletesWithoutWaitingThirtySeconds() {
+        val bookId = seedBookWithChapters(
+            chapterTitles = listOf("封面", "第一章", "终章")
+        )
+        var nowMs = 500_000L
+        val (vm, _, _) = createViewModel(
+            bookId = bookId,
+            initialChapterIndex = 1,
+            clockMillis = { nowMs }
+        )
+
+        vm.resumeReadingSession()
+        vm.switchChapter(chapterIndex = 2, isJump = false)
+        val seeking = vm.uiState.value.navigationPhase as ReaderNavigationPhase.Seeking
+        vm.onNavigationAck(requestId = seeking.epoch, chapterIndex = 2, success = true)
+
+        nowMs += 4_000L
+        vm.updateProgress(
+            chapterIndex = 2,
+            charOffset = 450,
+            chapterProgress = 1f,
+            currentPage = 4,
+            totalPages = 4,
+            immediate = true
+        )
+        drainMainUntil {
+            val saved = runBlocking(Dispatchers.IO) { bookRepository.getProgress(bookId) }
+            (saved?.readProgressPercent ?: 0f) >= 1f
+        }
+
+        val completed = runBlocking(Dispatchers.IO) { bookRepository.getProgress(bookId) }!!
+        assertEquals(1f, completed.readProgressPercent, 0.0001f)
+        assertEquals(nowMs, completed.completedAt)
+    }
 }

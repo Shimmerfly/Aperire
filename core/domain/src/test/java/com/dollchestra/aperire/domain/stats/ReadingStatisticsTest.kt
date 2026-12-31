@@ -70,7 +70,7 @@ class ReadingStatisticsTest {
         assertEquals(130L * 60_000L, stats.totalDurationMs)
         assertEquals(3, stats.currentStreakDays)
         assertEquals(3, stats.longestStreakDays)
-        assertEquals(2, stats.booksReadCount)
+        assertEquals(2, stats.booksInProgressCount)
         assertEquals(7, stats.weeklyActivityBars.size)
         assertTrue(stats.weeklyActivityBars[2].isToday)
         assertEquals(ReadingTimeOfDay.Night, stats.dominantTimeOfDay)
@@ -85,12 +85,35 @@ class ReadingStatisticsTest {
     }
 
     @Test
-    fun `booksCompletedCount never exceeds booksReadCount when books lack sessions`() {
+    fun `manual finished books without sessions count toward completed books in period and all time`() {
         val books = mapOf(1L to book(1), 2L to book(2), 3L to book(3))
+        val todayMs = timestamp(2026, 11, 11, 11, 0)
+        val lastMonthMs = timestamp(2026, 10, 5, 11, 0)
         val progress = mapOf(
-            1L to ReadingProgress(bookId = 1L, resumeChapterIndex = 23, resumeCharOffset = 0, resumeProgressPercent = 1f, readProgressPercent = 1f),
-            2L to ReadingProgress(bookId = 2L, resumeChapterIndex = 23, resumeCharOffset = 0, resumeProgressPercent = 1f, readProgressPercent = 1f),
-            3L to ReadingProgress(bookId = 3L, resumeChapterIndex = 23, resumeCharOffset = 0, resumeProgressPercent = 1f, readProgressPercent = 1f)
+            1L to ReadingProgress(
+                bookId = 1L,
+                resumeChapterIndex = 23,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 1f,
+                readProgressPercent = 1f,
+                completedAt = todayMs
+            ),
+            2L to ReadingProgress(
+                bookId = 2L,
+                resumeChapterIndex = 23,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 1f,
+                readProgressPercent = 1f,
+                completedAt = todayMs
+            ),
+            3L to ReadingProgress(
+                bookId = 3L,
+                resumeChapterIndex = 23,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 1f,
+                readProgressPercent = 1f,
+                completedAt = lastMonthMs
+            )
         )
         val sessions = listOf(
             ReadingSession(1L, timestamp(2026, 11, 11, 10, 0), timestamp(2026, 11, 11, 10, 20), 0, 3)
@@ -104,9 +127,63 @@ class ReadingStatisticsTest {
             zone = zone
         )
 
-        assertEquals(1, stats.booksReadCount)
-        assertEquals(1, stats.booksCompletedCount)
-        assertTrue(stats.booksCompletedCount <= stats.booksReadCount)
+        val dayRankings = stats.rankingsFor(StatsPeriod.Day)
+        assertEquals(0, dayRankings.booksInProgressCount)
+        assertEquals(2, dayRankings.booksCompletedCount)
+        assertEquals(listOf(1L, 2L), dayRankings.completedBooks.map { it.book.id })
+        assertEquals(0, stats.booksInProgressCount)
+        assertEquals(3, stats.booksCompletedCount)
+        assertEquals(listOf(1L, 2L, 3L), stats.rankingsFor(StatsPeriod.All).completedBooks.map { it.book.id })
+    }
+
+    @Test
+    fun `completedAt scopes completion to completion period and prevents historical double counting`() {
+        val books = mapOf(1L to book(1, title = "Multi-Day Book"), 2L to book(2, title = "Ongoing Book"))
+        val wednesdayMs = timestamp(2026, 11, 11, 21, 0)
+        val progress = mapOf(
+            1L to ReadingProgress(
+                bookId = 1L,
+                resumeChapterIndex = 23,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 1f,
+                readProgressPercent = 1f,
+                completedAt = wednesdayMs
+            ),
+            2L to ReadingProgress(
+                bookId = 2L,
+                resumeChapterIndex = 5,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 0.2f,
+                readProgressPercent = 0.2f
+            )
+        )
+        val sessions = listOf(
+            ReadingSession(1L, timestamp(2026, 11, 9, 20, 0), timestamp(2026, 11, 9, 20, 30), 0, 5),
+            ReadingSession(1L, timestamp(2026, 11, 11, 20, 30), wednesdayMs, 5, 23),
+            ReadingSession(1L, timestamp(2026, 11, 13, 9, 0), timestamp(2026, 11, 13, 9, 15), 10, 11),
+            ReadingSession(2L, timestamp(2026, 11, 11, 18, 0), timestamp(2026, 11, 11, 18, 25), 0, 5)
+        )
+        val now = timestamp(2026, 11, 13, 12, 0)
+        val corpus = prepareReadingStatisticsCorpus(sessions, books, progress, now, zone)
+
+        val mondayStats = calculateReadingStatistics(corpus, LocalDate.of(2026, 11, 9))
+        assertEquals(1, mondayStats.rankingsFor(StatsPeriod.Day).booksInProgressCount)
+        assertEquals(0, mondayStats.rankingsFor(StatsPeriod.Day).booksCompletedCount)
+
+        val wednesdayStats = calculateReadingStatistics(corpus, LocalDate.of(2026, 11, 11))
+        assertEquals(1, wednesdayStats.rankingsFor(StatsPeriod.Day).booksInProgressCount)
+        assertEquals(1, wednesdayStats.rankingsFor(StatsPeriod.Day).booksCompletedCount)
+        assertEquals(listOf(1L), wednesdayStats.rankingsFor(StatsPeriod.Day).completedBooks.map { it.book.id })
+
+        val fridayStats = calculateReadingStatistics(corpus, LocalDate.of(2026, 11, 13))
+        assertEquals(0, fridayStats.rankingsFor(StatsPeriod.Day).booksInProgressCount)
+        assertEquals(0, fridayStats.rankingsFor(StatsPeriod.Day).booksCompletedCount)
+
+        val weekRankings = fridayStats.rankingsFor(StatsPeriod.Week)
+        assertEquals(1, weekRankings.booksInProgressCount)
+        assertEquals(1, weekRankings.booksCompletedCount)
+        assertEquals(listOf(2L), weekRankings.inProgressBooks.map { it.book.id })
+        assertEquals(listOf(1L), weekRankings.completedBooks.map { it.book.id })
     }
 
     @Test
@@ -162,13 +239,13 @@ class ReadingStatisticsTest {
         val stats = calculateReadingStatistics(sessions, books, emptyMap(), now, zone)
 
         val dayRankings = stats.rankingsFor(StatsPeriod.Day)
-        assertEquals(1, dayRankings.booksReadCount)
+        assertEquals(1, dayRankings.booksInProgressCount)
         assertEquals(1L, dayRankings.topBooks.single().book.id)
         assertEquals(20L * 60_000L, dayRankings.topBooks.single().totalDurationMs)
         assertEquals(1, dayRankings.topBooks.single().sessionCount)
 
         val weekRankings = stats.rankingsFor(StatsPeriod.Week)
-        assertEquals(2, weekRankings.booksReadCount)
+        assertEquals(2, weekRankings.booksInProgressCount)
         assertEquals(listOf(2L, 1L), weekRankings.topBooks.map { it.book.id })
         val book1InWeek = weekRankings.topBooks.last()
         assertEquals(40L * 60_000L, book1InWeek.totalDurationMs)
@@ -332,14 +409,16 @@ class ReadingStatisticsTest {
                 resumeChapterIndex = 23,
                 resumeCharOffset = 0,
                 resumeProgressPercent = 1f,
-                readProgressPercent = 1f
+                readProgressPercent = 1f,
+                completedAt = timestamp(2026, 11, 11, 21, 0)
             ),
             12L to ReadingProgress(
                 bookId = 12L,
                 resumeChapterIndex = 23,
                 resumeCharOffset = 0,
                 resumeProgressPercent = 1f,
-                readProgressPercent = 1f
+                readProgressPercent = 1f,
+                completedAt = timestamp(2026, 11, 11, 21, 30)
             )
         )
         val categories = (1L..6L).map { id -> Category(id = id, name = "Cat $id", displayOrder = id.toInt()) }
@@ -375,7 +454,8 @@ class ReadingStatisticsTest {
         )
 
         val rankings = stats.rankingsFor(StatsPeriod.Day)
-        assertEquals(12, rankings.booksReadCount)
+        assertEquals(10, rankings.booksInProgressCount)
+        assertEquals(2, rankings.booksCompletedCount)
         assertEquals(12, rankings.allBooks.size)
         assertEquals(10, rankings.topBooks.size)
         assertEquals(listOf(1L, 12L), rankings.completedBooks.map { it.book.id })

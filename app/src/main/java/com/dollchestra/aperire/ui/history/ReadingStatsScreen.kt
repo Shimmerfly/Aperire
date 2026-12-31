@@ -138,8 +138,9 @@ fun ReadingStatsContent(
     val today = remember(summary.todayEpochDay) {
         if (summary.todayEpochDay > 0L) LocalDate.ofEpochDay(summary.todayEpochDay) else LocalDate.now()
     }
-    val booksReadSheetTitle = stringResource(R.string.stats_kpi_books_read)
+    val booksInProgressSheetTitle = stringResource(R.string.stats_kpi_books_in_progress)
     val booksCompletedSheetTitle = stringResource(R.string.stats_kpi_books_completed)
+    val rankingsSheetTitle = stringResource(R.string.stats_section_rankings)
     val periodSubtitle = stringResource(contentPeriod.labelRes)
 
     val handleDrillDownToDay: (Long) -> Unit = { epochDay ->
@@ -157,12 +158,13 @@ fun ReadingStatsContent(
         selectedPeriod = StatsPeriod.Year
         contentPeriod = StatsPeriod.Year
     }
-    val handleOpenBooksRead: () -> Unit = {
-        if (activeRankings.allBooks.isNotEmpty()) {
+    val handleOpenInProgressBooks: () -> Unit = {
+        val inProgress = activeRankings.inProgressBooks
+        if (inProgress.isNotEmpty()) {
             bookListSheetState = StatsBookListSheetState(
-                title = booksReadSheetTitle,
+                title = booksInProgressSheetTitle,
                 subtitle = periodSubtitle,
-                books = activeRankings.allBooks,
+                books = inProgress,
                 showProgressBadge = true,
             )
         }
@@ -233,7 +235,7 @@ fun ReadingStatsContent(
                     StatsBentoOverviewRow(
                         summary = summary,
                         selectedPeriod = contentPeriod,
-                        onOpenBooksRead = handleOpenBooksRead,
+                        onOpenInProgressBooks = handleOpenInProgressBooks,
                         onOpenCompletedBooks = handleOpenBooksCompleted,
                         modifier = horizontalItemPadding,
                     )
@@ -251,7 +253,7 @@ fun ReadingStatsContent(
                     StatsBooksOverviewRow(
                         summary = summary,
                         selectedPeriod = contentPeriod,
-                        onOpenBooksRead = handleOpenBooksRead,
+                        onOpenInProgressBooks = handleOpenInProgressBooks,
                         onOpenCompletedBooks = handleOpenBooksCompleted,
                         modifier = horizontalItemPadding.padding(top = 14.dp),
                     )
@@ -321,7 +323,7 @@ fun ReadingStatsContent(
                 onRequestPurgeBook = { book -> pendingPurgeBook = book },
                 onOpenAllBooks = { books ->
                     bookListSheetState = StatsBookListSheetState(
-                        title = booksReadSheetTitle,
+                        title = rankingsSheetTitle,
                         subtitle = periodSubtitle,
                         books = books,
                         showProgressBadge = true,
@@ -677,7 +679,7 @@ private fun StatsRankCoverPreloadEffect(
 private fun StatsBentoOverviewRow(
     summary: ReadingStatisticsSummary,
     selectedPeriod: StatsPeriod,
-    onOpenBooksRead: () -> Unit,
+    onOpenInProgressBooks: () -> Unit,
     onOpenCompletedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -702,9 +704,9 @@ private fun StatsBentoOverviewRow(
                 .fillMaxHeight(),
         ) {
             BookOverviewCard(
-                title = stringResource(R.string.stats_kpi_books_read),
-                count = periodStats.booksReadCount,
-                onClick = if (periodStats.booksReadCount > 0) onOpenBooksRead else null,
+                title = stringResource(R.string.stats_kpi_books_in_progress),
+                count = periodStats.booksInProgressCount,
+                onClick = if (periodStats.booksInProgressCount > 0) onOpenInProgressBooks else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -725,7 +727,7 @@ private fun StatsBentoOverviewRow(
 private fun StatsBooksOverviewRow(
     summary: ReadingStatisticsSummary,
     selectedPeriod: StatsPeriod,
-    onOpenBooksRead: () -> Unit,
+    onOpenInProgressBooks: () -> Unit,
     onOpenCompletedBooks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -735,9 +737,9 @@ private fun StatsBooksOverviewRow(
         modifier = modifier.fillMaxWidth(),
     ) {
         BookOverviewCard(
-            title = stringResource(R.string.stats_kpi_books_read),
-            count = periodStats.booksReadCount,
-            onClick = if (periodStats.booksReadCount > 0) onOpenBooksRead else null,
+            title = stringResource(R.string.stats_kpi_books_in_progress),
+            count = periodStats.booksInProgressCount,
+            onClick = if (periodStats.booksInProgressCount > 0) onOpenInProgressBooks else null,
             modifier = Modifier.weight(1f),
         )
         BookOverviewCard(

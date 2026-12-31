@@ -437,6 +437,7 @@ class BookRepositoryTest {
             ioDispatcher = dispatcher
         )
         val bookId = seedBook(title = "重置防覆写")
+        repository.updateLastRead(bookId, timestamp = 50_000L)
 
         val initial = sampleProgress(bookId = bookId, chapterIndex = 2, charOffset = 100, percent = 0.4f)
         repository.saveProgress(initial, force = true)
@@ -454,6 +455,8 @@ class BookRepositoryTest {
         assertEquals(0, resetCached!!.resumeChapterIndex)
         assertEquals(0, resetCached.resumeCharOffset)
         assertEquals(0f, resetCached.resumeProgressPercent)
+        assertNull(resetCached.completedAt)
+        assertEquals(0L, database.bookDao().getBookById(bookId)!!.book.lastReadAt)
 
         dispatcher.releaseAll()
         withTimeout(5_000L) {

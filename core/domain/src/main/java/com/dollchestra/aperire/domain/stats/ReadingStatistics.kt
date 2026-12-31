@@ -4,12 +4,14 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 import com.dollchestra.aperire.domain.library.BUD_UPPER_MS
+import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.DEEP_IMMERSION_MS
 import com.dollchestra.aperire.domain.library.DaySessionSlice
 import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.domain.library.SPROUT_UPPER_MS
+import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.domain.library.resolveTimeOfDay
 import com.dollchestra.aperire.domain.library.sliceSessionByLocalDay
 import java.time.DayOfWeek
@@ -119,16 +121,15 @@ data class GroupReadingRankItem(
 )
 
 data class PeriodReadingRankings(
-    val booksReadCount: Int = 0,
+    val booksInProgressCount: Int = 0,
     val booksCompletedCount: Int = 0,
+    val inProgressBooks: List<BookReadingRankItem> = emptyList(),
+    val completedBooks: List<BookReadingRankItem> = emptyList(),
     val allBooks: List<BookReadingRankItem> = emptyList(),
     val topBooks: List<BookReadingRankItem> = emptyList(),
     val topCreators: List<GroupReadingRankItem> = emptyList(),
     val topSeries: List<GroupReadingRankItem> = emptyList()
-) {
-    val completedBooks: List<BookReadingRankItem>
-        get() = allBooks.filter { it.progressPercent >= COMPLETED_PROGRESS_THRESHOLD }
-}
+)
 
 data class ReadingStatisticsSummary(
     val anchorEpochDay: Long = 0L,
@@ -141,7 +142,7 @@ data class ReadingStatisticsSummary(
     val dailyAverageMs: Long = 0L,
     val currentStreakDays: Int = 0,
     val longestStreakDays: Int = 0,
-    val booksReadCount: Int = 0,
+    val booksInProgressCount: Int = 0,
     val booksCompletedCount: Int = 0,
     val weeklyActivityBars: List<WeeklyActivityBar> = emptyList(),
     val annualHeatmapDays: List<HeatmapDayCell> = emptyList(),
@@ -231,8 +232,9 @@ class ReadingStatisticsCorpus internal constructor(
     internal val dailyAverageMs: Long,
     internal val currentStreakDays: Int,
     internal val longestStreakDays: Int,
-    internal val booksReadCount: Int,
+    internal val booksInProgressCount: Int,
     internal val booksCompletedCount: Int,
+    internal val completedEpochDayByBook: Map<Long, Long>,
     internal val hourlyDistributionMs: List<Long>,
     internal val dominantTimeOfDay: ReadingTimeOfDay,
     internal val allTrend: List<TrendBarPoint>,
@@ -361,28 +363,27 @@ fun prepareReadingStatisticsCorpus(
     val activeDaysCount = activeDaysSorted.size
     val dailyAverageMs = if (activeDaysCount > 0) totalDurationMs / activeDaysCount else 0L
     val (allTrend, allSparkline) = buildAllYearTrendAndSparkline(durationByEpochDay, yearlyDurationsMs, today)
-    val booksCompletedCount = buckets.durationByBook.keys.count { id ->
-        (progressMap[id]?.readProgressPercent ?: 0f) >= COMPLETED_PROGRESS_THRESHOLD
-    }
-
+    val completedEpochDayByBook = buildCompletedEpochDayMap(booksById, progressMap, zone)
     val bookCategoriesMap = buildBookCategoriesMap(categories, categoryBookIds)
-    val hasQueryableData = buckets.validSessions.isNotEmpty() && booksById.isNotEmpty()
-    val creatorMeta = if (hasQueryableData) {
+    val hasLibraryData = booksById.isNotEmpty()
+    val creatorMeta = if (hasLibraryData) {
         buildLibraryGroupMeta(booksById, progressMap, ::extractBookCreators)
     } else {
         emptyMap()
     }
-    val seriesMeta = if (hasQueryableData) {
+    val seriesMeta = if (hasLibraryData) {
         buildLibraryGroupMeta(booksById, progressMap, ::extractBookSeries)
     } else {
         emptyMap()
     }
-    val allAggregation = if (hasQueryableData) {
+    val allAggregation = if (hasLibraryData) {
         buildSinglePeriodAggregation(
             validSessions = buckets.validSessions,
             booksById = booksById,
             progressMap = progressMap,
+            completedEpochDayByBook = completedEpochDayByBook,
             epochDayRange = Long.MIN_VALUE..Long.MAX_VALUE,
+            isAllTime = true,
             creatorMeta = creatorMeta,
             seriesMeta = seriesMeta,
             bookCategoriesMap = bookCategoriesMap
@@ -407,8 +408,9 @@ fun prepareReadingStatisticsCorpus(
         dailyAverageMs = dailyAverageMs,
         currentStreakDays = currentStreak,
         longestStreakDays = longestStreak,
-        booksReadCount = buckets.durationByBook.size,
-        booksCompletedCount = booksCompletedCount,
+        booksInProgressCount = allAggregation.rankings.booksInProgressCount,
+        booksCompletedCount = allAggregation.rankings.booksCompletedCount,
+        completedEpochDayByBook = completedEpochDayByBook,
         hourlyDistributionMs = buckets.hourlyBuckets.toList(),
         dominantTimeOfDay = resolveDominantTimeOfDay(buckets.hourlyBuckets),
         allTrend = allTrend,
@@ -539,7 +541,7 @@ fun calculateReadingStatistics(
     )
     val periodRankings = LinkedHashMap<StatsPeriod, PeriodReadingRankings>(StatsPeriod.entries.size)
     val periodDistributions = LinkedHashMap<StatsPeriod, PeriodReadingDistribution>(StatsPeriod.entries.size)
-    if (corpus.validSessions.isEmpty() || corpus.booksById.isEmpty()) {
+    if (corpus.booksById.isEmpty()) {
         for ((period, _) in scopedRanges) {
             periodRankings[period] = PeriodReadingRankings()
             periodDistributions[period] = PeriodReadingDistribution()
@@ -550,7 +552,9 @@ fun calculateReadingStatistics(
                 validSessions = corpus.validSessions,
                 booksById = corpus.booksById,
                 progressMap = corpus.progressMap,
+                completedEpochDayByBook = corpus.completedEpochDayByBook,
                 epochDayRange = range,
+                isAllTime = false,
                 creatorMeta = corpus.creatorMeta,
                 seriesMeta = corpus.seriesMeta,
                 bookCategoriesMap = corpus.bookCategoriesMap
@@ -607,7 +611,7 @@ fun calculateReadingStatistics(
         dailyAverageMs = corpus.dailyAverageMs,
         currentStreakDays = corpus.currentStreakDays,
         longestStreakDays = corpus.longestStreakDays,
-        booksReadCount = corpus.booksReadCount,
+        booksInProgressCount = corpus.booksInProgressCount,
         booksCompletedCount = corpus.booksCompletedCount,
         weeklyActivityBars = weeklyActivityBars,
         annualHeatmapDays = annualHeatmapDays,
@@ -764,15 +768,28 @@ private fun extractBookSubjectPairs(book: Book): List<Pair<String, String>> {
     return result
 }
 
-private fun buildSinglePeriodAggregation(
+private fun buildCompletedEpochDayMap(
+    booksById: Map<Long, Book>,
+    progressMap: Map<Long, ReadingProgress>,
+    zone: ZoneId
+): Map<Long, Long> {
+    if (booksById.isEmpty() || progressMap.isEmpty()) return emptyMap()
+    val result = HashMap<Long, Long>()
+    for ((bookId, progress) in progressMap) {
+        if (bookId !in booksById) continue
+        if (progress.readProgressPercent < COMPLETED_PROGRESS_THRESHOLD) continue
+        val completedAt = progress.completedAt?.takeIf { it > 0L } ?: continue
+        result[bookId] = Instant.ofEpochMilli(completedAt).atZone(zone).toLocalDate().toEpochDay()
+    }
+    return result
+}
+
+private fun collectPeriodBookItems(
     validSessions: List<ValidSessionWithSlices>,
     booksById: Map<Long, Book>,
     progressMap: Map<Long, ReadingProgress>,
-    epochDayRange: LongRange,
-    creatorMeta: Map<String, LibraryGroupMeta>,
-    seriesMeta: Map<String, LibraryGroupMeta>,
-    bookCategoriesMap: Map<Long, List<Pair<String, String>>>
-): PeriodAggregationResult {
+    epochDayRange: LongRange
+): List<BookReadingRankItem> {
     val durationByBook = HashMap<Long, Long>()
     val sessionCountByBook = HashMap<Long, Int>()
     val lastReadByBook = HashMap<Long, Long>()
@@ -798,14 +815,8 @@ private fun buildSinglePeriodAggregation(
         }
     }
 
-    if (durationByBook.isEmpty()) {
-        return PeriodAggregationResult(
-            rankings = PeriodReadingRankings(),
-            distribution = PeriodReadingDistribution()
-        )
-    }
-
-    val allBookItems = durationByBook.entries
+    if (durationByBook.isEmpty()) return emptyList()
+    return durationByBook.entries
         .mapNotNull { (bookId, duration) ->
             val book = booksById[bookId] ?: return@mapNotNull null
             BookReadingRankItem(
@@ -817,8 +828,115 @@ private fun buildSinglePeriodAggregation(
             )
         }
         .sortedWith(BOOK_RANK_COMPARATOR)
+}
 
-    val completedCount = allBookItems.count { it.progressPercent >= COMPLETED_PROGRESS_THRESHOLD }
+private fun buildPeriodCompletedBooks(
+    booksById: Map<Long, Book>,
+    progressMap: Map<Long, ReadingProgress>,
+    completedEpochDayByBook: Map<Long, Long>,
+    itemByBookId: Map<Long, BookReadingRankItem>,
+    epochDayRange: LongRange,
+    isAllTime: Boolean
+): List<BookReadingRankItem> {
+    val completedBooks = ArrayList<BookReadingRankItem>()
+    for ((bookId, book) in booksById) {
+        val progress = progressMap[bookId] ?: continue
+        if (progress.readProgressPercent < COMPLETED_PROGRESS_THRESHOLD) continue
+        val completedDay = completedEpochDayByBook[bookId]
+        val matchesPeriod = isAllTime || (completedDay != null && completedDay in epochDayRange)
+        if (!matchesPeriod) continue
+        completedBooks.add(
+            itemByBookId[bookId] ?: BookReadingRankItem(
+                book = book,
+                totalDurationMs = 0L,
+                sessionCount = 0,
+                lastReadAt = maxOf(book.lastReadAt, progress.completedAt ?: 0L, progress.updatedAt),
+                progressPercent = progress.readProgressPercent.coerceIn(0f, 1f)
+            )
+        )
+    }
+    completedBooks.sortWith(BOOK_RANK_COMPARATOR)
+    return completedBooks
+}
+
+private fun buildPeriodInProgressBooks(
+    allBookItems: List<BookReadingRankItem>,
+    booksById: Map<Long, Book>,
+    progressMap: Map<Long, ReadingProgress>,
+    completedEpochDayByBook: Map<Long, Long>,
+    itemByBookId: Map<Long, BookReadingRankItem>,
+    periodEndEpochDay: Long,
+    isAllTime: Boolean
+): List<BookReadingRankItem> {
+    if (!isAllTime) {
+        return allBookItems.filter { item ->
+            val bookId = item.book.id
+            val isCompletedNow = (progressMap[bookId]?.readProgressPercent ?: 0f) >= COMPLETED_PROGRESS_THRESHOLD
+            if (!isCompletedNow) {
+                true
+            } else {
+                val completedDay = completedEpochDayByBook[bookId]
+                completedDay != null && completedDay > periodEndEpochDay
+            }
+        }
+    }
+    return booksById.values
+        .mapNotNull { book ->
+            val progress = progressMap[book.id]
+            val hasSessionOnly = progress == null && book.id in itemByBookId
+            val isReading = book.resolveReadingStatus(progress) == BookshelfReadingStatusFilter.Reading
+            if (!isReading && !hasSessionOnly) {
+                return@mapNotNull null
+            }
+            itemByBookId[book.id] ?: BookReadingRankItem(
+                book = book,
+                totalDurationMs = 0L,
+                sessionCount = 0,
+                lastReadAt = maxOf(book.lastReadAt, progress?.updatedAt ?: 0L),
+                progressPercent = (progress?.readProgressPercent ?: 0f).coerceIn(0f, 1f)
+            )
+        }
+        .sortedWith(BOOK_RANK_COMPARATOR)
+}
+
+private fun buildSinglePeriodAggregation(
+    validSessions: List<ValidSessionWithSlices>,
+    booksById: Map<Long, Book>,
+    progressMap: Map<Long, ReadingProgress>,
+    completedEpochDayByBook: Map<Long, Long>,
+    epochDayRange: LongRange,
+    isAllTime: Boolean,
+    creatorMeta: Map<String, LibraryGroupMeta>,
+    seriesMeta: Map<String, LibraryGroupMeta>,
+    bookCategoriesMap: Map<Long, List<Pair<String, String>>>
+): PeriodAggregationResult {
+    val allBookItems = collectPeriodBookItems(validSessions, booksById, progressMap, epochDayRange)
+    val itemByBookId = allBookItems.associateBy { it.book.id }
+    val completedBooks = buildPeriodCompletedBooks(
+        booksById = booksById,
+        progressMap = progressMap,
+        completedEpochDayByBook = completedEpochDayByBook,
+        itemByBookId = itemByBookId,
+        epochDayRange = epochDayRange,
+        isAllTime = isAllTime
+    )
+    val inProgressBooks = buildPeriodInProgressBooks(
+        allBookItems = allBookItems,
+        booksById = booksById,
+        progressMap = progressMap,
+        completedEpochDayByBook = completedEpochDayByBook,
+        itemByBookId = itemByBookId,
+        periodEndEpochDay = epochDayRange.last,
+        isAllTime = isAllTime
+    )
+
+    if (allBookItems.isEmpty() && completedBooks.isEmpty() && inProgressBooks.isEmpty()) {
+        return PeriodAggregationResult(
+            rankings = PeriodReadingRankings(),
+            distribution = PeriodReadingDistribution()
+        )
+    }
+
     val totalPeriodDuration = allBookItems.sumOf { it.totalDurationMs }
     val categoryResult = buildDistributionSlices(allBookItems, FALLBACK_CATEGORY_KEY) { book ->
         bookCategoriesMap[book.id].orEmpty()
@@ -827,8 +945,10 @@ private fun buildSinglePeriodAggregation(
 
     return PeriodAggregationResult(
         rankings = PeriodReadingRankings(
-            booksReadCount = allBookItems.size,
-            booksCompletedCount = completedCount,
+            booksInProgressCount = inProgressBooks.size,
+            booksCompletedCount = completedBooks.size,
+            inProgressBooks = inProgressBooks,
+            completedBooks = completedBooks,
             allBooks = allBookItems,
             topBooks = allBookItems.take(TOP_RANKINGS_LIMIT),
             topCreators = buildGroupRankings(

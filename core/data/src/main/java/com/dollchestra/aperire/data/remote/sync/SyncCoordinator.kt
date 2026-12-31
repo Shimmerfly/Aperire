@@ -20,6 +20,7 @@ import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
 import com.dollchestra.aperire.domain.library.BookCategoryBinding
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.system.BackupSnapshotSummary
@@ -397,7 +398,8 @@ class SyncCoordinator(
                 readCharOffset = progress.readCharOffset,
                 readChapterProgress = progress.readChapterProgress,
                 readProgressPercent = progress.readProgressPercent,
-                updatedAt = maxOf(book.lastReadAt, progress.updatedAt)
+                updatedAt = maxOf(book.lastReadAt, progress.updatedAt),
+                completedAt = progress.completedAt
             )
         }
     }
@@ -487,8 +489,16 @@ class SyncCoordinator(
             } else {
                 maxOf(localReadPercent, record.readProgressPercent)
             }
-            val shouldAdvanceReadOnly = localProgress != null &&
-                (useRemoteReadPosition || mergedReadPercent > localReadPercent)
+            val mergedCompletedAt = resolveMergedCompletedAt(
+                localCompletedAt = localProgress?.completedAt,
+                remoteCompletedAt = record.completedAt,
+                mergedReadPercent = mergedReadPercent
+            )
+            val shouldAdvanceReadOnly = localProgress != null && (
+                useRemoteReadPosition ||
+                    mergedReadPercent > localReadPercent ||
+                    mergedCompletedAt != localProgress.completedAt
+                )
 
             if (!shouldOverwriteResume && !shouldAdvanceReadOnly) continue
 
@@ -503,7 +513,8 @@ class SyncCoordinator(
                     readCharOffset = if (useRemoteReadPosition) record.readCharOffset else localProgress.readCharOffset,
                     readChapterProgress = if (useRemoteReadPosition) record.readChapterProgress else localProgress.readChapterProgress,
                     readProgressPercent = mergedReadPercent,
-                    updatedAt = if (shouldOverwriteResume) record.updatedAt else localProgress.updatedAt
+                    updatedAt = if (shouldOverwriteResume) record.updatedAt else localProgress.updatedAt,
+                    completedAt = mergedCompletedAt
                 )
             )
             if (shouldOverwriteResume && record.updatedAt > localBook.lastReadAt) {
@@ -586,6 +597,20 @@ class SyncCoordinator(
         const val CLOCK_DRIFT_WINDOW_MS = 60_000L
         const val SIGNIFICANT_PROGRESS_LAG_THRESHOLD = 0.05f
         const val TOMBSTONE_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L
+    }
+}
+
+private fun resolveMergedCompletedAt(
+    localCompletedAt: Long?,
+    remoteCompletedAt: Long?,
+    mergedReadPercent: Float
+): Long? {
+    if (mergedReadPercent < COMPLETED_PROGRESS_THRESHOLD) return null
+    val localValid = localCompletedAt?.takeIf { it > 0L }
+    val remoteValid = remoteCompletedAt?.takeIf { it > 0L }
+    return when {
+        localValid != null && remoteValid != null -> minOf(localValid, remoteValid)
+        else -> localValid ?: remoteValid
     }
 }
 

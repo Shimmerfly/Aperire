@@ -163,7 +163,8 @@ data class SnapshotProgressRecord(
     val readCharOffset: Int = 0,
     val readChapterProgress: Float = 0f,
     val readProgressPercent: Float = 0f,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val completedAt: Long? = null
 )
 
 @Serializable

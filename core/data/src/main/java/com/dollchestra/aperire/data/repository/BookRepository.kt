@@ -57,6 +57,7 @@ import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
 import com.dollchestra.aperire.domain.extension.OnlineTocMapper
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.reader.BookSearchMatch
 import com.dollchestra.aperire.domain.reader.BookSearchMatcher
@@ -564,15 +565,32 @@ class BookRepository internal constructor(
                 }
                 latestAppliedProgressSeqs[bookId] = seq
 
-                cache.putProgress(progress)
-
                 val now = clock()
-                if (!force && shouldThrottleProgressPersist(bookId, progress, now)) {
+                val existingCompletedAt = cache.getProgress(bookId)?.completedAt
+                    ?: if (progress.readProgressPercent >= COMPLETED_PROGRESS_THRESHOLD) {
+                        bookDao.getProgress(bookId)?.completedAt
+                    } else {
+                        null
+                    }
+                val resolvedCompletedAt = ReadingProgress.resolveCompletedAt(
+                    existingCompletedAt = existingCompletedAt ?: progress.completedAt,
+                    readProgressPercent = progress.readProgressPercent,
+                    nowMillis = now
+                )
+                val normalized = if (progress.completedAt == resolvedCompletedAt) {
+                    progress
+                } else {
+                    progress.copy(completedAt = resolvedCompletedAt)
+                }
+
+                cache.putProgress(normalized)
+
+                if (!force && shouldThrottleProgressPersist(bookId, normalized, now)) {
                     return@withLock
                 }
 
-                bookDao.upsertProgress(ReadingProgressEntity.fromDomain(progress))
-                cache.setLastPersistedProgress(bookId, progress, now)
+                bookDao.upsertProgress(ReadingProgressEntity.fromDomain(normalized))
+                cache.setLastPersistedProgress(bookId, normalized, now)
             }
         }
     }
@@ -585,10 +603,18 @@ class BookRepository internal constructor(
         withContext(ioDispatcher) {
             db.withTransaction {
                 if (progresses.isNotEmpty()) {
-                    val entities = progresses.map { ReadingProgressEntity.fromDomain(it) }
-                    bookDao.upsertProgresses(entities)
                     val now = clock()
-                    for (p in progresses) {
+                    val normalizedProgresses = progresses.map { p ->
+                        val resolvedCompletedAt = ReadingProgress.resolveCompletedAt(
+                            existingCompletedAt = cache.getProgress(p.bookId)?.completedAt ?: p.completedAt,
+                            readProgressPercent = p.readProgressPercent,
+                            nowMillis = now
+                        )
+                        if (p.completedAt == resolvedCompletedAt) p else p.copy(completedAt = resolvedCompletedAt)
+                    }
+                    val entities = normalizedProgresses.map { ReadingProgressEntity.fromDomain(it) }
+                    bookDao.upsertProgresses(entities)
+                    for (p in normalizedProgresses) {
                         cache.putProgress(p)
                         cache.setLastPersistedProgress(p.bookId, p, now)
                     }
@@ -703,11 +729,16 @@ class BookRepository internal constructor(
                     readCharOffset = 0,
                     readChapterProgress = 0f,
                     readProgressPercent = 0f,
-                    updatedAt = now
+                    updatedAt = now,
+                    completedAt = null
                 )
-                bookDao.upsertProgress(resetEntity)
+                db.withTransaction {
+                    bookDao.upsertProgress(resetEntity)
+                    bookDao.updateLastRead(bookId, 0L)
+                }
                 latestAppliedProgressSeqs[bookId] = seq
                 cache.putAndMarkPersistedProgress(resetEntity.toDomain(), now)
+                cache.updateBookIfPresent(bookId) { cached -> cached.copy(lastReadAt = 0L) }
             }
         }
     }
@@ -731,6 +762,13 @@ class BookRepository internal constructor(
                     ?.coerceAtLeast(0)
                     ?: 0
                 val now = clock()
+                val existingCompletedAt = cache.getProgress(bookId)?.completedAt
+                    ?: bookDao.getProgress(bookId)?.completedAt
+                val completedAt = ReadingProgress.resolveCompletedAt(
+                    existingCompletedAt = existingCompletedAt,
+                    readProgressPercent = 1f,
+                    nowMillis = now
+                )
                 val finishedEntity = ReadingProgressEntity(
                     bookId = bookId,
                     resumeChapterIndex = lastChapterIndex,
@@ -741,7 +779,8 @@ class BookRepository internal constructor(
                     readCharOffset = lastChapterOffset,
                     readChapterProgress = 1f,
                     readProgressPercent = 1f,
-                    updatedAt = now
+                    updatedAt = now,
+                    completedAt = completedAt
                 )
                 bookDao.upsertProgress(finishedEntity)
                 latestAppliedProgressSeqs[bookId] = seq
@@ -2107,7 +2146,8 @@ class BookRepository internal constructor(
         }
 
         val sameChapter = lastSaved.resumeChapterIndex == progress.resumeChapterIndex &&
-            lastSaved.readChapterIndex == progress.readChapterIndex
+            lastSaved.readChapterIndex == progress.readChapterIndex &&
+            lastSaved.completedAt == progress.completedAt
         val offsetDiff = abs(lastSaved.resumeCharOffset - progress.resumeCharOffset)
         val progressDiff = abs(lastSaved.resumeChapterProgress - progress.resumeChapterProgress)
 
