@@ -13,11 +13,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -465,7 +465,7 @@ fun DiscoverAuthorScreen(
                                             .padding(vertical = 12.dp),
                                     ) {
                                         if (state.isLoadingMore) {
-                                            CircularProgressIndicator(strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
+                                            LoadingIndicator(modifier = Modifier.size(32.dp))
                                         } else {
                                             TextButton(onClick = viewModel::loadNextPage, shape = PillShape) {
                                                 Text(stringResource(R.string.discover_load_more))

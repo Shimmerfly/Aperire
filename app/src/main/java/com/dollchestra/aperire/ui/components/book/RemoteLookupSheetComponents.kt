@@ -400,9 +400,10 @@ internal fun rememberRemoteShimmerPhaseProvider(): () -> Float {
 internal fun Modifier.remoteSkeletonShimmer(
     phaseProvider: () -> Float,
     baseColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    sheenColor: Color? = null,
 ): Modifier {
     val isDark = MaterialTheme.colorScheme.isDark
-    val sheenBase = if (isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceBright
+    val sheenBase = sheenColor ?: if (isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceBright
     val sheenAlpha = if (isDark) SHIMMER_DARK_ALPHA else SHIMMER_LIGHT_ALPHA
     val shimmerColors = remember(sheenBase, sheenAlpha) {
         listOf(Color.Transparent, sheenBase.copy(alpha = sheenAlpha), Color.Transparent)

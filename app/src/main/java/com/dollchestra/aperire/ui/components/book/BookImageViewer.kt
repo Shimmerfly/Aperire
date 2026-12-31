@@ -57,12 +57,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
@@ -1818,20 +1816,40 @@ private fun BookImageFlightOverlay(
                     )
                 }
             } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = ViewerContentColor,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                GalleryLoadingShimmer(
+                    item = flight.item,
+                    fallbackRect = anchorLocalRect,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun GalleryLoadingShimmer(
+    item: GalleryImageItem,
+    modifier: Modifier = Modifier,
+    fallbackRect: Rect? = null,
+) {
+    val phaseProvider = rememberRemoteShimmerPhaseProvider()
+    val aspectRatio = remember(item, fallbackRect) {
+        resolveItemAspectRatio(item, null, fallbackRect).coerceIn(0.2f, 5f)
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(aspectRatio)
+                .clip(RoundedCornerShape(GalleryArtboardTokens.FullscreenCornerRadius))
+                .remoteSkeletonShimmer(
+                    phaseProvider = phaseProvider,
+                    baseColor = GalleryArtboardTokens.DarkMatteSurface,
+                    sheenColor = ViewerContentColor,
+                ),
+        )
     }
 }
 
@@ -2003,9 +2021,9 @@ private fun GalleryZoomablePage(
                 }
             }
         } else if (isLoading) {
-            LoadingIndicator(
-                color = ViewerContentColor,
-                modifier = Modifier.align(Alignment.Center)
+            GalleryLoadingShimmer(
+                item = item,
+                modifier = Modifier.align(Alignment.Center),
             )
         } else if (item.isCover) {
             Column(

@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.SnackbarDuration
@@ -629,6 +630,7 @@ private fun LazyListScope.workDetailTocItems(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WorkDetailTocFooter(
     isLoadingMore: Boolean,
@@ -645,10 +647,7 @@ private fun WorkDetailTocFooter(
     ) {
         when {
             isLoadingMore -> {
-                CircularProgressIndicator(
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(24.dp),
-                )
+                LoadingIndicator(modifier = Modifier.size(32.dp))
             }
             error != null -> {
                 Row(

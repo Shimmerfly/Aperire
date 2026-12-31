@@ -2,6 +2,7 @@ package com.dollchestra.aperire.ui.settings
 
 import android.content.Context
 import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -39,7 +40,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +69,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
+import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import java.util.Locale
@@ -85,6 +86,11 @@ private object AboutSheetDefaults {
     val ReleaseCardShape = RoundedCornerShape(20.dp)
     val NotesCardShape = RoundedCornerShape(18.dp)
     val ButtonIconSize = 18.dp
+    val ProgressDeterminateWavelength = 36.dp
+    val ProgressDeterminateWaveSpeed = 16.dp
+    val ProgressIndeterminateWavelength = 24.dp
+    val ProgressIndeterminateWaveSpeed = 12.dp
+    const val ProgressWaveAmplitude = 0.8f
 }
 
 @Composable
@@ -189,6 +195,7 @@ internal fun AboutUpdateSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AboutUpdateDownloadProgress(
     downloadedBytes: Long,
@@ -196,6 +203,16 @@ private fun AboutUpdateDownloadProgress(
 ) {
     val context = LocalContext.current
     val hasTotal = totalBytes > 0L
+    val fraction = if (hasTotal) {
+        (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = MotionTokens.SmoothPlacementFloat,
+        label = "about_update_download_progress",
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -204,15 +221,18 @@ private fun AboutUpdateDownloadProgress(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (hasTotal) {
-            val fraction = (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-            LinearProgressIndicator(
-                progress = { fraction },
-                strokeCap = StrokeCap.Round,
+            LinearWavyProgressIndicator(
+                progress = { animatedProgress },
+                wavelength = AboutSheetDefaults.ProgressDeterminateWavelength,
+                waveSpeed = AboutSheetDefaults.ProgressDeterminateWaveSpeed,
+                amplitude = { progress -> if (progress <= 0.01f || progress >= 0.99f) 0f else AboutSheetDefaults.ProgressWaveAmplitude },
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            LinearProgressIndicator(
-                strokeCap = StrokeCap.Round,
+            LinearWavyProgressIndicator(
+                wavelength = AboutSheetDefaults.ProgressIndeterminateWavelength,
+                waveSpeed = AboutSheetDefaults.ProgressIndeterminateWaveSpeed,
+                amplitude = AboutSheetDefaults.ProgressWaveAmplitude,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
