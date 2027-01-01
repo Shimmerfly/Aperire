@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +117,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
-import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
@@ -352,54 +353,37 @@ internal fun BookDetailSheet(
                                 }
                             }
 
-                            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
-                                item(key = "book_categories") {
-                                    AperireListItem(
-                                        selected = false,
-                                        onClick = onOpenCategoryEditor,
-                                        leadingContent = {
-                                            Text(
-                                                text = stringResource(R.string.book_detail_categories),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.width(88.dp)
-                                            )
-                                        },
-                                        content = {
-                                            if (animatedLoadState.bookCategories.isEmpty()) {
-                                                Text(
-                                                    text = stringResource(R.string.book_detail_categories_none),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.outline
-                                                )
-                                            } else {
-                                                FlowRow(
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                                    modifier = Modifier.padding(vertical = 2.dp)
-                                                ) {
-                                                    animatedLoadState.bookCategories.forEach { category ->
-                                                        val chipBg = MaterialTheme.colorScheme.secondaryContainer
-                                                            .copy(alpha = 0.8f)
-                                                        StaticInfoPill(
-                                                            text = category.name,
-                                                            containerColor = chipBg,
-                                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                                        )
-                                                    }
+                            AperireSettingsStyle {
+                                AperireListItem(
+                                    onClick = onOpenCategoryEditor,
+                                    leadingContent = { DetailFieldIcon(AperireIcons.Category) },
+                                    supportingContent = {
+                                        if (animatedLoadState.bookCategories.isEmpty()) {
+                                            Text(stringResource(R.string.book_detail_categories_none))
+                                        } else {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            ) {
+                                                animatedLoadState.bookCategories.forEach { category ->
+                                                    StaticInfoPill(
+                                                        text = category.name,
+                                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    )
                                                 }
                                             }
-                                        },
-                                        trailingContent = {
-                                            Icon(
-                                                imageVector = AperireIcons.Edit,
-                                                contentDescription = stringResource(R.string.book_detail_categories_edit),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
                                         }
-                                    )
-                                }
+                                    },
+                                    trailingContent = {
+                                        Icon(
+                                            imageVector = AperireIcons.Edit,
+                                            contentDescription = stringResource(R.string.book_detail_categories_edit),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                ) { Text(stringResource(R.string.book_detail_categories)) }
                             }
 
                             val remoteBinding = if (!isLightweightPreview) animatedLoadState.remoteBinding else null
@@ -640,78 +624,30 @@ internal fun BookDetailSheet(
 
                     if (hasMetadataSection) {
                         item(key = "section_header_metadata") {
-                            AperireSectionHeader(
-                                title = stringResource(R.string.book_detail_section_metadata),
-                                modifier = Modifier.padding(horizontal = horizontalPadding)
-                            )
+                            AperireSettingsStyle {
+                                AperireSectionHeader(
+                                    title = stringResource(R.string.book_detail_section_metadata),
+                                    modifier = Modifier.padding(horizontal = horizontalPadding)
+                                        .padding(top = AperireListSpacing.SettingsGroupGap - AperireListSpacing.ItemGap),
+                                )
+                            }
                         }
 
                         item(key = "metadata_group") {
-                            AperireListGroup(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = horizontalPadding)
-                            ) {
-                                if (descriptionText.isNotBlank()) {
-                                    item(key = "desc") {
-                                        AperireListItem(
-                                            selected = false,
-                                            onClick = onToggleDescription,
-                                            content = {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .animateContentSize(animationSpec = MotionTokens.SmoothPlacementIntSize)
-                                                        .padding(vertical = 4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = descriptionText,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = if (paneDescExpanded) Int.MAX_VALUE else 4,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        lineHeight = 22.sp
-                                                    )
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.End,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(
-                                                                if (paneDescExpanded) R.string.book_detail_collapse_description
-                                                                else R.string.book_detail_expand_description
-                                                            ),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        AperireExpandChevron(
-                                                            expanded = paneDescExpanded,
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            size = 16.dp,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        )
+                            AperireSettingsStyle {
+                                AperireListGroup(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)) {
+                                    if (descriptionText.isNotBlank()) {
+                                        item(key = "desc") {
+                                            DescriptionRow(descriptionText, paneDescExpanded, onToggleDescription)
+                                        }
                                     }
-                                }
-
-                                items(animatedLoadState.metadataItems, key = { it.labelRes }) { item ->
-                                    MetadataRow(
-                                        item = item,
-                                        onCopyText = onCopyText,
-                                        onSearchTag = { tag ->
+                                    items(animatedLoadState.metadataItems, key = { it.labelRes }) { item ->
+                                        MetadataRow(item = item, onCopyText = onCopyText) { tag ->
                                             onSearchByEntity(
-                                                BookshelfSearchEntityFilter(
-                                                    kind = BookshelfSearchSuggestionKind.Subject,
-                                                    value = tag
-                                                )
+                                                BookshelfSearchEntityFilter(kind = BookshelfSearchSuggestionKind.Subject, value = tag)
                                             )
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -827,91 +763,96 @@ internal fun BookDetailSheet(
                         }
 
                         item(key = "section_header_bookmarks") {
-                            AperireSectionHeader(
-                                title = stringResource(R.string.book_detail_bookmarks_header, animatedLoadState.bookmarks.size),
-                                modifier = Modifier.padding(horizontal = horizontalPadding)
-                            )
+                            AperireSettingsStyle {
+                                AperireSectionHeader(
+                                    title = stringResource(R.string.book_detail_bookmarks_header, animatedLoadState.bookmarks.size),
+                                    modifier = Modifier.padding(horizontal = horizontalPadding)
+                                        .padding(top = AperireListSpacing.SettingsGroupGap - AperireListSpacing.ItemGap)
+                                )
+                            }
                         }
 
                         item(key = "bookmarks_group") {
-                            if (animatedLoadState.bookmarks.isEmpty()) {
-                                AperireEmptySectionCard(
-                                    title = stringResource(R.string.book_detail_bookmarks_empty),
-                                    icon = AperireIcons.BookmarkBorder,
-                                    modifier = Modifier.padding(horizontal = horizontalPadding),
-                                )
-                            } else {
-                                AperireListGroup(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding)
-                                ) {
-                                    items(previewBookmarks, key = { it.id }) { bookmark ->
-                                        val chapterTitle = animatedLoadState.chapters
-                                            .getOrNull(bookmark.chapterIndex)
-                                            ?.title
-                                            ?.takeIf(String::isNotBlank)
-                                            ?: bookmark.chapterTitle.orEmpty()
-                                        BookmarkSegmentedRow(
-                                            bookmark = bookmark,
-                                            chapterTitle = chapterTitle,
-                                            isReadable = book.isReadable,
-                                            onSelectChapter = onSelectChapter,
-                                            onDeleteBookmark = onDeleteBookmark,
-                                        )
-                                    }
-
-                                    if (overflowBookmarks.isNotEmpty()) {
-                                        conditionalItems(visible = paneBookmarksExpanded) {
-                                            items(overflowBookmarks, key = { it.id }) { bookmark ->
-                                                val chapterTitle = animatedLoadState.chapters
-                                                    .getOrNull(bookmark.chapterIndex)
-                                                    ?.title
-                                                    ?.takeIf(String::isNotBlank)
-                                                    ?: bookmark.chapterTitle.orEmpty()
-                                                BookmarkSegmentedRow(
-                                                    bookmark = bookmark,
-                                                    chapterTitle = chapterTitle,
-                                                    isReadable = book.isReadable,
-                                                    onSelectChapter = onSelectChapter,
-                                                    onDeleteBookmark = onDeleteBookmark,
-                                                )
-                                            }
+                            AperireSettingsStyle {
+                                if (animatedLoadState.bookmarks.isEmpty()) {
+                                    AperireListItem(
+                                        modifier = Modifier.padding(horizontal = horizontalPadding),
+                                        leadingContent = {
+                                            DetailFieldIcon(AperireIcons.BookmarkBorder)
+                                        },
+                                    ) { Text(stringResource(R.string.book_detail_bookmarks_empty)) }
+                                } else {
+                                    AperireListGroup(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = horizontalPadding)
+                                    ) {
+                                        items(previewBookmarks, key = { it.id }) { bookmark ->
+                                            val chapterTitle = animatedLoadState.chapters
+                                                .getOrNull(bookmark.chapterIndex)
+                                                ?.title
+                                                ?.takeIf(String::isNotBlank)
+                                                ?: bookmark.chapterTitle.orEmpty()
+                                            BookmarkSegmentedRow(
+                                                bookmark = bookmark,
+                                                chapterTitle = chapterTitle,
+                                                isReadable = book.isReadable,
+                                                onSelectChapter = onSelectChapter,
+                                                onDeleteBookmark = onDeleteBookmark,
+                                            )
                                         }
 
-                                        item(key = "bookmarks_toggle") {
-                                            AperireListItem(
-                                                selected = false,
-                                                onClick = onToggleBookmarks,
-                                                content = {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Text(
-                                                            text = if (paneBookmarksExpanded) {
-                                                                stringResource(R.string.book_detail_bookmarks_collapse)
-                                                            } else {
-                                                                pluralStringResource(
-                                                                    R.plurals.book_detail_bookmarks_expand,
-                                                                    animatedLoadState.bookmarks.size,
-                                                                    animatedLoadState.bookmarks.size
-                                                                )
-                                                            },
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        AperireExpandChevron(
-                                                            expanded = paneBookmarksExpanded,
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            size = 18.dp,
-                                                        )
-                                                    }
+                                        if (overflowBookmarks.isNotEmpty()) {
+                                            conditionalItems(visible = paneBookmarksExpanded) {
+                                                items(overflowBookmarks, key = { it.id }) { bookmark ->
+                                                    val chapterTitle = animatedLoadState.chapters
+                                                        .getOrNull(bookmark.chapterIndex)
+                                                        ?.title
+                                                        ?.takeIf(String::isNotBlank)
+                                                        ?: bookmark.chapterTitle.orEmpty()
+                                                    BookmarkSegmentedRow(
+                                                        bookmark = bookmark,
+                                                        chapterTitle = chapterTitle,
+                                                        isReadable = book.isReadable,
+                                                        onSelectChapter = onSelectChapter,
+                                                        onDeleteBookmark = onDeleteBookmark,
+                                                    )
                                                 }
-                                            )
+                                            }
+
+                                            item(key = "bookmarks_toggle") {
+                                                AperireListItem(
+                                                    selected = false,
+                                                    onClick = onToggleBookmarks,
+                                                    content = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.Center,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Text(
+                                                                text = if (paneBookmarksExpanded) {
+                                                                    stringResource(R.string.book_detail_bookmarks_collapse)
+                                                                } else {
+                                                                    pluralStringResource(
+                                                                        R.plurals.book_detail_bookmarks_expand,
+                                                                        animatedLoadState.bookmarks.size,
+                                                                        animatedLoadState.bookmarks.size
+                                                                    )
+                                                                },
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            AperireExpandChevron(
+                                                                expanded = paneBookmarksExpanded,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                size = 18.dp,
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -919,58 +860,50 @@ internal fun BookDetailSheet(
                         }
 
                         item(key = "section_header_file") {
-                            AperireSectionHeader(
-                                title = stringResource(R.string.book_detail_section_file),
-                                modifier = Modifier.padding(horizontal = horizontalPadding)
-                            )
+                            AperireSettingsStyle {
+                                AperireSectionHeader(
+                                    title = stringResource(R.string.book_detail_section_file),
+                                    modifier = Modifier.padding(horizontal = horizontalPadding)
+                                        .padding(top = AperireListSpacing.SettingsGroupGap - AperireListSpacing.ItemGap)
+                                )
+                            }
                         }
 
                         if (animatedLoadState.fileItems.isNotEmpty()) {
                             item(key = "file_group") {
-                                AperireListGroup(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding)
-                                ) {
-                                    items(animatedLoadState.fileItems, key = { it.labelRes }) { item ->
-                                        val labelText = stringResource(item.labelRes)
-                                        val displayText = when {
-                                            item.valuePluralRes != null -> pluralStringResource(
-                                                item.valuePluralRes,
-                                                item.pluralQuantity,
-                                                *item.valueArgs.toTypedArray()
-                                            )
-                                            item.valueRes != null -> stringResource(
-                                                item.valueRes,
-                                                *item.valueArgs.toTypedArray()
-                                            )
-                                            else -> item.displayValue
-                                        }
-                                        val copyValue = if (item.valuePluralRes != null || item.valueRes != null) {
-                                            displayText
-                                        } else {
-                                            item.value
-                                        }
-                                        AperireListItem(
-                                            selected = false,
-                                            onLongClick = { onCopyText(labelText, copyValue) },
-                                            leadingContent = {
-                                                Text(
-                                                    text = labelText,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.width(96.dp)
+                                AperireSettingsStyle {
+                                    AperireListGroup(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = horizontalPadding)
+                                    ) {
+                                        items(animatedLoadState.fileItems, key = { it.labelRes }) { item ->
+                                            val labelText = stringResource(item.labelRes)
+                                            val displayText = when {
+                                                item.valuePluralRes != null -> pluralStringResource(
+                                                    item.valuePluralRes,
+                                                    item.pluralQuantity,
+                                                    *item.valueArgs.toTypedArray()
                                                 )
-                                            },
-                                            content = {
-                                                Text(
-                                                    text = displayText,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                item.valueRes != null -> stringResource(
+                                                    item.valueRes,
+                                                    *item.valueArgs.toTypedArray()
                                                 )
+                                                else -> item.displayValue
                                             }
-                                        )
+                                            val copyValue = if (item.valuePluralRes != null || item.valueRes != null) {
+                                                displayText
+                                            } else {
+                                                item.value
+                                            }
+                                            AperireListItem(
+                                                onLongClick = { onCopyText(labelText, copyValue) },
+                                                leadingContent = {
+                                                    DetailFieldIcon(fileInfoIcon(item.labelRes))
+                                                },
+                                                supportingContent = { Text(displayText) },
+                                            ) { Text(labelText) }
+                                        }
                                     }
                                 }
                             }
@@ -1322,6 +1255,19 @@ private fun rememberLinkifiedText(
     }
 }
 
+private fun fileInfoIcon(labelRes: Int) = when (labelRes) {
+    R.string.book_detail_file_name -> AperireIcons.Description
+    R.string.book_detail_file_format -> AperireIcons.Article
+    R.string.book_detail_file_size -> AperireIcons.Storage
+    R.string.book_detail_word_count -> AperireIcons.Numbers
+    R.string.book_detail_charset -> AperireIcons.TextFields
+    R.string.book_detail_import_source -> AperireIcons.FileOpen
+    R.string.book_detail_remote_path -> AperireIcons.Cloud
+    R.string.book_detail_source_folder -> AperireIcons.FolderOpen
+    R.string.book_detail_import_date -> AperireIcons.Schedule
+    else -> AperireIcons.Info
+}
+
 @Composable
 private fun BookmarkSegmentedRow(
     bookmark: Bookmark,
@@ -1336,26 +1282,21 @@ private fun BookmarkSegmentedRow(
             { onSelectChapter(bookmark.chapterIndex, null) }
         },
         leadingContent = {
-            Icon(
-                imageVector = when {
-                    bookmark.isPinned -> AperireIcons.KeepFilled
-                    bookmark.isInlineFootnote || bookmark.hasNote -> AperireIcons.EditNote
-                    else -> AperireIcons.Bookmark
-                },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
+            when {
+                bookmark.isPinned -> DetailFieldIcon(AperireIcons.KeepFilled)
+                bookmark.isInlineFootnote || bookmark.hasNote -> DetailFieldIcon(AperireIcons.EditNote)
+                else -> DetailFieldIcon(AperireIcons.Bookmark)
+            }
         },
         content = {
+            Text(
+                text = bookmark.title.ifBlank { chapterTitle },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = bookmark.title.ifBlank { chapterTitle },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 val primaryPreview = when {
                     bookmark.isInlineFootnote -> "「${bookmark.quote}」"
                     bookmark.hasNote -> bookmark.content
@@ -1364,7 +1305,7 @@ private fun BookmarkSegmentedRow(
                 if (primaryPreview.isNotBlank()) {
                     Text(
                         text = primaryPreview,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1373,7 +1314,7 @@ private fun BookmarkSegmentedRow(
                 if (bookmark.isInlineFootnote && bookmark.hasNote) {
                     Text(
                         text = bookmark.content,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1397,17 +1338,81 @@ private fun BookmarkSegmentedRow(
         trailingContent = {
             IconButton(
                 onClick = { onDeleteBookmark(bookmark.id) },
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = AperireIcons.Delete,
                     contentDescription = stringResource(R.string.action_delete),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         },
     )
+}
+
+@Composable
+private fun DetailFieldIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(24.dp),
+    )
+}
+
+@Composable
+private fun DescriptionRow(description: String, expanded: Boolean, onToggle: () -> Unit) {
+    AperireListItem(
+        onClick = onToggle,
+        leadingContent = { DetailFieldIcon(metadataIcon(R.string.book_metadata_field_description)) },
+        supportingContent = {
+            Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = MotionTokens.SmoothPlacementIntSize)) {
+                Text(
+                    text = description,
+                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (expanded) R.string.book_detail_collapse_description else R.string.book_detail_expand_description
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    AperireExpandChevron(expanded = expanded, tint = MaterialTheme.colorScheme.primary, size = 18.dp)
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.book_metadata_field_description)) }
+}
+
+internal fun metadataIcon(labelRes: Int) = when (labelRes) {
+    R.string.book_metadata_field_title -> AperireIcons.Book
+    R.string.book_metadata_field_series -> AperireIcons.CollectionsBookmark
+    R.string.book_metadata_field_description -> AperireIcons.Article
+    R.string.book_metadata_field_subtitle -> AperireIcons.TextFields
+    R.string.book_metadata_field_original_title -> AperireIcons.AutoStories
+    R.string.book_metadata_field_title_sort, R.string.book_metadata_field_author_sort -> AperireIcons.Sort
+    R.string.book_detail_publisher -> AperireIcons.LibraryBooks
+    R.string.book_detail_publication_type -> AperireIcons.Style
+    R.string.book_detail_publish_date -> AperireIcons.CalendarMonth
+    R.string.book_detail_extent -> AperireIcons.Description
+    R.string.book_detail_language -> AperireIcons.Language
+    R.string.book_detail_isbn -> AperireIcons.Numbers
+    R.string.book_detail_source_url -> AperireIcons.Link
+    R.string.book_detail_subjects -> AperireIcons.Tag
+    R.string.book_detail_rights -> AperireIcons.Copyright
+    R.string.book_detail_illustrator, R.string.book_metadata_role_character_designer -> AperireIcons.Image
+    R.string.book_detail_translator -> AperireIcons.Translate
+    R.string.book_metadata_role_editor -> AperireIcons.EditNote
+    R.string.book_metadata_role_supervisor -> AperireIcons.Badge
+    else -> AperireIcons.Person
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1415,121 +1420,50 @@ private fun BookmarkSegmentedRow(
 private fun MetadataRow(
     item: BookDetailMetadataItem,
     onCopyText: (label: String, text: String) -> Unit,
-    onSearchTag: (String) -> Unit
+    onSearchTag: (String) -> Unit,
 ) {
-    val labelText = stringResource(item.labelRes)
-    val searchByEntityLabel = stringResource(R.string.book_detail_search_by_entity)
-
-    when (item) {
-        is BookDetailMetadataItem.Tags -> {
-            AperireListItem(
-                selected = false,
-                leadingContent = {
-                    Text(
-                        text = labelText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(88.dp)
-                    )
-                },
-                content = {
+    val label = stringResource(item.labelRes)
+    val copyValue = when (item) {
+        is BookDetailMetadataItem.Tags -> null
+        is BookDetailMetadataItem.Links -> item.urls.joinToString("\n")
+        is BookDetailMetadataItem.CreatorNames -> rememberFormattedCreatorList(item.names).orEmpty()
+        is BookDetailMetadataItem.Text -> item.value
+    }
+    AperireListItem(
+        onLongClick = copyValue?.let { value -> { onCopyText(label, value) } },
+        leadingContent = { DetailFieldIcon(metadataIcon(item.labelRes)) },
+        supportingContent = {
+            when (item) {
+                is BookDetailMetadataItem.Tags -> {
+                    val searchLabel = stringResource(R.string.book_detail_search_by_entity)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
+                        modifier = Modifier.padding(top = 4.dp),
                     ) {
                         item.tags.forEach { tag ->
                             StaticInfoPill(
                                 text = tag,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClickLabel = searchByEntityLabel,
-                                onClick = { onSearchTag(tag) }
+                                onClickLabel = searchLabel,
+                                onClick = { onSearchTag(tag) },
                             )
                         }
                     }
                 }
-            )
-        }
-        is BookDetailMetadataItem.Links -> {
-            val linkColor = MaterialTheme.colorScheme.primary
-            AperireListItem(
-                selected = false,
-                onLongClick = { onCopyText(labelText, item.urls.joinToString("\n")) },
-                leadingContent = {
-                    Text(
-                        text = labelText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(88.dp)
-                    )
-                },
-                content = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item.urls.forEach { url ->
-                            val annotatedUrl = rememberLinkifiedText(
-                                text = url,
-                                linkColor = linkColor
-                            )
-                            Text(
-                                text = annotatedUrl,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                is BookDetailMetadataItem.Links -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item.urls.forEach { url ->
+                        Text(rememberLinkifiedText(text = url, linkColor = MaterialTheme.colorScheme.primary))
                     }
                 }
-            )
-        }
-        is BookDetailMetadataItem.CreatorNames -> {
-            val formatted = rememberFormattedCreatorList(item.names).orEmpty()
-            AperireListItem(
-                selected = false,
-                onLongClick = { onCopyText(labelText, formatted) },
-                leadingContent = {
-                    Text(
-                        text = labelText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(88.dp)
-                    )
-                },
-                content = {
-                    Text(
-                        text = formatted,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            )
-        }
-        is BookDetailMetadataItem.Text -> {
-            val annotatedText = rememberLinkifiedText(
-                text = item.value,
-                linkColor = MaterialTheme.colorScheme.primary
-            )
-
-            AperireListItem(
-                selected = false,
-                onLongClick = { onCopyText(labelText, item.value) },
-                leadingContent = {
-                    Text(
-                        text = labelText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(88.dp)
-                    )
-                },
-                content = {
-                    Text(
-                        text = annotatedText,
-                        style = if (item.isSecondary) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                        color = if (item.isSecondary) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            )
-        }
-    }
+                is BookDetailMetadataItem.CreatorNames -> Text(copyValue.orEmpty())
+                is BookDetailMetadataItem.Text -> Text(
+                    rememberLinkifiedText(text = item.value, linkColor = MaterialTheme.colorScheme.primary)
+                )
+            }
+        },
+    ) { Text(label) }
 }
 
 internal fun copyToClipboard(context: Context, label: String, text: String) {
