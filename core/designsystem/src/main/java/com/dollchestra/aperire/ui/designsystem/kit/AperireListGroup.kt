@@ -69,6 +69,7 @@ fun LazyListScope.listGroup(
  * per-row lazy virtualization for static groups.
  */
 fun LazyListScope.listSections(
+    settings: Boolean = false,
     content: ListSectionsScope.() -> Unit,
 ) {
     val scope = ListSectionsScope().apply(content)
@@ -85,6 +86,8 @@ fun LazyListScope.listSections(
 
         section.header?.let { headerContent ->
             val headerBottom = resolveSectionHeaderBottomSpacing(
+                headerBottomSpacing = if (settings) AperireListSpacing.SettingsHeaderGap else AperireListSpacing.HeaderBottomGap,
+                sectionSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.SectionGap,
                 hasBlocks = section.blocks.isNotEmpty(),
                 isLastSection = isLastSection,
             )
@@ -108,6 +111,7 @@ fun LazyListScope.listSections(
             val isLastBlockInSection = blockIndex == section.blocks.lastIndex
             val hasFollowingNonExpandable = lastNonExpandableIndex > blockIndex
             emitSectionBlock(
+                settings = settings,
                 keyPrefix = section.keyPrefix,
                 block = block,
                 blockIndex = blockIndex,
@@ -120,6 +124,7 @@ fun LazyListScope.listSections(
 }
 
 private fun LazyListScope.emitSectionBlock(
+    settings: Boolean,
     keyPrefix: String,
     block: ListSectionBlock,
     blockIndex: Int,
@@ -133,6 +138,8 @@ private fun LazyListScope.emitSectionBlock(
                 isLastBlockInSection = isLastBlockInSection,
                 isLastSection = isLastSection,
                 hasFollowingNonExpandable = hasFollowingNonExpandable,
+                blockSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.BlockGap,
+                sectionSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.SectionGap,
             )
             item(
                 key = "${keyPrefix}_${block.key}",
@@ -159,6 +166,8 @@ private fun LazyListScope.emitSectionBlock(
                 isLastBlockInSection = isLastBlockInSection,
                 isLastSection = isLastSection,
                 hasFollowingNonExpandable = hasFollowingNonExpandable,
+                blockSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.BlockGap,
+                sectionSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.SectionGap,
             )
             item(
                 key = "${keyPrefix}_${block.key}",
@@ -198,6 +207,8 @@ private fun LazyListScope.emitSectionBlock(
                 isLastBlockInSection = isLastBlockInSection,
                 isLastSection = isLastSection,
                 hasFollowingNonExpandable = hasFollowingNonExpandable,
+                blockSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.BlockGap,
+                sectionSpacing = if (settings) AperireListSpacing.SettingsGroupGap else AperireListSpacing.SectionGap,
             )
             val groupPrefix = if (block.key != null) {
                 "${keyPrefix}_${block.key}"
@@ -234,7 +245,7 @@ class ListSectionsScope {
                 {
                     SectionHeaderText(
                         title = text,
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = if (LocalSettingsStyle.current) 16.dp else 6.dp),
                     )
                 }
             }
@@ -242,7 +253,7 @@ class ListSectionsScope {
                 {
                     SectionHeaderText(
                         title = stringResource(res),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = if (LocalSettingsStyle.current) 16.dp else 6.dp),
                     )
                 }
             }

@@ -69,6 +69,8 @@ private val PressedMiddleSegmentShape: CornerBasedShape = RoundedCornerShape(Pre
 val StandaloneListShape: CornerBasedShape = SingleSegmentShape
 
 object AperireListSpacing {
+    val SettingsGroupGap: Dp = 13.dp
+    val SettingsHeaderGap: Dp = 8.dp
     val ItemGap: Dp = 2.dp
     val HeaderBottomGap: Dp = 6.dp
     val BlockGap: Dp = 10.dp

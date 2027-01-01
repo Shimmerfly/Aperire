@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,9 +26,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
@@ -44,11 +48,13 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
@@ -56,6 +62,58 @@ class AperireListItemsUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun settingsSwitch_exposesOneToggleAndCommitsOncePerTap() {
+        var checked by mutableStateOf(false)
+        var changes = 0
+        composeRule.setContent {
+            AperireTheme {
+                AperireSettingsStyle {
+                    AperireSwitchItem(
+                        title = "Switch",
+                        subtitle = "Long supporting text that can wrap without clipping the switch or its touch target",
+                        icon = AperireIcons.Settings,
+                        checked = checked,
+                        onCheckedChange = { checked = it; changes++ },
+                    )
+                }
+            }
+        }
+        composeRule.onAllNodes(isToggleable()).assertCountEquals(1)
+        assertEquals(Role.Switch, composeRule.onNodeWithText("Switch").fetchSemanticsNode().config[SemanticsProperties.Role])
+        composeRule.onNodeWithText("Switch").assertIsOff().performClick()
+        composeRule.onNodeWithText("Switch").assertIsOn().performTouchInput {
+            click(Offset(width - 40.dp.toPx(), centerY))
+        }
+        composeRule.onNodeWithText("Switch").assertIsOff()
+        assertEquals(2, changes)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun settingsDropdown_movesLongValueBelowTitleAndDisablesEmptyChoices() {
+        val longValue = "Follow the default reading preference"
+        var value by mutableStateOf(longValue)
+        composeRule.setContent {
+            AperireTheme {
+                AperireSettingsStyle {
+                    Column(Modifier.width(280.dp)) {
+                        AperireDropdownItem("Size", value, listOf(longValue, "Small"), { value = it })
+                        AperireDropdownItem("Empty", "", emptyList(), {})
+                    }
+                }
+            }
+        }
+        val title = composeRule.onNodeWithText("Size", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val label = composeRule.onNodeWithText(longValue, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("Expected $label below $title", label.top >= title.bottom)
+        composeRule.onNodeWithText("Empty").assertIsNotEnabled()
+        composeRule.onNodeWithText("Size").performClick()
+        composeRule.onNodeWithText("Small").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Small", value)
+    }
 
     @Test
     fun listGroupInsideElevatedSurfaceResetsAbsoluteTonalElevation() {

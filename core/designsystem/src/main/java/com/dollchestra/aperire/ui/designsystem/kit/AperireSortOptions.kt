@@ -260,6 +260,7 @@ private fun TriStateSortOrderItem(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val settingsStyle = LocalSettingsStyle.current
     val haptics = AperireHaptics.current
     val isRandom = selectedOrder == AperireSortOrderOption.Random
     val sortPalettes = remember(
@@ -292,12 +293,12 @@ private fun TriStateSortOrderItem(
         AperireSortOrderOption.Random -> sortPalettes.random
     }
     val activeContainerColor by animateColorAsState(
-        targetValue = targetTone.container,
+        targetValue = if (settingsStyle) defaultListContainerColor() else targetTone.container,
         animationSpec = MotionTokens.smoothPlacement(),
         label = "triStateSortContainerColor",
     )
     val activeContentColor by animateColorAsState(
-        targetValue = targetTone.onContainer,
+        targetValue = if (settingsStyle) colorScheme.onSurfaceVariant else targetTone.onContainer,
         animationSpec = MotionTokens.smoothPlacement(),
         label = "triStateSortContentColor",
     )
@@ -353,9 +354,9 @@ private fun TriStateSortOrderItem(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium,
+                style = if (settingsStyle) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = activeContentColor.copy(alpha = 0.80f),
+                color = if (settingsStyle) colorScheme.onSurface else activeContentColor.copy(alpha = 0.80f),
             )
             AnimatedContent(
                 targetState = selectedOrder to orderLabel,
@@ -378,9 +379,9 @@ private fun TriStateSortOrderItem(
             ) { (_, label) ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (settingsStyle) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = activeContentColor,
+                    color = if (settingsStyle) colorScheme.primary else activeContentColor,
                     maxLines = 1,
                 )
             }
@@ -399,9 +400,9 @@ private fun TriStateSortLeadingIcon(
 
     Surface(
         shape = CircleShape,
-        color = iconContainerColor,
+        color = if (LocalSettingsStyle.current) Color.Transparent else iconContainerColor,
         modifier = Modifier
-            .size(SortLeadingIconContainerSize)
+            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconContainerSize)
             .graphicsLayer {
                 val pressScale = 1f - SortOrderPressScaleDelta * pressProgressProvider()
                 scaleX = pressScale
@@ -438,7 +439,7 @@ private fun TriStateSortLeadingIcon(
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier
-                            .size(SortLeadingIconSize)
+                            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconSize)
                             .graphicsLayer {
                                 rotationZ = relayRotationState.value
                             },
@@ -461,7 +462,7 @@ private fun TriStateSortLeadingIcon(
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier
-                            .size(SortLeadingIconSize)
+                            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconSize)
                             .graphicsLayer {
                                 val p = arrowProgress.value
                                 rotationZ = HalfTurnDegrees + HalfTurnDegrees * p + relayRotationState.value
@@ -581,6 +582,7 @@ private fun BinarySortOrderItem(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val settingsStyle = LocalSettingsStyle.current
     val haptics = AperireHaptics.current
 
     val progressState = animateFloatAsState(
@@ -602,12 +604,12 @@ private fun BinarySortOrderItem(
 
     val targetTone = if (isAscending) sortPalettes.ascending else sortPalettes.descending
     val activeContainerColor by animateColorAsState(
-        targetValue = targetTone.container,
+        targetValue = if (settingsStyle) defaultListContainerColor() else targetTone.container,
         animationSpec = MotionTokens.smoothPlacement(),
         label = "sortOrderContainerColor",
     )
     val activeContentColor by animateColorAsState(
-        targetValue = targetTone.onContainer,
+        targetValue = if (settingsStyle) colorScheme.onSurfaceVariant else targetTone.onContainer,
         animationSpec = MotionTokens.smoothPlacement(),
         label = "sortOrderContentColor",
     )
@@ -629,9 +631,9 @@ private fun BinarySortOrderItem(
         leadingContent = { pressProgress ->
             Surface(
                 shape = CircleShape,
-                color = iconContainerColor,
+                color = if (LocalSettingsStyle.current) Color.Transparent else iconContainerColor,
                 modifier = Modifier
-                    .size(SortLeadingIconContainerSize)
+                    .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconContainerSize)
                     .graphicsLayer {
                         val pressScale = 1f - SortOrderPressScaleDelta * pressProgress()
                         scaleX = pressScale
@@ -644,7 +646,7 @@ private fun BinarySortOrderItem(
                         contentDescription = null,
                         tint = activeContentColor,
                         modifier = Modifier
-                            .size(SortLeadingIconSize)
+                            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconSize)
                             .graphicsLayer {
                                 val p = progressState.value
                                 rotationZ = HalfTurnDegrees * p
@@ -666,9 +668,9 @@ private fun BinarySortOrderItem(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium,
+                style = if (settingsStyle) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = activeContentColor.copy(alpha = 0.80f),
+                color = if (settingsStyle) colorScheme.onSurface else activeContentColor.copy(alpha = 0.80f),
             )
 
             AnimatedContent(
@@ -693,9 +695,9 @@ private fun BinarySortOrderItem(
             ) { (_, label) ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (settingsStyle) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = activeContentColor,
+                    color = if (settingsStyle) colorScheme.primary else activeContentColor,
                     maxLines = 1,
                 )
             }

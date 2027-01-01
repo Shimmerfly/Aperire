@@ -123,6 +123,7 @@ fun AperireSliderItem(
 ) {
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
+    val settingsStyle = LocalSettingsStyle.current
     val haptics = AperireHaptics.current
     val peekController = LocalAperireSliderPeekController.current
     val peekProgress = LocalAperireSliderPeekProgress.current
@@ -182,7 +183,7 @@ fun AperireSliderItem(
             .fillMaxWidth()
             .clip(effectiveShape)
             .background(containerColor)
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = if (settingsStyle) 8.dp else 4.dp, bottom = 12.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

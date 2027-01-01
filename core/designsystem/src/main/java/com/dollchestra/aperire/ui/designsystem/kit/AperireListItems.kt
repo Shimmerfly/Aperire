@@ -107,12 +107,17 @@ fun AperireSectionHeader(
     modifier: Modifier = Modifier,
     animateNumbers: Boolean = false,
 ) {
+    val padding = if (LocalSettingsStyle.current) {
+        PaddingValues(start = ListItemHorizontalPadding, bottom = AperireListSpacing.SettingsHeaderGap)
+    } else {
+        PaddingValues(start = 6.dp, top = 8.dp, bottom = 4.dp)
+    }
     SectionHeaderText(
         title = title,
         animateNumbers = animateNumbers,
         modifier = modifier
             .fadeDuringSliderPeek()
-            .padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+            .padding(padding),
     )
 }
 
@@ -122,10 +127,11 @@ internal fun SectionHeaderText(
     modifier: Modifier = Modifier,
     animateNumbers: Boolean = false,
 ) {
+    val style = if (LocalSettingsStyle.current) SettingsTypography.titleSmallEmphasized else MaterialTheme.typography.labelLarge
     if (animateNumbers) {
         AperireTickerText(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = style,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
             label = "section_header_ticker",
@@ -134,7 +140,7 @@ internal fun SectionHeaderText(
     } else {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = style,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
             modifier = modifier,
@@ -147,7 +153,7 @@ fun AperireListItemTitle(
     text: String,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    fontWeight: FontWeight = FontWeight.Medium,
+    fontWeight: FontWeight = if (LocalSettingsStyle.current) FontWeight.Normal else FontWeight.Medium,
     color: Color = Color.Unspecified,
 ) {
     val resolvedColor = if (color == Color.Unspecified) {
@@ -159,7 +165,7 @@ fun AperireListItemTitle(
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.bodyLarge,
+        style = if (LocalSettingsStyle.current) SettingsTypography.bodyLarge else MaterialTheme.typography.bodyLarge,
         fontWeight = fontWeight,
         color = resolvedColor,
     )
@@ -176,7 +182,7 @@ fun AperireListItemSubtitle(
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.bodySmall,
+        style = if (LocalSettingsStyle.current) SettingsTypography.bodyMedium else MaterialTheme.typography.bodySmall,
         color = resolvedColor,
     )
 }
@@ -257,7 +263,9 @@ fun AperireNavigationItem(
                     tint = if (selected) {
                         selectedContent.copy(alpha = contentAlpha)
                     } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = contentAlpha)
+                        val scheme = MaterialTheme.colorScheme
+                        val tint = if (LocalSettingsStyle.current) scheme.onSurfaceVariant else scheme.outline
+                        tint.copy(alpha = contentAlpha)
                     },
                     modifier = Modifier.graphicsLayer {
                         val nudge = NavigationArrowPressNudge.toPx() * pressProgress()
@@ -356,6 +364,40 @@ fun <T> AperireDropdownItem(
     val haptics = AperireHaptics.current
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
+
+    if (LocalSettingsStyle.current) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            SettingsDropdownRow(
+                title = title,
+                subtitle = subtitle,
+                value = if (options.isEmpty()) "" else labelProvider(selectedValue),
+                enabled = effectiveEnabled,
+                leading = leadingContent ?: icon?.let { vector ->
+                    { Icon(vector, contentDescription = null, tint = listSubtitleColor(effectiveEnabled)) }
+                },
+                valueIcon = pillLeadingContent,
+                onClick = {
+                    haptics.click()
+                    expanded = true
+                },
+            )
+            AperirePopoverMenu(
+                expanded = expanded && effectiveEnabled,
+                onDismissRequest = { expanded = false },
+                alignment = PopoverAlignment.End,
+                width = DefaultDropdownMenuWidth,
+            ) {
+                AperireSingleChoiceMenuGroup(
+                    options = options,
+                    selectedOption = selectedValue,
+                    onSelect = onSelectOption,
+                    labelProvider = labelProvider,
+                    leadingIcon = itemLeadingContent,
+                )
+            }
+        }
+        return
+    }
 
     val arrowRotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -516,7 +558,11 @@ fun AperireRadioItem(
         AperireListItemTitle(
             text = title,
             enabled = enabled,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = when {
+                LocalSettingsStyle.current -> FontWeight.Normal
+                selected -> FontWeight.Bold
+                else -> FontWeight.Medium
+            },
             color = if (selected) selectedContent.copy(alpha = contentAlpha) else Color.Unspecified,
         )
     }
@@ -700,7 +746,8 @@ fun AperireExpandableItem(
     } else {
         pressState.ripple
     }
-    val resolvedContainerColor = if (enabled) containerColor else containerColor.copy(alpha = ListDisabledAlpha)
+    val resolvedContainerColor = if (enabled || LocalSettingsStyle.current) containerColor
+    else containerColor.copy(alpha = ListDisabledAlpha)
     val resolvedChevronTint = if (enabled) chevronTint else chevronTint.copy(alpha = ListDisabledAlpha)
 
     Column(
@@ -822,6 +869,22 @@ internal fun AperireListItemSurface(
     supportingContent: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    if (LocalSettingsStyle.current) {
+        MaterialSettingsItem(
+            interaction = interaction,
+            shapes = shapes,
+            colors = colors,
+            enabled = enabled,
+            selected = selected,
+            modifier = modifier,
+            interactionSource = interactionSource,
+            leadingContent = leadingContent,
+            trailingContent = trailingContent,
+            supportingContent = supportingContent,
+            content = content,
+        )
+        return
+    }
     val containerColor = colors.resolveContainerColor(enabled, selected)
     val contentColor = colors.resolveContentColor(enabled, selected)
     val leadingColor = colors.resolveLeadingColor(enabled, selected)
@@ -1085,6 +1148,10 @@ private fun ListPressLeadingIcon(
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
+    if (LocalSettingsStyle.current) {
+        Icon(icon, contentDescription = null, tint = listSubtitleColor(enabled), modifier = Modifier.size(24.dp))
+        return
+    }
     val alpha = if (enabled) 1f else ListDisabledAlpha
     Surface(
         shape = CircleShape,
