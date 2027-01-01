@@ -74,7 +74,7 @@ class BookDetailTwoPaneUiTest {
         val collapse = context.getString(R.string.book_detail_collapse_description)
         composeRule.setContent {
             AperireTheme {
-                BookDescriptionRow(description.value, expanded.value) { expanded.value = !expanded.value }
+                BookDescriptionRow(description.value, expanded.value, onToggle = { expanded.value = !expanded.value })
             }
         }
 

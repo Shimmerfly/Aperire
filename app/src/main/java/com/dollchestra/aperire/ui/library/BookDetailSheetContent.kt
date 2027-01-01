@@ -1357,8 +1357,8 @@ private fun DetailFieldIcon(icon: ImageVector, modifier: Modifier = Modifier) {
 internal fun BookDescriptionRow(
     description: String,
     expanded: Boolean,
-    modifier: Modifier = Modifier,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var canExpand by rememberSaveable(description) { mutableStateOf(false) }
     AperireListItem(

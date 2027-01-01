@@ -216,7 +216,6 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToday
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolToolbar
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTouchApp
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTranslate
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTravelExplore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTroubleshoot
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTune
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUndo
@@ -445,7 +444,6 @@ object AperireIcons {
     val Toolbar: ImageVector get() = getSymbolToolbar()
     val TouchApp: ImageVector get() = getSymbolTouchApp()
     val Translate: ImageVector get() = getSymbolTranslate()
-    val TravelExplore: ImageVector get() = getSymbolTravelExplore()
     val Troubleshoot: ImageVector get() = getSymbolTroubleshoot()
     val Tune: ImageVector get() = getSymbolTune()
     val Undo: ImageVector get() = getSymbolUndo()

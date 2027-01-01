@@ -887,8 +887,9 @@ private fun Modifier.turningBookSheets(flight: BookOpen3DFlight, paper: Color): 
             for (index in lastSheet downTo firstSheet) {
                 val curl = computeBookSheetCurl(frame, index)
                 if (curl.visualRevealFraction >= 1f) break
-                if (curl.visualRevealFraction == 0f && index != lastSheet) continue
-                drawBookSheet(frame.height, curl, path, surface)
+                if (index == lastSheet || curl.visualRevealFraction > 0f) {
+                    drawBookSheet(frame.height, curl, path, surface)
+                }
             }
             if (frame.castShadowAlpha > 0f) {
                 drawBookCoverShadow(frame, shadow)

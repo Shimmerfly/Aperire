@@ -202,7 +202,7 @@ fun ReaderScreen(
     isCoverFlightActive: Boolean = false,
     isTransitionTargetVisible: Boolean = true,
     isParentTransitioning: Boolean = false,
-    onReaderPageChanged: (ReaderUiState) -> Unit = {},
+    onReaderPageChange: (ReaderUiState) -> Unit = {},
     appDarkTheme: Boolean? = null,
     onInitialContentReady: () -> Unit = {},
 ) {
@@ -609,13 +609,13 @@ fun ReaderScreen(
             },
         )
 
-        val latestOnReaderPageChanged by rememberUpdatedState(onReaderPageChanged)
+        val latestOnReaderPageChange by rememberUpdatedState(onReaderPageChange)
         val pageConfirmed = isContentReady && uiState.navigationPhase is ReaderNavigationPhase.Idle
         LaunchedEffect(
             uiState.book?.id, pageConfirmed, isCoverChapter,
             uiState.currentChapterIndex, uiState.currentPage, uiState.totalPages,
         ) {
-            if (pageConfirmed) latestOnReaderPageChanged(uiState)
+            if (pageConfirmed) latestOnReaderPageChange(uiState)
         }
 
         val latestOnInitialContentReady by rememberUpdatedState(onInitialContentReady)

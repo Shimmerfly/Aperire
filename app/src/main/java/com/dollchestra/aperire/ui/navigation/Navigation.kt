@@ -1467,7 +1467,8 @@ internal class NavigationState(
 
     fun bookOpenSheetCount(bookId: Long, initialChapter: Int?): Int {
         val page = lastFlightPage
-        if (page?.bookId == bookId && (!isCoverOpening || initialChapter == null || page.chapter == initialChapter)) {
+        val openingChapter = if (isCoverOpening) initialChapter else null
+        if (page?.bookId == bookId && (openingChapter == null || page.chapter == openingChapter)) {
             return page.sheets
         }
         return (initialChapter ?: 1).coerceIn(1, BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS)
@@ -2033,7 +2034,7 @@ private fun EntryProviderScope<NavKey>.readerEntry(
             isCoverFlightActive = isCoverHost && navigator.isCoverPagePresentation && navigator.isCoverFlightActive,
             isTransitionTargetVisible = !navigator.isReaderTransitioningOut && !navigator.isSuspendedUnderRegular,
             isParentTransitioning = navigator.isReaderTransitioning,
-            onReaderPageChanged = { navigator.onReaderPageChanged(it, readerViewModel::cachedChapterPageCount) },
+            onReaderPageChange = { navigator.onReaderPageChanged(it, readerViewModel::cachedChapterPageCount) },
             appDarkTheme = transitionContextProvider().darkTheme,
             onInitialContentReady = onInitialContentReady,
         )
