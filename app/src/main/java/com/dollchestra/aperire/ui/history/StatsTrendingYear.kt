@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -144,6 +145,7 @@ internal fun StatsTrendingYearSection(
     val colors = remember(colorScheme, periodAccent) { createHerbariumColors(colorScheme, periodAccent) }
     val weekdayTextStyle = remember(colors.axisText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Medium,
             color = colors.axisText,
@@ -151,6 +153,7 @@ internal fun StatsTrendingYearSection(
     }
     val monthTextStyle = remember(colors.axisText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.axisText,
@@ -158,6 +161,7 @@ internal fun StatsTrendingYearSection(
     }
     val yearBoundaryTextStyle = remember(colors.yearMarkerText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = colors.yearMarkerText,

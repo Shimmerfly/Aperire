@@ -33,7 +33,6 @@ import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SelectableMenuItemColors
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +72,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedMenuTypography
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 
 private const val PopoverClosedScale = 0.72f
@@ -118,7 +118,7 @@ object AperireMenuDefaults {
 fun AperireMenuTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         shapes = Shapes(),
-        typography = Typography(),
+        typography = RoundedMenuTypography,
         content = content,
     )
 }

@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -225,6 +226,7 @@ internal fun StatsTrendingDaySection(
     val colors = remember(colorScheme, periodAccent) { createDayBotanicalColors(colorScheme, periodAccent) }
     val tickTextStyle = remember(colors.axisTickText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             color = colors.axisTickText,
@@ -232,6 +234,7 @@ internal fun StatsTrendingDaySection(
     }
     val activeTextStyleReading = remember(colors.axisActiveReadingText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.axisActiveReadingText,
@@ -239,6 +242,7 @@ internal fun StatsTrendingDaySection(
     }
     val activeTextStyleEmpty = remember(colors.axisActiveEmptyText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.axisActiveEmptyText,

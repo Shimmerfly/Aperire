@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -256,9 +255,7 @@ private fun PercentDisplayText(
     symbolColor: Color
 ) {
     val baseHeadline = MaterialTheme.typography.headlineMedium
-    val numberStyle = remember(baseHeadline) {
-        baseHeadline.copy(fontFamily = FontFamily.Serif)
-    }
+    val numberStyle = baseHeadline
     AperireTickerText(
         text = "$percent%",
         numericAnchor = percent.toDouble(),

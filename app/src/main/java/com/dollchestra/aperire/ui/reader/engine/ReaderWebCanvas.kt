@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -52,7 +53,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -1216,14 +1216,14 @@ private fun ReaderDebugHudOverlay(
         Text(
             text = line1,
             color = MaterialTheme.colorScheme.inverseOnSurface,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = RoundedUiFont,
             fontSize = 10.sp,
             lineHeight = 13.sp,
         )
         Text(
             text = line2,
             color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.88f),
-            fontFamily = FontFamily.Monospace,
+            fontFamily = RoundedUiFont,
             fontSize = 10.sp,
             lineHeight = 13.sp,
         )

@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -409,7 +410,7 @@ internal fun PageThemeSettingsContent(
                                                     value = nameDraft,
                                                     onValueChange = { nameDraft = it },
                                                     textStyle = TextStyle(
-                                                        fontFamily = FontFamily.Default,
+                                                        fontFamily = RoundedUiFont,
                                                         fontSize = 14.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         color = MaterialTheme.colorScheme.onSurface
@@ -1245,7 +1246,7 @@ internal fun ColorSettingSegmentedItem(
                             },
                             readOnly = !enabled,
                             textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = RoundedUiFont,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (enabled) {

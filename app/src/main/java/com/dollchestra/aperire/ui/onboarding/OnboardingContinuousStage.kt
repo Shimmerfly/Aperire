@@ -60,7 +60,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -828,7 +827,6 @@ private fun PhysicalMonographBook(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 8.5.sp,
                                         letterSpacing = 2.8.sp,
-                                        fontFamily = FontFamily.Serif,
                                     ),
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.foilInk.copy(alpha = 0.84f),
@@ -1723,7 +1721,6 @@ private fun MonographObiBand(
                 Text(
                     text = stringResource(R.string.onboarding_appearance_preview_book_title),
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Serif,
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp,
                     ),

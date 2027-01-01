@@ -67,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -202,7 +203,7 @@ internal fun rememberStatusBarFontFamily(settings: ReadingSettings): FontFamily 
                 fallbackFontPresets = settings.fallbackFontPresets
             )
         } else {
-            FontFamily.Default
+            RoundedUiFont
         }
     }
 }
@@ -418,7 +419,7 @@ internal fun ReaderStatusBarContent(
     sessionElapsedMinutes: Int = 0,
     todayElapsedMinutes: Int = 0,
     lowBatteryColor: Color = MaterialTheme.colorScheme.error.copy(alpha = contentColor.alpha),
-    fontFamily: FontFamily = FontFamily.Default,
+    fontFamily: FontFamily = RoundedUiFont,
     isVerticalWriting: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {

@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -361,7 +360,6 @@ private fun ZineCalendarMasthead(
                     Text(
                         text = monthNumberStr,
                         style = MaterialTheme.typography.headlineLarge.copy(
-                            fontFamily = FontFamily.Serif,
                             fontSize = 38.sp,
                             lineHeight = 38.sp,
                             letterSpacing = (-1.4).sp,

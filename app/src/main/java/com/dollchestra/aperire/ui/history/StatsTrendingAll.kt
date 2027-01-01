@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -224,6 +225,7 @@ internal fun StatsTrendingAllSection(
     }
     val cardinalStyle = remember(colors.cardinalText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             color = colors.cardinalText,

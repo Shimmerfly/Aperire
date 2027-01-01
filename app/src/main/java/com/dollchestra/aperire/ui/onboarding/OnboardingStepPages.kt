@@ -50,7 +50,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,7 +144,6 @@ private fun OnboardingEditorialHeader(
             Text(
                 text = step.folioNumber(),
                 style = MaterialTheme.typography.headlineLarge.copy(
-                    fontFamily = FontFamily.Serif,
                     fontSize = 42.sp,
                     lineHeight = 42.sp,
                     letterSpacing = (-1.5).sp,
@@ -236,7 +234,6 @@ internal fun OnboardingWelcomeStep(
                 Text(
                     text = OnboardingStep.Welcome.folioNumber(),
                     style = MaterialTheme.typography.displayMedium.copy(
-                        fontFamily = FontFamily.Serif,
                         fontSize = 58.sp,
                         lineHeight = 58.sp,
                         letterSpacing = (-2.2).sp,
@@ -254,7 +251,6 @@ internal fun OnboardingWelcomeStep(
                 Text(
                     text = stringResource(R.string.app_name).uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Serif,
                         letterSpacing = 2.8.sp,
                     ),
                     fontWeight = FontWeight.SemiBold,
@@ -267,7 +263,6 @@ internal fun OnboardingWelcomeStep(
         Text(
             text = stringResource(R.string.onboarding_welcome_title),
             style = MaterialTheme.typography.displaySmall.copy(
-                fontFamily = FontFamily.Serif,
                 fontSize = 34.sp,
                 lineHeight = 41.sp,
                 letterSpacing = (-0.6).sp,
@@ -308,7 +303,6 @@ internal fun OnboardingWelcomeStep(
                 Text(
                     text = format,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Serif,
                         letterSpacing = 1.4.sp,
                     ),
                     fontWeight = FontWeight.SemiBold,
@@ -543,7 +537,7 @@ private fun AppearanceSpecimenDockCard(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = stringResource(R.string.onboarding_appearance_preview_book_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colorScheme.onSurface,
                         maxLines = 1,

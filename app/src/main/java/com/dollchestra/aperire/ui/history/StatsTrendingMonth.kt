@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -174,6 +175,7 @@ internal fun StatsTrendingMonthSection(
     val colors = remember(colorScheme, periodAccent) { createConservatoryColors(colorScheme, periodAccent) }
     val tickTextStyle = remember(colors.axisTickText) {
         TextStyle(
+            fontFamily = RoundedUiFont,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Medium,
             color = colors.axisTickText,
