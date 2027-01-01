@@ -519,7 +519,6 @@ fun AperireNavigation(
                 discoverViewModel = discoverViewModel,
                 navigator = navigator,
                 coverController = coverController,
-                appearanceSettingsProvider = { currentAppearanceSettings },
                 isMainScreenTopActiveProvider = isMainScreenTopActiveProvider,
                 onMainAction = onMainAction,
                 navigateTo = navigateTo,
@@ -1499,7 +1498,6 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
     discoverViewModel: DiscoverViewModel,
     navigator: NavigationState,
     coverController: CoverTransitionController,
-    appearanceSettingsProvider: () -> AppearanceSettings,
     isMainScreenTopActiveProvider: () -> Boolean,
     onMainAction: (MainNavAction) -> Unit,
     navigateTo: (AperireRoute) -> Unit,
@@ -1512,7 +1510,6 @@ private fun EntryProviderScope<NavKey>.libraryEntries(
             bookshelfViewModel = bookshelfViewModel,
             historyViewModel = historyViewModel,
             discoverViewModel = discoverViewModel,
-            appearanceSettings = appearanceSettingsProvider(),
             isTopActiveProvider = isMainScreenTopActiveProvider,
             mainScreenAlphaProvider = {
                 if (navigator.isReaderInCoverHost && navigator.isCoverPresentation) coverController.mainScreenAlpha else 1f

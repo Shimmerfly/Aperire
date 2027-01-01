@@ -108,8 +108,6 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookGroup
 import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.Category
-import com.dollchestra.aperire.domain.system.DarkModePreference
-import com.dollchestra.aperire.ui.ThemeModeIconButton
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
@@ -117,6 +115,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.LocalTitleMenuAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
@@ -321,7 +320,6 @@ internal fun BookshelfTopBarTitle(
                 ) {
                     Text(
                         text = stringResource(R.string.bookshelf_title),
-                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -400,7 +398,6 @@ private fun BookshelfCategoryTitleDropdown(
             ) { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -423,7 +420,7 @@ private fun BookshelfCategoryTitleDropdown(
         }
 
         AperirePopoverMenu(
-            expanded = expanded,
+            expanded = expanded && LocalTitleMenuAnchor.current,
             onDismissRequest = { onExpandedChange(false) },
             direction = PopoverDirection.Below,
             alignment = PopoverAlignment.Start,
@@ -618,8 +615,6 @@ internal fun BookshelfTopBarActions(
     onOpenViewOptions: () -> Unit,
     onNavigateToImport: () -> Unit,
     transferAction: @Composable RowScope.() -> Unit,
-    darkMode: DarkModePreference,
-    onToggleTheme: (Offset) -> Unit,
     isMoreMenuExpanded: Boolean,
     onMoreMenuExpandedChange: (Boolean) -> Unit,
     onAddCategory: () -> Unit,
@@ -681,10 +676,6 @@ internal fun BookshelfTopBarActions(
                     icon = AperireIcons.Sort,
                     label = stringResource(R.string.bookshelf_action_sort),
                     onClick = onOpenViewOptions,
-                )
-                ThemeModeIconButton(
-                    darkMode = darkMode,
-                    onToggle = onToggleTheme,
                 )
                 BookshelfOverflowMenuButton(
                     expanded = isMoreMenuExpanded,

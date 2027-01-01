@@ -3,15 +3,21 @@ package com.dollchestra.aperire.ui.library
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -44,6 +50,51 @@ class BookshelfSelectionDockUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @OptIn(ExperimentalMaterial3Api::class)
+    fun selectionMovesContentSmoothlyAndRestoresPriorTitleHeight() {
+        var selecting by mutableStateOf(false)
+        lateinit var state: TopAppBarState
+        composeRule.setContent {
+            AperireTheme {
+                val behavior = rememberBookshelfTopBarBehavior(selecting)
+                state = behavior.state
+                AperireScaffold(title = if (selecting) "Selected" else "Bookshelf", scrollBehavior = behavior) { padding ->
+                    Box(Modifier.padding(padding)) { Text("Book", modifier = Modifier.testTag("book")) }
+                }
+            }
+        }
+        fun top() = composeRule.onNodeWithTag("book").fetchSemanticsNode().boundsInRoot.top
+        fun transition(enter: Boolean): Pair<Float, Float> {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.runOnIdle { selecting = enter }
+            repeat(5) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+            }
+            val middle = top()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            return middle to top()
+        }
+        composeRule.waitForIdle()
+        for (fraction in listOf(0f, 0.5f, 1f)) {
+            composeRule.runOnIdle { state.heightOffset = state.heightOffsetLimit * fraction }
+            composeRule.waitForIdle()
+            val initial = top()
+            val (entering, compact) = transition(true)
+            val (leaving, restored) = transition(false)
+            if (fraction < 1f) {
+                assertTrue(entering < initial && entering > compact)
+                assertTrue(leaving > compact && leaving < initial)
+            } else {
+                assertEquals(initial, entering, 1f)
+                assertEquals(initial, leaving, 1f)
+            }
+            assertEquals(initial, restored, 1f)
+        }
+    }
 
     @Test
     fun selectionDock_adaptsContextualActionsAndDispatchesCallbacks() {

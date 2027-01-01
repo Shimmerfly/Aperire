@@ -66,7 +66,7 @@ fun ReaderSettingsScreen(
     var activeSubPage by remember { mutableStateOf<ReaderSettingsSubPage?>(null) }
     var showResetTypographyDialog by remember { mutableStateOf(false) }
     val scrollToTopController = rememberAperireDockScrollToTopController()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val latestSelectedCategory by rememberUpdatedState(selectedCategory)
     val latestOnNavigateToCustomCss by rememberUpdatedState(onNavigateToCustomCss)
@@ -85,6 +85,7 @@ fun ReaderSettingsScreen(
             } else {
                 selectedCategory = category
                 scrollBehavior.state.contentOffset = 0f
+                scrollBehavior.state.heightOffset = 0f
             }
         }
     }
@@ -236,7 +237,7 @@ private fun ReaderSettingsContentPreview() {
         ReaderSettingsContent(
             selectedCategory = ReaderSettingsCategory.Typography,
             hasCustomTypography = true,
-            scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
+            scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
             onBack = {},
             onSelectCategory = {},
             onRequestResetTypography = {},

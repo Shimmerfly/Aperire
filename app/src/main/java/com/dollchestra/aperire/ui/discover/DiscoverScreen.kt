@@ -94,6 +94,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.LocalTitleMenuAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
@@ -230,6 +231,7 @@ fun DiscoverScreen(
                 )
             },
             tier = AperireTopBarTier.Primary,
+            collapsingTitle = !state.isSelectionMode,
             featherEnabled = false,
             bottomInset = AperireBottomInset.MainFloatingBar,
             contentWidth = AperireContentWidth.Wide,
@@ -533,7 +535,7 @@ private fun DiscoverTopBarTitle(
             )
         }
         AperirePopoverMenu(
-            expanded = menuExpanded,
+            expanded = menuExpanded && LocalTitleMenuAnchor.current,
             onDismissRequest = onDismissMenu,
             alignment = PopoverAlignment.Start,
             width = DiscoverTopBarMenuWidth,

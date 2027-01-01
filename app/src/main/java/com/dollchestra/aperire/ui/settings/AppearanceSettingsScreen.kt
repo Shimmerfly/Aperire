@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -72,6 +71,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroupScope
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
@@ -99,8 +99,6 @@ private object AppearanceDefaults {
 
     val HeroTopPadding = 4.dp
     val HeroBottomPadding = 14.dp
-    // 与 AperireScaffold 折叠大标题占位高度对齐，确保自定义顶部羽化与默认行为一致
-    val CollapsingTitleFeatherOffset = 52.dp
     val SwatchSize = 68.dp
     val SwatchDiscSize = 48.dp
     val SwatchCoreSize = 20.dp
@@ -222,7 +220,7 @@ fun AppearanceSettingsContent(
     autoHolidayIcon: Boolean = true,
     hapticFeedbackEnabled: Boolean = true,
     predictiveBackEnabled: Boolean = true,
-) {
+) = AperireSettingsStyle {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
     var showTertiaryColorDialog by remember { mutableStateOf(false) }
@@ -259,11 +257,7 @@ fun AppearanceSettingsContent(
     }
 
     val hasCustomAppearance = normalizedSettings != AppearanceSettings.DEFAULT
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val density = LocalDensity.current
-    val collapseFeatherOffsetPx = remember(density) {
-        with(density) { AppearanceDefaults.CollapsingTitleFeatherOffset.toPx() }
-    }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     AperireScaffold(
         title = stringResource(R.string.appearance_title),
@@ -290,7 +284,7 @@ fun AppearanceSettingsContent(
             modifier = Modifier
                 .fillMaxSize()
                 .aperireTopEdgeFade(
-                    scrollOffsetPxProvider = { -(scrollBehavior.state.contentOffset) - collapseFeatherOffsetPx },
+                    scrollOffsetPxProvider = { -scrollBehavior.state.contentOffset },
                 ),
         ) {
             item(key = "phone_mockup_hero") {
@@ -311,7 +305,7 @@ fun AppearanceSettingsContent(
             }
 
             item(key = "seed_color_row") {
-                Box(modifier = Modifier.padding(bottom = AperireListSpacing.BlockGap)) {
+                Box(modifier = Modifier.padding(bottom = AperireListSpacing.SettingsGroupGap)) {
                     SeedColorFourZoneRow(
                         selectedHex = normalizedSettings.seedColorHex,
                         paletteStyle = effectiveStyle,
@@ -326,7 +320,7 @@ fun AppearanceSettingsContent(
 
             listGroup(
                 keyPrefix = "appearance_amoled_language",
-                bottomSpacing = AperireListSpacing.BlockGap,
+                bottomSpacing = AperireListSpacing.SettingsGroupGap,
             ) {
                 item(key = "amoled_black") {
                     AperireSwitchItem(
@@ -376,7 +370,7 @@ fun AppearanceSettingsContent(
 
             listGroup(
                 keyPrefix = "appearance_app_icon_options",
-                bottomSpacing = AperireListSpacing.BlockGap,
+                bottomSpacing = AperireListSpacing.SettingsGroupGap,
             ) {
                 item(key = "auto_holiday_icon") {
                     AperireSwitchItem(
@@ -582,7 +576,7 @@ private fun CmfTertiarySeedItem(
                 } else {
                     stringResource(R.string.appearance_cmf_tertiary_seed_auto)
                 },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
@@ -631,7 +625,7 @@ private fun AppIconSelectorSection(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(bottom = AperireListSpacing.BlockGap),
+            .padding(bottom = AperireListSpacing.SettingsGroupGap),
         horizontalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {

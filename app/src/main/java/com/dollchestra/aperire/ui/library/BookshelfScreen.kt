@@ -26,6 +26,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -83,7 +86,6 @@ import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.domain.library.CategoryAutoRule
-import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
 import com.dollchestra.aperire.ui.components.category.CategoryBooksPickerSheet
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
@@ -119,6 +121,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -132,6 +135,29 @@ private const val BOOKSHELF_CATEGORY_PAGER_SETTLE_EPSILON = 0.005f
 private const val BOOKSHELF_REVEAL_DURATION_MS = 680
 private const val BOOKSHELF_REVEAL_SCROLL_DISMISS_MS = 180
 private val BOOKSHELF_REVEAL_EASING = CubicBezierEasing(0.30f, 0.05f, 0.65f, 1.0f)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberBookshelfTopBarBehavior(selecting: Boolean): TopAppBarScrollBehavior {
+    val state = rememberTopAppBarState()
+    val scrolling = TopAppBarDefaults.enterAlwaysScrollBehavior(state = state)
+    val pinned = TopAppBarDefaults.pinnedScrollBehavior(state = state)
+    var previousFraction by remember(state) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(selecting, state) {
+        if (!selecting && previousFraction == null) return@LaunchedEffect
+        // Material establishes the collapse range only after measuring the large title.
+        snapshotFlow { state.heightOffsetLimit }.first { it > -Float.MAX_VALUE && it < 0f }
+        if (previousFraction == null) previousFraction = state.collapsedFraction
+        val target = if (selecting) 1f else previousFraction ?: 0f
+        animate(
+            initialValue = state.collapsedFraction,
+            targetValue = target,
+            animationSpec = MotionTokens.SnappyNoBounceFloat,
+        ) { fraction, _ -> state.heightOffset = state.heightOffsetLimit * fraction }
+        if (!selecting) previousFraction = null
+    }
+    return if (selecting || previousFraction != null) pinned else scrolling
+}
 
 sealed interface BookshelfAction {
     data class OpenBook(val bookId: Long, val chapterIndex: Int?, val isCover: Boolean) : BookshelfAction
@@ -612,8 +638,6 @@ fun BookshelfScreen(
     onNavigateToCategoryManagement: () -> Unit = {},
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    darkMode: DarkModePreference = DarkModePreference.System,
-    onToggleTheme: (Offset) -> Unit = {},
     transferAction: @Composable RowScope.() -> Unit = {},
     onInitialRevealComplete: () -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
@@ -768,8 +792,6 @@ fun BookshelfScreen(
     BookshelfContent(
         uiState = uiState,
         onAction = onBookshelfAction,
-        darkMode = darkMode,
-        onToggleTheme = onToggleTheme,
         transferAction = transferAction,
         snackbarHostState = snackbarHostState,
         getCategoriesForBook = getCategoriesForBook,
@@ -804,8 +826,6 @@ fun BookshelfContent(
     onNavigateToImport: () -> Unit = {},
     onOpenTransfers: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    darkMode: DarkModePreference = DarkModePreference.System,
-    onToggleTheme: (Offset) -> Unit = {},
     transferAction: @Composable RowScope.() -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     getCategoriesForBook: (Long) -> Flow<List<Category>> = { emptyFlow() },
@@ -1083,6 +1103,7 @@ fun BookshelfContent(
                 },
             )
         },
+        scrollBehavior = rememberBookshelfTopBarBehavior(isInSelectionMode),
         tier = if (currentActiveGroup != null && !isInSelectionMode) {
             AperireTopBarTier.Secondary
         } else {
@@ -1108,8 +1129,6 @@ fun BookshelfContent(
                 onOpenViewOptions = { selection.clearFocusAndUpdate { openViewOptionsBottomSheet() } },
                 onNavigateToImport = onNavigateToImport,
                 transferAction = transferAction,
-                darkMode = darkMode,
-                onToggleTheme = onToggleTheme,
                 isMoreMenuExpanded = isMoreMenuExpanded,
                 onMoreMenuExpandedChange = { expanded ->
                     isMoreMenuExpanded = expanded

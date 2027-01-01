@@ -5,16 +5,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -88,7 +89,11 @@ class MainScreenContentUiTest {
                     },
                     onTabSelected = {},
                 ) {
-                    AperireScaffold(title = "Test", bottomInset = AperireBottomInset.MainFloatingBar) {}
+                    AperireScaffold(title = "Test", collapsingTitle = false, bottomInset = AperireBottomInset.MainFloatingBar) { padding ->
+                        Box(Modifier.padding(padding)) {
+                            Text("First row", modifier = Modifier.testTag("first_row"))
+                        }
+                    }
                 }
             }
         }
@@ -102,7 +107,16 @@ class MainScreenContentUiTest {
         composeRule.onNodeWithText(context.getString(R.string.nav_settings)).assertIsDisplayed()
         val collapsedBounds = composeRule.onNodeWithContentDescription(searchLabel).getUnclippedBoundsInRoot()
 
+        fun tabTop() = composeRule.onNodeWithText(bookshelfTabLabel).getUnclippedBoundsInRoot().top
+        val restingTabTop = tabTop()
+        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription(searchLabel).performSemanticsAction(SemanticsActions.OnClick)
+        repeat(6) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        assertTrue("Navigation should slide down when search opens", tabTop() > restingTabTop)
+        composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
 
         composeRule.onNodeWithContentDescription(closeLabel).assertIsDisplayed()
@@ -119,8 +133,24 @@ class MainScreenContentUiTest {
             composeRule.onNodeWithContentDescription(closeLabel).fetchSemanticsNode().touchBoundsInRoot.height >=
                 with(composeRule.density) { 48.dp.toPx() },
         )
+        fun firstRowTop() = composeRule.onNodeWithTag("first_row").getUnclippedBoundsInRoot().top
+        val expandedTop = firstRowTop()
+        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription(closeLabel).performSemanticsAction(SemanticsActions.OnClick)
+        repeat(6) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        val closingTop = firstRowTop()
+        assertTrue("Navigation should slide up from below", tabTop() > restingTabTop)
+        composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
+        assertTrue("Navigation should return to its original position", tabTop() == restingTabTop)
+        val collapsedTop = firstRowTop()
+        assertTrue(
+            "Expected content to rise during dismissal: $expandedTop -> $closingTop -> $collapsedTop",
+            collapsedTop < closingTop && closingTop < expandedTop,
+        )
 
         composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(searchLabel).assertIsDisplayed()
@@ -133,14 +163,110 @@ class MainScreenContentUiTest {
     }
 
     @Test
-    fun mainDock_hidesOnScrollDownAndWakesOnScrollUpOrTabChange() {
+    fun bookshelfAndHistoryUseMatchingSlideAndRebound() {
+        var selected by mutableStateOf(MainNavTab.Bookshelf)
+        composeRule.setContent {
+            AperireTheme {
+                MainTabPages(selectedTab = selected) { tab ->
+                    Box(Modifier.fillMaxSize().testTag(tab.name))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        fun offsetsTo(tab: MainNavTab): List<Float> {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.runOnIdle { selected = tab }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            val offsets = List(32) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(tab.name).getUnclippedBoundsInRoot().left.value
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            return offsets
+        }
+        val history = offsetsTo(MainNavTab.History)
+        val bookshelf = offsetsTo(MainNavTab.Bookshelf)
+        history.indices.forEach { frame ->
+            assertTrue("Asymmetric page offset at frame $frame", abs(history[frame] + bookshelf[frame]) < 1f)
+        }
+    }
+
+    @Test
+    fun materialTabPagesSlideInBothDirectionsAndSettleAfterReversal() {
+        var selected by mutableStateOf(MainNavTab.Bookshelf)
+        composeRule.setContent {
+            AperireTheme {
+                MainTabPages(selectedTab = selected) { tab ->
+                    Box(Modifier.fillMaxSize().testTag(tab.name))
+                }
+            }
+        }
+        fun bounds(tab: MainNavTab) = composeRule.onNodeWithTag(tab.name).getUnclippedBoundsInRoot()
+        fun advanceFrames(count: Int) = repeat(count) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        val home = MainNavTab.Bookshelf
+        val resting = bounds(home)
+        for (tab in listOf(MainNavTab.History, MainNavTab.Settings)) {
+            composeRule.mainClock.autoAdvance = false
+            selected = tab
+            advanceFrames(5)
+            assertTrue("Forward: ${bounds(home)} / ${bounds(tab)}", bounds(home).left < resting.left && bounds(tab).left > resting.left)
+            assertTrue(abs((bounds(home).right - bounds(tab).left).value) < 1f)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            assertTrue(bounds(tab) == resting)
+            composeRule.mainClock.autoAdvance = false
+            selected = home
+            advanceFrames(4)
+            assertTrue("Return: ${bounds(home)} / ${bounds(tab)}", bounds(home).left < resting.left && bounds(tab).left > resting.left)
+            selected = tab
+            composeRule.mainClock.advanceTimeByFrame()
+            selected = home
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            assertTrue(bounds(home) == resting)
+            composeRule.onNodeWithTag(tab.name).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun pageTitleCollapsesOnUpwardScrollAndExpandsOnDownwardScroll() {
+        composeRule.setContent {
+            AperireTheme {
+                AperireScaffold(title = "Reading history") { padding ->
+                    LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize().testTag("timeline")) {
+                        items(50) { Text("Entry $it", modifier = Modifier.height(64.dp)) }
+                    }
+                }
+            }
+        }
+        fun titleBounds() = composeRule.onNodeWithText("Reading history").fetchSemanticsNode().boundsInRoot
+        val expanded = titleBounds()
+        composeRule.onNodeWithTag("timeline").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val compact = titleBounds()
+        assertTrue(compact.top < expanded.top && compact.height < expanded.height)
+        composeRule.onNodeWithTag("timeline").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertTrue(titleBounds().height == expanded.height)
+    }
+
+    @Test
+    fun mainNavigation_staysVisibleOnScrollAndUpdatesBookshelfCount() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var selectedTab by mutableStateOf(MainNavTab.Bookshelf)
+        var count by mutableIntStateOf(12)
 
         composeRule.setContent {
             AperireTheme {
                 MainScreenContent(
                     selectedTab = selectedTab,
+                    bookCount = count,
                     isSearchActive = false,
                     autoFocusSearchOnOpen = false,
                     searchState = DockSearchInputState(
@@ -179,7 +305,7 @@ class MainScreenContentUiTest {
             swipeUp(startY = bottom * 0.7f, endY = bottom * 0.2f)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(bookshelfTabLabel).assertIsNotDisplayed()
+        composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
 
         composeRule.onNodeWithTag("main_scroll_list").performTouchInput {
             swipeDown(startY = bottom * 0.3f, endY = bottom * 0.65f)
@@ -191,10 +317,16 @@ class MainScreenContentUiTest {
             swipeUp(startY = bottom * 0.7f, endY = bottom * 0.2f)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(bookshelfTabLabel).assertIsNotDisplayed()
+        composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
 
+        composeRule.onNodeWithText("12", useUnmergedTree = true).assertIsDisplayed()
+        count = 107
         selectedTab = MainNavTab.History
         composeRule.waitForIdle()
         composeRule.onNodeWithText(historyTabLabel).assertIsDisplayed()
+        composeRule.onNodeWithText("107", useUnmergedTree = true).assertIsDisplayed()
+        count = 0
+        composeRule.onNodeWithText("107", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
     }
 }
