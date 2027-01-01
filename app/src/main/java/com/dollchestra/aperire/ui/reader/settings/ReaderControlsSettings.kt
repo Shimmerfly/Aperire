@@ -115,6 +115,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
@@ -206,7 +207,7 @@ internal fun ControlsSettingsContent(
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
-) {
+) = AperireSettingsStyle {
     AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
@@ -225,7 +226,7 @@ internal fun ControlsSettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        listSections {
+        listSections(settings = true) {
             // --- 翻页方式与排版动效 ---
             section(
                 keyPrefix = "page_mode",
@@ -267,7 +268,7 @@ internal fun ControlsSettingsContent(
                         when (mode) {
                             PageMode.Paged -> {
                                 Column(
-                                    verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+                                    verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SettingsGroupGap),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     val pageTurnAnimation = rememberSetting(settingsProvider) { it.pageTurnAnimation }
@@ -426,7 +427,7 @@ internal fun ControlsSettingsContent(
                     expanded = tapSidesToTurn,
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+                        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SettingsGroupGap),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val previewConfig = rememberSetting(settingsProvider) { it.toTapZonePreviewConfig() }
@@ -1733,7 +1734,7 @@ internal fun CustomTapGridEditorContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         GridEditorHeaderRow(
             isResetEnabled = isModified,

@@ -37,6 +37,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -56,7 +58,6 @@ import com.dollchestra.aperire.domain.reader.KeyShortcutBinding
 import com.dollchestra.aperire.domain.reader.ReaderKeyboardShortcuts
 import com.dollchestra.aperire.domain.reader.ReaderShortcutAction
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
@@ -117,7 +118,7 @@ internal fun ReaderKeyboardShortcutsContent(
     onOverridesChange: (Map<ReaderShortcutAction, List<KeyShortcutBinding>>) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-) {
+) = AperireSettingsStyle {
     var recordingAction by remember { mutableStateOf<ReaderShortcutAction?>(null) }
     var lastCapturedKeyCode by remember { mutableStateOf<Int?>(null) }
     var captureNotice by remember { mutableStateOf<ShortcutCaptureNotice?>(null) }
@@ -198,7 +199,7 @@ internal fun ReaderKeyboardShortcutsContent(
             .onPreviewKeyEvent { composeEvent ->
                 handleCaptureKeyEvent(composeEvent.nativeKeyEvent)
             }
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         ReaderKeyboardShortcutsHeader(
             canReset = overrides.isNotEmpty(),
@@ -257,7 +258,7 @@ internal fun ReaderKeyboardShortcutsContent(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+            verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SettingsGroupGap),
         ) {
             ShortcutActionSection(
                 title = stringResource(R.string.reader_settings_keyboard_section_navigation),

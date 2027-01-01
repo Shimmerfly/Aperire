@@ -52,6 +52,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.ListSectionsScope
@@ -59,7 +60,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.reader.DefaultReaderFontOptions
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -129,7 +129,7 @@ internal fun TypographySettingsContent(
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
-) {
+) = AperireSettingsStyle {
     AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
@@ -142,7 +142,7 @@ internal fun TypographySettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        listSections {
+        listSections(settings = true) {
             fontSection(
                 settingsProvider = settingsProvider,
                 onAction = onAction,
@@ -537,12 +537,12 @@ internal fun DisabledCssFiltersContent(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onConfirm: (() -> Unit)? = null,
-) {
+) = AperireSettingsStyle {
     val haptics = AperireHaptics.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

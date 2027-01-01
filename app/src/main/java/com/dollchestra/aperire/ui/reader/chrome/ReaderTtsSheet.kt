@@ -34,6 +34,7 @@ import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
@@ -132,7 +133,7 @@ internal fun ReaderTtsSheetContent(
     onSelectEngine: (String) -> Unit,
     onSelectVoice: (String) -> Unit,
     modifier: Modifier = Modifier
-) {
+) = AperireSettingsStyle {
     val sleepTimerRemainingSec by sleepTimerRemainingFlow.collectAsState()
     val systemDefaultLabel = stringResource(R.string.reader_tts_system_default)
     val listPadding = PaddingValues(
@@ -262,7 +263,7 @@ private fun TtsSheetMainPage(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            listSections {
+            listSections(settings = true) {
                 section(
                     keyPrefix = "tts_playback",
                     titleRes = R.string.reader_tts_section_playback
@@ -451,7 +452,7 @@ private fun TtsSheetPickerPage(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            listSections {
+            listSections(settings = true) {
                 section(keyPrefix = "tts_picker") {
                     listGroup(key = "options") {
                         item(key = "system_default") {
@@ -495,7 +496,7 @@ private fun TtsSheetHeader(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Icon(
             imageVector = AperireIcons.Headphones,

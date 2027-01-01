@@ -6,6 +6,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
@@ -209,7 +210,7 @@ internal fun PageThemeSettingsContent(
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
-) {
+) = AperireSettingsStyle {
     AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
@@ -248,7 +249,7 @@ internal fun PageThemeSettingsContent(
         verticalArrangement = Arrangement.Top,
         modifier = modifier.fillMaxSize()
     ) {
-        listSections {
+        listSections(settings = true) {
             // --- 1. 阅读器主题与外观 ---
             section(
                 keyPrefix = "reader_theme",

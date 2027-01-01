@@ -61,8 +61,10 @@ import com.dollchestra.aperire.domain.reader.CustomFontItem
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
@@ -94,7 +96,7 @@ private object ReaderFontSettingsDefaults {
     const val SPECIMEN_BORDER_ALPHA = 0.35f
     val SPECIMEN_SAVE_DEBOUNCE = 300.milliseconds
 
-    val SectionSpacing = 16.dp
+    val SectionSpacing = AperireListSpacing.SettingsGroupGap
     val FallbackActionButtonSize = 34.dp
     val SmallIconSize = 18.dp
     val StandardIconSize = 20.dp
@@ -132,7 +134,7 @@ fun ReaderFontSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ReaderSettingsViewModel = viewModel()
-) {
+) = AperireSettingsStyle {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     var fontToDelete by remember { mutableStateOf<CustomFontItem?>(null) }

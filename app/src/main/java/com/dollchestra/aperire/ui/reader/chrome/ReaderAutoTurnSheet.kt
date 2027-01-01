@@ -34,6 +34,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
@@ -108,7 +109,7 @@ internal fun ReaderAutoTurnSheetContent(
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleVolumeKeySpeed: (Boolean) -> Unit,
     modifier: Modifier = Modifier
-) {
+) = AperireSettingsStyle {
     val timerRemainingSec by timerRemainingFlow.collectAsState()
     val isScrollPageMode = settings.pageMode == PageMode.Scroll
     val isContinuous = settings.usesContinuousAutoScroll
@@ -143,7 +144,7 @@ internal fun ReaderAutoTurnSheetContent(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            listSections {
+            listSections(settings = true) {
                 section(
                     keyPrefix = "auto_turn_playback",
                     titleRes = R.string.reader_auto_turn_section_playback
@@ -317,7 +318,7 @@ private fun AutoTurnSheetHeader(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Icon(
             imageVector = AperireIcons.Autoplay,
