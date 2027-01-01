@@ -9,7 +9,6 @@ import android.view.ActionMode
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.VelocityTracker
-import android.view.View
 import android.view.ViewConfiguration
 import android.webkit.WebMessagePort
 import android.webkit.WebView
@@ -71,10 +70,14 @@ open class ReaderWebView(context: Context) : WebView(context) {
         runCatching { port.close() }
     }
 
-    override fun startActionMode(callback: ActionMode.Callback?): ActionMode? = null
-    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? = null
-    override fun startActionModeForChild(originalView: View?, callback: ActionMode.Callback?): ActionMode? = null
-    override fun startActionModeForChild(originalView: View?, callback: ActionMode.Callback?, type: Int): ActionMode? = null
+    var onSelectionAction: ((ReaderSelectionAction) -> Unit)? = null
+
+    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? {
+        if (type != ActionMode.TYPE_FLOATING || callback == null || onSelectionAction == null) {
+            return super.startActionMode(callback, type)
+        }
+        return super.startActionMode(ReaderSelectionCallback(callback) { onSelectionAction?.invoke(it) }, type)
+    }
 
     private var touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
     private var lastDownTimeMs: Long = 0L
@@ -304,6 +307,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
         onNativePageTurnDragStart = null
         onNativePageTurnDragMove = null
         onNativePageTurnDragEnd = null
+        onSelectionAction = null
         onTouchActiveChanged = null
         onMouseWheelTurnPage = null
         lastWheelTurnUptimeMs = 0L

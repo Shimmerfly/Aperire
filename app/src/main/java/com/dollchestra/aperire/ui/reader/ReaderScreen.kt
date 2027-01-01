@@ -18,14 +18,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
@@ -71,16 +68,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -119,7 +113,6 @@ import com.dollchestra.aperire.domain.reader.ReadingJumpHistory
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.ReadingTimerSnapshot
 import com.dollchestra.aperire.domain.reader.ScreenOrientation
-import com.dollchestra.aperire.domain.reader.SelectionAnchorMath
 import com.dollchestra.aperire.domain.reader.SideEdgeComponent
 import com.dollchestra.aperire.domain.reader.SideEdgeSlot
 import com.dollchestra.aperire.domain.reader.StatusBarComponent
@@ -144,7 +137,6 @@ import com.dollchestra.aperire.ui.reader.chrome.BookmarkNoteEditorSheet
 import com.dollchestra.aperire.ui.reader.chrome.DockActionItem
 import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorRequest
 import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorSheet
-import com.dollchestra.aperire.ui.reader.chrome.ProcessTextHelper
 import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnSheet
 import com.dollchestra.aperire.ui.reader.chrome.formatAutoScrollLinesPerSec
@@ -161,7 +153,6 @@ import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchDockContent
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchSheet
 import com.dollchestra.aperire.ui.reader.chrome.computeOriginOnScreen
 import com.dollchestra.aperire.ui.reader.chrome.rememberReaderSearchCapsuleFlightState
-import com.dollchestra.aperire.ui.reader.chrome.ReaderSelectionToolbar
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSideEdgeRails
 import com.dollchestra.aperire.ui.reader.chrome.SideEdgeTokens
 import com.dollchestra.aperire.ui.reader.chrome.ReaderStatusBarMetrics
@@ -174,6 +165,7 @@ import com.dollchestra.aperire.ui.reader.engine.LocalSnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvas
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvasState
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineHandle
+import com.dollchestra.aperire.ui.reader.engine.ReaderSelectionAction
 import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import com.dollchestra.aperire.ui.reader.engine.SnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSheet
@@ -184,8 +176,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private val SCROLL_EDGE_FADE_SIZE = 28.dp
-private val DEFAULT_SELECTION_TOOLBAR_WIDTH = 180.dp
-private val DEFAULT_SELECTION_TOOLBAR_HEIGHT = 44.dp
 private const val ONLINE_LOADING_DELAY_MS = 250L
 private const val TTS_DOCK_HANDOFF_TIMEOUT_MS = 1_500L
 
@@ -908,6 +898,40 @@ fun ReaderScreen(
                                 chromeMode = chromeMode.reduce(ChromeEvent.SelectionChanged(event))
                             }
                         },
+                        onSelectionAction = { action ->
+                            val selection = (chromeMode as? ReaderChromeMode.TextSelection)?.event
+                            if (selection != null && !isCoverChapter) {
+                                val anchor = selection.anchor
+                                val quote = selection.selectedText.orEmpty().trim()
+                                engineController?.clearSelection()
+                                chromeMode = chromeMode.reduce(ChromeEvent.ClearSelection)
+                                when (action) {
+                                    ReaderSelectionAction.Footnote -> if (quote.isNotEmpty() && uiState.currentChapterIndex >= 0) {
+                                        val request = FootnoteEditorRequest.NewCustom(
+                                            chapterIndex = uiState.currentChapterIndex,
+                                            quote = quote,
+                                            startCharOffset = anchor?.chapterStartOffset,
+                                            endCharOffset = anchor?.chapterEndOffset,
+                                            textPrefix = anchor?.textPrefix.orEmpty(),
+                                            textSuffix = anchor?.textSuffix.orEmpty(),
+                                            isCrossBlock = anchor?.isCrossBlock ?: false
+                                        )
+                                        chromeMode = chromeMode.reduce(ChromeEvent.OpenFootnoteEditor(request))
+                                    }
+                                    ReaderSelectionAction.ReadAloud -> {
+                                        pendingTtsDockHandoff = true
+                                        viewModel.startTtsFromAnchor(
+                                            anchor?.blockIndex ?: viewModel.uiState.value.currentCharOffset,
+                                            anchor?.startOffset ?: 0
+                                        )
+                                    }
+                                    ReaderSelectionAction.Search -> if (quote.isNotEmpty()) {
+                                        viewModel.updateSearchQuery(quote, immediate = true)
+                                        chromeMode = chromeMode.reduce(ChromeEvent.OpenSearch)
+                                    }
+                                }
+                            }
+                        },
                         onBindController = { engineController = it },
                         onCanvasBoundsChanged = { canvasBoundsInRoot = it }
                     )
@@ -1265,21 +1289,6 @@ fun ReaderScreen(
                     onChromeEvent = { event -> chromeMode = chromeMode.reduce(event) },
                     onNavigateToCustomCss = onNavigateToCustomCss,
                     onNavigateToFontSettings = onNavigateToFontSettings
-                )
-
-                ReaderSelectionToolbarHost(
-                    chromeMode = chromeMode,
-                    isCoverChapter = isCoverChapter,
-                    canvasBoundsInRoot = canvasBoundsInRoot,
-                    currentChapterIndex = uiState.currentChapterIndex,
-                    currentCharOffset = uiState.currentCharOffset,
-                    engineController = engineController,
-                    onStartTtsFromAnchor = { blockIndex, charOffset ->
-                        pendingTtsDockHandoff = true
-                        viewModel.startTtsFromAnchor(blockIndex, charOffset)
-                    },
-                    onSearchQuery = { query -> viewModel.updateSearchQuery(query, immediate = true) },
-                    onChromeEvent = { event -> chromeMode = chromeMode.reduce(event) }
                 )
             }
 
@@ -2844,160 +2853,6 @@ private fun ReaderAnnotationEditorModalsHost(
     }
 }
 
-@Composable
-private fun ReaderSelectionToolbarHost(
-    chromeMode: ReaderChromeMode,
-    isCoverChapter: Boolean,
-    canvasBoundsInRoot: Rect,
-    currentChapterIndex: Int,
-    currentCharOffset: Int,
-    engineController: ReaderEngineHandle?,
-    onStartTtsFromAnchor: (blockIndex: Int, charOffset: Int) -> Unit,
-    onSearchQuery: (String) -> Unit,
-    onChromeEvent: (ChromeEvent) -> Unit
-) {
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val density = LocalDensity.current
-    val clipboardManager = LocalClipboardManager.current
-    val haptics = AperireHaptics.current
-    val containerSize = LocalWindowInfo.current.containerSize
-
-    val currentSelection = (chromeMode as? ReaderChromeMode.TextSelection)?.event
-    val activeSelectionRect = currentSelection
-        ?.takeIf { it.active && !it.isScrolling && !isCoverChapter }
-        ?.rect
-    var measuredToolbarSize by remember { mutableStateOf(IntSize.Zero) }
-
-    // 缓存最后一次有效选区与锚点，确保退出动画期间工具栏停留在原位平滑收起。
-    val lastToolbarCache = remember {
-        object {
-            var position = SelectionAnchorMath.ToolbarPosition(
-                x = 0f,
-                y = 0f,
-                placement = SelectionAnchorMath.VerticalPlacement.ABOVE
-            )
-            var selection: ReaderOutboundEvent.TextSelectionChanged? = null
-        }
-    }
-
-    val toolbarPos = if (activeSelectionRect != null) {
-        val absoluteRect = remember(activeSelectionRect, canvasBoundsInRoot) {
-            val offset = canvasBoundsInRoot.topLeft
-            activeSelectionRect.copy(
-                left = activeSelectionRect.left + offset.x,
-                top = activeSelectionRect.top + offset.y,
-                right = activeSelectionRect.right + offset.x,
-                bottom = activeSelectionRect.bottom + offset.y,
-                firstLineTop = activeSelectionRect.firstLineTop + offset.y,
-                firstLineBottom = activeSelectionRect.firstLineBottom + offset.y,
-                lastLineTop = activeSelectionRect.lastLineTop + offset.y,
-                lastLineBottom = activeSelectionRect.lastLineBottom + offset.y
-            )
-        }
-        val topInset = WindowInsets.statusBars.getTop(density).toFloat()
-        val bottomInset = WindowInsets.navigationBars.getBottom(density).toFloat()
-        val toolbarWidthPx = if (measuredToolbarSize.width > 0) {
-            measuredToolbarSize.width.toFloat()
-        } else {
-            with(density) { DEFAULT_SELECTION_TOOLBAR_WIDTH.toPx() }
-        }
-        val toolbarHeightPx = if (measuredToolbarSize.height > 0) {
-            measuredToolbarSize.height.toFloat()
-        } else {
-            with(density) { DEFAULT_SELECTION_TOOLBAR_HEIGHT.toPx() }
-        }
-
-        remember(
-            absoluteRect,
-            toolbarWidthPx,
-            toolbarHeightPx,
-            containerSize.width,
-            containerSize.height,
-            topInset,
-            bottomInset
-        ) {
-            SelectionAnchorMath.calculatePosition(
-                selectionRect = absoluteRect,
-                toolbarWidthPx = toolbarWidthPx,
-                toolbarHeightPx = toolbarHeightPx,
-                viewportWidthPx = containerSize.width,
-                viewportHeightPx = containerSize.height,
-                topSafeInsetPx = topInset,
-                bottomSafeInsetPx = bottomInset
-            )
-        }.also { computed ->
-            lastToolbarCache.position = computed
-            lastToolbarCache.selection = currentSelection
-        }
-    } else {
-        lastToolbarCache.position
-    }
-
-    fun dispatchTextAction(action: (String) -> Unit) {
-        val text = (currentSelection ?: lastToolbarCache.selection)?.selectedText.orEmpty()
-        action(text)
-        onChromeEvent(ChromeEvent.ClearSelection)
-        engineController?.clearSelection()
-    }
-
-    ReaderSelectionToolbar(
-        visible = activeSelectionRect != null,
-        position = toolbarPos,
-        onCopy = {
-            dispatchTextAction { text ->
-                clipboardManager.setText(AnnotatedString(text))
-                haptics.confirm()
-                Toast.makeText(context, resources.getString(R.string.reader_selection_copied_toast), Toast.LENGTH_SHORT).show()
-            }
-        },
-        onAddFootnote = {
-            val sel = currentSelection ?: lastToolbarCache.selection
-            val quote = sel?.selectedText.orEmpty().trim()
-            val anchor = sel?.anchor
-            engineController?.clearSelection()
-            if (quote.isNotEmpty() && currentChapterIndex >= 0) {
-                onChromeEvent(
-                    ChromeEvent.OpenFootnoteEditor(
-                        FootnoteEditorRequest.NewCustom(
-                            chapterIndex = currentChapterIndex,
-                            quote = quote,
-                            startCharOffset = anchor?.chapterStartOffset,
-                            endCharOffset = anchor?.chapterEndOffset,
-                            textPrefix = anchor?.textPrefix.orEmpty(),
-                            textSuffix = anchor?.textSuffix.orEmpty(),
-                            isCrossBlock = anchor?.isCrossBlock ?: false
-                        )
-                    )
-                )
-            } else {
-                onChromeEvent(ChromeEvent.ClearSelection)
-            }
-        },
-        onReadAloud = {
-            val anchor = (currentSelection ?: lastToolbarCache.selection)?.anchor
-            engineController?.clearSelection()
-            onChromeEvent(ChromeEvent.ClearSelection)
-            onStartTtsFromAnchor(anchor?.blockIndex ?: currentCharOffset, anchor?.startOffset ?: 0)
-        },
-        onSearch = {
-            val query = (currentSelection ?: lastToolbarCache.selection)?.selectedText.orEmpty().trim()
-            engineController?.clearSelection()
-            if (query.isNotEmpty()) {
-                onSearchQuery(query)
-                onChromeEvent(ChromeEvent.OpenSearch)
-            } else {
-                onChromeEvent(ChromeEvent.ClearSelection)
-            }
-        },
-        onShare = { dispatchTextAction { ProcessTextHelper.executeShare(context, it) } },
-        onWebSearch = { dispatchTextAction { ProcessTextHelper.executeWebSearch(context, it) } },
-        onProcessTextAction = { action ->
-            dispatchTextAction { ProcessTextHelper.executeProcessText(context, it, action.component) }
-        },
-        onSizeMeasured = { measuredToolbarSize = it }
-    )
-}
 // endregion
 
 // region 3. Chrome Mode & System Bar Policies

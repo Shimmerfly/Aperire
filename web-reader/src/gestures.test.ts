@@ -782,7 +782,7 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         expect(harness.docListeners.get('touchstart')?.size).toBe(1);
         expect(harness.docListeners.get('touchcancel')?.size).toBe(1);
         expect(harness.docListeners.get('touchend')?.size).toBe(1);
-        expect(harness.docListeners.get('contextmenu')?.size).toBe(1);
+        expect(harness.docListeners.get('contextmenu')?.size ?? 0).toBe(0);
         expect(harness.docListeners.get('touchmove')?.size).toBe(1);
 
         // Re-enter initGestures
@@ -793,7 +793,7 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         expect(harness.docListeners.get('touchstart')?.size).toBe(1);
         expect(harness.docListeners.get('touchcancel')?.size).toBe(1);
         expect(harness.docListeners.get('touchend')?.size).toBe(1);
-        expect(harness.docListeners.get('contextmenu')?.size).toBe(1);
+        expect(harness.docListeners.get('contextmenu')?.size ?? 0).toBe(0);
         expect(harness.docListeners.get('touchmove')?.size).toBe(1);
 
         // Calling previous cleanup must NOT unmount the currently active instance

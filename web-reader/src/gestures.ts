@@ -494,10 +494,6 @@ export function initGestures(): () => void {
         }
     };
 
-    const onContextMenu = (e: Event) => {
-        e.preventDefault();
-    };
-
     const onTouchStart = (e: TouchEvent) => {
         if (mouseState !== null) return;
         if (lastMousePointerUpTime > 0 && performance.now() - lastMousePointerUpTime < 50) return;
@@ -815,7 +811,6 @@ export function initGestures(): () => void {
 
     if (typeof document.addEventListener === 'function') {
         document.addEventListener('click', onDocumentClick);
-        document.addEventListener('contextmenu', onContextMenu);
         document.addEventListener('touchstart', onTouchStart, { passive: true });
         document.addEventListener('touchcancel', onTouchCancel, { passive: true });
         document.addEventListener('touchend', onTouchEnd, { passive: true });
@@ -838,7 +833,6 @@ export function initGestures(): () => void {
         unsubscribeLayout();
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
             document.removeEventListener('click', onDocumentClick);
-            document.removeEventListener('contextmenu', onContextMenu);
             document.removeEventListener('touchstart', onTouchStart);
             syncTouchMoveListener(null);
             document.removeEventListener('touchcancel', onTouchCancel);

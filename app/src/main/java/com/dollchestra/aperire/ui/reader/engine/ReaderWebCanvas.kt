@@ -865,6 +865,7 @@ fun ReaderWebCanvas(
                                 pageTurnController.requestProgrammaticTurn(forward = forward)
                             }
                         }
+                        onSelectionAction = { latestStateRef.value.onSelectionAction?.invoke(it) }
                         onTouchActiveChanged = { active, didDrag ->
                             isCanvasTouchHeld = active
                             if (active) {
