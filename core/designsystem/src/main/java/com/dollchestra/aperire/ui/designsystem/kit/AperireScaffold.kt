@@ -1,6 +1,12 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +51,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -81,6 +88,7 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 
 // region 1. 入口与契约
@@ -112,6 +120,9 @@ enum class AperireTopBarTier {
     Primary,
     Secondary,
 }
+
+val LocalMainSearchBar = compositionLocalOf<(@Composable () -> Unit)?> { null }
+val LocalMainSearchAction = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /**
  * 可选顶栏前置动作槽位，由顶层导航容器按路由注入（例如设置子界面的全局云端下载进度图标）。
@@ -385,24 +396,60 @@ fun AperireScaffold(
                     }
                 },
                 {
-                    AperireTopAppBar(
-                        title = if (collapsingTitle) ({}) else title,
-                        tier = tier,
-                        onBack = effectiveOnBack,
-                        navigationIcon = navigationIcon,
-                        actions = {
-                            LocalScaffoldTopBarLeadingAction.current?.invoke(this)
-                            actions()
-                        },
-                        scrollBehavior = effectiveScrollBehavior,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { size ->
-                                if (measuredTopBarHeightPx.intValue != size.height) {
-                                    measuredTopBarHeightPx.intValue = size.height
+                    val mainTab = bottomInset == AperireBottomInset.MainFloatingBar && !isEmbeddedDetail
+                    val searchBar = if (mainTab) LocalMainSearchBar.current else null
+                    val topModifier = Modifier.fillMaxWidth().onSizeChanged { size ->
+                        if (measuredTopBarHeightPx.intValue != size.height) {
+                            measuredTopBarHeightPx.intValue = size.height
+                        }
+                    }
+                    val regularBar: @Composable (Modifier) -> Unit = { barModifier ->
+                        AperireTopAppBar(
+                            title = if (collapsingTitle) ({}) else title,
+                            tier = tier,
+                            onBack = effectiveOnBack,
+                            navigationIcon = navigationIcon,
+                            actions = {
+                                if (mainTab) LocalMainSearchAction.current?.invoke()
+                                LocalScaffoldTopBarLeadingAction.current?.invoke(this)
+                                actions()
+                            },
+                            scrollBehavior = effectiveScrollBehavior,
+                            modifier = barModifier,
+                        )
+                    }
+                    if (!mainTab) {
+                        regularBar(topModifier)
+                    } else {
+                        AnimatedContent(
+                            targetState = searchBar,
+                            contentKey = { it != null },
+                            modifier = topModifier.clipToBounds(),
+                            contentAlignment = Alignment.TopCenter,
+                            transitionSpec = {
+                                val opening = targetState != null
+                                ContentTransform(
+                                    targetContentEnter = if (opening) {
+                                        slideInVertically(MotionTokens.ExpressiveCollapseIntOffset) { -it }
+                                    } else EnterTransition.None,
+                                    initialContentExit = if (opening) ExitTransition.None else {
+                                        slideOutVertically(MotionTokens.ExpressiveCollapseIntOffset) { -it }
+                                    },
+                                    targetContentZIndex = if (opening) 1f else 0f,
+                                    sizeTransform = null,
+                                )
+                            },
+                            label = "main_top_search",
+                        ) { field ->
+                            if (field == null) {
+                                regularBar(Modifier.fillMaxWidth())
+                            } else {
+                                Box(Modifier.padding(start = safeStartDp, end = safeEndDp, top = topBarInsetTop)) {
+                                    field()
                                 }
                             }
-                    )
+                        }
+                    }
                 },
                 {
                     Box(

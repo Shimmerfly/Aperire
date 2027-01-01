@@ -29,6 +29,8 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
 import kotlin.math.abs
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireInputChip
@@ -48,7 +50,7 @@ class MainScreenContentUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun mainDockSearch_expandAndCollapseTransitionsTabsSearchAndFloatingChips() {
+    fun topSearch_opensAboveContentAndRestoresLabeledNavigation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var isSearchActive by mutableStateOf(false)
         var query by mutableStateOf("")
@@ -85,7 +87,9 @@ class MainScreenContentUiTest {
                         )
                     },
                     onTabSelected = {},
-                ) {}
+                ) {
+                    AperireScaffold(title = "Test", bottomInset = AperireBottomInset.MainFloatingBar) {}
+                }
             }
         }
 
@@ -95,6 +99,7 @@ class MainScreenContentUiTest {
 
         composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(searchLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.nav_settings)).assertIsDisplayed()
         val collapsedBounds = composeRule.onNodeWithContentDescription(searchLabel).getUnclippedBoundsInRoot()
 
         composeRule.onNodeWithContentDescription(searchLabel).performSemanticsAction(SemanticsActions.OnClick)
@@ -105,11 +110,15 @@ class MainScreenContentUiTest {
         composeRule.onNodeWithText("History").assertIsDisplayed()
         composeRule.onNodeWithText("Author").assertIsDisplayed()
         val expandedBounds = composeRule.onNodeWithContentDescription(closeLabel).getUnclippedBoundsInRoot()
-        assertTrue(
-            "Dock vertical baseline should remain stable between collapsed and expanded states",
-            abs((collapsedBounds.bottom - expandedBounds.bottom).value) < 1f,
-        )
+        assertTrue(collapsedBounds.bottom < 160.dp)
+        assertTrue(expandedBounds.bottom < 160.dp)
+        composeRule.onNodeWithText(bookshelfTabLabel).assertDoesNotExist()
 
+        assertTrue(
+            "Close button should have a full touch target",
+            composeRule.onNodeWithContentDescription(closeLabel).fetchSemanticsNode().touchBoundsInRoot.height >=
+                with(composeRule.density) { 48.dp.toPx() },
+        )
         composeRule.onNodeWithContentDescription(closeLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
@@ -120,10 +129,6 @@ class MainScreenContentUiTest {
             "Collapsed search button should settle back to its exact origin without residual drift",
             abs((collapsedBounds.left - restoredBounds.left).value) < 1f &&
                 abs((collapsedBounds.bottom - restoredBounds.bottom).value) < 1f,
-        )
-        assertTrue(
-            "Expanded close hit target should keep full dock height for reliable tap tolerance",
-            expandedBounds.bottom - expandedBounds.top >= 56.dp,
         )
     }
 

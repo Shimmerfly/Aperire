@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookGroup
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
@@ -206,7 +208,9 @@ class BookshelfSelectionDockUiTest {
                     searchState = DockSearchInputState(),
                     onTabSelected = {},
                     isDockHiddenBySelection = isHiddenBySelection,
-                ) {}
+                ) {
+                    AperireScaffold(title = "Test", bottomInset = AperireBottomInset.MainFloatingBar) {}
+                }
             }
         }
 
