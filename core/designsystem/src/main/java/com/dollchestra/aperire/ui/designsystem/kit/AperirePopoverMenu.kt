@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +19,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
@@ -42,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -88,16 +88,7 @@ private val PopoverExitSpring = spring<Float>(
 
 private val AlwaysInteractive: () -> Boolean = { true }
 private val LocalPopoverInteractive = staticCompositionLocalOf { AlwaysInteractive }
-private val LocalMenuGroupShape = staticCompositionLocalOf<Shape?> { null }
 private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> {{}}
-
-private val MenuItemExtraHorizontalPadding: Dp = 6.dp
-private val MenuGroupVerticalPadding: Dp = 4.dp
-private val MenuSelectedOuterInset: Dp = 8.dp
-private val MenuLeadingSlotSize: Dp = 24.dp
-private val MenuOuterItemRadiusThreshold: Dp = 8.dp
-private val MenuMinOuterItemRadius: Dp = 6.dp
-private val MenuSelectedInnerItemRadius: Dp = 12.dp
 
 enum class PopoverDirection {
     Auto,
@@ -261,7 +252,7 @@ private fun AperirePopoverMenuFrame(
             LocalMenuDismiss provides dismiss,
         ) {
             Column(
-                modifier = Modifier.width(width),
+                modifier = Modifier.widthIn(max = width).width(IntrinsicSize.Max),
                 content = content,
             )
         }
@@ -413,9 +404,6 @@ fun AperireSelectableMenuItem(
 ) {
     val haptics = AperireHaptics.current
     val isInteractive = LocalPopoverInteractive.current
-    val groupShape = LocalMenuGroupShape.current
-    val resolvedShapes = rememberMenuItemShapes(shapes, groupShape)
-    val hasLeadingSlot = leadingIcon != null || selectedLeadingIcon != null
     SelectableDropdownMenuItem(
         selected = selected,
         onClick = {
@@ -424,10 +412,10 @@ fun AperireSelectableMenuItem(
             onClick()
         },
         text = text,
-        shapes = resolvedShapes,
-        modifier = modifier.menuItemOuterPadding(),
-        leadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = leadingIcon) }) else null,
-        selectedLeadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = selectedLeadingIcon) }) else null,
+        shapes = shapes,
+        modifier = modifier,
+        leadingIcon = leadingIcon,
+        selectedLeadingIcon = selectedLeadingIcon ?: { MenuCheckIcon() },
         trailingContent = trailingContent,
         supportingText = supportingText,
         enabled = enabled,
@@ -457,9 +445,6 @@ fun AperireCheckableMenuItem(
 ) {
     val haptics = AperireHaptics.current
     val isInteractive = LocalPopoverInteractive.current
-    val groupShape = LocalMenuGroupShape.current
-    val resolvedShapes = rememberMenuItemShapes(shapes, groupShape)
-    val hasLeadingSlot = leadingIcon != null || checkedLeadingIcon != null
     CheckableDropdownMenuItem(
         checked = checked,
         onCheckedChange = { next ->
@@ -468,12 +453,10 @@ fun AperireCheckableMenuItem(
             onCheckedChange(next)
         },
         text = text,
-        shapes = resolvedShapes,
-        modifier = modifier
-            .menuItemOuterPadding()
-            .padding(vertical = AperireMenuDefaults.CheckableItemSpacing / 2),
-        leadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = leadingIcon) }) else null,
-        checkedLeadingIcon = if (hasLeadingSlot) ({ MenuLeadingSlot(content = checkedLeadingIcon ?: { MenuCheckIcon() }) }) else null,
+        shapes = shapes,
+        modifier = modifier.padding(vertical = AperireMenuDefaults.CheckableItemSpacing / 2),
+        leadingIcon = leadingIcon,
+        checkedLeadingIcon = checkedLeadingIcon ?: { MenuCheckIcon() },
         trailingContent = trailingContent,
         supportingText = supportingText,
         enabled = enabled,
@@ -497,19 +480,14 @@ fun AperireMenuGroup(
         modifier = modifier.aperireDropShadow(shape = shapes.shape, level = AperireShadowLevel.Panel),
         propagateMinConstraints = true,
     ) {
-        CompositionLocalProvider(LocalMenuGroupShape provides shapes.shape) {
-            DropdownMenuGroup(
-                shapes = shapes,
-                containerColor = containerColor,
-                tonalElevation = tonalElevation,
-                shadowElevation = 0.dp,
-                border = border,
-            ) {
-                Spacer(Modifier.height(MenuGroupVerticalPadding))
-                content()
-                Spacer(Modifier.height(MenuGroupVerticalPadding))
-            }
-        }
+        DropdownMenuGroup(
+            shapes = shapes,
+            containerColor = containerColor,
+            tonalElevation = tonalElevation,
+            shadowElevation = 0.dp,
+            border = border,
+            content = content,
+        )
     }
 }
 
@@ -603,72 +581,6 @@ fun AperireScrollableMenuColumn(
             .padding(top = shadowLevel.bleedTop, bottom = shadowLevel.bleedBottom),
         content = content,
     )
-}
-
-@Composable
-private fun MenuLeadingSlot(content: (@Composable () -> Unit)?) {
-    Box(
-        modifier = Modifier.size(MenuLeadingSlotSize),
-        contentAlignment = Alignment.Center,
-    ) {
-        content?.invoke()
-    }
-}
-
-private fun Modifier.menuItemOuterPadding(): Modifier =
-    padding(horizontal = MenuItemExtraHorizontalPadding)
-
-private fun RoundedCornerShape.cornerRadiiPx(density: Density): List<Float> {
-    val size = Size(width = 1000f, height = 1000f)
-    return with(density) {
-        listOf(
-            topStart.toPx(size, this),
-            topEnd.toPx(size, this),
-            bottomEnd.toPx(size, this),
-            bottomStart.toPx(size, this),
-        )
-    }
-}
-
-@Composable
-private fun rememberMenuItemShapes(
-    shapes: MenuItemShapes,
-    groupShape: Shape?,
-): MenuItemShapes {
-    val density = LocalDensity.current
-    return remember(shapes, groupShape, density) {
-        with(density) {
-            val roundedGroup = groupShape as? RoundedCornerShape ?: return@remember shapes
-            val groupRadii = roundedGroup.cornerRadiiPx(density)
-            val normalRadii = (shapes.shape as? RoundedCornerShape)?.cornerRadiiPx(density)
-                ?: return@remember shapes
-            val thresholdPx = MenuOuterItemRadiusThreshold.toPx()
-            val insetPx = MenuSelectedOuterInset.toPx()
-            val minOuterPx = MenuMinOuterItemRadius.toPx()
-            val innerSelectedPx = MenuSelectedInnerItemRadius.toPx()
-
-            val hasOuterTop = normalRadii[0] >= thresholdPx
-            val hasOuterBottom = normalRadii[2] >= thresholdPx
-
-            fun resolvedOuterRadius(groupRadius: Float): Dp =
-                (groupRadius - insetPx).coerceIn(minOuterPx, innerSelectedPx).toDp()
-
-            val normalTop = if (hasOuterTop) resolvedOuterRadius(groupRadii[0]) else normalRadii[0].toDp()
-            val normalTopEnd = if (hasOuterTop) resolvedOuterRadius(groupRadii[1]) else normalRadii[1].toDp()
-            val normalBottomEnd = if (hasOuterBottom) resolvedOuterRadius(groupRadii[2]) else normalRadii[2].toDp()
-            val normalBottomStart = if (hasOuterBottom) resolvedOuterRadius(groupRadii[3]) else normalRadii[3].toDp()
-
-            val selectedTop = if (hasOuterTop) resolvedOuterRadius(groupRadii[0]) else MenuSelectedInnerItemRadius
-            val selectedTopEnd = if (hasOuterTop) resolvedOuterRadius(groupRadii[1]) else MenuSelectedInnerItemRadius
-            val selectedBottomEnd = if (hasOuterBottom) resolvedOuterRadius(groupRadii[2]) else MenuSelectedInnerItemRadius
-            val selectedBottomStart = if (hasOuterBottom) resolvedOuterRadius(groupRadii[3]) else MenuSelectedInnerItemRadius
-
-            shapes.copy(
-                shape = RoundedCornerShape(normalTop, normalTopEnd, normalBottomEnd, normalBottomStart),
-                selectedShape = RoundedCornerShape(selectedTop, selectedTopEnd, selectedBottomEnd, selectedBottomStart),
-            )
-        }
-    }
 }
 
 internal class AperireMenuPositionProvider(

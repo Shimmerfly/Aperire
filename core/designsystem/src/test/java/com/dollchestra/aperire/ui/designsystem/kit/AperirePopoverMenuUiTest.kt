@@ -38,6 +38,7 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -330,6 +331,35 @@ class AperirePopoverMenuUiTest {
         composeRule.onNodeWithText("Action").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(1, clickCount)
+    }
+
+    @Test
+    fun shortActionGroupsShareTheWidestContentWithoutFillingTheWidthLimit() {
+        composeRule.setContent {
+            AperireTheme {
+                AperirePopoverMenu(expanded = true, onDismissRequest = {}, width = 236.dp) {
+                    AperireScrollableMenuColumn(maxHeight = AperireMenuDefaults.MaxHeight) {
+                        AperireMenuActionGroup(
+                            actions = listOf(AperireMenuAction("Import", {})),
+                            modifier = Modifier.testTag("first"),
+                            groupIndex = 0,
+                            groupCount = 2,
+                        )
+                        AperireMenuGroupDivider()
+                        AperireMenuActionGroup(
+                            actions = listOf(AperireMenuAction("New category", {})),
+                            modifier = Modifier.testTag("second"),
+                            groupIndex = 1,
+                            groupCount = 2,
+                        )
+                    }
+                }
+            }
+        }
+        val first = composeRule.onNodeWithTag("first").assertIsDisplayed().fetchSemanticsNode().size.width
+        val second = composeRule.onNodeWithTag("second").assertIsDisplayed().fetchSemanticsNode().size.width
+        assertEquals(first, second)
+        assertTrue(first < with(composeRule.density) { 236.dp.roundToPx() })
     }
 
     @Test

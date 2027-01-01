@@ -1954,13 +1954,13 @@ private fun BookDetailMoreDropdownMenu(
     }
     val destructiveActions = buildList {
         if (onReleaseLocalFile != null) {
-            add(AperireMenuAction(releaseLocalFileLabel, onClick = { onReleaseLocalFile() }, icon = AperireIcons.FolderDelete))
+            add(AperireMenuAction(releaseLocalFileLabel, onClick = onReleaseLocalFile, icon = AperireIcons.FolderDelete, destructive = true))
         }
         if (onRequestRemove != null) {
-            add(AperireMenuAction(removeFromShelfLabel, onClick = { onRequestRemove() }, icon = AperireIcons.Delete))
+            add(AperireMenuAction(removeFromShelfLabel, onClick = onRequestRemove, icon = AperireIcons.Delete, destructive = true))
         }
         if (onRequestPurge != null) {
-            add(AperireMenuAction(purgeRecordLabel, onClick = { onRequestPurge() }, icon = AperireIcons.DeleteForever))
+            add(AperireMenuAction(purgeRecordLabel, onClick = onRequestPurge, icon = AperireIcons.DeleteForever, destructive = true))
         }
     }
 

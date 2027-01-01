@@ -440,7 +440,7 @@ private fun DiscoverAccountAction(
                             } ?: stringResource(R.string.discover_account_signed_in)
                             AperireSelectableMenuItem(
                                 text = { Text(userLabel) },
-                                selected = false,
+                                selected = true,
                                 onClick = { onOpenExtensionDetail(extensionId) },
                                 shapes = MenuDefaults.itemShape(index = 0, count = primaryCount),
                                 leadingIcon = { Icon(AperireIcons.Person, contentDescription = null) },
