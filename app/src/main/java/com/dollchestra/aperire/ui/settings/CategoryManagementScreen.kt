@@ -81,7 +81,6 @@ import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
@@ -89,6 +88,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
@@ -96,6 +96,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemShapes
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableListShapes
@@ -609,7 +610,7 @@ private fun CategoryItemRow(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle {
     val autoRule = category.autoRule
     val activeConditionCount = autoRule?.takeIf { it.isActive }?.effectiveConditions?.size ?: 0
     val isRulePaused = autoRule != null &&

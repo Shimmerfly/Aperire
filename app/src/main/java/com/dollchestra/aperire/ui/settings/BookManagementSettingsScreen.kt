@@ -45,6 +45,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -163,7 +164,7 @@ fun BookManagementSettingsContent(
     persistedUris: Set<String> = emptySet(),
     configuredCloudServices: Set<CloudServiceType> = emptySet(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-) {
+) = AperireSettingsStyle {
     val showExcludedDirs = settings.scanDirectories.isNotEmpty() || settings.excludedDirectories.isNotEmpty()
 
     AperireScaffold(
@@ -178,7 +179,7 @@ fun BookManagementSettingsContent(
             verticalArrangement = Arrangement.Top,
             modifier = Modifier.fillMaxSize(),
         ) {
-            listSections {
+            listSections(settings = true) {
                 section(
                     keyPrefix = "scan_dirs",
                     titleRes = R.string.book_management_section_scan_dirs,

@@ -35,9 +35,9 @@ import com.dollchestra.aperire.domain.library.GroupAliasScope
 import com.dollchestra.aperire.ui.components.category.GroupAliasEditorSheet
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFabDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
@@ -45,6 +45,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
@@ -101,7 +102,7 @@ fun GroupAliasManagementContent(
     onAction: (GroupAliasManagementAction) -> Unit,
     modifier: Modifier = Modifier,
     booksProvider: @Composable () -> List<Book> = { emptyList() },
-) {
+) = AperireSettingsStyle {
     var selectedScope by rememberSaveable { mutableStateOf(GroupAliasScope.Author) }
     var activeDialog by remember { mutableStateOf<GroupAliasDialog?>(null) }
 
@@ -216,7 +217,7 @@ fun GroupAliasManagementContent(
                             supportingContent = {
                                 Text(
                                     text = supportingText,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis

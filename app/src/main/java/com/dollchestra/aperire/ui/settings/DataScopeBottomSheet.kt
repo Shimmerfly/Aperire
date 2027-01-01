@@ -28,6 +28,7 @@ import com.dollchestra.aperire.domain.system.DataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -101,7 +102,7 @@ fun DataScopeBottomSheet(
     confirmText: String? = null,
     onConfirm: (() -> Unit)? = null,
     isBusy: Boolean = false
-) {
+) = AperireSettingsStyle {
     AperireModalBottomSheet(
         onDismissRequest = onDismissRequest,
         dismissible = !isBusy,
@@ -109,7 +110,7 @@ fun DataScopeBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Row(
                 modifier = Modifier

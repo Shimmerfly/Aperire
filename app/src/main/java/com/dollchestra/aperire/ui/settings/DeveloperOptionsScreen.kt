@@ -37,9 +37,11 @@ import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -47,7 +49,7 @@ import kotlinx.coroutines.launch
 
 private object DeveloperOptionsDefaults {
     const val TAG = "DeveloperOptionsScreen"
-    val SectionSpacing = 16.dp
+    val SectionSpacing = AperireListSpacing.SettingsGroupGap
     val BottomSpacing = 24.dp
 }
 
@@ -155,7 +157,7 @@ fun DeveloperOptionsContent(
     snackbarHostState: SnackbarHostState,
     onAction: (DeveloperOptionsAction) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle {
     val context = LocalContext.current
     var showResetEngineDialog by remember { mutableStateOf(false) }
     var showResetPrefsDialog by remember { mutableStateOf(false) }

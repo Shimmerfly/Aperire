@@ -44,6 +44,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentColors
@@ -258,7 +259,7 @@ private fun StorageSegmentedLegendList(
     focusedId: String?,
     onToggleFocus: (String) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle(enabled = false) {
     AperireListGroup(modifier = modifier.fillMaxWidth()) {
         items(
             items = items,

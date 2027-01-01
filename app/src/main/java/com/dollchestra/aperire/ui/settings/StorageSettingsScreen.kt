@@ -41,10 +41,12 @@ import com.dollchestra.aperire.domain.system.DataScopeOptions
 import com.dollchestra.aperire.domain.system.LocalBackupSettings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -63,8 +65,7 @@ private object StorageSettingsDefaults {
     val RESTORE_MIME_TYPES = arrayOf("application/zip", "application/octet-stream", "*/*")
     val BACKUP_TIMESTAMP_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
 
-    val SectionSpacing = 16.dp
-    val SectionHeaderBottomPadding = 6.dp
+    val SectionSpacing = AperireListSpacing.SettingsGroupGap
     val AutoBackupGroupSpacing = 8.dp
     val ButtonSpinnerSize = 16.dp
 }
@@ -157,7 +158,7 @@ fun StorageSettingsContent(
     onAction: (StorageSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-) {
+) = AperireSettingsStyle {
     val isOperationIdle = uiState.isIdle
     val isActionEnabled = isOperationIdle || uiState.operation is StorageOperationState.CalculatingStorage
     val isAutoBackupRunning = uiState.isAutoBackupRunning
@@ -209,7 +210,6 @@ fun StorageSettingsContent(
             item(key = "backup_header") {
                 AperireSectionHeader(
                     title = stringResource(R.string.data_backup_section_backup),
-                    modifier = Modifier.padding(bottom = StorageSettingsDefaults.SectionHeaderBottomPadding)
                 )
             }
             listGroup(
@@ -250,7 +250,6 @@ fun StorageSettingsContent(
             item(key = "auto_backup_header") {
                 AperireSectionHeader(
                     title = stringResource(R.string.data_backup_auto_title),
-                    modifier = Modifier.padding(bottom = StorageSettingsDefaults.SectionHeaderBottomPadding)
                 )
             }
             listGroup(
@@ -363,7 +362,6 @@ fun StorageSettingsContent(
             item(key = "cleanup_header") {
                 AperireSectionHeader(
                     title = stringResource(R.string.data_backup_section_cleanup),
-                    modifier = Modifier.padding(bottom = StorageSettingsDefaults.SectionHeaderBottomPadding)
                 )
             }
             listGroup(keyPrefix = "storage_cleanup") {

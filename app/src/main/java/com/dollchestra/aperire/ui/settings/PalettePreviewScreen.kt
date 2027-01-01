@@ -78,10 +78,12 @@ import com.dollchestra.aperire.domain.system.resolveSpecVersion
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireContentWidth
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -109,7 +111,7 @@ private object PalettePreviewDefaults {
 
     val WideLayoutBreakpoint = 600.dp
     val RolesLandscapeBreakpoint = 680.dp
-    val SectionSpacing = 16.dp
+    val SectionSpacing = AperireListSpacing.SettingsGroupGap
     val TonalStripShape = RoundedCornerShape(6.dp)
     val PopoverWidth = 272.dp
     val TileHeight = 46.dp
@@ -150,7 +152,7 @@ fun PalettePreviewScreen(
     settings: AppearanceSettings,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle {
     val context = LocalContext.current
     val onCopyColor = remember(context) { { hex: String -> copyColorToClipboard(context, hex) } }
     val currentSeedColor = remember(settings.seedColorHex, context) {

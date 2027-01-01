@@ -75,14 +75,15 @@ import com.dollchestra.aperire.domain.system.WebDavProtocol
 import com.dollchestra.aperire.domain.system.toDataScopeOptions
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireUserAvatar
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
@@ -92,7 +93,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -103,8 +103,7 @@ import com.dollchestra.aperire.ui.navigation.findActivity
 // region 1. 入口与交互契约
 
 private object AccountsDefaults {
-    val SectionSpacing = 16.dp
-    val SectionHeaderBottomPadding = 6.dp
+    val SectionSpacing = AperireListSpacing.SettingsGroupGap
     val AvatarHeroSize = 92.dp
     val ServiceIconSize = 18.dp
     val BadgeIndicatorSize = 14.dp
@@ -269,7 +268,7 @@ fun AccountsSettingsContent(
     onAction: (AccountsAction) -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
-) {
+) = AperireSettingsStyle {
     var activeModal by remember { mutableStateOf(AccountsModal.None) }
 
     val avatarPickerLauncher = rememberLauncherForActivityResult(
@@ -323,7 +322,6 @@ fun AccountsSettingsContent(
 
             item(key = "service_type_selector", contentType = "service_selector") {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(AccountsDefaults.SectionHeaderBottomPadding),
                     modifier = Modifier.padding(bottom = AccountsDefaults.SectionSpacing)
                 ) {
                     AperireSectionHeader(title = stringResource(R.string.accounts_section_services))
@@ -426,7 +424,6 @@ fun AccountsSettingsContent(
             item(key = "cloud_actions_header") {
                 AperireSectionHeader(
                     title = stringResource(R.string.accounts_section_actions),
-                    modifier = Modifier.padding(bottom = AccountsDefaults.SectionHeaderBottomPadding)
                 )
             }
             listGroup(
@@ -456,7 +453,6 @@ fun AccountsSettingsContent(
             item(key = "auto_sync_header") {
                 AperireSectionHeader(
                     title = stringResource(R.string.accounts_auto_sync_title),
-                    modifier = Modifier.padding(bottom = AccountsDefaults.SectionHeaderBottomPadding)
                 )
             }
             listGroup(
@@ -748,13 +744,13 @@ private fun AvatarActionsBottomSheet(
     onChoosePhoto: () -> Unit,
     onResetAvatar: () -> Unit,
     onDismissRequest: () -> Unit
-) {
+) = AperireSettingsStyle {
     val hasCloudAccountAvatar = hasGoogleAccount || hasOneDriveAccount
     AperireModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
                 text = stringResource(R.string.accounts_avatar_sheet_title),
@@ -1140,7 +1136,6 @@ internal fun S3ConfigurationContent(
     onSaveConfig: () -> Unit,
     onClearConfig: () -> Unit
 ) {
-    val haptics = AperireHaptics.current
 
     var secretVisible by remember { mutableStateOf(false) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
@@ -1283,37 +1278,12 @@ internal fun S3ConfigurationContent(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(ExpressiveShapes.medium)
-                .clickable {
-                    haptics.toggle(!draftConfig.pathStyle)
-                    onPathStyleChange(!draftConfig.pathStyle)
-                }
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = stringResource(R.string.accounts_s3_path_style),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(R.string.accounts_s3_path_style_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            AperireSwitch(
+        AperireSettingsStyle {
+            AperireSwitchItem(
+                title = stringResource(R.string.accounts_s3_path_style),
+                subtitle = stringResource(R.string.accounts_s3_path_style_desc),
                 checked = draftConfig.pathStyle,
-                onCheckedChange = onPathStyleChange
+                onCheckedChange = onPathStyleChange,
             )
         }
 
