@@ -344,7 +344,7 @@ private fun TickerSegmentedRow(
         val leadingFree = (targetWidth - contentWidth).coerceAtLeast(0)
         var cursorX = when {
             isEndAligned -> targetWidth
-            isCenterAligned -> targetWidth - leadingFree / 2
+            isCenterAligned -> leadingFree / 2
             else -> leadingFree
         }
         val step = if (isEndAligned) -1 else 1

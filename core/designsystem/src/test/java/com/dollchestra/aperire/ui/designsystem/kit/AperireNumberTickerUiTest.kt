@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +50,35 @@ class AperireNumberTickerUiTest {
 
     private fun leafMatcher(text: String): SemanticsMatcher =
         hasText(text) and SemanticsMatcher("isNotClearingSemantics") { !it.config.isClearingSemantics }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun centeredSliderValuesRenderDigitsAndUnitsInsideTheirBounds() {
+        val labels = listOf("900", "1.65x", "12 dp", "0.0 sp")
+        composeRule.setContent {
+            AperireTheme {
+                Column {
+                    labels.forEach { label ->
+                        AperireTickerText(
+                            text = label,
+                            modifier = Modifier.testTag(label),
+                            horizontalArrangement = Arrangement.Center,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+        labels.forEach { label ->
+            val image = composeRule.onNodeWithTag(label).captureToImage().asAndroidBitmap()
+            val half = image.width / 2
+            for (left in listOf(0, half)) {
+                val part = android.graphics.Bitmap.createBitmap(image, left, 0, half, image.height)
+                assertTrue("Missing text in $label at x=$left", rowInkCounts(part).sum() > 0)
+            }
+        }
+    }
 
     @Test
     fun incrementSingleDigit_onlyChangedPlaceRollsWhileUnchangedDigitsStayStill() {
@@ -496,6 +526,6 @@ class AperireNumberTickerUiTest {
                 if (y > maxY) maxY = y
             }
         }
-        return counts.copyOfRange(minY, maxY + 1)
+        return if (maxY < minY) IntArray(0) else counts.copyOfRange(minY, maxY + 1)
     }
 }
