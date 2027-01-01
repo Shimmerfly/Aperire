@@ -72,6 +72,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
@@ -112,7 +113,7 @@ fun CategoryEditorSheet(
     editingCategory: Category? = null,
     onDismissRequest: () -> Unit,
     onConfirm: (CategoryEditorResult) -> Unit
-) {
+) = AperireSettingsStyle {
     val isEditing = editingCategory != null
 
     val initialRule = editingCategory?.autoRule
@@ -190,7 +191,7 @@ fun CategoryEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
         ) {
             Text(
                 text = stringResource(
@@ -813,59 +814,27 @@ private fun QuickCategoryPresetRow(
 private fun RuleMatchPreviewSection(
     matchedBookCount: Int
 ) {
-    AperireListGroup(
-        containerColor = MaterialTheme.colorScheme.surfaceBright,
-        modifier = Modifier.fillMaxWidth()
+    val title = if (matchedBookCount > 0) {
+        pluralStringResource(R.plurals.bookshelf_category_rule_match_preview, matchedBookCount, matchedBookCount)
+    } else {
+        stringResource(R.string.bookshelf_category_rule_match_none)
+    }
+    AperireListItem(
+        leadingContent = {
+            Icon(
+                imageVector = AperireIcons.LibraryBooks,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        },
+        supportingContent = { Text(stringResource(R.string.bookshelf_category_rule_live_desc)) },
     ) {
-        item(key = "match_preview") {
-            val shape = LocalListItemShape.current ?: RoundedCornerShape(16.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(defaultListContainerColor())
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Icon(
-                    imageVector = AperireIcons.LibraryBooks,
-                    contentDescription = null,
-                    tint = if (matchedBookCount > 0) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    AperireTickerText(
-                        text = if (matchedBookCount > 0) {
-                            pluralStringResource(
-                                R.plurals.bookshelf_category_rule_match_preview,
-                                matchedBookCount,
-                                matchedBookCount
-                            )
-                        } else {
-                            stringResource(R.string.bookshelf_category_rule_match_none)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = if (matchedBookCount > 0) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        label = "category_rule_match_preview_ticker",
-                    )
-                    Text(
-                        text = stringResource(R.string.bookshelf_category_rule_live_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        AperireTickerText(
+            text = title,
+            numericAnchor = matchedBookCount.toDouble(),
+            label = "category_rule_match_preview_ticker",
+        )
     }
 }
 

@@ -2,7 +2,6 @@ package com.dollchestra.aperire.ui.components.cloud
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -22,7 +20,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -41,6 +38,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -117,7 +115,7 @@ fun DirectoryListSection(
     onRemoveClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     persistedUris: Set<String> = emptySet(),
-) {
+) = AperireSettingsStyle {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
@@ -135,37 +133,21 @@ fun DirectoryListSection(
                     AperireListItem(
                         onClick = if (isRevoked) onAddClick else null,
                         leadingContent = {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isExcluded || isRevoked) {
-                                    MaterialTheme.colorScheme.errorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.secondaryContainer
+                            Icon(
+                                imageVector = when {
+                                    isRevoked -> AperireIcons.Lock
+                                    isExcluded -> AperireIcons.FolderOff
+                                    else -> AperireIcons.Folder
                                 },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = when {
-                                            isRevoked -> AperireIcons.Lock
-                                            isExcluded -> AperireIcons.FolderOff
-                                            else -> AperireIcons.Folder
-                                        },
-                                        contentDescription = null,
-                                        tint = if (isExcluded || isRevoked) {
-                                            MaterialTheme.colorScheme.onErrorContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        },
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
+                                contentDescription = null,
+                                tint = if (isExcluded || isRevoked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp),
+                            )
                         },
                         content = {
                             Text(
                                 text = displayPath,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -222,7 +204,7 @@ fun CloudDirectoryListSection(
     onRemoveClick: (String) -> Unit,
     onConfigureCloudAccounts: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
@@ -281,32 +263,16 @@ private fun CloudDirectoryRow(
     AperireListItem(
         onClick = if (!isConfigured) onConfigureCloudAccounts else null,
         leadingContent = {
-            Surface(
-                shape = CircleShape,
-                color = if (isConfigured) {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.errorContainer
-                },
-                modifier = Modifier.size(36.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    CloudServiceBrandIcon(
-                        serviceType = dir.serviceType,
-                        webDavTint = if (isConfigured) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        },
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            CloudServiceBrandIcon(
+                serviceType = dir.serviceType,
+                webDavTint = if (isConfigured) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(24.dp),
+            )
         },
         content = {
             Text(
                 text = dir.displayPath,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

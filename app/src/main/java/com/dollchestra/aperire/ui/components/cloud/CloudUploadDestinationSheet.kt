@@ -1,5 +1,8 @@
 package com.dollchestra.aperire.ui.components.cloud
 
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +58,6 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookImportOrigin
 import com.dollchestra.aperire.domain.book.extractLocalRelativeSubdirectories
 import com.dollchestra.aperire.domain.book.resolveImportOrigin
-import com.dollchestra.aperire.domain.library.BookManagementSettings
 import com.dollchestra.aperire.domain.library.CloudScanDirectory
 import com.dollchestra.aperire.domain.library.CloudUploadDestination
 import com.dollchestra.aperire.domain.library.CloudUploadRequest
@@ -65,8 +67,6 @@ import com.dollchestra.aperire.domain.system.OneDriveAccountProfile
 import com.dollchestra.aperire.domain.system.S3Config
 import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
@@ -588,60 +588,15 @@ fun CloudUploadDestinationSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    AperireListItem(
-                        onClick = {
-                            haptics.toggle(!preserveLocalStructure)
-                            preserveLocalStructure = !preserveLocalStructure
-                        },
-                        shapes = aperireListShapes(index = 0, count = 1),
-                        leadingContent = {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (preserveLocalStructure) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = AperireIcons.AccountTree,
-                                        contentDescription = null,
-                                        tint = if (preserveLocalStructure) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        },
-                        content = {
-                            Text(
-                                text = stringResource(R.string.cloud_upload_preserve_structure_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = previewSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        trailingContent = {
-                            AperireSwitch(
-                                checked = preserveLocalStructure,
-                                onCheckedChange = { preserveLocalStructure = it }
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    AperireSettingsStyle {
+                        AperireSwitchItem(
+                            title = stringResource(R.string.cloud_upload_preserve_structure_title),
+                            subtitle = previewSubtitle,
+                            icon = AperireIcons.AccountTree,
+                            checked = preserveLocalStructure,
+                            onCheckedChange = { preserveLocalStructure = it },
+                        )
+                    }
                 }
 
                 if (!errorMessage.isNullOrBlank()) {

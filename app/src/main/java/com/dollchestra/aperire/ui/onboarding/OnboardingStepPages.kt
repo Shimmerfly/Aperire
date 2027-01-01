@@ -63,15 +63,16 @@ import com.dollchestra.aperire.ui.components.cloud.DirectoryListSection
 import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemSubtitle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemTitle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -383,7 +384,7 @@ internal fun OnboardingAppearanceStep(
     onSpecimenSlotCenterY: (Float) -> Unit,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
 
@@ -396,7 +397,7 @@ internal fun OnboardingAppearanceStep(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SettingsGroupGap),
         modifier = modifier.fillMaxWidth(),
     ) {
         OnboardingEditorialHeader(
@@ -970,14 +971,14 @@ internal fun OnboardingStoragePermissionsStep(
     uiState: OnboardingUiState,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = AperireSettingsStyle {
     val configuredCloudServices = remember(uiState.accountsState) {
         CloudServiceType.entries.filterTo(LinkedHashSet()) { it.isConfiguredIn(uiState.accountsState) }
     }
     val greenAccent = MaterialTheme.accentColors[ExpressiveAccent.Green]
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.BlockGap),
+        verticalArrangement = Arrangement.spacedBy(AperireListSpacing.SettingsGroupGap),
         modifier = modifier.fillMaxWidth(),
     ) {
         OnboardingEditorialHeader(

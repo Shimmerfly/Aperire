@@ -30,11 +30,13 @@ import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOrderOption
@@ -64,7 +66,7 @@ fun ViewOptionsBottomSheet(
     onSubGroupByChange: (BookshelfGroupBy) -> Unit = {},
     onSubGroupStyleChange: (BookshelfSubGroupStyle) -> Unit = {},
     onReshuffleRandom: () -> Unit = {},
-) {
+) = AperireSettingsStyle {
     val effectiveSubGroupBy = sanitizeSubGroupBy(groupBy, subGroupBy)
     val subGroupOptions = groupBy.availableSubGroups()
     val isRoamMode = viewMode == BookshelfViewMode.Roam
@@ -84,7 +86,7 @@ fun ViewOptionsBottomSheet(
             itemIcon = { it.icon },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 14.dp),
         )
 
@@ -92,7 +94,7 @@ fun ViewOptionsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
             AperireListGroup(
@@ -169,7 +171,7 @@ fun ViewOptionsBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(AperireListSpacing.SettingsGroupGap))
 
             Text(
                 text = stringResource(R.string.bookshelf_sort_sheet_title),

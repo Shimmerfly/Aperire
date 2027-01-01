@@ -41,7 +41,8 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -165,7 +166,7 @@ internal fun BookExportOptionsSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
         ) {
             Text(
@@ -249,7 +250,7 @@ private fun ExportOptionsToggleGroup(
     onConvertTxtToEpubChange: (Boolean) -> Unit,
     onInjectCoverChange: (Boolean) -> Unit,
     onIncludeNotesChange: (Boolean) -> Unit,
-) {
+) = AperireSettingsStyle {
     AperireListGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "file_name_preview") {
             AperireListItem(
@@ -275,7 +276,7 @@ private fun ExportOptionsToggleGroup(
 
         if (kind == ExportTargetKind.LocalEpub || kind == ExportTargetKind.LocalFb2) {
             item(key = "inject_metadata_toggle") {
-                ExportSwitchRow(
+                AperireSwitchItem(
                     title = stringResource(R.string.book_export_inject_metadata_title),
                     subtitle = stringResource(
                         if (kind == ExportTargetKind.LocalFb2) {
@@ -292,7 +293,7 @@ private fun ExportOptionsToggleGroup(
 
         if (kind == ExportTargetKind.LocalTxt) {
             item(key = "convert_txt_to_epub_toggle") {
-                ExportSwitchRow(
+                AperireSwitchItem(
                     title = stringResource(R.string.book_export_txt_as_epub_title),
                     subtitle = stringResource(R.string.book_export_txt_as_epub_desc),
                     checked = convertTxtToEpub,
@@ -303,7 +304,7 @@ private fun ExportOptionsToggleGroup(
 
         if (showCoverToggle) {
             item(key = "inject_cover_toggle") {
-                ExportSwitchRow(
+                AperireSwitchItem(
                     title = stringResource(R.string.book_export_inject_cover_title),
                     subtitle = stringResource(R.string.book_export_inject_cover_desc),
                     checked = injectCover,
@@ -314,7 +315,7 @@ private fun ExportOptionsToggleGroup(
 
         if (showNotesToggle) {
             item(key = "inject_notes_toggle") {
-                ExportSwitchRow(
+                AperireSwitchItem(
                     title = stringResource(R.string.book_export_inject_notes_title),
                     subtitle = if (noteCount > 0 || footnoteCount > 0) {
                         stringResource(R.string.book_export_inject_notes_desc_with_count, noteCount, footnoteCount)
@@ -327,40 +328,6 @@ private fun ExportOptionsToggleGroup(
             }
         }
     }
-}
-
-@Composable
-private fun ExportSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    AperireListItem(
-        selected = checked,
-        onClick = { onCheckedChange(!checked) },
-        content = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        trailingContent = {
-            AperireSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
-        },
-    )
 }
 
 @Composable
