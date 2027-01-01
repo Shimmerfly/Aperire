@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
@@ -58,16 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -94,8 +89,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemSubtitle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemTitle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -120,7 +117,6 @@ private object AboutSettingsDefaults {
     const val HERO_WATERMARK_SCROLL_ROTATION_FACTOR = 0.03f
     const val HERO_WATERMARK_SCROLL_PARALLAX_FACTOR = 0.10f
     const val EMBLEM_TAP_ROTATION_STEP_DEG = 72f
-    const val GITHUB_WATERMARK_ROTATION_DEG = -14f
 
     const val HERO_PRESS_SCALE = 0.96f
     const val STRIP_PRESS_SCALE = 0.975f
@@ -136,21 +132,15 @@ private object AboutSettingsDefaults {
     val EmblemBoxSize = 72.dp
     val EmblemCornerRadius = 22.dp
     val EmblemFlowerSize = 50.dp
-
     val UpdateStripCornerRadius = 18.dp
     val UpdateStripHorizontalPadding = 14.dp
     val UpdateStripVerticalPadding = 12.dp
+
     val UpdateSpinnerSize = 18.dp
     val UpdateSpinnerStrokeWidth = 2.dp
 
-    val GitHubIconSize = 21.dp
-    val GitHubWatermarkSize = 78.dp
-    val GitHubWatermarkOffsetX = 10.dp
-    val GitHubWatermarkOffsetY = 10.dp
 
-    val LeadingBadgeSize = 38.dp
-    val LeadingIconSize = 20.dp
-    val TrailingSmallIconSize = 16.dp
+    val LeadingIconSize = 24.dp
 
     val FooterTopPadding = 24.dp
     val FooterBottomPadding = 12.dp
@@ -281,8 +271,7 @@ fun AboutSettingsContent(
     fullVersionText: String,
     onAction: (AboutAction) -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val accents = MaterialTheme.accentColors
+) = AperireSettingsStyle {
     val listState = rememberLazyListState()
     val scrollOffsetPxProvider = remember(listState) {
         {
@@ -332,27 +321,15 @@ fun AboutSettingsContent(
             }
             listGroup(
                 keyPrefix = "about_updates",
-                bottomSpacing = AperireListSpacing.SectionGap,
+                bottomSpacing = AperireListSpacing.SettingsGroupGap,
             ) {
                 item(key = "auto_check_updates") {
-                    val autoCheckAccent = accents[ExpressiveAccent.Green]
                     AperireSwitchItem(
                         title = stringResource(R.string.about_auto_check_updates),
                         subtitle = stringResource(R.string.about_auto_check_updates_desc),
                         checked = uiState.autoCheckUpdates,
                         onCheckedChange = { onAction(AboutAction.ToggleAutoCheckUpdates(it)) },
-                        leadingContent = {
-                            AboutLeadingBadge(
-                                containerColor = autoCheckAccent.container,
-                                contentColor = autoCheckAccent.onContainer,
-                            ) {
-                                Icon(
-                                    imageVector = AperireIcons.Sync,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(AboutSettingsDefaults.LeadingIconSize),
-                                )
-                            }
-                        },
+                        icon = AperireIcons.Sync,
                     )
                 }
                 item(key = "update_channel") {
@@ -365,11 +342,10 @@ fun AboutSettingsContent(
                 }
                 if (!uiState.isNightlyBuild) {
                     item(key = "nightly_builds") {
-                        AboutAccentedListItem(
+                        AperireNavigationItem(
                             title = stringResource(R.string.about_nightly_builds),
                             subtitle = stringResource(R.string.about_nightly_builds_desc),
                             icon = AperireIcons.Bolt,
-                            accent = accents[ExpressiveAccent.Teal],
                             trailingIcon = AperireIcons.OpenInNew,
                             onClick = { onAction(AboutAction.OpenUrl(AppUpdateRepository.GITHUB_NIGHTLY_RELEASE)) },
                         )
@@ -382,29 +358,31 @@ fun AboutSettingsContent(
             }
             listGroup(
                 keyPrefix = "about_project",
-                bottomSpacing = AperireListSpacing.SectionGap,
+                bottomSpacing = AperireListSpacing.SettingsGroupGap,
             ) {
                 item(key = "source_code") {
-                    AboutGitHubListItem(
+                    AperireNavigationItem(
+                        title = stringResource(R.string.about_source_code),
+                        subtitle = AboutSettingsDefaults.GITHUB_REPO_HANDLE,
+                        icon = AperireIcons.Code,
+                        trailingIcon = AperireIcons.OpenInNew,
                         onClick = { onAction(AboutAction.OpenUrl(AppUpdateRepository.GITHUB_REPO)) },
                     )
                 }
                 item(key = "changelog") {
-                    AboutAccentedListItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.about_changelog),
                         subtitle = stringResource(R.string.about_changelog_desc),
                         icon = AperireIcons.ReceiptLong,
-                        accent = accents[ExpressiveAccent.Amber],
                         trailingIcon = AperireIcons.KeyboardArrowRight,
                         onClick = { onAction(AboutAction.OpenChangelog) },
                     )
                 }
                 item(key = "report_issue") {
-                    AboutAccentedListItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.about_report_issue),
                         subtitle = stringResource(R.string.about_report_issue_desc),
                         icon = AperireIcons.BugReport,
-                        accent = accents[ExpressiveAccent.Coral],
                         trailingIcon = AperireIcons.OpenInNew,
                         onClick = { onAction(AboutAction.ReportIssue) },
                     )
@@ -416,34 +394,31 @@ fun AboutSettingsContent(
             }
             listGroup(
                 keyPrefix = "about_legal",
-                bottomSpacing = AperireListSpacing.SectionGap,
+                bottomSpacing = AperireListSpacing.SettingsGroupGap,
             ) {
                 item(key = "project_license") {
-                    AboutAccentedListItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.about_project_license),
                         subtitle = stringResource(R.string.about_project_license_desc),
                         icon = AperireIcons.Copyright,
-                        accent = accents[ExpressiveAccent.Teal],
                         trailingIcon = AperireIcons.KeyboardArrowRight,
                         onClick = { onAction(AboutAction.OpenLegalDocument(LegalDocumentType.ProjectLicense)) },
                     )
                 }
                 item(key = "privacy_policy") {
-                    AboutAccentedListItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.about_privacy_policy),
                         subtitle = stringResource(R.string.about_privacy_policy_desc),
                         icon = AperireIcons.Policy,
-                        accent = accents[ExpressiveAccent.Green],
                         trailingIcon = AperireIcons.KeyboardArrowRight,
                         onClick = { onAction(AboutAction.OpenLegalDocument(LegalDocumentType.PrivacyPolicy)) },
                     )
                 }
                 item(key = "open_source_licenses") {
-                    AboutAccentedListItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.about_licenses),
                         subtitle = stringResource(R.string.about_licenses_desc),
                         icon = AperireIcons.Description,
-                        accent = accents[ExpressiveAccent.Purple],
                         trailingIcon = AperireIcons.KeyboardArrowRight,
                         onClick = { onAction(AboutAction.OpenLicenses) },
                     )
@@ -455,11 +430,10 @@ fun AboutSettingsContent(
             }
             listGroup(keyPrefix = "about_developer") {
                 item(key = "developer_options") {
-                    AboutAccentedListItem(
+                    AperireNavigationItem(
                         title = stringResource(R.string.about_developer_options),
                         subtitle = stringResource(R.string.about_developer_options_desc),
                         icon = AperireIcons.DeveloperMode,
-                        accent = accents[ExpressiveAccent.Slate],
                         trailingIcon = AperireIcons.KeyboardArrowRight,
                         onClick = { onAction(AboutAction.OpenDeveloperOptions) },
                     )
@@ -730,6 +704,7 @@ private fun AboutUpdateActionStrip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val updateTypography = remember { androidx.compose.material3.Typography() }
     val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
     val greenAccent = MaterialTheme.accentColors[ExpressiveAccent.Green]
@@ -807,14 +782,13 @@ private fun AboutUpdateActionStrip(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.about_check_update),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = updateTypography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = updateTypography.bodyMedium,
                     color = contentColor.copy(alpha = 0.78f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -826,7 +800,7 @@ private fun AboutUpdateActionStrip(
                     imageVector = AperireIcons.KeyboardArrowRight,
                     contentDescription = null,
                     tint = contentColor.copy(alpha = 0.72f),
-                    modifier = Modifier.size(AboutSettingsDefaults.TrailingSmallIconSize),
+                    modifier = Modifier.size(AboutSettingsDefaults.LeadingIconSize),
                 )
             }
         }
@@ -925,20 +899,13 @@ private fun AboutUpdateChannelListItem(
     onSelectChannel: (UpdateChannel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = MaterialTheme.accentColors[if (isNightlyBuild) ExpressiveAccent.Teal else ExpressiveAccent.Blue]
     val subtitleRes = when (channel) {
         UpdateChannel.STABLE -> R.string.about_update_channel_stable_desc
         UpdateChannel.PREVIEW -> R.string.about_update_channel_preview_desc
         UpdateChannel.NIGHTLY -> R.string.about_update_channel_nightly_desc
     }
     val leadingBadge: @Composable () -> Unit = {
-        AboutLeadingBadge(containerColor = accent.container, contentColor = accent.onContainer) {
-            Icon(
-                imageVector = AperireIcons.AltRoute,
-                contentDescription = null,
-                modifier = Modifier.size(AboutSettingsDefaults.LeadingIconSize),
-            )
-        }
+        Icon(AperireIcons.AltRoute, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     if (isNightlyBuild) {
@@ -983,125 +950,6 @@ private fun AboutUpdateChannelListItem(
             },
             modifier = modifier,
         )
-    }
-}
-
-@Composable
-private fun AboutGitHubListItem(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.isDark
-    val githubPainter = painterResource(R.drawable.ic_github)
-    val watermarkTint = colorScheme.onSurface.copy(alpha = if (isDark) 0.06f else 0.045f)
-
-    AperireListItem(
-        onClick = onClick,
-        leadingContent = {
-            AboutLeadingBadge(
-                containerColor = colorScheme.inverseSurface,
-                contentColor = colorScheme.inverseOnSurface,
-            ) {
-                Icon(
-                    painter = githubPainter,
-                    contentDescription = null,
-                    modifier = Modifier.size(AboutSettingsDefaults.GitHubIconSize),
-                )
-            }
-        },
-        content = {
-            AperireListItemTitle(
-                text = stringResource(R.string.about_source_code),
-                enabled = true,
-            )
-        },
-        supportingContent = {
-            AperireListItemSubtitle(
-                text = AboutSettingsDefaults.GITHUB_REPO_HANDLE,
-                enabled = true,
-            )
-        },
-        trailingContent = {
-            Icon(
-                imageVector = AperireIcons.OpenInNew,
-                contentDescription = null,
-                tint = colorScheme.outline,
-                modifier = Modifier.drawWithCache {
-                    val watermarkSizePx = AboutSettingsDefaults.GitHubWatermarkSize.toPx()
-                    val watermarkSize = Size(watermarkSizePx, watermarkSizePx)
-                    val colorFilter = ColorFilter.tint(watermarkTint)
-                    val pivot = Offset(
-                        x = size.width / 2f + AboutSettingsDefaults.GitHubWatermarkOffsetX.toPx(),
-                        y = size.height / 2f + AboutSettingsDefaults.GitHubWatermarkOffsetY.toPx(),
-                    )
-                    val topLeftX = pivot.x - watermarkSizePx / 2f
-                    val topLeftY = pivot.y - watermarkSizePx / 2f
-                    onDrawBehind {
-                        rotate(degrees = AboutSettingsDefaults.GITHUB_WATERMARK_ROTATION_DEG, pivot = pivot) {
-                            translate(left = topLeftX, top = topLeftY) {
-                                with(githubPainter) {
-                                    draw(size = watermarkSize, colorFilter = colorFilter)
-                                }
-                            }
-                        }
-                    }
-                },
-            )
-        },
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun AboutAccentedListItem(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: ExpressiveAccentPair,
-    trailingIcon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AperireListItem(
-        onClick = onClick,
-        leadingContent = {
-            AboutLeadingBadge(containerColor = accent.container, contentColor = accent.onContainer) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(AboutSettingsDefaults.LeadingIconSize),
-                )
-            }
-        },
-        content = { AperireListItemTitle(text = title, enabled = true) },
-        supportingContent = { AperireListItemSubtitle(text = subtitle, enabled = true) },
-        trailingContent = {
-            Icon(
-                imageVector = trailingIcon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline,
-            )
-        },
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun AboutLeadingBadge(
-    containerColor: Color,
-    contentColor: Color,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier.size(AboutSettingsDefaults.LeadingBadgeSize),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
-        }
     }
 }
 

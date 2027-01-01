@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -50,7 +51,6 @@ import com.dollchestra.aperire.domain.extension.SemanticIcon
 import com.dollchestra.aperire.domain.extension.SettingFieldSpec
 import com.dollchestra.aperire.domain.extension.SettingSelectStyle
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitch
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
@@ -501,7 +501,7 @@ private fun ColorSettingSegment(
                 if (!description.isNullOrBlank()) {
                     Text(
                         text = description,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
                 }
@@ -551,8 +551,6 @@ private fun InfoSettingSegment(
             {
                 ExtensionSettingLeadingIcon(
                     icon = semantic.toImageVector(),
-                    containerColor = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurfaceVariant,
                 )
             }
         },
@@ -568,7 +566,7 @@ private fun InfoSettingSegment(
                 if (!description.isNullOrBlank()) {
                     Text(
                         text = description,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
                 }
@@ -607,25 +605,13 @@ internal fun ExtensionSettingLeadingIcon(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-    contentColor: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val resolvedContainer = if (enabled) containerColor else containerColor.copy(alpha = 0.38f)
-    val resolvedContent = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(resolvedContainer),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = resolvedContent,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
+        modifier = modifier.size(24.dp),
+    )
 }
 
 @Composable
@@ -647,7 +633,7 @@ private fun SegmentHeaderText(
         if (!description.isNullOrBlank()) {
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -894,21 +880,9 @@ private fun FormToggleInputField(
     onValueChange: (String) -> Unit,
 ) {
     val checked = value.toBooleanStrictOrNull() ?: field.defaultValue
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = field.label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        AperireSwitch(
+    AperireSettingsStyle {
+        AperireSwitchItem(
+            title = field.label,
             checked = checked,
             onCheckedChange = { next -> onValueChange(next.toString()) },
         )

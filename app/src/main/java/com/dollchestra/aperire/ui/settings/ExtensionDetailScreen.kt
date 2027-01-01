@@ -73,6 +73,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -491,7 +492,7 @@ fun ExtensionDetailContent(
     onRequestUninstall: () -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-) {
+) = AperireSettingsStyle {
     val record = state.record
     val knownGroupIds = remember(state.settingGroups) {
         state.settingGroups.mapTo(HashSet()) { it.id }
@@ -548,7 +549,7 @@ fun ExtensionDetailContent(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            listSections {
+            listSections(settings = true) {
                 section(
                     keyPrefix = "ext_general",
                     titleRes = R.string.extensions_detail_section_general,
@@ -842,8 +843,6 @@ private fun ExtensionMetadataRow(
         leadingContent = {
             ExtensionSettingLeadingIcon(
                 icon = icon,
-                containerColor = colors.surfaceContainerHigh,
-                contentColor = colors.onSurfaceVariant,
             )
         },
         content = {
@@ -880,7 +879,7 @@ private fun ExtensionAllowedDomainsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -920,8 +919,6 @@ private fun ExtensionAllowedDomainsSheet(
                                 leadingContent = {
                                     ExtensionSettingLeadingIcon(
                                         icon = AperireIcons.Policy,
-                                        containerColor = colors.surfaceContainerHigh,
-                                        contentColor = colors.onSurfaceVariant,
                                     )
                                 },
                                 content = {

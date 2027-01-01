@@ -67,7 +67,8 @@ import com.dollchestra.aperire.domain.extension.ExtensionRepositorySnapshot
 import com.dollchestra.aperire.domain.extension.SUPPORTED_EXTENSION_API_VERSION
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptySectionCard
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
@@ -615,7 +616,7 @@ fun ExtensionManagementContent(
     onRequestUpdate: (ExtensionManagementItem) -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-) {
+) = AperireSettingsStyle {
     val isSelectionMode = state.isSelectionMode
     val allSelected = state.installedItems.isNotEmpty() &&
         state.selectedExtensionIds.size >= state.installedItems.size
@@ -694,14 +695,14 @@ fun ExtensionManagementContent(
             verticalArrangement = Arrangement.Top,
             modifier = Modifier.fillMaxSize(),
         ) {
-            listSections {
+            listSections(settings = true) {
                 section(
                     keyPrefix = "extensions_repositories",
                     titleRes = R.string.extensions_management_section_repositories,
                 ) {
                     if (state.repositories.isEmpty()) {
                         block(key = "repos_empty") {
-                            AperireEmptySectionCard(
+                            ExtensionEmptyRow(
                                 title = stringResource(R.string.extensions_management_repos_empty_title),
                                 description = stringResource(R.string.extensions_management_repos_empty_desc),
                                 icon = AperireIcons.Inventory2,
@@ -737,7 +738,7 @@ fun ExtensionManagementContent(
                 ) {
                     if (state.installedItems.isEmpty()) {
                         block(key = "extensions_empty") {
-                            AperireEmptySectionCard(
+                            ExtensionEmptyRow(
                                 title = stringResource(R.string.discover_empty_extensions_title),
                                 description = stringResource(R.string.discover_empty_extensions_desc),
                                 icon = AperireIcons.Extension,
@@ -793,6 +794,14 @@ fun ExtensionManagementContent(
 }
 
 @Composable
+private fun ExtensionEmptyRow(title: String, description: String, icon: ImageVector) {
+    AperireListItem(
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        supportingContent = { Text(description) },
+    ) { Text(title) }
+}
+
+@Composable
 private fun InstalledExtensionRow(
     item: ExtensionManagementItem,
     isSelectionMode: Boolean,
@@ -832,8 +841,7 @@ private fun InstalledExtensionRow(
                 ) {
                     Text(
                         text = manifest.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -862,7 +870,7 @@ private fun InstalledExtensionRow(
                 if (manifest.domains.isNotEmpty()) {
                     Text(
                         text = manifest.domains.joinToString(", "),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -966,8 +974,8 @@ private fun RepositoryRow(
             Icon(
                 imageVector = AperireIcons.Inventory2,
                 contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(22.dp),
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
             )
         },
         content = {
@@ -981,8 +989,7 @@ private fun RepositoryRow(
                 ) {
                     Text(
                         text = repoLabel,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1001,7 +1008,7 @@ private fun RepositoryRow(
                 }
                 Text(
                     text = repo.url,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1137,8 +1144,7 @@ private fun AvailableExtensionRow(
                 ) {
                     Text(
                         text = manifest.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1159,7 +1165,7 @@ private fun AvailableExtensionRow(
                 if (manifest.domains.isNotEmpty()) {
                     Text(
                         text = manifest.domains.joinToString(", "),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1168,7 +1174,7 @@ private fun AvailableExtensionRow(
                 if (manifest.description.isNotBlank()) {
                     Text(
                         text = manifest.description,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
